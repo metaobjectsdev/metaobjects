@@ -31,7 +31,8 @@ mkdir -p "$WORK/tool"
 cp "$HERE/prerelease-link.sh" "$HERE/detect-prerelease-pins.sh" "$WORK/tool/"
 LINK="$WORK/tool/prerelease-link.sh"
 SERVER_PID=""
-cleanup() { [ -z "$SERVER_PID" ] || kill "$SERVER_PID" 2>/dev/null || true; rm -rf "$WORK"; }
+PROBE_PID=""
+cleanup() { [ -z "$SERVER_PID" ] || kill "$SERVER_PID" 2>/dev/null || true; [ -z "$PROBE_PID" ] || kill "$PROBE_PID" 2>/dev/null || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 
 fails=0
@@ -565,6 +566,79 @@ check "link leaves a tracked detector copy unmodified" 'git -C "$detp" diff --qu
 unlink_noto "$detp"
 check "unlink leaves the tracked detector copy unmodified" 'git -C "$detp" diff --quiet -- tools/prerelease/detect-prerelease-pins.sh'
 check "unlink leaves the project clean" '[ -z "$(git -C "$detp" status --porcelain --untracked-files=all)" ]'
+
+# ── registry probes: only 401/403 is an auth failure; 30s default max-time ────
+PROBE_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
+python3 - "$PROBE_PORT" <<'PY' >/dev/null 2>&1 &
+import http.server, socketserver, sys, time
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        if self.path == "/":
+            self.send_response(200); self.end_headers(); return
+        if "/auth401/" in self.path:
+            self.send_response(401); self.end_headers(); return
+        if "/auth403/" in self.path:
+            self.send_response(403); self.end_headers(); return
+        if "/slow/" in self.path:
+            time.sleep(2.5)
+            self.send_response(200); self.end_headers(); return
+        if "/drop/" in self.path:
+            self.connection.close(); return
+        self.send_response(404); self.end_headers()
+socketserver.ThreadingTCPServer.allow_reuse_address = True
+with socketserver.ThreadingTCPServer(("127.0.0.1", int(sys.argv[1])), H) as s:
+    s.serve_forever()
+PY
+PROBE_PID=$!
+for _ in $(seq 1 50); do curl -fsS -o /dev/null "http://127.0.0.1:$PROBE_PORT/" 2>/dev/null && break; sleep 0.1; done
+
+probeproj="$WORK/probeproj"
+mkdir -p "$probeproj"
+git -C "$probeproj" init -q; git -C "$probeproj" config user.email t@t; git -C "$probeproj" config user.name t
+printf '{"dependencies":{"@metaobjectsdev/metadata":"1.2.0"}}\n' > "$probeproj/package.json"
+git -C "$probeproj" add -A && git -C "$probeproj" commit -q -m init
+
+probe_link() {  # probe_link <owner> [max_time]
+  MO_REGISTRY_BASE="http://127.0.0.1:$PROBE_PORT" MO_REGISTRY_OWNER="$1" MO_REGISTRY_TOKEN="" \
+    MO_REGISTRY_MAX_TIME="${2:-30}" bash "$LINK" link --project "$probeproj" --version 1.1.0-rc.9 >"$WORK/out" 2>&1
+}
+
+if probe_link auth401; then fail "link succeeded on HTTP 401 without token"; else
+  grep -q "requires authentication for reads" "$WORK/out" && pass "HTTP 401 is reported as requiring authentication" \
+    || fail "HTTP 401 gave unexpected message: $(tail -3 "$WORK/out")"
+fi
+if probe_link auth403; then fail "link succeeded on HTTP 403 without token"; else
+  grep -q "requires authentication for reads" "$WORK/out" && pass "HTTP 403 is reported as requiring authentication" \
+    || fail "HTTP 403 gave unexpected message: $(tail -3 "$WORK/out")"
+fi
+if probe_link slow 1; then fail "link succeeded when the probe timed out"; else
+  grep -q "timed out" "$WORK/out" && ! grep -q "requires authentication" "$WORK/out" \
+    && pass "a probe timeout reports a timeout, not an auth failure" \
+    || fail "probe timeout gave unexpected message: $(tail -3 "$WORK/out")"
+fi
+if probe_link drop; then fail "link succeeded when the probe connection dropped"; else
+  grep -q "connection failed" "$WORK/out" && ! grep -q "requires authentication" "$WORK/out" \
+    && pass "a probe connection failure reports a connection failure, not an auth failure" \
+    || fail "probe connection failure gave unexpected message: $(tail -3 "$WORK/out")"
+fi
+
+# A recording `curl` on PATH shows the --max-time each probe really receives.
+mkdir -p "$WORK/curlstub"
+cat > "$WORK/curlstub/curl" <<SH
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$WORK/curl-args"
+exec "$(command -v curl)" "\$@"
+SH
+chmod +x "$WORK/curlstub/curl"
+env -u MO_REGISTRY_MAX_TIME PATH="$WORK/curlstub:$PATH" \
+  MO_REGISTRY_BASE="http://127.0.0.1:$PORT" MO_REGISTRY_OWNER=owner MO_REGISTRY_TOKEN="" \
+  bash "$LINK" link --project "$probeproj" --version 1.1.0-rc.9 >"$WORK/out" 2>&1 \
+  || fail "link with the default probe timeout failed: $(tail -3 "$WORK/out")"
+check "the reachability probe defaults to a 30s max-time" \
+  'grep -q -- "--max-time 30 http://127.0.0.1:$PORT/\$" "$WORK/curl-args"'
+check "the anonymous-read probe defaults to a 30s max-time" \
+  'grep -q -- "--max-time 30 http://127.0.0.1:$PORT/api/packages/owner/npm/@metaobjectsdev%2Fcli\$" "$WORK/curl-args"'
 
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)" >&2; exit 1; }
 echo "all prerelease-link tests passed"

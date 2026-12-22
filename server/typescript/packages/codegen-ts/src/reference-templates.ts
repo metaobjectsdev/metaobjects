@@ -21,6 +21,9 @@ export const REFERENCE_GENERATOR_NAMES = [
   // The contract types (ADR-0067 layer 1): the modules' shape is the adopter's, while which objects,
   // values and operations are covered stays the engine walk.
   "contract-types",
+  // The contracts with no run-time dependency: the modules' shape is the adopter's, while which
+  // objects are covered stays packaged.
+  "plain-contracts",
   // The service layer and its Fastify and Hono transports (ADR-0067 layers 4 and 5): the operations'
   // and the routes' shape is the adopter's, while which entities get operations stays the engine walk.
   "service", "service-routes", "service-routes-hono",
@@ -45,6 +48,8 @@ export const REFERENCE_GENERATOR_NAMES = [
   // The Prisma schema (#479): which objects get a model, the file layout and the blocks above
   // the models, with `buildPrismaSchema` and the renderers handed over beside it.
   "prisma-schema",
+  "node-sqlite-queries",
+  "schema-module",
   // The contract emitters (FR-022): which objects get a schema or a route in the document, and where
   // the files land, with the field mapping and the document builder handed over beside them.
   "contract-schema", "openapi",

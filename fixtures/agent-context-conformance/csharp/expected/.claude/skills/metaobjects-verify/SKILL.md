@@ -148,6 +148,12 @@ and narration on stderr (`--format json` for JSON). A pass that did not run repo
 | C# | `dotnet meta verify --codegen` | `dotnet meta verify --templates` | `dotnet meta verify --deps` | Node `meta verify --db` |
 | Python | `metaobjects verify` (codegen is in the default) | n/a | `metaobjects verify --deps`, `metaobjects deps check` | Node `meta verify --db` |
 
+To check data instead of drift, Node `meta validate <Object> [file]` (preview) holds a JSON document
+(or stdin; `--jsonl` for one per line) to the rules the model declares for that object, in the
+TypeScript wire form (for JSON another port writes, use JSON Schema). It exits 0
+valid, 1 invalid with `<file>:<line>: <path>: <reason>` on stderr, 2 when nothing was checked. Use it
+in a script rather than writing the rules again in `jq`.
+
 A clean run is silent. A failure names the entity or template, the drifted artifact and, for
 templates, the missing reference.
 

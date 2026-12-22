@@ -24,6 +24,7 @@ export interface InitFlags {
   configOnly: boolean;
   withDocs: boolean;
   withServices: boolean;
+  withPlainContracts: boolean;
 }
 
 /** The flag table `parseInitArgs` parses. Exported so the help text can be gated against it. */
@@ -43,6 +44,7 @@ export const INIT_OPTIONS = {
   "config-only": { type: "boolean", default: false },
   "with-docs": { type: "boolean", default: false },
   "with-services": { type: "boolean", default: false },
+  "with-plain-contracts": { type: "boolean", default: false },
 } as const;
 
 export function parseInitArgs(argv: string[]): InitFlags {
@@ -68,6 +70,7 @@ export function parseInitArgs(argv: string[]): InitFlags {
     configOnly: !!values["config-only"],
     withDocs: !!values["with-docs"],
     withServices: !!values["with-services"],
+    withPlainContracts: !!values["with-plain-contracts"],
   };
 }
 
@@ -308,6 +311,44 @@ export function parseFmtArgs(argv: string[]): FmtFlags {
     check: !!values.check,
     files: positionals,
   };
+}
+
+// ---------------------------------------------------------------------------
+// validate flags
+// ---------------------------------------------------------------------------
+
+/** `meta validate <Object> [file] [--jsonl]`. */
+export interface ValidateFlags {
+  /** The object's name, short or full. */
+  object: string;
+  /** The file to read; undefined reads stdin. */
+  file: string | undefined;
+  /** One document per line. */
+  jsonl: boolean;
+  lax: boolean;
+}
+
+/** The flag table `parseValidateArgs` parses. Exported so the help text can be gated against it. */
+export const VALIDATE_OPTIONS = {
+  jsonl: { type: "boolean", default: false },
+  lax: { type: "boolean", default: false },
+} as const;
+
+export function parseValidateArgs(argv: string[]): ValidateFlags {
+  const { values, positionals } = parseCommandArgs("validate", {
+    args: argv,
+    options: VALIDATE_OPTIONS,
+    strict: true,
+    allowPositionals: true,
+  });
+  const [object, file, ...more] = positionals;
+  if (object === undefined || object === "") {
+    throw new Error("name the object to check against. Run: meta validate <Object> [file]");
+  }
+  if (more.length > 0) {
+    throw new Error(`one file is read, or stdin when none is named; got ${[file, ...more].join(", ")}.`);
+  }
+  return { object, file: file === "-" ? undefined : file, jsonl: !!values.jsonl, lax: !!values.lax };
 }
 
 // ---------------------------------------------------------------------------

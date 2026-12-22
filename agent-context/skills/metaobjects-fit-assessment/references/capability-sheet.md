@@ -1,4 +1,4 @@
-# Capability sheet — what each port ships at 1.3.5 / Maven 8.3.5 (never promise across these lines)
+# Capability sheet — what each port ships (never promise across these lines)
 
 ## Contents
 - Metadata only: the model and its documentation
@@ -11,7 +11,8 @@
 
 Paths are relative to the MetaObjects repository on GitHub.
 
-Written for MetaObjects 1.3.5 / Maven 8.3.5.
+Describes the MetaObjects 1.3.5 / Maven 8.3.5 release this sheet ships with (not a claim about
+what is newest on npm or other registries if read from a branch or pre-release).
 
 **Metadata only (the model declared beside the code; no generated code compiled or shipped)** —
 the METADATA ONLY tier. It works on any stack, because the metadata is plain files and the
@@ -39,22 +40,27 @@ building block. Every generator is a reference helper an adopter selects, ejects
 
 | Port | Select | Emits for a contract | Source |
 |---|---|---|---|
-| TypeScript | the `entity` reference generator in a target with `runtime: false` | Zod schemas + inferred TS types; no `drizzle-orm`, no `runtime-ts` import, for entities, value objects and projections alike | `server/typescript/packages/codegen-ts/src/metaobjects-config.ts` (`TargetConfig.runtime`), `.../src/templates/entity-file.ts` |
+| TypeScript | the `entity` reference generator in a target with `runtime: false`; or `plain-contracts` for zero dependencies | `entity`: Zod schemas + inferred TS types, for entities, value objects and projections alike; the validators need `zod` at run time, and there is no `drizzle-orm` or `runtime-ts` import. `plain-contracts`: interfaces + `parse<Name>()` validators with the same rules, needing nothing at run time | `server/typescript/packages/codegen-ts/src/metaobjects-config.ts` (`TargetConfig.runtime`), `.../src/templates/entity-file.ts`, `.../src/templates/plain-contracts.ts` |
 | Java | `SpringDtoGenerator` (a record per concrete entity or projection, whatever its source, with jakarta validation annotations) and `SpringValueObjectGenerator` (a record per value object) | Java 21 records; your JPA/JDBC entity stays hand-written | `server/java/codegen-spring/src/main/java/com/metaobjects/generator/spring/` |
 | Kotlin | `KotlinEntityGenerator` | plain Jackson-compatible data classes per entity and value object | `server/java/codegen-kotlin/src/main/kotlin/com/metaobjects/generator/kotlin/` |
 | C# | `EntityGenerator`, with the contract declared **sourceless** | a POCO with DataAnnotations and no EF mapping (a sourced entity gets `[Table]`/`[Key]`/`[Column]`) | `server/csharp/MetaObjects.Codegen/Generators/EntityGenerator.cs` |
 | Python | the `entity` generator | Pydantic models (no ORM of any kind) | `server/python/src/metaobjects/codegen/generator_registry.py` |
+| Rust | the `entity` generator (`cargo meta gen`; `cargo install metaobjects-cli`) | `pub struct`s, `serde` derives and `validate()` (no ORM or routes) | `docs/ports/rust.md` |
 
 - **A sourceless object is shape only.** Declared without a `source.rdb`, an object generates its
   type and nothing else: no table, no migration, no routes (#248; `docs/features/libraries.md`).
   A TypeScript model of only value objects and sourceless projections needs no `dialect`
   (`server/typescript/packages/codegen-ts/src/db-emitting.ts`).
+- **A TypeScript package that may add no run-time dependency**: `meta init --with-plain-contracts`
+  scaffolds `plain-contracts` (preview) with MetaObjects in `devDependencies` only
+  (`docs/features/business-rules.md`). For its SQLite access, see TS under the full-stack caps.
 - **The drift gate per port** — regenerate in memory and diff: `meta verify --codegen`
   (TS); `mvn metaobjects:verify` (Java/Kotlin; unset `meta.verify.mode` runs both the codegen and the template gate); `dotnet meta
   verify --codegen` (C#; bare `verify` runs it when `csharp.outDir` (or `--out`) and `codegen/Generators.cs` are present);
-  `metaobjects verify` (Python; `--codegen` is part of the default). Since 1.2 a bare `verify` runs
-  codegen drift, prompt templates, the requirement ledger and the business-rules gate in every
-  port, and skips with a note a gate it has no configuration for. Source: `docs/features/cli.md`.
+  `metaobjects verify` (Python; `--codegen` is part of the default); `cargo meta verify --codegen`
+  (Rust). Since 1.2 a bare `verify` runs codegen drift, prompt templates, the business-rules gate,
+  and (in all ports except Rust) the requirement ledger, skipping with a note any gate it has no
+  configuration for. Source: `docs/features/cli.md`, `docs/ports/rust.md`.
 - **Generated code compiles**: a codegen-compile gate compiles every port's emitted model tier
   with its real compiler in CI (`docs/CONFORMANCE.md`, "Split coverage").
 - **Sharing a model** (`docs/features/metadata-dependencies.md`): in one repository, every port
@@ -86,26 +92,30 @@ the same JSON, and a notice is rendered from a template
 - **A file or record one program writes and another reads.** Declare the record as an
   `object.value` (or a sourceless `object.entity` when it has an identity). The contract
   generators in the table above write its type and validator, so a reader checks each line as
-  it enters the program. JSON Schema (below) covers a reader or writer in a language with no
-  generator, a shell script included.
+  it enters the program. A shell script pipes a document, or JSON lines with `--jsonl`, through
+  the Node CLI's `meta validate <Object>` (preview). Use it where Node is at hand and the JSON is
+  in the TypeScript port's wire form; use JSON Schema (below) for a reader or writer in a language
+  with no generator, or for JSON another port writes in its own form.
 - **There are no generated file readers, writers or appenders**, for JSON Lines, CSV,
   `key=value` or any other format, and no file locking. No source subtype for a file is
   registered. The few lines that read and write the file are hand-written over the generated
   validator, or come from a generator the project writes.
-- **JSON a server sends to a browser page.** The page imports the generated TypeScript type
-  (`import type`, which adds nothing to the bundle) or the generated Zod schema to check the
-  response. The server builds the response as the same type. Routes, TanStack hooks, grids,
-  forms and the typed `api-client` are generators (the per-port table below).
+- **JSON a server sends to a browser page.** With a TS build step, the page imports the
+  generated type (`import type`, zero runtime bytes) or Zod schema and the server builds the
+  response as the same type. A page with no build step cannot import types or a validator: the
+  server still compiles against the generated type, and the page uses generated JSON Schema or
+  an owned generator (record any missing browser artifact as a work item). Routes, TanStack
+  hooks, grids, forms and the typed `api-client` are generators (the per-port table below).
 - **JSON a command prints.** The same generated type on the producing side, and the JSON
   Schema for whatever reads it.
 - **A store with no database.** Sourceless entities generate types and create/PATCH validators
   and need no `dialect`. `meta migrate` and `verify --db` have nothing to do.
 - **A message, notice or email built from objects.** `template.output` with a typed payload:
-  the text lives in a file, the `render-helper` generator writes a typed render function, and
-  `verify --templates` fails when the text names a field the payload does not declare. In
-  TypeScript `meta gen` reads template bodies from `templates/` and `meta verify` from
-  `prompts/` unless `--prompts <dir>` names another directory, so a project that uses one
-  directory passes it to `verify`.
+  the text lives in a file, the `render-helper` generator writes a typed render function (which
+  imports `@metaobjectsdev/render` at run time), and `verify --templates` fails when the text
+  names a field the payload does not declare. In TypeScript `meta gen` always reads template
+  bodies from `templates/` while `meta verify` defaults to `prompts/`, so put the files in
+  `templates/` and pass `--prompts templates` to `meta verify` so both read one folder.
 
 **Out of the box, contract-only does not** (say so when it matters, and say the fix):
 - ship a generator for TypeORM entities, SQLAlchemy/Django models or JPA entities — alongside
@@ -116,11 +126,9 @@ the same JSON, and a notice is rendered from a template
   Views, expression/partial indexes and SQLite CHECKs are refused, not dropped
   (`docs/recipes/prisma.md`);
 - ship an AsyncAPI generator;
-- reach a consumer outside the five published ports (Go, Ruby, PHP, Swift…) directly. **Rust is a
-  sixth port, a full language of 1.3.0, with its crates ready to publish but not yet published**
-  (`docs/ports/rust.md`): `cargo meta gen` runs the `entity`, `client` and `commands` generators from
-  a checkout of this repository, and there is no crate on crates.io yet, so a Rust estate works from
-  a checkout until the first release.
+- reach a consumer outside the six ports (Go, Ruby, PHP, Swift…) directly. (Rust is the sixth
+  port, generating crates with `cargo meta gen`; its own crates are on crates.io:
+  `docs/ports/rust.md`.)
 
 **Each of those is a generator the project writes**, and that is the primary codegen path, not
 a workaround: a generator is a function from the loaded model to files, a few dozen lines, and
@@ -132,35 +140,36 @@ day or two for a first generator), and do not report it as impossible.
 writes one OpenAPI 3.1 document for the generated REST surface and declared operations, and
 `contract-schema` (`jsonSchemaFile()`) writes JSON Schema 2020-12 for each object's read, create and
 update shapes, plus a strict structured-output subset. A project on any port runs them through the Node
-`meta` CLI. They reach the languages outside the five published ports through those languages' own
+`meta` CLI. They reach the languages outside the six ports through those languages' own
 OpenAPI tooling, and oasdiff over two emitted documents checks a change against the last release
 (`docs/features/contract-emitters.md`).
 
-**Contract-only cannot** bind a shape to a queue, topic or transport as declared vocabulary
-(the declared-API vocabulary is experimental, its only protocol binding is `binding.rest`, and a
-messaging binding is reserved); a generator can still emit per-transport code from the shapes.
+**Contract-only cannot:**
+- bind a shape to a queue, topic or transport as declared vocabulary (the declared-API
+  vocabulary is experimental, its only protocol binding is `binding.rest`, and a messaging
+  binding is reserved); a generator can still emit per-transport code from the shapes;
 - promise byte-identical JSON from type-only output: field-name casing on the wire follows each
   consumer's serializer settings (the byte-identical REST wire is a property of the *generated
   routes*, gated by `fixtures/api-contract-conformance/`). Check it in the wedge.
 
 - **Reporting** (`docs/features/reporting.md`, metamodel 1.1; relative `startOf` windows 1.2): `dimension.*`,
-  `measure.*`, `segment.filter` and `object.report` load and validate in all five ports. A report with
+  `measure.*`, `segment.filter` and `object.report` load and validate in all six ports. A report with
   a read-only `source.rdb @kind: view` is lowered to a SQL view by `meta migrate` (Postgres, SQLite,
-  D1; MySQL SQL from `buildReportViews`) and every port's generators serve it as one read-only list
-  route (rows past a 10,000 cap answer `report_too_large`); the `report-export` generator adds
-  `?format=csv|json|xml` in every port (`docs/features/reporting.md`, "Exporting a report"). The TypeScript `cube-model` reference
+  D1; MySQL SQL from `buildReportViews`) and served as one read-only list route (rows past a 10,000
+  cap answer `report_too_large`) with `report-export` (`?format=csv|json|xml`) in TS, C#, Java, Kotlin
+  and Python (not Rust yet; `docs/features/reporting.md`, "Exporting a report"). The TypeScript `cube-model` reference
   generator exports it to Cube. TanStack gets a list hook only: no grid or form for a report.
 - **Requirements** (`docs/features/requirements.md`): `requirement.functional` / `.architectural`
-  load in all five ports and the `verify` gate runs in each. The strict form is
+  load in all six ports, and the `verify` gate runs in TS, Python, C#, Java and Kotlin (not Rust yet). The strict form is
   `--require-implementers` (TS, Python, C#), `-Dmeta.verify.requireImplementers=true` (Java/Kotlin),
   or `META_REQUIRE_IMPLEMENTERS=1`. A green run proves links resolve, not that a claim is true.
 - **Wire setting**: `"wire": {"decimals", "nullMembers"}` in `.metaobjects/config.json`, read by every
-  port's codegen. Default `native`: each language's standard JSON (C#/Java/Kotlin decimals as numbers,
+  port's codegen (Rust honors `nullMembers` and always emits exact decimal text). Default `native`: each language's standard JSON (C#/Java/Kotlin decimals as numbers,
   Python/TypeScript as strings). `decimals: "string"` + `nullMembers: "omit"` gives the identical
   cross-port form (`docs/features/api-contract.md`, "The wire setting"). Physical names default to
   `snake_case` in every port via `naming` (`literal` keeps field names).
-- **Eject** works in every port (`meta eject`, `metaobjects eject`, `mvn metaobjects:eject`,
-  `dotnet meta eject`); documentation pages are generators in the generator list in every port.
+- **Eject** works in all six ports (`meta eject`, `metaobjects eject`, `mvn metaobjects:eject`,
+  `dotnet meta eject`, `cargo meta eject`); documentation pages are generators in the generator list in every port.
 
 **Full-stack caps per port:**
 - **Schema pillar** (`meta migrate`, `verify --db`): Node `meta` CLI only; Postgres, SQLite, D1
@@ -174,7 +183,11 @@ messaging binding is reserved); a generator can still emit per-transport code fr
   `view.password` credential, and a credential is never returned; your own code still reads and
   writes it. A `@required` field with either mark makes the generated create fail.
 - **TS**: Drizzle/Zod + Fastify or Hono routes with the filter-operator grammar, TanStack/React UI
-  codegen + runtime, migrations. The only port with UI codegen + runtime.
+  codegen + runtime, migrations. The only port with UI codegen + runtime. For SQLite with no added
+  package (preview), `node-sqlite-queries` writes the query functions over Node's built-in `node:sqlite` and
+  `schema-module` writes the DDL as an importable module (Node 22.13+; no routes run on them), and
+  `meta migrate` / `verify --db` open a local file through it when libsql is not installed
+  (`docs/ports/typescript.md`).
 - **Java/Spring**: DTO records, controllers (full filter grammar via the generated allowlist +
   `FilterParser`), filter/sort allowlists, repository *interfaces* (the consumer implements them;
   the existing ORM sits behind unchanged), payload records, output parsers. Entities stay
@@ -187,12 +200,17 @@ messaging binding is reserved); a generator can still emit per-transport code fr
   `Acme.Billing`), and `csharp.namespace` forces one flat namespace (`docs/ports/csharp.md`).
 - **Python**: Pydantic + router + payload/parsers + `ObjectManager` runtime; the consumer wires the
   FastAPI router and repository; `metaobjects gen`/`verify` (no migrate).
-- **Prompt pillar** (all five ports): render + payload codegen + `verify` templates + the reply
+- **Rust**: `entity`, `client` (reqwest), `commands` (clap), `repository` (sqlx), `service`,
+  `service-routes` (axum), prompt/parser helpers, `security-tests`, `metamodel-docs`/`docs-site`;
+  `cargo meta gen`/`verify`/`eject`/`agent-docs`, installed from crates.io (no
+  `migrate`, no metadata-driven runtime, no requirement gate, no projection/report routes yet;
+  `docs/ports/rust.md`).
+- **Prompt pillar** (all six ports): render + payload codegen + `verify` templates + the reply
   parser for a responding `template.prompt` (`@responseRef`) + the output-format fragment and
   tolerant `extract`. `template.output` emits no parser. A template body may be Jinja (`.jinja`,
-  `.j2`, `.jinja2`) in Python and TypeScript only; Java, Kotlin and C# render Mustache and refuse
-  a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`. MCP exposure of declared prompts/tools
-  is not shipped.
+  `.j2`, `.jinja2`) in Python and TypeScript only; Java, Kotlin, C# and Rust render Mustache and
+  refuse a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`. MCP exposure of declared
+  prompts/tools is not shipped.
 - **Declared operations and lifecycles** (experimental, ADR-0066): `api.operational`,
   `operation.command`, `operation.query`, `binding.rest` and `transition.action` load and verify in
   all six ports. Business rules enforced in a generated service layer ship in TypeScript and Rust;

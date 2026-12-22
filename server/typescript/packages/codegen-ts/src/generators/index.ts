@@ -31,6 +31,7 @@ export { routesFileHono, type RoutesFileHonoOpts } from "./routes-file-hono.js";
 export { namesFile } from "./names-file.js";
 export { rulesNamesFile, type RulesNamesFileOpts } from "./rules-names-file.js";
 export { contractTypes, type ContractTypesFileOpts } from "./contract-types-file.js";
+export { plainContracts, type PlainContractsFileOpts } from "./plain-contracts-file.js";
 export { serviceFile, type ServiceFileOpts } from "./service-file.js";
 export { serviceRoutesFile, type ServiceRoutesFileOpts } from "./service-routes-file.js";
 export { serviceRoutesHonoFile, type ServiceRoutesHonoFileOpts } from "./service-routes-hono-file.js";
@@ -90,6 +91,8 @@ export { cubeModel, type CubeModelGeneratorOptions } from "./cube-model.js";
 // #479 — the Prisma schema: the model's tables as `schema.prisma`, for a project that keeps Prisma
 // as its ORM. A reference helper; its pure stages are exported from the package root.
 export { prismaSchemaFile, type PrismaSchemaFileOptions } from "./prisma-schema-file.js";
+export { nodeSqliteQueriesFile, type NodeSqliteQueriesFileOpts } from "./node-sqlite-queries-file.js";
+export { schemaModuleFile, type SchemaModuleFileOptions } from "./schema-module-file.js";
 
 // FR-022 — the contract emitters: the model's wire shapes as JSON Schema 2020-12 and the generated
 // REST surface as one OpenAPI 3.1 document. Reference helpers; the pure stages are in src/contract/.

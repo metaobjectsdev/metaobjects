@@ -174,7 +174,8 @@ does not give stops the run. The C# and Java checks build those ports first.
 
 **The notes travel with the candidate.** An adopter tests a candidate against its upgrade list,
 so each candidate carries the CHANGELOG it was built with: every section above the last release's
-own heading, then a link to the full history at that release's tag. Every npm package has it as
+own heading, with the pending `changelog.d/` fragments assembled in (in memory, as the release
+would fold them), then a link to the full history at that release's tag. Every npm package has it as
 `CHANGELOG.md` (`node_modules/@metaobjectsdev/cli/CHANGELOG.md`); every NuGet package has it at
 the package root, with release notes that point there; the PyPI sdist has it at its root and the
 wheel installs it as `metaobjects/CHANGELOG.md`; every Maven jar has it as `META-INF/CHANGELOG.md`;

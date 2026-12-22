@@ -11,3 +11,4 @@ to commit each row, are in docs/features/prerelease.md, section 2a.
 | 1.3.0-rc.4 | `90ae22ee288c` | 2026-11-29 08:49 | npm, python, csharp, java |
 | 1.3.0-rc.5 | `0f1e8055b6d1` | 2026-11-30 16:14 | npm, python, csharp, java |
 | 1.3.0-rc.6 | `94e4475ffa7d` | 2026-12-01 06:25 | npm, python, csharp, java, rust |
+| 1.3.5-rc.1 | `dc3e9225a90f` | 2026-12-22 03:18 | npm, python, csharp, java, rust |

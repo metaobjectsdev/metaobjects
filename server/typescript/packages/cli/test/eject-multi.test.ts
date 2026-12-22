@@ -266,6 +266,22 @@ describe("meta eject takes many names", () => {
     }
   });
 
+  test("node-sqlite-queries ejects with both its templates, and the output needs nothing installed", async () => {
+    const dir = tmp();
+    try {
+      expect(await ejectCommand(["node-sqlite-queries"], dir, "json")).toBe(0);
+      expect(readFileSync(join(dir, "codegen/generators/node-sqlite-queries.ts"), "utf8")).toContain("export function nodeSqliteQueriesFile(");
+      for (const f of ["node-sqlite-queries.ts", "node-sqlite-support.ts"]) {
+        expect(existsSync(join(dir, "codegen/templates", f))).toBe(true);
+      }
+      const [row] = payload().ejected;
+      expect(row?.wire.import).toBe('import { nodeSqliteQueriesFile } from "./codegen/generators/node-sqlite-queries.js";');
+      expect(payload().install.runtime).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("a repeated name is a usage error, not a silent second write", async () => {
     const dir = tmp();
     try {
