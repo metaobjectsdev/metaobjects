@@ -10,6 +10,8 @@ here.**
 
 ## [Unreleased]
 
+- **C#: the YAML parser is `YamlDotNet` 18.1.2**, which fixes GHSA-r5w3-c3gf-w53h (a small YAML document with a self-aliasing anchored sequence used as a mapping key overflowed the stack and ended the process; 18.0.0 and earlier are affected). No change to what authors' YAML means.
+
 ## [1.3.4] — 2026-12-13
 
 _npm `1.3.4` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
