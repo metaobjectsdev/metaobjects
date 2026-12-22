@@ -31,6 +31,7 @@ export { routesFileHono, type RoutesFileHonoOpts } from "./routes-file-hono.js";
 export { namesFile } from "./names-file.js";
 export { rulesNamesFile, type RulesNamesFileOpts } from "./rules-names-file.js";
 export { contractTypes, type ContractTypesFileOpts } from "./contract-types-file.js";
+export { plainContracts, type PlainContractsFileOpts } from "./plain-contracts-file.js";
 export { serviceFile, type ServiceFileOpts } from "./service-file.js";
 export { serviceRoutesFile, type ServiceRoutesFileOpts } from "./service-routes-file.js";
 export { serviceRoutesHonoFile, type ServiceRoutesHonoFileOpts } from "./service-routes-hono-file.js";

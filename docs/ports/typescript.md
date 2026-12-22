@@ -758,6 +758,14 @@ imports `zod` only. It is not scaffolded; add it to `generators` or `meta eject 
 and give it its own `target` to put the layer in a package the transport and clients share. See
 [Business rules](../features/business-rules.md#the-contract-types-layer-typescript).
 
+### `*.plain.ts` — contracts that need no package at run time
+
+`plainContracts()` (stable name `plain-contracts`) writes interfaces and `parse<Name>()` validators for
+the same objects, plus sourceless entities and discriminator bases, for a package that may not ship
+`zod` or any other added dependency. The rules are the Zod contracts' rules. It is not scaffolded; add
+it to `generators` or `meta eject plain-contracts`. See
+[Business rules](../features/business-rules.md#contracts-with-no-run-time-dependency-typescript).
+
 ### `service/` and `transport/` — the service layer and its Fastify or Hono transport
 
 `serviceFile()` (stable name `service`, layer `service`) is layer 4 of ADR-0067. It writes one

@@ -118,6 +118,13 @@
       "eject": "full",
       "ports": ["typescript", "csharp", "rust"]
     },
+    "plain-contracts": {
+      "concept": "Contracts with no run-time dependency: a type and a parser per shape of each entity, projection, value object and discriminated union, in files that import nothing but each other. The parsers enforce the rules the port's other validators do and report every problem with its path.",
+      "tier": "native",
+      "layer": "model",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "service": {
       "concept": "The service layer (ADR-0067 layer 4): one module per metadata package, a function per operation, and a factory that binds them to the dependencies passed in. Each store-backed entity gets its derived list, get, create, update and delete; every write runs in one transaction (a savepoint inside a caller's) with the declared write rules (ADR-0045). TypeScript, behind its own transport (`service-routes`), and Rust (over the `repository` store crates, its write running inside a caller's transaction through its `_in` twin). Java, Kotlin, Python and C# cover the declared operations only (a body interface the project implements, the policy and the generated service that asks it), until their service layer lands: an operation that needs that layer (`@transitions`, a command answering its target's row) is refused at generation.",
       "tier": "native",

@@ -26,6 +26,8 @@ import { rulesNamesFile as builtinRulesNames } from "../src/generators/rules-nam
 import { rulesNamesFile as refRulesNames } from "../src/reference/rules-names.js";
 import { contractTypes as builtinContractTypes } from "../src/generators/contract-types-file.js";
 import { contractTypes as refContractTypes } from "../src/reference/contract-types.js";
+import { plainContracts as builtinPlainContracts } from "../src/generators/plain-contracts-file.js";
+import { plainContracts as refPlainContracts } from "../src/reference/plain-contracts.js";
 import { serviceFile as builtinService } from "../src/generators/service-file.js";
 import { serviceFile as refService } from "../src/reference/service.js";
 import { serviceRoutesFile as builtinServiceRoutes } from "../src/generators/service-routes-file.js";
@@ -192,6 +194,7 @@ const PAIRS: Record<ReferenceGeneratorName, { builtin: () => Generator; ref: () 
   // test/rules-names.test.ts runs both over a rules model.
   "rules-names": { builtin: builtinRulesNames, ref: refRulesNames },
   "contract-types": { builtin: builtinContractTypes, ref: refContractTypes },
+  "plain-contracts": { builtin: builtinPlainContracts, ref: refPlainContracts },
   // Bound to the package as the routes pair is: the built-ins import it, the references default to
   // the copy `meta eject` places in `codegen/runtime/`.
   service: { builtin: builtinService, ref: () => refService(PKG) },

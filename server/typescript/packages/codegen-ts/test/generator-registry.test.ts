@@ -24,6 +24,7 @@ const EXPECTED_NATIVE = [
   "names",
   "rules-names",
   "contract-types",
+  "plain-contracts",
   "service",
   "service-routes",
   "service-routes-hono",

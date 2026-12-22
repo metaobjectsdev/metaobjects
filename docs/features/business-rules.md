@@ -362,6 +362,39 @@ export type OpenRequestsError = ErrorBody<ShellErrorCode | ContractErrorCode | O
 command declares; that is the service shell's to answer. A key a derived command or a keyed query
 takes is not here either: the service generator decides its parameters.
 
+## Contracts with no run-time dependency (TypeScript)
+
+`plainContracts()` (stable name `plain-contracts`, ejectable) is for a package that uses MetaObjects
+at development time only and may not add a dependency to what it ships. It writes TypeScript
+interfaces and parsers, and no generated file imports a package, `zod` included:
+
+- `<Name>.plain.ts` for each entity (with a store or without), projection, value object and
+  discriminator base. Each shape gets an interface and a `parse<Name>()`: a stored entity has
+  `<Entity>` (a row), `<Entity>Create` and `<Entity>Patch`; a discriminator base is the union of its
+  subtypes, told apart by the discriminator;
+- `plain-contracts.ts`, the readers the modules share, and `enums.plain.ts` when objects share an
+  enum, both at the target root.
+
+```ts
+import { parseOrderCreate } from "./generated/acme/shop/Order.plain.js";
+
+const order = parseOrderCreate(JSON.parse(text));
+if (order.ok) save(order.value);
+else for (const p of order.problems) console.error(p.path.join("."), p.message);
+```
+
+The parsers enforce the rules the Zod contracts enforce (required members, enums, lengths, patterns,
+ranges, formats, nested objects, arrays, maps and cross-field rules) and list every problem with its
+path. A test holds the two to the same verdict on the same inputs. A member the model does not declare
+is ignored. Three things differ from the Zod contracts: a create or patch parser does not fill in
+`@autoSet` members, a discriminator base's create shape names its subtype, and operations, reports and
+wire error bodies are not written.
+
+An optional member is left out when it has no value. When the other side sends `null` instead, name the
+member: `plainContracts({ nullable: ["Order.note"], nullableItems: ["Order.scores"] })`. A `nullable`
+member is always there, typed `T | null`, and a missing one reads as `null`; `nullableItems` allows
+`null` elements in an array. A name the model does not have is an error.
+
 ## The service layer (TypeScript)
 
 `serviceFile()` (stable name `service`, layer `service`, ejectable) writes the layer a route, a job
