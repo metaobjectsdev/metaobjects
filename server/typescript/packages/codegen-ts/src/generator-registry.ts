@@ -255,7 +255,7 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     tier: "native",
     factory: () => plainContracts(),
     factoryExport: "plainContracts",
-    options: "filter?, target?, nullable?, nullableItems?",
+    options: "filter?, target?",
     requires: [],
     ejectable: ejectable("plain-contracts"),
   },
