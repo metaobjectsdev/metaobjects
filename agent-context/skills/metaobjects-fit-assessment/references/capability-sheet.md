@@ -51,9 +51,8 @@ building block. Every generator is a reference helper an adopter selects, ejects
   type and nothing else: no table, no migration, no routes (#248; `docs/features/libraries.md`).
   A TypeScript model of only value objects and sourceless projections needs no `dialect`
   (`server/typescript/packages/codegen-ts/src/db-emitting.ts`).
-- **A TypeScript package that may add no run-time dependency**: `meta init --contract-only`
-  scaffolds `plain-contracts` with MetaObjects in `devDependencies` only, and `meta verify
-  --codegen` then fails on a generated file that imports a package at run time
+- **A TypeScript package that may add no run-time dependency**: `meta init --with-plain-contracts`
+  scaffolds `plain-contracts` (preview) with MetaObjects in `devDependencies` only
   (`docs/features/business-rules.md`). For its SQLite access, see TS under the full-stack caps.
 - **The drift gate per port** — regenerate in memory and diff: `meta verify --codegen`
   (TS); `mvn metaobjects:verify` (Java/Kotlin; unset `meta.verify.mode` runs both the codegen and the template gate); `dotnet meta
@@ -94,8 +93,9 @@ the same JSON, and a notice is rendered from a template
   `object.value` (or a sourceless `object.entity` when it has an identity). The contract
   generators in the table above write its type and validator, so a reader checks each line as
   it enters the program. A shell script pipes a document, or JSON lines with `--jsonl`, through
-  the Node CLI's `meta verify --json-input <Object>`. JSON Schema (below) covers a reader or
-  writer in a language with no generator.
+  the Node CLI's `meta validate <Object>` (preview). Use it where Node is at hand and the JSON is
+  in the TypeScript port's wire form; use JSON Schema (below) for a reader or writer in a language
+  with no generator, or for JSON another port writes in its own form.
 - **There are no generated file readers, writers or appenders**, for JSON Lines, CSV,
   `key=value` or any other format, and no file locking. No source subtype for a file is
   registered. The few lines that read and write the file are hand-written over the generated

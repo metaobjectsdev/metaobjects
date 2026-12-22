@@ -1,9 +1,9 @@
-/** `meta verify --json-input <Object>`: a JSON document against the rules the model declares. */
+/** `meta validate <Object>`: a JSON document against the rules the model declares. */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { verifyCommand } from "../src/commands/verify.js";
-import { parseVerifyArgs } from "../src/lib/args.js";
+import { validateCommand } from "../src/commands/validate.js";
+import { parseValidateArgs } from "../src/lib/args.js";
 import { JsonPositions } from "../src/lib/json-positions.js";
 
 // Inside the package, so a project's config resolves the workspace's own packages (see init.test.ts).
@@ -19,6 +19,7 @@ const MODEL = {
       { "object.value": { name: "Line", children: [
         { "field.string": { name: "sku", "@required": true, "@maxLength": 5 } },
         { "field.int": { name: "count", "@required": true } },
+        { "field.string": { name: "note" } },
       ] } },
       { "object.entity": { name: "Order", children: [
         { "source.rdb": { "@table": "orders" } },
@@ -38,7 +39,7 @@ const OTHER = { "metadata.root": { package: "acme::audit", children: [
 
 beforeAll(() => {
   mkdirSync(TMP_ROOT, { recursive: true });
-  dir = mkdtempSync(join(TMP_ROOT, "json-input-"));
+  dir = mkdtempSync(join(TMP_ROOT, "validate-"));
   mkdirSync(join(dir, "metaobjects"));
   writeFileSync(join(dir, "metaobjects", "meta.shop.json"), JSON.stringify(MODEL));
   writeFileSync(join(dir, "metaobjects", "meta.audit.json"), JSON.stringify(OTHER));
@@ -53,7 +54,7 @@ async function check(object: string, text: string, ...flags: string[]): Promise<
   console.log = (...a: unknown[]) => { out.push(a.map(String).join(" ")); };
   console.error = (...a: unknown[]) => { err.push(a.map(String).join(" ")); };
   try {
-    const code = await verifyCommand(["--json-input", object, "in.json", ...flags], dir);
+    const code = await validateCommand([object, "in.json", ...flags], dir);
     return { code, out: out.join("\n"), err: err.join("\n") };
   } finally {
     Object.assign(console, { log, error });
@@ -63,7 +64,7 @@ async function check(object: string, text: string, ...flags: string[]): Promise<
 describe("one document", () => {
   test("a valid one exits 0 and prints no problem", async () => {
     const r = await check("Order", '{"title":"a","state":"open","lines":[{"sku":"x","count":1}],"unknown":1}');
-    expect(r).toEqual({ code: 0, out: "meta verify — in.json: 1 document valid as Order", err: "" });
+    expect(r).toEqual({ code: 0, out: "meta validate — in.json: 1 document valid as Order", err: "" });
   });
 
   test("an invalid one exits 1 and names the line, path and reason of every problem", async () => {
@@ -113,36 +114,52 @@ describe("nothing to check against exits 2", () => {
   });
 
   test("a file that is not there", async () => {
-    expect(await verifyCommand(["--json-input", "Order", "missing.json"], dir)).toBe(2);
+    expect(await validateCommand(["Order", "missing.json"], dir)).toBe(2);
+  });
+
+  test("a model that does not load, which says nothing about the document", async () => {
+    const broken = join(dir, "metaobjects", "meta.broken.json");
+    writeFileSync(broken, JSON.stringify({ "metadata.root": { package: "acme::broken", children: [
+      { "object.value": { name: "Bad", children: [{ "field.string": { name: "a", "@noSuchAttr": 1 } }] } },
+    ] } }));
+    try {
+      const r = await check("Order", '{"title":"a"}');
+      expect(r.code).toBe(2);
+      expect(r.err).toContain("noSuchAttr");
+      expect((await check("Order", '{"title":"a"}', "--lax")).code).toBe(0);
+    } finally {
+      rmSync(broken);
+    }
   });
 });
 
-test("the project's own plainContracts() options hold: a member it sends as null is accepted", async () => {
-  expect((await check("Order", '{"title":"a","note":null}')).code).toBe(1);
-  const config = join(dir, "metaobjects.config.ts");
-  writeFileSync(config, `import { plainContracts } from "@metaobjectsdev/codegen-ts/generators";
-export default { outDir: "src/generated", dialect: "sqlite", generators: [plainContracts({ nullable: ["Order.note"] })] };
-`);
+test("a null member of a value object follows the project's wire.nullMembers", async () => {
+  const line = '{"sku":"x","count":1,"note":null}';
+  const settings = join(dir, ".metaobjects", "config.json");
+  mkdirSync(join(dir, ".metaobjects"));
   try {
-    expect(await check("Order", '{"title":"a","note":null}')).toMatchObject({ code: 0, err: "" });
+    const codes: Record<string, number> = {};
+    for (const nullMembers of ["native", "emit", "omit"]) {
+      writeFileSync(settings, JSON.stringify({ schema_version: 1, sources: [], wire: { nullMembers } }));
+      codes[nullMembers] = (await check("acme::shop::Line", line)).code;
+    }
+    expect(codes).toEqual({ native: 0, emit: 0, omit: 1 });
   } finally {
-    rmSync(config);
+    rmSync(join(dir, ".metaobjects"), { recursive: true });
   }
 });
 
-test("flags that belong to the drift gates are refused beside it, and --jsonl without it", () => {
-  expect(() => parseVerifyArgs(["--json-input", "Order", "--codegen"])).toThrow("--codegen");
-  expect(() => parseVerifyArgs(["--json-input", "Order", "a.json", "b.json"])).toThrow("one file");
-  expect(() => parseVerifyArgs(["--jsonl"])).toThrow("--json-input");
-  expect(() => parseVerifyArgs(["a.json"])).toThrow();
-  expect(parseVerifyArgs(["--json-input", "Order", "-"]).jsonInput?.file).toBeUndefined();
+test("usage: one object, at most one file, and - for stdin", () => {
+  expect(() => parseValidateArgs([])).toThrow("name the object");
+  expect(() => parseValidateArgs(["Order", "a.json", "b.json"])).toThrow("one file");
+  expect(parseValidateArgs(["Order", "-", "--jsonl"])).toEqual({ object: "Order", file: undefined, jsonl: true, lax: false });
 });
 
 test("in a shell pipe: exit code, one JSON document on stdout, and nothing left behind", () => {
   const scratch = join(dir, "scratch");
   mkdirSync(scratch);
   const pipe = (json: string) => {
-    const p = Bun.spawnSync(["bash", "-c", 'set -o pipefail; printf "%s" "$1" | bun "$2" verify --json-input Order --format json', "_", json, META], {
+    const p = Bun.spawnSync(["bash", "-c", 'set -o pipefail; printf "%s" "$1" | bun "$2" validate Order --format json', "_", json, META], {
       cwd: dir,
       env: { ...process.env, DEV_SCRATCH: scratch },
     });
@@ -153,7 +170,7 @@ test("in a shell pipe: exit code, one JSON document on stdout, and nothing left 
   expect(bad.code).toBe(1);
   expect(bad.out).toMatchObject({ valid: false, problems: [{ line: 2, path: "title" }] });
   expect(bad.err).toMatch(/^stdin:2: title: /);
-  expect(readdirSync(scratch).filter((f) => f.startsWith("meta-json-input-"))).toEqual([]);
+  expect(readdirSync(scratch).filter((f) => f.startsWith("meta-validate-"))).toEqual([]);
 }, 30_000);
 
 test("JsonPositions finds values behind escapes, nesting and repeated names", () => {

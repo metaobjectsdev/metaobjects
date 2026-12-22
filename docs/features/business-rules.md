@@ -364,14 +364,15 @@ takes is not here either: the service generator decides its parameters.
 
 ## Contracts with no run-time dependency (TypeScript)
 
-`plainContracts()` (stable name `plain-contracts`, ejectable) is for a package that uses MetaObjects
+`plainContracts()` (stable name `plain-contracts`, ejectable; **preview**) is for a package that uses MetaObjects
 at development time only and may not add a dependency to what it ships. It writes TypeScript
 interfaces and parsers, and no generated file imports a package, `zod` included:
 
 - `<Name>.plain.ts` for each entity (with a store or without), projection, value object and
   discriminator base. Each shape gets an interface and a `parse<Name>()`: a stored entity has
-  `<Entity>` (a row), `<Entity>Create` and `<Entity>Patch`; a discriminator base is the union of its
-  subtypes, told apart by the discriminator;
+  `<Entity>` (a row), `<Entity>Create` and `<Entity>Patch`; a value object has `<Name>` (as it is read)
+  and `<Name>Create` (as it is sent); a discriminator base is the union of its subtypes, told apart
+  by the discriminator;
 - `plain-contracts.ts`, the readers the modules share, and `enums.plain.ts` when objects share an
   enum, both at the target root.
 
@@ -390,31 +391,24 @@ is ignored. Three things differ from the Zod contracts: a create or patch parser
 `@autoSet` members, a discriminator base's create shape names its subtype, and operations, reports and
 wire error bodies are not written.
 
-An optional member is left out when it has no value. When the other side sends `null` instead, name the
-member: `plainContracts({ nullable: ["Order.note"], nullableItems: ["Order.scores"] })`. A `nullable`
-member is always there, typed `T | null`, and a missing one reads as `null`; `nullableItems` allows
-`null` elements in an array. A name the model does not have is an error.
+How a value object's optional member reads when it has no value follows the project's
+[`wire.nullMembers`](api-contract.md#the-wire-setting), as the JSON Schema output does: absent with
+`omit`, always there and nullable with `emit`, and absent or `null` by default. `<Name>Create` does not
+follow the setting; it accepts what the Zod `<Name>InsertSchema` accepts, which is an absent member
+and never a `null` one.
 
-`meta init --contract-only` scaffolds a project of this kind: `plainContracts()` writing to
-`src/contracts`, the MetaObjects packages in `devDependencies` only, and no ORM, zod or database driver.
-Its target carries the promise, and any other target may set it too:
-
-```ts
-targets: { contracts: { outDir: "src/contracts", runtime: false, zeroDependency: true } },
-```
-
-`zeroDependency: true` makes `meta verify --codegen` fail, naming the file and the import, when a
-generated file in that target imports a package at run time. Type-only imports, Node built-ins and
-imports of other generated files are allowed.
+`meta init --with-plain-contracts` scaffolds a project of this kind: `plainContracts()` writing to
+`src/contracts` in a target with `runtime: false`, the MetaObjects packages in `devDependencies` only,
+and no ORM, zod or database driver.
 
 ### The same rules from a shell script
 
-`meta verify --json-input <Object> [file]` checks a JSON document against one object of the model. It
-runs the parser `plainContracts()` writes for that object, whether or not the project generates it,
-and no drift gate. With no file, or `-`, it reads stdin; `--jsonl` checks one document per line.
+`meta validate <Object> [file]` (Node `meta` only; **preview**) checks a JSON document against one
+object of the model. It runs the parser `plainContracts()` writes for that object, whether or not the
+project generates it. With no file, or `-`, it reads stdin; `--jsonl` checks one document per line.
 
 ```bash
-jq -c '.orders[]' export.json | meta verify --json-input Order --jsonl || exit 1
+jq -c '.orders[]' export.json | meta validate Order --jsonl || exit 1
 ```
 
 Each problem is one `<file>:<line>: <path>: <reason>` line on stderr, for example
@@ -424,8 +418,12 @@ valid, 1 when one is not, and 2 when nothing was checked: an unknown object, a f
 read, a model that does not load.
 
 A stored entity is checked as a create (`<Entity>Create`), and any other object as itself. Use the full
-name (`acme::shop::Order`) when two packages have an object of that name. The `nullable` and
-`nullableItems` of a `plainContracts()` entry in the project's own config apply here too.
+name (`acme::shop::Order`) when two packages have an object of that name.
+
+It checks the form the TypeScript port puts on the wire, with the project's `wire.nullMembers`
+applied. Another port's default JSON can differ, a C# decimal written as a number for one. To check
+JSON that another language writes or reads, generate JSON Schema instead
+([contract emitters](contract-emitters.md)).
 
 ## The service layer (TypeScript)
 

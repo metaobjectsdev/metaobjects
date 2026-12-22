@@ -21,7 +21,7 @@ const VERSION = cliVersion();
  * human text. It is named ONCE and used by both the warning below and the help
  * text above, so the two cannot drift apart.
  */
-const FORMAT_AWARE_COMMANDS: readonly string[] = ["gen", "verify", "migrate", "types", "deps", "eject"];
+const FORMAT_AWARE_COMMANDS: readonly string[] = ["gen", "verify", "migrate", "types", "deps", "eject", "validate"];
 
 const HELP_TEXT = `meta — MetaObjects CLI (v${VERSION})
 
@@ -32,7 +32,9 @@ COMMANDS:
   init                  Scaffold a MetaObjects project in the current repo
   init --refresh-docs   Refresh .metaobjects/AGENTS.md and the skills after CLI upgrades
   init --with-docs      Scaffold with documentation wired (docsSiteFile(), apiDocsFile()) so the first \`meta gen\` writes it
-  init --contract-only  Scaffold for a project that ships no added dependency: plain TypeScript contracts, devDependencies only
+  init --with-plain-contracts
+                        Scaffold with plainContracts() wired: TypeScript contracts that import no
+                        package, MetaObjects in devDependencies only
   init --config-only    Write only .metaobjects/config.json — for a Maven- or pip-rooted project
   agent-docs            Scaffold only the agent-context (.metaobjects/AGENTS.md + skills) — canonical redirect target for all language ports
   gen [<entity>...]     Codegen TS targets from your declared metadata
@@ -48,6 +50,8 @@ COMMANDS:
   export                Flatten loaded metadata to one canonical JSON artifact
   fmt [<file>...]       Rewrite metadata files into canonical form; --check lists drift, exits non-zero
   verify                Drift gate — subverbs: --templates / --db / --codegen / --deps (bare = --codegen --templates)
+  validate <Object> [<file>]
+                        Check a JSON document (a file, or stdin) against an object of the model (preview)
   upgrade               Rewrite retired metadata vocabulary (previews; --apply writes)
   prompt-snapshot       Snapshot rendered template.* output; --check gates drift
   schema                Print the expected schema: DDL for a dialect, or --as json for the neutral document
@@ -163,8 +167,6 @@ VERIFY FLAGS (ADR-0021 D2 — explicit subverbs; combine any; exit 1 on ANY drif
                         in a name; never a gate — this lint can't fail the build)
   --no-deprecation-lint Suppress the advisory deprecated-reference AUTHORING lint
                         (never a gate — this lint can't fail the build)
-  --json-input <Object> Check one JSON document (a file, or stdin) against an object of
-                        the model, and run no drift gate; --jsonl reads one per line
   --no-field-lint       Suppress the advisory field AUTHORING lint (a reference
                         identity over a missing field; a duplicate field name —
                         never a gate; this lint can't fail the build)
@@ -349,7 +351,6 @@ only ever compares against what config DECLARES.
 
 USAGE:
   meta verify [flags]
-  meta verify --json-input <Object> [file] [--jsonl]
 
 FLAGS:
   --templates           Template/prompt {{field}}↔payload drift (default when bare)
@@ -435,13 +436,6 @@ FLAGS:
                         a name) — never a gate; this lint can't fail the build
   --no-deprecation-lint Suppress the advisory deprecated-reference AUTHORING lint —
                         never a gate; this lint can't fail the build
-  --json-input <Object> Check JSON against an object of the model, and nothing else:
-                        meta verify --json-input Order order.json, or pipe it in.
-                        <Object> is a short name or a full one (acme::shop::Order); a
-                        stored entity is checked as a create. Each problem is one
-                        <file>:<line>: <path>: <reason> line on stderr. Exit 0 valid,
-                        1 invalid, 2 when nothing was checked (unknown object, no file)
-  --jsonl               With --json-input: one JSON document per line
   --no-field-lint       Suppress the advisory field AUTHORING lint (a reference
                         identity over a missing field; a duplicate field name) —
                         never a gate; this lint can't fail the build
@@ -537,6 +531,25 @@ FLAGS:
                         are merged either way). The input the explorer builder reads.
   --help, -h            Print this help
 `,
+  validate: `meta validate — check a JSON document against an object of the model (preview)
+
+USAGE:
+  meta validate <Object> [<file>] [--jsonl]
+
+Checks the JSON in <file>, or on stdin when no file (or -) is named, against the rules the
+model declares for <Object>: a short name, or a full one (acme::shop::Order). A stored entity
+is checked as a create. The rules are those of the validators plainContracts() generates, so
+the JSON is the form the generated TypeScript reads and writes.
+
+Each problem is one <file>:<line>: <path>: <reason> line on stderr. Exit 0 when every document
+is valid, 1 when one is not, 2 when nothing was checked (an unknown object, no file, a model
+that does not load). --format json prints the same as one document on stdout.
+
+FLAGS:
+  --jsonl               One JSON document per line
+  --lax                 Load the model with undeclared @attrs allowed, as meta verify --lax does
+  --help, -h            Print this help
+`,
   fmt: `meta fmt — rewrite metadata files into canonical form
 
 USAGE:
@@ -607,11 +620,11 @@ FLAGS:
   --with-services       Wire the recommended service list (entityFile(), rulesNamesFile(),
                         contractTypes(), serviceFile(), serviceRoutesFile()) instead of an
                         empty one: one transaction per write, the declared rules enforced
-  --contract-only       For a package that ships no added dependency: wire plainContracts()
+  --with-plain-contracts
+                        For a package that ships no added dependency: wire plainContracts()
                         (interfaces and parse<Name>() validators that import no package) into
                         a target of its own, add MetaObjects to devDependencies only, and no
-                        ORM, zod or database driver. meta verify --codegen then fails when a
-                        generated file in that target imports a package
+                        ORM, zod or database driver
   --help, -h            Print this help
 `,
   "agent-docs": `meta agent-docs — scaffold the agent-context (.metaobjects/AGENTS.md + the metaobjects-* skills)
@@ -744,7 +757,8 @@ export async function run(argv: string[]): Promise<number> {
     const failure = await registerProjectNamingStrategies(cwd);
     if (failure !== undefined) {
       log.error(failure);
-      return 1;
+      // For `validate`, 1 says the document is wrong; here it was never read.
+      return cmd === "validate" ? 2 : 1;
     }
   }
 
@@ -856,6 +870,10 @@ export async function run(argv: string[]): Promise<number> {
     case "verify": {
       const { verifyCommand } = await import("./commands/verify.js");
       return verifyCommand(rest, cwd, undefined, fmt);
+    }
+    case "validate": {
+      const { validateCommand } = await import("./commands/validate.js");
+      return validateCommand(rest, cwd, fmt);
     }
     case "upgrade": {
       const { upgradeCommand } = await import("./commands/upgrade.js");

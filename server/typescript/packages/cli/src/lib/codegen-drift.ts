@@ -26,7 +26,7 @@
 // to a target's outDir (and between targets). The dry run renders at the real paths,
 // so those imports come out exactly as `meta gen` writes them.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, isAbsolute } from "node:path";
 import {
   runGen,
@@ -43,7 +43,6 @@ import {
 import type { MetaobjectsGenConfig, RunGenOpts } from "@metaobjectsdev/codegen-ts";
 import { DEFAULT_TARGET_NAME } from "@metaobjectsdev/codegen-ts/engine";
 import { gitIgnored } from "./git-ignore.js";
-import { listFiles } from "./list-files.js";
 import { toPosix } from "./rel-posix.js";
 import { emittedTypeScriptProblems } from "./emitted-ts-parse-check.js";
 import type { MetaData } from "@metaobjectsdev/metadata";
@@ -135,6 +134,21 @@ function committedOutDirs(config: MetaobjectsGenConfig, projectRoot: string): st
     if (t.outDir && t.outDir.length > 0) dirs.add(resolve(projectRoot, t.outDir));
   }
   return [...dirs];
+}
+
+/** Recursively list files under `dir` as paths relative to `dir` (POSIX-ish). */
+function listFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  const out: string[] = [];
+  const walk = (d: string): void => {
+    for (const entry of readdirSync(d)) {
+      const full = join(d, entry);
+      if (statSync(full).isDirectory()) walk(full);
+      else out.push(relative(dir, full));
+    }
+  };
+  walk(dir);
+  return out;
 }
 
 /**
