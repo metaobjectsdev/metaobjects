@@ -526,6 +526,24 @@ initialization timeout for a large model. Both are the Maven plugin's, shared wi
 [Select objects](java.md#generate) on the Java page for what narrows, what stays whole-model,
 and the refusals.
 
+### The Kotlin parser is fetched on first use
+
+`metaobjects:generate` and `metaobjects:verify` refuse generated Kotlin that does not parse
+(`ERR_GEN_SYNTAX`). The parser is the Kotlin compiler, about 61 MB with what it needs, so the
+plugin does not ship it: the first time a goal has a `.kt` file to check, Maven downloads
+`org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.24` into your local repository. It uses the
+project's plugin repositories and your `settings.xml` (mirrors, proxies, credentials). Later runs
+use the local copy. This version is only the parser; it does not change the Kotlin version your
+project compiles with.
+
+A build that runs offline (`mvn -o`) needs the parser in the local repository first, and
+`mvn dependency:go-offline` does not fetch it. Without it the goal fails and names the artifact.
+Fetch it while online:
+
+```bash
+mvn dependency:get -Dartifact=org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.24
+```
+
 Schema migrations run in your own migration tool (Exposed's migration support, Flyway):
 `meta schema` prints the schema the metadata expects to hand it. The Node `meta migrate` is the
 reference migration helper, one option — see the
