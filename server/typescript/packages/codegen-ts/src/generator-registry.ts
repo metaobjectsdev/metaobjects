@@ -59,6 +59,7 @@ import {
   openApiFile,
   prismaSchemaFile,
   nodeSqliteQueriesFile,
+  sqliteSchemaFile,
   serviceFile,
   serviceRoutesFile,
   serviceRoutesHonoFile,
@@ -308,6 +309,22 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     runtimePeers: [],
     configKeys: ["dialect", "extStyle", "pluralizeCollections", "collectionNameOverrides"],
     ejectable: ejectable("node-sqlite-queries"),
+  },
+  "sqlite-schema": {
+    name: "sqlite-schema",
+    kind: "generator",
+    layer: "persistence",
+    description:
+      "The model's SQLite DDL as one importable module (sqlite-schema.ts: SCHEMA_SQL, SCHEMA_TABLES, and SCHEMA_VIEWS when there are views), the text `meta schema --dialect sqlite` prints, so a shipped package can create its own tables in an empty database. It imports nothing. SQLite only.",
+    tier: "native",
+    factory: () => sqliteSchemaFile(),
+    factoryExport: "sqliteSchemaFile",
+    options: "package?, file?, prefix?, target?",
+    requires: [],
+    runtimePackages: [],
+    runtimePeers: [],
+    configKeys: ["dialect"],
+    ejectable: ejectable("sqlite-schema"),
   },
 
   // ----- service ----------------------------------------------------------

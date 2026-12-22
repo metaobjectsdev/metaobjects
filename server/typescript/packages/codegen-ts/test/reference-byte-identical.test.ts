@@ -58,6 +58,8 @@ import { prismaSchemaFile as builtinPrismaSchema } from "../src/generators/prism
 import { prismaSchemaFile as refPrismaSchema } from "../src/reference/prisma-schema.js";
 import { nodeSqliteQueriesFile as builtinNodeSqliteQueries } from "../src/generators/node-sqlite-queries-file.js";
 import { nodeSqliteQueriesFile as refNodeSqliteQueries } from "../src/reference/node-sqlite-queries.js";
+import { sqliteSchemaFile as builtinSqliteSchema } from "../src/generators/sqlite-schema-file.js";
+import { sqliteSchemaFile as refSqliteSchema } from "../src/reference/sqlite-schema.js";
 import { jsonSchemaFile as builtinContractSchema } from "../src/generators/contract-schema-file.js";
 import { jsonSchemaFile as refContractSchema } from "../src/reference/contract-schema.js";
 import { openApiFile as builtinOpenApi } from "../src/generators/openapi-file.js";
@@ -223,6 +225,7 @@ const PAIRS: Record<ReferenceGeneratorName, { builtin: () => Generator; ref: () 
     ref: () => refPrismaSchema(PRISMA_LOOP_OPTS),
   },
   "node-sqlite-queries": { builtin: builtinNodeSqliteQueries, ref: refNodeSqliteQueries },
+  "sqlite-schema": { builtin: builtinSqliteSchema, ref: refSqliteSchema },
   // Both emit nothing over the entity-shaped fixtures above (none declares a callable
   // source or a trace entity); the describe at the end of this file runs each pair over
   // a model that does.

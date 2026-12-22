@@ -84,6 +84,14 @@
       "eject": "full",
       "ports": ["typescript"]
     },
+    "sqlite-schema": {
+      "concept": "The model's SQLite DDL as one importable module, so a shipped package can create its own tables.",
+      "tier": "native",
+      "layer": "persistence",
+      "note": "TYPESCRIPT ONLY by design: the DDL is the Node schema helper's (ADR-0015), written for a TypeScript package that ships it, and the generator is a reference helper (ADR-0034 Amendment 3).",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "callable": {
       "concept": "Per-entity callable wrapper for a callable source (storedProc / tableFunction); in TS it also covers the service surface wrapping the query helpers.",
       "tier": "native",
