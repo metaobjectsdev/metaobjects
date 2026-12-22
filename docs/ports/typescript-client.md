@@ -509,7 +509,9 @@ the dropdown to the grid and degraded the form to an `<input>`.
 An owned generator (`meta eject`, see
 [own-your-codegen.md](../features/own-your-codegen.md)) that renders a surface of its
 own calls `viewForContext(field, "<its surface>")` from `@metaobjectsdev/codegen-ts`
-with that name, rather than reading `field.views()[0]`.
+with that name, rather than reading `field.views()[0]`. (Note that `viewForContext` is
+codegen-side only: the runtime browser helper `buildGrid()` in `@metaobjectsdev/runtime-web`
+still reads `field.views()[0]`.)
 
 ## Cell renderer overrides
 

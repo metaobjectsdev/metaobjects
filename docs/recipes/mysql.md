@@ -33,6 +33,13 @@ Postgres one (pg8000), and its `ObjectManager` reads the same report views throu
 The Cube queries for the served reports are executed against a real MySQL 8.4 by the `cube` lane
 (see [features/cube-export.md](../features/cube-export.md)).
 
+> **MySQL 8.4 without TLS (`mysql2` 3.26+).** MySQL 8.4 authenticates by default with
+> `caching_sha2_password`, which needs the server's RSA public key on a non-TLS connection.
+> Newer `mysql2` (3.26+) refuses to fetch that key by default (`PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`).
+> Use TLS, or — for local/trusted connections where key substitution is not a risk — enable
+> `allowPublicKeyRetrieval` (`?allowPublicKeyRetrieval=true` on the connection URL, or
+> `allowPublicKeyRetrieval: true` in the pool options).
+
 ## TypeScript setup
 
 ```ts

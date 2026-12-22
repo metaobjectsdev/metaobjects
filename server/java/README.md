@@ -6,7 +6,7 @@ For the standard itself (metamodel, conformance corpora, ADRs) see the [reposito
 
 ## What ships
 
-The first four MetaObjects pillars ship across all five language ports — TypeScript, Java, Kotlin, C#, Python; the fifth (requirements and testing) ships its vocabulary, `verify` checks and a `requirement-tests` generator in every port, and its authoring lint in TypeScript only. Java's contributions:
+Codegen, drift detection and prompt construction ship across all six language ports — TypeScript, Java, Kotlin, C#, Python and Rust; runtime metadata ships in TypeScript, Java, Kotlin and Python (roadmap for C#, not planned for Rust); the fifth (requirements and testing) ships its vocabulary in all six ports, its `verify` checks and `requirement-tests` generator in five (planned for Rust), and its authoring lint in TypeScript only. Java's contributions:
 
 Only the loader and registry, runtime metadata access and the drift gates are a MetaObjects
 guarantee. The generators are reference helpers: copy one into your build with
@@ -15,7 +15,7 @@ guarantee. The generators are reference helpers: copy one into your build with
 - **Codegen** *(reference generators)* — Spring REST + DTO + repository-interface emit (you supply the impl) (`codegen-spring`) and a Kotlin emit pipeline laid out by `KotlinWriter` (`codegen-kotlin`), both ejectable; and PlantUML diagrams (`codegen-plantuml`), ejectable. Mustache templates you supply run through the `template` generator in `codegen-base` (the `codegen-mustache` module was removed in 1.3.0). Output is hand-edit-preserving via three-way merge.
 - **Runtime metadata** — OMDB persistence layer over modernized JDBC with Spring-`@Transactional` integration. FR-003 fully shipped: binding registry, typed jsonb codec, source/origin metamodel, atomic mapping cache + JDBC codec registry + `inTransaction` template (Plan 4). Schema migrations run in your own tool or the reference migration helper (`meta migrate`, `meta verify --db`), one option; a native tool is equally good; the `metaobjects:migrate` Maven goal was removed. Per the schema-authority consolidation the dev/test runtime auto-create path and `MetaClassDBValidatorService` were also removed — OMDB is now pure data-access (CRUD/query/codec/transactions only).
 - **Drift detection** — Template-drift: `Renderer.verify` checks `{{...}}` references against the payload VO at build time. The live-DB-schema mode of `metaobjects:verify` was removed; the goal now covers codegen drift (`mode=codegen`, the default) and template/prompt drift (`mode=templates`).
-- **Prompt construction** — `metaobjects-render` (Mustache + payload-VO + verify), FR-006 `template.output` parser-on-receipt codegen, render output byte-identical with the other four ports against the shared render-conformance corpus.
+- **Prompt construction** — `metaobjects-render` (Mustache + payload-VO + verify), FR-006 `template.output` parser-on-receipt codegen, render output byte-identical with the other five ports against the shared render-conformance corpus.
 
 Green across the shared cross-port conformance corpora it runs — metamodel, yaml,
 render, verify, persistence (query scenarios, against Testcontainers Postgres),
@@ -51,7 +51,7 @@ The `archetype` and `examples` directories were removed in 7.1.0 (they had been 
 <dependency>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects-metadata</artifactId>
-    <version>8.2.0</version>
+    <version>8.3.5</version>
 </dependency>
 ```
 
@@ -61,12 +61,12 @@ Spring REST stack (repository interface is consumer-implemented):
 <dependency>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects-codegen-spring</artifactId>
-    <version>8.2.0</version>
+    <version>8.3.5</version>
 </dependency>
 <dependency>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects-core-spring</artifactId>
-    <version>8.2.0</version>
+    <version>8.3.5</version>
 </dependency>
 ```
 
@@ -76,7 +76,7 @@ Maven plugin for `metaobjects:generate` / `metaobjects:verify` / `metaobjects:ed
 <plugin>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects-maven-plugin</artifactId>
-    <version>8.2.0</version>
+    <version>8.3.5</version>
     <executions>
         <execution>
             <goals><goal>generate</goal></goals>
@@ -100,12 +100,12 @@ Kotlin entry point — adds the Kotlin facade and the Kotlin codegen pipeline:
 <dependency>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects-metadata-ktx</artifactId>
-    <version>8.2.0</version>
+    <version>8.3.5</version>
 </dependency>
 <dependency>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects-codegen-kotlin</artifactId>
-    <version>8.2.0</version>
+    <version>8.3.5</version>
 </dependency>
 ```
 
@@ -114,7 +114,7 @@ Kotlin entry point — adds the Kotlin facade and the Kotlin codegen pipeline:
 The Java loader accepts both authoring formats per the cross-language standard:
 
 - **Canonical JSON** (`*.json`) — the on-disk interchange shape.
-- **Sigil-free YAML** (`*.yaml` / `*.yml`) — the AI-first authoring front-end ([ADR-0006](../../spec/decisions/ADR-0006-ai-first-yaml-authoring.md)). YAML is desugared to canonical JSON at load time; the shared `fixtures/yaml-conformance/` corpus exercises every desugar rule across the five ports.
+- **Sigil-free YAML** (`*.yaml` / `*.yml`) — the AI-first authoring front-end ([ADR-0006](../../spec/decisions/ADR-0006-ai-first-yaml-authoring.md)). YAML is desugared to canonical JSON at load time; the shared `fixtures/yaml-conformance/` corpus exercises every desugar rule across all six ports.
 
 A single directory may freely mix `.json` and `.yaml` files — the loader discovers each source's format from its filename extension and routes it to the matching parser. Overlay semantics and load order are unchanged. The YAML front-end lives in `metadata` (`com.metaobjects.loader.parser.yaml.ParserYaml`) and is wired automatically for any source whose filename ends in `.yaml` / `.yml`.
 

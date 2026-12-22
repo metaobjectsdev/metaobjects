@@ -44,9 +44,9 @@ objects you keep sourceless.
 
 ## Install
 
-Published to [NuGet](https://www.nuget.org/packages/MetaObjects) at `1.2.0` — four
+Published to [NuGet](https://www.nuget.org/packages/MetaObjects) at `1.3.5` — five
 packages, version-locked to the C# port version: `MetaObjects` (loader), `MetaObjects.Codegen`,
-`MetaObjects.Render` and the `MetaObjects.Cli` tool.
+`MetaObjects.Render`, `MetaObjects.AspNetCore` and the `MetaObjects.Cli` tool.
 
 Install the CLI as a .NET tool, then scaffold the generator list:
 
@@ -72,7 +72,7 @@ SQLite so it runs with nothing else installed; the same generated code runs on P
   </PropertyGroup>
   <ItemGroup>
     <!-- the helpers the generated routes call; before 1.3.0 they were in MetaObjects.Codegen -->
-    <PackageReference Include="MetaObjects.AspNetCore" Version="1.3.0" />
+    <PackageReference Include="MetaObjects.AspNetCore" Version="1.3.5" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.11" />
   </ItemGroup>
   <ItemGroup>
@@ -1056,7 +1056,7 @@ EF Core does the rest — the generated entities and `AppDbContext` are plain EF
 no MetaObjects types in them. Note the one exception: generated **routes** emit
 `using MetaObjects.AspNetCore;` for the shared filter/sort helpers, so a project that
 generates routes with the packaged generator references the `MetaObjects.AspNetCore` package
-(`<PackageReference Include="MetaObjects.AspNetCore" Version="1.3.0" />`). Entities-and-DbContext-only
+(`<PackageReference Include="MetaObjects.AspNetCore" Version="1.3.5" />`). Entities-and-DbContext-only
 projects do not. `MetaObjects.Codegen` and the `dotnet meta` tool carry no EF Core or ASP.NET Core
 dependency; before 1.3.0 the helpers lived in `MetaObjects.Codegen` under
 `MetaObjects.Codegen.Runtime`, and `dotnet meta gen` / `verify` warn when generated routes import
