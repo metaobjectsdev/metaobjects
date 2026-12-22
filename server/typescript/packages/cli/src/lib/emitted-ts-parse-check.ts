@@ -21,20 +21,20 @@ const MISSING_PLUGIN = "Support for the experimental syntax";
 
 /**
  * Stops Babel once the file is parsed and its bindings are collected, which is where every error
- * this check reports is raised, and calls `onParsed`. A plugin's `pre` runs after that and before
- * the transform, whose output nobody reads here and which is most of the work.
+ * this check reports is raised, and calls `onParsed` with the syntax tree. A plugin's `pre` runs
+ * after that and before the transform, whose output nobody reads here and which is most of the work.
  */
-function stopAfterParse(onParsed: () => void): () => { name: string; pre(): never } {
+function stopAfterParse(onParsed: (ast: unknown) => void): () => { name: string; pre(file: { ast: unknown }): never } {
   return () => ({
     name: "metaobjects-stop-after-parse",
-    pre() {
-      onParsed();
+    pre(file) {
+      onParsed(file.ast);
       throw new Error("parsed");
     },
   });
 }
 
-interface JitiParseError {
+export interface JitiParseError {
   line?: number;
   column?: number;
   message?: string;
@@ -42,7 +42,14 @@ interface JitiParseError {
 
 let parser: ReturnType<typeof createJiti> | undefined;
 
-function parseError(fullPath: string, content: string): JitiParseError | undefined {
+/** True for a TypeScript source this module can parse (a declaration file is not one). */
+export function isCheckedTypeScript(fullPath: string): boolean {
+  return CHECKED.has(extname(fullPath)) && !DECLARATION_FILE.test(fullPath);
+}
+
+/** The module's Babel syntax tree, or the parser's error (`{}` when it could not be read). Neither
+ *  is set when the parser stopped for a reason of its own. */
+export function parseTypeScriptModule(fullPath: string, content: string): { ast?: unknown; error?: JitiParseError } {
   // No disk cache: a check writes nothing.
   parser ??= createJiti(import.meta.url, { fsCache: false, moduleCache: false, jsx: true });
   // Global-hooks hygiene, as in `loadMetaobjectsConfig`. Babel's rewrite-stack-trace replaces
@@ -54,7 +61,7 @@ function parseError(fullPath: string, content: string): JitiParseError | undefin
   const prepareStackTraceBefore = Error.prepareStackTrace;
   const stackTraceLimitBefore = Error.stackTraceLimit;
   let out: string;
-  let parsedWhole = false;
+  let ast: unknown;
   try {
     out = parser.transform({
       source: content,
@@ -63,26 +70,26 @@ function parseError(fullPath: string, content: string): JitiParseError | undefin
       jsx: true,
       babel: {
         parserOpts: { plugins: ["decoratorAutoAccessors"] },
-        plugins: [stopAfterParse(() => { parsedWhole = true; })],
+        plugins: [stopAfterParse((tree) => { ast = tree; })],
       },
     });
   } finally {
     if (Error.prepareStackTrace !== prepareStackTraceBefore) Error.prepareStackTrace = prepareStackTraceBefore;
     if (Error.stackTraceLimit !== stackTraceLimitBefore) Error.stackTraceLimit = stackTraceLimitBefore;
   }
-  if (parsedWhole) return undefined;
+  if (ast !== undefined) return { ast };
   const at = out.indexOf(ERROR_MARK);
-  if (at === -1) return undefined;
+  if (at === -1) return {};
   const json = out.slice(at + ERROR_MARK.length).split("\n")[0]!.replace(/;\s*$/, "");
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
   } catch {
-    return {};
+    return { error: {} };
   }
-  if (typeof parsed !== "object" || parsed === null) return {};
+  if (typeof parsed !== "object" || parsed === null) return { error: {} };
   const err = parsed as JitiParseError;
-  return err.message?.startsWith(MISSING_PLUGIN) ? undefined : err;
+  return err.message?.startsWith(MISSING_PLUGIN) ? {} : { error: err };
 }
 
 /**
@@ -95,8 +102,8 @@ export function emittedTypeScriptProblems(
 ): string[] {
   const problems: string[] = [];
   for (const f of files) {
-    if (!CHECKED.has(extname(f.fullPath)) || DECLARATION_FILE.test(f.fullPath)) continue;
-    const err = parseError(f.fullPath, f.content);
+    if (!isCheckedTypeScript(f.fullPath)) continue;
+    const err = parseTypeScriptModule(f.fullPath, f.content).error;
     if (err === undefined) continue;
     const where = root !== undefined ? relative(root, f.fullPath) : f.fullPath;
     const pos = err.line !== undefined ? ` line ${err.line}${err.column !== undefined ? `:${err.column}` : ""}` : "";

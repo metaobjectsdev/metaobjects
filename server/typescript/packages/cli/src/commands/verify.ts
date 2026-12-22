@@ -45,6 +45,7 @@ import { loadMemoryOptionsFrom, loadMetaobjectsConfig, RemovedNamingConfigError,
 import { collectionLoadOptions } from "../lib/collection-load-options.js";
 import { schemaBuildOptions, type SchemaBuildOptions } from "../lib/schema-build-options.js";
 import { computeCodegenDrift } from "../lib/codegen-drift.js";
+import { zeroDependencyLine, zeroDependencyViolations } from "../lib/zero-dependency-check.js";
 import { computeGenInputs, decideVerifyNoDrift, isCi, withModel } from "../lib/gen-fingerprint.js";
 import { modelHashTree } from "@metaobjectsdev/codegen-ts";
 import { hasLegacyDocsBlock, legacyDocsConfigMessage, REMOVED_VERIFY_DOCS } from "../lib/docs-removed.js";
@@ -514,7 +515,7 @@ export async function verifyCommand(
   // Set when the uuid-values scan could not reach or read the database: a failure, not a finding.
   let uuidValuesRunError: string | undefined;
   const schemaExit = await runSchemaVerify();
-  const codegenExit = runCodegen ? await runCodegenVerify() : 0;
+  const codegenExit = runCodegen ? Math.max(await runCodegenVerify(), runZeroDependencyVerify()) : 0;
   const depsExit = runDeps ? await runDepsVerify() : 0;
   // The pre-upgrade uuid scan: what it found, for the structured payload.
   let uuidValueResults: UuidColumnResult[] | undefined;
@@ -2140,6 +2141,20 @@ export async function verifyCommand(
           "re-emit it), and keep constants of your own in a file of your own.",
       );
     }
+    return 1;
+  }
+
+  /** The package imports in a `zeroDependency` target, part of the codegen gate: 1 when there is one. */
+  function runZeroDependencyVerify(): number {
+    if (forgeConfig === undefined) return 0; // reported by runCodegenVerify
+    const violations = zeroDependencyViolations(forgeConfig, genConfigDir);
+    if (violations.length === 0) return 0;
+    const targets = [...new Set(violations.map((v) => v.target))].map((t) => `"${t}"`).join(", ");
+    log.error(`meta verify — a generated file imports a package, and target ${targets} sets zeroDependency: true:`);
+    for (const v of violations) log.error(`  ${zeroDependencyLine(v)}`);
+    log.error(
+      "Write that generator's output to another target, or remove zeroDependency from the target if the project may ship the package.",
+    );
     return 1;
   }
 

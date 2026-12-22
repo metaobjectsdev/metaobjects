@@ -16,7 +16,8 @@ import { log } from "../lib/log.js";
 import { cliVersion, isPrereleaseVersion } from "../lib/version.js";
 import { currentContentHash } from "../lib/agent-context-staleness.js";
 import { findWranglerConfig, parseWranglerConfig } from "@metaobjectsdev/migrate-ts";
-import { DEFAULT_DOCS_DIR } from "@metaobjectsdev/codegen-ts";
+import { DEFAULT_DOCS_DIR, generatorRegistry } from "@metaobjectsdev/codegen-ts";
+import { packageOf } from "../lib/catalog.js";
 import { describeError } from "../lib/error-text.js";
 import { installSetFor, ownPeerRange } from "../lib/install-set.js";
 import {
@@ -129,12 +130,13 @@ function codegenDialectOf(dialect: InitDialect): CodegenDialect {
   return dialect === "d1" ? "sqlite" : dialect;
 }
 
-function buildMetaobjectsConfigBody(dialect: InitDialect = "sqlite", withDocs = false, withServices = false): string {
+function buildMetaobjectsConfigBody(dialect: InitDialect = "sqlite", withDocs = false, withServices = false, contractOnly = false): string {
   // --with-services: the recommended service list (ADR-0067 §5.1, §8). D1 holds no transaction
   // across application code, so its service is generated without one.
   const serviceCalls = withServices ? recommendedServiceCalls({ interactiveTransactions: dialect !== "d1" }) : [];
   const factories = [
     ...(withServices ? recommendedServiceEntries().map((e) => e.factoryExport) : []),
+    ...(contractOnly ? [generatorRegistry[CONTRACT_ONLY_GENERATOR]!.factoryExport] : []),
     ...(withDocs ? ["docsSiteFile", "apiDocsFile"] : []),
   ];
   const generatorsImport =
@@ -142,6 +144,28 @@ function buildMetaobjectsConfigBody(dialect: InitDialect = "sqlite", withDocs = 
   const docsTarget = withDocs ? `  targets: { docs: { outDir: "${DEFAULT_DOCS_DIR}" } },\n` : "";
   const calls = [...serviceCalls, ...(withDocs ? ["docsSiteFile()", "apiDocsFile()"] : [])];
   const generators = `[${calls.join(", ")}]`;
+  if (contractOnly) {
+    const contractCall = `${generatorRegistry[CONTRACT_ONLY_GENERATOR]!.factoryExport}({ target: "${CONTRACT_ONLY_TARGET}" })`;
+    return `import { defineConfig } from "@metaobjectsdev/cli";
+${generatorsImport}
+export default defineConfig({
+  // Where a generator with no \`target\` of its own would write. Nothing listed here does.
+  outDir:  "${SCAFFOLD_OUT_DIR}",
+  dialect: "${codegenDialectOf(dialect)}",
+  outputLayout: "package",
+
+  // What this project ships: interfaces and parse<Name>() validators that import no package.
+  // zeroDependency makes \`meta verify --codegen\` fail when a generated file here imports one,
+  // so a generator that needs zod or an ORM goes to a target of its own.
+  targets: {
+    ${CONTRACT_ONLY_TARGET}: { outDir: "${CONTRACT_ONLY_OUT_DIR}", runtime: false, zeroDependency: true },
+${withDocs ? `    docs: { outDir: "${DEFAULT_DOCS_DIR}" },\n` : ""}  },
+
+  // The catalog of other generators: meta gen --list --probe
+  generators: [${[contractCall, ...calls].join(", ")}],
+});
+`;
+  }
   return `import { defineConfig } from "@metaobjectsdev/cli";
 ${generatorsImport}
 export default defineConfig({
@@ -176,6 +200,41 @@ export default defineConfig({
 ${docsTarget}  generators: ${generators},
 });
 `;
+}
+
+/** What `--contract-only` wires, and the target it writes to. */
+const CONTRACT_ONLY_GENERATOR = "plain-contracts";
+const CONTRACT_ONLY_TARGET = "contracts";
+const CONTRACT_ONLY_OUT_DIR = "src/contracts";
+
+/** The post-init message of `--contract-only`: no database step, and nothing to install to ship. */
+const CONTRACT_ONLY_NEXT_STEPS = `
+Initialized metaobjects/ + .metaobjects/ + metaobjects.config.ts for zero-dependency contracts
+
+Next steps:
+  1. Run your package manager's install: MetaObjects is a devDependency only
+  2. Author objects under metaobjects/
+  3. meta gen                  # writes interfaces and parse<Name>() to ${CONTRACT_ONLY_OUT_DIR}/
+  4. meta verify --codegen     # in CI: fails on drift, and on a generated file there that
+                               #   imports a package
+`;
+
+/**
+ * Refuse `--contract-only` beside a flag that asks for something else. Shared by the command (a
+ * usage error, exit 2) and `init()` (every other caller).
+ */
+export function assertContractOnlyFlags(
+  opts: Pick<InitOptions, "contractOnly" | "withServices" | "docsOnly" | "configOnly">,
+): void {
+  if (opts.contractOnly !== true) return;
+  if (opts.withServices === true) {
+    throw new Error(
+      "--contract-only ships no run-time dependency, and --with-services generates code that needs an ORM, zod and an HTTP framework. Pass one of them.",
+    );
+  }
+  for (const [flag, on] of [["--docs-only", opts.docsOnly], ["--config-only", opts.configOnly]] as const) {
+    if (on === true) throw new Error(`${flag} writes no metaobjects.config.ts, so it cannot be combined with --contract-only.`);
+  }
 }
 
 const SCAFFOLD_SUMMARY = `
@@ -268,6 +327,12 @@ export interface InitOptions {
    * with `interactiveTransactions: false`. Without the flag the list stays empty.
    */
   withServices?: boolean;
+  /**
+   * Scaffold for a project that ships no added dependency: `plainContracts()` writing to a
+   * `runtime: false`, `zeroDependency: true` target, and the MetaObjects packages declared in
+   * `devDependencies` only.
+   */
+  contractOnly?: boolean;
 }
 
 export interface InitResult {
@@ -758,6 +823,7 @@ export async function init(opts: InitOptions): Promise<InitResult> {
   // generated context.
   assertKnownStackValues({ servers: opts.servers ?? [], clients: opts.clients ?? [] });
   resolveInitDialect(opts);
+  assertContractOnlyFlags(opts);
   if (opts.skillsDir !== undefined) normalizeSkillsDir(opts.skillsDir);
   const result: InitResult = { created: [], preserved: [], removed: [], warnings: [] };
   const agentDir = join(opts.cwd, DEFAULT_METAOBJECTS_DIR);
@@ -874,7 +940,7 @@ export async function init(opts: InitOptions): Promise<InitResult> {
   if (!(await fileExists(forgeConfigPath))) {
     await writeFile(
       forgeConfigPath,
-      buildMetaobjectsConfigBody(resolveInitDialect(opts), opts.withDocs === true, opts.withServices === true),
+      buildMetaobjectsConfigBody(resolveInitDialect(opts), opts.withDocs === true, opts.withServices === true, opts.contractOnly === true),
       "utf8",
     );
     result.created.push("metaobjects.config.ts");
@@ -887,6 +953,13 @@ export async function init(opts: InitOptions): Promise<InitResult> {
       );
     }
   } else {
+    if (opts.contractOnly === true) {
+      result.warnings.push(
+        "--contract-only: metaobjects.config.ts already exists and was left alone. To generate the contracts, add " +
+          `\`plainContracts({ target: "${CONTRACT_ONLY_TARGET}" })\` from @metaobjectsdev/codegen-ts/generators to its ` +
+          `\`generators\`, and \`${CONTRACT_ONLY_TARGET}: { outDir: "${CONTRACT_ONLY_OUT_DIR}", runtime: false, zeroDependency: true }\` to its \`targets\`.`,
+      );
+    }
     if (opts.withDocs === true) {
       result.warnings.push(
         "--with-docs: metaobjects.config.ts already exists and was left alone. To write the docs, add " +
@@ -911,7 +984,7 @@ export async function init(opts: InitOptions): Promise<InitResult> {
     result.preserved.push(".gitignore");
   }
 
-  await prepareManifestForScaffold(opts.cwd, result, resolveInitDialect(opts));
+  await prepareManifestForScaffold(opts.cwd, result, resolveInitDialect(opts), opts.contractOnly === true);
 
   return result;
 }
@@ -938,7 +1011,7 @@ export async function init(opts: InitOptions): Promise<InitResult> {
  * accreted a second, and the second silently inherited the first's early returns. The
  * declarations are unconditional on a readable manifest — see the comment at that point.
  */
-async function prepareManifestForScaffold(cwd: string, result: InitResult, dialect: InitDialect): Promise<void> {
+async function prepareManifestForScaffold(cwd: string, result: InitResult, dialect: InitDialect, contractOnly: boolean): Promise<void> {
   const pkgPath = join(cwd, "package.json");
   if (!(await fileExists(pkgPath))) {
     // No package.json at all: say what is needed rather than inventing a manifest
@@ -1021,14 +1094,21 @@ async function prepareManifestForScaffold(cwd: string, result: InitResult, diale
   // sqlite project declares it here, at the range the CLI was tested against. Postgres, D1 and
   // MySQL have no driver of this kind to add: `pg` is the project's own, and D1 goes through
   // wrangler.
-  const driverAdded = dialect === "sqlite" ? declareSqliteDriver(pkg) : false;
+  //
+  // `--contract-only` declares the opposite set: no driver (there is no database), and the
+  // MetaObjects packages the scaffolded config imports, in devDependencies.
+  const driverAdded = !contractOnly && dialect === "sqlite" ? declareSqliteDriver(pkg) : false;
+  const devAdded = contractOnly ? declareContractOnlyPackages(pkg, result) : [];
+  if (devAdded.length > 0) {
+    result.warnings.push(`package.json: added ${devAdded.join(", ")} to devDependencies. Run your package manager's install to fetch them.`);
+  }
   if (driverAdded) {
     result.warnings.push(
       `package.json: added ${SQLITE_DRIVER} to dependencies, the driver \`meta migrate\` and \`meta verify --db\` use for SQLite. ` +
         "Run your package manager's install to fetch it.",
     );
   }
-  if (moduleSystemNote !== undefined || driverAdded) {
+  if (moduleSystemNote !== undefined || driverAdded || devAdded.length > 0) {
     // Preserve the file's existing indentation rather than reformatting someone's manifest.
     const indent = /\n(\s+)"/.exec(raw)?.[1] ?? "  ";
     await writeFile(pkgPath, `${JSON.stringify(pkg, null, indent)}\n`, "utf8");
@@ -1054,6 +1134,31 @@ function declareSqliteDriver(pkg: Record<string, unknown>): boolean {
   deps[SQLITE_DRIVER] = range ?? "*";
   pkg.dependencies = Object.fromEntries(Object.entries(deps).sort(([a], [b]) => a.localeCompare(b)));
   return true;
+}
+
+/**
+ * Declare the packages the `--contract-only` config imports in `devDependencies`, and return the
+ * ones added. A package already declared is left where it is; one a consumer would install
+ * (`dependencies`, `peerDependencies`, `optionalDependencies`) is named, because moving it is the
+ * project's decision.
+ */
+function declareContractOnlyPackages(pkg: Record<string, unknown>, result: InitResult): string[] {
+  const manifest = pkg as PackageManifest;
+  const shipped = Object.keys({
+    ...manifest.dependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies,
+  }).filter((name) => name.startsWith("@metaobjectsdev/"));
+  if (shipped.length > 0) {
+    result.warnings.push(
+      `package.json: ${shipped.join(", ")} would be installed with this package. Move ${shipped.length === 1 ? "it" : "them"} to devDependencies: the generated contracts import nothing.`,
+    );
+  }
+  const declared = declaredDependencyNames(manifest);
+  const added = ["@metaobjectsdev/cli", packageOf(CONTRACT_ONLY_GENERATOR)!].filter((name) => !declared.has(name));
+  if (added.length === 0) return [];
+  const dev = { ...manifest.devDependencies };
+  for (const name of added) dev[name] = `^${cliVersion()}`;
+  pkg.devDependencies = Object.fromEntries(Object.entries(dev).sort(([a], [b]) => a.localeCompare(b)));
+  return added;
 }
 
 /** True when the project has hand-written CommonJS at the root (excluding tooling dirs). */
@@ -1134,6 +1239,7 @@ export async function initCommand(args: string[], cwd: string): Promise<number> 
     // init failure gets. `init()` refuses it too, which is what covers every other door.
     assertKnownStackValues({ servers: flags.servers ?? [], clients: flags.clients ?? [] });
     resolveInitDialect(flags);
+    assertContractOnlyFlags(flags);
     if (flags.skillsDir !== undefined) normalizeSkillsDir(flags.skillsDir);
   } catch (err) {
     log.error(describeError(err));
@@ -1158,6 +1264,7 @@ export async function initCommand(args: string[], cwd: string): Promise<number> 
       configOnly: flags.configOnly,
       withDocs: flags.withDocs,
       withServices: flags.withServices,
+      contractOnly: flags.contractOnly,
     });
 
     if (result.alreadyInitialized) {
@@ -1209,7 +1316,8 @@ export async function initCommand(args: string[], cwd: string): Promise<number> 
       } else {
         // The migrate step only for a chosen dialect: an unflagged init picks no migration tool.
         const chosen = flags.dialect !== undefined || flags.d1 === true;
-        log.info(nextStepsBlock(chosen ? resolveInitDialect(flags) : undefined));
+        if (flags.contractOnly) log.info(CONTRACT_ONLY_NEXT_STEPS);
+        else log.info(nextStepsBlock(chosen ? resolveInitDialect(flags) : undefined));
         // Surface any scaffold warnings (e.g. the #77 monorepo-subdir agent-context
         // discovery warning) — these are otherwise dropped on the normal init path.
         for (const w of result.warnings) log.warn(w);

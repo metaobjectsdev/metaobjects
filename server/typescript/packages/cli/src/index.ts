@@ -32,6 +32,7 @@ COMMANDS:
   init                  Scaffold a MetaObjects project in the current repo
   init --refresh-docs   Refresh .metaobjects/AGENTS.md and the skills after CLI upgrades
   init --with-docs      Scaffold with documentation wired (docsSiteFile(), apiDocsFile()) so the first \`meta gen\` writes it
+  init --contract-only  Scaffold for a project that ships no added dependency: plain TypeScript contracts, devDependencies only
   init --config-only    Write only .metaobjects/config.json — for a Maven- or pip-rooted project
   agent-docs            Scaffold only the agent-context (.metaobjects/AGENTS.md + skills) — canonical redirect target for all language ports
   gen [<entity>...]     Codegen TS targets from your declared metadata
@@ -596,6 +597,11 @@ FLAGS:
   --with-services       Wire the recommended service list (entityFile(), rulesNamesFile(),
                         contractTypes(), serviceFile(), serviceRoutesFile()) instead of an
                         empty one: one transaction per write, the declared rules enforced
+  --contract-only       For a package that ships no added dependency: wire plainContracts()
+                        (interfaces and parse<Name>() validators that import no package) into
+                        a target of its own, add MetaObjects to devDependencies only, and no
+                        ORM, zod or database driver. meta verify --codegen then fails when a
+                        generated file in that target imports a package
   --help, -h            Print this help
 `,
   "agent-docs": `meta agent-docs — scaffold the agent-context (.metaobjects/AGENTS.md + the metaobjects-* skills)

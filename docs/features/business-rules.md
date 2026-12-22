@@ -395,6 +395,18 @@ member: `plainContracts({ nullable: ["Order.note"], nullableItems: ["Order.score
 member is always there, typed `T | null`, and a missing one reads as `null`; `nullableItems` allows
 `null` elements in an array. A name the model does not have is an error.
 
+`meta init --contract-only` scaffolds a project of this kind: `plainContracts()` writing to
+`src/contracts`, the MetaObjects packages in `devDependencies` only, and no ORM, zod or database driver.
+Its target carries the promise, and any other target may set it too:
+
+```ts
+targets: { contracts: { outDir: "src/contracts", runtime: false, zeroDependency: true } },
+```
+
+`zeroDependency: true` makes `meta verify --codegen` fail, naming the file and the import, when a
+generated file in that target imports a package at run time. Type-only imports, Node built-ins and
+imports of other generated files are allowed.
+
 ## The service layer (TypeScript)
 
 `serviceFile()` (stable name `service`, layer `service`, ejectable) writes the layer a route, a job
