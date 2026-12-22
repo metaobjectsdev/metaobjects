@@ -81,6 +81,11 @@
             <artifactId>metaobjects-metadata</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>com.metaobjects</groupId>
+            <artifactId>metaobjects-omdb</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- Code Generation Dependencies -->
         <dependency>
             <groupId>com.metaobjects</groupId>

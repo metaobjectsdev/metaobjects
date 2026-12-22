@@ -5,7 +5,7 @@
   time `generate` or `verify` has a `.kt` file to check, using your `settings.xml`, mirrors and local
   repository. A first install of the plugin goes from about 73 MB to about 10 MB.
   `metaobjects-metadata` also no longer depends on `xercesImpl`, `xml-apis` or
-  `commons-collections4`, and the plugin no longer depends on `metaobjects-omdb`: none was used.
+  `commons-collections4`, which it did not use.
 
   Upgrading: a Kotlin project whose build runs offline must have the parser in its local repository
   first (`mvn dependency:get -Dartifact=org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.24`);
