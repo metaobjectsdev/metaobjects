@@ -49,7 +49,7 @@ export const REFERENCE_GENERATOR_NAMES = [
   // the models, with `buildPrismaSchema` and the renderers handed over beside it.
   "prisma-schema",
   "node-sqlite-queries",
-  "sqlite-schema",
+  "schema-module",
   // The contract emitters (FR-022): which objects get a schema or a route in the document, and where
   // the files land, with the field mapping and the document builder handed over beside them.
   "contract-schema", "openapi",

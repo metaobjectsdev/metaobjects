@@ -247,10 +247,10 @@ describe("eject contract (typescript) — an owned generator owns what writes it
 
   test("each generator's copy count is stable: the closure is what the registry says it is", () => {
     // `requirement-tests` calls no template module (it renders its own stub and takes only
-    // types from the engine) and neither does `sqlite-schema` (the DDL text comes from the
+    // types from the engine) and neither does `schema-module` (the DDL text comes from the
     // migrate package); every other generator calls one (`metamodel-docs` the page
     // render call, over data the metamodel package builds).
-    const callsNone = new Set(["requirement-tests", "sqlite-schema"]);
+    const callsNone = new Set(["requirement-tests", "schema-module"]);
     for (const [name, copy] of owned) {
       const templates = copy.files.filter((f) => f.includes(`${join("codegen", "templates")}`));
       expect(templates.length > 0, name).toBe(!callsNone.has(name));
@@ -342,7 +342,7 @@ function agentSchema(root: Awaited<ReturnType<MetaDataLoader["load"]>>["root"]):
 }
 
 /** The generators that write for SQLite alone and refuse the Postgres config the rest run under. */
-const SQLITE_ONLY: ReadonlySet<string> = new Set(["node-sqlite-queries", "sqlite-schema"]);
+const SQLITE_ONLY: ReadonlySet<string> = new Set(["node-sqlite-queries", "schema-module"]);
 
 /** Run one generator over one corpus; the files it wrote. */
 async function emit(

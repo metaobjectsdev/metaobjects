@@ -354,7 +354,7 @@ const FACTORY_OPTIONS: Record<string, unknown> = {
 };
 
 /** The generators that write for SQLite alone and refuse the Postgres config the rest run under. */
-const SQLITE_ONLY: ReadonlySet<string> = new Set(["node-sqlite-queries", "sqlite-schema"]);
+const SQLITE_ONLY: ReadonlySet<string> = new Set(["node-sqlite-queries", "schema-module"]);
 
 /** The key a refusal is recorded under, in place of the files a run would have written. */
 const REFUSED = "<refused>";

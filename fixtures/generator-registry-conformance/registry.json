@@ -84,7 +84,7 @@
       "eject": "full",
       "ports": ["typescript"]
     },
-    "sqlite-schema": {
+    "schema-module": {
       "concept": "The model's SQLite DDL as one importable module, so a shipped package can create its own tables.",
       "tier": "native",
       "layer": "persistence",
@@ -138,6 +138,7 @@
       "concept": "Contracts with no run-time dependency: a type and a parser per shape of each entity, projection, value object and discriminated union, in files that import nothing but each other. The parsers enforce the rules the port's other validators do and report every problem with its path.",
       "tier": "native",
       "layer": "model",
+      "note": "TYPESCRIPT ONLY so far, an open gap rather than a design limit: the generated validators of Python (Pydantic), Java and Kotlin (Jakarta Validation) also need a third-party library, so a package in those languages that may not ship one has no counterpart yet. C# validates with DataAnnotations, which is part of .NET.",
       "eject": "full",
       "ports": ["typescript"]
     },
