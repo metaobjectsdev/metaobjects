@@ -98,7 +98,7 @@ function walkFiles(root: string, dir = root): string[] {
 }
 
 /** The generators that write for SQLite alone and refuse the Postgres config the rest run under. */
-const SQLITE_ONLY: ReadonlySet<string> = new Set(["node-sqlite-queries", "sqlite-schema"]);
+const SQLITE_ONLY: ReadonlySet<string> = new Set(["node-sqlite-queries", "schema-module"]);
 
 /** What one generator set emits for a model: project-relative path → contents, or the
  *  error text when the run threw (a throw must be identical with and without, too). */
@@ -204,7 +204,7 @@ const AGENT_SCHEMA_PAGE = `${OUT}/agent/schema.md`;
 /** The OpenAPI document, one for the whole model, so a served report adds to it. */
 const OPENAPI_DOC = `${OUT}/openapi.json`;
 /** The SQLite DDL module, one for the whole model: a served report adds its view. */
-const SQLITE_SCHEMA = `${OUT}/sqlite-schema.ts`;
+const SCHEMA_MODULE = `${OUT}/schema-module.ts`;
 /** The security suite, one for the whole model: its route inventory gains the served report. */
 const SECURITY_SUITE = `${OUT}/security/security.test.ts`;
 /** The client UI generators that emit NOTHING for a report: a report has a list hook and no
@@ -310,7 +310,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
         expect(actual).toEqual(expected);
         return;
       }
-      expectOnlyAdds(expected, actual, ADDED_FOR_WITH[name] ?? ADDED_ON_SQLITE[name] ?? [], [OPENAPI_DOC, SECURITY_SUITE, SQLITE_SCHEMA, ...(SERVICE_GROWS[name] ?? [])]);
+      expectOnlyAdds(expected, actual, ADDED_FOR_WITH[name] ?? ADDED_ON_SQLITE[name] ?? [], [OPENAPI_DOC, SECURITY_SUITE, SCHEMA_MODULE, ...(SERVICE_GROWS[name] ?? [])]);
       for (const path of SERVICE_GROWS[name] ?? []) {
         // A served report's service code names it, and it moves nothing it had: past the
         // imports (which gain the report's names and helpers), every line of the file is still
@@ -321,11 +321,11 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
         for (const line of bodyOf(actual[path]!)) if (line === before[kept]) kept++;
         expect(kept).toBe(before.length);
       }
-      if (name === "sqlite-schema") {
+      if (name === "schema-module") {
         // Past the comment at the top, the report adds its view and moves nothing that was there.
-        const before = new Set(actual[SQLITE_SCHEMA]!.split("\n"));
-        expect(expected[SQLITE_SCHEMA]!.split("\n").filter((l) => !before.has(l))).toEqual([]);
-        expect(actual[SQLITE_SCHEMA]).toContain("CREATE VIEW");
+        const before = new Set(actual[SCHEMA_MODULE]!.split("\n"));
+        expect(expected[SCHEMA_MODULE]!.split("\n").filter((l) => !before.has(l))).toEqual([]);
+        expect(actual[SCHEMA_MODULE]).toContain("CREATE VIEW");
       }
       if (name === "openapi") expectOpenApiAddsOnlyTheServedReport(expected[OPENAPI_DOC]!, actual[OPENAPI_DOC]!);
       if (name === "security-tests") {

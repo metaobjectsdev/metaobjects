@@ -70,6 +70,14 @@ const MODEL = JSON.stringify({
       { "field.string": { name: "label" } },
       { "identity.primary": { name: "pk", "@fields": "id", "@generation": "uuid" } },
     ] } },
+    // Fields named like the list options they are filtered beside.
+    { "object.entity": { name: "Slot", children: [
+      { "source.rdb": { "@table": "slots" } },
+      id, key,
+      { "field.int": { name: "sort", ...list } },
+      { "field.int": { name: "limit", ...list } },
+      { "field.string": { name: "offset", ...list } },
+    ] } },
     { "object.entity": { name: "Parcel", children: [
       { "source.rdb": { "@table": "parcels", "@role": "primary" } },
       { "source.rdb": { "@kind": "view", "@view": "v_parcels", "@role": "replica" } },
@@ -108,18 +116,21 @@ import { Hono } from "hono";
 import * as sStore from "./sqlite/Store.sqlite";
 import * as sItem from "./sqlite/Item.sqlite";
 import * as sToken from "./sqlite/Token.sqlite";
+import * as sSlot from "./sqlite/Slot.sqlite";
 import * as sParcel from "./sqlite/Parcel.sqlite";
 import * as sCard from "./sqlite/StoreCard.sqlite";
 import * as sPayment from "./sqlite/Payment.sqlite";
 import * as dStore from "./drizzle/Store.queries";
 import * as dItem from "./drizzle/Item.queries";
 import * as dToken from "./drizzle/Token.queries";
+import * as dSlot from "./drizzle/Slot.queries";
 import * as dParcel from "./drizzle/Parcel.queries";
 import * as dCard from "./drizzle/StoreCard.queries";
 import * as dPayment from "./drizzle/Payment.queries";
 import { registerItemRoutes } from "./drizzle/Item.routes.hono";
 import { registerPaymentRoutes } from "./drizzle/Payment.routes.hono";
 import { registerParcelRoutes } from "./drizzle/Parcel.routes.hono";
+import { registerSlotRoutes } from "./drizzle/Slot.routes.hono";
 import { registerStoreRoutes } from "./drizzle/Store.routes.hono";
 import SCHEMA from "./schema.json";
 
@@ -139,9 +150,10 @@ registerItemRoutes(app, { db: orm });
 registerPaymentRoutes(app, { db: orm });
 registerParcelRoutes(app, { db: orm });
 registerStoreRoutes(app, { db: orm });
+registerSlotRoutes(app, { db: orm });
 
-const S = { ...sStore, ...sItem, ...sToken, ...sParcel, ...sCard, ...sPayment };
-const D = { ...dStore, ...dItem, ...dToken, ...dParcel, ...dCard, ...dPayment };
+const S = { ...sStore, ...sItem, ...sToken, ...sSlot, ...sParcel, ...sCard, ...sPayment };
+const D = { ...dStore, ...dItem, ...dToken, ...dSlot, ...dParcel, ...dCard, ...dPayment };
 const out = { functions: { mine: Object.keys(S).sort(), theirs: Object.keys(D).sort() }, calls: [], lists: [], refused: {}, extra: {} };
 const attempt = async (f) => { try { return { value: await f() }; } catch (e) { return { threw: true, message: String(e.message).slice(0, 200) }; } };
 const call = async (fn, ...args) => {
@@ -244,6 +256,11 @@ await items("filter[and][0][storeId][eq]=1&filter[and][1][active][eq]=true", { a
 await listed("listStores", "/stores", f("homeCity", "eq", "Oslo"), { homeCity: "Oslo" });
 await listed("listParcels", "/parcels", f("storeName", "eq", "South"), { storeName: "South" });
 await listed("listPayments", "/payments", f("cents", "gt", "100") + "&sort=cents:desc", { cents: { gt: 100 }, sort: "cents:desc" });
+await call("createSlot", { sort: 1, limit: 10, offset: "a" });
+await call("createSlot", { sort: 2, limit: 20, offset: "b" });
+await call("createSlot", { sort: 3, limit: 20, offset: "c" });
+await listed("listSlots", "/slots", "filter[and][0][limit][eq]=20&sort=sort:desc&offset=1", { and: [{ limit: 20 }], sort: "sort:desc", offset: 1 });
+await listed("listSlots", "/slots", "filter[or][0][sort][eq]=1&filter[or][1][offset][eq]=c", { or: [{ sort: 1 }, { offset: "c" }] });
 
 // The same refusals, by the function and by the route.
 const bad = async (name, query, opts) => {
@@ -399,12 +416,19 @@ describe("the emitted modules", () => {
       await generate(dir, await load(), [nodeSqliteQueriesFile()], layout);
       const at = layout === "flat" ? "" : "acme/shop/";
       expect(files(dir)).toEqual([
-        ...["Item", "Parcel", "Payment", "Store", "StoreCard", "Token"].map((n) => `${at}${n}.sqlite.ts`), "node-sqlite-support.ts",
+        ...["Item", "Parcel", "Payment", "Slot", "Store", "StoreCard", "Token"].map((n) => `${at}${n}.sqlite.ts`), "node-sqlite-support.ts",
       ].sort());
       for (const f of files(dir)) {
         const imports = [...readFileSync(join(dir, f), "utf8").matchAll(/^(.*) from "([^".][^"]*)";$/gm)].map((m) => m[0]);
         expect([f, imports]).toEqual([f, ['import type { DatabaseSync } from "node:sqlite";']]);
       }
+      writeFileSync(join(dir, "use.ts"), [
+        `import type { SlotFilter } from "./${at}Slot.sqlite";`,
+        'export const named: SlotFilter = { limit: 5, sort: "sort:desc", and: [{ sort: { gt: 1 }, offset: "a", or: [{ limit: 20 }] }] };',
+        "// @ts-expect-error a page is not taken in a branch, where the name is the field's",
+        'export const paged: SlotFilter = { and: [{ sort: "sort:desc" }] };',
+        "",
+      ].join("\n"));
       const program = ts.createProgram(files(dir).map((f) => join(dir, f)), {
         strict: true, noEmit: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true, noUnusedLocals: true,
         noUnusedParameters: true, noPropertyAccessFromIndexSignature: true, verbatimModuleSyntax: true, isolatedModules: true,

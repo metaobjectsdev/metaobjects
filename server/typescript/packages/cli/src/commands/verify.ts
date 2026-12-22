@@ -9,9 +9,8 @@
 
 import { ENUM_LENGTH_HINT, isEnumLengthRefusal } from "../lib/enum-length-refusal.js";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { join, relative, resolve as resolvePath } from "node:path";
-import { parseVerifyArgs, type JsonInputFlags, type MigrateFlags, type VerifyFlags } from "../lib/args.js";
+import { parseVerifyArgs, type MigrateFlags, type VerifyFlags } from "../lib/args.js";
 import { log } from "../lib/log.js";
 import { requirementLedgerRows, type RequirementLedgerRow } from "../lib/requirement-ledger.js";
 import { warnUnenforcedFkTargets } from "../lib/fk-target-warning.js";
@@ -46,9 +45,6 @@ import { loadMemoryOptionsFrom, loadMetaobjectsConfig, RemovedNamingConfigError,
 import { collectionLoadOptions } from "../lib/collection-load-options.js";
 import { schemaBuildOptions, type SchemaBuildOptions } from "../lib/schema-build-options.js";
 import { computeCodegenDrift } from "../lib/codegen-drift.js";
-import { checkJsonInput, JsonInputError, type JsonInputResult } from "../lib/json-input-check.js";
-import type { MetaRoot } from "@metaobjectsdev/metadata";
-import { zeroDependencyLine, zeroDependencyViolations } from "../lib/zero-dependency-check.js";
 import { computeGenInputs, decideVerifyNoDrift, isCi, withModel } from "../lib/gen-fingerprint.js";
 import { modelHashTree } from "@metaobjectsdev/codegen-ts";
 import { hasLegacyDocsBlock, legacyDocsConfigMessage, REMOVED_VERIFY_DOCS } from "../lib/docs-removed.js";
@@ -208,54 +204,6 @@ function refuseEnumLength(err: Error): number {
   return 1;
 }
 
-/** The whole of stdin, as text. */
-async function readStdin(): Promise<string> {
-  if (process.stdin.isTTY === true) {
-    throw new JsonInputError("no file was named and nothing is piped in. Run: meta verify --json-input <Object> <file>");
-  }
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk as Uint8Array));
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-/**
- * `--json-input`: 0 when every document is valid, 1 when one is not, 2 when nothing was checked (an
- * unknown object, a file that cannot be read). One `<file>:<line>: <path>: <reason>` per problem on
- * stderr, and in a structured format the same as one document on stdout.
- */
-async function runJsonInputVerify(
-  input: JsonInputFlags,
-  root: MetaRoot,
-  config: MetaobjectsGenConfig | undefined,
-  cwd: string,
-  fmt: OutputFormat,
-): Promise<number> {
-  const source = input.file ?? "stdin";
-  const readInput = (): Promise<string> =>
-    input.file === undefined
-      ? readStdin()
-      : readFile(resolvePath(cwd, input.file), "utf8").catch((err: unknown) => {
-          throw new JsonInputError(`cannot read ${source}: ${describeError(err)}`);
-        });
-  let result: JsonInputResult;
-  try {
-    result = await checkJsonInput(root, input.object, readInput, { jsonl: input.jsonl, config });
-  } catch (err) {
-    if (!(err instanceof JsonInputError)) throw err;
-    log.error(`verify --json-input: ${err.message}`);
-    emitStructured({ error: err.message }, fmt);
-    return 2;
-  }
-  const { documents, problems } = result;
-  for (const p of problems) console.error(`${source}:${p.line}: ${p.path === "" ? "" : `${p.path}: `}${p.message}`);
-  const valid = problems.length === 0;
-  if (fmt === "text" && valid) {
-    log.info(`meta verify — ${source}: ${documents} document${documents === 1 ? "" : "s"} valid as ${input.object}`);
-  }
-  emitStructured({ valid, object: input.object, source, documents, problems }, fmt);
-  return valid ? 0 : 1;
-}
-
 export async function verifyCommand(
   args: string[],
   cwd: string,
@@ -372,13 +320,12 @@ export async function verifyCommand(
   const genConfigDir = resolveGenConfigDir(cwd, collection.configDir);
 
   // Advisory: nudge to refresh the agent context and skills if they predate this CLI.
-  // Neither this nor the next is about a JSON document, and a script may run that check many times.
-  if (flags.jsonInput === undefined) warnIfAgentContextStale(projectRoot);
+  warnIfAgentContextStale(projectRoot);
   // Advisory: the committed hash manifest is what makes hand-edit detection work on a
   // machine that did not generate the output. Silent unless it is ignored. Keyed on
   // projectRoot, not cwd, for the same reason its neighbour is — the manifest belongs to
   // whichever directory `resolveCollection` decided the metadata lives in.
-  if (flags.jsonInput === undefined) warnIfManifestIgnored(projectRoot);
+  warnIfManifestIgnored(projectRoot);
 
   // Best-effort load of metaobjects.config.ts. Two consumers:
   //  1) consumer-supplied providers (e.g. a `template.toolcall` subtype) threaded
@@ -482,10 +429,8 @@ export async function verifyCommand(
         ? suggestions.join(" ")
         : isStrictAttr ? strictHint : "fix the metadata error above and re-run",
     }, fmt);
-    // For --json-input, 1 says the document is wrong; here it was never read.
-    return flags.jsonInput === undefined ? 1 : 2;
+    return 1;
   }
-  if (flags.jsonInput !== undefined) return runJsonInputVerify(flags.jsonInput, root, forgeConfig, cwd, fmt);
   // rc.21 part B (I2): an extender whose view now returns every row of a TPH base.
   warnWidenedExtenders(root, (line) => log.warn(line));
 
@@ -569,7 +514,7 @@ export async function verifyCommand(
   // Set when the uuid-values scan could not reach or read the database: a failure, not a finding.
   let uuidValuesRunError: string | undefined;
   const schemaExit = await runSchemaVerify();
-  const codegenExit = runCodegen ? Math.max(await runCodegenVerify(), runZeroDependencyVerify()) : 0;
+  const codegenExit = runCodegen ? await runCodegenVerify() : 0;
   const depsExit = runDeps ? await runDepsVerify() : 0;
   // The pre-upgrade uuid scan: what it found, for the structured payload.
   let uuidValueResults: UuidColumnResult[] | undefined;
@@ -2195,20 +2140,6 @@ export async function verifyCommand(
           "re-emit it), and keep constants of your own in a file of your own.",
       );
     }
-    return 1;
-  }
-
-  /** The package imports in a `zeroDependency` target, part of the codegen gate: 1 when there is one. */
-  function runZeroDependencyVerify(): number {
-    if (forgeConfig === undefined) return 0; // reported by runCodegenVerify
-    const violations = zeroDependencyViolations(forgeConfig, genConfigDir);
-    if (violations.length === 0) return 0;
-    const targets = [...new Set(violations.map((v) => v.target))].map((t) => `"${t}"`).join(", ");
-    log.error(`meta verify — a generated file imports a package, and target ${targets} sets zeroDependency: true:`);
-    for (const v of violations) log.error(`  ${zeroDependencyLine(v)}`);
-    log.error(
-      "Write that generator's output to another target, or remove zeroDependency from the target if the project may ship the package.",
-    );
     return 1;
   }
 

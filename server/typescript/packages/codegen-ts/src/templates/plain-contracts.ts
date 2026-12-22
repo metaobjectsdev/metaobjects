@@ -37,9 +37,12 @@ import {
   OBJECT_SUBTYPE_VALUE,
   STRING_FORMAT_EMAIL,
   STRING_FORMAT_HOSTNAME,
+  WIRE_NULL_MEMBERS_EMIT,
+  WIRE_NULL_MEMBERS_OMIT,
   isMetaObject,
   type MetaField,
   type MetaObject,
+  wireFormatOf,
 } from "@metaobjectsdev/metadata";
 import { isRequired, mapColumnType } from "../column-mapper.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
@@ -88,45 +91,6 @@ import {
   type SchemaFieldShape,
 } from "./zod-validators.js";
 
-/** The members of a plain contract that travel as null, by `Object.member` (or `pkg::Object.member`). */
-export interface PlainNulls {
-  /** Always sent, and null when there is no value. */
-  readonly nullable: ReadonlySet<string>;
-  /** Arrays whose elements may be null. */
-  readonly nullableItems: ReadonlySet<string>;
-}
-
-/** Whether `set` names `member` of `obj`, by the object's short or qualified name. */
-function names(set: ReadonlySet<string>, obj: MetaObject, member: string): boolean {
-  return set.has(`${obj.name}.${member}`) || set.has(`${obj.resolutionKey()}.${member}`);
-}
-
-/**
- * Check the generator's null options against the model: each names a member of one of `objects`,
- * a `nullable` one is not required (the model says it always has a value), and a `nullableItems`
- * one is an array.
- */
-export function plainNulls(
-  objects: readonly MetaObject[],
-  nullable: readonly string[],
-  nullableItems: readonly string[],
-): PlainNulls {
-  const check = (option: string, ref: string, fault: (f: MetaField) => string | undefined): void => {
-    const named = objects.flatMap((o) =>
-      memberFields(o).filter((f) => ref === `${o.name}.${f.name}` || ref === `${o.resolutionKey()}.${f.name}`));
-    if (named.length === 0) throw new Error(`plain-contracts: ${option} names "${ref}", which is not a member of an object it covers`);
-    for (const f of named) {
-      const why = fault(f);
-      if (why !== undefined) throw new Error(`plain-contracts: ${option} names "${ref}", ${why}`);
-    }
-  };
-  for (const ref of nullable) {
-    check("nullable", ref, (f) => fieldBounds(f).isRequired ? "which the model marks required, so it is never null" : undefined);
-  }
-  for (const ref of nullableItems) check("nullableItems", ref, (f) => f.resolvedIsArray() ? undefined : "which is not an array");
-  return { nullable: new Set(nullable), nullableItems: new Set(nullableItems) };
-}
-
 /** Every member any of an object's shapes has: flattened for what is sent, nested for what is read. */
 function memberFields(obj: MetaObject): MetaField[] {
   return [...new Map([...obj.fields(), ...flatSurfaceFields(obj)].map((f) => [f.name, f])).values()];
@@ -145,10 +109,11 @@ export function plainSharedEnums(objects: readonly MetaObject[]): SharedEnum[] {
 /**
  * Which rules a value is read by:
  *   - `write`: everything the model declares, and the wire rewrites (decimal, UTC, duration);
+ *   - `document`: the same, for an object that is read, so a value object in it is read too;
  *   - `row`: a subtype's row, whose formats are not checked again but whose bounds are;
  *   - `view`: a stored object's row, which carries types and formats only.
  */
-type Rules = "write" | "row" | "view";
+type Rules = "write" | "document" | "row" | "view";
 
 interface Value { readonly type: string; readonly read: string }
 
@@ -175,7 +140,6 @@ class PlainContractModule {
   constructor(
     private readonly obj: MetaObject,
     private readonly ctx: RenderContext,
-    private readonly nulls: PlainNulls,
   ) {
     this.path = plainContractPath(ctx.outputLayout, obj);
     this.c = this.w.useNamespace("c", this.specifier(PLAIN_CONTRACT_READERS_FILE));
@@ -189,7 +153,8 @@ class PlainContractModule {
     const { obj, ctx } = this;
     const { create, patch } = entityTypeNames(obj);
     const subtypes = tphConcreteSubtypes(obj, ctx.loadedRoot);
-    const sends = obj.subType !== OBJECT_SUBTYPE_VALUE && !isProjection(obj);
+    const isValue = obj.subType === OBJECT_SUBTYPE_VALUE;
+    const sends = !isValue && !isProjection(obj);
     if (subtypes.length > 0) {
       this.union(obj.name, subtypes, (s) => s.name);
       if (sends) this.union(create, subtypes, (s) => entityTypeNames(s).create);
@@ -197,8 +162,16 @@ class PlainContractModule {
     }
     const inserted = insertSchemaFields(obj);
     const shapes: { name: string; members: Member[]; crossField: boolean; doc?: string }[] = [
-      { name: obj.name, members: this.recordMembers(inserted), crossField: !this.isStored() },
+      { name: obj.name, members: this.recordMembers(), crossField: !this.isStored() },
     ];
+    if (isValue) {
+      shapes.push({
+        name: create,
+        members: this.sentMembers(inserted),
+        crossField: true,
+        doc: `${obj.name} as a caller sends it: a member with no value is left out.`,
+      });
+    }
     if (sends) {
       shapes.push(
         { name: create, members: this.sentMembers(inserted), crossField: true, doc: `What a caller sends to create ${obj.name}.` },
@@ -224,14 +197,14 @@ class PlainContractModule {
   }
 
   /** The members of `<Name>` itself. A stored object's are its row's, as contractTypes() reads one;
-   *  a value object's are the ones it is sent with; an entity with no store has every member. */
-  private recordMembers(inserted: readonly SchemaFieldShape[]): Member[] {
+   *  a value object's are its document's; an entity with no store has every member. */
+  private recordMembers(): Member[] {
     const { obj, ctx } = this;
-    if (obj.subType === OBJECT_SUBTYPE_VALUE) return this.sentMembers(inserted);
+    if (obj.subType === OBJECT_SUBTYPE_VALUE) return flatSurfaceFields(obj).map((f) => this.documentMember(f));
     const keys = new Set(primaryIdentityFieldNames(obj));
     if (!this.isStored()) {
       return flatSurfaceFields(obj).map((f) =>
-        this.pinned(f) ?? this.member(f, this.value(f, "write"), !keys.has(f.name) && (fieldWillBeOptional(f) || f.isDerived())));
+        this.pinned(f) ?? this.member(f, this.value(f, "document"), !keys.has(f.name) && (fieldWillBeOptional(f) || f.isDerived())));
     }
     if (isTphSubtype(obj)) {
       return flatSurfaceFields(obj).map((f) =>
@@ -242,6 +215,15 @@ class PlainContractModule {
         mapColumnType(f, ctx.dialect, ctx.columnNamingStrategy, ctx.timestampMode).modifiers.includes(".notNull()");
       return this.member(f, this.value(f, "view"), false, !notNull);
     });
+  }
+
+  /** A member of a value object as it is read. One with no value follows the project's
+   *  `wire.nullMembers`, as in the JSON Schema of the same shape (contract/object-schema.ts). */
+  private documentMember(field: MetaField): Member {
+    const value = this.value(field, "document");
+    if (isRequired(field)) return this.member(field, value, false);
+    const { nullMembers } = wireFormatOf(this.obj);
+    return this.member(field, value, nullMembers !== WIRE_NULL_MEMBERS_EMIT, nullMembers !== WIRE_NULL_MEMBERS_OMIT);
   }
 
   private sentMembers(fields: readonly SchemaFieldShape[]): Member[] {
@@ -270,9 +252,6 @@ class PlainContractModule {
   }
 
   private member(field: MetaField, value: Value, optional: boolean, nullable = false): Member {
-    if (names(this.nulls.nullable, this.obj, field.name)) {
-      return { field, optional: false, type: `${value.type} | null`, read: `${this.c}.orNull(${value.read})` };
-    }
     const v = nullable ? this.nullable(value) : value;
     return { field, optional, ...(optional ? this.optional(v) : v) };
   }
@@ -293,9 +272,8 @@ class PlainContractModule {
   }
 
   private value(field: MetaField, rules: Rules): Value {
-    const element = this.element(field, rules);
-    if (!field.resolvedIsArray()) return element;
-    const item = names(this.nulls.nullableItems, this.obj, field.name) ? this.nullable(element) : element;
+    const item = this.element(field, rules);
+    if (!field.resolvedIsArray()) return item;
     const b = fieldBounds(field);
     const bounds = rules === "view" ? "" : options({ min: b.arrMin, max: b.arrMax });
     return {
@@ -308,6 +286,7 @@ class PlainContractModule {
   private element(field: MetaField, rules: Rules): Value {
     const { c } = this;
     const unknown: Value = { type: "unknown", read: `${c}.unknown()` };
+    const checked = rules === "write" || rules === "document";
     const b = fieldBounds(field);
     const text = (format?: string): Value => ({
       type: "string",
@@ -317,11 +296,11 @@ class PlainContractModule {
 
     switch (field.subType) {
       case FIELD_SUBTYPE_OBJECT:
-        return this.reference(field) ?? unknown;
+        return this.reference(field, rules) ?? unknown;
       case FIELD_SUBTYPE_MAP: {
         if (rules === "view") return unknown;
         const valueType = field.attr(FIELD_ATTR_VALUE_TYPE);
-        const v = this.reference(field) ?? this.scalar(typeof valueType === "string" ? valueType : "");
+        const v = this.reference(field, rules) ?? this.scalar(typeof valueType === "string" ? valueType : "");
         return { type: `Record<string, ${v.type}>`, read: `${c}.map(${v.read})` };
       }
       case FIELD_SUBTYPE_INT:
@@ -333,17 +312,17 @@ class PlainContractModule {
       case FIELD_SUBTYPE_BOOLEAN:
         return this.scalar(field.subType);
       case FIELD_SUBTYPE_DATE:
-        return text(rules === "write" ? "date" : undefined);
+        return text(checked ? "date" : undefined);
       case FIELD_SUBTYPE_TIME: {
         // A MySQL TIME column refuses an offset; a value object's member is JSON, which does not.
         const column = this.ctx.dialect === "mysql" && this.obj.subType !== OBJECT_SUBTYPE_VALUE;
-        return text(rules !== "write" ? undefined : column ? "timeNoOffset" : "time");
+        return text(!checked ? undefined : column ? "timeNoOffset" : "time");
       }
       case FIELD_SUBTYPE_TIMESTAMP:
         if (this.ctx.timestampMode === "date" && this.obj.subType !== OBJECT_SUBTYPE_VALUE) {
           return { type: "Date", read: `${c}.instantDate()` };
         }
-        if (rules !== "write") return text();
+        if (!checked) return text();
         // A wall clock (@localTime) is kept as written; an instant is rewritten to UTC.
         return field.attr(FIELD_ATTR_LOCAL_TIME) === true ? text("timestamp") : { type: "string", read: `${c}.instant()` };
       case FIELD_SUBTYPE_ENUM:
@@ -353,11 +332,11 @@ class PlainContractModule {
       case FIELD_SUBTYPE_INET:
         return text(field.attr(FIELD_ATTR_LENIENT) === true ? undefined : "ip");
       case FIELD_SUBTYPE_DURATION:
-        return rules === "write" ? { type: "string", read: `${c}.duration()` } : text("duration");
+        return checked ? { type: "string", read: `${c}.duration()` } : text("duration");
       case FIELD_SUBTYPE_UUID:
-        return text(rules === "write" ? "uuid" : undefined);
+        return text(checked ? "uuid" : undefined);
       case FIELD_SUBTYPE_DECIMAL: {
-        if (rules !== "write") return text();
+        if (!checked) return text();
         const precision = field.attr(FIELD_ATTR_PRECISION);
         const scale = field.attr(FIELD_ATTR_SCALE);
         const args = typeof precision === "number" ? `${precision}, ${typeof scale === "number" ? scale : 0}` : "";
@@ -393,12 +372,13 @@ class PlainContractModule {
   }
 
   /** The object `field` refers to, imported from its own module; undefined when it names none.
-   *  An entity is taken in the shape it is sent in, as its Zod schema takes it. */
-  private reference(field: MetaField): Value | undefined {
+   *  An entity is taken in the shape it is sent in, as its Zod schema takes it; a value object
+   *  only inside something that is itself sent. */
+  private reference(field: MetaField, rules: Rules): Value | undefined {
     if (typeof field.attr(FIELD_ATTR_OBJECT_REF) !== "string") return undefined;
     const target = this.ctx.resolveValueObject(field);
     if (target === undefined || !isMetaObject(target)) return undefined;
-    const sent = (name: string): string => target.subType === OBJECT_SUBTYPE_VALUE ? name : `${name}Create`;
+    const sent = (name: string): string => target.subType === OBJECT_SUBTYPE_VALUE && rules !== "write" ? name : `${name}Create`;
     if (target === this.obj) return { type: sent(target.name), read: `read${sent(target.name)}` };
     const from = this.specifier(plainContractPath(this.ctx.outputLayout, target));
     const local = sent(this.ctx.resolveValueObjectName(field));
@@ -501,8 +481,8 @@ function writeEnum(w: TsWriter, name: string, values: readonly string[]): void {
 }
 
 /** The text of `<Name>.plain.ts`. */
-export function renderPlainContract(obj: MetaObject, ctx: RenderContext, nulls: PlainNulls): string {
-  return new PlainContractModule(obj, ctx, nulls).render();
+export function renderPlainContract(obj: MetaObject, ctx: RenderContext): string {
+  return new PlainContractModule(obj, ctx).render();
 }
 
 /** The text of `enums.plain.ts`: the shared enums, each a member list and a type. */
@@ -625,11 +605,6 @@ export function renderPlainContractReaders(): string {
     /** The value may be null. */
     export function nullable<T>(read: Read<T>): Read<T | null> {
       return (value, path, problems) => (value === null ? null : read(value, path, problems));
-    }
-
-    /** The value may be null, and is null when the member is left out. */
-    export function orNull<T>(read: Read<T>): Read<T | null> {
-      return (value, path, problems) => (value === undefined || value === null ? null : read(value, path, problems));
     }
 
     /** Any value at all. */

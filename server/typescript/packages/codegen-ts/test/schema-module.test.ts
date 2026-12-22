@@ -1,4 +1,4 @@
-// sqliteSchemaFile(): the generated module creates every table and view in a real in-memory
+// schemaModuleFile(): the generated module creates every table and view in a real in-memory
 // `node:sqlite` database, and its options and refusals. That SCHEMA_SQL equals what
 // `meta schema --dialect sqlite` prints is held by the CLI's schema-out.test.ts.
 
@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { InMemoryStringSource, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
-import { sqliteSchemaFile, type SqliteSchemaFileOptions } from "../src/generators/sqlite-schema-file.js";
+import { schemaModuleFile, type SchemaModuleFileOptions } from "../src/generators/schema-module-file.js";
 import { defineConfig, type Dialect } from "../src/metaobjects-config.js";
 import { runGen, type RunGenOpts } from "../src/runner.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
@@ -45,16 +45,16 @@ async function load(...models: string[]): Promise<MetaRoot> {
   return root;
 }
 
-async function generate(opts: SqliteSchemaFileOptions = {}, run: Partial<RunGenOpts> = {}, dialect: Dialect = "sqlite"): Promise<string> {
-  const dir = makeScratchDir("sqlite-schema-");
+async function generate(opts: SchemaModuleFileOptions = {}, run: Partial<RunGenOpts> = {}, dialect: Dialect = "sqlite"): Promise<string> {
+  const dir = makeScratchDir("schema-module-");
   dirs.push(dir);
   await runGen({
-    config: defineConfig({ outDir: dir, dialect, extStyle: "none", generators: [sqliteSchemaFile(opts)] }),
+    config: defineConfig({ outDir: dir, dialect, extStyle: "none", generators: [schemaModuleFile(opts)] }),
     metadata: await load(SHOP, AUDIT),
     projectRoot: dir,
     ...run,
   });
-  return join(dir, opts.file ?? "sqlite-schema.ts");
+  return join(dir, opts.file ?? "schema-module.ts");
 }
 
 const read = async (file: string): Promise<SchemaModule> => (await import(file)) as SchemaModule;
@@ -74,7 +74,7 @@ function create(sql: string): { tables: string[]; views: string[]; note: string 
   return JSON.parse(run.stdout) as ReturnType<typeof create>;
 }
 
-describe("sqliteSchemaFile()", () => {
+describe("schemaModuleFile()", () => {
   test("the module imports nothing, and its SQL creates every table and view it names", async () => {
     const file = await generate();
     expect(readFileSync(file, "utf8")).not.toContain("import ");

@@ -45,15 +45,14 @@ building block. Every generator is a reference helper an adopter selects, ejects
 | Kotlin | `KotlinEntityGenerator` | plain Jackson-compatible data classes per entity and value object | `server/java/codegen-kotlin/src/main/kotlin/com/metaobjects/generator/kotlin/` |
 | C# | `EntityGenerator`, with the contract declared **sourceless** | a POCO with DataAnnotations and no EF mapping (a sourced entity gets `[Table]`/`[Key]`/`[Column]`) | `server/csharp/MetaObjects.Codegen/Generators/EntityGenerator.cs` |
 | Python | the `entity` generator | Pydantic models (no ORM of any kind) | `server/python/src/metaobjects/codegen/generator_registry.py` |
-| Rust | the `entity` generator (`cargo meta gen`; from a checkout until crates.io release) | `pub struct`s, `serde` derives and `validate()` (no ORM or routes) | `docs/ports/rust.md` |
+| Rust | the `entity` generator (`cargo meta gen`; `cargo install metaobjects-cli`) | `pub struct`s, `serde` derives and `validate()` (no ORM or routes) | `docs/ports/rust.md` |
 
 - **A sourceless object is shape only.** Declared without a `source.rdb`, an object generates its
   type and nothing else: no table, no migration, no routes (#248; `docs/features/libraries.md`).
   A TypeScript model of only value objects and sourceless projections needs no `dialect`
   (`server/typescript/packages/codegen-ts/src/db-emitting.ts`).
-- **A TypeScript package that may add no run-time dependency**: `meta init --contract-only`
-  scaffolds `plain-contracts` with MetaObjects in `devDependencies` only, and `meta verify
-  --codegen` then fails on a generated file that imports a package at run time
+- **A TypeScript package that may add no run-time dependency**: `meta init --with-plain-contracts`
+  scaffolds `plain-contracts` (preview) with MetaObjects in `devDependencies` only
   (`docs/features/business-rules.md`). For its SQLite access, see TS under the full-stack caps.
 - **The drift gate per port** — regenerate in memory and diff: `meta verify --codegen`
   (TS); `mvn metaobjects:verify` (Java/Kotlin; unset `meta.verify.mode` runs both the codegen and the template gate); `dotnet meta
@@ -94,8 +93,9 @@ the same JSON, and a notice is rendered from a template
   `object.value` (or a sourceless `object.entity` when it has an identity). The contract
   generators in the table above write its type and validator, so a reader checks each line as
   it enters the program. A shell script pipes a document, or JSON lines with `--jsonl`, through
-  the Node CLI's `meta verify --json-input <Object>`. JSON Schema (below) covers a reader or
-  writer in a language with no generator.
+  the Node CLI's `meta validate <Object>` (preview). Use it where Node is at hand and the JSON is
+  in the TypeScript port's wire form; use JSON Schema (below) for a reader or writer in a language
+  with no generator, or for JSON another port writes in its own form.
 - **There are no generated file readers, writers or appenders**, for JSON Lines, CSV,
   `key=value` or any other format, and no file locking. No source subtype for a file is
   registered. The few lines that read and write the file are hand-written over the generated
@@ -127,8 +127,8 @@ the same JSON, and a notice is rendered from a template
   (`docs/recipes/prisma.md`);
 - ship an AsyncAPI generator;
 - reach a consumer outside the six ports (Go, Ruby, PHP, Swift…) directly. (Rust is the sixth
-  port, generating crates with `cargo meta gen` from a checkout until its crates are published
-  on crates.io: `docs/ports/rust.md`.)
+  port, generating crates with `cargo meta gen`; its own crates are on crates.io:
+  `docs/ports/rust.md`.)
 
 **Each of those is a generator the project writes**, and that is the primary codegen path, not
 a workaround: a generator is a function from the loaded model to files, a few dozen lines, and
@@ -184,8 +184,8 @@ OpenAPI tooling, and oasdiff over two emitted documents checks a change against 
   writes it. A `@required` field with either mark makes the generated create fail.
 - **TS**: Drizzle/Zod + Fastify or Hono routes with the filter-operator grammar, TanStack/React UI
   codegen + runtime, migrations. The only port with UI codegen + runtime. For SQLite with no added
-  package, `node-sqlite-queries` writes the query functions over Node's built-in `node:sqlite` and
-  `sqlite-schema` writes the DDL as an importable module (Node 22.13+; no routes run on them), and
+  package (preview), `node-sqlite-queries` writes the query functions over Node's built-in `node:sqlite` and
+  `schema-module` writes the DDL as an importable module (Node 22.13+; no routes run on them), and
   `meta migrate` / `verify --db` open a local file through it when libsql is not installed
   (`docs/ports/typescript.md`).
 - **Java/Spring**: DTO records, controllers (full filter grammar via the generated allowlist +
@@ -202,7 +202,7 @@ OpenAPI tooling, and oasdiff over two emitted documents checks a change against 
   FastAPI router and repository; `metaobjects gen`/`verify` (no migrate).
 - **Rust**: `entity`, `client` (reqwest), `commands` (clap), `repository` (sqlx), `service`,
   `service-routes` (axum), prompt/parser helpers, `security-tests`, `metamodel-docs`/`docs-site`;
-  `cargo meta gen`/`verify`/`eject`/`agent-docs` from a checkout until crates.io release (no
+  `cargo meta gen`/`verify`/`eject`/`agent-docs`, installed from crates.io (no
   `migrate`, no metadata-driven runtime, no requirement gate, no projection/report routes yet;
   `docs/ports/rust.md`).
 - **Prompt pillar** (all six ports): render + payload codegen + `verify` templates + the reply

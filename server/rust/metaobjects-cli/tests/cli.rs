@@ -725,7 +725,7 @@ fn an_ejected_generator_builds_and_writes_what_the_shipped_one_writes() {
     // anything outside the engine, would not build here.
     let own = |name: &str| {
         let p = Project::new(&format!("owned-{name}"));
-        // Nothing is on crates.io yet, so the scratch crate builds against this checkout.
+        // The code under test is this checkout's, so the scratch crate builds against it, not a release.
         let engine = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         ok(&p.run(&["meta", "eject", name, "--engine", engine.to_str().unwrap()]));
         // The scratch crate resolves the versions the repository pins, without the network.

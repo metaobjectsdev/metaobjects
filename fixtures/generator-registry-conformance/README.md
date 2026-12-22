@@ -33,7 +33,7 @@ to make the choice cheap, and `layer` is the axis it is cheap along.
 | layer | members | chosen by |
 |---|---|---|
 | `model` | entity, names, rules-names, contract-types, plain-contracts, barrel, dto, value-object | app shape |
-| `persistence` | queries, prisma-schema, node-sqlite-queries, sqlite-schema, db-context, repository, exposed-table, relations, stored-proc | app shape |
+| `persistence` | queries, prisma-schema, node-sqlite-queries, schema-module, db-context, repository, exposed-table, relations, stored-proc | app shape |
 | `service` | service | app shape: the operations a route, a job or an agent tool calls (ADR-0067 §5.6) |
 | `api` | routes, routes-hono, service-routes, service-routes-hono, filter-allowlist, validator, spring-config, contract-schema, openapi | app shape |
 | `client` | form, hooks, grid, grid-hook, client, commands | app shape |
@@ -168,7 +168,9 @@ module per package, a function per operation, each write in one transaction with
 write rules), and `service-routes`, its thin Fastify transport (layer 5); each other port adds
 itself with its own service-layer work. The third, `service-routes-hono`, its Hono transport, is
 TypeScript only by design, as `routes-hono` is: Hono is a TypeScript framework. The fourth,
-`plain-contracts`, writes contracts for an npm package that may not ship a validation library.
+`plain-contracts`, writes contracts for an npm package that may not ship a validation library. It is
+TypeScript only so far, and the gap is open: the generated validators of Python (Pydantic), Java and
+Kotlin (Jakarta Validation) need a third-party library too.
 
 ## Changing the surface
 
