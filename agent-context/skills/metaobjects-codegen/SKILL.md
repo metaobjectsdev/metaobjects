@@ -316,7 +316,7 @@ DB context).
 (`.metaobjects/.gen-state/.hashes/`), on every port. A file that still hashes to what the
 generator recorded writing is safe to overwrite. A file that was edited, or that the
 manifest has no record of, is refused by name. TypeScript also three-way merges against a
-snapshot when one is present locally. Editing the content is what takes ownership of a file,
+snapshot when one is present locally or can be rebuilt from HEAD. Editing the content is what takes ownership of a file,
 because that is what changes the hash; the header is not the write decision, and deleting it
 is just another edit. (Java and Kotlin before 8.1.0 worked the other way round: an edit was
 overwritten and only removing the `GENERATED` token protected a file. That no longer holds.

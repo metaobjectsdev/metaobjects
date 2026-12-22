@@ -28,6 +28,7 @@ import { refusedOrphanMessage } from "./reconcile-orphans.js";
 import { effectivePackage } from "./docs-paths.js";
 import {
   decideAndWrite,
+  lacksMergeBase,
   previewWriteStatus,
   hasHashManifest,
   listGeneratedPaths,
@@ -101,6 +102,14 @@ export interface RunGenOpts {
    *  different). "fresh" → overwrite and re-baseline (the `--baseline=fresh`
    *  CLI flag). */
   baseline?: BaselineMode;
+  /**
+   * Rebuilds the last generated output, by absolute path, for a machine with no snapshot
+   * bodies (a fresh clone, CI). Called at most once, and only when a hand-edited file would
+   * otherwise be refused for want of a merge base. Each text is used only if it hashes to
+   * the committed manifest's record for that file; `undefined`, a missing path or any other
+   * text leaves the refusal as it is. The CLI supplies it (it needs git and the loader).
+   */
+  rebuildMergeBase?: () => Promise<ReadonlyMap<string, string> | undefined>;
   /**
    * Preview only — render and report, touching NOTHING on disk (no output files,
    * no `.gen-state/` snapshot). Backs `meta gen --dry-run`.
@@ -447,6 +456,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   };
   let untrackedCount = 0;
   const outsidePaths: string[] = [];
+  let rebuiltBases: ReadonlyMap<string, string> | undefined;
   const policyFor = (fullPath: string, handEdits?: HandEdits): DecideAndWriteOpts => {
     if (outsideProject(fullPath)) {
       untrackedCount++;
@@ -460,6 +470,8 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     const o: DecideAndWriteOpts = { strategy, genStateDir, baseline };
     if (handEdits !== undefined) o.handEdits = handEdits;
     if (projectRoot !== undefined) o.outputRelPath = relative(projectRoot, fullPath);
+    const rebuiltBase = rebuiltBases?.get(fullPath);
+    if (rebuiltBase !== undefined) o.rebuiltBase = rebuiltBase;
     return o;
   };
   const noteUntracked = (): void => {
@@ -1501,6 +1513,13 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       );
     }
   };
+
+  // Asked here, before either branch below, so a preview and the run it previews decide alike.
+  if (opts.rebuildMergeBase !== undefined) {
+    const refusedForWantOfBase = emitted.some((f) =>
+      !outsideProject(f.fullPath) && lacksMergeBase(f.fullPath, f.content, policyFor(f.fullPath, f.handEdits)));
+    if (refusedForWantOfBase) rebuiltBases = await opts.rebuildMergeBase();
+  }
 
   // --dry-run: report what WOULD be written and touch nothing — no output files
   // and no .gen-state/ snapshot (writing the snapshot would silently re-baseline
