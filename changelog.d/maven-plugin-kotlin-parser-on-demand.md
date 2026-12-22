@@ -3,7 +3,7 @@
   for every project, Java-only ones included. The check still runs by default, but the parser,
   `org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.24`, is now fetched through Maven the first
   time `generate` or `verify` has a `.kt` file to check, using your `settings.xml`, mirrors and local
-  repository. A first install of the plugin goes from about 73 MB to about 10 MB.
+  repository. A first install of the plugin goes from about 73 MB to about 9 MB.
   `metaobjects-metadata` also no longer depends on `xercesImpl`, `xml-apis` or
   `commons-collections4`, which it did not use.
 
