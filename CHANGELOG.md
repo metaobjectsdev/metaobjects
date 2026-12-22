@@ -411,11 +411,12 @@ there is described in full here. This list is where to start.
 - **Deprecated: `tsOnly` in `meta types --format json`.** It is still emitted through 1.3.x,
   derived from the new `implementedIn`, and is removed in 1.4. Read `implementedIn` instead.
 - **A template that names a variable not on its payload now raises at render time** instead of
-  rendering the variable as empty. Regenerate, and fix the name the error reports. The generated
-  render helpers change on regenerate: they pass the payload's field tree to the renderer (in
-  Python, a `verify=[PayloadField(...)]` argument and one new import), which is what makes the
-  check possible. An inline `render()` call that is not given the field tree is unchanged and
-  still renders an unknown variable as empty.
+  rendering the variable as empty. Regenerate, and fix the name the error reports. Both the
+  generated render helpers (which pass the payload's field tree to the renderer — in Python, a
+  `verify=[PayloadField(...)]` argument and one new import — so the whole template is checked
+  against declared fields) and direct inline `render()` calls without `verify` raise
+  `ERR_VAR_NOT_ON_PAYLOAD` when an interpolated variable is absent from the payload; a present
+  `null` still renders empty, and a section over an absent name renders nothing.
 - **C#, EF Core migrations.** The first `dotnet ef migrations add` after upgrading scaffolds the
   indexes, comments and CHECK constraints the context now declares. A Postgres context gets
   generated design-time services that scaffold a changed `@sequenceStart` safely; in EF's default
