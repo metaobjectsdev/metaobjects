@@ -58,7 +58,7 @@ writes query functions as plain SQL over Node's built-in `node:sqlite`. They hav
 `queriesFile()`'s take only `limit` and `offset`. Each
 `<Entity>.sqlite.ts` declares its own types and imports only `node:sqlite`'s `DatabaseSync` type
 and the generated `node-sqlite-support.ts` beside it, so MetaObjects stays a development
-dependency. `schemaModuleFile()` writes `schema-module.ts`, the DDL `meta schema --dialect sqlite`
+dependency. `schemaModuleFile()` (SQLite only) writes `schema-module.ts`, the DDL `meta schema --dialect sqlite`
 prints, so the package can create its own tables. Both need Node 22.13 or later when they run.
 
 ```ts
