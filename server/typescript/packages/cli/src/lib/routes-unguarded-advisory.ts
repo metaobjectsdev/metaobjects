@@ -11,10 +11,16 @@ import type { ApiGuardMode } from "@metaobjectsdev/metadata";
 /** Advisory code emitted when routes or service-routes are wired and `api.guard` is absent. */
 export const WARN_ROUTES_UNGUARDED = "WARN_ROUTES_UNGUARDED";
 
-/** Stable generator names of every TypeScript routes or service-routes generator. */
+/**
+ * Stable registry names and implementation names of every TypeScript routes or service-routes
+ * generator (`routesFile()` reports `"routes-file"` and `routesFileHono()` reports
+ * `"routes-file-hono"`, both packaged and ejected).
+ */
 export const ROUTE_GENERATOR_NAMES: ReadonlySet<string> = new Set([
   "routes",
+  "routes-file",
   "routes-hono",
+  "routes-file-hono",
   "service-routes",
   "service-routes-hono",
 ]);
