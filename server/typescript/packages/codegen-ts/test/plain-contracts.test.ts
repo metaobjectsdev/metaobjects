@@ -12,7 +12,8 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { isMetaObject, loadUris, type MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
+import { DEFAULT_WIRE_FORMAT, isMetaObject, loadUris, type MetaObject, type MetaRoot, type WireFormat, wireFormatOf } from "@metaobjectsdev/metadata";
+import { collectContractEntries, contractObjects } from "../src/contract/object-schema.js";
 import { contractTypes, plainContracts } from "../src/generators/index.js";
 import { entityFile } from "../src/generators/entity-file.js";
 import { defineConfig, type Dialect } from "../src/metaobjects-config.js";
@@ -22,6 +23,7 @@ import { runGen } from "../src/runner.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
 import { fieldBounds } from "../src/templates/zod-validators.js";
 import { COMPILE_TEST_TIMEOUT_MS } from "./compile-timeout.js";
+import { ajvOver } from "./contract/contract-validators.js";
 
 setDefaultTimeout(COMPILE_TEST_TIMEOUT_MS);
 
@@ -39,6 +41,14 @@ async function load(file: string): Promise<MetaRoot> {
   const r = await loadUris([pathToFileURL(file).href]);
   expect(r.errors.map((e) => e.message)).toEqual([]);
   return r.root;
+}
+
+type NullMembers = WireFormat["nullMembers"];
+/** The model as a project with this `wire.nullMembers` loads it. */
+async function loadWith(file: string, nullMembers: NullMembers): Promise<MetaRoot> {
+  const root = await load(file);
+  root.wireFormat = { ...DEFAULT_WIRE_FORMAT, nullMembers };
+  return root;
 }
 
 interface Generated {
@@ -271,30 +281,40 @@ async function pairs(root: MetaRoot, dialect?: Dialect, timestampMode?: "date" |
     // A discriminator base's Zod create schema has no discriminator and drops the one it is sent, so
     // it cannot say which subtype to make. The plain one is the union of the subtypes' instead.
     if (obj.attr("discriminator") !== undefined && obj.attr("discriminatorValue") === undefined) continue;
-    add(`${name}InsertSchema`, isValue ? `parse${name}` : `parse${name}Create`, stamped);
+    add(`${name}InsertSchema`, `parse${name}Create`, stamped);
+    // As it is read, a value object with no member sent as null is held to the same schema.
+    if (isValue && wireFormatOf(root).nullMembers === "omit") add(`${name}InsertSchema`, `parse${name}`, stamped);
     add(`${name}UpdateSchema`, `parse${name}Patch`, stamped);
   }
   return out;
 }
 
 describe("the same verdict as the Zod contracts", () => {
-  const cases: [string, string, Dialect | undefined, "date" | "string" | undefined, string[]][] = [
-    ["the shop model", SHOP_MODEL, undefined, undefined, [
-      "AddressInsertSchema / parseAddress", "WindowInsertSchema / parseWindow",
-      "EverythingInsertSchema / parseEverything", "TicketInsertSchema / parseTicketCreate", "TicketUpdateSchema / parseTicketPatch",
-      "OrderSchema / parseOrder", "OrderInsertSchema / parseOrderCreate", "OrderUpdateSchema / parseOrderPatch",
-    ]],
-    ["the rules model", RULES_MODEL, undefined, undefined, ["DecisionInputInsertSchema / parseDecisionInput"]],
-    ["the fitness model", FITNESS_MODEL, undefined, undefined, [
-      "AllTypesInsertSchema / parseAllTypesCreate", "BridgeAuthSchema / parseBridgeAuth", "ProgramViewSchema / parseProgramView",
-    ]],
-    ["the fitness model on MySQL, timestamps as Date", FITNESS_MODEL, "mysql", "date", ["AllTypesInsertSchema / parseAllTypesCreate"]],
+  const sent = [
+    "AddressInsertSchema / parseAddressCreate", "WindowInsertSchema / parseWindowCreate",
+    "EverythingInsertSchema / parseEverythingCreate", "TicketInsertSchema / parseTicketCreate", "TicketUpdateSchema / parseTicketPatch",
+    "OrderInsertSchema / parseOrderCreate", "OrderUpdateSchema / parseOrderPatch",
   ];
-  for (const [title, file, dialect, mode, expected] of cases) {
+  const read = ["AddressInsertSchema / parseAddress", "WindowInsertSchema / parseWindow", "EverythingInsertSchema / parseEverything"];
+  interface Case { title: string; file: string; expected: string[]; dialect?: Dialect; mode?: "date" | "string"; nullMembers?: NullMembers }
+  const cases: Case[] = [
+    // A row with a value object in it follows the setting there too, which its Zod schema does not:
+    // the last describe block holds that to the JSON Schema instead.
+    { title: "the shop model, null members native", file: SHOP_MODEL, nullMembers: "native", expected: sent },
+    { title: "the shop model, null members emitted", file: SHOP_MODEL, nullMembers: "emit", expected: sent },
+    { title: "the shop model, null members omitted", file: SHOP_MODEL, nullMembers: "omit", expected: [...sent, ...read, "OrderSchema / parseOrder"] },
+    { title: "the rules model", file: RULES_MODEL, expected: ["DecisionInputInsertSchema / parseDecisionInputCreate"] },
+    { title: "the fitness model", file: FITNESS_MODEL, nullMembers: "omit", expected: [
+      "AllTypesInsertSchema / parseAllTypesCreate", "BridgeAuthSchema / parseBridgeAuth", "ProgramViewSchema / parseProgramView",
+    ] },
+    { title: "the fitness model on MySQL, timestamps as Date", file: FITNESS_MODEL, nullMembers: "omit", dialect: "mysql", mode: "date", expected: ["AllTypesInsertSchema / parseAllTypesCreate"] },
+  ];
+  for (const { title, file, dialect, mode, nullMembers, expected } of cases) {
     test(title, async () => {
-      const root = await load(file);
+      const root = nullMembers === undefined ? await load(file) : await loadWith(file, nullMembers);
       const pool = poolFor(root.children().filter(isMetaObject));
-      const found = await pairs(root, dialect, mode);
+      const all = await pairs(root, dialect, mode);
+      const found = nullMembers === "native" || nullMembers === "emit" ? all.filter((p) => !p.label.startsWith("OrderSchema")) : all;
       expect(found.map((p) => p.label)).toEqual(expect.arrayContaining(expected));
       for (const p of found) {
         const tally = compare(p.label, p.schema, p.parse, pool, p.stamped);
@@ -384,25 +404,61 @@ describe("what is written", () => {
   });
 });
 
-describe("members sent as null", () => {
-  test("nullable: always there, and a missing one reads as null", async () => {
-    const g = await generate(await load(SHOP_MODEL), [plainContracts({ nullable: ["Address.postcode"], nullableItems: ["acme::shop::Everything.counts"] })]);
-    const file = "acme/shop/Address.plain.ts";
-    expect(g.files[file]).toContain("postcode: string | null;");
-    expect(g.files["acme/shop/Everything.plain.ts"]).toContain("counts?: (number | null)[];");
-    expect(compile(g.out, Object.keys(g.files))).toEqual([]);
-    const { parseAddress } = await import(pathToFileURL(join(g.out, file)).href) as { parseAddress: Parser };
-    expect(parseAddress({ street: "A" })).toEqual({ ok: true, value: { street: "A", postcode: null } });
-    expect(parseAddress({ street: "A", postcode: null })).toEqual({ ok: true, value: { street: "A", postcode: null } });
-    expect(parseAddress({ street: "A", postcode: "12345" }).ok).toBe(true);
-    expect(parseAddress({ street: "A", postcode: "bad" }).ok).toBe(false);
-  });
+/** The Zod value schema leaves a member with no value out, whatever the project says; the JSON Schema
+ *  of the same shape follows `wire.nullMembers`, so it is the oracle here. */
+describe("a value object as it is read follows wire.nullMembers", () => {
+  const SETTINGS: [NullMembers, { absent: boolean; sentNull: boolean }][] = [
+    ["native", { absent: true, sentNull: true }],
+    ["emit", { absent: false, sentNull: true }],
+    ["omit", { absent: true, sentNull: false }],
+  ];
+  for (const [nullMembers, expected] of SETTINGS) {
+    test(nullMembers, async () => {
+      const root = await loadWith(SHOP_MODEL, nullMembers);
+      const g = await generate(root, [plainContracts()], { layout: "flat" });
+      expect(compile(g.out, Object.keys(g.files))).toEqual([]);
+      const parser = async (name: string, shape = name): Promise<Parser> =>
+        (await import(pathToFileURL(join(g.out, `${name}.plain.ts`)).href) as Record<string, Parser>)[`parse${shape}`]!;
 
-  test("each name is checked against the model", async () => {
-    const root = await load(SHOP_MODEL);
-    const run = (opts: Parameters<typeof plainContracts>[0]) => generate(root, [plainContracts(opts)]);
-    await expect(run({ nullable: ["Address.nope"] })).rejects.toThrow('nullable names "Address.nope", which is not a member');
-    await expect(run({ nullable: ["Address.street"] })).rejects.toThrow("marks required");
-    await expect(run({ nullableItems: ["Address.street"] })).rejects.toThrow("is not an array");
-  });
+      const entries = collectContractEntries(contractObjects(root.children().filter(isMetaObject), root), root, (_from, target, shape) => `${target.name}.${shape}`);
+      const ajv = ajvOver(entries.map((e) => ({ ...e.schema, $id: `${e.obj.name}.${e.shape}` })));
+      // Every member has a value in these, so they are valid under each setting.
+      const address = { street: "Main", postcode: "12345" };
+      const window = { low: 1, high: 2, mode: "closed", reason: "r", shortest: "PT1H", longest: "PT2H", phone: "1", mail: "a" };
+      const everything = {
+        code: "ab", maybeEmpty: "", email: "a@b.co", host: "example.com", count: 1, big: 1, ratio: 0.5, score: 1, active: true,
+        day: "2026-01-31", at: "10:30:00", instant: "2026-01-31T10:30:00Z", wallClock: "2026-01-31T10:30:00", takes: "PT1H",
+        price: "1.5", anyDecimal: "1", cents: 1, ref: "123e4567-e89b-12d3-a456-426614174000", link: "http://example.com/",
+        ip: "10.0.0.1", size: "S", channel: "web", tags: ["a"], counts: [1], sizes: ["S"], home: address, others: [address],
+        window, bag: {}, labels: { a: "x" }, totals: { a: 1 }, places: { a: address },
+      };
+      for (const [name, doc] of Object.entries({ Address: address, Everything: everything })) {
+        const parse = await parser(name);
+        const obj = root.children().filter(isMetaObject).find((o) => o.name === name)!;
+        const valid = ajv.getSchema(`${name}.read`)!;
+        expect({ name, r: parse(doc) }).toEqual({ name, r: { ok: true, value: doc } });
+        expect({ name, valid: valid(doc) }).toEqual({ name, valid: true });
+        for (const f of obj.fields()) {
+          // A raw jsonb member takes any value, null included, so neither side says anything of it.
+          if (f.name === "bag") continue;
+          const absent = setAt(doc, [f.name], undefined);
+          const sentNull = setAt(doc, [f.name], null);
+          const required = f.attr("required") === true;
+          const verdicts = { member: f.name, absent: parse(absent).ok, sentNull: parse(sentNull).ok };
+          expect(verdicts).toEqual({ member: f.name, absent: valid(absent) as boolean, sentNull: valid(sentNull) as boolean });
+          expect(verdicts).toEqual({ member: f.name, ...(required ? { absent: false, sentNull: false } : expected) });
+        }
+      }
+
+      // The setting reaches a value object inside another one, and inside an entity that is read.
+      const inside = { ...everything, home: { street: "Main" } };
+      expect((await parser("Everything"))(inside).ok).toBe(expected.absent);
+      const ticket = { id: "1", title: "t", address: { street: "Main" } };
+      expect((await parser("Ticket"))(ticket).ok).toBe(expected.absent);
+      // What is sent leaves the member out, under every setting.
+      expect((await parser("Everything", "EverythingCreate"))(inside).ok).toBe(true);
+      expect((await parser("Ticket", "TicketCreate"))(ticket).ok).toBe(true);
+      expect((await parser("Address", "AddressCreate"))({ street: "Main", postcode: null }).ok).toBe(false);
+    });
+  }
 });

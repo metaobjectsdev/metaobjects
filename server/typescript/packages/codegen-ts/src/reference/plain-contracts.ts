@@ -14,8 +14,8 @@
 //                interface and a parse<Name>() per shape), plain-contracts.ts (the readers they
 //                share) and, when objects share an enum, enums.plain.ts at the target root. No file
 //                imports a package.
-// customize:     name the members that travel as null with `nullable` and `nullableItems`; route
-//                the layer to its own package with `target`.
+// customize:     route the layer to its own package with `target`. Whether a member with no value is
+//                null or left out is the project's `wire.nullMembers`, not an option here.
 // composes-with: any generator: its file names are its own.
 //
 // A SEPARATE generator, never a branch inside the entity generator: a project that does not list
@@ -32,7 +32,6 @@ import {
   type Generator,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
-  plainNulls,
   plainSharedEnums,
   renderPlainContract,
   renderPlainContractReaders,
@@ -46,11 +45,6 @@ export interface PlainContractsFileOpts {
   filter?: (entity: MetaObject) => boolean;
   /** Named output target, as on every other generator. */
   target?: string;
-  /** Members sent as null rather than left out, as `Object.member` (or `pkg::Object.member`): the
-   *  member is always there, typed `T | null`, and a parser reads a missing one as null. */
-  nullable?: readonly string[];
-  /** Arrays whose elements may be null, as `Object.member`. */
-  nullableItems?: readonly string[];
 }
 
 export function plainContracts(opts?: PlainContractsFileOpts): Generator {
@@ -62,14 +56,12 @@ export function plainContracts(opts?: PlainContractsFileOpts): Generator {
       const layout = ctx.config.outputLayout ?? DEFAULT_OUTPUT_LAYOUT;
       const matches = (obj: MetaData): boolean =>
         isMetaObject(obj) && ctx.matches(obj) && (ctx.selected?.(obj) ?? true);
-      // Checked against the whole model, so narrowing a run never turns a right option into an error.
-      const nulls = plainNulls(plainContractObjects(ctx.loadedRoot), opts?.nullable ?? [], opts?.nullableItems ?? []);
       const objects = plainContractObjects(ctx.loadedRoot, { matches });
       if (objects.length === 0) return [];
 
       const files: EmittedFile[] = objects.map((obj) => {
         claimModuleNames(ctx, obj);
-        return { path: plainContractPath(layout, obj), content: renderPlainContract(obj, rc, nulls) };
+        return { path: plainContractPath(layout, obj), content: renderPlainContract(obj, rc) };
       });
       files.push({ path: PLAIN_CONTRACT_READERS_FILE, content: renderPlainContractReaders() });
       const enums = plainSharedEnums(objects);

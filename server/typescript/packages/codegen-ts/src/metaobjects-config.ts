@@ -86,14 +86,6 @@ export interface TargetConfig {
    * defaults to `false`, and `true` is refused.
    */
   runtime?: boolean;
-  /**
-   * `true` says the files generated into this target import no package at run time, `zod`
-   * included, because the project ships them and may not add a dependency. `meta verify --codegen`
-   * fails, naming the file and the import, when one does. `plainContracts()` writes such files;
-   * `meta init --contract-only` scaffolds the target. A type-only import and a Node built-in are
-   * allowed. Nothing about what is generated changes.
-   */
-  zeroDependency?: boolean;
 }
 
 /** Subset of MetaobjectsGenConfig surfaced to generators via GenContext. */
