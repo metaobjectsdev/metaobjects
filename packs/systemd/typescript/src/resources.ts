@@ -54,7 +54,7 @@ export interface SystemdProblem {
 }
 import { onCalendar } from "./schedule.js";
 import { BACKUP_SH, PROVISION_SH, RESOURCE_HOST_SH } from "./resource-scripts.js";
-import { execWord, unitText } from "./unit.js";
+import { unitText } from "./unit.js";
 
 /** What a resource's files need of the target it is kept on. */
 export interface ResourceHost {
@@ -334,7 +334,7 @@ function backupService(r: HostResource): string {
     "",
     "[Service]",
     "Type=oneshot",
-    `ExecStart=/bin/bash ${execWord(`${unitDir(r)}/${BACKUP_SCRIPT}`)}`,
+    `ExecStart=/bin/bash ${unitDir(r)}/${BACKUP_SCRIPT}`,
   ].join("\n")}\n`;
 }
 

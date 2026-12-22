@@ -127,3 +127,11 @@ test("an app reaches a database in the cluster on its own host on 127.0.0.1, at 
   expect(unit).toContain('Environment="DB_PORT=5433"');
   expect(files.find((f) => f.path.endsWith("beacon-01/db/host.sh"))!.content).toContain("PORT=5433 ADMIN=postgres DATABASE=beacon_db");
 });
+
+test("a user unit's backup under ~ names the account's home by systemd's %h specifier, not a literal %%h", async () => {
+  const files = await tree(YAML, edit(SETTINGS, '"scope": "system", "installRoot": "/opt/apps"', '"scope": "user", "installRoot": "~/apps"'));
+  for (const name of ["beacon-production-ledger", "beacon-production-media"]) {
+    const unit = files.find((f) => f.path.endsWith(`units/${name}-backup.service`))!.content;
+    expect(unit.split("\n")).toContain(`ExecStart=/bin/bash %h/apps/${name}/backup.sh`);
+  }
+});
