@@ -555,7 +555,8 @@ the JSON is the form the generated TypeScript reads and writes.
 
 Each problem is one <file>:<line>: <path>: <reason> line on stderr. Exit 0 when every document
 is valid, 1 when one is not, 2 when nothing was checked (an unknown object, no file, a model
-that does not load). --format json prints the same as one document on stdout.
+that does not load). An empty --jsonl input is valid and exits 0. --format json prints the
+same as one document on stdout.
 
 FLAGS:
   --jsonl               One JSON document per line

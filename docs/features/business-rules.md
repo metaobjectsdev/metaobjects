@@ -475,6 +475,7 @@ object of the model. It runs the parser `plainContracts()` writes for that objec
 project generates it. With no file, or `-`, it reads stdin; `--jsonl` checks one document per line.
 
 ```bash
+set -o pipefail
 jq -c '.orders[]' export.json | meta validate Order --jsonl || exit 1
 ```
 
@@ -482,7 +483,8 @@ Each problem is one `<file>:<line>: <path>: <reason>` line on stderr, for exampl
 `stdin:3: lines[1].sku: is required (a string)`. stdout carries the result as one document in the `--format` chosen
 (TOON by default in a pipe, `--format json` for `jq`). The command exits 0 when every document is
 valid, 1 when one is not, and 2 when nothing was checked: an unknown object, a file that cannot be
-read, a model that does not load.
+read, a model that does not load. A `--jsonl` input with no documents is valid and exits 0, so keep
+`pipefail`: without it, a failed `jq` passes the check.
 
 A stored entity is checked as a create (`<Entity>Create`), and any other object as itself. Use the full
 name (`acme::shop::Order`) when two packages have an object of that name.
