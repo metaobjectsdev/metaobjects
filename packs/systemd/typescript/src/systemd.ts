@@ -10,6 +10,7 @@
 //
 // What the host needs and these files do not do (the variables' file, databases and caches, a
 // public address, a build kind with no host form) is listed in `unexpressed.md` with the manual step.
+import { posix } from "node:path";
 import {
   APP_ATTR_PUBLIC,
   APP_ATTR_SCHEDULE,
@@ -30,6 +31,8 @@ import {
   envRef,
   estateTargets,
   namesContract,
+  type EstateTargets,
+  type NamesContract,
   nodeAddress,
   readBuild,
   readProcesses,
@@ -53,6 +56,8 @@ import {
   ERR_SYSTEMD_SETTING,
   ERR_SYSTEMD_UNIT_CLASH,
   HOST_LOCAL,
+  BACKUP_SCRIPT,
+  LOOPBACK,
   MIGRATE_ENV_FILE,
   MIGRATE_NAMES_FILE,
   MIN_KEEP_RELEASES,
@@ -73,6 +78,7 @@ import {
 import { onCalendar } from "./schedule.js";
 import { DEPLOY_SH, HOST_SH, ROLLBACK_NOTE } from "./scripts.js";
 import { assignment, execWord, unitText } from "./unit.js";
+import { clusterOf, hostResources, resourceFacts, resourceFiles, type HostResource } from "./resources.js";
 
 /** One file of the tree, its path relative to the generator's output directory. */
 export interface HostFile {
@@ -98,6 +104,9 @@ export class SystemdError extends Error {
 const LIFESPAN_EPHEMERAL: Lifespan = "ephemeral";
 const OUTPUT_ADDRESS = "address";
 const OUTPUT_DATABASE = "database";
+const OUTPUT_HOST = "host";
+const OUTPUT_PORT = "port";
+const OUTPUT_PASSWORD = "password";
 const RESTARTS: Readonly<Record<string, string>> = { [RESTART_ALWAYS]: "always", [RESTART_ON_FAILURE]: "on-failure", [RESTART_NEVER]: "no" };
 
 // What a host, an install root and an account may be spelled with: they are written into unit files
@@ -147,6 +156,8 @@ interface App {
   /** The variables these files fix, and the ones the environment file supplies. */
   readonly fixed: readonly { readonly name: string; readonly value: string }[];
   readonly supplied: readonly NameVariable[];
+  /** The databases in the cluster on its host that a deployment backs up before it migrates, by their directories' names. */
+  readonly backups: readonly HostResource[];
 }
 
 /** What the model and settings say that the files do not carry, by the directory it is about. */
@@ -195,24 +206,20 @@ function buildOf(node: MetaData, tag: unknown): App["build"] | string {
   return `this pack deploys build.command and build.image, and it declares build.${build.kind}. Build and install it by hand, or declare the command that builds it`;
 }
 
-function apps(root: MetaRoot, settings: Settings, problems: SystemdProblem[], facts: Facts): App[] {
-  const on = hosts(settings, problems);
-  if (on.size === 0) return [];
-  const estate = estateTargets(root, settings);
-  const variables = new Map(namesContract(root).systems.flatMap((s) => s.apps.map((a) => [a.app, a.variables] as const)));
-  const out: App[] = [];
-  const groupOf = (environment: MetaData, system: MetaData, host: Host): string =>
-    `deploy/${host.platform}/${kebab(environment.name)}/${kebab(system.name)}/${host.target}`;
+const groupOf = (environment: MetaData, system: MetaData, host: { readonly platform: string; readonly target: string }): string =>
+  `deploy/${host.platform}/${kebab(environment.name)}/${kebab(system.name)}/${host.target}`;
 
-  for (const kept of estate.resources) {
-    const host = on.get(kept.target);
-    if (host === undefined) continue;
-    addFact(
-      facts,
-      groupOf(kept.environment, kept.resource.parent!, host),
-      `resource.${kept.resource.subType} ${local(kept.resource)} is not created on the host. Install and set it up by hand, with its roles and grants, and put its outputs in each app's ${ENV_FILE}.`,
-    );
-  }
+function apps(
+  settings: Settings,
+  on: ReadonlyMap<string, Host>,
+  estate: EstateTargets,
+  contract: NamesContract,
+  resources: readonly HostResource[],
+  problems: SystemdProblem[],
+  facts: Facts,
+): App[] {
+  const variables = new Map(contract.systems.flatMap((s) => s.apps.map((a) => [a.app, a.variables] as const)));
+  const out: App[] = [];
 
   for (const placed of estate.apps) {
     const host = on.get(placed.target);
@@ -287,9 +294,14 @@ function apps(root: MetaRoot, settings: Settings, problems: SystemdProblem[], fa
     const read = appVariables(settings, environment, node, variables.get(nodeAddress(node)) ?? []);
     const fixed: { name: string; value: string }[] = [];
     const supplied: NameVariable[] = [];
+    const backups: HostResource[] = [];
     for (const v of read) {
       const address = v.output === OUTPUT_ADDRESS ? addresses?.[v.of] : undefined;
-      const value = v.secret === true ? undefined : (v.value ?? (typeof address === "string" ? address : undefined));
+      // A database in the cluster on this host is reached on the loopback address, at the cluster's port.
+      const cluster = clusterOf(resources, v.of, environment, host.target);
+      if (cluster !== undefined && migrate !== undefined && !backups.includes(cluster)) backups.push(cluster);
+      const local = cluster === undefined ? undefined : v.output === OUTPUT_HOST ? LOOPBACK : v.output === OUTPUT_PORT ? String(cluster.port) : undefined;
+      const value = v.secret === true ? undefined : (v.value ?? local ?? (typeof address === "string" ? address : undefined));
       if (value !== undefined) fixed.push({ name: v.name, value });
       else supplied.push(v);
     }
@@ -329,6 +341,7 @@ function apps(root: MetaRoot, settings: Settings, problems: SystemdProblem[], fa
       keep,
       fixed,
       supplied,
+      backups,
     });
     if (host.zones.length > 0) addFact(facts, group, `Target ${host.target} has zones (${host.zones.join(", ")}): these units run on its one host, and which zone that is in is not written.`);
     if (stringAttr(environment, ENVIRONMENT_ATTR_LIFESPAN) === LIFESPAN_EPHEMERAL) {
@@ -338,16 +351,33 @@ function apps(root: MetaRoot, settings: Settings, problems: SystemdProblem[], fa
   return out.sort((a, b) => cmp(a.dir, b.dir));
 }
 
+/** Each login of a database, with the first app on its host (by name) whose environment file holds its password. */
+function loginsOf(r: HostResource, all: readonly App[]): HostResource["logins"] {
+  return (r.script?.logins ?? []).map((login) => {
+    for (const a of [...all].sort((x, y) => cmp(x.name, y.name))) {
+      if (a.environment !== r.environment || a.on.target !== r.on.target) continue;
+      const v = a.supplied.find((s) => s.key === login.key && s.output === OUTPUT_PASSWORD);
+      if (v !== undefined) return { login, from: { app: a.name, variable: v.name } };
+    }
+    return { login };
+  });
+}
+
 /** One host runs one unit per name, whichever target, environment or system asked for it. */
-function checkClashes(all: readonly App[], problems: SystemdProblem[]): void {
-  const taken = new Map<string, App>();
-  const of = (x: App): string => `${nodeAddress(x.node)} in ${x.environment.name} on target ${x.on.target}`;
-  for (const a of all) {
-    for (const unit of [a.name, ...a.units.slice(1).map((u) => u.name)]) {
-      const key = `${a.on.host}|${a.on.scope}|${unit}`;
+function checkClashes(all: readonly App[], resources: readonly HostResource[], problems: SystemdProblem[]): void {
+  const taken = new Map<string, App | HostResource>();
+  const of = (x: App | HostResource): string => `${nodeAddress(x.node)} in ${x.environment.name} on target ${x.on.target}`;
+  // An app's units and directory share its name; a resource's directory has its name, and its backup units add -backup.
+  const named = [
+    ...all.map((a) => ({ x: a as App | HostResource, names: [a.name, ...a.units.slice(1).map((u) => u.name)] })),
+    ...resources.map((r) => ({ x: r as App | HostResource, names: [r.name, ...(r.kind === "postgres" ? [] : [`${r.name}-backup`])] })),
+  ];
+  for (const { x, names } of named) {
+    for (const unit of names) {
+      const key = `${x.on.host}|${x.on.scope}|${unit}`;
       const first = taken.get(key);
-      if (first === undefined) taken.set(key, a);
-      else problems.push({ code: ERR_SYSTEMD_UNIT_CLASH, message: `${of(first)} and ${of(a)} would both be unit "${unit}" on host ${a.on.host}` });
+      if (first === undefined) taken.set(key, x);
+      else problems.push({ code: ERR_SYSTEMD_UNIT_CLASH, message: `${of(first)} and ${of(x)} would both be unit or directory "${unit}" on host ${x.on.host}` });
     }
   }
 }
@@ -532,6 +562,8 @@ function hostSh(a: App): string {
     `KEEP=${a.keep}`,
     `TOOLS=(${tools.join(" ")})`,
     `REQUIRED=(${a.supplied.map((v) => v.name).join(" ")})`,
+    "# The databases backed up before each migration, by the directories their provision.sh made beside this app's.",
+    `BACKUPS=(${a.backups.map((r) => r.name).join(" ")})`,
     `ROLLBACK_NOTE=${shell(ROLLBACK_NOTE)}`,
   ].join("\n") + `\n${HOST_SH}`;
 }
@@ -557,7 +589,7 @@ function readme(a: App, settings: Settings): string {
     `Copies ${image === undefined ? "the built directory" : "the units and the release record"} to \`${dir}/releases/<commit>\`, a new directory. Nothing is ever copied into the running one.`,
     a.migrate === undefined
       ? `Migrates nothing: the settings give no \`${APP_SETTING_MIGRATE}\` command for this app.`
-      : `Migrates: runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release. If it fails, the deployment stops and the running release is not touched.`,
+      : `Migrates: ${a.backups.length > 0 ? `first dumps ${a.backups.map((r) => `database \`${r.script!.database}\` (\`${installRoot}/${r.name}/${BACKUP_SCRIPT}\`)`).join(" and ")}, then ` : ""}runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release. If it fails, the deployment stops and the running release is not touched.`,
     `Points \`${dir}/current\` at the new release and ${
       service
         ? "restarts the service. The old process stops before the new one starts, so the port is closed in between"
@@ -593,6 +625,7 @@ function readme(a: App, settings: Settings): string {
     "",
     "## Before the first deployment",
     "",
+    ...a.backups.map((r) => `- Run \`${posix.relative(a.dir, r.dir)}/provision.sh\`, which creates database \`${r.script!.database}\` in the cluster on the host and installs the script that dumps it.`),
     ...(user ? [`- \`loginctl enable-linger <account>\` on the host, once, so the units run while the account is not logged in.`] : []),
     ...(a.user !== undefined ? [`- Create the account \`${a.user}\`, which the unit runs as.`] : []),
     ...(image !== undefined ? [`- Install Docker${user ? ", and let the account use it" : ""}; log in to the registry if it needs one.`] : []),
@@ -671,8 +704,19 @@ function unexpressedMd(platform: string, facts: Facts): string {
 export function systemdTree(root: MetaRoot, settings: Settings): HostFile[] {
   const problems: SystemdProblem[] = [];
   const facts: Facts = new Map();
-  const all = apps(root, settings, problems, facts);
-  checkClashes(all, problems);
+  const on = hosts(settings, problems);
+  if (on.size === 0) {
+    const [first, ...rest] = problems;
+    if (first !== undefined) throw new SystemdError([first, ...rest]);
+    return [];
+  }
+  const estate = estateTargets(root, settings);
+  const contract = namesContract(root);
+  const fact = (group: string, text: string): void => addFact(facts, group, text);
+  const resources = hostResources(root, settings, estate, contract, on, groupOf, problems, fact);
+  const all = apps(settings, on, estate, contract, resources, problems, facts);
+  for (const r of resources) r.logins = loginsOf(r, all);
+  checkClashes(all, resources, problems);
   const [first, ...rest] = problems;
   if (first !== undefined) throw new SystemdError([first, ...rest]);
 
@@ -687,6 +731,10 @@ export function systemdTree(root: MetaRoot, settings: Settings): HostFile[] {
     if (a.calendar !== undefined) put(`release/units/${a.name}.timer`, timerUnit(a));
     if (a.migrate !== undefined) put(`release/units/${a.name}-migrate@.service`, migrateUnit(a));
     if (a.migrate !== undefined && "image" in a.build) put(`release/${MIGRATE_NAMES_FILE}`, migrateNames(a));
+  }
+  for (const r of resources) {
+    resourceFacts(r, settings, fact);
+    files.push(...resourceFiles(r));
   }
   for (const platform of [...new Set([...facts.keys()].map((g) => g.split("/")[1]!))].sort()) {
     files.push({ path: `deploy/${platform}/unexpressed.md`, content: unexpressedMd(platform, facts) });

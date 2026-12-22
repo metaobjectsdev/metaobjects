@@ -13,18 +13,30 @@ DO $$ BEGIN
     CREATE ROLE beacon_api LOGIN;
   END IF;
 END $$;
+-- role.service migrator
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'beacon_migrator') THEN
+    CREATE ROLE beacon_migrator LOGIN;
+  END IF;
+END $$;
 
--- The database, owned by the administrator: no grant owns the whole database. Created only when missing.
-SELECT 'CREATE DATABASE beacon_db'
+-- The administrator acts as each owner (SET ROLE, and its privileges), so it can make the role an owner and grant
+-- on what the role owns. Needed when it is not a superuser (CREATEROLE, CREATEDB, as on managed PostgreSQL).
+GRANT beacon_migrator TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
+
+-- The database, owned by migrator (access: owner, no schema). Created only when missing.
+SELECT 'CREATE DATABASE beacon_db OWNER beacon_migrator'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'beacon_db')\gexec
+ALTER DATABASE beacon_db OWNER TO beacon_migrator;
 -- Only the roles below may connect.
 REVOKE ALL ON DATABASE beacon_db FROM PUBLIC;
-GRANT CONNECT ON DATABASE beacon_db TO beacon_api;
+GRANT CONNECT ON DATABASE beacon_db TO beacon_api, beacon_migrator;
 
 \connect beacon_db
 
 -- Schemas and their owners. Migrations run as the owner, so it owns what they create.
-CREATE SCHEMA IF NOT EXISTS app;
+CREATE SCHEMA IF NOT EXISTS app AUTHORIZATION beacon_migrator;
+ALTER SCHEMA app OWNER TO beacon_migrator;
 
 -- Nobody holds a privilege on a schema unless a grant below gives it: PostgreSQL gives PUBLIC USAGE on public.
 REVOKE ALL ON SCHEMA app FROM PUBLIC;
@@ -33,7 +45,7 @@ REVOKE ALL ON SCHEMA app FROM PUBLIC;
 GRANT USAGE ON SCHEMA app TO beacon_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA app TO beacon_api;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA app TO beacon_api;
-ALTER DEFAULT PRIVILEGES IN SCHEMA app
+ALTER DEFAULT PRIVILEGES FOR ROLE beacon_migrator IN SCHEMA app
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO beacon_api;
-ALTER DEFAULT PRIVILEGES IN SCHEMA app
+ALTER DEFAULT PRIVILEGES FOR ROLE beacon_migrator IN SCHEMA app
   GRANT USAGE, SELECT ON SEQUENCES TO beacon_api;

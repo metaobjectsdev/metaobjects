@@ -16,7 +16,7 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 1. Builds: exports the commit to an empty directory and runs `sh app/build.sh` there. Uncommitted changes are not in it.
 2. Copies the built directory to `~/apps/beacon-development-api/releases/<commit>`, a new directory. Nothing is ever copied into the running one.
-3. Migrates: runs `python3 dist/migrate.py` in the new release. If it fails, the deployment stops and the running release is not touched.
+3. Migrates: first dumps database `beacon_db` (`~/apps/beacon-development-db/backup.sh`), then runs `python3 dist/migrate.py` in the new release. If it fails, the deployment stops and the running release is not touched.
 4. Points `~/apps/beacon-development-api/current` at the new release and restarts the service. The old process stops before the new one starts, so the port is closed in between.
 5. Checks health, as below.
 6. Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.
@@ -26,6 +26,7 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 ## Before the first deployment
 
+- Run `../db/provision.sh`, which creates database `beacon_db` in the cluster on the host and installs the script that dumps it.
 - `loginctl enable-linger <account>` on the host, once, so the units run while the account is not logged in.
 - Write `~/apps/beacon-development-api/app.env`, mode 600: one `NAME=value` a line for each variable below. Whoever operates the host writes it; nothing here does.
 - Where the migration needs more than the app reads, such as the password of the login that owns the schema, write it to `~/apps/beacon-development-api/migrate.env` the same way.
@@ -34,9 +35,7 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 | Variable | Holds | Kept in |
 |---|---|---|
-| `DB_HOST` | the host of lighthouse::Beacon.db | set by whoever operates the host |
 | `DB_PASSWORD` | key `BEACON_API_DB_PASSWORD` (generated) | store vault (openbao, address https://bao.lighthouse.example, mount beacon/) |
-| `DB_PORT` | the port of lighthouse::Beacon.db | set by whoever operates the host |
 
 ## Health
 

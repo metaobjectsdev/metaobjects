@@ -11,7 +11,9 @@ WorkingDirectory=%h/apps/beacon-development-api/current
 EnvironmentFile=%h/apps/beacon-development-api/app.env
 # What is deployed: project, version and commit. deploy.sh writes it into each release.
 EnvironmentFile=%h/apps/beacon-development-api/current/.release/release.env
+Environment="DB_HOST=127.0.0.1"
 Environment="DB_NAME=beacon_db"
+Environment="DB_PORT=5432"
 Environment="DB_USERNAME=beacon_api"
 ExecStart=/bin/sh -c "exec python3 -u dist/worker.py \"100%%\" \"$$DB_USERNAME\""
 Restart=on-failure

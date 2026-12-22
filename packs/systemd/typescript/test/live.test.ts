@@ -6,11 +6,11 @@
 // The server's deploy.sh runs here and reaches it through an `ssh` of this test's own, first on
 // PATH, that is `docker exec` into that container; the workstation's runs inside it.
 //
-// One test gives the deployed app a database: a PostgreSQL container beside the host, on Docker's
-// default network with no published port, set up by the delivery pack's script (beacon_db.sql).
-// That is all this pack shows of a deployed app's resources; the compose pack's live tests try the
-// grants. NOT PROVED HERE: object stores, SFTP, files and how a file's completion is signalled,
-// Kafka, MongoDB, OpenSearch and RabbitMQ.
+// The host already runs a PostgreSQL 18 cluster (on a tmpfs, durability off) that serves another
+// app's database. The resources' provision.sh scripts add the estate's database to it, and a SQLite
+// file and a volume beside the apps, each run twice: the second run changes nothing, and the other
+// app's database is never touched. NOT PROVED HERE: object stores, SFTP, files and how a file's
+// completion is signalled, Kafka, MongoDB, OpenSearch and RabbitMQ.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -22,11 +22,15 @@ import { GOLDEN, LIVE } from "./golden.js";
 const IMAGE = "mo-systemd-host:test";
 const prefix = process.env["MO_SYSTEMD_LIVE_PREFIX"] ?? `mo-systemd-live-${process.pid}`;
 const container = `${prefix}-host`;
-const database = `${prefix}-db`;
 const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-systemd-live-"));
 const repo = join(scratch, "repo");
 const API = "/opt/apps/beacon-production-api";
-const ENV = "DB_HOST=db.lighthouse.example\nDB_PORT=5432\nDB_PASSWORD='p $w\"d'\n";
+const ENV = "DB_PASSWORD='p $w\"d'\n";
+const SERVER = "deploy/host/production/beacon/beacon-01";
+const PGDATA = "/var/lib/postgresql/18/main";
+// The workstation's account (test/host/Dockerfile). The container has no user namespace, and the kernel
+// counts inotify instances per uid: a uid the machine's own login has can leave the user manager none.
+const KEEPER = 47011;
 
 interface Result {
   readonly status: number | null;
@@ -47,7 +51,7 @@ const git = (...args: string[]): string =>
   ok(run("git", ["-c", "user.name=test", "-c", "user.email=test@lighthouse.example", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", repo, ...args]));
 const inHost = (script: string, input?: string): Result => run("docker", ["exec", "-i", container, "bash", "-c", script], input === undefined ? {} : { input });
 const asKeeper = (script: string): Result =>
-  run("docker", ["exec", "-i", "-u", "keeper", "-e", "HOME=/srv/keeper", "-e", "XDG_RUNTIME_DIR=/run/user/1000", container, "bash", "-c", script]);
+  run("docker", ["exec", "-i", "-u", "keeper", "-e", "HOME=/srv/keeper", "-e", `XDG_RUNTIME_DIR=/run/user/${KEEPER}`, container, "bash", "-c", script]);
 
 /** Commits the app with these files changed, and returns the commit. */
 function commit(message: string, files: Record<string, string> = {}): string {
@@ -57,12 +61,34 @@ function commit(message: string, files: Record<string, string> = {}): string {
   return git("rev-parse", "HEAD");
 }
 
+const viaSsh = (): NodeJS.ProcessEnv => ({ PATH: `${join(scratch, "bin")}:${process.env["PATH"]}`, HOME: scratch, TMPDIR: scratch });
+
 /** Runs a production app's deploy.sh here, its ssh replaced. */
 function deploy(app: string, ref = "HEAD"): Result {
-  return run("bash", [join(repo, `deploy/host/production/beacon/beacon-01/${app}/deploy.sh`), ref], {
-    env: { PATH: `${join(scratch, "bin")}:${process.env["PATH"]}`, HOME: scratch, TMPDIR: scratch },
-  });
+  return run("bash", [join(repo, `${SERVER}/${app}/deploy.sh`), ref], { env: viaSsh() });
 }
+
+/** Runs a production resource's provision.sh here, its ssh replaced. */
+function provision(resource: string): Result {
+  return run("bash", [join(repo, `${SERVER}/${resource}/provision.sh`)], { env: viaSsh() });
+}
+
+/** psql in the cluster on the host, as its administrator: one row a line, fields split by |. */
+const sql = (query: string, db = "postgres"): string => ok(inHost(`runuser -u postgres -- psql -X -At -v ON_ERROR_STOP=1 -d ${db}`, query));
+
+/** Everything provisioning can change in the cluster: roles and their password hashes, memberships, databases, schemas and default privileges. */
+function catalog(): string {
+  return [
+    sql("SELECT rolname, rolcanlogin, coalesce(rolpassword, '') FROM pg_authid ORDER BY 1;"),
+    sql("SELECT r.rolname, m.rolname, a.admin_option, a.inherit_option, a.set_option FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.roleid JOIN pg_roles m ON m.oid = a.member ORDER BY 1, 2;"),
+    sql("SELECT datname, pg_get_userbyid(datdba), coalesce(datacl::text, '') FROM pg_database ORDER BY 1;"),
+    sql("SELECT nspname, pg_get_userbyid(nspowner), coalesce(nspacl::text, '') FROM pg_namespace ORDER BY 1;", "beacon_db"),
+    sql("SELECT pg_get_userbyid(defaclrole), defaclnamespace::regnamespace, defaclobjtype, defaclacl::text FROM pg_default_acl ORDER BY 1, 2, 3;", "beacon_db"),
+  ].join("\n");
+}
+
+/** Every file under these paths, with its modification time, mode and owner. */
+const files = (...paths: string[]): string => ok(inHost(`find ${paths.join(" ")} -printf '%p %T@ %m %u\\n' | sort`));
 
 const answer = (): Record<string, unknown> => JSON.parse(ok(inHost("curl -s http://127.0.0.1:8080/"))) as Record<string, unknown>;
 const current = (): string => ok(inHost(`readlink ${API}/current`));
@@ -79,7 +105,8 @@ beforeAll(async () => {
     run("docker", [
       "run", "--detach", "--rm", "--name", container,
       "--cap-drop", "MKNOD", "--cap-drop", "NET_RAW", "--cgroupns", "private", "--security-opt", "writable-cgroups=true",
-      "--tmpfs", "/run", "--tmpfs", "/run/lock", "--tmpfs", "/tmp", "--tmpfs", "/opt:mode=755,size=64m", "--env", "container=docker", image,
+      "--tmpfs", "/run", "--tmpfs", "/run/lock", "--tmpfs", "/tmp", "--tmpfs", "/opt:mode=755,size=64m",
+      "--tmpfs", "/var/lib/postgresql:size=2g", "--env", "container=docker", image,
     ]),
   );
   for (let i = 0; ; i++) {
@@ -88,6 +115,23 @@ beforeAll(async () => {
     if (i === 60) throw new Error(`the container's systemd is "${state}":\n${inHost("systemctl --failed --no-pager").out}`);
     await Bun.sleep(500);
   }
+  // The cluster the host already runs: its administrator is postgres over the local socket (and
+  // keeper, the workstation's account, may act as it), apps log in with a password over TCP.
+  ok(
+    inHost(String.raw`set -e
+      install -d -o postgres -g postgres -m 700 ${PGDATA}
+      install -d -o postgres -g postgres -m 2775 /run/postgresql
+      runuser -u postgres -- /usr/lib/postgresql/18/bin/initdb -D ${PGDATA} -U postgres --auth-local=peer --auth-host=scram-sha-256 >/dev/null
+      printf 'local all postgres peer map=admins\nlocal all all peer\nhost all all 127.0.0.1/32 scram-sha-256\n' > ${PGDATA}/pg_hba.conf
+      printf 'admins postgres postgres\nadmins keeper postgres\n' > ${PGDATA}/pg_ident.conf
+      systemd-run --quiet --unit=cluster --property=User=postgres /usr/lib/postgresql/18/bin/postgres -D ${PGDATA} \
+        -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+      for i in $(seq 60); do runuser -u postgres -- pg_isready -q && exit 0; sleep 0.5; done
+      exit 1`),
+  );
+  // And another app's database in it, which nothing here may touch.
+  sql("CREATE ROLE harbour_app LOGIN PASSWORD 'theirs';\nCREATE DATABASE harbour OWNER harbour_app;\n");
+  sql("SET ROLE harbour_app;\nCREATE TABLE berths (id int PRIMARY KEY, name text);\nINSERT INTO berths VALUES (1, 'north'), (2, 'south');\n", "harbour");
   mkdirSync(join(scratch, "bin"));
   writeFileSync(join(scratch, "bin/ssh"), `#!/bin/sh\nwhile [ "$1" = -o ]; do shift 2; done\n[ "$1" = deploy@beacon-01.lighthouse.example ] || exit 64\nshift\nexec docker exec -i ${container} bash -c "$*"\n`);
   chmodSync(join(scratch, "bin/ssh"), 0o755);
@@ -100,7 +144,7 @@ beforeAll(async () => {
 }, 300_000);
 
 afterAll(() => {
-  if (LIVE) run("docker", ["rm", "--force", "--volumes", container, database]);
+  if (LIVE) run("docker", ["rm", "--force", "--volumes", container]);
   rmSync(scratch, { recursive: true, force: true });
 });
 
@@ -113,6 +157,60 @@ live("the container has no privilege and nothing of the host's", () => {
   expect(c.Mounts.filter((m) => m.Type === "bind")).toEqual([]);
 });
 
+live("a server: provisioning adds the database to the cluster already there, twice, and touches no other", () => {
+  const theirs = (): string => [sql("SELECT datname, pg_get_userbyid(datdba), coalesce(datacl::text, '') FROM pg_database WHERE datname = 'harbour';"), sql("SELECT * FROM berths ORDER BY id;", "harbour"), sql("SELECT rolname, rolpassword FROM pg_authid WHERE rolname = 'harbour_app';")].join("\n");
+  const before = theirs();
+
+  // With no app.env yet, the database, its roles and grants are made, and the password is left unset.
+  ok(inHost(`rm -rf ${API}`));
+  const first = ok(provision("db"));
+  expect(first).toContain(`${API}/app.env does not set DB_PASSWORD, so the password of beacon_api is not set`);
+  expect(first).toContain("no app on this host runs as beacon_migrator");
+  expect(sql("SELECT datname, pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'beacon_db';")).toBe("beacon_db|beacon_migrator");
+
+  // With it, the login gets the password the app's unit will read.
+  ok(inHost(`mkdir -p ${API} && umask 077 && cat > ${API}/app.env`, ENV));
+  expect(ok(provision("db"))).toContain(`setting the password of beacon_api to DB_PASSWORD of ${API}/app.env`);
+  expect(ok(inHost(`PGPASSWORD='p $w"d' psql -X -At -h 127.0.0.1 -U beacon_api -d beacon_db -c 'SELECT current_user'`))).toBe("beacon_api");
+
+  // Run again, it changes nothing: not a role, grant or password hash, not a file.
+  const catalogBefore = catalog();
+  const filesBefore = files("/opt/apps/beacon-production-db");
+  const again = ok(provision("db"));
+  expect(again).not.toContain("setting the password");
+  expect(catalog()).toBe(catalogBefore);
+  expect(files("/opt/apps/beacon-production-db")).toBe(filesBefore);
+  expect(theirs()).toBe(before);
+
+  // The schema's owner migrates; what it creates the api may read and write (the script's default privileges).
+  sql("SET ROLE beacon_migrator;\nCREATE TABLE app.lamps (id uuid PRIMARY KEY);\n", "beacon_db");
+  ok(inHost(`rm -rf ${API}`));
+}, 120_000);
+
+live("a server: a SQLite file and a volume get a directory and a backup timer, twice, and the second run changes nothing", () => {
+  const kept = ["/opt/apps/beacon-production-ledger", "/opt/apps/beacon-production-media", "/etc/systemd/system/beacon-production-ledger-backup.service", "/etc/systemd/system/beacon-production-ledger-backup.timer", "/etc/systemd/system/beacon-production-media-backup.service", "/etc/systemd/system/beacon-production-media-backup.timer"];
+  ok(provision("ledger"));
+  ok(provision("media"));
+  expect(ok(inHost("systemctl is-active beacon-production-ledger-backup.timer beacon-production-media-backup.timer"))).toBe("active\nactive");
+  expect(ok(inHost("stat -c %U /opt/apps/beacon-production-ledger/data"))).toBe("beacon");
+  const before = files(...kept);
+  ok(provision("ledger"));
+  ok(provision("media"));
+  expect(files(...kept)).toBe(before);
+
+  // The timer's service backs up what the app wrote.
+  ok(inHost("runuser -u beacon -- sqlite3 /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3 'CREATE TABLE entries (n int); INSERT INTO entries VALUES (42);'"));
+  ok(inHost("echo a-photo > /opt/apps/beacon-production-media/data/photo.jpg"));
+  ok(inHost("systemctl start beacon-production-ledger-backup.service beacon-production-media-backup.service"));
+  expect(ok(inHost("sqlite3 /opt/apps/beacon-production-ledger/backups/beacon_ledger.sqlite3-*-scheduled 'SELECT n FROM entries'"))).toBe("42");
+  expect(ok(inHost("tar -tzf /opt/apps/beacon-production-media/backups/data-*-scheduled.tar.gz"))).toContain("./photo.jpg");
+  // Only root reads them, and the newest three are kept.
+  expect(ok(inHost("stat -c %a /opt/apps/beacon-production-ledger/backups"))).toBe("700");
+  // Labelled in falling order, so that names from the same second sort against the order they were made in.
+  for (const label of ["d", "c", "b", "a"]) ok(inHost(`bash /opt/apps/beacon-production-ledger/backup.sh ${label}`));
+  expect(ok(inHost("ls /opt/apps/beacon-production-ledger/backups")).split("\n").map((f) => f.replace(/-\d{8}T\d{6}Z-/, "-")).sort()).toEqual(["beacon_ledger.sqlite3-a", "beacon_ledger.sqlite3-b", "beacon_ledger.sqlite3-c"]);
+}, 120_000);
+
 live("a server: deploys, swaps, rolls back on a failing health check, and prunes", () => {
   const one = git("rev-parse", "v1.0.0");
 
@@ -121,7 +219,7 @@ live("a server: deploys, swaps, rolls back on a failing health check, and prunes
   expect(noFile.status).toBe(1);
   expect(noFile.out).toContain(`${API}/app.env does not exist`);
   ok(inHost(`mkdir -p ${API} && cat > ${API}/app.env`, "DB_HOST=x\n"));
-  expect(deploy("api").out).toContain("does not set DB_PASSWORD DB_PORT");
+  expect(deploy("api").out).toContain("does not set DB_PASSWORD");
   ok(inHost(`cat > ${API}/app.env`, ENV));
   expect(deploy("api").out).toContain("has mode 644");
   ok(inHost(`chmod 600 ${API}/app.env; test ! -e ${API}/releases`));
@@ -129,6 +227,9 @@ live("a server: deploys, swaps, rolls back on a failing health check, and prunes
   // The first release.
   const first = ok(deploy("api"));
   expect(first).toContain(`release ${one} is running`);
+  // The database was dumped before the migration.
+  expect(first).toContain("backing up database beacon-production-db before the migration");
+  expect(ok(inHost(`ls /opt/apps/beacon-production-db/backups`))).toMatch(new RegExp(`^beacon_db-\\d{8}T\\d{6}Z-before-${one}\\.dump$`));
   expect(answer()).toMatchObject({ RELEASE_PROJECT: "lighthouse::Beacon", RELEASE_VERSION: "v1.0.0", RELEASE_COMMIT: one, DB_NAME: "beacon_db", DB_PASSWORD: 'p $w"d' });
   expect(answer()["uid"]).toBe(Number(ok(inHost("id -u beacon"))));
   expect(ok(inHost(`cat ${API}/current/.release/release.env`)).split("\n")).toEqual([
@@ -179,6 +280,8 @@ live("a server: deploys, swaps, rolls back on a failing health check, and prunes
   });
   expect(releases()).toEqual([...kept].sort());
   expect(answer()["RELEASE_COMMIT"]).toBe(kept[2]);
+  // Every migration was dumped first, and the newest seven dumps are kept.
+  expect(ok(inHost("ls /opt/apps/beacon-production-db/backups")).split("\n")).toHaveLength(7);
 
   // Neither a copy still arriving nor a modification time makes it remove the release it replaces.
   ok(inHost(`cd ${API}/releases && mkdir -p .incoming-x/.release && touch .incoming-x/.release/release.env && touch -d 2100-01-01 .incoming-x/.release && touch -d 2000-01-01 ${kept[2]}/.release`));
@@ -193,28 +296,14 @@ live("a server: deploys, swaps, rolls back on a failing health check, and prunes
   expect(ok(deploy("api", kept[0]!))).toContain("is the running release");
 }, 240_000);
 
-live("a server: the app reads and writes its database as its own role, with a password only app.env holds", async () => {
+live("a server: the app reads and writes its database as its own role, with a password only app.env holds", () => {
   const password = `p $w"d-${randomBytes(12).toString("hex")}`;
-  ok(
-    run("docker", [
-      "run", "--detach", "--rm", "--name", database, "--tmpfs", "/var/lib/postgresql:size=2g", "--env", "POSTGRES_PASSWORD",
-      "postgres:18", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off",
-    ], { env: { ...process.env, POSTGRES_PASSWORD: randomBytes(12).toString("hex") } }),
-  );
-  // Over TCP: the server the image sets itself up with listens on the socket only.
-  for (let i = 0; run("docker", ["exec", database, "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres"]).status !== 0; i++) {
-    if (i === 60) throw new Error(`PostgreSQL did not start:\n${run("docker", ["logs", database]).out}`);
-    await Bun.sleep(500);
-  }
-  const asAdmin = (sql: string): string => ok(run("docker", ["exec", "-i", database, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres"], { input: sql }));
-  asAdmin(readFileSync(join(import.meta.dir, "beacon_db.sql"), "utf8"));
-  // The model has no owner role, so the administrator migrates; the api's rights come from the script's default privileges.
-  asAdmin(`ALTER ROLE beacon_api PASSWORD '${password}';\n\\connect beacon_db\nCREATE TABLE app.lamps (id uuid PRIMARY KEY);\n`);
-  const address = ok(run("docker", ["inspect", "--format", "{{.NetworkSettings.Networks.bridge.IPAddress}}", database]));
-  const appEnv = (value: string) => ok(inHost(`mkdir -p ${API} && umask 077 && cat > ${API}/app.env`, `DB_HOST=${address}\nDB_PORT=5432\nDB_PASSWORD='${value}'\n`));
+  const appEnv = (value: string) => ok(inHost(`mkdir -p ${API} && umask 077 && cat > ${API}/app.env`, `DB_PASSWORD='${value}'\n`));
   const lamps = (): unknown => JSON.parse(ok(inHost("curl -s http://127.0.0.1:8080/lamps")));
 
+  // A new password in app.env: provisioning again gives it to the login, and the unit reaches the cluster on 127.0.0.1.
   appEnv(password);
+  expect(ok(provision("db"))).toContain("setting the password of beacon_api");
   commit("reads its lamps");
   expect(ok(deploy("api"))).not.toContain(password);
   expect(lamps()).toEqual({ user: "beacon_api", rows: 1 });
@@ -287,17 +376,20 @@ live("an image's migration gets migrate.env's value as written, over the one the
 }, 60_000);
 
 live("a workstation: user units, no root, deploy and roll back", () => {
-  ok(inHost("systemctl start user@1000.service"));
+  ok(inHost(`systemctl start user@${KEEPER}.service`));
   const tar = spawnSync("tar", ["-cf", "-", "-C", repo, "."], { maxBuffer: 1 << 28 });
   const copied = spawnSync("docker", ["exec", "-i", "-u", "keeper", container, "sh", "-c", "mkdir /srv/keeper/beacon && tar -xf - --no-same-owner -C /srv/keeper/beacon"], { input: tar.stdout });
   expect(copied.status).toBe(0);
   ok(inHost("systemctl stop beacon-production-api.service")); // it has the port
   ok(asKeeper(`mkdir -p ~/apps/beacon-development-api && umask 077 && printf '%s' ${`'${ENV.replace(/'/g, "'\\''")}'`} > ~/apps/beacon-development-api/app.env`));
   const here = "bash ~/beacon/deploy/host/development/beacon/workstation/api/deploy.sh";
+  // The workstation's database is in the same cluster, provisioned as the account, which may act as its administrator.
+  const provisioned = ok(asKeeper("PATH=/usr/bin:/bin bash ~/beacon/deploy/host/development/beacon/workstation/db/provision.sh"));
+  expect(provisioned).toContain("provisioned: /srv/keeper/apps/beacon-development-db");
 
   const good = ok(asKeeper("git -C ~/beacon rev-parse HEAD"));
   expect(ok(asKeeper(here))).toContain(`release ${good} is running`);
-  expect(answer()).toMatchObject({ RELEASE_COMMIT: good, uid: 1000 });
+  expect(answer()).toMatchObject({ RELEASE_COMMIT: good, uid: KEEPER });
   expect(ok(asKeeper("ls ~/.config/systemd/user"))).toContain("beacon-development-api.service");
 
   ok(asKeeper("cd ~/beacon && echo 503 > app/health && git -c user.name=t -c user.email=t@lighthouse.example commit -qam sick"));

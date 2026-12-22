@@ -1,7 +1,9 @@
 # The systemd pack's own small estate: one system on a server's system units (Production) and on a
 # workstation's user units (Development). It has each thing a host does differently: a service
 # built by a command with a health path and a second process, scheduled and unscheduled jobs, an
-# image, and a build kind, a client, a database and a key that nothing here puts on the host.
+# image, and a build kind, a client and a key that nothing here puts on the host. Its resources are
+# kept on the host: a database in the PostgreSQL cluster already there, with an owner no app runs
+# as, a SQLite file and a volume.
 metadata:
   package: lighthouse
   children:
@@ -36,6 +38,20 @@ metadata:
               name: db
               schemas:
                 - app
+
+          - resource.rdb:
+              name: ledger
+
+          - resource.volume:
+              name: media
+
+          # Owns the database, so migrations run as it; no app runs as it.
+          - role.service:
+              name: migrator
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: owner
 
           - role.service:
               name: api
@@ -127,6 +143,23 @@ metadata:
         name: beacon-production
         system: Beacon
         environment: Production
+        locations:
+          - Coast.North
+
+    # The database is kept wherever an app that uses it is deployed; these two are kept on the server.
+    - provision.resource:
+        name: beacon-ledger
+        resource: Beacon.ledger
+        environment: Production
+        replication: none
+        locations:
+          - Coast.North
+
+    - provision.resource:
+        name: beacon-media
+        resource: Beacon.media
+        environment: Production
+        replication: none
         locations:
           - Coast.North
 

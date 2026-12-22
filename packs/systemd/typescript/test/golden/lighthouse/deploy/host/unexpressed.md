@@ -6,22 +6,26 @@ What the model and .metaobjects/settings.json say that these files do not carry,
 
 ## deploy/host/development/beacon/workstation
 
-- resource.rdb Beacon.db is not created on the host. Install and set it up by hand, with its roles and grants, and put its outputs in each app's app.env.
-- app.service Beacon.api reads DB_HOST, DB_PASSWORD, DB_PORT from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
+- app.service Beacon.api reads DB_PASSWORD from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
 - app.service Beacon.api is public, and nothing here gives it a public address or a certificate. Point a reverse proxy or a tunnel at its port by hand.
 - app.service Beacon.api asks for 5 seconds in which the old process and the new one both run. One unit runs one process, so the old one stops first, with that long to finish its requests, and the port is closed until the new one listens.
 - app.service Beacon.api has a process, worker, with no @port and @healthPath: a deployment checks only that it stays up for 5 seconds. Declare both to have its answer checked.
+- resource.rdb Beacon.db is database beacon_db in the PostgreSQL cluster already on the host (port 5432, administrator postgres); its provision.sh creates what is missing of its roles, schemas and grants and never touches another database. Nothing here installs or configures PostgreSQL: its pg_hba.conf has to accept a password login from 127.0.0.1, and the cluster is backed up by whoever runs it. The database alone is dumped before each migration.
+- Login beacon_migrator of Beacon.db: no app on this host runs as it, so provision.sh does not set its password (key `BEACON_MIGRATOR_DB_PASSWORD`, store vault (openbao, address https://bao.lighthouse.example, mount beacon/)). Set it by hand: psql -p 5432 -U postgres -c '\password beacon_migrator'.
 
 ## deploy/host/production/beacon/beacon-01
 
-- resource.rdb Beacon.db is not created on the host. Install and set it up by hand, with its roles and grants, and put its outputs in each app's app.env.
-- app.service Beacon.api reads DB_HOST, DB_PASSWORD, DB_PORT from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
+- app.service Beacon.api reads DB_PASSWORD from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
 - app.service Beacon.api is public, and nothing here gives it a public address or a certificate. Point a reverse proxy or a tunnel at its port by hand.
 - app.service Beacon.api asks for 5 seconds in which the old process and the new one both run. One unit runs one process, so the old one stops first, with that long to finish its requests, and the port is closed until the new one listens.
 - app.service Beacon.api has a process, worker, with no @port and @healthPath: a deployment checks only that it stays up for 5 seconds. Declare both to have its answer checked.
-- app.job Beacon.tidy reads DB_HOST, DB_PASSWORD, DB_PORT from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
+- app.job Beacon.tidy reads DB_PASSWORD from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
 - app.job Beacon.reindex has no schedule, so nothing starts it. Run it by hand: systemctl start beacon-production-reindex.service.
-- app.service Beacon.tiles reads DB_HOST, DB_PASSWORD, DB_PORT from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
+- app.service Beacon.tiles reads DB_PASSWORD from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
 - app.service Beacon.tiles has a user in the settings: its units only run the docker client, and an account that may use docker is root in practice, so it is not used. The image sets the account its process runs as.
 - app.service Beacon.charts is not deployed: this pack deploys build.command and build.image, and it declares build.dockerfile. Build and install it by hand, or declare the command that builds it.
 - app.client Beacon.viewer is files a browser or a device loads, not a process: nothing here serves it. Copy its build to a web server by hand.
+- resource.rdb Beacon.db is database beacon_db in the PostgreSQL cluster already on the host (port 5432, administrator postgres); its provision.sh creates what is missing of its roles, schemas and grants and never touches another database. Nothing here installs or configures PostgreSQL: its pg_hba.conf has to accept a password login from 127.0.0.1, and the cluster is backed up by whoever runs it. The database alone is dumped before each migration.
+- Login beacon_migrator of Beacon.db: no app on this host runs as it, so provision.sh does not set its password (key `BEACON_MIGRATOR_DB_PASSWORD`, store vault (openbao, address https://bao.lighthouse.example, mount beacon/)). Set it by hand: sudo -u postgres psql -p 5432 -c '\password beacon_migrator'.
+- resource.rdb Beacon.ledger is the SQLite file /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3, backed up by a timer. The variables the names contract gives a database (host, port, login, password) carry no file's path, so give the path to the app that uses it by hand.
+- resource.volume Beacon.media is the directory /opt/apps/beacon-production-media/data, backed up by a timer. The model does not say which app uses a volume, so no unit names it: give its path to the app that needs it by hand.

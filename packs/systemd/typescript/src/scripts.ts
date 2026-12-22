@@ -2,7 +2,7 @@
 // bash over ssh). They are the same for every app: what differs is the block of variables the tree
 // writes above each. Neither copies into a directory a release runs from. In these templates a
 // shell `\${` is written with its backslash, and a bare one is this module's.
-import { ENV_FILE, HOST_LOCAL, MIGRATE_ENV_FILE, RELEASE_DIR, RELEASE_FILE, STEADY_SECONDS } from "./constants.js";
+import { BACKUP_SCRIPT, ENV_FILE, HOST_LOCAL, MIGRATE_ENV_FILE, RELEASE_DIR, RELEASE_FILE, STEADY_SECONDS } from "./constants.js";
 
 export const ROLLBACK_NOTE = "A rollback swaps code only: the database schema stays as the migration left it.";
 
@@ -136,6 +136,9 @@ check() {
     for name in "\${REQUIRED[@]}"; do grep -q "^$name=" "$dir/${ENV_FILE}" || absent+=("$name"); done
     [ "\${#absent[@]}" -eq 0 ] || stop "$dir/${ENV_FILE} does not set \${absent[*]}"
   fi
+  for name in "\${BACKUPS[@]}"; do
+    [ -f "\${dir%/*}/$name/${BACKUP_SCRIPT}" ] || stop "\${dir%/*}/$name/${BACKUP_SCRIPT} does not exist: run the provision.sh of database $name first"
+  done
   [ -z "$NEEDS_MIGRATE_ENV" ] || [ -f "$dir/${MIGRATE_ENV_FILE}" ] ||
     stop "$dir/${MIGRATE_ENV_FILE} does not exist: write it as README.md says, even empty"
   for file in "$dir/${ENV_FILE}" "$dir/${MIGRATE_ENV_FILE}"; do
@@ -255,6 +258,10 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
   fi
 
   if [ -e "$releases/$sha/${RELEASE_DIR}/units/$migration" ]; then
+    for name in "\${BACKUPS[@]}"; do
+      say "backing up database $name before the migration"
+      bash "\${dir%/*}/$name/${BACKUP_SCRIPT}" "before-$sha" || stop "the backup of $name failed, so nothing was migrated. The running release (\${previous:-none}) was not touched."
+    done
     say "migrating. $ROLLBACK_NOTE"
     mkdir -p "$units"
     install -m 644 "$releases/$sha/${RELEASE_DIR}/units/$migration" "$units/"
