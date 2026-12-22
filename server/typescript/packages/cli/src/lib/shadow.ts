@@ -9,11 +9,15 @@
 //   2. a database CREATEd on the target server when the role may, named per run and always
 //      dropped afterwards, including on error;
 //   3. none: the caller falls back to the temp-object probe, and says why.
-// A run opens its scratch database once, however many comparisons it makes.
+// A run opens its scratch database once, however many comparisons it makes, and applies one
+// expected schema to it once: comparisons that ask for the same schema share the catalog.
 
 import { randomBytes } from "node:crypto";
 import { sql } from "kysely";
-import { postgresShadowSchema, type ExprCanonPath, type ShadowHandle, type ShadowOpener, type ShadowSchemaSource } from "@metaobjectsdev/migrate-ts";
+import {
+  postgresShadowSchema, serializeSnapshot, viewSelectsStar,
+  type ExprCanonPath, type SchemaSnapshot, type ShadowCatalog, type ShadowHandle, type ShadowOpener, type ShadowSchemaSource,
+} from "@metaobjectsdev/migrate-ts";
 import { buildKyselyFromUrl, redactUrl, type KyselyHandle } from "./kysely.js";
 
 /** The URL of database `name` on the same server as `targetUrl` (same credentials and options). */
@@ -88,6 +92,25 @@ export function shadowOpener(url: string | undefined, targetUrl: string): Shadow
   };
 }
 
+/**
+ * What makes two expected schemas one scratch catalog: the committed-snapshot form, which sorts
+ * every list by name, so the model's schema and the snapshot written from it are the same schema.
+ *
+ * Declaration order is part of the key only where Postgres's answer can depend on it: a view
+ * that selects `*` expands to its tables' columns in order, and a view that reads another view
+ * applies only after it. (A name that merely appears in the body counts: that costs a rebuild,
+ * never a wrong answer.)
+ */
+export function shadowCatalogKey(expected: SchemaSnapshot): string {
+  const { tables, views } = expected;
+  const ordered = views.some((v) => v.sql !== undefined
+    && (viewSelectsStar(v.sql) || views.some((o) => o !== v && v.sql!.includes(o.name))));
+  const order = ordered
+    ? JSON.stringify([tables.map((t) => [t.schema, t.name, t.columns.map((c) => c.name)]), views.map((v) => [v.schema, v.name])])
+    : "";
+  return serializeSnapshot(expected) + order;
+}
+
 /** One run's scratch database: opened on first use, shared by every comparison, released by `close`. */
 export interface ShadowSession {
   schema: ShadowSchemaSource;
@@ -103,8 +126,15 @@ export function shadowSession(url: string | undefined, targetUrl: string): Shado
     const h = await opened;
     return { db: h.db, close: async () => {} };
   };
+  const build = postgresShadowSchema(shared, { required: url !== undefined });
+  const catalogs = new Map<string, Promise<ShadowCatalog>>();
   return {
-    schema: postgresShadowSchema(shared, { required: url !== undefined }),
+    schema: (expected) => {
+      const key = shadowCatalogKey(expected);
+      let catalog = catalogs.get(key);
+      if (catalog === undefined) catalogs.set(key, catalog = build(expected));
+      return catalog;
+    },
     close: async () => {
       if (opened === undefined) return;
       try { await (await opened).close(); } catch { /* it never opened */ }
