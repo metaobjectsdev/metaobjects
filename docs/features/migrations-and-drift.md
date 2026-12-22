@@ -1124,7 +1124,8 @@ is created, so the live view keeps the columns its tables had then. The scratch 
 `meta verify --db` compares through expands `*` over every column the tables have now. The report
 shows one changed view (also when the plan behind it is a drop and a create) and names `*` as a
 possible cause. To clear the drift, list the view's columns explicitly, or drop and recreate the
-view by hand. The offline `meta migrate` plans nothing for it. `meta migrate --from-db` makes the
+view by hand. `meta verify` also names each such view before any drift happens (advisory rule
+`view-selects-star`; it never changes the exit code, and SQLite and D1 are not checked). The offline `meta migrate` plans nothing for it. `meta migrate --from-db` makes the
 same comparison and can plan a replace, or a drop and a create, so review that plan before
 `--apply`.
 
