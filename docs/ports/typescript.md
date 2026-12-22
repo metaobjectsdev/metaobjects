@@ -76,7 +76,7 @@ import { SCHEMA_SQL } from "./generated/schema-module.js";
 
 const db = new DatabaseSync(":memory:");
 db.exec(SCHEMA_SQL);
-const posts = listPosts(db, { title: { like: "%sqlite%" }, sort: "createdAt:desc", limit: 20 });
+const posts = listPosts(db, { title: { like: "sqlite%" }, sort: "createdAt:desc", limit: 20 });
 ```
 
 `SCHEMA_SQL` only creates, so run it once, on an empty database; `meta migrate` changes one that
