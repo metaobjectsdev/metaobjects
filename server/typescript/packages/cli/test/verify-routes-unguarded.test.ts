@@ -8,6 +8,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { verifyCommand } from "../src/commands/verify.js";
 import { scanForUnguardedRoutes, WARN_ROUTES_UNGUARDED } from "../src/lib/routes-unguarded-advisory.js";
+import {
+  routesFile,
+  routesFileHono,
+  serviceRoutesFile,
+  serviceRoutesHonoFile,
+} from "@metaobjectsdev/codegen-ts/generators";
 
 const SCRATCH = process.env.DEV_SCRATCH ?? tmpdir();
 const dirs: string[] = [];
@@ -32,7 +38,12 @@ const MODEL = JSON.stringify({
   },
 });
 
-function project(generators: string, apiBlock?: Record<string, unknown>, extraConfig = ""): string {
+function project(
+  generators: string,
+  apiBlock?: Record<string, unknown>,
+  extraConfig = "",
+  extraImports = "",
+): string {
   const root = mkdtempSync(join(SCRATCH, "verify-routes-unguarded-"));
   dirs.push(root);
   mkdirSync(join(root, "metaobjects"), { recursive: true });
@@ -46,7 +57,7 @@ function project(generators: string, apiBlock?: Record<string, unknown>, extraCo
   writeFileSync(
     join(root, "metaobjects.config.ts"),
     `import { defineConfig } from "@metaobjectsdev/codegen-ts";
-export default defineConfig({
+${extraImports ? `${extraImports}\n` : ""}export default defineConfig({
   outDir: ${JSON.stringify(join(root, "generated"))},
   dialect: "sqlite",
   extStyle: "none",
@@ -81,11 +92,20 @@ describe("WARN_ROUTES_UNGUARDED (advisory)", () => {
       expect(findings[0]!.message).toContain(WARN_ROUTES_UNGUARDED);
       expect(findings[0]!.message).toContain(gen);
     }
+    for (const gen of [routesFile(), routesFileHono(), serviceRoutesFile(), serviceRoutesHonoFile()]) {
+      const findings = scanForUnguardedRoutes(undefined, ["entity", gen.name]);
+      expect(findings).toHaveLength(1);
+      expect(findings[0]!.construct).toBe("api.guard");
+      expect(findings[0]!.message).toContain(WARN_ROUTES_UNGUARDED);
+      expect(findings[0]!.message).toContain(gen.name);
+    }
   });
 
   test("unit: silent when api.guard is required or explicitly open, or when no route generator is wired", () => {
     expect(scanForUnguardedRoutes("required", ["routes", "service-routes"])).toEqual([]);
     expect(scanForUnguardedRoutes("open", ["routes", "service-routes"])).toEqual([]);
+    expect(scanForUnguardedRoutes("required", [routesFile().name, routesFileHono().name])).toEqual([]);
+    expect(scanForUnguardedRoutes("open", [routesFile().name, routesFileHono().name])).toEqual([]);
     expect(scanForUnguardedRoutes(undefined, ["entity", "queries", "service"])).toEqual([]);
   });
 
@@ -95,6 +115,35 @@ describe("WARN_ROUTES_UNGUARDED (advisory)", () => {
     expect(code).toBe(0);
     expect(out).toContain(WARN_ROUTES_UNGUARDED);
     expect(out).toContain("routes");
+  });
+
+  test("verify emits WARN_ROUTES_UNGUARDED when routesFile() or routesFileHono() is wired and api.guard is absent, and exits 0", async () => {
+    const imports = `import { entityFile, routesFile, routesFileHono } from "@metaobjectsdev/codegen-ts/generators";`;
+    // verify scans the catalog's STABLE names (declaredGeneratorNames maps the packaged
+    // factories onto "routes"/"routes-hono"), so the advisory names those; the unit test
+    // above pins the implementation names ("routes-file"/"routes-file-hono") in the set.
+    for (const [expr, expectedName] of [
+      ["[entityFile(), routesFile()]", "routes"],
+      ["[entityFile(), routesFileHono()]", "routes-hono"],
+    ] as const) {
+      const root = project(expr, undefined, "", imports);
+      const { code, out } = await capture(() => verifyCommand(["--templates"], root));
+      expect(code).toBe(0);
+      expect(out).toContain(WARN_ROUTES_UNGUARDED);
+      expect(out).toContain(`${expectedName} is wired`);
+    }
+  });
+
+  test("verify is silent when routesFile() or routesFileHono() is wired and api.guard is required or open", async () => {
+    const imports = `import { entityFile, routesFile, routesFileHono } from "@metaobjectsdev/codegen-ts/generators";`;
+    for (const expr of ["[entityFile(), routesFile()]", "[entityFile(), routesFileHono()]"]) {
+      for (const guard of ["required", "open"] as const) {
+        const root = project(expr, { guard }, "", imports);
+        const { code, out } = await capture(() => verifyCommand(["--templates"], root));
+        expect(code).toBe(0);
+        expect(out).not.toContain(WARN_ROUTES_UNGUARDED);
+      }
+    }
   });
 
   test("verify emits WARN_ROUTES_UNGUARDED in structured json payload when service-routes is wired", async () => {
