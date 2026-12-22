@@ -74,7 +74,7 @@
     },
     "verify-transcript": {
       "lang": "console",
-      "inline": "meta verify — requirements: 1 entries (1 functional, 0 architectural) — 1 live; 1/1 entities claimed, counted over 1 metadata file(s).\nmeta verify — not run: schema (--db &lt;url&gt;), codegen (--codegen), deps (--deps), replay (--replay)\n<span class=\"err\">meta: [subscriberBlurb] (prompt) ERR_VAR_NOT_ON_PAYLOAD: name (templates/subscriber/blurb.mustache:1)</span>\nmeta: meta verify — 1 drift error(s) across 1 template(s).",
+      "inline": "meta verify — requirements: 1 entries (1 functional, 0 architectural) — 1 live; 1/1 entities claimed, counted over 1 metadata file(s).\nmeta verify — not run: schema (--db &lt;url&gt;), codegen (--codegen), deps (--deps), replay (--replay)\n<span class=\"err\">meta: [subscriberBlurb] (prompt) ERR_VAR_NOT_ON_PAYLOAD: name (templates/subscriber/blurb.mustache:1)</span>\nmeta: meta verify — 1 drift error(s) across 1 template(s).\nmeta: meta verify — generated routes have no \"api.guard\" setting (advisory — does not fail the build):\nmeta:   WARN_ROUTES_UNGUARDED: routes-file is wired and \"api.guard\" is absent from .metaobjects/config.json, so derived CRUD routes mount unguarded. Set \"api\": { \"guard\": \"required\" } to require a policy and actor resolver on every verb, or \"api\": { \"guard\": \"open\" } to keep them open intentionally.",
       "full": null,
       "lineCount": null
     },
