@@ -141,6 +141,8 @@ VERIFY FLAGS (ADR-0021 D2 — explicit subverbs; combine any; exit 1 on ANY drif
                         in a name; never a gate — this lint can't fail the build)
   --no-deprecation-lint Suppress the advisory deprecated-reference AUTHORING lint
                         (never a gate — this lint can't fail the build)
+  --json-input <Object> Check one JSON document (a file, or stdin) against an object of
+                        the model, and run no drift gate; --jsonl reads one per line
   --no-field-lint       Suppress the advisory field AUTHORING lint (a reference
                         identity over a missing field; a duplicate field name —
                         never a gate; this lint can't fail the build)

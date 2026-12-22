@@ -407,6 +407,26 @@ targets: { contracts: { outDir: "src/contracts", runtime: false, zeroDependency:
 generated file in that target imports a package at run time. Type-only imports, Node built-ins and
 imports of other generated files are allowed.
 
+### The same rules from a shell script
+
+`meta verify --json-input <Object> [file]` checks a JSON document against one object of the model. It
+runs the parser `plainContracts()` writes for that object, whether or not the project generates it,
+and no drift gate. With no file, or `-`, it reads stdin; `--jsonl` checks one document per line.
+
+```bash
+jq -c '.orders[]' export.json | meta verify --json-input Order --jsonl || exit 1
+```
+
+Each problem is one `<file>:<line>: <path>: <reason>` line on stderr, for example
+`stdin:3: lines[1].sku: is required (a string)`. stdout carries the result as one document in the `--format` chosen
+(TOON by default in a pipe, `--format json` for `jq`). The command exits 0 when every document is
+valid, 1 when one is not, and 2 when nothing was checked: an unknown object, a file that cannot be
+read, a model that does not load.
+
+A stored entity is checked as a create (`<Entity>Create`), and any other object as itself. Use the full
+name (`acme::shop::Order`) when two packages have an object of that name. The `nullable` and
+`nullableItems` of a `plainContracts()` entry in the project's own config apply here too.
+
 ## The service layer (TypeScript)
 
 `serviceFile()` (stable name `service`, layer `service`, ejectable) writes the layer a route, a job

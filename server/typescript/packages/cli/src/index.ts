@@ -163,6 +163,8 @@ VERIFY FLAGS (ADR-0021 D2 — explicit subverbs; combine any; exit 1 on ANY drif
                         in a name; never a gate — this lint can't fail the build)
   --no-deprecation-lint Suppress the advisory deprecated-reference AUTHORING lint
                         (never a gate — this lint can't fail the build)
+  --json-input <Object> Check one JSON document (a file, or stdin) against an object of
+                        the model, and run no drift gate; --jsonl reads one per line
   --no-field-lint       Suppress the advisory field AUTHORING lint (a reference
                         identity over a missing field; a duplicate field name —
                         never a gate; this lint can't fail the build)
@@ -347,6 +349,7 @@ only ever compares against what config DECLARES.
 
 USAGE:
   meta verify [flags]
+  meta verify --json-input <Object> [file] [--jsonl]
 
 FLAGS:
   --templates           Template/prompt {{field}}↔payload drift (default when bare)
@@ -432,6 +435,13 @@ FLAGS:
                         a name) — never a gate; this lint can't fail the build
   --no-deprecation-lint Suppress the advisory deprecated-reference AUTHORING lint —
                         never a gate; this lint can't fail the build
+  --json-input <Object> Check JSON against an object of the model, and nothing else:
+                        meta verify --json-input Order order.json, or pipe it in.
+                        <Object> is a short name or a full one (acme::shop::Order); a
+                        stored entity is checked as a create. Each problem is one
+                        <file>:<line>: <path>: <reason> line on stderr. Exit 0 valid,
+                        1 invalid, 2 when nothing was checked (unknown object, no file)
+  --jsonl               With --json-input: one JSON document per line
   --no-field-lint       Suppress the advisory field AUTHORING lint (a reference
                         identity over a missing field; a duplicate field name) —
                         never a gate; this lint can't fail the build

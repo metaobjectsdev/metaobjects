@@ -412,7 +412,19 @@ type AllowToken = (typeof ALLOW_TOKENS)[number];
 // verify flags
 // ---------------------------------------------------------------------------
 
+/** `meta verify --json-input <Object> [file] [--jsonl]`. */
+export interface JsonInputFlags {
+  /** The object's name, short or full. */
+  object: string;
+  /** The file to read; undefined reads stdin. */
+  file: string | undefined;
+  /** One document per line. */
+  jsonl: boolean;
+}
+
 export interface VerifyFlags {
+  /** Check a JSON document against an object of the model, and run no drift gate. */
+  jsonInput?: JsonInputFlags;
   /** Directory (relative to cwd) holding provider-resolved template text. */
   prompts: string | undefined;
   /** Live DB connection URL; when present, enables the schema-drift gate. */
@@ -616,6 +628,8 @@ export const VERIFY_OPTIONS = {
   "d1": { type: "string" },
   "remote": { type: "boolean", default: false },
   "limit": { type: "string" },
+  "json-input": { type: "string" },
+  jsonl: { type: "boolean", default: false },
 } as const;
 
 /**
@@ -646,12 +660,14 @@ function parseAllowTokens(raw: string | string[] | undefined): AllowToken[] {
 }
 
 export function parseVerifyArgs(argv: string[]): VerifyFlags {
-  const { values } = parseCommandArgs("verify", {
+  const { values, positionals } = parseCommandArgs("verify", {
     args: argv,
     options: VERIFY_OPTIONS,
     strict: true,
-    allowPositionals: false,
+    // The one positional is the file `--json-input` reads; the gates take none.
+    allowPositionals: argv.some((a) => a === "--json-input" || a.startsWith("--json-input=")),
   });
+  const jsonInput = parseJsonInput(values, positionals);
 
   const dialect = values.dialect as string | undefined;
   assertSchemaDialect(dialect);
@@ -692,7 +708,8 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
   // as the bare-verify default. --deps joins the same list for the same reason —
   // it must NOT also be part of that default (see the VerifyFlags doc on `deps`).
   const anyExplicit =
-    templates || codegen || docs || deps || values.db !== undefined || dialect === "d1" || replay || replaySnapshot;
+    templates || codegen || docs || deps || values.db !== undefined || dialect === "d1" || replay || replaySnapshot ||
+    jsonInput !== undefined;
 
   return {
     prompts: values.prompts,
@@ -726,7 +743,30 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
     // Throws on a bad value; the command layer reports it and exits 2, exactly as
     // it does for --dialect and --allow above.
     limit: parseAdvisoryLimit(values.limit as string | undefined),
+    ...(jsonInput !== undefined ? { jsonInput } : {}),
   };
+}
+
+/** `--json-input`, which checks a document and not the project, so it runs alone. */
+function parseJsonInput(values: Readonly<Record<string, unknown>>, positionals: readonly string[]): JsonInputFlags | undefined {
+  const object = values["json-input"];
+  if (typeof object !== "string") {
+    if (values.jsonl === true) {
+      throw new Error("--jsonl only applies to --json-input. Run: meta verify --json-input <Object> --jsonl [file]");
+    }
+    return undefined;
+  }
+  if (object === "") throw new Error("--json-input needs the name of an object in the model.");
+  const beside = Object.keys(values).filter(
+    (flag) => !["json-input", "jsonl", "lax"].includes(flag) && values[flag] !== undefined && values[flag] !== false,
+  );
+  if (beside.length > 0) {
+    throw new Error(`--json-input checks a document, not the project, so it cannot be combined with ${beside.map((b) => `--${b}`).join(", ")}.`);
+  }
+  if (positionals.length > 1) {
+    throw new Error(`--json-input reads one file, or stdin when none is named; got ${positionals.join(", ")}.`);
+  }
+  return { object, file: positionals[0] === "-" ? undefined : positionals[0], jsonl: values.jsonl === true };
 }
 
 // ---------------------------------------------------------------------------
