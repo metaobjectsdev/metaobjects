@@ -7,8 +7,10 @@ per-port quickstarts (how to install, wire, generate, and use the output).
 If you are a developer adopting MetaObjects, start with your language's quickstart
 under [`ports/`](ports/). If you are an LLM helping a developer adopt it, the feature
 files under [`features/`](features/) are the source of truth — each file is
-self-contained and shows the same `Author` entity across all five ports so you can
-copy-paste cross-port without context-switching.
+self-contained and shows the same `Author` entity across all five ports (TS / Java /
+Kotlin / C# / Python) so you can copy-paste cross-port without context-switching.
+The sixth port, Rust, is not yet in those `Author` side-by-sides; see
+[`ports/rust.md`](ports/rust.md).
 
 **Upgrading from 1.0.x to 1.1?** Start at
 [`features/migrations/upgrading-1.0-to-1.1.md`](features/migrations/upgrading-1.0-to-1.1.md):
@@ -36,7 +38,7 @@ docs/
 │   ├── abstracts-and-inheritance.md # abstract: true + extends: — author-side shape reuse
 │   ├── extending-with-providers.md  # custom metamodel subtypes/attrs via MetaDataTypeProvider
 │   ├── yaml-authoring.md
-│   ├── cli.md                       # CLI command matrix across all five ports
+│   ├── cli.md                       # CLI command matrix across all six ports
 │   ├── language-differences.md      # what differs by language: Node for the schema, list defaults, error bodies, names, data access
 │   ├── codegen-concepts.md          # declarative template-codegen scopes (perEntity/perPackage/perModel; TypeScript adds the docs-view scopes)
 │   ├── codegen-data-shapes.md       # the neutral template data dict shared cross-port
@@ -80,7 +82,7 @@ this tree is documentation, not the source of truth.
 | Pick a language and ship a small CRUD app | [`ports/<lang>.md`](ports/) |
 | Know what behaves differently per language (Node for migrations, list defaults, validation errors, field names, data access) | [`features/language-differences.md`](features/language-differences.md) |
 | Understand what `object.entity`, `source.rdb`, `template.prompt` mean | [`features/`](features/) |
-| Compare what TS vs Java vs Kotlin vs C# vs Python emit for the same metadata | any [`features/*.md`](features/) — every feature shows all five ports side-by-side |
+| Compare what TS vs Java vs Kotlin vs C# vs Python emit for the same metadata | any [`features/*.md`](features/) — every feature shows all five ports side-by-side (Rust: not yet — see [`ports/rust.md`](ports/rust.md)) |
 | Author metadata in YAML instead of JSON | [`features/yaml-authoring.md`](features/yaml-authoring.md) |
 | Point the toolchain at metadata that lives somewhere other than `metaobjects/`, or scope what a project generates and migrates | [`features/metadata-sources.md`](features/metadata-sources.md) |
 | Say which platform, product, size and secret store a deployment uses, layered from a shared estate file (`.metaobjects/settings.json`, TypeScript) | [`features/settings.md`](features/settings.md) |

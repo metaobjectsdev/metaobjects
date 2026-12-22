@@ -149,7 +149,7 @@
 # THE FULL RUN IS PARALLEL (see "Lanes" below). The flagless run does the steps that
 # write into the tree first, in order: install, the drift gates, one workspace build.
 # Then it runs the rest as independent LANES side by side, at most MO_CI_JOBS at once
-# (default 8): java (the reactor, which already holds every java/kotlin conformance
+# (default 3): java (the reactor, which already holds every java/kotlin conformance
 # class), python, mutation, csharp, rust, ts, ts-integ, java-integ and kotlin-integ (both
 # after java, which installs the jars they read), showcase (after java and csharp), cube,
 # estate and gates. Each lane writes to its own log; the log prints as one block when the lane
@@ -226,7 +226,7 @@ done
 [ "$AFFECTED" -eq 1 ] && { [ -n "$ONLY" ] || [ "$QUICK" -eq 1 ] || [ "$INTEG_ONLY" -eq 1 ]; } && { echo "--affected selects the lanes itself; it cannot be combined with --only, --quick or --integration-only" >&2; exit 2; }
 [ "$INTEG_ONLY" -eq 1 ] && [ "$QUICK" -eq 1 ] && { echo "--integration-only and --quick are mutually exclusive" >&2; exit 2; }
 [ "$INTEG_ONLY" -eq 1 ] && [ "$NO_INTEG" -eq 1 ] && { echo "--integration-only and --no-integration are mutually exclusive" >&2; exit 2; }
-MO_CI_JOBS="${MO_CI_JOBS:-8}"
+MO_CI_JOBS="${MO_CI_JOBS:-3}"
 case "$MO_CI_JOBS" in
   ''|*[!0-9]*|0) echo "MO_CI_JOBS must be a positive integer (got '${MO_CI_JOBS}')" >&2; exit 2 ;;
 esac
@@ -1491,7 +1491,7 @@ run_integration_for() { # run_integration_for "<label>" <runner...>
 #     the sidecar, or starts its own container on a random host port. Only the lanes that run
 #     an integration suite are given the sidecar's URL (use_pg_sidecar).
 #
-# MO_CI_JOBS caps how many lanes run at once (default 8); MO_CI_JOBS=1 runs them one after
+# MO_CI_JOBS caps how many lanes run at once (default 3); MO_CI_JOBS=1 runs them one after
 # another, in the order they are declared.
 LANE_NAMES=(); LANE_AFTER=(); LANE_FNS=(); LANE_PID=()
 lane() { LANE_NAMES+=("$1"); LANE_AFTER+=("$2"); LANE_FNS+=("$3"); }  # lane <name> <after,...> <fn>
