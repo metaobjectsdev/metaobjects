@@ -1,0 +1,70 @@
+# A small app with no database
+
+A run log for scheduled jobs. A shell script appends one line to a file when a job starts and
+one when it finishes. A TypeScript server reads the file and serves the runs as JSON. A browser
+page lists them, and a command prints the same JSON for scripts.
+
+There is no database, no ORM and no second service. There are still four places where a shape
+leaves one program and enters another, and each one is declared once in
+[`metaobjects/meta.runlog.yaml`](metaobjects/meta.runlog.yaml):
+
+| Seam | Written by | Read by | Declared as |
+|---|---|---|---|
+| One line of `data/events.jsonl` | [`bin/record-event.sh`](bin/record-event.sh) (bash) and `appendEvent` | `readEvents` in [`src/store.ts`](src/store.ts) | `object.value RunEvent` |
+| The JSON `GET /api/runs` answers with | [`src/server.ts`](src/server.ts) | [`src/page.ts`](src/page.ts), in the browser | `object.entity Run`, with no source |
+| The JSON `runs` prints | [`src/cli.ts`](src/cli.ts) | scripts, with `jq` | the same `Run` |
+| The notice for a finished run | [`src/notice.ts`](src/notice.ts) | a person | `template.output RunFinishedNotice`, payload `RunNotice` |
+
+`meta gen` writes, from that one file:
+
+- `src/generated/`: a TypeScript type and a Zod schema for each object, and a typed
+  `renderRunFinishedNotice`. The entity modules import `zod` and nothing else.
+- `schema/`: JSON Schema for each object, for a reader or writer in a language MetaObjects has
+  no generator for. The shell script is one.
+- `docs/generated/site/`: the model explorer, a static site showing the declared objects,
+  templates and the files generated from them.
+
+None of it is committed: the generated directories are in `.gitignore`, as in the other
+examples, and the test below regenerates them.
+
+## What is hand-written, and why
+
+MetaObjects does not generate code that reads, writes or appends to a file. The file store is
+the fifty lines of [`src/store.ts`](src/store.ts): it parses each line, checks it with the
+generated `RunEventInsertSchema`, and fails with the file name, the line number and the field
+when a line is not what the model allows. A key the model does not declare is dropped, so a
+writer can add one before the reader knows about it. The server, the page and the command are
+hand-written too. All of them compile against the generated types.
+
+## What the model catches
+
+- **A line the model does not allow.** `{"kind":"exploded"}` in the log stops the server and
+  the command with `events.jsonl:<line>: kind: ...`. Without the check it would have been a
+  run that never finishes.
+- **A renamed field.** Rename `exitCode` on `Run` in the model. `meta verify` exits 1 because
+  the generated files are stale. After `meta gen`, `tsc` fails in `src/store.ts` and in
+  `src/page.ts`: the server and the page cannot disagree about the field.
+- **A template that names a field the payload does not have.** Put `{{minutes}}` in
+  `templates/notices/run-finished.mustache` and `meta verify` exits 1.
+
+## Run it
+
+The example carries no `package.json`. From a project that has `@metaobjectsdev/cli`,
+`@metaobjectsdev/codegen-ts`, `@metaobjectsdev/render`, `zod`, `typescript` and Bun or Node:
+
+```sh
+meta gen                               # src/generated/, schema/, docs/generated/site/
+meta verify --prompts templates        # exits 0; `meta gen` reads template text from templates/
+bin/record-event.sh data/events.jsonl r1 nightly-backup started
+bin/record-event.sh data/events.jsonl r1 nightly-backup finished 0
+bun src/cli.ts runs                    # the runs, as JSON
+bun src/cli.ts notice r1               # nightly-backup passed after 0s (exit 0).
+bun build src/page.ts --outdir public  # the page's script: about 1 KB, no runtime dependency
+bun src/server.ts                      # http://localhost:4310
+```
+
+[`small-app-example.test.ts`](../../server/typescript/packages/cli/test/integration/small-app-example.test.ts)
+runs all of this on every change to this repository, including the three failures above.
+
+The walk-through, with the reasoning, is
+[A small app with no database](../../docs/recipes/small-app-file-store.md).

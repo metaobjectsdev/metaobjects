@@ -431,5 +431,22 @@ task("fit-3-large-finished-app", "metaobjects-fit-assessment", FIT_HEAD + """
 - The team lead says: "It is feature-complete and in maintenance mode."
 """)
 
+task("fit-4-small-tool-file-store", "metaobjects-fit-assessment", FIT_HEAD + """
+- One small TypeScript tool, about 6,000 lines, one developer, eight weeks old.
+- `scripts/*.sh`: Bash scripts append one JSON line per event to `state/events.jsonl` with
+  `printf`, and write `state/<name>.status` files of `key=value` lines.
+- `src/ingest/events.ts`: `JSON.parse` on each line, then `as EventRow`. `src/ingest/status.ts`:
+  splits each status line on `=` into an object typed by an interface in the same file.
+- `src/db.ts`: SQLite through `better-sqlite3`; four tables created with `CREATE TABLE IF NOT
+  EXISTS` strings at start-up.
+- `src/server.ts`: `res.json(board)` at `GET /api/board`. `public/app.js`: plain JavaScript,
+  `fetch("/api/board")`, reads `board.lanes[i].status` with no types.
+- `src/cli.ts`: `--json` prints the same board; two of the Bash scripts read it with `jq`.
+- `src/notify.ts`: builds each notification's text with template literals over a lane object.
+- `git log` shows no commit that fixes a mismatch between any two of these.
+- It runs as a service on one Mac. No LLM calls. No second service.
+- Nobody is available to answer questions about future plans.
+""")
+
 w(os.path.join(HERE, "tasks.txt"), "\n".join(TASKS) + "\n")
 print(f"{len(TASKS)} tasks")

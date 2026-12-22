@@ -1,0 +1,45 @@
+metadata:
+  package: runlog
+  children:
+    # One line of data/events.jsonl. A shell script writes it (bin/record-event.sh) and the
+    # TypeScript server reads it: two programs, two languages, one declared shape.
+    - object.value:
+        name: RunEvent
+        description: One line of the event log. A job writes one when it starts and one when it finishes.
+        children:
+          - field.string: { name: runId, required: true, maxLength: 64 }
+          - field.string: { name: job, required: true, maxLength: 120 }
+          - field.enum: { name: kind, required: true, values: [started, finished] }
+          - field.timestamp: { name: at, required: true }
+          - field.int: { name: exitCode, description: Set on a finished event. }
+
+    # What the server works out from the events. It is sent to the browser page as JSON and
+    # printed by the CLI for scripts. It has an identity and no source: the file is the store,
+    # and nothing here asks MetaObjects for a table.
+    - object.entity:
+        name: Run
+        description: One run of a job, folded from its events.
+        children:
+          - field.string: { name: id, required: true, maxLength: 64 }
+          - field.string: { name: job, required: true, maxLength: 120 }
+          - field.enum: { name: status, required: true, values: [running, passed, failed] }
+          - field.timestamp: { name: startedAt, required: true }
+          - field.timestamp: { name: finishedAt }
+          - field.int: { name: exitCode }
+          - identity.primary: { name: id, fields: id }
+
+    # The text a finished run is announced with, rendered from a declared payload and a
+    # template file in place of a string built by hand.
+    - object.value:
+        name: RunNotice
+        description: What the finished-run notice is rendered from.
+        children:
+          - field.string: { name: job, required: true }
+          - field.string: { name: status, required: true }
+          - field.int: { name: exitCode, required: true }
+          - field.int: { name: seconds, required: true }
+    - template.output:
+        name: RunFinishedNotice
+        payloadRef: RunNotice
+        textRef: notices/run-finished
+        format: text

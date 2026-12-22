@@ -95,19 +95,35 @@ coding agent runs against your existing repo. It is **read-only and propose-only
 it installs nothing, edits nothing in your repository, and needs no database
 connection and no signup. Your agent reads the code, the migrations, and the git
 history. A **quick pass** (the default) answers in the conversation with a
-recommended adoption scope; the optional **full assessment** writes a decision-grade
+recommended adoption tier; the optional **full assessment** writes a decision-grade
 report (`fit-assessment.md` plus a machine-readable JSON twin) to a directory
 outside your repository.
 
-The answer is a scope, not a yes/no: **not worth it**, a **contract spine** (declare
-only the shapes that cross between your apps and services, generate just the
-types, DTOs and validators each side compiles against, and fail the build of any side
-that drifts, with your ORM and migrations left alone), **partial** (one layer or
-subsystem), or **full**. Full adoption suits greenfield and early projects; large
-estates of interdependent apps usually get the most from a contract spine; a small,
-finished, single app usually isn't worth it, and the assessment says so.
+The answer is how far to take it, never whether. There are four tiers, and each
+includes the one before:
 
-The centerpiece is a **drift ledger built from your own history**: every shape your
+- **Metadata only.** Declare the model beside the code and change nothing in the
+  app. You get generated documentation (the model explorer site, API docs and agent
+  pages) and a model your coding agent can read.
+- **Contract spine.** Declare the shapes that cross a seam once, generate just the
+  types, DTOs and validators each side compiles against, and fail the build of any
+  side that drifts. Your ORM and migrations are left alone.
+- **Generators.** Add the reference generators your stack can use, one layer or
+  subsystem at a time.
+- **Full.** The model owns the schema, the entities, the routes and the UI tier.
+
+A seam is any place a shape leaves one program and enters another: a file one
+program writes and another reads, JSON a server sends to a page, JSON a command
+prints for scripts, an event log, a message built from objects. A small app with no
+database has them too ([a worked example](examples/small-app/)). Where MetaObjects
+has no piece for something your app needs, the report lists it as a sized
+MetaObjects work item and says what the app does until it lands.
+
+**Starting a new app? Start its object model in MetaObjects.** Declare the objects
+first and generate from them from the first commit: it is the cheapest moment to
+do it, and every seam is covered before it can drift.
+
+When your history has it, the report includes a **drift ledger built from your own history**: every shape your
 repo declares more than once, whether the copies disagree *today*, the past commits
 where a fix patched one copy and missed the other — and, per finding, the `verify`
 gate that would have made it a build failure instead of an incident. In a blinded
@@ -141,17 +157,20 @@ size, and every claim is
 cited to a `file:line` or a commit precisely so you can check it. Nothing is sent to
 us — there is no signup, and the report stays on your machine.
 
-The report is built to say **no**: the scope can be `NOT WORTH IT`, per-pillar
-verdicts include `NOT A FIT`, every
-capability claim is capped to what your language's port actually ships, and a
-"what you will NOT get" section is mandatory. If the verdict is yes, it ends with a
-first-week wedge plan — and `meta init` picks up from there.
+The report does not oversell. Every capability claim is capped to what your
+language's port actually ships, a "what you will NOT get today" section is
+mandatory, and each gap in it is written as a work item, not hidden. A project with
+no drift history is told so in one line. The report ends with a first-week plan at
+the recommended tier, and `meta init` picks up from there.
 
 ## Quick links
 
+- Starting a new app? → Start its object model in MetaObjects. The smallest worked
+  example is [`examples/small-app/`](examples/small-app/): no database, a file
+  store, a TypeScript server and a browser page.
 - Already have a codebase? → Have your coding agent run the
   [fit assessment](#try-it-on-your-repo--nothing-to-install) — read-only, no
-  install; it finds the drift already in your git history.
+  install; it says how far to take MetaObjects and what to do first.
 - New here? Pick your language → [`docs/ports/`](docs/ports/) (TS / Java / Kotlin / C# / Python; Rust is the sixth, see [its page](docs/ports/rust.md)).
 - Want the metamodel feature reference? → [`docs/features/`](docs/features/).
 - Want the documentation index? → [`docs/README.md`](docs/README.md).

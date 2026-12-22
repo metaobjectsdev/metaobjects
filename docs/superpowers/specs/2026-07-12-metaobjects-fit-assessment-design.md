@@ -2,6 +2,14 @@
 
 _Status: Proposed · 2026-07-12_
 
+> **Superseded in part, 2026-12-20.** This design describes the first version of the prompt,
+> whose verdicts could decline (`NOT A FIT`, later `NOT WORTH IT`). The current prompt (v3) has
+> no decline verdict: its lowest answer is metadata-only adoption, and a missing capability is
+> a sized work item. The ruling and what changed are in the
+> [maintainer notes](2026-07-12-metaobjects-fit-assessment-maintainer-notes.md), "No decline
+> verdict". The rest of this document is kept as the record of the original design and its
+> retro-test.
+
 A hosted, LLM-runnable assessment that reviews a project which has **not yet adopted
 MetaObjects** and produces a decision-grade report: is this project a fit, what would
 migrate, what the after-state looks like, what the benefits are — with **drift

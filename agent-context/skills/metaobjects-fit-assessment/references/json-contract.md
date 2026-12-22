@@ -3,25 +3,42 @@
 ```jsonc
 {
   "assessed_project": "<name or remote URL — not a local path>",
-  "assessment_version": "v2",
+  "assessment_version": "v3",
   "date": "YYYY-MM-DD",
   "mode": "quick | full",
   "verdicts": {
-    "recommended_scope": "not-worth-it | contract-spine | partial | full",
-    "partial_target": "optional — the layer or subsystem, when scope is partial",
+    "recommended_tier": "metadata-only | contract-spine | generators | full",
+    "generators_target": "optional — the layers or subsystem, when the tier is generators",
     "confidence": "high | medium | low",
-    "rejected_wider_scopes": [{ "scope": "full", "reason": "..." }],
-    "pillars": { "codegen": "...", "runtime": "...", "drift": "...", "prompts": "..." }
+    "higher_tiers": [{ "tier": "full", "adds": "...", "needs_first": "..." }],
+    "trajectory": "answered: <by whom> | assumed: <which branch>",
+    "pillars": {
+      "codegen": "strong-fit | fit | fit-with-a-work-item | nothing-to-model-yet",
+      "runtime": "...", "drift": "...", "prompts": "..."
+    }
   },
   "seams": [
     {
       "id": "kebab-stable-id",
+      "kind": "file-record | server-to-page | cli-json | file-store | message | service",
       "shape": "what crosses the boundary",
       "producer": "file:line",
       "consumers": ["file:line"],
       "existing_gate": "none | <what already checks it>",
       "closing_gate": "the MetaObjects gate, per § Capability sheet",
-      "worth_it": true
+      "drift_incidents": 0,
+      "work_items": ["<id of a work item this seam waits on>"]
+    }
+  ],
+  "work_items": [
+    {
+      "id": "kebab-stable-id",
+      "missing": "what MetaObjects does not ship, in one line",
+      "needed_for": ["file:line"],
+      "ships_today": "the closest shipped capability, per § Capability sheet",
+      "until_it_lands": "what the app does now",
+      "size": "small | medium | large",
+      "holds_back": "nothing | <the surface the app keeps writing by hand until then>"
     }
   ],
   "census_reconciliation": {
@@ -38,7 +55,7 @@
   "claims": [
     {
       "id": "kebab-stable-id",
-      "claim_type": "fit | scope | census | drift | migrates | stays-bespoke | leverage | benefit | vocab | limit | wedge",
+      "claim_type": "fit | tier | census | drift | migrates | stays-bespoke | leverage | benefit | vocab | limit | wedge",
       "claim": "one-sentence prediction",
       "pillar": "codegen | runtime | drift | prompt | n/a",
       "surface": "entity | dto | validator | repository | route | view | ui | prompt | migration | schema | payload | contract",
@@ -56,6 +73,10 @@
   ]
 }
 ```
+
+`recommended_tier` has four values and no fifth: there is no value for declining. A seam with
+`drift_incidents: 0` counts the same as one with incidents; the number only orders the first
+wave. Every gap is one `work_items` entry (M9), and no `verdicts` entry is lowered by one.
 
 Every prose prediction gets a claim. Ceiling statements carry `horizon: "later"`. Drift rows
 carry `checkable: true` with real locations. The quick pass emits no JSON unless asked.

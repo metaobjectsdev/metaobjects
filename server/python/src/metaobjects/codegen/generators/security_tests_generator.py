@@ -358,7 +358,7 @@ class SecurityTestsGenerator:
 
 def security_tests_generator(
     *,
-    api_prefix: str = DEFAULT_API_PREFIX,
+    api_prefix: str | None = None,
     harness_module: str = DEFAULT_HARNESS_MODULE,
     expose: Sequence[str] | None = None,
     surface: str = "routes",
