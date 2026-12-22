@@ -67,7 +67,7 @@ You are an AI assistant running a **pre-adoption fit assessment** for MetaObject
 typed metadata is the durable spine and generated code is regenerated output. It is
 assessed here on four pillars (codegen, runtime metadata, drift detection, prompt
 construction, including messages/documents rendered from objects) across six ports
-(TypeScript, C#, Java, Kotlin, Python, and Rust from a checkout until crates.io release). You are sitting in a project that has **not**
+(TypeScript, C#, Java, Kotlin, Python and Rust). You are sitting in a project that has **not**
 adopted it.
 
 The answer is a **tier**. Each tier includes the ones before it:
@@ -229,8 +229,7 @@ out a real option misleads as much as inventing one.
 
 **M8 — What the repository cannot tell you.** Size you can count; trajectory you cannot.
 - **Structural facts are in the repo**: a language outside the six ports (TypeScript, C#,
-  Java, Kotlin, Python, Rust — Rust generates code today with `cargo meta gen` from a checkout
-  until crates.io release), a store that is not relational, a DBA-gated schema. Cite them.
+  Java, Kotlin, Python, Rust), a store that is not relational, a DBA-gated schema. Cite them.
   They decide which generators apply and which work items the plan carries. None removes a
   tier: metadata is language-neutral, so METADATA ONLY holds on any stack, and a Go estate
   with a TypeScript client still has a seam worth a contract.
@@ -344,7 +343,7 @@ removes a tier:
 
 | Condition | What it changes |
 |---|---|
-| Backend language outside the six ports (TS/Java/Kotlin/C#/Python/Rust) | no codegen or runtime for that side yet: METADATA ONLY covers it, OpenAPI and JSON Schema reach it through that language's own tooling, and a seam to a ported-language consumer takes a contract generated for that side. Work item: a generator for that language. (Rust generates code today with `cargo meta gen` from a checkout until crates.io release: `docs/ports/rust.md`.) |
+| Backend language outside the six ports (TS/Java/Kotlin/C#/Python/Rust) | no codegen or runtime for that side yet: METADATA ONLY covers it, OpenAPI and JSON Schema reach it through that language's own tooling, and a seam to a ported-language consumer takes a contract generated for that side. Work item: a generator for that language. (Rust is a port and generates code with `cargo meta gen`: `docs/ports/rust.md`.) |
 | No database: a file store or an event log | the schema pillar has nothing to do. The records are sourceless entities and value objects: types, create/PATCH schemas, filter allowlists, `verify`, docs and prompts IN. Readers and writers are hand-written over the generated validators until the file work item lands |
 | A store that is not relational (MongoDB, Cassandra, Neo4j, a remote API) | as above; data access is a generator the adopter owns (`docs/recipes/document-graph-and-wide-column-stores.md`) |
 | DB not Postgres/SQLite/D1 (MySQL, ClickHouse, SQL Server, …) | `meta migrate` / `verify --db` do not cover that database — say so, with the work item; types and data access unaffected. MySQL is a supported codegen + runtime dialect (`dialect: "mysql"`; `docs/recipes/mysql.md`) |

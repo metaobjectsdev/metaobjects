@@ -45,7 +45,7 @@ building block. Every generator is a reference helper an adopter selects, ejects
 | Kotlin | `KotlinEntityGenerator` | plain Jackson-compatible data classes per entity and value object | `server/java/codegen-kotlin/src/main/kotlin/com/metaobjects/generator/kotlin/` |
 | C# | `EntityGenerator`, with the contract declared **sourceless** | a POCO with DataAnnotations and no EF mapping (a sourced entity gets `[Table]`/`[Key]`/`[Column]`) | `server/csharp/MetaObjects.Codegen/Generators/EntityGenerator.cs` |
 | Python | the `entity` generator | Pydantic models (no ORM of any kind) | `server/python/src/metaobjects/codegen/generator_registry.py` |
-| Rust | the `entity` generator (`cargo meta gen`; from a checkout until crates.io release) | `pub struct`s, `serde` derives and `validate()` (no ORM or routes) | `docs/ports/rust.md` |
+| Rust | the `entity` generator (`cargo meta gen`; `cargo install metaobjects-cli`) | `pub struct`s, `serde` derives and `validate()` (no ORM or routes) | `docs/ports/rust.md` |
 
 - **A sourceless object is shape only.** Declared without a `source.rdb`, an object generates its
   type and nothing else: no table, no migration, no routes (#248; `docs/features/libraries.md`).
@@ -127,8 +127,8 @@ the same JSON, and a notice is rendered from a template
   (`docs/recipes/prisma.md`);
 - ship an AsyncAPI generator;
 - reach a consumer outside the six ports (Go, Ruby, PHP, Swift…) directly. (Rust is the sixth
-  port, generating crates with `cargo meta gen` from a checkout until its crates are published
-  on crates.io: `docs/ports/rust.md`.)
+  port, generating crates with `cargo meta gen`; its own crates are on crates.io:
+  `docs/ports/rust.md`.)
 
 **Each of those is a generator the project writes**, and that is the primary codegen path, not
 a workaround: a generator is a function from the loaded model to files, a few dozen lines, and
@@ -184,8 +184,8 @@ OpenAPI tooling, and oasdiff over two emitted documents checks a change against 
   writes it. A `@required` field with either mark makes the generated create fail.
 - **TS**: Drizzle/Zod + Fastify or Hono routes with the filter-operator grammar, TanStack/React UI
   codegen + runtime, migrations. The only port with UI codegen + runtime. For SQLite with no added
-  package, `node-sqlite-queries` writes the query functions over Node's built-in `node:sqlite` and
-  `sqlite-schema` writes the DDL as an importable module (Node 22.13+; no routes run on them), and
+  package (preview), `node-sqlite-queries` writes the query functions over Node's built-in `node:sqlite` and
+  `schema-module` writes the DDL as an importable module (Node 22.13+; no routes run on them), and
   `meta migrate` / `verify --db` open a local file through it when libsql is not installed
   (`docs/ports/typescript.md`).
 - **Java/Spring**: DTO records, controllers (full filter grammar via the generated allowlist +
@@ -202,7 +202,7 @@ OpenAPI tooling, and oasdiff over two emitted documents checks a change against 
   FastAPI router and repository; `metaobjects gen`/`verify` (no migrate).
 - **Rust**: `entity`, `client` (reqwest), `commands` (clap), `repository` (sqlx), `service`,
   `service-routes` (axum), prompt/parser helpers, `security-tests`, `metamodel-docs`/`docs-site`;
-  `cargo meta gen`/`verify`/`eject`/`agent-docs` from a checkout until crates.io release (no
+  `cargo meta gen`/`verify`/`eject`/`agent-docs`, installed from crates.io (no
   `migrate`, no metadata-driven runtime, no requirement gate, no projection/report routes yet;
   `docs/ports/rust.md`).
 - **Prompt pillar** (all six ports): render + payload codegen + `verify` templates + the reply
