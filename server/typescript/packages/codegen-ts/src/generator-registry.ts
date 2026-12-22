@@ -58,6 +58,7 @@ import {
   jsonSchemaFile,
   openApiFile,
   prismaSchemaFile,
+  nodeSqliteQueriesFile,
   serviceFile,
   serviceRoutesFile,
   serviceRoutesHonoFile,
@@ -290,6 +291,23 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     runtimePeers: [],
     configKeys: ["dialect", "orm"],
     ejectable: ejectable("prisma-schema"),
+  },
+  "node-sqlite-queries": {
+    name: "node-sqlite-queries",
+    kind: "generator",
+    layer: "persistence",
+    description:
+      "The functions queries writes, as plain SQL over a node:sqlite DatabaseSync the caller passes in (<Entity>.sqlite.ts, and one shared node-sqlite-support.ts), for a package that ships with no added runtime dependency. Its lists filter, sort and cap the page as the generated routes do. SQLite only.",
+    tier: "native",
+    factory: () => nodeSqliteQueriesFile(),
+    factoryExport: "nodeSqliteQueriesFile",
+    options: "filter?, target?",
+    // Each module declares its own types and imports only node:sqlite's, so it stands alone.
+    requires: [],
+    runtimePackages: [],
+    runtimePeers: [],
+    configKeys: ["dialect", "extStyle", "pluralizeCollections", "collectionNameOverrides"],
+    ejectable: ejectable("node-sqlite-queries"),
   },
 
   // ----- service ----------------------------------------------------------

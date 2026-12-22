@@ -33,7 +33,7 @@ to make the choice cheap, and `layer` is the axis it is cheap along.
 | layer | members | chosen by |
 |---|---|---|
 | `model` | entity, names, rules-names, contract-types, barrel, dto, value-object | app shape |
-| `persistence` | queries, prisma-schema, db-context, repository, exposed-table, relations, stored-proc | app shape |
+| `persistence` | queries, prisma-schema, node-sqlite-queries, db-context, repository, exposed-table, relations, stored-proc | app shape |
 | `service` | service | app shape: the operations a route, a job or an agent tool calls (ADR-0067 §5.6) |
 | `api` | routes, routes-hono, service-routes, service-routes-hono, filter-allowlist, validator, spring-config, contract-schema, openapi | app shape |
 | `client` | form, hooks, grid, grid-hook, client, commands | app shape |

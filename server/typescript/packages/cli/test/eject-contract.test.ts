@@ -353,6 +353,9 @@ const FACTORY_OPTIONS: Record<string, unknown> = {
   "shared-model": { name: "shared", include: ["**"], version: "1.0.0" },
 };
 
+/** The generators that write for SQLite alone and refuse the Postgres config the rest run under. */
+const SQLITE_ONLY: ReadonlySet<string> = new Set(["node-sqlite-queries"]);
+
 /** The key a refusal is recorded under, in place of the files a run would have written. */
 const REFUSED = "<refused>";
 
@@ -372,7 +375,8 @@ async function emit(
   // A documentation generator writes to the `docs` target (ADR-0034 Amendment 9), declared
   // here at the same directory, so every generator's output is read from one place.
   const settings = {
-    outDir, outputLayout: "flat", extStyle: "none", dbImport: "../db", dialect: "postgres", targets: { docs: { outDir } },
+    outDir, outputLayout: "flat", extStyle: "none", dbImport: "../db",
+    dialect: SQLITE_ONLY.has(generator.name) ? "sqlite" : "postgres", targets: { docs: { outDir } },
   } as const;
   try {
     await runGen({

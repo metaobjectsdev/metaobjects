@@ -17,6 +17,7 @@ const EXPECTED_NATIVE = [
   "entity",
   "queries",
   "prisma-schema",
+  "node-sqlite-queries",
   "callable",
   "routes",
   "routes-hono",

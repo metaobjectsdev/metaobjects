@@ -52,6 +52,33 @@ export default defineConfig({
 });
 ```
 
+**Ship a package with no added dependency.** `nodeSqliteQueriesFile()` (SQLite only) writes the
+functions `queriesFile()` writes as plain SQL over Node's built-in `node:sqlite`. Each
+`<Entity>.sqlite.ts` declares its own types and imports only `node:sqlite`'s `DatabaseSync` type
+and the generated `node-sqlite-support.ts` beside it, so MetaObjects stays a development
+dependency. It needs Node 22.13 or later when it runs.
+
+```ts
+export default defineConfig({
+  outDir: "src/generated",
+  dialect: "sqlite",
+  generators: [nodeSqliteQueriesFile()],
+});
+```
+
+```ts
+import { DatabaseSync } from "node:sqlite";
+import { listPosts } from "./generated/Post.sqlite.js";
+
+const db = new DatabaseSync("app.db");
+const posts = listPosts(db, { title: { like: "%sqlite%" }, sort: "createdAt:desc", limit: 20 });
+```
+
+The list functions apply the generated routes' rules: an unknown filter field or operator, an
+unsortable field, or a `limit` above the page ceiling throws before any SQL runs. A `field.decimal`
+is a string and a `field.long` outside JavaScript's safe integers throws. The functions check
+column types and required values; they do not run the Zod schemas' format and length checks.
+
 Already on drizzle-kit and want to keep its migrations? Re-export the generated tables from your own
 schema file: [drizzle-kit migrations](../recipes/drizzle-kit-migrations.md).
 
