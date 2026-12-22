@@ -25,6 +25,7 @@ import {
   buildProjectionViews,
   type EmittedFile,
   type GenContext,
+  TsWriter,
   type Generator,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { PACKAGE_SEPARATOR } from "@metaobjectsdev/metadata";
@@ -53,14 +54,22 @@ function coverageOf(ctx: GenContext, pkg: string | undefined): (fqn: string) => 
     (ctx.select?.(fqn) ?? true) && (pkg === undefined || fqn.startsWith(`${pkg}${PACKAGE_SEPARATOR}`));
 }
 
-/** `text` as a template literal, so the module reads as the SQL does. */
-function templateLiteral(text: string): string {
-  return `\`${text.replace(/[\\`]|\$(?=\{)/g, "\\$&")}\``;
+/** A string as the body of a template literal: backslashes, backticks and `${` escaped. */
+function escapeTemplate(text: string): string {
+  return text.replace(/[\\`]|\$(?=\{)/g, "\\$&");
 }
 
 /** `export const <name> = [...] as const;`, one name a line. */
-function nameList(name: string, values: readonly string[]): string {
-  return `export const ${name} = [\n${values.map((v) => `  ${JSON.stringify(v)},\n`).join("")}] as const;`;
+function nameList(w: TsWriter, name: string, values: readonly string[]): void {
+  w.block(`export const ${name} = [`, () => {
+    for (const v of values) w.line(`${JSON.stringify(v)},`);
+  }, "] as const;");
+}
+
+/** `export const <name> = \`...\`;` with the SQL written as it is laid out, so the module reads as the SQL does. */
+function sqlConst(w: TsWriter, name: string, sql: string): void {
+  w.verbatim(`export const ${name} = \`${escapeTemplate(sql)}`);
+  w.line("`;");
 }
 
 async function generateSqliteSchema(ctx: GenContext, opts: SqliteSchemaFileOptions, file: string): Promise<EmittedFile[]> {
@@ -90,19 +99,20 @@ async function generateSqliteSchema(ctx: GenContext, opts: SqliteSchemaFileOptio
   if (tables.length === 0 && views.length === 0) return [];
   const sql = emit(plan.diff.changes, { dialect: DIALECT, expectedSchema: plan.expected, actualSchema: EMPTY_SCHEMA }).up.trimEnd();
 
-  const content = [
-    `// ${GENERATED_HEADER}. meta gen rewrites this file and discards hand edits.`,
-    "//",
-    `// The SQLite schema the model declares, as \`meta schema --dialect sqlite\` prints it. ${prefix}SCHEMA_SQL`,
-    "// creates every table, index and view in an empty database; it does not change an existing one.",
-    "",
-    nameList(`${prefix}SCHEMA_TABLES`, tables.map((t) => t.name)),
-    "",
-    ...(views.length > 0 ? [nameList(`${prefix}SCHEMA_VIEWS`, views.map((v) => v.name)), ""] : []),
-    `export const ${prefix}SCHEMA_SQL = ${templateLiteral(`${sql}\n`)};`,
-    "",
-  ].join("\n");
-  return [{ path: file, content }];
+  const w = new TsWriter();
+  w.line(`// ${GENERATED_HEADER}. meta gen rewrites this file and discards hand edits.`);
+  w.line("//");
+  w.line(`// The SQLite schema the model declares, as \`meta schema --dialect sqlite\` prints it. ${prefix}SCHEMA_SQL`);
+  w.line("// creates every table, index and view in an empty database; it does not change an existing one.");
+  w.blank();
+  nameList(w, `${prefix}SCHEMA_TABLES`, tables.map((t) => t.name));
+  w.blank();
+  if (views.length > 0) {
+    nameList(w, `${prefix}SCHEMA_VIEWS`, views.map((v) => v.name));
+    w.blank();
+  }
+  sqlConst(w, `${prefix}SCHEMA_SQL`, sql);
+  return [{ path: file, content: w.toString() }];
 }
 
 /**
