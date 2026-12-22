@@ -97,6 +97,9 @@ function walkFiles(root: string, dir = root): string[] {
   return out.sort();
 }
 
+/** The generators that write for SQLite alone and refuse the Postgres config the rest run under. */
+const SQLITE_ONLY: ReadonlySet<string> = new Set(["node-sqlite-queries", "sqlite-schema"]);
+
 /** What one generator set emits for a model: project-relative path → contents, or the
  *  error text when the run threw (a throw must be identical with and without, too). */
 async function emit(metadata: MetaRoot, generators: Generator[]): Promise<Record<string, string>> {
@@ -105,7 +108,8 @@ async function emit(metadata: MetaRoot, generators: Generator[]): Promise<Record
     outDir: "src/generated",
     outputLayout: "flat",
     extStyle: "js",
-    dialect: "postgres",
+    // A set mixing the two is refused by the SQLite-only generator, so those run alone.
+    dialect: generators.every((g) => SQLITE_ONLY.has(g.name)) ? "sqlite" : "postgres",
     dbImport: "../db",
     // The documentation generators write to the `docs` target (ADR-0034 Amendment 9); it is
     // the code's directory here, so every generator's output is read back from one tree.
@@ -186,6 +190,10 @@ const ADDED_FOR_WITH: Readonly<Record<string, readonly string[]>> = {
   ...SERVED_REPORT_FILES,
   "cube-model": CUBE_MODEL_FILES,
 };
+/** The same, for the generators that sit out the combined Postgres run (SQLITE_ONLY). */
+const ADDED_ON_SQLITE: Readonly<Record<string, readonly string[]>> = {
+  "node-sqlite-queries": [`${OUT}/StoreTotals.sqlite.ts`],
+};
 /** The one existing file a served report changes: it gains the report's export line. */
 const BARREL = `${OUT}/index.ts`;
 /** The agent UI page, which `agent-docs` writes when the run also wires the client tier. It
@@ -195,6 +203,8 @@ const AGENT_UI_PAGE = `${OUT}/agent/ui.md`;
 const AGENT_SCHEMA_PAGE = `${OUT}/agent/schema.md`;
 /** The OpenAPI document, one for the whole model, so a served report adds to it. */
 const OPENAPI_DOC = `${OUT}/openapi.json`;
+/** The SQLite DDL module, one for the whole model: a served report adds its view. */
+const SQLITE_SCHEMA = `${OUT}/sqlite-schema.ts`;
 /** The security suite, one for the whole model: its route inventory gains the served report. */
 const SECURITY_SUITE = `${OUT}/security/security.test.ts`;
 /** The client UI generators that emit NOTHING for a report: a report has a list hook and no
@@ -300,7 +310,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
         expect(actual).toEqual(expected);
         return;
       }
-      expectOnlyAdds(expected, actual, ADDED_FOR_WITH[name] ?? [], [OPENAPI_DOC, SECURITY_SUITE, ...(SERVICE_GROWS[name] ?? [])]);
+      expectOnlyAdds(expected, actual, ADDED_FOR_WITH[name] ?? ADDED_ON_SQLITE[name] ?? [], [OPENAPI_DOC, SECURITY_SUITE, SQLITE_SCHEMA, ...(SERVICE_GROWS[name] ?? [])]);
       for (const path of SERVICE_GROWS[name] ?? []) {
         // A served report's service code names it, and it moves nothing it had: past the
         // imports (which gain the report's names and helpers), every line of the file is still
@@ -310,6 +320,12 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
         let kept = 0;
         for (const line of bodyOf(actual[path]!)) if (line === before[kept]) kept++;
         expect(kept).toBe(before.length);
+      }
+      if (name === "sqlite-schema") {
+        // Past the comment at the top, the report adds its view and moves nothing that was there.
+        const before = new Set(actual[SQLITE_SCHEMA]!.split("\n"));
+        expect(expected[SQLITE_SCHEMA]!.split("\n").filter((l) => !before.has(l))).toEqual([]);
+        expect(actual[SQLITE_SCHEMA]).toContain("CREATE VIEW");
       }
       if (name === "openapi") expectOpenApiAddsOnlyTheServedReport(expected[OPENAPI_DOC]!, actual[OPENAPI_DOC]!);
       if (name === "security-tests") {
@@ -424,7 +440,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
     // stated exactly, page by page, by the last describe in this file.
     const runnable: string[] = [];
     for (const [name, entry] of Object.entries(catalog)) {
-      if (entry.layer === "docs" && name !== "agent-docs") continue;
+      if ((entry.layer === "docs" && name !== "agent-docs") || SQLITE_ONLY.has(name)) continue;
       const alone = await emit(withoutReporting, [factoryOf(name, entry)]);
       if (!("<threw>" in alone)) runnable.push(name);
     }
@@ -460,7 +476,7 @@ describe("FR-044 a selection of only reports", () => {
   // describe in this file, and the pages describe the whole model whatever the selection.
   const allGenerators = (): Generator[] =>
     Object.values(composeCatalog())
-      .filter((e) => e.name !== "shared-model" && e.layer !== "docs")
+      .filter((e) => e.name !== "shared-model" && !SQLITE_ONLY.has(e.name) && e.layer !== "docs")
       .map((e) => factoryOf(e.name, e));
   const run = async (entityFilter: string[]) => {
     const root = mkdtempSync(join(tmpdir(), "reporting-inert-only-"));

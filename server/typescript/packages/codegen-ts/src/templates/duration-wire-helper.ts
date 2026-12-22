@@ -43,7 +43,7 @@ const ISO_PARTS_SOURCE = String.raw`/^([-+])?P(?!$)(?:(\d+)W)?(?:(\d+)D)?(?:T(?=
 const PG_INTERVAL_SOURCE = String.raw`/^(?:([-+]?\d+) years? ?)?(?:([-+]?\d+) mons? ?)?(?:([-+]?\d+) days? ?)?(?:([-+])?(\d+):(\d{2}):(\d{2})(?:\.(\d{1,6}))?)?$/`;
 
 /** Microsecond unit constants, as `BigInt(...)` calls (no bigint literal). */
-function writeUnits(w: CodeWriter): void {
+export function writeUnits(w: CodeWriter): void {
   w.text(`
     const ZERO = BigInt(0);
     const SECOND = BigInt(1000000);
@@ -55,7 +55,7 @@ function writeUnits(w: CodeWriter): void {
 }
 
 /** `parseIso(text)`: the microseconds of an accepted ISO-8601 duration, or undefined. */
-function writeParseIso(w: CodeWriter): void {
+export function writeParseIso(w: CodeWriter): void {
   w.block("const parseIso = (text: string): bigint | undefined => {", () => {
     w.line(`const p = ${ISO_PARTS_SOURCE}.exec(text);`);
     w.text(`
@@ -70,7 +70,7 @@ function writeParseIso(w: CodeWriter): void {
 }
 
 /** `isoText(micros)`: the canonical wire form. */
-function writeIsoText(w: CodeWriter): void {
+export function writeIsoText(w: CodeWriter): void {
   w.text(`
     const isoText = (micros: bigint): string => {
       const neg = micros < ZERO;

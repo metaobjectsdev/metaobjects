@@ -59,6 +59,8 @@ import {
   jsonSchemaFile,
   openApiFile,
   prismaSchemaFile,
+  nodeSqliteQueriesFile,
+  sqliteSchemaFile,
   serviceFile,
   serviceRoutesFile,
   serviceRoutesHonoFile,
@@ -303,6 +305,39 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     runtimePeers: [],
     configKeys: ["dialect", "orm"],
     ejectable: ejectable("prisma-schema"),
+  },
+  "node-sqlite-queries": {
+    name: "node-sqlite-queries",
+    kind: "generator",
+    layer: "persistence",
+    description:
+      "The functions queries writes, as plain SQL over a node:sqlite DatabaseSync the caller passes in (<Entity>.sqlite.ts, and one shared node-sqlite-support.ts), for a package that ships with no added runtime dependency. Its lists filter, sort and cap the page as the generated routes do. SQLite only.",
+    tier: "native",
+    factory: () => nodeSqliteQueriesFile(),
+    factoryExport: "nodeSqliteQueriesFile",
+    options: "filter?, target?",
+    // Each module declares its own types and imports only node:sqlite's, so it stands alone.
+    requires: [],
+    runtimePackages: [],
+    runtimePeers: [],
+    configKeys: ["dialect", "extStyle", "pluralizeCollections", "collectionNameOverrides"],
+    ejectable: ejectable("node-sqlite-queries"),
+  },
+  "sqlite-schema": {
+    name: "sqlite-schema",
+    kind: "generator",
+    layer: "persistence",
+    description:
+      "The model's SQLite DDL as one importable module (sqlite-schema.ts: SCHEMA_SQL, SCHEMA_TABLES, and SCHEMA_VIEWS when there are views), the text `meta schema --dialect sqlite` prints, so a shipped package can create its own tables in an empty database. It imports nothing. SQLite only.",
+    tier: "native",
+    factory: () => sqliteSchemaFile(),
+    factoryExport: "sqliteSchemaFile",
+    options: "package?, file?, prefix?, target?",
+    requires: [],
+    runtimePackages: [],
+    runtimePeers: [],
+    configKeys: ["dialect"],
+    ejectable: ejectable("sqlite-schema"),
   },
 
   // ----- service ----------------------------------------------------------

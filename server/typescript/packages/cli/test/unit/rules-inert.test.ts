@@ -255,9 +255,10 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
 
   test("every generator in one run emits the same files, byte for byte (docs-site aside)", async () => {
     // shared-model needs a `files` selection `meta gen` supplies; prisma-schema refuses the
-    // model's view-backed projection, with and without the vocabulary alike.
+    // model's view-backed projection, with and without the vocabulary alike; node-sqlite-queries
+    // and sqlite-schema refuse this run's Postgres dialect.
     const runnable = Object.entries(catalog)
-      .filter(([n]) => n !== "shared-model" && n !== "prisma-schema" && n !== DOCS_SITE)
+      .filter(([n]) => n !== "shared-model" && n !== "prisma-schema" && n !== "node-sqlite-queries" && n !== "sqlite-schema" && n !== DOCS_SITE)
       .map(([, e]) => e.factory);
     const expected = await emit(withoutRules, runnable.map((f) => f()));
     const actual = await emit(withRules, runnable.map((f) => f()));
