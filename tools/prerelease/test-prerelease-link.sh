@@ -567,10 +567,7 @@ unlink_noto "$detp"
 check "unlink leaves the tracked detector copy unmodified" 'git -C "$detp" diff --quiet -- tools/prerelease/detect-prerelease-pins.sh'
 check "unlink leaves the project clean" '[ -z "$(git -C "$detp" status --porcelain --untracked-files=all)" ]'
 
-# ── anon_read_ok: 30s timeout default; only 401/403 is reported as an auth failure ─────
-check "both registry probes default to a 30s max-time (no --max-time 8 left)" \
-  'grep -q "REGISTRY_MAX_TIME=\"\${MO_REGISTRY_MAX_TIME:-30}\"" "$LINK" && ! grep -q -- "--max-time 8" "$LINK"'
-
+# ── registry probes: only 401/403 is an auth failure; 30s default max-time ────
 PROBE_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 python3 - "$PROBE_PORT" <<'PY' >/dev/null 2>&1 &
 import http.server, socketserver, sys, time
@@ -625,6 +622,23 @@ if probe_link drop; then fail "link succeeded when the probe connection dropped"
     && pass "a probe connection failure reports a connection failure, not an auth failure" \
     || fail "probe connection failure gave unexpected message: $(tail -3 "$WORK/out")"
 fi
+
+# A recording `curl` on PATH shows the --max-time each probe really receives.
+mkdir -p "$WORK/curlstub"
+cat > "$WORK/curlstub/curl" <<SH
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$WORK/curl-args"
+exec "$(command -v curl)" "\$@"
+SH
+chmod +x "$WORK/curlstub/curl"
+env -u MO_REGISTRY_MAX_TIME PATH="$WORK/curlstub:$PATH" \
+  MO_REGISTRY_BASE="http://127.0.0.1:$PORT" MO_REGISTRY_OWNER=owner MO_REGISTRY_TOKEN="" \
+  bash "$LINK" link --project "$probeproj" --version 1.1.0-rc.9 >"$WORK/out" 2>&1 \
+  || fail "link with the default probe timeout failed: $(tail -3 "$WORK/out")"
+check "the reachability probe defaults to a 30s max-time" \
+  'grep -q -- "--max-time 30 http://127.0.0.1:$PORT/\$" "$WORK/curl-args"'
+check "the anonymous-read probe defaults to a 30s max-time" \
+  'grep -q -- "--max-time 30 http://127.0.0.1:$PORT/api/packages/owner/npm/@metaobjectsdev%2Fcli\$" "$WORK/curl-args"'
 
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)" >&2; exit 1; }
 echo "all prerelease-link tests passed"
