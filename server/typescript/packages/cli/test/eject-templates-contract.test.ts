@@ -247,9 +247,10 @@ describe("eject contract (typescript) — an owned generator owns what writes it
 
   test("each generator's copy count is stable: the closure is what the registry says it is", () => {
     // `requirement-tests` calls no template module (it renders its own stub and takes only
-    // types from the engine); every other generator calls one (`metamodel-docs` the page
+    // types from the engine) and neither does `sqlite-schema` (the DDL text comes from the
+    // migrate package); every other generator calls one (`metamodel-docs` the page
     // render call, over data the metamodel package builds).
-    const callsNone = new Set(["requirement-tests"]);
+    const callsNone = new Set(["requirement-tests", "sqlite-schema"]);
     for (const [name, copy] of owned) {
       const templates = copy.files.filter((f) => f.includes(`${join("codegen", "templates")}`));
       expect(templates.length > 0, name).toBe(!callsNone.has(name));
@@ -340,6 +341,9 @@ function agentSchema(root: Awaited<ReturnType<MetaDataLoader["load"]>>["root"]):
   }
 }
 
+/** The generators that write for SQLite alone and refuse the Postgres config the rest run under. */
+const SQLITE_ONLY: ReadonlySet<string> = new Set(["node-sqlite-queries", "sqlite-schema"]);
+
 /** Run one generator over one corpus; the files it wrote. */
 async function emit(
   generator: Generator,
@@ -350,7 +354,10 @@ async function emit(
 ): Promise<Record<string, string>> {
   const loaded = await new MetaDataLoader().load(corpus.files.map((f) => new FileSource(f)));
   expect(loaded.errors, corpus.label).toEqual([]);
-  const settings = { outDir, extStyle: "none", dbImport: "../db", dialect: "postgres" } as const;
+  const settings = {
+    outDir, extStyle: "none", dbImport: "../db",
+    dialect: SQLITE_ONLY.has(generator.name) ? "sqlite" : "postgres",
+  } as const;
   if (docs) {
     // A documentation generator, run with `.generate(ctx)` and every fact the runner can hand
     // it on (`ctx.docs`): the agent schema, the UI tier on. That reaches each branch the
