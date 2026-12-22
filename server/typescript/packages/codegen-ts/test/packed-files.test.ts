@@ -4,11 +4,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-const pkgDir = join(import.meta.dir, "..");
+const packagesDir = join(import.meta.dir, "..", "..");
 
-// The real packer, over this package's `files` list and a stand-in tree, so no build is needed.
-function packedFiles(tree: string[]): string[] {
-  const { name, version, files } = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as Record<string, unknown>;
+// The real packer, over the package's `files` list and a stand-in tree, so no build is needed.
+function packedFiles(pkg: string, tree: string[]): string[] {
+  const { name, version, files } = JSON.parse(readFileSync(join(packagesDir, pkg, "package.json"), "utf8")) as Record<string, unknown>;
   const dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "mo-pack-"));
   try {
     for (const file of tree) {
@@ -23,10 +23,10 @@ function packedFiles(tree: string[]): string[] {
   }
 }
 
-describe("the published codegen-ts package", () => {
+describe.each(["codegen-ts", "cli"])("the published %s package", (pkg) => {
   test("leaves out JavaScript source maps, stale ones from an earlier build included", () => {
     const kept = ["dist/index.js", "dist/index.d.ts", "dist/index.d.ts.map", "dist/generators/index.js", "src/index.ts"];
     const maps = ["dist/index.js.map", "dist/generators/index.js.map"];
-    expect(packedFiles([...kept, ...maps])).toEqual([...kept, "package.json"].sort());
+    expect(packedFiles(pkg, [...kept, ...maps])).toEqual([...kept, "package.json"].sort());
   });
 });

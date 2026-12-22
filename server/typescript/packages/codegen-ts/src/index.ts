@@ -576,6 +576,8 @@ export {
   PRISMA_SCHEMA_GENERATOR_NAME,
 } from "./generators/prisma-schema-file.js";
 export type { PrismaSchemaFileOptions } from "./generators/prisma-schema-file.js";
+export { nodeSqliteQueriesFile, type NodeSqliteQueriesFileOpts } from "./generators/node-sqlite-queries-file.js";
+export { schemaModuleFile, type SchemaModuleFileOptions } from "./generators/schema-module-file.js";
 export { buildPrismaSchema, prismaString, PRISMA_PROVIDERS } from "./prisma/build-prisma-schema.js";
 export type {
   BuildPrismaSchemaOptions,

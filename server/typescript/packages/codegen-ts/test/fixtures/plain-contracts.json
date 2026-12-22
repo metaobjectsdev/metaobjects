@@ -1,0 +1,88 @@
+{
+  "metadata.root": {
+    "package": "acme::shop",
+    "children": [
+      { "field.enum": { "name": "Channel", "abstract": true, "@values": ["web", "store"] } },
+      { "object.value": { "name": "Address", "children": [
+        { "field.string": { "name": "street", "@required": true, "@maxLength": 12 } },
+        { "field.string": { "name": "postcode", "children": [
+          { "validator.regex": { "@pattern": "[0-9]{5}|[A-Z]{2}" } }
+        ] } }
+      ] } },
+      { "object.value": { "name": "Window", "children": [
+        { "field.int": { "name": "low" } },
+        { "field.int": { "name": "high" } },
+        { "field.enum": { "name": "mode", "@values": ["open", "closed"] } },
+        { "field.string": { "name": "reason" } },
+        { "field.duration": { "name": "shortest" } },
+        { "field.duration": { "name": "longest" } },
+        { "field.string": { "name": "phone" } },
+        { "field.string": { "name": "mail" } },
+        { "validator.comparison": { "name": "order", "@left": "low", "@op": "lte", "@right": "high" } },
+        { "validator.comparison": { "name": "spans", "@left": "shortest", "@op": "lte", "@right": "longest" } },
+        { "validator.requiredWhen": { "name": "why", "@field": "reason", "@when": "mode", "@equals": "closed" } },
+        { "validator.atLeastOne": { "name": "reach", "@fields": ["phone", "mail"] } }
+      ] } },
+      { "object.value": { "name": "Everything", "children": [
+        { "field.string": { "name": "code", "@required": true, "children": [
+          { "validator.length": { "@min": 2, "@max": 4 } },
+          { "validator.regex": { "@pattern": "[a-z]+" } }
+        ] } },
+        { "field.string": { "name": "maybeEmpty", "@required": true, "children": [{ "validator.length": { "@min": 0 } }] } },
+        { "field.string": { "name": "email", "@stringFormat": "email" } },
+        { "field.string": { "name": "host", "@stringFormat": "hostname" } },
+        { "field.int": { "name": "count", "@required": true, "children": [{ "validator.numeric": { "@min": 1, "@max": 9 } }] } },
+        { "field.long": { "name": "big" } },
+        { "field.double": { "name": "ratio", "children": [{ "validator.numeric": { "@min": 0, "@max": 1 } }] } },
+        { "field.float": { "name": "score" } },
+        { "field.boolean": { "name": "active" } },
+        { "field.date": { "name": "day" } },
+        { "field.time": { "name": "at" } },
+        { "field.timestamp": { "name": "instant" } },
+        { "field.timestamp": { "name": "wallClock", "@localTime": true } },
+        { "field.duration": { "name": "takes" } },
+        { "field.decimal": { "name": "price", "@precision": 6, "@scale": 2 } },
+        { "field.decimal": { "name": "anyDecimal" } },
+        { "field.currency": { "name": "cents", "@currency": "USD" } },
+        { "field.uuid": { "name": "ref" } },
+        { "field.uri": { "name": "link" } },
+        { "field.inet": { "name": "ip" } },
+        { "field.enum": { "name": "size", "@values": ["S", "M"] } },
+        { "field.enum": { "name": "channel", "extends": "Channel" } },
+        { "field.string": { "name": "tags", "isArray": true, "children": [{ "validator.array": { "@min": 1, "@max": 2 } }] } },
+        { "field.int": { "name": "counts", "isArray": true } },
+        { "field.enum": { "name": "sizes", "isArray": true, "@values": ["S", "M"] } },
+        { "field.object": { "name": "home", "@required": true, "@objectRef": "Address" } },
+        { "field.object": { "name": "others", "isArray": true, "@objectRef": "Address" } },
+        { "field.object": { "name": "window", "@objectRef": "Window" } },
+        { "field.string": { "name": "bag", "@dbColumnType": "jsonb" } },
+        { "field.map": { "name": "labels", "@valueType": "string" } },
+        { "field.map": { "name": "totals", "@valueType": "int" } },
+        { "field.map": { "name": "places", "@objectRef": "Address" } }
+      ] } },
+      { "object.entity": { "name": "Ticket", "children": [
+        { "field.string": { "name": "id", "@required": true } },
+        { "field.string": { "name": "title", "@required": true, "@maxLength": 5 } },
+        { "field.string": { "name": "note" } },
+        { "field.enum": { "name": "channel", "extends": "Channel" } },
+        { "field.object": { "name": "address", "@objectRef": "Address" } },
+        { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+      ] } },
+      { "object.entity": { "name": "Order", "children": [
+        { "source.rdb": { "@table": "orders" } },
+        { "field.long": { "name": "id" } },
+        { "field.string": { "name": "title", "@required": true, "@maxLength": 5 } },
+        { "field.string": { "name": "note", "@maxLength": 5 } },
+        { "field.string": { "name": "fixedAt", "@writeOnce": true } },
+        { "field.int": { "name": "low" } },
+        { "field.int": { "name": "high" } },
+        { "field.enum": { "name": "channel", "extends": "Channel", "@required": true } },
+        { "field.object": { "name": "address", "@objectRef": "Address", "@storage": "jsonb" } },
+        { "field.timestamp": { "name": "createdAt", "@autoSet": "onCreate", "@required": true } },
+        { "field.timestamp": { "name": "updatedAt", "@autoSet": "onUpdate", "@required": true } },
+        { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+        { "validator.comparison": { "name": "order", "@left": "low", "@op": "lte", "@right": "high" } }
+      ] } }
+    ]
+  }
+}

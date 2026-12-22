@@ -14,23 +14,32 @@ export function zodDecimalWriteExpr(precision: number | undefined, scale: number
   return `z.union([z.string(), z.number()]).transform((v, ctx) => ${DECIMAL_WRITE_HELPER}(v, ctx${args}))`;
 }
 
+/** How the helper reports a refusal: the type of the context it adds an issue to, and what it
+ *  returns after one. The defaults are Zod's; the plain-contracts module passes its own. */
+export interface DecimalHelperHost {
+  readonly ctxType: string;
+  readonly refused: string;
+}
+
+const ZOD_HOST: DecimalHelperHost = { ctxType: "z.RefinementCtx", refused: "z.NEVER" };
+
 /** Write the `decimalWrite` helper a Zod write schema's decimal field transforms through. */
-export function writeDecimalWriteHelper(w: CodeWriter): void {
+export function writeDecimalWriteHelper(w: CodeWriter, host: DecimalHelperHost = ZOD_HOST): void {
   w.text(`
     /** A field.decimal on the wire: a string in the JSON-number grammar (an exponent is allowed) or a JSON
      *  number, rewritten to its canonical string (plain notation, no trailing fraction zeros, zero as "0").
      *  Garbage, or a value the column cannot hold without rounding, is a validation issue. Generated. */
-    function ${DECIMAL_WRITE_HELPER}(v: string | number, ctx: z.RefinementCtx, precision?: number, scale = 0): string {
+    function ${DECIMAL_WRITE_HELPER}(v: string | number, ctx: ${host.ctxType}, precision?: number, scale = 0): string {
       if (typeof v === "number" && Number.isFinite(v) && !Number.isSafeInteger(v) && Number(v.toPrecision(15)) !== v) {
         ctx.addIssue({ code: "custom", message: "Decimal number cannot be read exactly as a JSON number; send it as a string" });
-        return z.NEVER;
+        return ${host.refused};
       }
       const text = typeof v === "number" ? (Number.isFinite(v) ? String(v) : "") : v;
       const m = /^(-?)(0|[1-9][0-9]*)(?:\\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/.exec(text);
       const e = m === null || m[4] === undefined ? 0 : Number(m[4]);
       if (m === null || !Number.isSafeInteger(e) || Math.abs(e) > 1000) {
         ctx.addIssue({ code: "custom", message: "Not a decimal number" });
-        return z.NEVER;
+        return ${host.refused};
       }
       const whole = m[2] ?? "";
       let digits = whole + (m[3] ?? "");
@@ -50,7 +59,7 @@ export function writeDecimalWriteHelper(w: CodeWriter): void {
       const integer = Math.max(point, 0);
       if (plain.length > 1000 || (precision !== undefined && (fraction > scale || integer > precision - scale))) {
         ctx.addIssue({ code: "custom", message: "Decimal out of range for the column" });
-        return z.NEVER;
+        return ${host.refused};
       }
       return m[1] === "-" ? \`-\${plain}\` : plain;
     }
