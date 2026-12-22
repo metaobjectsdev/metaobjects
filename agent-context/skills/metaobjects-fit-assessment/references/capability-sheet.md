@@ -51,6 +51,10 @@ building block. Every generator is a reference helper an adopter selects, ejects
   type and nothing else: no table, no migration, no routes (#248; `docs/features/libraries.md`).
   A TypeScript model of only value objects and sourceless projections needs no `dialect`
   (`server/typescript/packages/codegen-ts/src/db-emitting.ts`).
+- **A TypeScript package that may add no run-time dependency**: `meta init --contract-only`
+  scaffolds `plain-contracts` with MetaObjects in `devDependencies` only, and `meta verify
+  --codegen` then fails on a generated file that imports a package at run time
+  (`docs/features/business-rules.md`). For its SQLite access, see TS under the full-stack caps.
 - **The drift gate per port** — regenerate in memory and diff: `meta verify --codegen`
   (TS); `mvn metaobjects:verify` (Java/Kotlin; unset `meta.verify.mode` runs both the codegen and the template gate); `dotnet meta
   verify --codegen` (C#; bare `verify` runs it when `csharp.outDir` (or `--out`) and `codegen/Generators.cs` are present);
@@ -89,8 +93,9 @@ the same JSON, and a notice is rendered from a template
 - **A file or record one program writes and another reads.** Declare the record as an
   `object.value` (or a sourceless `object.entity` when it has an identity). The contract
   generators in the table above write its type and validator, so a reader checks each line as
-  it enters the program. JSON Schema (below) covers a reader or writer in a language with no
-  generator, a shell script included.
+  it enters the program. A shell script pipes a document, or JSON lines with `--jsonl`, through
+  the Node CLI's `meta verify --json-input <Object>`. JSON Schema (below) covers a reader or
+  writer in a language with no generator.
 - **There are no generated file readers, writers or appenders**, for JSON Lines, CSV,
   `key=value` or any other format, and no file locking. No source subtype for a file is
   registered. The few lines that read and write the file are hand-written over the generated
@@ -178,7 +183,11 @@ OpenAPI tooling, and oasdiff over two emitted documents checks a change against 
   `view.password` credential, and a credential is never returned; your own code still reads and
   writes it. A `@required` field with either mark makes the generated create fail.
 - **TS**: Drizzle/Zod + Fastify or Hono routes with the filter-operator grammar, TanStack/React UI
-  codegen + runtime, migrations. The only port with UI codegen + runtime.
+  codegen + runtime, migrations. The only port with UI codegen + runtime. For SQLite with no added
+  package, `node-sqlite-queries` writes the query functions over Node's built-in `node:sqlite` and
+  `sqlite-schema` writes the DDL as an importable module (Node 22.13+; no routes run on them), and
+  `meta migrate` / `verify --db` open a local file through it when libsql is not installed
+  (`docs/ports/typescript.md`).
 - **Java/Spring**: DTO records, controllers (full filter grammar via the generated allowlist +
   `FilterParser`), filter/sort allowlists, repository *interfaces* (the consumer implements them;
   the existing ORM sits behind unchanged), payload records, output parsers. Entities stay
