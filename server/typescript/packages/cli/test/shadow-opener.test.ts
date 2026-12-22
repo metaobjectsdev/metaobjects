@@ -48,6 +48,8 @@ describe("shadowCatalogKey", () => {
     expect(shadowCatalogKey(asCommitted(star))).not.toBe(shadowCatalogKey(star));
     const chained = schemaOf(["size"], [narrow, { name: "v_above", sql: "SELECT size FROM v_narrow" }]);
     expect(shadowCatalogKey(asCommitted(chained))).not.toBe(shadowCatalogKey(chained));
+    const folded = schemaOf(["size"], [narrow, { name: "v_above", sql: "SELECT size FROM V_NARROW" }]);
+    expect(shadowCatalogKey(asCommitted(folded))).not.toBe(shadowCatalogKey(folded));
   });
 });
 

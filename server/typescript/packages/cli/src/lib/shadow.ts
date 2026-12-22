@@ -104,7 +104,7 @@ export function shadowOpener(url: string | undefined, targetUrl: string): Shadow
 export function shadowCatalogKey(expected: SchemaSnapshot): string {
   const { tables, views } = expected;
   const ordered = views.some((v) => v.sql !== undefined
-    && (viewSelectsStar(v.sql) || views.some((o) => o !== v && v.sql!.includes(o.name))));
+    && (viewSelectsStar(v.sql) || views.some((o) => o !== v && v.sql!.toLowerCase().includes(o.name.toLowerCase()))));
   const order = ordered
     ? JSON.stringify([tables.map((t) => [t.schema, t.name, t.columns.map((c) => c.name)]), views.map((v) => [v.schema, v.name])])
     : "";
