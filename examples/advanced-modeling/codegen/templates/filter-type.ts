@@ -86,7 +86,17 @@ export function renderFilterType(entity: MetaObject, exclude?: string, root?: Me
   return w.toFrag();
 }
 
-/** Write {@link renderFilterType}'s `<Entity>Filter` type into `w`. */
+/** The list options a filter carries beside its fields. */
+const PAGE_KEYS: ReadonlySet<string> = new Set(["limit", "offset", "sort"]);
+/** The keys that join branches; every reader takes them as that, so no field can have one. */
+const BRANCH_KEYS: ReadonlySet<string> = new Set(["or", "and"]);
+
+/**
+ * Write {@link renderFilterType}'s `<Entity>Filter` type into `w`.
+ *
+ * A field named like a list option is filtered inside an `and` or `or` branch, where the web client,
+ * the routes and the node:sqlite lists all read the name as a field.
+ */
 export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: string, root?: MetaRoot): void {
   const filterName = entityTypeNames(entity).filter;
   // fields() returns effective fields, so inherited fields (from extends:/super:) are included in filter types.
@@ -95,7 +105,8 @@ export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: strin
   // offer a filter the server answers 400.
   const credentials = credentialFieldNames(entity, root);
   const allFields = flatSurfaceFields(entity).filter((c) => c.name !== exclude && !credentials.has(c.name));
-  const filterableFieldsList = allFields.filter(isFilterableField);
+  const filterableFieldsList = allFields.filter((f) => isFilterableField(f) && !BRANCH_KEYS.has(f.name));
+  const branchOnly = filterableFieldsList.filter((f) => PAGE_KEYS.has(f.name));
   // Sort union uses isSortableField — same predicate as renderSortAllowlist to prevent
   // client/server mismatches (@filterable: true + @sortable: false must be excluded from both).
   const sortFieldNames = allFields.filter(isSortableField).map((f) => `"${f.name}"`);
@@ -105,13 +116,18 @@ export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: strin
     ? "string"
     : `\`\${${sortUnion}}:\${"asc" | "desc"}\` | ${sortUnion}`;
 
+  const member = (f: MetaField): string => `${f.name}?: ${renderFieldUnion(f)};`;
+  const branch = branchOnly.length === 0
+    ? filterName
+    : `(Omit<${filterName}, ${branchOnly.map((f) => `"${f.name}"`).join(" | ")}> & { ${branchOnly.map(member).join(" ")} })`;
+
   w.blank();
   w.block(`export type ${filterName} = {`, () => {
     w.line("limit?: number;");
     w.line("offset?: number;");
     w.line(`sort?: ${sortType};`);
-    for (const f of filterableFieldsList) w.line(`${f.name}?: ${renderFieldUnion(f)};`);
-    w.line(`or?: ${filterName}[];`);
-    w.line(`and?: ${filterName}[];`);
+    for (const f of filterableFieldsList) if (!PAGE_KEYS.has(f.name)) w.line(member(f));
+    w.line(`or?: ${branch}[];`);
+    w.line(`and?: ${branch}[];`);
   }, "};");
 }
