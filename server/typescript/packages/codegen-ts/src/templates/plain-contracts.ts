@@ -701,7 +701,7 @@ export function renderPlainContractReaders(): string {
   w.blank();
   // One line per format: its test, then how a problem names it.
   w.block("const FORMATS = {", () => {
-    const format = (name: string, test: string, called: string) => w.verbatim(`  ${name}: [(t: string): boolean => ${test}, ${str(called)}],\n`);
+    const format = (name: string, test: string, called: string) => w.line(`${name}: [(t: string): boolean => ${test}, ${str(called)}],`);
     const matches = (literal: string): string => `${literal}.test(t)`;
     format("email", matches(EMAIL_REGEX_LITERAL), "an email address");
     format("hostname", matches(HOSTNAME_REGEX_LITERAL), "a host name");
