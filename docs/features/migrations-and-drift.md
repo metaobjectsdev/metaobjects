@@ -57,6 +57,12 @@ dialect only; `meta migrate --dialect mysql` is refused with that explanation, a
 yours (`docs/recipes/mysql.md`). Output lands under the path
 configured in `metaobjects.config.ts` (typically `./migrations/<timestamp>__<slug>.sql`).
 
+**The SQLite driver on Node.** `meta migrate --db` and `meta verify --db` use
+`@libsql/kysely-libsql` when it is installed. When it is not, a local `file:` URL or `:memory:`
+opens through Node's built-in `node:sqlite` (Node 22.13 or later), so a project needs no native
+driver to migrate or check a local database. A remote `libsql:` URL and `meta verify --replay`
+still need the libsql driver.
+
 **`meta schema`** prints the expected schema without migrating anything: the `CREATE`
 statements `meta migrate` would write for an empty database (`--as ddl`, the default), or the
 neutral JSON document (`--as json`), the same format as the committed snapshot and described in
