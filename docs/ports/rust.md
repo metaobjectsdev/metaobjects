@@ -3,7 +3,7 @@
 The Rust port is a full language of 1.3.0 ([ADR-0065](../../spec/decisions/ADR-0065-rust-is-the-sixth-port.md)).
 It reads a project, validates it, serializes it and generates code from it, and it is held to the
 same shared conformance corpora as the other five ports. Its command, `cargo meta`, runs the whole
-codegen loop on a JSON or YAML model: `init`, `gen`, `verify --codegen`, `verify --templates` and `eject`. Sixteen
+codegen loop on a JSON or YAML model: `init`, `gen`, `verify --codegen`, `verify --templates` and `eject`. Seventeen
 generators ship — from the model crate through the store, the rules, the service and its axum routes
 to a typed client, its commands, prompt helpers, the opt-in `shared-model` publisher and four opt-in
 docs generators — and a project chooses which of them run in

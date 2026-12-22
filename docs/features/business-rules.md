@@ -34,7 +34,7 @@ which answers the same shared API tests ([Rust port](../ports/rust.md)). It also
 shell per declared command and query, and enforces at run time what this page declares: the
 permission point, the state check, the guarded update, `state_managed` and the declared errors, held to the shared API tests' `rules/` corpus. Java, Kotlin, Python and C# mount the declared
 commands and queries alone: their `service` writes a bodies interface, a policy and a service that
-asks it, behind a Spring, FastAPI or ASP.NET Core `service-routes` ([Java port](../ports/java.md#declared-operations--service-and-service-routes), [Python port](../ports/python.md#declared-operations--service-and-service-routes), [C# port](../ports/csharp.md#declared-operations--service-and-service-routes)),
+asks it, behind a Spring, FastAPI or ASP.NET Core `service-routes` ([Java port](../ports/java.md#declared-operations--service-and-service-routes), [Python port](../ports/python.md#declared-operations--service-and-service-routes), [C# port](../ports/csharp.md#declared-operations-and-guarded-crud--service-service-routes-and-apiguard)),
 held to the shared API tests' `operations/` corpus, and refuses an operation that needs the service
 layer they do not have yet (`@transitions`). The other ports' services are later 1.3.0 work. A lifecycle in a project that wires no service generator covering it is
 named by Node `meta verify` as an advisory (rule `unenforced-lifecycle`, never an exit code); the
@@ -425,6 +425,72 @@ export type OpenRequestsError = ErrorBody<ShellErrorCode | ContractErrorCode | O
 `constraint` kind (see [API contract](api-contract.md)). It gives no status for a business error a
 command declares; that is the service shell's to answer. A key a derived command or a keyed query
 takes is not here either: the service generator decides its parameters.
+
+## Contracts with no run-time dependency (TypeScript)
+
+`plainContracts()` (stable name `plain-contracts`, ejectable; **preview**) is for a package that uses MetaObjects
+at development time only and may not add a dependency to what it ships. It writes TypeScript
+interfaces and parsers, and no generated file imports a package, `zod` included:
+
+- `<Name>.plain.ts` for each entity (with a store or without), projection, value object and
+  discriminator base. Each shape gets an interface and a `parse<Name>()`: a stored entity has
+  `<Entity>` (a row), `<Entity>Create` and `<Entity>Patch`; a value object has `<Name>` (as it is read)
+  and `<Name>Create` (as it is sent); a discriminator base is the union of its subtypes, told apart
+  by the discriminator;
+- `plain-contracts.ts`, the readers the modules share, and `enums.plain.ts` when objects share an
+  enum, both at the target root.
+
+Two packages that each declare an object of the same short name need `outputLayout: "package"`, since
+in the flat layout both would write one `<Name>.plain.ts`; `meta gen` refuses the run.
+
+```ts
+import { parseOrderCreate } from "./generated/acme/shop/Order.plain.js";
+
+const order = parseOrderCreate(JSON.parse(text));
+if (order.ok) save(order.value);
+else for (const p of order.problems) console.error(p.path.join("."), p.message);
+```
+
+The parsers enforce the rules the Zod contracts enforce (required members, enums, lengths, patterns,
+ranges, formats, nested objects, arrays, maps and cross-field rules) and list every problem with its
+path. A test holds the two to the same verdict on the same inputs. A member the model does not declare
+is ignored. Three things differ from the Zod contracts: a create or patch parser does not fill in
+`@autoSet` members, a discriminator base's create shape names its subtype, and operations, reports and
+wire error bodies are not written.
+
+How a value object's optional member reads when it has no value follows the project's
+[`wire.nullMembers`](api-contract.md#the-wire-setting), as the JSON Schema output does: absent with
+`omit`, always there and nullable with `emit`, and absent or `null` by default. `<Name>Create` does not
+follow the setting; it accepts what the Zod `<Name>InsertSchema` accepts, which is an absent member
+and never a `null` one.
+
+`meta init --with-plain-contracts` scaffolds a project of this kind: `plainContracts()` writing to
+`src/contracts` in a target with `runtime: false`, the MetaObjects packages in `devDependencies` only,
+and no ORM, zod or database driver.
+
+### The same rules from a shell script
+
+`meta validate <Object> [file]` (Node `meta` only; **preview**) checks a JSON document against one
+object of the model. It runs the parser `plainContracts()` writes for that object, whether or not the
+project generates it. With no file, or `-`, it reads stdin; `--jsonl` checks one document per line.
+
+```bash
+jq -c '.orders[]' export.json | meta validate Order --jsonl || exit 1
+```
+
+Each problem is one `<file>:<line>: <path>: <reason>` line on stderr, for example
+`stdin:3: lines[1].sku: is required (a string)`. stdout carries the result as one document in the `--format` chosen
+(TOON by default in a pipe, `--format json` for `jq`). The command exits 0 when every document is
+valid, 1 when one is not, and 2 when nothing was checked: an unknown object, a file that cannot be
+read, a model that does not load.
+
+A stored entity is checked as a create (`<Entity>Create`), and any other object as itself. Use the full
+name (`acme::shop::Order`) when two packages have an object of that name.
+
+It checks the form the TypeScript port puts on the wire, with the project's `wire.nullMembers`
+applied. Another port's default JSON can differ, a C# decimal written as a number for one. To check
+JSON that another language writes or reads, generate JSON Schema instead
+([contract emitters](contract-emitters.md)).
 
 ## The service layer (TypeScript)
 

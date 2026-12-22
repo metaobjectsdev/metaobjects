@@ -30,8 +30,10 @@ crosses to Node; per-port `gen`/codegen stays native to the language.
 ```bash
 npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/migrate-ts
 npm install --save-dev pg                       # Postgres
-npm install --save-dev @libsql/kysely-libsql    # SQLite under Node (Bun needs nothing)
+npm install --save-dev @libsql/kysely-libsql    # SQLite: remote libsql: URLs, `verify --replay`, or Node before 22.13
 ```
+
+A local SQLite file needs no driver on Node 22.13 or later (built-in `node:sqlite`) or on Bun.
 
 Install the driver in the **same package** as `@metaobjectsdev/cli`: the CLI loads it
 from its own install location. In a monorepo that is the package that depends on the CLI,

@@ -163,6 +163,22 @@ e17() { local d out; d="$(fresh "$IDEMPOTENT")"
 }
 t "E17 an unlink lockfile verdict is not logged as a failure" e17
 t "E18 a JVM estate installs its TypeScript packages that depend on MetaObjects" e18
+e19() { local repo sub out; repo="$(mktemp -d "$ROOT/subrepo.XXXXXX")"; sub="$repo/apps/web"
+  mkdir -p "$sub"
+  ( cd "$repo" && git init -q && git config user.email t@t && git config user.name t
+    printf '%s\n' '[ "$(cat seed.txt)" = "generated" ] || echo generated > seed.txt' > "$sub/gen.sh"
+    echo seed > "$sub/seed.txt"
+    git add -A && git commit -q -m seed )
+  # Install modifies seed.txt, then gen modifies it again: dirtymap must hash $REPO_ROOT/apps/web/seed.txt
+  # rather than doubling apps/web and reporting `gone` for both maps.
+  out="$(bash "$RUN" --project "$sub" --port ts --version 1.3.0-rc.1 --no-link \
+    --install-cmd 'echo installed > seed.txt' --verify-cmd true --gen-cmd 'sh gen.sh' \
+    $VERS 'echo @metaobjectsdev/cli@1.3.0-rc.1' 2>&1)"; [ $? = 0 ] || { echo "$out"; return 1; }
+  grep -q 'files changed by install | 1 ' <<<"$out" \
+    && grep -q 'files changed by the first gen | 1 ' <<<"$out" \
+    && grep -q 'M apps/web/seed.txt' <<<"$out" \
+    && grep -q 'second gen writes zero files | passed' <<<"$out" || { echo "$out"; return 1; }; }
+t "E19 --project in a subfolder hashes dirty files relative to the git repo root" e19
 t "E7 a failing build is reported; a missing command is skipped, not passed" e7
 
 [ "$fails" = 0 ] && echo "all estate-run tests passed" || { echo "$fails failure(s)"; exit 1; }

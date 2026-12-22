@@ -37,6 +37,12 @@ const DAY_IN_MONTH =
 const LEAP_YEAR = "(?:\\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)";
 const CALENDAR_DATE = `(?:\\d{4}-${DAY_IN_MONTH}|${LEAP_YEAR}-02-29)`;
 
+/** The checks as JS regex literals, for every emitter that writes one. */
+export const DATE_REGEX_LITERAL = `/^${CALENDAR_DATE}$/`;
+export const TIME_REGEX_LITERAL = `/^${TIME_OF_DAY}${UTC_OFFSET}$/`;
+export const TIME_NO_OFFSET_REGEX_LITERAL = `/^${TIME_OF_DAY}$/`;
+export const TIMESTAMP_REGEX_LITERAL = `/^${CALENDAR_DATE}(?:[Tt ]${TIME_OF_DAY}${UTC_OFFSET})?$/`;
+
 // Each check carries its own short message. Without one, Zod 4 answers
 // "Invalid string: must match pattern /…/" — the whole calendar regex, ~300 characters,
 // in every API 400 for a bad date. A string second argument to `.regex()` is the issue
@@ -48,23 +54,23 @@ export const TIMESTAMP_FORMAT_MESSAGE =
 
 /** `field.date` — an ISO calendar date, `YYYY-MM-DD`, and nothing else. */
 export const ZOD_DATE_EXPR =
-  `z.string().regex(/^${CALENDAR_DATE}$/, ${JSON.stringify(DATE_FORMAT_MESSAGE)})`;
+  `z.string().regex(${DATE_REGEX_LITERAL}, ${JSON.stringify(DATE_FORMAT_MESSAGE)})`;
 
 /** `field.time` — a time of day, `HH:MM[:SS[.fraction]]`, optionally zoned. */
 export const ZOD_TIME_EXPR =
-  `z.string().regex(/^${TIME_OF_DAY}${UTC_OFFSET}$/, ${JSON.stringify(TIME_FORMAT_MESSAGE)})`;
+  `z.string().regex(${TIME_REGEX_LITERAL}, ${JSON.stringify(TIME_FORMAT_MESSAGE)})`;
 
 /** `field.time` on a MySQL column — a time of day with NO offset. MySQL's `TIME` has no
  *  zone and refuses one (`'12:30:00+05:00'` is ERROR 1292, Incorrect time value), so the
  *  portable check above would pass a body the database then rejects with a 500. */
 export const TIME_NO_OFFSET_FORMAT_MESSAGE = "must be a time of day (HH:MM[:SS[.fff]]), without an offset";
 export const ZOD_TIME_NO_OFFSET_EXPR =
-  `z.string().regex(/^${TIME_OF_DAY}$/, ${JSON.stringify(TIME_NO_OFFSET_FORMAT_MESSAGE)})`;
+  `z.string().regex(${TIME_NO_OFFSET_REGEX_LITERAL}, ${JSON.stringify(TIME_NO_OFFSET_FORMAT_MESSAGE)})`;
 
 /** `field.timestamp` (string mode) — an ISO 8601 / SQL timestamp: a calendar date,
  *  optionally followed by `T` or a space, a time of day, and a UTC offset. */
 export const ZOD_TIMESTAMP_EXPR =
-  `z.string().regex(/^${CALENDAR_DATE}(?:[Tt ]${TIME_OF_DAY}${UTC_OFFSET})?$/, ${JSON.stringify(TIMESTAMP_FORMAT_MESSAGE)})`;
+  `z.string().regex(${TIMESTAMP_REGEX_LITERAL}, ${JSON.stringify(TIMESTAMP_FORMAT_MESSAGE)})`;
 
 // An instant timestamp is rewritten to UTC on WRITE.
 //

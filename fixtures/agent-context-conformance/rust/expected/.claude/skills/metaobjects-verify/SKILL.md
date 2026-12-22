@@ -176,6 +176,12 @@ and narration on stderr (`--format json` for JSON). A pass that did not run repo
 | Python | `metaobjects verify` | `metaobjects verify --codegen` | `metaobjects verify --templates` | `metaobjects verify --deps` | `npx meta verify --db <url>` (Node) |
 | Rust | `cargo meta verify` | `cargo meta verify --codegen` | `cargo meta verify --templates` | `cargo meta verify --deps` | `npx meta verify --db <url>` (Node) |
 
+To check data instead of drift, Node `meta validate <Object> [file]` (preview) holds a JSON document
+(or stdin; `--jsonl` for one per line) to the rules the model declares for that object, in the
+TypeScript wire form (for JSON another port writes, use JSON Schema). It exits 0
+valid, 1 invalid with `<file>:<line>: <path>: <reason>` on stderr, 2 when nothing was checked. Use it
+in a script rather than writing the rules again in `jq`.
+
 A clean run is silent. A failure names the entity or template, the drifted artifact and, for
 templates, the missing reference.
 

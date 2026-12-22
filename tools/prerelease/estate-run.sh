@@ -74,7 +74,7 @@ case "$PORT" in
   *) die "--port must be ts, python, csharp or java, got '$PORT'" ;;
 esac
 
-git -C "$PROJECT" rev-parse --show-toplevel >/dev/null 2>&1 || die "$PROJECT is not a git repository"
+REPO_ROOT="$(git -C "$PROJECT" rev-parse --show-toplevel 2>/dev/null)" || die "$PROJECT is not a git repository"
 [ -z "$(git -C "$PROJECT" status --porcelain --untracked-files=all)" ] \
   || die "$PROJECT has uncommitted changes — commit or stash them first, so 'files changed' means what the candidate changed"
 
@@ -240,10 +240,12 @@ else
 fi
 
 # Each dirty path with a hash of its content, so a file changed again shows as a new line.
+# `git status --porcelain` prints paths relative to the repository root, even when --project is
+# a subfolder, so resolve them against $REPO_ROOT rather than $PROJECT.
 dirtymap() {
   git -C "$PROJECT" status --porcelain --untracked-files=all | while IFS= read -r l; do
     f="${l:3}"; f="${f##* -> }"
-    printf '%s %s\n' "$l" "$( [ -f "$PROJECT/$f" ] && sha256sum < "$PROJECT/$f" | cut -c1-16 || echo gone)"
+    printf '%s %s\n' "$l" "$( [ -f "$REPO_ROOT/$f" ] && sha256sum < "$REPO_ROOT/$f" | cut -c1-16 || echo gone)"
   done
 }
 # what changed between two maps, as status lines without the hash

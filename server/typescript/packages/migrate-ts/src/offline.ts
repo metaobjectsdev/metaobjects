@@ -5,6 +5,8 @@
 // re-exports all of this beside the parts that do connect (introspect, apply, replay).
 export { buildExpectedSchemaWithProvenance } from "./expected-schema.js";
 export { diff } from "./diff/index.js";
+export { planOffline } from "./snapshot/plan.js";
+export { emit } from "./emit/index.js";
 export { resolveSchemaConventions, type SchemaConventions } from "./schema-conventions.js";
 export { qualifiedDbName } from "./qualified-name.js";
 export { columnTypeSql } from "./column-type-sql.js";

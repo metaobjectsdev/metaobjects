@@ -26,6 +26,8 @@ import { rulesNamesFile as builtinRulesNames } from "../src/generators/rules-nam
 import { rulesNamesFile as refRulesNames } from "../src/reference/rules-names.js";
 import { contractTypes as builtinContractTypes } from "../src/generators/contract-types-file.js";
 import { contractTypes as refContractTypes } from "../src/reference/contract-types.js";
+import { plainContracts as builtinPlainContracts } from "../src/generators/plain-contracts-file.js";
+import { plainContracts as refPlainContracts } from "../src/reference/plain-contracts.js";
 import { serviceFile as builtinService } from "../src/generators/service-file.js";
 import { serviceFile as refService } from "../src/reference/service.js";
 import { serviceRoutesFile as builtinServiceRoutes } from "../src/generators/service-routes-file.js";
@@ -58,6 +60,10 @@ import { cubeModel as builtinCubeModel } from "../src/generators/cube-model.js";
 import { cubeModel as refCubeModel } from "../src/reference/cube-model.js";
 import { prismaSchemaFile as builtinPrismaSchema } from "../src/generators/prisma-schema-file.js";
 import { prismaSchemaFile as refPrismaSchema } from "../src/reference/prisma-schema.js";
+import { nodeSqliteQueriesFile as builtinNodeSqliteQueries } from "../src/generators/node-sqlite-queries-file.js";
+import { nodeSqliteQueriesFile as refNodeSqliteQueries } from "../src/reference/node-sqlite-queries.js";
+import { schemaModuleFile as builtinSchemaModule } from "../src/generators/schema-module-file.js";
+import { schemaModuleFile as refSchemaModule } from "../src/reference/schema-module.js";
 import { jsonSchemaFile as builtinContractSchema } from "../src/generators/contract-schema-file.js";
 import { jsonSchemaFile as refContractSchema } from "../src/reference/contract-schema.js";
 import { openApiFile as builtinOpenApi } from "../src/generators/openapi-file.js";
@@ -194,6 +200,7 @@ const PAIRS: Record<ReferenceGeneratorName, { builtin: () => Generator; ref: () 
   // test/rules-names.test.ts runs both over a rules model.
   "rules-names": { builtin: builtinRulesNames, ref: refRulesNames },
   "contract-types": { builtin: builtinContractTypes, ref: refContractTypes },
+  "plain-contracts": { builtin: builtinPlainContracts, ref: refPlainContracts },
   // Bound to the package as the routes pair is: the built-ins import it, the references default to
   // the copy `meta eject` places in `codegen/runtime/`.
   service: { builtin: builtinService, ref: () => refService(PKG) },
@@ -225,6 +232,8 @@ const PAIRS: Record<ReferenceGeneratorName, { builtin: () => Generator; ref: () 
     builtin: () => builtinPrismaSchema(PRISMA_LOOP_OPTS),
     ref: () => refPrismaSchema(PRISMA_LOOP_OPTS),
   },
+  "node-sqlite-queries": { builtin: builtinNodeSqliteQueries, ref: refNodeSqliteQueries },
+  "schema-module": { builtin: builtinSchemaModule, ref: refSchemaModule },
   // Both emit nothing over the entity-shaped fixtures above (none declares a callable
   // source or a trace entity); the describe at the end of this file runs each pair over
   // a model that does.

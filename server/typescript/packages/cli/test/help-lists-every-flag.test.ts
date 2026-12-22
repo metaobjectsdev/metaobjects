@@ -31,6 +31,7 @@ import {
   MIGRATE_OPTIONS,
   PROMPT_SNAPSHOT_OPTIONS,
   SCHEMA_OPTIONS,
+  VALIDATE_OPTIONS,
   VERIFY_OPTIONS,
 } from "../src/lib/args.js";
 import { COMMAND_HELP } from "../src/index.js";
@@ -53,6 +54,7 @@ const COMMANDS: ReadonlyArray<readonly [string, Readonly<Record<string, unknown>
   ["export", EXPORT_OPTIONS],
   ["fmt", FMT_OPTIONS],
   ["verify", VERIFY_OPTIONS],
+  ["validate", VALIDATE_OPTIONS],
   ["prompt-snapshot", PROMPT_SNAPSHOT_OPTIONS],
   ["migrate", MIGRATE_OPTIONS],
   ["schema", SCHEMA_OPTIONS],

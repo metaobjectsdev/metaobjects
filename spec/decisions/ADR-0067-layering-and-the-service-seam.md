@@ -271,6 +271,9 @@ D1; `meta gen --list` names the same list under the catalog). Rust's
 `init` writes the project's list the same way. Java and Kotlin have no
 `init`: the documentation carries the recommended pom `<generators>` block.
 
+`meta init --with-plain-contracts` (TypeScript only) is a second preset of the same kind: it wires
+`plainContracts()` alone, for a package that ships no added dependency.
+
 After the service generators have run in the adopter estates with the drift gate enforced, the
 scaffold's comment and the quickstart recommend the service list. The captain's ruling of
 2026-11-12 that new projects get the new behaviour is met by what the scaffold recommends, not by

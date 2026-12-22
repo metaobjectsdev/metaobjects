@@ -9,26 +9,13 @@
 //
 // `bun:sqlite` ships *inside* the Bun runtime that `--compile` embeds, so it
 // needs no on-disk addon. This dialect is therefore the sqlite driver the
-// standalone binary uses. The npm/Node distribution keeps using libsql (this
-// module is only loaded when running under Bun — see buildKyselyFromUrl).
+// standalone binary uses. The npm/Node distribution uses libsql, or `node:sqlite`
+// when libsql is not installed (see buildKyselyFromUrl).
 //
 // The `bun:sqlite` import is dynamic + typed loosely so the tsc → Node build
 // (which has no `bun:sqlite` module) never tries to resolve it statically.
 
-import {
-  type DatabaseConnection,
-  type Dialect,
-  type Driver,
-  type QueryResult,
-  SqliteAdapter,
-  SqliteIntrospector,
-  SqliteQueryCompiler,
-  type CompiledQuery,
-  type DatabaseIntrospector,
-  type Kysely,
-  type DialectAdapter,
-  type QueryCompiler,
-} from "kysely";
+import { isRowReturningSql, SyncSqliteDialect, type SyncSqliteDatabase } from "./sync-sqlite-dialect.js";
 
 /** Minimal structural view of a `bun:sqlite` Database — only what we use. */
 interface BunSqliteDatabase {
@@ -45,7 +32,7 @@ interface BunSqliteStatement {
  * Open a `bun:sqlite` database for a `file:`/`libsql:` URL (or a bare path).
  * Throws when not running under Bun (no `bun:sqlite` module).
  */
-async function openBunSqlite(url: string): Promise<BunSqliteDatabase> {
+async function openBunSqlite(url: string): Promise<SyncSqliteDatabase> {
   // `bun:sqlite` is a Bun built-in; the dynamic specifier keeps Node/tsc from
   // resolving it. The cast is necessary because there's no ambient type here.
   const mod = (await import("bun:sqlite")) as unknown as {
@@ -56,87 +43,26 @@ async function openBunSqlite(url: string): Promise<BunSqliteDatabase> {
   const schemeMatch = /^(file|libsql):\/\/(.*)$/i.exec(url) ?? /^(file|libsql):(.*)$/i.exec(url);
   if (schemeMatch) filename = schemeMatch[2] ?? "";
   if (filename === "") filename = ":memory:";
-  return new mod.Database(filename);
-}
-
-class BunSqliteConnection implements DatabaseConnection {
-  constructor(private readonly db: BunSqliteDatabase) {}
-
-  async executeQuery<R>(compiledQuery: CompiledQuery): Promise<QueryResult<R>> {
-    const { sql, parameters } = compiledQuery;
-    const stmt = this.db.query(sql);
-    const params = parameters as readonly unknown[];
-    // SELECT-shaped statements return rows; everything else reports counts.
-    const isReturningRows = /^\s*(select|with|pragma)\b/i.test(sql);
-    if (isReturningRows) {
-      const rows = stmt.all(...params) as R[];
-      return { rows };
-    }
-    const info = stmt.run(...params);
-    return {
-      numAffectedRows: BigInt(info.changes),
-      insertId: BigInt(info.lastInsertRowid),
-      rows: [],
-    };
-  }
-
-  // Async generator that never yields by design — streaming is unsupported.
-  async *streamQuery<R>(): AsyncIterableIterator<QueryResult<R>> {
-    throw new Error("bun:sqlite dialect does not support streaming");
-  }
-}
-
-class BunSqliteDriver implements Driver {
-  private db: BunSqliteDatabase | undefined;
-  private connection: BunSqliteConnection | undefined;
-
-  constructor(private readonly url: string) {}
-
-  async init(): Promise<void> {
-    this.db = await openBunSqlite(this.url);
-    this.connection = new BunSqliteConnection(this.db);
-  }
-
-  async acquireConnection(): Promise<DatabaseConnection> {
-    if (this.connection === undefined) throw new Error("bun:sqlite driver not initialized");
-    return this.connection;
-  }
-
-  async beginTransaction(conn: DatabaseConnection): Promise<void> {
-    await conn.executeQuery({ sql: "begin", parameters: [], query: { kind: "RawNode" } as never });
-  }
-  async commitTransaction(conn: DatabaseConnection): Promise<void> {
-    await conn.executeQuery({ sql: "commit", parameters: [], query: { kind: "RawNode" } as never });
-  }
-  async rollbackTransaction(conn: DatabaseConnection): Promise<void> {
-    await conn.executeQuery({ sql: "rollback", parameters: [], query: { kind: "RawNode" } as never });
-  }
-
-  async releaseConnection(): Promise<void> {
-    /* single shared connection — nothing to release */
-  }
-
-  async destroy(): Promise<void> {
-    this.db?.close();
-    this.db = undefined;
-    this.connection = undefined;
-  }
+  const db = new mod.Database(filename);
+  return {
+    execute(sql, parameters) {
+      const stmt = db.query(sql);
+      if (isRowReturningSql(sql)) return { rows: stmt.all(...parameters) };
+      const info = stmt.run(...parameters);
+      return {
+        numAffectedRows: BigInt(info.changes),
+        insertId: BigInt(info.lastInsertRowid),
+        rows: [],
+      };
+    },
+    close: () => db.close(),
+  };
 }
 
 /** Kysely Dialect backed by `bun:sqlite`. */
-export class BunSqliteDialect implements Dialect {
-  constructor(private readonly url: string) {}
-  createDriver(): Driver {
-    return new BunSqliteDriver(this.url);
-  }
-  createQueryCompiler(): QueryCompiler {
-    return new SqliteQueryCompiler();
-  }
-  createAdapter(): DialectAdapter {
-    return new SqliteAdapter();
-  }
-  createIntrospector(db: Kysely<Record<string, unknown>>): DatabaseIntrospector {
-    return new SqliteIntrospector(db);
+export class BunSqliteDialect extends SyncSqliteDialect {
+  constructor(url: string) {
+    super({ name: "bun:sqlite", open: openBunSqlite }, url);
   }
 }
 

@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { buildShippedAgentContext, shippedTreeFiles } from "../src/agent-context/shipped.js";
+import { checkGuidanceIntegrity, GUIDANCE_ALLOWLIST_FILE } from "../src/agent-context/guidance-integrity.js";
 
 const REPO_ROOT = join(import.meta.dir, "../../../../..");
 const CONTENT_ROOT = join(REPO_ROOT, "agent-context");
@@ -36,13 +37,29 @@ const stale = [...want].filter(([p, c]) => have.get(p) !== c).map(([p]) => p);
 const extra = [...have.keys()].filter((p) => !want.has(p));
 
 if (process.argv.includes("--check")) {
-  if (stale.length === 0 && extra.length === 0) {
+  const integrity = checkGuidanceIntegrity(REPO_ROOT);
+  for (const f of integrity.findings) {
+    console.error(`guidance-integrity (${f.kind}): ${f.file}\n  ${f.text.slice(0, 240)}`);
+  }
+  for (const a of integrity.unusedAllowed) {
+    console.error(`unused entry in agent-context/${GUIDANCE_ALLOWLIST_FILE}: ${a.file}\n  ${a.text.slice(0, 240)}`);
+  }
+  if (integrity.findings.some((f) => f.kind === "forbidden-hand-write")) {
+    console.error(
+      "Replace hand-write route/auth guidance with declared operations (`operation.command` / `operation.query` + `@permission`), " +
+        `or add a true negative to agent-context/${GUIDANCE_ALLOWLIST_FILE} with a reason.`,
+    );
+  }
+  const integrityFailed = integrity.findings.length > 0 || integrity.unusedAllowed.length > 0;
+  if (stale.length === 0 && extra.length === 0 && !integrityFailed) {
     console.log(`agent-context-shipped is current (${want.size} files)`);
     process.exit(0);
   }
   for (const p of stale) console.error(`stale: agent-context-shipped/${p}`);
   for (const p of extra) console.error(`not built: agent-context-shipped/${p}`);
-  console.error("Run: bun server/typescript/packages/sdk/scripts/build-shipped-agent-context.ts");
+  if (stale.length > 0 || extra.length > 0) {
+    console.error("Run: bun server/typescript/packages/sdk/scripts/build-shipped-agent-context.ts");
+  }
   process.exit(1);
 }
 

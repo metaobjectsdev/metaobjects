@@ -15,6 +15,7 @@
 
 import {
   FIELD_ATTR_OBJECT_REF,
+  FIELD_SUBTYPE_MAP,
   FIELD_SUBTYPE_OBJECT,
   OBJECT_SUBTYPE_ENTITY,
   OBJECT_SUBTYPE_PROJECTION,
@@ -34,6 +35,7 @@ import {
   topLevelNodeOf,
   type MetaData,
   type MetaObject,
+  type MetaRoot,
 } from "@metaobjectsdev/metadata";
 import { relative as posixRelative } from "node:path/posix";
 import { SHELL_ERROR_CODES } from "./rules-walk.js";
@@ -42,6 +44,7 @@ import { withExtIfRelative, type ExtStyle } from "./render-context.js";
 import { effectivePackage } from "./docs-paths.js";
 import { hasAnyRdbSource } from "./source-detect.js";
 import { isAbstract } from "./instance-artifacts.js";
+import { tphConcreteSubtypes } from "./templates/tph-discriminator.js";
 
 export { SHELL_ERROR_CODES };
 
@@ -197,4 +200,49 @@ export function contractSpecifier(fromFile: string, toFile: string, extStyle: Ex
   let rel = posixRelative(fromDir, toFile.replace(/\.ts$/, ""));
   if (!rel.startsWith(".")) rel = `./${rel}`;
   return withExtIfRelative(rel, extStyle);
+}
+
+// ---------------------------------------------------------------------------
+// Plain contracts (`plainContracts()`): the same shapes with no validation library.
+// ---------------------------------------------------------------------------
+
+/** The suffix of an object's plain contract module (`Order.plain.ts`). */
+export const PLAIN_CONTRACT_FILE_SUFFIX = ".plain.ts";
+/** The readers every plain contract module uses, at the target root. It imports nothing. */
+export const PLAIN_CONTRACT_READERS_FILE = "plain-contracts.ts";
+/** The shared enums the plain contracts use, at the target root. */
+export const PLAIN_CONTRACT_ENUMS_FILE = "enums.plain.ts";
+
+/** Where `obj`'s plain contract module goes: beside where the entity generator writes `<Name>.ts`. */
+export function plainContractPath(layout: OutputLayout, obj: MetaObject): string {
+  return entityOutputPath(layout, effectivePackage(obj), `${obj.name}${PLAIN_CONTRACT_FILE_SUFFIX}`);
+}
+
+/**
+ * The objects that get a plain contract, in model order: every concrete entity (with a store or
+ * without), projection and value object, and every discriminator base with a concrete subtype.
+ * `matches` narrows them, and everything a kept object refers to (a nested object, a map's value,
+ * a union's members) is kept with it, so no module imports one the run did not write.
+ */
+export function plainContractObjects(root: MetaRoot, opts: ContractWalkOpts = {}): MetaObject[] {
+  const matches = opts.matches ?? (() => true);
+  const covered = (o: MetaObject): boolean =>
+    tphConcreteSubtypes(o, root).length > 0 ||
+    (!isAbstract(o) &&
+      (o.subType === OBJECT_SUBTYPE_ENTITY || o.subType === OBJECT_SUBTYPE_PROJECTION || o.subType === OBJECT_SUBTYPE_VALUE));
+  const all = root.children().filter(isMetaObject);
+  const kept = new Set<MetaObject>();
+  const queue = all.filter((o) => covered(o) && matches(o));
+  while (queue.length > 0) {
+    const obj = queue.pop()!;
+    if (kept.has(obj)) continue;
+    kept.add(obj);
+    queue.push(...tphConcreteSubtypes(obj, root));
+    for (const f of obj.fields()) {
+      if (f.subType !== FIELD_SUBTYPE_OBJECT && f.subType !== FIELD_SUBTYPE_MAP) continue;
+      const target = objectRef(f, FIELD_ATTR_OBJECT_REF);
+      if (target !== undefined) queue.push(target);
+    }
+  }
+  return all.filter((o) => kept.has(o));
 }

@@ -116,6 +116,18 @@ export function candidateChangelog(markdown, released) {
     `https://github.com/metaobjectsdev/metaobjects/blob/v${released}/CHANGELOG.md\n`;
 }
 
+/**
+ * Gate 7's status line, once `unfoldedFragmentsProblem` has cleared. Claims fragments are folded
+ * into the prepared section only when that section exists and no fragments remain; otherwise
+ * states how many fragments are carried under `[Unreleased]`.
+ */
+export function candidateFragmentMessage(changelog, version, fragments) {
+  if (fragments.length === 0 && changelogVersions(changelog).includes(version)) {
+    return "changelog fragments folded into the prepared section";
+  }
+  return `changelog: ${fragments.length} fragment(s) carried under [Unreleased]`;
+}
+
 /** The header of the committed candidate log (tools/prerelease/candidates.md). */
 export const CANDIDATE_LOG_HEADER =
   "# Staged candidates\n\n" +
@@ -175,7 +187,10 @@ export function run(command, { stdio = "pipe", ...opts } = {}) {
     child.on("close", (code, signal) => {
       active.delete(child);
       if (code === 0) resolve(out);
-      else reject(new Error(`Command failed (${signal ?? `exit ${code}`}): ${command}${err ? `\n${err}` : ""}`));
+      else {
+        const output = err.trim() ? err : out;
+        reject(new Error(`Command failed (${signal ?? `exit ${code}`}): ${command}${output ? `\n${output}` : ""}`));
+      }
     });
   });
 }
