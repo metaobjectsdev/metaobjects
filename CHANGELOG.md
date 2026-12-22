@@ -12,7 +12,7 @@ here.**
 
 ## [1.3.5] — 2026-12-22
 
-_npm `1.3.5` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
+_npm `1.3.5` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.5`, NuGet `1.3.5`, Maven Central `8.3.5` and crates.io `1.3.5`._
 
 - **cli: `meta migrate --db` and `meta verify --db` open a local SQLite file on Node with no driver
   installed.** When `@libsql/kysely-libsql` is not installed and the URL is a `file:` path or
