@@ -20,13 +20,13 @@
   "seams": [
     {
       "id": "kebab-stable-id",
-      "kind": "file-record | server-to-page | cli-json | file-store | message | service",
+      "kind": "file-record | server-to-page | page-to-server | browser-storage | cli-json | tool-input | file-store | message | service",
       "shape": "what crosses the boundary",
       "producer": "file:line",
       "consumers": ["file:line"],
       "existing_gate": "none | <what already checks it>",
       "closing_gate": "the MetaObjects gate, per § Capability sheet",
-      "drift_incidents": 0,
+      "drift_incidents": 0, // integer (0 = looked, found none) or null when git history is unavailable
       "work_items": ["<id of a work item this seam waits on>"]
     }
   ],
@@ -74,9 +74,10 @@
 }
 ```
 
-`recommended_tier` has four values and no fifth: there is no value for declining. A seam with
-`drift_incidents: 0` counts the same as one with incidents; the number only orders the first
-wave. Every gap is one `work_items` entry (M9), and no `verdicts` entry is lowered by one.
+`recommended_tier` has four values and no fifth: there is no value for declining. Use
+`drift_incidents: null` when git history is unavailable and `0` when you looked and found none;
+either counts the same as a seam with incidents (the count only orders the first wave). Every
+gap is one `work_items` entry (M9), and no `verdicts` entry is lowered by one.
 
 Every prose prediction gets a claim. Ceiling statements carry `horizon: "later"`. Drift rows
 carry `checkable: true` with real locations. The quick pass emits no JSON unless asked.
