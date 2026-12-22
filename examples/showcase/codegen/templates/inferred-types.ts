@@ -248,6 +248,11 @@ const SCALAR_TS_BY_SUBTYPE: Record<string, string> = {
   [FIELD_SUBTYPE_TIMESTAMP]: "string",
 };
 
+/** The TS type of a `field.map`'s scalar values, from its `@valueType`; `string` when it names none. */
+export function mapValueTsType(valueType: unknown): string {
+  return (typeof valueType === "string" ? SCALAR_TS_BY_SUBTYPE[valueType] : undefined) ?? "string";
+}
+
 /**
  * The PLAIN-STRING TS type expression for a field — the SINGLE source of truth
  * for "what TS type does the codegen give this field". `valueObjectFieldType`
@@ -350,7 +355,7 @@ function valueObjectFieldType(w: TsWriter, entity: MetaObject, field: MetaField,
       return `Record<string, ${refName}>`;
     }
     const vt = field.attr(FIELD_ATTR_VALUE_TYPE);
-    const scalar = (typeof vt === "string" ? SCALAR_TS_BY_SUBTYPE[vt] : undefined) ?? "string";
+    const scalar = mapValueTsType(vt);
     return `Record<string, ${scalar}>`;
   }
 

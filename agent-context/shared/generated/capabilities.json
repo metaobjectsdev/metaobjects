@@ -2361,6 +2361,36 @@
       "layers": []
     },
     {
+      "id": "plain-contracts",
+      "capability": "Contracts and parsers with no run-time dependency",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "plain-contracts"
+      ],
+      "whenMissing": "Not generated in that port yet; its generated types and validators are the contract, and some ports' validators need a validation library at run time. A hand-written parser in a package that may not ship one is expected there.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "node-sqlite",
+      "capability": "SQLite queries and DDL with no added package (`node:sqlite`)",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "node-sqlite-queries",
+        "schema-module"
+      ],
+      "notAGap": true,
+      "layers": []
+    },
+    {
       "id": "kotlin-spring-startup",
       "capability": "Spring wiring for the generated surface",
       "kind": "generator",
@@ -2449,6 +2479,18 @@
       "generators": [],
       "whenMissing": "The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1); no other port has a migrate command, and the project's own migration tool is equally first-class. `meta migrate` is correct in a non-TypeScript estate.",
       "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "validate-document",
+      "capability": "Checking a JSON document against an object from the command line (`meta validate`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": true,
       "layers": []
     },
     {

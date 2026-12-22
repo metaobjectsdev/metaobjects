@@ -1307,6 +1307,19 @@ rows:
     capability: A Prisma schema from the model
     requirements: [entityAndSchema]
     generators: [prisma-schema]
+  - id: plain-contracts
+    capability: Contracts and parsers with no run-time dependency
+    requirements: [entityAndSchema]
+    generators: [plain-contracts]
+    whenMissing: >-
+      Not generated in that port yet; its generated types and validators are the contract, and some
+      ports' validators need a validation library at run time. A hand-written parser in a package that
+      may not ship one is expected there.
+  - id: node-sqlite
+    notAGap: true
+    capability: SQLite queries and DDL with no added package (`node:sqlite`)
+    requirements: [entityAndSchema]
+    generators: [node-sqlite-queries, schema-module]
   - id: kotlin-spring-startup
     notAGap: true
     capability: Spring wiring for the generated surface
@@ -1352,6 +1365,13 @@ rows:
       The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1);
       no other port has a migrate command, and the project's own migration tool is equally
       first-class. `meta migrate` is correct in a non-TypeScript estate.
+  - id: validate-document
+    notAGap: true
+    capability: Checking a JSON document against an object from the command line (`meta validate`)
+    requirements: [entityAndSchema]
+    ports: [typescript]
+    evidence: [server/typescript/packages/cli/src/commands/validate.ts]
+    aliases: [meta validate]
   - id: mysql-codegen
     capability: MySQL as a codegen dialect
     requirements: [entityAndSchema]

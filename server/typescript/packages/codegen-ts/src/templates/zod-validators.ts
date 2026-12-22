@@ -266,7 +266,7 @@ function primaryKeyFieldNames(obj: MetaObject): Set<string> {
  *      legal and forcing it required would make callers repeat the default.
  *  Mirrors primaryKeyFieldNames' reasoning for the UpdateSchema: a PK column is
  *  never NULL, so PK optionality can never be read off @required alone. */
-function assignedPkFieldNames(obj: MetaObject): Set<string> {
+export function assignedPkFieldNames(obj: MetaObject): Set<string> {
   const autoGen = autoGenPkFieldNames(obj);
   const out = new Set<string>();
   for (const name of primaryIdentityFieldNames(obj)) {
@@ -279,7 +279,7 @@ function assignedPkFieldNames(obj: MetaObject): Set<string> {
 /** True when this field is an assigned PK with no @default — see
  *  assignedPkFieldNames. Kept as one predicate so the emitters and the
  *  documented-shape function (insertSchemaFields) cannot drift. */
-function isInsertRequiredPk(field: MetaField, assignedPk: Set<string>): boolean {
+export function isInsertRequiredPk(field: MetaField, assignedPk: Set<string>): boolean {
   if (!assignedPk.has(field.name)) return false;
   return field.attr(FIELD_ATTR_DEFAULT) === undefined;
 }
@@ -387,7 +387,7 @@ function compareKind(f: MetaField | undefined): CompareKind {
 }
 
 /** The local helpers a refinement body uses, declared once at its top when needed. */
-type RefinementHelper = "cmp" | "tri" | "micros";
+export type RefinementHelper = "cmp" | "tri" | "micros";
 
 /** Each helper's declaration, in the fixed order they are declared in. */
 const REFINEMENT_HELPERS: ReadonlyArray<readonly [RefinementHelper, (w: CodeWriter) => void]> = [
@@ -429,11 +429,11 @@ const REFINEMENT_HELPERS: ReadonlyArray<readonly [RefinementHelper, (w: CodeWrit
 ];
 
 /** One rule of the refinement body, written into the writer at the body's indent. */
-type Rule = (w: CodeWriter) => void;
+export type Rule = (w: CodeWriter) => void;
 
-interface RefinementBuild { rules: Rule[]; helpers: Set<RefinementHelper> }
+export interface RefinementBuild { rules: Rule[]; helpers: Set<RefinementHelper> }
 
-function crossFieldRefinement(obj: MetaObject): RefinementBuild {
+export function crossFieldRefinement(obj: MetaObject): RefinementBuild {
   const inSchema = insertSchemaFieldNameSet(obj);
   const byName = new Map(flatSurfaceFields(obj).map((f) => [f.name, f] as const));
   // A reference must name a field that exists AND is in the insert schema; otherwise skip
@@ -634,7 +634,7 @@ function crossFieldRefinement(obj: MetaObject): RefinementBuild {
 
 /** The refinement body: the helpers its rules use, in a fixed order (so the output does not
  *  depend on which rule needed one first), then each rule. */
-function writeRefinementBody(w: CodeWriter, { rules, helpers }: RefinementBuild): void {
+export function writeRefinementBody(w: CodeWriter, { rules, helpers }: RefinementBuild): void {
   for (const [name, write] of REFINEMENT_HELPERS) if (helpers.has(name)) write(w);
   for (const rule of rules) rule(w);
 }
@@ -1029,11 +1029,11 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
  * truth is this one expression. RFC 1123 labels: 1–63 chars each, alphanumeric
  * + internal hyphens, dot-separated; total form anchored.
  */
-const HOSTNAME_REGEX_LITERAL =
+export const HOSTNAME_REGEX_LITERAL =
   "/^(?=.{1,253}$)([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/";
 
 /** The wire shape of a `field.uuid` value: 8-4-4-4-12 hex, either case. */
-const UUID_REGEX_LITERAL = "/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/";
+export const UUID_REGEX_LITERAL = "/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/";
 
 /** Zod expression for a scalar value subtype (used for a field.map's @valueType). */
 function zodScalarFor(subType: string): string {
@@ -1272,25 +1272,38 @@ function zodFieldExpr(
 
 /** Mirrors the optional-or-not decision inside appendValidatorChain so the update-schema
  *  caller can avoid stacking a second `.optional()` onto an already-optional expression. */
-function fieldWillBeOptional(field: MetaField): boolean {
+export function fieldWillBeOptional(field: MetaField): boolean {
   const hasDefault = field.attr(FIELD_ATTR_DEFAULT) !== undefined;
   return !isRequired(field) || hasDefault;
 }
 
 /** Numeric field subtypes whose Zod base is `z.number()` — value bounds apply. */
-const NUMERIC_FIELD_SUBTYPES = new Set<string>([
+export const NUMERIC_FIELD_SUBTYPES = new Set<string>([
   FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT,
 ]);
 
-/** Append .min/.max/.regex/.optional() based on field-level validators + required state.
- *
- * Bound semantics by field shape:
- *  - string (scalar)        → .min/.max = character count (validator.length + @maxLength)
- *  - numeric (scalar)       → .min/.max = numeric value     (validator.numeric)
- *  - array (any element)    → .min/.max = element count     (validator.array)
- */
-function appendValidatorChain(base: Frag, field: MetaField, forceRequired = false): Frag {
+/** What a field's validators and attributes require of its value, folded once for every emitter
+ *  that enforces them (the Zod chain below, and the plain-contracts readers). */
+export interface FieldBounds {
+  /** `@required`, or a validator.required. */
+  readonly isRequired: boolean;
+  /** Character bounds of a scalar string; the implicit floor of a required one included. */
+  readonly minLen: number | undefined;
+  readonly maxLen: number | undefined;
+  /** The full-match pattern source (`^(?:…)$`) of a scalar string. */
+  readonly pattern: string | undefined;
+  /** Value bounds of a scalar number. */
+  readonly numMin: number | undefined;
+  readonly numMax: number | undefined;
+  /** Element-count bounds of an array. */
+  readonly arrMin: number | undefined;
+  readonly arrMax: number | undefined;
+}
+
+/** The {@link FieldBounds} that apply to `field`'s own shape: an array has only its element
+ *  counts, a scalar string its lengths and pattern, a scalar number its range. */
+export function fieldBounds(field: MetaField): FieldBounds {
   let isRequired = field.attr(FIELD_ATTR_REQUIRED) === true;
   let maxLen: number | undefined = field.attr(FIELD_ATTR_MAX_LENGTH) as number | undefined;
   let minLen: number | undefined;
@@ -1337,32 +1350,47 @@ function appendValidatorChain(base: Frag, field: MetaField, forceRequired = fals
   // logic below). A jsonb ARRAY still gets element-count bounds via the array branch.
   const isJsonbBag = field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB;
 
+  const isArray = field.resolvedIsArray();
+  const isText = !isArray && field.subType === FIELD_SUBTYPE_STRING && !isJsonbBag;
+  const isNumber = !isArray && NUMERIC_FIELD_SUBTYPES.has(field.subType);
+  // FR-036 Pin 1: a @required string is non-empty by default (implicit floor of
+  // 1) — but an explicitly authored `validator.length @min` is ALWAYS
+  // authoritative over that floor (#224 / ADR-0044): `@min: 0` opts back to
+  // presence-only, restoring "must be provided, may be empty". The floor
+  // applies only when no @min was authored at all. A non-required field keeps
+  // its authored @min unchanged (undefined -> 0, i.e. no minimum).
+  const effectiveMin = minLen !== undefined ? minLen : isRequired ? 1 : 0;
+  return {
+    isRequired,
+    minLen: isText && effectiveMin > 0 ? effectiveMin : undefined,
+    maxLen: isText ? maxLen : undefined,
+    // FR-036 Pin 2: validator.regex @pattern is FULL-MATCH — the whole value
+    // must match. JS RegExp.test searches, so anchor as ^(?:…)$ (always-wrap;
+    // a redundant anchor on an already-anchored pattern still matches identically).
+    pattern: isText && pattern !== undefined ? `^(?:${pattern})$` : undefined,
+    numMin: isNumber ? numMin : undefined,
+    numMax: isNumber ? numMax : undefined,
+    arrMin: isArray ? arrMin : undefined,
+    arrMax: isArray ? arrMax : undefined,
+  };
+}
+
+/** Append .min/.max/.regex/.optional() based on field-level validators + required state.
+ *
+ * Bound semantics by field shape:
+ *  - string (scalar)        → .min/.max = character count (validator.length + @maxLength)
+ *  - numeric (scalar)       → .min/.max = numeric value     (validator.numeric)
+ *  - array (any element)    → .min/.max = element count     (validator.array)
+ */
+function appendValidatorChain(base: Frag, field: MetaField, forceRequired = false): Frag {
+  const b = fieldBounds(field);
   let chain: Frag = base;
-  // Array element-count bounds apply to the z.array(...) wrapper regardless of element type.
-  if (field.resolvedIsArray()) {
-    if (arrMin !== undefined) chain = frag(chain, ".min(", arrMin, ")");
-    if (arrMax !== undefined) chain = frag(chain, ".max(", arrMax, ")");
-  } else if (field.subType === FIELD_SUBTYPE_STRING && !isJsonbBag) {
-    // FR-036 Pin 1: a @required string is non-empty by default (implicit floor of
-    // 1) — but an explicitly authored `validator.length @min` is ALWAYS
-    // authoritative over that floor (#224 / ADR-0044): `@min: 0` opts back to
-    // presence-only, restoring "must be provided, may be empty". The floor
-    // applies only when no @min was authored at all. A non-required field keeps
-    // its authored @min unchanged (undefined -> 0, i.e. no minimum).
-    const effectiveMin = minLen !== undefined ? minLen : isRequired ? 1 : 0;
-    if (effectiveMin > 0) chain = frag(chain, ".min(", effectiveMin, ")");
-    if (maxLen !== undefined) chain = frag(chain, ".max(", maxLen, ")");
-    if (pattern !== undefined) {
-      // FR-036 Pin 2: validator.regex @pattern is FULL-MATCH — the whole value
-      // must match. JS RegExp.test searches, so anchor as ^(?:…)$ (always-wrap;
-      // a redundant anchor on an already-anchored pattern still matches identically).
-      const anchored = `^(?:${pattern})$`;
-      chain = frag(chain, ".regex(new RegExp(", JSON.stringify(anchored), "))");
-    }
-  } else if (NUMERIC_FIELD_SUBTYPES.has(field.subType)) {
-    if (numMin !== undefined) chain = frag(chain, ".min(", numMin, ")");
-    if (numMax !== undefined) chain = frag(chain, ".max(", numMax, ")");
+  // A bound is set only where it applies, so at most one of these pairs is.
+  for (const [min, max] of [[b.arrMin, b.arrMax], [b.minLen, b.maxLen], [b.numMin, b.numMax]]) {
+    if (min !== undefined) chain = frag(chain, ".min(", min, ")");
+    if (max !== undefined) chain = frag(chain, ".max(", max, ")");
   }
+  if (b.pattern !== undefined) chain = frag(chain, ".regex(new RegExp(", JSON.stringify(b.pattern), "))");
 
   // An assigned PK is insert-REQUIRED whatever @required says — its Drizzle
   // column has no default, so an optional value cannot typecheck into
@@ -1374,6 +1402,6 @@ function appendValidatorChain(base: Frag, field: MetaField, forceRequired = fals
   // can omit them and the DB will fill in. Otherwise required-with-default
   // would force callers to repeat the default at every call site.
   const hasDefault = field.attr(FIELD_ATTR_DEFAULT) !== undefined;
-  if (!isRequired || hasDefault) chain = frag(chain, ".optional()");
+  if (!b.isRequired || hasDefault) chain = frag(chain, ".optional()");
   return chain;
 }

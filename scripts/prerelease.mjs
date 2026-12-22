@@ -68,12 +68,12 @@
 import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { FRAGMENT_DIR, readFragments, unfoldedFragmentsProblem } from "./lib/changelog-fragments.mjs";
+import { FRAGMENT_DIR, assembleChangelog, readFragments, unfoldedFragmentsProblem } from "./lib/changelog-fragments.mjs";
 import { mavenVersion } from "./maven-coordinate.mjs";
 import { TIER_ORDER } from "./publish-set.mjs";
 import { RUST_DIR, assertCargoPublishOutput, assertCargoPublishTarget, candidateRustManifest, rustPublishOrder } from "./lib/rust-release.mjs";
 import {
-  appendCandidateLog, candidateChangelog, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase, installRestoreHandlers, releasedVersion, run as runStep,
+  appendCandidateLog, candidateChangelog, candidateFragmentMessage, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase, installRestoreHandlers, releasedVersion, run as runStep,
 } from "./prerelease-version.mjs";
 
 const argv = process.argv.slice(2);
@@ -180,11 +180,12 @@ const RELEASED = releasedVersion({
   major: Number(COMMITTED.split(".")[0]),
 });
 
+const changelogMd = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
 let decided;
 try {
   decided = decideBase({
     released: RELEASED,
-    changelog: changelogVersions(readFileSync(join(ROOT, "CHANGELOG.md"), "utf8")),
+    changelog: changelogVersions(changelogMd),
     explicit: flag("base", null),
   });
 } catch (e) { die(e.message); }
@@ -295,11 +296,11 @@ ok("version-bearing files clean");
 // ── GATE 7 — a full candidate carries a complete upgrade list ──────────────────────────
 // A candidate (`--only all`) is what adopter estates run against the CHANGELOG's upgrade list,
 // so fragments left beside a prepared section would ship changes that list does not explain.
+const fragments = readFragments(join(ROOT, FRAGMENT_DIR));
 if (ONLY.length === ALL.length) {
-  const unfolded = unfoldedFragmentsProblem(
-    readFileSync(join(ROOT, "CHANGELOG.md"), "utf8"), BASEVER, readFragments(join(ROOT, FRAGMENT_DIR)));
+  const unfolded = unfoldedFragmentsProblem(changelogMd, BASEVER, fragments);
   if (unfolded) die(unfolded);
-  ok("changelog fragments folded into the prepared section");
+  ok(candidateFragmentMessage(changelogMd, BASEVER, fragments));
 }
 // ── GATE 9 — every public name removed since the last release is in the upgrade list ───
 // Run before anything is edited or published, for each port this run publishes: an adopter testing
@@ -397,9 +398,13 @@ const scratch = (name) => { const d = join(SCRATCH, name); rmSync(d, { recursive
 const keptScratch = (name) => { const d = join(SCRATCH, name); mkdirSync(d, { recursive: true }); return d; };
 // Every candidate package, on every registry, carries the CHANGELOG it was built with, so an adopter
 // testing the candidate reads the upgrade list that matches it, not the last release's or a stale
-// checkout's: the unreleased sections, then a link to the rest (candidateChangelog). Candidates only:
-// a release links its tagged copy.
-const changelog = candidateChangelog(readFileSync(join(ROOT, "CHANGELOG.md"), "utf8"), RELEASED);
+// checkout's: the unreleased sections — including any fragments in changelog.d/, assembled in memory
+// only — then a link to the rest (candidateChangelog). Candidates only: a release links its tagged copy.
+let assembledChangelog;
+try {
+  assembledChangelog = assembleChangelog(changelogMd, fragments);
+} catch (e) { die(e.message); }
+const changelog = candidateChangelog(assembledChangelog, RELEASED);
 
 // ── npm ───────────────────────────────────────────────────────────────────────────────
 if (wants("npm")) {

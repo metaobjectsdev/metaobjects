@@ -53,6 +53,45 @@ export default defineConfig({
 });
 ```
 
+**Ship a package with no added dependency (preview).** `nodeSqliteQueriesFile()` (SQLite only)
+writes query functions as plain SQL over Node's built-in `node:sqlite`. They have the names
+`queriesFile()` gives them, and the lists do more: they also filter, sort and cap the page, where
+`queriesFile()`'s take only `limit` and `offset`. Each
+`<Entity>.sqlite.ts` declares its own types and imports only `node:sqlite`'s `DatabaseSync` type
+and the generated `node-sqlite-support.ts` beside it, so MetaObjects stays a development
+dependency. `schemaModuleFile()` (SQLite only) writes `schema-module.ts`, the DDL `meta schema --dialect sqlite`
+prints, so the package can create its own tables. Both need Node 22.13 or later when they run.
+
+```ts
+export default defineConfig({
+  outDir: "src/generated",
+  dialect: "sqlite",
+  generators: [nodeSqliteQueriesFile(), schemaModuleFile()],
+});
+```
+
+```ts
+import { DatabaseSync } from "node:sqlite";
+import { listPosts } from "./generated/Post.sqlite.js";
+import { SCHEMA_SQL } from "./generated/schema-module.js";
+
+const db = new DatabaseSync(":memory:");
+db.exec(SCHEMA_SQL);
+const posts = listPosts(db, { title: { like: "sqlite%" }, sort: "createdAt:desc", limit: 20 });
+```
+
+`SCHEMA_SQL` only creates, so run it once, on an empty database; `meta migrate` changes one that
+exists. Its options are `package`, `file` and `prefix`. SQLite is the only dialect it supports so far.
+
+The list functions apply the generated routes' rules: an unknown filter field or operator, an
+unsortable field, or a `limit` above the page ceiling throws before any SQL runs. A `field.decimal`
+is a string and a `field.long` outside JavaScript's safe integers throws. The functions check
+column types and required values; they do not run the Zod schemas' format and length checks. A field
+named `limit`, `offset` or `sort` is filtered inside `and` or `or`, since beside them the name is the
+list option: `{ and: [{ sort: 3 }], sort: "sort:desc" }`.
+
+Both generators are **preview**: their names, options and output may change in a minor release.
+
 Already on drizzle-kit and want to keep its migrations? Re-export the generated tables from your own
 schema file: [drizzle-kit migrations](../recipes/drizzle-kit-migrations.md).
 
@@ -758,6 +797,14 @@ operation's input, output and errors) and `errors.contract.ts` (the wire error b
 imports `zod` only. It is not scaffolded; add it to `generators` or `meta eject contract-types`,
 and give it its own `target` to put the layer in a package the transport and clients share. See
 [Business rules](../features/business-rules.md#the-contract-types-layer-typescript).
+
+### `*.plain.ts` — contracts that need no package at run time (preview)
+
+`plainContracts()` (stable name `plain-contracts`) writes interfaces and `parse<Name>()` validators for
+the same objects, plus sourceless entities and discriminator bases, for a package that may not ship
+`zod` or any other added dependency. The rules are the Zod contracts' rules. It is not scaffolded; add
+it to `generators` or `meta eject plain-contracts`. See
+[Business rules](../features/business-rules.md#contracts-with-no-run-time-dependency-typescript).
 
 ### `service/` and `transport/` — the service layer and its Fastify or Hono transport
 

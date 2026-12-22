@@ -396,9 +396,32 @@ npm_install_roots() {
 }
 
 # Does the registry serve reads without credentials? If it does, no project file ever has
-# to hold a token — which is worth a probe.
+# to hold a token — which is worth a probe. Returns 0 on 2xx, 1 on HTTP 401/403 (auth
+# required), and 2 on a timeout, connection failure or other non-2xx response (setting
+# ANON_READ_ERR).
+REGISTRY_MAX_TIME="${MO_REGISTRY_MAX_TIME:-30}"
+ANON_READ_ERR=""
 anon_read_ok() {
-  curl -fsS -o /dev/null --max-time 8 "$BASE/api/packages/$OWNER/npm/$NPM_SCOPE%2Fcli" 2>/dev/null
+  local errfile code rc=0
+  errfile="$(mktemp)"
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time "$REGISTRY_MAX_TIME" \
+    "$BASE/api/packages/$OWNER/npm/$NPM_SCOPE%2Fcli" 2>"$errfile")" || rc=$?
+  ANON_READ_ERR="$(cat "$errfile")"
+  rm -f "$errfile"
+  if [ "$rc" = 0 ] && [[ "$code" =~ ^[0-9]+$ ]] && [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then
+    return 0
+  fi
+  if [ "$code" = 401 ] || [ "$code" = 403 ]; then
+    return 1
+  fi
+  if [ "$rc" = 28 ]; then
+    ANON_READ_ERR="registry probe timed out after ${REGISTRY_MAX_TIME}s ($BASE)${ANON_READ_ERR:+: $ANON_READ_ERR}"
+  elif [ "$rc" != 0 ]; then
+    ANON_READ_ERR="registry probe connection failed ($BASE)${ANON_READ_ERR:+: $ANON_READ_ERR}"
+  else
+    ANON_READ_ERR="registry probe returned HTTP $code ($BASE)"
+  fi
+  return 2
 }
 
 # ── version repinning, per ecosystem ──────────────────────────────────────────────────
@@ -799,10 +822,13 @@ latest_public_npm() {
 
 # ── link ──────────────────────────────────────────────────────────────────────────────
 link_npm() {
-  local auth=""
-  if ! anon_read_ok; then
+  local auth="" rc=0
+  anon_read_ok || rc=$?
+  if [ "$rc" = 1 ]; then
     [ -n "$TOKEN" ] || die "the registry requires authentication for reads but no MO_REGISTRY_TOKEN is set"
     auth="//$HOSTPORT/api/packages/$OWNER/npm/:_authToken=$TOKEN"
+  elif [ "$rc" != 0 ]; then
+    die "$ANON_READ_ERR"
   fi
   # One .npmrc per INSTALL ROOT, not one at the project root. `repin_npm` has always
   # repinned every manifest it finds, so a sub-project with its own lockfile got the
@@ -1065,7 +1091,7 @@ unlink_all() {
 case "$ACTION" in
   link)
     need_registry
-    curl -fsS -o /dev/null --max-time 8 "$BASE/" || die "registry $BASE is not reachable"
+    curl -fsS -o /dev/null --max-time "$REGISTRY_MAX_TIME" "$BASE/" || die "registry $BASE is not reachable"
     echo
     echo "── linking $PROJECT → $BASE (owner $OWNER) ──"
     [ -n "$VERSION" ] && say "pinning vendor dependencies to $VERSION"
