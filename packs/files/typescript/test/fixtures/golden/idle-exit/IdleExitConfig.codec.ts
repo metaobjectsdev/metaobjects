@@ -94,47 +94,28 @@ export function encodeIdleExitConfig(value: IdleExitConfig): Record<string, unkn
   };
 }
 
-const IdleExitConfigWireKeys: ReadonlySet<string> = new Set([
-  "workers",
-  "secondmates",
-  "grace_seconds",
-  "label",
-  "watched_queues",
-]);
-
 /**
  * Rewrite a raw `IdleExitConfig` record: validate the source, apply `changes`, and return the record to write back.
  *
- * Unknown members are kept with their values, and declared members the source does not carry are not added —
- * an optional field the file never had stays out of the rewritten record. The source is validated; `changes`
+ * Members that `changes` leaves unset (or `undefined`) are kept exactly as the source holds them, unknown ones
+ * included, and declared members the source does not carry are not added. The source is validated; `changes`
  * are applied as given, so validate untrusted changes with `decodeIdleExitConfig` first.
  */
 export function rewriteIdleExitConfig(raw: unknown, changes?: Partial<IdleExitConfig>): DecodeResult<Record<string, unknown>> {
   const dec = decodeIdleExitConfig(raw);
   if (dec.ok === false) return dec;
-  const source = raw as Record<string, unknown>;
   const changed = changes ?? ({} as Partial<IdleExitConfig>);
-  const out: Record<string, unknown> = {};
-  for (const k of Object.keys(source)) {
-    if (!IdleExitConfigWireKeys.has(k)) {
-      out[k] = source[k];
-    }
-  }
-  if ("workers" in changed || "workers" in source) {
-    out["workers"] = "workers" in changed ? encodeFormattedBoolean(changed.workers, "onOff") : encodeFormattedBoolean(dec.value.workers, "onOff");
-  }
-  if ("secondmates" in changed || "secondmates" in source) {
-    out["secondmates"] = "secondmates" in changed ? encodeFormattedBoolean(changed.secondmates, "onOff") : encodeFormattedBoolean(dec.value.secondmates, "onOff");
-  }
-  if ("graceSeconds" in changed || "grace_seconds" in source) {
-    out["grace_seconds"] = "graceSeconds" in changed ? changed.graceSeconds : dec.value.graceSeconds;
-  }
-  if ("label" in changed || "label" in source) {
-    out["label"] = "label" in changed ? changed.label ?? null : dec.value.label ?? null;
-  }
-  if ("watchedQueues" in changed || "watched_queues" in source) {
-    out["watched_queues"] = "watchedQueues" in changed ? changed.watchedQueues === null ? null : formatDelimitedList([...changed.watchedQueues], "comma") : dec.value.watchedQueues === null ? null : formatDelimitedList([...dec.value.watchedQueues], "comma");
-  }
+  const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+  const c_0 = changed.workers;
+  if (c_0 !== undefined) out["workers"] = encodeFormattedBoolean(c_0, "onOff");
+  const c_1 = changed.secondmates;
+  if (c_1 !== undefined) out["secondmates"] = encodeFormattedBoolean(c_1, "onOff");
+  const c_2 = changed.graceSeconds;
+  if (c_2 !== undefined) out["grace_seconds"] = c_2;
+  const c_3 = changed.label;
+  if (c_3 !== undefined) out["label"] = c_3 ?? null;
+  const c_4 = changed.watchedQueues;
+  if (c_4 !== undefined) out["watched_queues"] = c_4 === null ? null : formatDelimitedList([...c_4], "comma");
   return { ok: true, value: out };
 }
 

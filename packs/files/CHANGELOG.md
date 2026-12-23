@@ -14,7 +14,7 @@ Pack releases are tagged `pack-files-v<version>`.
   with `unknown_variant`, and `parse<Name>KeyValue` / `format<Name>KeyValue` for flat scalar and
   scalar-array objects).
 - Added `rewrite<Name>(raw, changes?)` to every concrete record codec: a lossless rewrite that
-  keeps unknown members with their values and adds no declared member the source record does not
+  keeps unchanged members as written (unknown and nested ones included) and adds no declared member the source record does not
   carry (no null fill-in for absent optional fields, no materialized `@default` values).
   `decode<Name>` / `encode<Name>` are unchanged.
 - `decodeLines` now states its repeated-key rule and lets a project choose it: a key repeated
@@ -25,7 +25,7 @@ Pack releases are tagged `pack-files-v<version>`.
 - Added `readAppendOnly(bytes, fromByte, decode, options?)` to `_codec.ts`: the append-only log
   reader — it reads the complete newline-delimited JSON records a file gained after a byte
   position, leaves a last line without a newline for the next read, counts UTF-8 bytes rather
-  than characters, and restarts at the beginning when the position is past the end of a
+  than characters, and restarts at the beginning (line 1) when the position is past the end of a
   truncated or rotated file. `nextLine` carries issue line numbers across reads.
 - Added `parseMarkdownList` / `formatMarkdownList` to `_codec.ts`: a flat Markdown list of `- `
   items. Blank lines are skipped, item content is trimmed, and every other non-blank line is a

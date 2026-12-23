@@ -188,7 +188,7 @@ const strict = decodeLines(text, decodeFleetEvent, { duplicateKeys: "refuse" });
 trailing line with no final newline is left for the next read (underneath, `decodeLines` leaves it
 in `rest` when `eof` is omitted or `false`, so a watcher reading mid-write never parses a torn
 JSON line); positions count UTF-8 bytes, not characters; and a position past the end of the file
-means the file was truncated or rotated, so reading restarts at the beginning. `nextLine` carries
+means the file was truncated or rotated, so reading restarts at the beginning, at line 1. `nextLine` carries
 the issue line numbers across reads:
 
 ```ts
@@ -239,8 +239,8 @@ export async function appendLedgerEvent(path: string, event: FleetEvent): Promis
 > single-writer state file).
 
 To rewrite a record you own without losing anything, use the emitted `rewrite<Name>(raw, changes?)`:
-it validates the record, applies `changes` (keyed by logical field name), keeps every unknown member
-with its value, and adds no declared member the source record does not carry — an optional field the
+it validates the record, applies `changes` (keyed by logical field name), keeps every unchanged
+member as written (unknown members and nested objects included), and adds no declared member the source record does not carry — an optional field the
 file never had stays out, and a `@default` value is not materialized. `encode<Name>` is the lossy
 direction: it writes only declared fields and fills absent optional fields with `null`. For a
 polymorphic (TPH) record, narrow with the emitted `is<Subtype>` guards and rewrite the concrete

@@ -5,7 +5,7 @@ and the zero-dependency `recordCodecFile()` generator that emits record codecs f
 JSON records, JSON Lines ledgers, flat `key=value` settings, and flat Markdown lists.
 
 Vocabulary and pack layout: the [pack README](../README.md). Full walkthrough:
-[recipe — read and write record files](../../docs/recipes/read-and-write-record-files.md).
+[recipe — read and write record files](../../../docs/recipes/read-and-write-record-files.md).
 
 ## What the generator writes
 
@@ -33,7 +33,7 @@ const dec = decodeSampleEntry(raw);
 if (dec.ok) {
   // encode writes every declared field; an absent optional field becomes null.
   await writeFile("record.json", JSON.stringify(encodeSampleEntry(dec.value), null, 2));
-  // rewrite keeps unknown members with their values and never adds a key the source lacks.
+  // rewrite keeps unchanged members as written and never null-fills an absent one.
   const rewritten = rewriteSampleEntry(raw, { count: 4 });
 }
 ```

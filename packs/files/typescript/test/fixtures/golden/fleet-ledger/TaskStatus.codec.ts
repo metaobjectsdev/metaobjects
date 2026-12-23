@@ -106,42 +106,28 @@ export function encodeTaskStatus(value: TaskStatus): Record<string, unknown> {
   };
 }
 
-const TaskStatusWireKeys: ReadonlySet<string> = new Set(["v", "type", "ts", "task", "state", "key"]);
-
 /**
  * Rewrite a raw `TaskStatus` record: validate the source, apply `changes`, and return the record to write back.
  *
- * Unknown members are kept with their values, and declared members the source does not carry are not added —
- * an optional field the file never had stays out of the rewritten record. The source is validated; `changes`
+ * Members that `changes` leaves unset (or `undefined`) are kept exactly as the source holds them, unknown ones
+ * included, and declared members the source does not carry are not added. The source is validated; `changes`
  * are applied as given, so validate untrusted changes with `decodeTaskStatus` first.
  */
 export function rewriteTaskStatus(raw: unknown, changes?: Partial<TaskStatus>): DecodeResult<Record<string, unknown>> {
   const dec = decodeTaskStatus(raw);
   if (dec.ok === false) return dec;
-  const source = raw as Record<string, unknown>;
   const changed = changes ?? ({} as Partial<TaskStatus>);
-  const out: Record<string, unknown> = {};
-  for (const k of Object.keys(source)) {
-    if (!TaskStatusWireKeys.has(k)) {
-      out[k] = source[k];
-    }
-  }
-  if ("version" in changed || "v" in source) {
-    out["v"] = "version" in changed ? changed.version : dec.value.version;
-  }
-  out["type"] = "task.status";
-  if ("occurredAt" in changed || "ts" in source) {
-    out["ts"] = "occurredAt" in changed ? encodeUnixTimestamp(changed.occurredAt, "unixSeconds") : encodeUnixTimestamp(dec.value.occurredAt, "unixSeconds");
-  }
-  if ("taskId" in changed || "task" in source) {
-    out["task"] = "taskId" in changed ? changed.taskId : dec.value.taskId;
-  }
-  if ("state" in changed || "state" in source) {
-    out["state"] = "state" in changed ? changed.state : dec.value.state;
-  }
-  if ("decisionKey" in changed || "key" in source) {
-    out["key"] = "decisionKey" in changed ? changed.decisionKey ?? null : dec.value.decisionKey ?? null;
-  }
+  const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+  const c_0 = changed.version;
+  if (c_0 !== undefined) out["v"] = c_0;
+  const c_2 = changed.occurredAt;
+  if (c_2 !== undefined) out["ts"] = encodeUnixTimestamp(c_2, "unixSeconds");
+  const c_3 = changed.taskId;
+  if (c_3 !== undefined) out["task"] = c_3;
+  const c_4 = changed.state;
+  if (c_4 !== undefined) out["state"] = c_4;
+  const c_5 = changed.decisionKey;
+  if (c_5 !== undefined) out["key"] = c_5 ?? null;
   return { ok: true, value: out };
 }
 

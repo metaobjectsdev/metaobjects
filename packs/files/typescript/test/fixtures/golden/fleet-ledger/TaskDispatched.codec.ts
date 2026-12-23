@@ -102,42 +102,28 @@ export function encodeTaskDispatched(value: TaskDispatched): Record<string, unkn
   };
 }
 
-const TaskDispatchedWireKeys: ReadonlySet<string> = new Set(["v", "type", "ts", "task", "branch", "note"]);
-
 /**
  * Rewrite a raw `TaskDispatched` record: validate the source, apply `changes`, and return the record to write back.
  *
- * Unknown members are kept with their values, and declared members the source does not carry are not added —
- * an optional field the file never had stays out of the rewritten record. The source is validated; `changes`
+ * Members that `changes` leaves unset (or `undefined`) are kept exactly as the source holds them, unknown ones
+ * included, and declared members the source does not carry are not added. The source is validated; `changes`
  * are applied as given, so validate untrusted changes with `decodeTaskDispatched` first.
  */
 export function rewriteTaskDispatched(raw: unknown, changes?: Partial<TaskDispatched>): DecodeResult<Record<string, unknown>> {
   const dec = decodeTaskDispatched(raw);
   if (dec.ok === false) return dec;
-  const source = raw as Record<string, unknown>;
   const changed = changes ?? ({} as Partial<TaskDispatched>);
-  const out: Record<string, unknown> = {};
-  for (const k of Object.keys(source)) {
-    if (!TaskDispatchedWireKeys.has(k)) {
-      out[k] = source[k];
-    }
-  }
-  if ("version" in changed || "v" in source) {
-    out["v"] = "version" in changed ? changed.version : dec.value.version;
-  }
-  out["type"] = "task.dispatched";
-  if ("occurredAt" in changed || "ts" in source) {
-    out["ts"] = "occurredAt" in changed ? encodeUnixTimestamp(changed.occurredAt, "unixSeconds") : encodeUnixTimestamp(dec.value.occurredAt, "unixSeconds");
-  }
-  if ("taskId" in changed || "task" in source) {
-    out["task"] = "taskId" in changed ? changed.taskId : dec.value.taskId;
-  }
-  if ("branch" in changed || "branch" in source) {
-    out["branch"] = "branch" in changed ? changed.branch : dec.value.branch;
-  }
-  if ("note" in changed || "note" in source) {
-    out["note"] = "note" in changed ? changed.note ?? null : dec.value.note ?? null;
-  }
+  const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+  const c_0 = changed.version;
+  if (c_0 !== undefined) out["v"] = c_0;
+  const c_2 = changed.occurredAt;
+  if (c_2 !== undefined) out["ts"] = encodeUnixTimestamp(c_2, "unixSeconds");
+  const c_3 = changed.taskId;
+  if (c_3 !== undefined) out["task"] = c_3;
+  const c_4 = changed.branch;
+  if (c_4 !== undefined) out["branch"] = c_4;
+  const c_5 = changed.note;
+  if (c_5 !== undefined) out["note"] = c_5 ?? null;
   return { ok: true, value: out };
 }
 

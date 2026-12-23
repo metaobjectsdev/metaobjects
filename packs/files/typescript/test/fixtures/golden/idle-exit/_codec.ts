@@ -564,24 +564,20 @@ interface DuplicatePair {
   readonly key: string;
   /** Dotted wire-key path to the key. */
   readonly path: string;
-  /** Start of the `"key": value` pair in the line text. */
-  readonly pairStart: number;
+  /** Position of the separator comma before the pair. */
+  readonly start: number;
   /** Index just past the pair's value. */
-  readonly pairEnd: number;
-  /** Position of the separator comma before the pair, when the pair is not the object's first. */
-  readonly leadingComma: number | undefined;
+  readonly end: number;
 }
 
 /**
  * Walk a JSON line's text and find every key repeated inside the same object, at any depth,
  * comparing decoded key text so two spellings of one key (`a` and `\u0061`) count as the
  * same key. Strings and escapes are tracked, so structure characters inside strings are never
- * mistaken for syntax. The walk is deliberately lenient: on text `JSON.parse` will reject it
- * stops early and leaves the complaint to the parser.
+ * mistaken for syntax. `text` must already have passed `JSON.parse`.
  */
 function findDuplicateKeys(text: string): DuplicatePair[] {
   const dups: DuplicatePair[] = [];
-  const reported = new Set<string>();
 
   function scanValue(i: number, path: string): number {
     i = skipJsonWs(text, i);
@@ -589,64 +585,39 @@ function findDuplicateKeys(text: string): DuplicatePair[] {
     if (c === '"') return skipJsonString(text, i);
     if (c === "{") return scanObject(i, path);
     if (c === "[") return scanArray(i, path);
-    if (c === "t" && text.startsWith("true", i)) return i + 4;
-    if (c === "f" && text.startsWith("false", i)) return i + 5;
-    if (c === "n" && text.startsWith("null", i)) return i + 4;
-    if (c === "-" || (c >= "0" && c <= "9")) return skipJsonNumber(text, i);
-    return i;
+    if (c === "t" || c === "n") return i + 4;
+    if (c === "f") return i + 5;
+    return skipJsonNumber(text, i);
   }
 
   function scanArray(i: number, path: string): number {
-    let j = i + 1;
-    let idx = 0;
-    for (;;) {
-      j = skipJsonWs(text, j);
-      const c = text[j] ?? "";
-      if (c === "]") return j + 1;
-      if (c === "" && j >= text.length) return j;
+    let j = skipJsonWs(text, i + 1);
+    for (let idx = 0; text[j] !== "]"; idx++) {
       const elemPath = path === "" ? `[${idx}]` : `${path}[${idx}]`;
-      j = scanValue(j, elemPath);
-      idx++;
-      j = skipJsonWs(text, j);
-      if ((text[j] ?? "") === ",") {
-        j++;
-        continue;
-      }
-      return j;
+      j = skipJsonWs(text, scanValue(j, elemPath));
+      if (text[j] === ",") j = skipJsonWs(text, j + 1);
     }
+    return j + 1;
   }
 
   function scanObject(i: number, path: string): number {
     const seen = new Set<string>();
-    let j = i + 1;
-    let lastComma: number | undefined;
-    for (;;) {
-      j = skipJsonWs(text, j);
-      const c = text[j] ?? "";
-      if (c === "}") return j + 1;
-      if (c === "" && j >= text.length) return j;
-      if (c !== '"') return j;
-      const keyStart = j;
+    let j = skipJsonWs(text, i + 1);
+    let comma: number | undefined;
+    while (text[j] !== "}") {
       const keyEnd = skipJsonString(text, j);
-      const key = decodeJsonStringBody(text.slice(keyStart + 1, keyEnd - 1));
-      j = skipJsonWs(text, keyEnd);
-      if ((text[j] ?? "") !== ":") return j;
-      j++;
+      const key = decodeJsonStringBody(text.slice(j + 1, keyEnd - 1));
       const keyPath = path === "" ? key : `${path}.${key}`;
-      const valueEnd = scanValue(j, keyPath);
-      if (seen.has(key) && !reported.has(keyPath)) {
-        dups.push({ key, path: keyPath, pairStart: keyStart, pairEnd: valueEnd, leadingComma: lastComma });
-        reported.add(keyPath);
-      }
+      const valueEnd = scanValue(skipJsonWs(text, keyEnd) + 1, keyPath);
+      if (comma !== undefined && seen.has(key)) dups.push({ key, path: keyPath, start: comma, end: valueEnd });
       seen.add(key);
       j = skipJsonWs(text, valueEnd);
-      if ((text[j] ?? "") === ",") {
-        lastComma = j;
-        j++;
-        continue;
+      if (text[j] === ",") {
+        comma = j;
+        j = skipJsonWs(text, j + 1);
       }
-      return j;
     }
+    return j + 1;
   }
 
   scanValue(0, "");
@@ -660,22 +631,12 @@ function findDuplicateKeys(text: string): DuplicatePair[] {
  * covered by the outer deletion.
  */
 function removeDuplicatePairs(text: string, dups: readonly DuplicatePair[]): string {
-  const ranges = dups
-    .map((d) => {
-      if (d.leadingComma !== undefined) return { start: d.leadingComma, end: d.pairEnd };
-      // A duplicate is never its object's first pair, so a leading comma is always there;
-      // consume the trailing comma instead if one is somehow next.
-      let j = d.pairEnd;
-      while (j < text.length && JSON_WS.test(text[j] ?? "")) j++;
-      return { start: d.pairStart, end: (text[j] ?? "") === "," ? j + 1 : d.pairEnd };
-    })
-    .sort((a, b) => a.start - b.start);
   let out = "";
   let cursor = 0;
-  for (const r of ranges) {
-    if (r.start < cursor) continue;
-    out += text.slice(cursor, r.start);
-    cursor = r.end;
+  for (const d of [...dups].sort((a, b) => a.start - b.start)) {
+    if (d.start < cursor) continue;
+    out += text.slice(cursor, d.start);
+    cursor = d.end;
   }
   return out + text.slice(cursor);
 }
@@ -729,22 +690,9 @@ function decodeOneLine<T>(
   issues: LineIssue[],
   dupPolicy: "last" | "first" | "refuse",
 ): void {
-  let line = rawLine;
-  if (dupPolicy !== "last") {
-    const dups = findDuplicateKeys(line);
-    if (dups.length > 0) {
-      if (dupPolicy === "refuse") {
-        for (const d of dups) {
-          issues.push({ line: lineNo, path: d.path, code: "duplicate_key", message: `duplicate key "${d.key}"` });
-        }
-        return;
-      }
-      line = removeDuplicatePairs(line, dups);
-    }
-  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(line);
+    parsed = JSON.parse(rawLine);
   } catch (err) {
     issues.push({
       line: lineNo,
@@ -753,6 +701,18 @@ function decodeOneLine<T>(
       message: err instanceof Error ? err.message : "invalid JSON",
     });
     return;
+  }
+  if (dupPolicy !== "last") {
+    const dups = findDuplicateKeys(rawLine);
+    if (dups.length > 0) {
+      if (dupPolicy === "refuse") {
+        for (const d of new Map(dups.map((dup) => [dup.path, dup])).values()) {
+          issues.push({ line: lineNo, path: d.path, code: "duplicate_key", message: `duplicate key "${d.key}"` });
+        }
+        return;
+      }
+      parsed = JSON.parse(removeDuplicatePairs(rawLine, dups));
+    }
   }
   const res = decode(parsed);
   if (res.ok) {
@@ -792,7 +752,7 @@ export interface AppendOnlyReadOptions {
  * unfinished trailing line with no final newline is left for the next read: `nextByte`
  * stops at the last consumed newline and counts UTF-8 bytes, not characters. A `fromByte`
  * past the end of the file means the file was truncated or rotated, and reading restarts at
- * the beginning. `fromByte` must be a position a previous read returned (or 0): a position
+ * the beginning, at line 1. `fromByte` must be a position a previous read returned (or 0): a position
  * inside a multi-byte character decodes as replacement characters and fails as bad JSON.
  */
 export function readAppendOnly<T>(
@@ -801,23 +761,21 @@ export function readAppendOnly<T>(
   decode: (raw: unknown) => DecodeResult<T>,
   options?: AppendOnlyReadOptions,
 ): AppendOnlyReadResult<T> {
-  const start = fromByte > bytes.length || fromByte < 0 ? 0 : fromByte;
+  const restart = fromByte > bytes.length || fromByte < 0;
+  const start = restart ? 0 : fromByte;
+  const startLine = restart ? 1 : (options?.startLine ?? 1);
   const text = new TextDecoder().decode(bytes.subarray(start));
   const res = decodeLines(text, decode, {
-    ...(options?.startLine !== undefined && { startLine: options.startLine }),
+    startLine,
     ...(options?.skipUnknownVariants !== undefined && { skipUnknownVariants: options.skipUnknownVariants }),
     ...(options?.duplicateKeys !== undefined && { duplicateKeys: options.duplicateKeys }),
   });
-  const consumed = text.slice(0, text.length - res.rest.length);
-  let lines = 0;
-  for (let i = 0; i < consumed.length; i++) {
-    if (consumed[i] === "\n") lines++;
-  }
+  const lastNewline = bytes.lastIndexOf(0x0a);
   return {
     records: res.records,
     issues: res.issues,
-    nextByte: start + new TextEncoder().encode(consumed).length,
-    nextLine: (options?.startLine ?? 1) + lines,
+    nextByte: lastNewline >= start ? lastNewline + 1 : start,
+    nextLine: startLine + text.split("\n").length - 1,
   };
 }
 

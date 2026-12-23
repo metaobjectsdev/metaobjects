@@ -338,6 +338,10 @@ describe("recordCodecFile golden + runtime conformance", () => {
       expect(withNull.ok).toBe(true);
       expect(withNull.value.note).toBeNull();
 
+      // An `undefined` change is no change.
+      expect(mod.rewriteTaskDispatched(raw, { occurredAt: undefined, note: undefined }).value).toEqual(raw);
+      assertTypeScriptCompiles(emitted.dir, readTree(emitted.dir), { ...STRICT_TSC_INIT, exactOptionalPropertyTypes: false });
+
       // An invalid source fails with the decoder's issues.
       const badSource = mod.rewriteTaskDispatched({ ...raw, ts: "not-a-number" });
       expect(badSource.ok).toBe(false);
@@ -772,8 +776,39 @@ describe("decodeLines duplicate-key policy", () => {
       const refused = rt.decodeLines(line + "\n", mod.decodeParent, { duplicateKeys: "refuse" });
       expect(refused.records).toHaveLength(0);
       expect(refused.issues).toEqual([{ line: 1, path: "child.x", code: "duplicate_key", message: 'duplicate key "x"' }]);
+
+      // An untouched nested object keeps its unknown keys and gains no absent optional field.
+      const nested = { child: { x: 1, extra: "kept" } };
+      expect(mod.rewriteParent(nested, {})).toEqual({ ok: true, value: nested });
     } finally {
       emitted.cleanup();
+    }
+  });
+
+  test("repeats after and inside nested values, and third occurrences, are all handled", async () => {
+    const { rt, cleanup } = await fleetModule();
+    try {
+      const identity = (raw: unknown) => ({ ok: true, value: raw });
+      const cases: Array<[string, unknown, string]> = [
+        ['{"a":{"x":1},"b":2,"b":3}', { a: { x: 1 }, b: 2 }, "b"],
+        ['{"a":[1],"b":2,"b":3}', { a: [1], b: 2 }, "b"],
+        ['{"a":{"x":1},"a":{"x":2}}', { a: { x: 1 } }, "a"],
+        ['{"a":1,"a":2,"a":3}', { a: 1 }, "a"],
+      ];
+      for (const [text, expected, path] of cases) {
+        const first = rt.decodeLines(text + "\n", identity, { duplicateKeys: "first" });
+        expect(first.issues).toEqual([]);
+        expect(first.records).toEqual([expected]);
+        const refused = rt.decodeLines(text + "\n", identity, { duplicateKeys: "refuse" });
+        expect(refused.records).toEqual([]);
+        expect(refused.issues.map((i: { path: string }) => i.path)).toEqual([path]);
+      }
+      // Invalid JSON stays invalid under every policy.
+      const bad = rt.decodeLines('{"a":1,"a":}\n', identity, { duplicateKeys: "first" });
+      expect(bad.records).toEqual([]);
+      expect(bad.issues.map((i: { code: string }) => i.code)).toEqual(["bad_json"]);
+    } finally {
+      cleanup();
     }
   });
 
@@ -917,8 +952,24 @@ describe("readAppendOnly (append-only log reader)", () => {
       expect(r.records[0].branch).toBe("rotated");
       expect(r.nextByte).toBe(rotated.length);
       expect(r.nextLine).toBe(2);
+      // A carried line number restarts with the file.
+      expect(rt.readAppendOnly(rotated, rFull.nextByte, mod.decodeTaskDispatched, { startLine: rFull.nextLine }).nextLine).toBe(2);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+      cleanup();
+    }
+  });
+
+  test("nextByte counts file bytes when the content has a BOM or invalid UTF-8", async () => {
+    const { mod, rt, cleanup } = await ledger();
+    try {
+      for (const prefix of [[0xef, 0xbb, 0xbf], [0xff, 0x0a]]) {
+        const bytes = Buffer.concat([Buffer.from(prefix), Buffer.from(line("one") + '{"torn')]);
+        const res = rt.readAppendOnly(bytes, 0, mod.decodeTaskDispatched);
+        expect(res.records).toHaveLength(1);
+        expect(res.nextByte).toBe(bytes.lastIndexOf(0x0a) + 1);
+      }
+    } finally {
       cleanup();
     }
   });
