@@ -117,9 +117,10 @@ belong to the other.
 - **`expectRules`** — OPTIONAL, alongside `expectFiles`: the RULES arm. The exact multiset of
   diagnostics the business-rules gate (ADR-0066) reports over the loaded model, with the
   project's `rules` settings, compared unordered as `severity`, `code`, `path` and `message`.
-  It pins that the permission-name check judges only what the project owns: an operation whose
-  API, or a derived command whose entity, sits in a package a dependency owns is the publisher's
-  contract, which the project cannot give a `@permission`, so it is never reported.
+  It pins that the permission-name check judges only what the project owns: a dependency's
+  operation, and the command derived from a dependency's transition for a dependency's entity, is
+  never reported. An operation or transition the project adds by overlay, and the command derived
+  for a project entity extending a dependency's entity, still is.
 
 - **`expectCheck`** — the check arm (`meta deps check` / `verify --deps`): for each declared
   dependency, resolve its `path` against the config's directory, read and validate the

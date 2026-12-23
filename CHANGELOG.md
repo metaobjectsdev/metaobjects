@@ -22,9 +22,9 @@ here.**
   or `require`, the business-rules gate reported an operation with no `@permission`, or a
   transition's derived command, even when it came from a dependency package the project loads but
   does not own. The project cannot edit a publisher's contract, so under `require` it could never
-  pass. The check now skips an operation whose API, or a derived command whose entity, sits in a
-  package a dependency owns, in TypeScript, Python, Java and Kotlin, and C#; the project's own are
-  still reported. The lifecycle warnings are unchanged. Rust does not load dependency snapshots,
+  pass. The check now skips an operation a dependency declares, and the command derived from a
+  dependency's transition for a dependency's entity, in TypeScript, Python, Java and Kotlin, and
+  C#. The project's own are still reported, including what it adds by overlay. The lifecycle warnings are unchanged. Rust does not load dependency snapshots,
   so it was never affected. A new rules arm in `fixtures/dependency-conformance/` pins it.
 
 - **cli: `meta verify --templates` and `meta prompt-snapshot` read the template directory from

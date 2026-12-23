@@ -28,20 +28,19 @@ Lifecycles are checked once per declaring field, so a lifecycle on an abstract b
 reported once, not once per inheritor. A derived command exists per concrete entity, so the
 permission check runs per concrete entity and names it.
 
-The permission-name check judges only what the project owns (FR-023). An operation whose API,
-or a derived command whose entity, sits in a package a dependency owns is the publisher's
-contract: the project cannot declare @permission on it, so ``require`` could never be met.
-``imported`` is the collection's own predicate (``collection.imported``), read with the owning
-top-level node's resolution key.
+The permission-name check judges only what the project owns (FR-023). An operation a
+dependency declared, or the command derived from a dependency's transition for a dependency's
+entity, is the publisher's contract: ``require`` could never be met. Ownership is read from each
+node's own source files, so what the project adds by overlay is the project's own.
 
 ADR-0039 NAMING INVERSION: Python ``attr()`` is OWN-ONLY, so every read here is
 ``get_meta_attr()`` (resolving).
 """
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 
+from metaobjects.config.dependencies import DEPENDENCY_SOURCE_ID_PREFIX
 from metaobjects.meta.core.api.api_constants import (
     OPERATION_ATTR_PERMISSION,
     OPERATION_ATTR_PUBLIC,
@@ -321,12 +320,13 @@ def _check_derived_bypasses_declared(root: MetaData, settings: RulesSettings, ou
             ))
 
 
-def _check_permission_names(
-    root: MetaData,
-    settings: RulesSettings,
-    out: list[Diagnostic],
-    imported: Callable[[str], bool],
-) -> None:
+def _declared_by_dependency(node: MetaData) -> bool:
+    """A dependency's file declared the node. An overlay only adds files, so it stays declared."""
+    files = getattr(node.source, "files", ())
+    return any(f.startswith(DEPENDENCY_SOURCE_ID_PREFIX) for f in files)
+
+
+def _check_permission_names(root: MetaData, settings: RulesSettings, out: list[Diagnostic]) -> None:
     if settings.permission_names == "derive":
         return
     severity = SEVERITY_ERROR if settings.permission_names == "require" else SEVERITY_WARN
@@ -337,9 +337,9 @@ def _check_permission_names(
     if settings.lifecycle_commands != "none":
         claimed = _claimed_transitions(root)
         for entity in _command_entities(root):
-            if imported(entity.resolution_key()):
-                continue
             for t in entity_transitions(entity):
+                if _declared_by_dependency(entity) and _declared_by_dependency(t):
+                    continue
                 if not _derives_command(claimed, settings, entity, t):
                     continue
                 if not _needs_permission_name(t):
@@ -359,7 +359,7 @@ def _check_permission_names(
     for op in _operations(root):
         if not _needs_permission_name(op):
             continue
-        if imported(top_level_node_of(op).resolution_key()):
+        if _declared_by_dependency(op):
             continue
         out.append(Diagnostic(
             severity=severity,
@@ -372,18 +372,8 @@ def _check_permission_names(
         ))
 
 
-def check_rules(
-    root: MetaData,
-    settings: RulesSettings,
-    *,
-    imported: Callable[[str], bool] | None = None,
-) -> RulesCheckResult:
-    """The rules gate over a loaded model.
-
-    *imported* is ``collection.imported`` (FR-023): is a resolution key in a package one of the
-    project's dependencies owns? The permission-name check skips what such a package declares.
-    ``None`` means nothing is imported.
-    """
+def check_rules(root: MetaData, settings: RulesSettings) -> RulesCheckResult:
+    """The rules gate over a loaded model."""
     lifecycles = _declared_lifecycles(root)
     ops = _operations(root)
     if not lifecycles and not ops:
@@ -394,7 +384,7 @@ def check_rules(
         _check_lifecycle(l, settings, diagnostics)
     _check_shadowed_permissions(root, settings, diagnostics)
     _check_derived_bypasses_declared(root, settings, diagnostics)
-    _check_permission_names(root, settings, diagnostics, imported or (lambda _fqn: False))
+    _check_permission_names(root, settings, diagnostics)
     return RulesCheckResult(
         diagnostics=diagnostics,
         summary=RulesSummary(

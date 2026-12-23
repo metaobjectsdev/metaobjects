@@ -39,11 +39,10 @@
 // A command claims a transition NODE for its target entity and every entity that extends the
 // target: a command acting on an abstract base claims the inherited transition of each child.
 //
-// The permission-name check judges only what the project owns (FR-023). An operation whose API,
-// or a derived command whose entity, sits in a package a dependency owns is the publisher's
-// contract: the project cannot declare @permission on it, so `require` could never be met.
-// `imported` is the collection's own predicate (`Collection.imported`), read with the owning
-// top-level node's resolution key.
+// The permission-name check judges only what the project owns (FR-023). An operation a
+// dependency declared, or the command derived from a dependency's transition for a dependency's
+// entity, is the publisher's contract: `require` could never be met. Ownership is read from each
+// node's own source files, so what the project adds by overlay is the project's own.
 
 import {
   OPERATION_ATTR_PERMISSION,
@@ -68,6 +67,7 @@ import {
   type MetaData,
   type RulesSettings,
 } from "@metaobjectsdev/metadata";
+import { DEPENDENCY_SOURCE_ID_PREFIX } from "@metaobjectsdev/sdk";
 import type { Diagnostic, Severity } from "./requirement-check.js";
 
 export const WARN_LIFECYCLE_UNREACHABLE_STATE = "WARN_LIFECYCLE_UNREACHABLE_STATE";
@@ -230,20 +230,13 @@ function checkDerivedBypassesDeclared(root: MetaData, settings: RulesSettings, o
   }
 }
 
-/** What the gate needs to know about the project beyond the model and its settings. */
-export interface RulesCheckOptions {
-  /** FR-023 — is `fqn` in a package one of this project's dependencies owns
-   *  (`Collection.imported`)? The permission-name check skips what such a package declares.
-   *  Undefined means nothing is imported. */
-  readonly imported?: (fqn: string) => boolean;
+/** A dependency's file declared the node. An overlay only adds files, so it stays declared. */
+function declaredByDependency(node: MetaData): boolean {
+  const source = node.source;
+  return "files" in source && source.files.some((f) => f.startsWith(DEPENDENCY_SOURCE_ID_PREFIX));
 }
 
-function checkPermissionNames(
-  root: MetaData,
-  settings: RulesSettings,
-  out: Diagnostic[],
-  imported: (fqn: string) => boolean,
-): void {
+function checkPermissionNames(root: MetaData, settings: RulesSettings, out: Diagnostic[]): void {
   if (settings.permissionNames === "derive") return;
   const severity: Severity = settings.permissionNames === "require" ? "error" : "warn";
   const advice = (kind: string): string =>
@@ -252,8 +245,8 @@ function checkPermissionNames(
   if (settings.lifecycleCommands !== "none") {
     const claimed = claimedTransitions(root);
     for (const entity of commandEntities(root)) {
-      if (imported(entity.resolutionKey())) continue;
       for (const t of entityTransitions(entity)) {
+        if (declaredByDependency(entity) && declaredByDependency(t)) continue;
         if (!derivesCommand(claimed, settings, entity, t)) continue;
         if (!needsPermissionName(t)) continue;
         out.push({
@@ -270,7 +263,7 @@ function checkPermissionNames(
 
   for (const op of modelOperations(root)) {
     if (!needsPermissionName(op)) continue;
-    if (imported(topLevelNodeOf(op).resolutionKey())) continue;
+    if (declaredByDependency(op)) continue;
     out.push({
       severity,
       code: WARN_PERMISSION_DERIVED_NAME,
@@ -283,7 +276,7 @@ function checkPermissionNames(
 }
 
 /** The rules gate over a loaded model. */
-export function checkRules(root: MetaData, settings: RulesSettings, opts?: RulesCheckOptions): RulesCheckResult {
+export function checkRules(root: MetaData, settings: RulesSettings): RulesCheckResult {
   const lifecycles = declaredLifecycles(root);
   const ops = modelOperations(root);
   if (lifecycles.length === 0 && ops.length === 0) return { diagnostics: [], summary: undefined };
@@ -292,7 +285,7 @@ export function checkRules(root: MetaData, settings: RulesSettings, opts?: Rules
   for (const l of lifecycles) checkLifecycle(l, settings, diagnostics);
   checkShadowedPermissions(root, settings, diagnostics);
   checkDerivedBypassesDeclared(root, settings, diagnostics);
-  checkPermissionNames(root, settings, diagnostics, opts?.imported ?? (() => false));
+  checkPermissionNames(root, settings, diagnostics);
   return {
     diagnostics,
     summary: {

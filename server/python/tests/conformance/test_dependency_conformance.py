@@ -167,10 +167,7 @@ def test_dependency_conformance_case(case: dict, tmp_path: Path) -> None:
         # owns, so a dependency's operation or derived command is never reported.
         result = _load_collection_result(collection)
         assert not result.errors, [f"{e.code}: {e.message}" for e in result.errors]
-        rules = check_rules(
-            result.root, rules_settings_of(result.root), imported=collection.imported
-        )
-
+        rules = check_rules(result.root, rules_settings_of(result.root))
         got_rules = sorted((d.severity, d.code, d.path, d.message) for d in rules.diagnostics)
         assert got_rules == sorted(
             (d["severity"], d["code"], d["path"], d["message"]) for d in case["expectRules"]

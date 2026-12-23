@@ -249,7 +249,6 @@ public class DependencyConformanceTests : IDisposable
         {
             // The RULES arm (ADR-0066): the permission-name check judges only what the project owns,
             // so a dependency's operation or derived command is never reported.
-            Assert.Same(imports, (result.Root as MetaRoot)?.ImportScope);
             var settings = NeutralConfig.Read(projectDir)?.Rules ?? RulesSettings.Default;
             var got = MetaObjects.Core.Transition.RulesCheck.Check(result.Root, settings).Diagnostics
                 .Select(d => $"{d.Severity} | {d.Code} | {d.Path} | {d.Message}");

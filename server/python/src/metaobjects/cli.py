@@ -3533,12 +3533,7 @@ def _verify_rules(args: argparse.Namespace, model: "_VerifyModel | None") -> int
     """
     if model is None:
         return 0
-    collection = model.collection
-    result = check_rules(
-        model.root,
-        rules_settings_of(model.root),
-        imported=collection.imported if collection is not None else None,
-    )
+    result = check_rules(model.root, rules_settings_of(model.root))
     if result.summary is None:
         return 0
     s = result.summary

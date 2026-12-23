@@ -814,7 +814,8 @@
     {
       "name": "a-dependency-operation-is-not-judged-for-its-permission-name",
       "tree": {
-        "metaobjects/meta.app.json": "{\"metadata.root\":{\"package\":\"app\",\"children\":[{\"object.entity\":{\"name\":\"Order\",\"children\":[{\"source.rdb\":{\"@table\":\"orders\"}},{\"field.long\":{\"name\":\"id\"}},{\"field.enum\":{\"name\":\"state\",\"@values\":[\"open\",\"shipped\"],\"@default\":\"open\",\"children\":[{\"transition.action\":{\"name\":\"ship\",\"@from\":[\"open\"],\"@to\":\"shipped\"}},{\"transition.action\":{\"name\":\"reopen\",\"@from\":[\"shipped\"],\"@to\":\"open\"}}]}},{\"identity.primary\":{\"name\":\"pk\",\"@fields\":[\"id\"]}}]}},{\"api.operational\":{\"name\":\"OrderApi\",\"children\":[{\"operation.query\":{\"name\":\"orderById\",\"@outputRef\":\"Order\"}},{\"operation.query\":{\"name\":\"customerOf\",\"@outputRef\":\"acme::common::Customer\",\"@permission\":\"orders.read\"}}]}}]}}"
+        "metaobjects/meta.app.json": "{\"metadata.root\":{\"package\":\"app\",\"children\":[{\"object.entity\":{\"name\":\"Order\",\"children\":[{\"source.rdb\":{\"@table\":\"orders\"}},{\"field.long\":{\"name\":\"id\"}},{\"field.enum\":{\"name\":\"state\",\"@values\":[\"open\",\"shipped\"],\"@default\":\"open\",\"children\":[{\"transition.action\":{\"name\":\"ship\",\"@from\":[\"open\"],\"@to\":\"shipped\"}},{\"transition.action\":{\"name\":\"reopen\",\"@from\":[\"shipped\"],\"@to\":\"open\"}}]}},{\"identity.primary\":{\"name\":\"pk\",\"@fields\":[\"id\"]}}]}},{\"api.operational\":{\"name\":\"OrderApi\",\"children\":[{\"operation.query\":{\"name\":\"orderById\",\"@outputRef\":\"Order\"}},{\"operation.query\":{\"name\":\"customerOf\",\"@outputRef\":\"acme::common::Customer\",\"@permission\":\"orders.read\"}}]}},{\"object.entity\":{\"name\":\"Vip\",\"extends\":\"acme::common::Customer\",\"children\":[{\"source.rdb\":{\"@table\":\"vips\"}}]}}]}}",
+        "metaobjects/meta.overlay.json": "{\"metadata.root\":{\"package\":\"acme::common\",\"children\":[{\"object.entity\":{\"name\":\"Customer\",\"overlay\":true,\"children\":[{\"field.enum\":{\"name\":\"status\",\"children\":[{\"transition.action\":{\"name\":\"close\",\"@description\":\"Closes the account.\"}},{\"transition.action\":{\"name\":\"expire\",\"@from\":[\"active\"],\"@to\":\"closed\"}}]}}]}},{\"api.operational\":{\"name\":\"CustomerApi\",\"overlay\":true,\"children\":[{\"operation.query\":{\"name\":\"customerById\",\"@description\":\"One customer.\"}},{\"operation.query\":{\"name\":\"customerByEmail\",\"@outputRef\":\"Customer\"}}]}}]}}"
       },
       "treeFiles": {
         ".metaobjects/deps/acme-common/acme-common.metaobjects.json": "artifacts/acme-common-v1-rules.json"
@@ -859,7 +860,8 @@
       },
       "expectFiles": [
         ".metaobjects/deps/acme-common/acme-common.metaobjects.json",
-        "metaobjects/meta.app.json"
+        "metaobjects/meta.app.json",
+        "metaobjects/meta.overlay.json"
       ],
       "expectImported": [
         "acme::common::Address",
@@ -884,6 +886,36 @@
           "code": "WARN_PERMISSION_DERIVED_NAME",
           "path": "app::OrderApi.orderById",
           "message": "operation.query \"orderById\" has no @permission, so it asks the policy about the derived name \"app.orderById\", which changes if the operation is renamed. Declare @permission, or @public: true."
+        },
+        {
+          "severity": "error",
+          "code": "WARN_PERMISSION_DERIVED_NAME",
+          "path": "app::Vip.status.close",
+          "message": "the command derived from transition \"close\" of \"Vip\" has no @permission, so it asks the policy about the derived name \"app.Vip.close\", which changes if the transition is renamed. Declare @permission, or @public: true."
+        },
+        {
+          "severity": "error",
+          "code": "WARN_PERMISSION_DERIVED_NAME",
+          "path": "app::Vip.status.reopen",
+          "message": "the command derived from transition \"reopen\" of \"Vip\" has no @permission, so it asks the policy about the derived name \"app.Vip.reopen\", which changes if the transition is renamed. Declare @permission, or @public: true."
+        },
+        {
+          "severity": "error",
+          "code": "WARN_PERMISSION_DERIVED_NAME",
+          "path": "app::Vip.status.expire",
+          "message": "the command derived from transition \"expire\" of \"Vip\" has no @permission, so it asks the policy about the derived name \"app.Vip.expire\", which changes if the transition is renamed. Declare @permission, or @public: true."
+        },
+        {
+          "severity": "error",
+          "code": "WARN_PERMISSION_DERIVED_NAME",
+          "path": "acme::common::Customer.status.expire",
+          "message": "the command derived from transition \"expire\" of \"Customer\" has no @permission, so it asks the policy about the derived name \"acme::common.Customer.expire\", which changes if the transition is renamed. Declare @permission, or @public: true."
+        },
+        {
+          "severity": "error",
+          "code": "WARN_PERMISSION_DERIVED_NAME",
+          "path": "acme::common::CustomerApi.customerByEmail",
+          "message": "operation.query \"customerByEmail\" has no @permission, so it asks the policy about the derived name \"acme::common.customerByEmail\", which changes if the operation is renamed. Declare @permission, or @public: true."
         }
       ]
     },

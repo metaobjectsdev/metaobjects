@@ -967,7 +967,7 @@ export async function verifyCommand(
 
   // -- business rules (ADR-0066) ----------------------------------------------
   function runRulesVerify(): number {
-    const result = checkRules(root, collection.rulesSettings, { imported: collection.imported });
+    const result = checkRules(root, collection.rulesSettings);
     if (result.summary === undefined) return 0;
     rulesSummary = result.summary;
     const s = result.summary;

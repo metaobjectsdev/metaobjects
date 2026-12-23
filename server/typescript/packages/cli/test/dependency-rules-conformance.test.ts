@@ -62,7 +62,7 @@ describe("dependency conformance: the rules arm", () => {
           importedPackages: collection.importedPackages,
           importedNodes: collection.importedNodes,
         });
-        const result = checkRules(loaded, collection.rulesSettings, { imported: collection.imported });
+        const result = checkRules(loaded, collection.rulesSettings);
         expect(result.diagnostics.map(key).sort()).toEqual((c.expectRules ?? []).map(key).sort());
       } finally {
         await rm(root, { recursive: true, force: true });
