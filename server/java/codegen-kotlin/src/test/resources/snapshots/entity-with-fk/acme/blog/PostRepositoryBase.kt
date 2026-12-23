@@ -4,10 +4,14 @@ import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.insertReturning
 import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.statements.UpdateStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
+import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.currentDialect
 
 /**
  * GENERATED — persistence repository base for Post. Do not hand-edit.
@@ -29,10 +33,16 @@ open class PostRepositoryBase {
 
     /** Insert a Post and return it with the persisted primary key. */
     open fun insert(dto: Post): Post = transaction {
-        val newId = PostTable.insert {
+        val values: PostTable.(InsertStatement<Number>) -> Unit = {
             it[PostTable.title] = dto.title
-        }[PostTable.id]
-        PostTable.selectAll().where { PostTable.id eq newId }.single().let(::rowToPost)
+        }
+        // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
+        if (currentDialect is PostgreSQLDialect) {
+            PostTable.insertReturning(body = values).single().let(::rowToPost)
+        } else {
+            val newId = PostTable.insert(values)[PostTable.id]
+            PostTable.selectAll().where { PostTable.id eq newId }.single().let(::rowToPost)
+        }
     }
 
     /** Overwrite every column of the row (present-non-null merge). Null if no such row. */

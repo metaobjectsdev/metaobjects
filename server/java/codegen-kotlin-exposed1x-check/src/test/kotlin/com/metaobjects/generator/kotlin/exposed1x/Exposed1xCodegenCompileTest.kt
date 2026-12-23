@@ -6,6 +6,7 @@ import com.metaobjects.generator.kotlin.KotlinExposedTableGenerator
 import com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator
 import com.metaobjects.generator.kotlin.KotlinNamesGenerator
 import com.metaobjects.generator.kotlin.KotlinRelationsGenerator
+import com.metaobjects.generator.kotlin.KotlinRepositoryGenerator
 import com.metaobjects.generator.kotlin.KotlinValidatorGenerator
 import com.metaobjects.generator.util.GeneratedFileWriter
 import com.metaobjects.metadata.ktx.loadDirectory
@@ -68,6 +69,7 @@ class Exposed1xCodegenCompileTest {
                 "KotlinRelationsGenerator" to KotlinRelationsGenerator(),
                 "KotlinFilterAllowlistGenerator" to KotlinFilterAllowlistGenerator(),
                 "KotlinValidatorGenerator" to KotlinValidatorGenerator(),
+                "KotlinRepositoryGenerator" to KotlinRepositoryGenerator(),
             )
 
             GeneratedFileWriter.beginRun().use { run ->
@@ -79,6 +81,11 @@ class Exposed1xCodegenCompileTest {
                         "templateRoot" to canonical.resolve("prompts").toString(),
                         // The ONE thing this test exists to exercise (issue #390).
                         "exposedApi" to "1",
+                        // The repository's optional methods, so their 1.x form is compiled too.
+                        "emitFindAll" to "true",
+                        "emitIndexFinders" to "true",
+                        "emitColumnWriter" to "true",
+                        "emitTransactionHook" to "true",
                     ))
                     gen.execute(loader)
                 }

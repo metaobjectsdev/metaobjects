@@ -1332,8 +1332,8 @@ the copies:
 
 | Port | Eject | Also writes |
 |---|---|---|
-| Java | `dto`, `value-object` | `Fr019SharedEnum` (the shared and provided enum files and their type references), `SpringRecordBuilder` (the `builder()` a record carries) |
-| Java | `output-parser` | `Fr019SharedEnum` |
+| Java | `dto`, `value-object` | `Fr019SharedEnum` (the shared and provided enum files and their type references), `SpringEnumWriter` (the text of every enum declaration, shared or nested in a record), `SpringRecordBuilder` (the `builder()` a record carries) |
+| Java | `output-parser` | `Fr019SharedEnum`, `SpringEnumWriter` |
 | Java | `output-prompt` | `OutputFormatSpecEmitter` (the `OutputFormatSpec` literal) |
 | Java | `entity` | the seven files above (no extractor: that is the `extractor` generator's) |
 | Kotlin | `entity` | `KotlinEnumEmitter` (the enum class file) |
@@ -1393,10 +1393,14 @@ their package line changed):
 ```bash
 mvn metaobjects:eject -Dnames=dto,value-object -Dport=java -Dpackage=com.acme.scratch   # in the scratch project
 d=codegen/src/main/java/com/acme/codegen
-cp scratch/codegen/src/main/java/com/acme/scratch/{Fr019SharedEnum,SpringRecordBuilder}.java $d/
-sed -i 's/com\.acme\.scratch/com.acme.codegen/g' $d/{Fr019SharedEnum,SpringRecordBuilder}.java
-sed -i -E 's/^import com\.metaobjects\.generator\.spring\.(Fr019SharedEnum|SpringRecordBuilder);/import com.acme.codegen.\1;/' $d/SpringDtoGenerator.java $d/SpringValueObjectGenerator.java
+cp scratch/codegen/src/main/java/com/acme/scratch/{Fr019SharedEnum,SpringEnumWriter,SpringRecordBuilder}.java $d/
+sed -i 's/com\.acme\.scratch/com.acme.codegen/g' $d/{Fr019SharedEnum,SpringEnumWriter,SpringRecordBuilder}.java
+sed -i -E 's/^import com\.metaobjects\.generator\.spring\.(Fr019SharedEnum|SpringEnumWriter|SpringRecordBuilder);/import com.acme.codegen.\1;/' $d/SpringDtoGenerator.java $d/SpringValueObjectGenerator.java
 ```
+
+`SpringEnumWriter` is newer than 1.3.5: with a 1.3.5 or older plugin, leave it out of the three
+commands. A copy made before it existed calls `SpringTypeMapper.writeEnumDeclaration`, which still
+works and writes the packaged text; call `SpringEnumWriter.write` instead to use the file you own.
 
 Both were run against copies made by 1.0.13 and built against the 1.1.0 artifacts, and the owned module
 compiled. `mvn metaobjects:eject -Dlist` keeps reporting such a copy as `DIFFERS`, because a copy

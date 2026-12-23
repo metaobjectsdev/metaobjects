@@ -8,6 +8,7 @@ import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 /**
  * The generated shapes must be constructible FROM JAVA, not only from Kotlin (#365).
@@ -78,5 +79,66 @@ class KotlinValueObjectJavaConstructionTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+    }
+
+    private val projectionFixture = """{
+      "metadata.root": { "package": "acme::demo", "children": [
+        { "object.entity": { "name": "Program", "children": [
+            { "field.long":   { "name": "id" } },
+            { "field.string": { "name": "title", "@required": true } },
+            { "source.rdb":   { "@table": "programs" } },
+            { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } }
+        ] } },
+        { "object.projection": { "name": "ProgramCard", "children": [
+            { "source.rdb":   { "@kind": "view", "@view": "v_program_card" } },
+            { "field.long":   { "name": "id", "extends": "acme::demo::Program.id", "@required": true } },
+            { "field.string": { "name": "title", "children": [
+                { "origin.passthrough": { "@from": "acme::demo::Program.title" } }
+            ] } },
+            { "identity.primary": { "name": "id", "extends": "acme::demo::Program.id" } }
+        ] } }
+      ] }
+    }""".trimIndent()
+
+    private fun generateProjection(vararg args: Pair<String, String>): Map<String, String> {
+        val outDir = Files.createTempDirectory("kgen-projection-builder-")
+        try {
+            val gen = KotlinEntityGenerator()
+            gen.setArgs(mapOf("outputDir" to outDir.toString(), *args))
+            gen.execute(loadString("test", projectionFixture))
+            return Files.walk(outDir).filter { it.isRegularFile() }.toList()
+                .associate { it.fileName.toString() to it.readText() }
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun `a projection has a builder only when the project asks for one`() {
+        val off = generateProjection()
+        assertFalse("Builder" in off.getValue("ProgramCard.kt"), off.getValue("ProgramCard.kt"))
+        assertEquals(off, generateProjection("emitProjectionBuilder" to "false"))
+
+        val on = generateProjection("emitProjectionBuilder" to "true")
+        assertEquals(off - "ProgramCard.kt", on - "ProgramCard.kt", "only the projection's file may change")
+        val caller = SourceFile.java(
+            "Caller.java",
+            """
+            package acme.demo;
+
+            public class Caller {
+                public static ProgramCard partial() {
+                    return ProgramCard.builder().id(7L).build();
+                }
+            }
+            """.trimIndent(),
+        )
+        val result = KotlinCompilation().apply {
+            sources = on.map { (name, text) -> SourceFile.kotlin(name, text) } + caller
+            inheritClassPath = true
+            messageOutputStream = System.out
+        }.compile()
+        assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
+        val card = result.classLoader.loadClass("acme.demo.Caller").getMethod("partial").invoke(null)
+        assertEquals("ProgramCard(id=7, title=null)", card.toString())
     }
 }
