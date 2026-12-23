@@ -116,6 +116,14 @@
             <groupId>com.metaobjects</groupId>
             <artifactId>metaobjects-codegen-kotlin</artifactId>
             <version>${project.version}</version>
+            <exclusions>
+                <!-- 61 MB that only a project generating Kotlin needs. The goals fetch it the first
+                     time there is a .kt file to check (MavenParserLibraries). -->
+                <exclusion>
+                    <groupId>org.jetbrains.kotlin</groupId>
+                    <artifactId>kotlin-compiler-embeddable</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.apache.maven.plugin-tools</groupId>
