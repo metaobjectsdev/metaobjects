@@ -390,6 +390,20 @@ describe("what a project's run changes", () => {
     expect(schemas.length).toBeGreaterThan(0);
     for (const p of schemas) expect(p.endsWith(".strict.schema.json"), p).toBe(true);
   });
+
+  test("maxIntegerEnumValues moves the widest integer range written as an enum", async () => {
+    const file = "schemas/acme/review/ReviewDraft.strict.schema.json";
+    const enumsAt = async (generator: Generator): Promise<Record<string, unknown>> => {
+      const tree = await emit(corpusCase("strict-small-integer"), [generator]);
+      const properties = jsonAt(tree, file)["properties"] as Record<string, JsonDoc>;
+      return Object.fromEntries(Object.entries(properties).filter(([, s]) => s["enum"] !== undefined).map(([n, s]) => [n, s["enum"]]));
+    };
+    for (const make of [jsonSchemaFile, refJsonSchemaFile]) {
+      expect(await enumsAt(make({ profile: "strict", maxIntegerEnumValues: 3 }))).toEqual({ effort: [-1, 0, 1, null] });
+      expect(await enumsAt(make({ profile: "strict", maxIntegerEnumValues: 0 }))).toEqual({});
+      expect(Object.keys(await enumsAt(make({ profile: "strict", maxIntegerEnumValues: 17 })))).toContain("pastTheLimit");
+    }
+  });
 });
 
 describe("the document states what the routes do beyond the happy path", () => {
