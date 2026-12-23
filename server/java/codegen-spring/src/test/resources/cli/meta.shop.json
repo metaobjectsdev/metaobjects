@@ -1,0 +1,34 @@
+{
+  "metadata.root": {
+    "package": "shop",
+    "children": [
+      {
+        "field.enum": {
+          "name": "Priority",
+          "abstract": true,
+          "@values": ["LOW", "MEDIUM", "HIGH"],
+          "@intValueMap": { "LOW": 10, "MEDIUM": 20, "HIGH": 30 }
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            { "source.rdb": { "@table": "orders" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "customerName", "@maxLength": 80 } },
+            {
+              "field.enum": {
+                "name": "status",
+                "@values": ["OPEN", "SHIPPED", "CLOSED"],
+                "@intValueMap": { "OPEN": 1, "SHIPPED": 2, "CLOSED": 9 }
+              }
+            },
+            { "field.enum": { "name": "priority", "extends": "shop::Priority" } },
+            { "identity.primary": { "name": "id", "@fields": "id" } }
+          ]
+        }
+      }
+    ]
+  }
+}

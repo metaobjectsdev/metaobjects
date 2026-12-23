@@ -5,6 +5,7 @@ import com.metaobjects.config.Dependencies;
 import com.metaobjects.config.NeutralConfig;
 import com.metaobjects.config.WireFormat;
 import com.metaobjects.generator.Generator;
+import com.metaobjects.generator.GeneratorSuite;
 import com.metaobjects.generator.GeneratorBase;
 import com.metaobjects.generator.util.GeneratedFileWriter;
 import com.metaobjects.generator.util.HashManifest;
@@ -537,7 +538,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
         MetaDataLoader loader = createLoader(projectClassLoader);
         // The same model refusals the generate goal makes before any generator runs: a model
         // gen refuses must not verify clean.
-        MetaDataGeneratorMojo.refuseModelCollisions(loader);
+        GeneratorSuite.refuseModelCollisions(loader);
         runFieldLintAdvisory(loader);
         int requirementErrors = runRequirementGate(loader);
 
@@ -715,7 +716,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
                 capture.carryCommittedFiles(committedFilesBeside(
                         projectRoot.resolve(".metaobjects").resolve(".gen-state"), projectRoot, false));
             }
-            for (int i : runOrder(generatorImpls)) {
+            for (int i : GeneratorSuite.runOrder(generatorImpls)) {
                 Generator gen = generatorImpls.get(i);
                 if (announce) getLog().info("MetaData Verify Mojo > Regenerating (in memory): " + gen.getClass().getName());
                 GeneratorParam param = params != null && i < params.size() ? params.get(i) : null;

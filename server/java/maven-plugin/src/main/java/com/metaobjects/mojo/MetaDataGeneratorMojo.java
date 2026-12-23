@@ -4,10 +4,10 @@ import com.metaobjects.MetaDataException;
 import com.metaobjects.config.Dependencies;
 import com.metaobjects.generator.Generator;
 import com.metaobjects.generator.GeneratorBase;
+import com.metaobjects.generator.GeneratorSuite;
 import com.metaobjects.generator.util.GeneratedFileWriter;
 import com.metaobjects.generator.util.HashManifest;
 import com.metaobjects.generator.util.OrphanSweep;
-import com.metaobjects.generator.util.RouteNaming;
 import com.metaobjects.loader.MetaDataLoader;
 import org.apache.maven.model.Resource;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
@@ -84,20 +84,6 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
     /** How this goal is named in a message telling the adopter what to run. */
     static final String OWNER = "mvn metaobjects:generate";
 
-    /**
-     * The refusals over the whole own object set that no single generator can make: two metadata
-     * packages generating into one output directory (#546, ERR_NAME_COLLISION) and two objects
-     * claiming one REST collection (ERR_COLLECTION_NAME_COLLISION). The generate goal and the
-     * verify goal both run them before any generator, so verify refuses the same model gen does.
-     */
-    static void refuseModelCollisions(MetaDataLoader loader) {
-        // FR-023: an object a dependency owns gets no route here, so it cannot collide with one.
-        List<com.metaobjects.object.MetaObject> own =
-                com.metaobjects.generator.util.GeneratorUtil.ownMetaObjects(loader);
-        com.metaobjects.generator.util.OutputPackageCollisions.assertDistinct(own);
-        RouteNaming.assertNoCollectionNameCollisions(own);
-    }
-
     @Override
     protected void executeGenerators(MetaDataLoader loader, List<Generator> generatorImpls) {
 
@@ -114,7 +100,7 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
         // `loader` is null in SourceRootRegistrationTest's unit tests, which exercise
         // only the post-loop registerGeneratedSourceRoots() logic below with no real
         // metadata — nothing to collide-check in that case.
-        if (loader != null) refuseModelCollisions(loader);
+        if (loader != null) GeneratorSuite.refuseModelCollisions(loader);
 
         List<String> selected = selectedEntities(loader);
         if (selected != null) {
@@ -156,7 +142,7 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
             if (loader != null) run.readModelText(loader.getRoot());
             if (genStateDir != null) {
                 run.configureManifest(genStateDir, projectRoot);
-                run.placeBy(placementOf(loader));
+                run.placeBy(GeneratorSuite.placementOf(loader));
                 run.carryCommittedFiles(committedFilesBeside(genStateDir, projectRoot, selected != null));
             }
 
@@ -169,7 +155,7 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
             Set<HashManifest.Owner> runOwners = new HashSet<>();
             List<GeneratorParam> params = getGenerators();
 
-            for (int i : runOrder(generatorImpls)) {
+            for (int i : GeneratorSuite.runOrder(generatorImpls)) {
                 Generator gen = generatorImpls.get(i);
                 getLog().info("MetaData Mojo > Executing Generator: " + gen.getClass().getName() );
                 GeneratorParam param = params != null && i < params.size() ? params.get(i) : null;
@@ -341,18 +327,6 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
         Set<Path> emittedThisBuild = new HashSet<>(emittedBy.keySet());
         emittedThisBuild.addAll(emitted);
         return emittedThisBuild;
-    }
-
-    /** Where manifest entries are filed (ADR-0064 Amendment 1): the loaded model's root-level objects, by name and package. */
-    static HashManifest.Placement placementOf(MetaDataLoader loader) {
-        if (loader == null) return null;
-        List<HashManifest.ModelObject> objects = new ArrayList<>();
-        for (com.metaobjects.object.MetaObject child : loader.getRoot().getChildren(com.metaobjects.object.MetaObject.class, false)) {
-            // getName() is package-qualified ("pkg::Name"); placement matches the bare name.
-            String name = child.getName() == null ? "" : child.getName();
-            objects.add(new HashManifest.ModelObject(name.substring(name.lastIndexOf("::") + 2), child.getPackage()));
-        }
-        return new HashManifest.Placement(objects);
     }
 
     private record Emission(HashManifest.Owner owner, String hash) {}
