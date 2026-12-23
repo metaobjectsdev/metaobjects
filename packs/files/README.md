@@ -1,8 +1,8 @@
 # Files pack (`@metaobjectsdev/pack-files`)
 
 Independent pack ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)) for describing
-how modeled objects serialize to and from local/record files (JSON, JSON Lines, and flat
-`key=value` settings files) and generating zero-dependency TypeScript codecs.
+how modeled objects serialize to and from local/record files (JSON, JSON Lines, flat
+`key=value` settings files, and flat Markdown lists) and generating zero-dependency TypeScript codecs.
 
 - **Provider id:** `metaobjects-files` (`filesProvider` / `provider`)
 - **Stability:** `preview` (`0.1.0`)

@@ -1,7 +1,7 @@
 # Read and write local record files with generated codecs
 
-Use MetaObjects to describe the typed records stored in local files (JSON, JSON Lines, or flat
-`key=value` configs), generate **zero-dependency** TypeScript codecs from the [`files`](../../packs/files/README.md)
+Use MetaObjects to describe the typed records stored in local files (JSON, JSON Lines, flat
+`key=value` configs, or flat Markdown lists), generate **zero-dependency** TypeScript codecs from the [`files`](../../packs/files/README.md)
 independent pack (`@metaobjectsdev/pack-files`), and keep all file I/O in your own application
 code using standard Node built-ins (`node:fs/promises`).
 
