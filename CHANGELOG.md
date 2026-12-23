@@ -24,6 +24,13 @@ here.**
   `cargo meta init`) or `meta init --docs-only --server <port>` for the agent context alone.
   `--docs-only` and `--config-only` are unchanged, as is a stack that includes `typescript`.
 
+- **rust: a provider subtype with `extendsBase` may no longer redeclare a base attribute under
+  its own name.** The Rust registry exempted every attribute that shared a name with
+  `<type>.base` from the ADR-0062 ownership check once `extendsBase` was set, so it accepted a
+  provider definition TypeScript and C# refuse with `ERR_PROVIDER_ATTR_SHADOW`. It now marks the
+  attributes it folds in (`TypeDefinition::folded_base_attrs`, replacing the `extends_base` flag)
+  and exempts only those, and only while they are unchanged from the registered base.
+
 ## [1.3.5] — 2026-12-22
 
 _npm `1.3.5` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.5`, NuGet `1.3.5`, Maven Central `8.3.5` and crates.io `1.3.5`._

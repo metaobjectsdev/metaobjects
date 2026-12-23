@@ -134,8 +134,10 @@ pub struct TypeDefinition {
     pub max_occurs: Option<i64>,
     pub default_name: Option<String>,
     pub references: Vec<ReferenceDescriptor>,
-    /// The attributes of the registered `<type>.base` were folded into this definition.
-    pub extends_base: bool,
+    /// The names of the attributes folded in unchanged from `<type>.base` (a provider subtype
+    /// with `extendsBase`). Only these are the base owner's; an attribute the subtype declares
+    /// itself under a base attribute's name is its own claim, as in TypeScript and C#.
+    pub folded_base_attrs: HashSet<String>,
 }
 
 impl TypeDefinition {
@@ -156,7 +158,7 @@ impl TypeDefinition {
             max_occurs: None,
             default_name: None,
             references: Vec::new(),
-            extends_base: false,
+            folded_base_attrs: HashSet::new(),
         }
     }
 
@@ -321,12 +323,18 @@ impl TypeRegistry {
         // subtype with `extendsBase`, e.g. object.report) is the base owner's, not a new
         // claim: it is not checked against the registering provider, and is stamped with
         // the owner the base attribute already has.
-        let base_names: HashSet<String> = if def.sub_type == SUBTYPE_BASE || !def.extends_base {
+        // Exempt only an attribute marked folded AND still identical to the registered base's
+        // (TypeScript compares the object itself); a redeclaration under the base name is a claim.
+        let base_names: HashSet<String> = if def.sub_type == SUBTYPE_BASE {
             HashSet::new()
         } else {
-            self.find(&def.type_name, SUBTYPE_BASE)
-                .map(|b| b.attributes.iter().map(|a| a.name.clone()).collect())
-                .unwrap_or_default()
+            let base = self.find(&def.type_name, SUBTYPE_BASE);
+            def.attributes
+                .iter()
+                .filter(|a| def.folded_base_attrs.contains(&a.name))
+                .filter(|a| base.is_some_and(|b| b.attributes.iter().any(|ba| ba == *a)))
+                .map(|a| a.name.clone())
+                .collect()
         };
         for attr in def
             .attributes
