@@ -1,5 +1,6 @@
 package com.metaobjects.generator;
 
+import com.metaobjects.MetaDataException;
 import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.generator.util.HashManifest;
 import com.metaobjects.generator.util.OrphanSweep;
@@ -15,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Supplier;
 
 /**
@@ -71,6 +73,36 @@ public final class GeneratorSuite {
         List<MetaObject> own = GeneratorUtil.ownMetaObjects(loader);
         OutputPackageCollisions.assertDistinct(own);
         RouteNaming.assertNoCollectionNameCollisions(own);
+    }
+
+    /** Who emitted a path first, and the hash of what it emitted there. */
+    public record Emission(HashManifest.Owner owner, String hash) {}
+
+    /**
+     * Refuse two generator/output-dir pairs emitting one path with different content: the output
+     * would depend on which ran last. Byte-identical re-emission is one file.
+     *
+     * @param emissions what a run emitted ({@code GeneratedFileWriter.Run#emissions()})
+     * @param emittedBy the first emitter of every path so far, added to here
+     * @param runner    how the refusal names the runner
+     */
+    public static void refuseSharedPaths(Map<Path, Map<HashManifest.Owner, String>> emissions,
+                                         Map<Path, Emission> emittedBy, String runner) {
+        List<String> shared = new ArrayList<>();
+        for (Path path : new TreeSet<>(emissions.keySet())) {
+            for (Map.Entry<HashManifest.Owner, String> e : emissions.get(path).entrySet()) {
+                Emission previous = emittedBy.putIfAbsent(path, new Emission(e.getKey(), e.getValue()));
+                if (previous != null && !previous.owner().equals(e.getKey()) && !previous.hash().equals(e.getValue())) {
+                    shared.add(path + " ('" + previous.owner() + "' and '" + e.getKey() + "')");
+                }
+            }
+        }
+        if (!shared.isEmpty()) {
+            throw new MetaDataException("Two generators of " + runner + " emitted the same "
+                    + "file with different content, so each would overwrite the other's output: "
+                    + String.join(", ", shared) + ". Configure only one generator to emit it, in one output "
+                    + "directory.");
+        }
     }
 
     /** Where manifest entries are filed (ADR-0064 Amendment 1): the loaded model's root-level

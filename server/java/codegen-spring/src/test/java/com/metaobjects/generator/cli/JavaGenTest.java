@@ -161,6 +161,19 @@ public class JavaGenTest {
     }
 
     @Test
+    public void twoGeneratorsWritingOneFileDifferentlyFail() throws IOException {
+        Files.writeString(project.resolve("build/meta.json"), read("build/meta.json").replace(
+                "\"object.entity\": {",
+                "\"object.value\": { \"name\": \"Address\", \"children\": "
+                        + "[ { \"field.string\": { \"name\": \"city\" } } ] } }, { \"object.entity\": {"));
+
+        assertEquals(1, gen("--generators", "entity,value-object", "--arg", "entity.type=interface"));
+
+        assertTrue(err.toString(), err.toString().contains("different content"));
+        assertTrue(err.toString(), err.toString().contains("Address.java"));
+    }
+
+    @Test
     public void aPerGeneratorArgReachesOnlyThatGenerator() throws IOException {
         assertEquals(err.toString(), 0, gen("--generators", "names", "--arg", "names.outputDir=names-out"));
         assertEquals(List.of("shop/OrderNames.java"), files("names-out"));

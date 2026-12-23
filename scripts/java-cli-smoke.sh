@@ -84,6 +84,10 @@ set -e
 [ "$code" -eq 1 ] || fail "a missing required generator exited $code, not 1"
 grep -q 'value-object' "$WORK/refused.txt" || fail "the requires refusal did not name value-object"
 
+java -jar "$JAR" --list >"$WORK/list.txt" || fail "--list failed"
+grep -q '^names ' "$WORK/list.txt" || fail "--list did not name names"
+! grep -q '^plantuml ' "$WORK/list.txt" || fail "--list named plantuml, which the jar does not ship"
+
 if command -v ant >/dev/null 2>&1; then
   echo "==> ant: <java jar=...> gen"
   mkdir -p "$WORK/ant/build"

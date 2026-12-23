@@ -123,6 +123,8 @@ public final class JavaGen {
 
     private void list() {
         for (GeneratorRegistry.GeneratorInfo info : GeneratorRegistry.list().values()) {
+            String classFile = info.classname().replace('.', '/') + ".class";
+            if (JavaGen.class.getClassLoader().getResource(classFile) == null) continue;
             String needs = info.requires().isEmpty() ? ""
                     : " (needs " + String.join(", ", info.requires()) + ")";
             out.println(String.format("%-26s %s%s", info.stableName(), info.description(), needs));
@@ -292,6 +294,7 @@ public final class JavaGen {
             // ERR_GEN_SYNTAX: a file that did not parse was never written; refuse before the manifest is.
             run.assertSyntaxClean();
             run.flush();
+            GeneratorSuite.refuseSharedPaths(run.emissions(), new HashMap<>(), OWNER);
 
             // As in the plugin, a refused file (edited by hand, or never generated) is a warning
             // naming the file, and never a failed run.
