@@ -60,12 +60,7 @@ export function parseArgs(argv) {
  * @returns {boolean} whether the package currently carries `tag`
  */
 function hasTag(name, tag) {
-  let listing;
-  try {
-    listing = execFileSync("npm", ["dist-tag", "ls", name], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  } catch {
-    return false; // an unreachable package carries no tag; the write below reports the real error
-  }
+  const listing = execFileSync("npm", ["dist-tag", "ls", name], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   return listing.split("\n").some((l) => l.startsWith(`${tag}:`));
 }
 
@@ -111,8 +106,8 @@ function run(plan) {
   }
 
   if (failures > 0 && plan.action === "rm") {
-    console.error(`\n${failures} package(s) refused. A 403 on DELETE is npm's 2026-07-31 restriction on\n` +
-      "package access. The remedy that works is to repoint the tag at the current release:\n" +
+    console.error(`\n${failures} package(s) failed. A 403 on DELETE is npm's 2026-07-31 restriction on\n` +
+      "package access. The remedy for that is to repoint the tag at the current release:\n" +
       `  node scripts/npm-dist-tag.mjs add <version> ${plan.tag}`);
   }
   return failures === 0 ? 0 : 1;
