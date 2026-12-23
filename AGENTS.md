@@ -122,9 +122,10 @@ by `id-token: write` INSIDE a workflow run. There is no long-lived NuGet key to 
 locally — only a `NUGET_USER` username. npm publishes from the workstation by STAGING
 (`scripts/release.mjs` uploads with `npm stage publish`; the owner approves each staged package
 with 2FA), with `publish-npm.yml` (trusted publishing) as a manual fallback that no tag triggers.
-PyPI and Maven Central publish LOCALLY in the RC
-dance and must: `publish-python.yml` and `publish-java.yml` take no version override, so they
-would publish the committed (non-RC) version; only `publish-csharp.yml` has a `version` input.
+PyPI publishes from `publish-python.yml` (OIDC trusted publishing, `pypi` environment) and Maven
+Central from `publish-java.yml` or a local deploy (see `docs/RELEASING.md`). `publish-python.yml` and
+`publish-java.yml` take no version override, so they publish the committed version; only
+`publish-csharp.yml` has a `version` input.
 (To toggle it: `gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=true` — `-F`
 for a TYPED boolean, since `-f` sends the string `"true"` and 422s.)
 
