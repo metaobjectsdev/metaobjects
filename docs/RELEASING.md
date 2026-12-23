@@ -182,11 +182,17 @@ Amendment 2). Its last published version is 1.2.3, and it stays on the registry.
    `workspace:*`; only bun rewrites that to the concrete version in the published tarball. `npm
    publish` ships the literal string `"workspace:*"` and breaks every consumer.
 
-2. **After ANY version bump, regenerate the lockfile: `rm bun.lock && bun install`.** `bun publish`
+2. **After ANY version bump, move the versions in the lockfile too:
+   `node scripts/lock-versions.mjs && bun install --frozen-lockfile`.** `bun publish`
    resolves `workspace:*` from `bun.lock`, *not* the live `package.json`. A plain `bun install`
    reports "no changes" and keeps the **stale** member versions — so packages publish with sibling
-   deps pinned to the *previous* version (uninstallable). Then **verify** by inspecting a packed
-   tarball, not just that it packs:
+   deps pinned to the *previous* version (uninstallable). **Never delete `bun.lock` to refresh it:**
+   that also re-resolves every third-party range, so the release ships dependencies nobody tested.
+   The 1.3.5 cut did that, picked up a new `bun-types`, and stopped with npm already public.
+   `scripts/lock-versions.mjs` rewrites only the lockstep packages' version lines;
+   `scripts/release.mjs` and `scripts/prerelease.mjs` use it, and both stop before publishing if any
+   other line of the lock changed or the packages do not build and typecheck. Then **verify** by
+   inspecting a packed tarball, not just that it packs:
    ```bash
    cd server/typescript/packages/cli && bun pm pack --destination /tmp/p
    tar -xzOf /tmp/p/*.tgz package/package.json | grep '@metaobjectsdev'   # must show the version you're releasing
@@ -576,7 +582,7 @@ Spot-check `dist` reflects the change (a deleted source's `.js` is gone, new cod
 
 ```bash
 # bump the candidate set to <version>-rc.N (sed the "version" field in each publish-candidate package.json)
-rm bun.lock && bun install                       # CRITICAL — re-pins workspace versions
+node scripts/lock-versions.mjs && bun install --frozen-lockfile   # CRITICAL — re-pins workspace versions (rule 2)
 # verify a packed tarball's deps show <version>-rc.N (rule 2)
 # publish each package in tier order:
 ( cd <pkg-dir> && bun publish --tag=next )
@@ -666,7 +672,7 @@ scripts/ci-local.sh --strict-toolchains        # must end "LOCAL CI PASSED"
 
 ```bash
 # bump the candidate set to the final <version>
-rm bun.lock && bun install
+node scripts/lock-versions.mjs && bun install --frozen-lockfile
 # verify packed deps (rule 2); commit "chore(release): <version>"
 node scripts/eject-release-gate.mjs <version>    # must exit 0; refuses while eject.pending has entries
 ( cd <pkg-dir> && bun publish )                  # default tag = latest, tier order

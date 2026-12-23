@@ -126,7 +126,7 @@ Then spot-check `dist` reflects the change (a deleted file is gone, new code pre
 
 ```bash
 # bump the lockstep set to <version>-rc.1 (sed the "version" field of each)
-rm bun.lock && bun install        # CRITICAL: re-pins workspace:* from the lockfile, not package.json
+node scripts/lock-versions.mjs && bun install --frozen-lockfile   # CRITICAL: re-pins workspace:* from the lockfile, not package.json
 # verify a packed tarball pins siblings to the RC (catches the stale-lockfile bug):
 ( cd server/typescript/packages/cli && bun pm pack --destination /tmp/p )
 tar -xzOf /tmp/p/*.tgz package/package.json | grep '@metaobjectsdev'   # must show <version>-rc.1, no workspace:*
@@ -158,7 +158,7 @@ and get explicit human confirmation before Phase 7. Do not auto-promote.
 
 ## Phase 7 — Promote to `latest`
 
-Bump the set `-rc.N` → final `<version>`, `rm bun.lock && bun install`, re-verify
+Bump the set `-rc.N` → final `<version>`, `node scripts/lock-versions.mjs && bun install --frozen-lockfile`, re-verify
 packed deps = `<version>`, commit `chore(release): <version>`, then
 `( cd <pkg> && bun publish )` in tier order.
 
@@ -204,7 +204,7 @@ version FAILS by design — skip what's done, never force.
 
 ## Common mistakes
 - **Shipping stale `dist`** — forgot `bun run clean && bun run build`; the tarball lacks your change.
-- **Not regenerating `bun.lock`** after a version bump — siblings publish pinned to the *previous* version (uninstallable). Always `rm bun.lock && bun install`, then verify the packed tarball.
+- **Not updating `bun.lock`** after a version bump — siblings publish pinned to the *previous* version (uninstallable). Always `node scripts/lock-versions.mjs && bun install --frozen-lockfile`; never delete the lock, which re-resolves every third-party dependency. Then verify the packed tarball.
 - **`npm publish` instead of `bun publish`** — ships the literal `workspace:*`, breaking every consumer.
 - **Bumping NuGet/PyPI/Maven** version refs in docs — those are separate release lines; npm-only.
 - **Trusting "CI is green"** without checking it's green on the *release SHA*.

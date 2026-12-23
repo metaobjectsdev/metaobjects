@@ -13,13 +13,13 @@
 // or expected-registry.json moved). scripts/lib/rust-release.mjs holds those rules.
 //
 // --preflight-only is NOT --dry-run. --dry-run still runs Phase 1, which writes the
-// new version into every package.json of the lockstep set, rebuilds, and regenerates bun.lock —
+// new version into every package.json of the lockstep set and into bun.lock, and rebuilds —
 // nothing reverts that, and this repo carries a scar from a corrupting version bump.
 // --preflight-only returns before any of it, so it is the safe way to exercise a
 // preflight change.
 //
 // Collapses the manual 11-phase ceremony into one command: preflight → bump →
-// build → relock → pack-verify → [CONFIRM] → commit → publish (tier order) → tag →
+// relock → build + typecheck → pack-verify → [CONFIRM] → commit → publish (tier order) → tag →
 // push → smoke-verify. It is the DIRECT-to-`latest` path (no RC) — correct for the
 // common patch/minor where dependencies + package structure don't change; the
 // pack-verify + post-publish external smoke are the safety net the RC used to
@@ -38,6 +38,7 @@ import { promoteChangelog } from "./lib/changelog-promote.mjs";
 import { FRAGMENT_DIR, assembleChangelog, fragmentProblems, readFragments } from "./lib/changelog-fragments.mjs";
 import { createInterface } from "node:readline/promises";
 import { publishSet } from "./publish-set.mjs";
+import { relockProblem, setLockVersions } from "./lock-versions.mjs";
 import { mavenVersion } from "./maven-coordinate.mjs";
 import {
   RUST_DIR, RUST_TAG_PREFIX, bumpRustManifest, crateVersionTaken, newestRustTag, rustPublishDecision,
@@ -321,12 +322,23 @@ if (rust.publish) {
   ok(`bumped the Rust workspace → ${VERSION} (${rustManifests.length} manifests, Cargo.lock)`);
 }
 
-// --- PHASE 2+3: clean build + relock --------------------------------------
+// --- PHASE 2+3: relock + clean build --------------------------------------
+// The tested bun.lock is kept: only our own version lines move in it (scripts/lock-versions.mjs
+// says why). Compared again after the build, so nothing in between can have re-resolved it.
+const relocked = setLockVersions(readFileSync("bun.lock", "utf8"), set.map((p) => p.dir), VERSION);
+writeFileSync("bun.lock", relocked);
+const assertLockKept = () => {
+  const problem = relockProblem(relocked, readFileSync("bun.lock", "utf8"));
+  if (problem !== null) die(problem);
+};
+sh("bun install --frozen-lockfile", { quiet: true });
+assertLockKept();
+ok(`bun.lock: ${set.length} version lines → ${VERSION}, every dependency as tested`);
 sh("bun run clean", { quiet: true });
 sh("bun run build", { quiet: true });
-ok("clean rebuild");
-sh("rm -f bun.lock && bun install", { quiet: true });
-ok("lockfile regenerated");
+sh("bun run typecheck", { quiet: true });
+assertLockKept();
+ok("clean rebuild + typecheck");
 
 // --- pack-verify: the cli tarball pins siblings to VERSION, no workspace:* --
 const p = mkdtempSync(join(tmpdir(), "rel-pack-"));
