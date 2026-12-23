@@ -101,6 +101,9 @@ def read_trx(path):
 def read_surefire(t0, named=frozenset()):
     cases = []
     for p in sorted(glob.glob("**/target/surefire-reports/TEST-*.xml", recursive=True)):
+        cls_of_file = os.path.basename(p)[len("TEST-"):-len(".xml")]
+        if named and cls_of_file not in named and cls_of_file.rsplit(".", 1)[-1] not in named:
+            continue  # surefire names each report TEST-<class>.xml; skip the unnamed unparsed
         if os.path.getmtime(p) < t0:
             continue  # left over from an earlier build of this checkout
         module = p.split(os.sep + "target" + os.sep)[0]
@@ -221,13 +224,14 @@ def add_suite(out_dir, suite):
             with contextlib.suppress(ValueError, OSError):
                 with open(path) as fh:
                     report = json.load(fh)
-        ci = ci_context()
-        same_run = (isinstance(report, dict) and report.get("commit") == git_commit()
-                    and (report.get("ci") or {}).get("run_id") == (ci or {}).get("run_id")
-                    and (report.get("ci") or {}).get("run_attempt") == (ci or {}).get("run_attempt"))
-        if not same_run or report.get("schema") != SCHEMA:
+        commit, ci = git_commit(), ci_context()
+
+        def run_key(c, ctx):
+            return c, (ctx or {}).get("run_id"), (ctx or {}).get("run_attempt")
+        if (not isinstance(report, dict) or report.get("schema") != SCHEMA
+                or run_key(report.get("commit"), report.get("ci")) != run_key(commit, ci)):
             # A report left by another commit or CI run is replaced, never merged into.
-            report = {"schema": SCHEMA, "commit": git_commit(), "date": suite["started"],
+            report = {"schema": SCHEMA, "commit": commit, "date": suite["started"],
                       "machine": machine(), "ci": ci, "suites": []}
         report["suites"] = [s for s in report["suites"] if (s["port"], s["suite"]) != (suite["port"], suite["suite"])]
         report["suites"].append(suite)
