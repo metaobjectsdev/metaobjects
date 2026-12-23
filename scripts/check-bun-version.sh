@@ -2,14 +2,13 @@
 #
 # Guard: the bun on THIS machine must not lag the version the hosted workflows pin.
 #
-# Why this exists: the self-hosted runners execute `scripts/ci-local.sh` with the
-# bun on the runner's PATH snapshot (`~/.bun/bin/bun`), while every hosted workflow
-# installs a PINNED bun via `oven-sh/setup-bun` (`bun-version: 'X.Y.Z'`). Those two
-# paths share no source of truth, so the local bun can silently fall behind for
-# months — and on 2026-08-05 it had: the box sat on 1.3.8 while the workflows
-# pinned 1.3.14.
+# Why this exists: a local `scripts/ci-local.sh` run uses the bun on PATH, while every
+# workflow installs a PINNED bun via `oven-sh/setup-bun` (`bun-version: 'X.Y.Z'`).
+# Those two paths share no source of truth, so the local bun can silently fall behind
+# for months — and on 2026-08-05 it had: the self-hosted machine that ran local-ci then
+# sat on 1.3.8 while the workflows pinned 1.3.14.
 #
-# That drift was NOT cosmetic. The stale bun CRASHED and HUNG on the runner:
+# That drift was NOT cosmetic. The stale bun CRASHED and HUNG there:
 # `Illegal instruction (core dumped) bun test` on one run, a 20-30 minute job-cap
 # stall on others, and a 464ms test consuming 60s on another — 6+ red lanes in a
 # single day, each costing a full re-run to learn nothing, because a crashed
@@ -61,10 +60,10 @@ if [ "$oldest" = "$local_ver" ]; then
 
   ✖ bun on this machine LAGS the version the hosted workflows pin.
 
-      local  (runner PATH): $local_ver
+      local  (on PATH)    : $local_ver
       pinned (setup-bun)  : $pinned_ver
 
-  A stale bun has crashed and stalled the self-hosted lanes before —
+  A stale bun has crashed and stalled these lanes before —
   'Illegal instruction (core dumped)' and job-cap timeouts with no failing
   test name, which look like flakes and cost a re-run each. Fix with:
 

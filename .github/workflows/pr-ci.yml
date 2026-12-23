@@ -41,7 +41,7 @@ name: pr-ci
 #
 # SECURITY: this is a `pull_request` workflow on GitHub-hosted runners with a read-only
 # token and no secrets, so fork-submitted code cannot reach anything. It must NEVER move
-# onto the self-hosted runner (see local-ci.yml, which must never gain this trigger).
+# onto a self-hosted runner.
 
 on:
   pull_request:
@@ -128,10 +128,8 @@ jobs:
         run: scripts/ci-local.sh --only "$LANE" --no-integration --strict-toolchains
 
   # TS SLOW lane: the same `--only ts-slow` selection and sidecar as local-ci.yml's
-  # ts-slow job, on a hosted runner. That job is not called from here: local-ci.yml runs
-  # on the self-hosted runner and must never gain a pull_request trigger, and wrapping its
-  # job in a reusable workflow would rename the job in run history, which
-  # scripts/ci-ports-to-run.sh reads by name. Both jobs call the same script, so the
+  # ts-slow job. That job is not called from here: wrapping it in a reusable workflow
+  # would rename the job in run history, which scripts/ci-ports-to-run.sh reads by name. Both jobs call the same script, so the
   # check itself has one definition. Measured on hosted runners: about 8 minutes, in
   # parallel with the other lanes.
   ts-slow:

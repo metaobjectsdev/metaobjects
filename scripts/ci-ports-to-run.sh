@@ -101,9 +101,8 @@ not_green_ports() {
 
 # Ask the API for each lane's newest verdict on main, newest run first.
 #
-# curl + jq rather than `gh`: both are in /usr/bin on the self-hosted runner, while `gh`
-# is on a user PATH the runner service does not necessarily inherit. A missing binary
-# here would fail open to the full matrix, which is safe but silently expensive forever.
+# curl + jq, both on GitHub's hosted image. A missing binary here would fail open to the
+# full matrix, which is safe but silently expensive forever.
 fetch_verdicts() {
   local repo="${GITHUB_REPOSITORY:-}" token="${GITHUB_TOKEN:-}" api="${GITHUB_API_URL:-https://api.github.com}"
   [ -n "$repo" ] && [ -n "$token" ] || return 1
@@ -136,7 +135,7 @@ AFFECTED="$("$HERE/ci-affected-ports.sh" "$BASE" "$HEAD")"
 VERDICTS="$(fetch_verdicts)"
 if [ $? -ne 0 ]; then
   # Fail open, loudly. An API blip must not be able to shrink coverage; the cost of
-  # widening is one extra matrix on a runner that bills nothing.
+  # widening is one extra matrix on runners that bill nothing.
   echo "ci-ports-to-run: could not read lane history — selecting all ports" >&2
   union_ports $ALL
   exit 0

@@ -1,8 +1,9 @@
-# Local CI — runs on the maintainer's self-hosted runner at ZERO Actions cost.
+# After-merge and nightly checks, on GitHub-hosted runners (free for a public repo).
 #
-# SECURITY (public repo + self-hosted runner): this workflow must NEVER gain a
-# `pull_request` trigger. Push events to main can only come from users with
-# write access, so fork-submitted code cannot reach the runner. Keep it that way.
+# The file and job names stay from when it ran on a maintainer's machine:
+# scripts/ci-ports-to-run.sh reads this workflow's run history by both.
+#
+# Pull requests are pr-ci.yml's: a `pull_request` trigger here would run every lane twice.
 #
 # Tiers:
 #   push to main        -> ports not known-green (scripts/ci-ports-to-run.sh)
@@ -32,11 +33,7 @@
 # scenario (the java+kotlin lanes alone booted ~30-40 serial containers). Each
 # port's PG helper honors METAOBJECTS_TEST_PG_URL and CREATEs a uniquely-named
 # database per scenario against the sidecar. The sidecar publishes 5432 to a
-# DYNAMIC host port (`ports: - 5432`, read back via job.services.*.ports) so
-# concurrent jobs on the shared self-hosted host never collide on a fixed port.
-#
-# Measured 2026-07-03 (pre-split, full tier, all ports in parallel, warm caches):
-#   detect 0.2m · gates 0.1m · csharp 2m · python 2.6m · ts 5.3m · java 9.8m
+# DYNAMIC host port (`ports: - 5432`, read back via job.services.*.ports).
 name: local-ci
 on:
   push:
@@ -53,19 +50,21 @@ on:
 
 # Least privilege, and `actions: read` is load-bearing: `detect` reads this
 # workflow's own past runs to find each lane's newest verdict. Declaring the block
-# also pins the token down from whatever the repo default happens to be — this is a
-# public repo whose jobs run on a self-hosted runner, and none of them writes.
+# also pins the token down from whatever the repo default happens to be; no job here
+# writes.
 permissions:
   contents: read
   actions: read
 
+# Per event, so a push to main supersedes an older push but never the nightly, which is the
+# full run with every database suite.
 concurrency:
-  group: local-ci-${{ github.ref }}
+  group: local-ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   detect:
-    runs-on: [self-hosted, linux]
+    runs-on: ubuntu-latest
     outputs:
       ports: ${{ steps.sel.outputs.ports }}
     steps:
@@ -90,13 +89,23 @@ jobs:
 
   gates:
     needs: detect
-    runs-on: [self-hosted, linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0          # leak-scan diffs against origin/main
           persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.14'
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
       - run: scripts/ci-local.sh --only gates --strict-toolchains
         env:
           # site-bijection lists the site repo through api.github.com; the token lifts it out of
@@ -108,12 +117,23 @@ jobs:
   ts-fast:
     needs: detect
     if: contains(needs.detect.outputs.ports, 'ts')
-    runs-on: [self-hosted, linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0          # the mutation gate needs a merge base with origin/main to diff-scope
           persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.14'
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
       - run: scripts/ci-local.sh --only ts-fast --strict-toolchains
 
   # TS UNIT lane — the per-package suites (metadata, render, runtime-ts + the
@@ -128,12 +148,22 @@ jobs:
   ts-unit:
     needs: detect
     if: contains(needs.detect.outputs.ports, 'ts')
-    runs-on: [self-hosted, linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.14'
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
       - run: scripts/ci-local.sh --only ts-unit --strict-toolchains
 
   # TS SLOW lane — build + docker/sidecar integration tests. Uses the shared
@@ -141,7 +171,7 @@ jobs:
   ts-slow:
     needs: detect
     if: contains(needs.detect.outputs.ports, 'ts')
-    runs-on: [self-hosted, linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
       postgres:
@@ -164,6 +194,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.14'
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
       - name: Postgres durability off (a throwaway database)
         # A service container takes no server flags, so set them on the running server. Its data
         # directory is already a tmpfs (options above); nothing in it needs to survive a crash.
@@ -201,7 +241,7 @@ jobs:
   java-slow:
     needs: detect
     if: contains(needs.detect.outputs.ports, 'java')
-    runs-on: [self-hosted, linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
       postgres:
@@ -224,6 +264,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: maven
       - name: Postgres durability off (a throwaway database)
         # A service container takes no server flags, so set them on the running server. Its data
         # directory is already a tmpfs (options above); nothing in it needs to survive a crash.
@@ -236,12 +281,14 @@ jobs:
           -c "SELECT pg_reload_conf()"
       - env:
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
-        run: scripts/ci-local.sh --only java-slow --strict-toolchains
+        run: |
+          METAOBJECTS_CI_M2_RUN_REPO="$HOME/.m2/repository" \
+            scripts/ci-local.sh --only java-slow --strict-toolchains
 
   python:
     needs: detect
     if: contains(needs.detect.outputs.ports, 'python')
-    runs-on: [self-hosted, linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
       postgres:
@@ -264,6 +311,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
       - name: Postgres durability off (a throwaway database)
         # A service container takes no server flags, so set them on the running server. Its data
         # directory is already a tmpfs (options above); nothing in it needs to survive a crash.
@@ -281,7 +331,7 @@ jobs:
   csharp:
     needs: detect
     if: contains(needs.detect.outputs.ports, 'csharp')
-    runs-on: [self-hosted, linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
       postgres:
@@ -304,6 +354,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('server/csharp/**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
       - name: Postgres durability off (a throwaway database)
         # A service container takes no server flags, so set them on the running server. Its data
         # directory is already a tmpfs (options above); nothing in it needs to survive a crash.
@@ -319,18 +379,30 @@ jobs:
         run: scripts/ci-local.sh --only csharp --strict-toolchains
 
   # The Rust port (preview, ADR-0065): fmt, clippy and the crate's tests, which run the
-  # registry and metamodel corpora. No database, so no sidecar. The runner service's PATH
-  # may not include Cargo's default bin directory, so the step adds it; rust-toolchain.toml
-  # pins the compiler, and rustup installs it on first use.
+  # registry and metamodel corpora. No database, so no sidecar. rust-toolchain.toml pins the
+  # compiler.
   rust:
     needs: detect
     if: contains(needs.detect.outputs.ports, 'rust')
-    runs-on: [self-hosted, linux]
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Install the pinned toolchain
+        # The hosted image carries rustup; this reads server/rust/rust-toolchain.toml.
+        run: ( cd server/rust && rustup toolchain install && rustup show active-toolchain )
+      - name: Cache Cargo registry and build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            server/rust/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('server/rust/Cargo.lock', 'server/rust/rust-toolchain.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
       - run: |
           export PATH="$HOME/.cargo/bin:$PATH"
           scripts/ci-local.sh --only rust --strict-toolchains
@@ -343,13 +415,23 @@ jobs:
   packs:
     needs: detect
     if: contains(needs.detect.outputs.ports, 'ts')
-    runs-on: [self-hosted, linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0          # the blocking/canary decision diffs against the push's base
           persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.14'
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
       - env:
           MO_CI_AFFECTED_BASE: ${{ github.event.before }}
         run: scripts/ci-local.sh --only packs --strict-toolchains
@@ -357,7 +439,7 @@ jobs:
   notify:
     needs: [detect, gates, ts-fast, ts-unit, ts-slow, java-slow, python, csharp, rust, packs]
     if: always() && contains(needs.*.result, 'failure')
-    runs-on: [self-hosted, linux]
+    runs-on: ubuntu-latest
     steps:
       - env:
           # env-indirection: head_commit.message is untrusted text — never
@@ -365,7 +447,8 @@ jobs:
           HEAD_MSG: ${{ github.event.head_commit.message }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
-          notify-send -u critical "local-ci FAILED: metaobjects" \
-            "$(printf '%s' "$HEAD_MSG" | head -n1)
-          $RUN_URL" || echo "notify-send unavailable; GitHub email still fires"
+          # A hosted runner has no desktop to notify: this is an error annotation on the run
+          # page, beside GitHub's own failure email. One line, with % escaped, so the commit
+          # subject cannot add a workflow command of its own.
+          subject="$(printf '%s' "$HEAD_MSG" | head -n1 | tr -d '\r' | sed 's/%/%25/g')"
+          echo "::error title=local-ci FAILED::${subject:-scheduled or manual run} $RUN_URL"
