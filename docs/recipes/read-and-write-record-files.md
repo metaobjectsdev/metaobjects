@@ -144,6 +144,7 @@ What `recordCodecFile()` writes into `outDir`:
 - **Unknown fields are ignored on decode and omitted on encode.** `decode` tolerates extra keys written by newer tools without failing, and drops them from the typed value; `encode` emits only declared fields.
 - **Top-level optional fields are written as `null` on encode**, matching MetaObjects' contract serializer rule.
 - **`rewrite<Name>(raw, changes?)` is the lossless direction** for records you own: it keeps unknown members with their values and never adds a declared member the source record does not carry. See [atomic rewrite](#atomic-rewrite-single-owner-files-only) below.
+- **A repeated key inside one record is a stated decision.** By default the last occurrence wins — that is what `JSON.parse` does, and it is the documented rule. Pass `duplicateKeys: "first"` to `decodeLines` to keep the first occurrence, or `duplicateKeys: "refuse"` to reject the line with a `duplicate_key` issue naming the line and the key.
 - **Unknown discriminator variants** return an issue with `code: "unknown_variant"` on `path: "<discriminator>"`; pass `{ skipUnknownVariants: true }` to `decodeLines` to skip future event types cleanly during rolling upgrades.
 
 ## 3. Read, tail, append, and rewrite with Node built-ins
@@ -166,6 +167,18 @@ export async function readLedger(path: string): Promise<FleetEvent[]> {
   }
   return records;
 }
+```
+
+A record whose JSON object repeats a key keeps the **last** occurrence by default. To decide
+instead, pass `duplicateKeys`:
+
+```ts
+// Keep the first occurrence of a repeated key:
+const firstWins = decodeLines(text, decodeFleetEvent, { duplicateKeys: "first" });
+
+// Or refuse such lines outright — each refused line gets an issue naming the line and the key:
+// { line: 2, path: "branch", code: "duplicate_key", message: 'duplicate key "branch"' }
+const strict = decodeLines(text, decodeFleetEvent, { duplicateKeys: "refuse" });
 ```
 
 ### Tail a live append-only JSONL file (byte offset + torn-line buffer + rotation reset)

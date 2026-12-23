@@ -648,6 +648,152 @@ describe("@fileFormat, @fileListFormat, and keys matrix", () => {
   });
 });
 
+describe("decodeLines duplicate-key policy", () => {
+  const DUP_LINE = '{"v":1,"type":"task.dispatched","ts":1766188800,"task":"t-1","branch":"first","branch":"second"}';
+
+  async function fleetModule() {
+    const root = await loadMetaJson(readFileSync(join(FIXTURES, "fleet-ledger/meta.json"), "utf8"));
+    const emitted = await emitCodecs(root);
+    const mod = await import(pathToFileURL(join(emitted.dir, "TaskDispatched.codec.ts")).href);
+    const base = await import(pathToFileURL(join(emitted.dir, "FleetEvent.codec.ts")).href);
+    const rt = await import(pathToFileURL(join(emitted.dir, "_codec.ts")).href);
+    return { mod, base, rt, cleanup: emitted.cleanup };
+  }
+
+  test("default keeps the last occurrence (the documented JSON.parse behavior)", async () => {
+    const { mod, rt, cleanup } = await fleetModule();
+    try {
+      const res = rt.decodeLines(DUP_LINE + "\n", mod.decodeTaskDispatched) as {
+        records: Array<Record<string, unknown>>;
+        issues: unknown[];
+      };
+      expect(res.issues).toEqual([]);
+      expect(res.records).toHaveLength(1);
+      expect(res.records[0]!.branch).toBe("second");
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("duplicateKeys: first keeps the first occurrence", async () => {
+    const { mod, rt, cleanup } = await fleetModule();
+    try {
+      const res = rt.decodeLines(DUP_LINE + "\n", mod.decodeTaskDispatched, { duplicateKeys: "first" }) as {
+        records: Array<Record<string, unknown>>;
+        issues: unknown[];
+      };
+      expect(res.issues).toEqual([]);
+      expect(res.records).toHaveLength(1);
+      expect(res.records[0]!.branch).toBe("first");
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("duplicateKeys: refuse rejects the line with an issue naming the line and the key", async () => {
+    const { mod, rt, cleanup } = await fleetModule();
+    try {
+      const cleanLine = '{"v":1,"type":"task.dispatched","ts":1766188800,"task":"t-1","branch":"good"}';
+      const text = `${cleanLine}\n${DUP_LINE}\n`;
+      const res = rt.decodeLines(text, mod.decodeTaskDispatched, { duplicateKeys: "refuse" }) as {
+        records: Array<Record<string, unknown>>;
+        issues: Array<{ line: number; path: string; code: string; message: string }>;
+      };
+      // Line 1 (no duplicate) still decodes; line 2 is refused and names line + key.
+      expect(res.records).toHaveLength(1);
+      expect(res.records[0]!.branch).toBe("good");
+      expect(res.issues).toEqual([
+        { line: 2, path: "branch", code: "duplicate_key", message: 'duplicate key "branch"' },
+      ]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("escaped spellings of one key count as the same key, for first and refuse", async () => {
+    const { mod, rt, cleanup } = await fleetModule();
+    try {
+      // \u0062ranch decodes to "branch": the same key as the plain spelling.
+      const escaped = '{"v":1,"type":"task.dispatched","ts":1766188800,"task":"t-1","branch":"first","\\u0062ranch":"second"}';
+      const first = rt.decodeLines(escaped + "\n", mod.decodeTaskDispatched, { duplicateKeys: "first" }) as {
+        records: Array<Record<string, unknown>>;
+      };
+      expect(first.records).toHaveLength(1);
+      expect(first.records[0]!.branch).toBe("first");
+      const refused = rt.decodeLines(escaped + "\n", mod.decodeTaskDispatched, { duplicateKeys: "refuse" }) as {
+        records: unknown[];
+        issues: Array<{ line: number; path: string; code: string; message: string }>;
+      };
+      expect(refused.records).toHaveLength(0);
+      expect(refused.issues).toEqual([{ line: 1, path: "branch", code: "duplicate_key", message: 'duplicate key "branch"' }]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("a repeated key inside a nested object is found, and its path names the location", async () => {
+    const root = await loadMetaJson(
+      JSON.stringify({
+        "metadata.root": {
+          package: "acme::nested",
+          children: [
+            {
+              "object.value": {
+                name: "Child",
+                children: [
+                  { "field.int": { name: "x", "@required": true } },
+                  { "field.string": { name: "y" } },
+                ],
+              },
+            },
+            {
+              "object.value": {
+                name: "Parent",
+                children: [{ "field.object": { name: "child", "@objectRef": "acme::nested::Child", "@required": true } }],
+              },
+            },
+          ],
+        },
+      }),
+    );
+    const emitted = await emitCodecs(root);
+    try {
+      const mod = await import(pathToFileURL(join(emitted.dir, "Parent.codec.ts")).href);
+      const rt = await import(pathToFileURL(join(emitted.dir, "_codec.ts")).href);
+      const line = '{"child":{"x":1,"x":2,"y":"s"}}';
+
+      const last = rt.decodeLines(line + "\n", mod.decodeParent);
+      expect(last.records[0].child.x).toBe(2);
+
+      const first = rt.decodeLines(line + "\n", mod.decodeParent, { duplicateKeys: "first" });
+      expect(first.issues).toEqual([]);
+      expect(first.records[0].child.x).toBe(1);
+
+      const refused = rt.decodeLines(line + "\n", mod.decodeParent, { duplicateKeys: "refuse" });
+      expect(refused.records).toHaveLength(0);
+      expect(refused.issues).toEqual([{ line: 1, path: "child.x", code: "duplicate_key", message: 'duplicate key "x"' }]);
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("a line without duplicates is untouched by first and refuse", async () => {
+    const { base, rt, cleanup } = await fleetModule();
+    try {
+      const sample = readFileSync(join(FIXTURES, "fleet-ledger/sample.jsonl"), "utf8");
+      const plain = rt.decodeLines(sample, base.decodeFleetEvent);
+      const first = rt.decodeLines(sample, base.decodeFleetEvent, { duplicateKeys: "first" });
+      const refuse = rt.decodeLines(sample, base.decodeFleetEvent, { duplicateKeys: "refuse" });
+      expect(first.records).toEqual(plain.records);
+      expect(first.issues).toEqual(plain.issues);
+      expect(refuse.records).toEqual(plain.records);
+      expect(refuse.issues).toEqual(plain.issues);
+    } finally {
+      cleanup();
+    }
+  });
+});
+
 describe("recordCodecFile guard errors", () => {
   test("refuses @fileListFormat on a non-array field", async () => {
     const root = await loadMetaJson(

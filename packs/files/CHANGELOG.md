@@ -17,3 +17,8 @@ Pack releases are tagged `pack-files-v<version>`.
   keeps unknown members with their values and adds no declared member the source record does not
   carry (no null fill-in for absent optional fields, no materialized `@default` values).
   `decode<Name>` / `encode<Name>` are unchanged.
+- `decodeLines` now states its repeated-key rule and lets a project choose it: a key repeated
+  inside one JSON Lines record keeps the **last** occurrence by default (the `JSON.parse`
+  behavior, now documented); `duplicateKeys: "first"` keeps the first occurrence, and
+  `duplicateKeys: "refuse"` rejects the line with a `duplicate_key` issue naming the line and
+  the key. Keys are compared decoded, so two spellings of one key count as the same key.
