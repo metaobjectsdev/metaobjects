@@ -119,8 +119,10 @@ or `SKIP_TS_TYPECHECK=1 git push`.
 that "nothing fires" as history. It came back because **NuGet cannot be published without
 it**: `publish-csharp.yml` uses Trusted Publishing (OIDC), and the short-lived key is minted
 by `id-token: write` INSIDE a workflow run. There is no long-lived NuGet key to publish with
-locally — only a `NUGET_USER` username. npm also publishes from its workflow with no stored token
-(`publish-npm.yml`, trusted publishing). PyPI and Maven Central publish LOCALLY in the RC
+locally — only a `NUGET_USER` username. npm publishes from the workstation by STAGING
+(`scripts/release.mjs` uploads with `npm stage publish`; the owner approves each staged package
+with 2FA), with `publish-npm.yml` (trusted publishing) as a manual fallback that no tag triggers.
+PyPI and Maven Central publish LOCALLY in the RC
 dance and must: `publish-python.yml` and `publish-java.yml` take no version override, so they
 would publish the committed (non-RC) version; only `publish-csharp.yml` has a `version` input.
 (To toggle it: `gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=true` — `-F`
@@ -477,7 +479,7 @@ PRs welcome. When contributing:
 
 For significant new features or architectural changes, open an issue first to discuss the approach.
 
-**Publishing:** To iterate an unreleased change against a downstream project, use [docs/features/prerelease.md](docs/features/prerelease.md) — publish to the private registry (`bun run prerelease:publish`), consume it, iterate, and revert with one verified command. For full public releases, see [docs/RELEASING.md](docs/RELEASING.md) — the procedure (RC → smoke-test → promote) plus the non-obvious gotchas (publish with `bun`, regen the lockfile after every version bump, runtime imports must be `dependencies`, verify a real external install in npm *and* pnpm).
+**Publishing:** To iterate an unreleased change against a downstream project, use [docs/features/prerelease.md](docs/features/prerelease.md) — publish to the private registry (`bun run prerelease:publish`), consume it, iterate, and revert with one verified command. For full public releases, see [docs/RELEASING.md](docs/RELEASING.md) — the procedure (RC → smoke-test → owner-approved staging) plus the non-obvious gotchas (pack with `bun`, stage with `npm stage publish` — the owner approves, regen the lockfile after every version bump, runtime imports must be `dependencies`, verify a real external install in npm *and* pnpm).
 
 **Never hardcode the npm publish set.** `scripts/publish-set.mjs` is the single source of
 truth for WHICH `@metaobjectsdev/*` packages a release publishes and in WHAT ORDER; both

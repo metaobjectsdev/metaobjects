@@ -1,16 +1,27 @@
 name: publish-python
 
-# Publishes the `metaobjects` Python package to PyPI using an API token.
-# Mirrors publish-csharp.yml / publish-npm.yml: tag-triggered or manual.
+# Publishes the `metaobjects` Python package to PyPI using OIDC trusted publishing: PyPI
+# checks GitHub's identity token for THIS workflow file and the `pypi` environment, so no API
+# token is stored in the publish path and each upload carries provenance.
+# Mirrors publish-npm.yml / publish-csharp.yml: tag-triggered or manual.
 #
-# We use a token (not OIDC Trusted Publishing) because the pypi.org trusted
-# publisher for this project isn't configured — the token works today. To switch
-# to OIDC later: add a GitHub publisher on PyPI (Owner `metaobjectsdev`, Repo
-# `metaobjects`, Workflow `publish-python.yml`), then drop `password:` below and
-# add `permissions: id-token: write`.
+# Two jobs, so the one that builds cannot publish:
+#   build    runs every guard (tag check, green-tests check, eject gate), builds sdist + wheel
+#            with uv, and uploads the artifact.
+#   publish  the only job with `id-token: write` and `environment: pypi`; uploads what `build`
+#            made. With a required reviewer on the `pypi` environment, the owner approves the
+#            upload in the Actions UI before it runs.
 #
-# One-time setup (repo Settings -> Secrets and variables -> Actions) — ALREADY SET:
-#   PYPI_API_TOKEN = a PyPI API token (pypi-...) with upload rights to `metaobjects`.
+# One-time OWNER setup, BEFORE the first run (docs/RELEASING.md, PyPI section):
+#   1. Create the `pypi` GitHub environment (Settings -> Environments) with a REQUIRED REVIEWER.
+#      Do this first: GitHub creates a missing environment with NO protection on first use.
+#   2. Register the publisher on PyPI (project `metaobjects` -> Settings -> Publishing ->
+#      Add): Owner `metaobjectsdev`, Repository `metaobjects`, Workflow `publish-python.yml`,
+#      Environment `pypi`.
+#
+# The PYPI_API_TOKEN secret is KEPT until the first OIDC publish has worked; the documented
+# fallback stays the manual `uv publish` (docs/RELEASING.md, PyPI procedure). This workflow no
+# longer reads it.
 #
 # PyPI versions are immutable — bump server/python's version, commit, then tag.
 #
@@ -23,7 +34,7 @@ on:
       - 'python-v*'
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -57,8 +68,31 @@ jobs:
         working-directory: server/python
         run: uv build --out-dir dist
 
-      - name: Publish to PyPI
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: server/python/dist
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    # The protected environment is the owner's approval gate: with a required reviewer the
+    # upload waits for the owner in the Actions UI. Created WITHOUT protection if missing —
+    # that is why the setup step above says to create it before the first run.
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write   # lets PyPI check this workflow's identity in place of a token
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: server/python/dist
+
+      # No `password:`. PyPI verifies the OIDC token minted for this job against the
+      # registered publisher (owner/repo/workflow/environment above).
+      - name: Publish to PyPI (OIDC trusted publishing)
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: server/python/dist
-          password: ${{ secrets.PYPI_API_TOKEN }}

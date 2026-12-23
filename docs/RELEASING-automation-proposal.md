@@ -1,9 +1,11 @@
 # Proposal: release automation — Changesets + OIDC Trusted Publishing
 
 **Status:** partly adopted. npm trusted publishing (publishing without a long-lived token)
-is now in place; [`RELEASING.md`](RELEASING.md) is the current procedure. The Changesets
-part is still a proposal, not adopted. The `releasing` skill is the gated workflow over
-the procedure. The "Current state" section below describes 0.11.x.
+is in place — as the MANUAL FALLBACK workflow; since 2026-12-23 the default npm route is
+staged publishing (`npm stage publish`, owner-approved with 2FA — npm is ending direct
+publishing with bypass-2FA tokens), and [`RELEASING.md`](RELEASING.md) is the current
+procedure. The Changesets part is still a proposal, not adopted. The `releasing` skill is
+the gated workflow over the procedure. The "Current state" section below describes 0.11.x.
 
 ## Current state (0.11.x)
 
