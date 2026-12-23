@@ -7,19 +7,24 @@ package com.metaobjects.generator.kotlin
 import com.metaobjects.generator.kotlin.ExposedApi
 import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.kotlin.ExposedImports
+import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinNaming
 import com.metaobjects.generator.kotlin.KotlinTphPlan
 import com.metaobjects.generator.kotlin.KotlinTypeMapper
 import com.metaobjects.generator.kotlin.PackageMapping
+import com.metaobjects.generator.kotlin.writer.KotlinClassName
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
 import com.metaobjects.generator.writer.CodeWriter
 
 import com.metaobjects.field.MapField
+import com.metaobjects.field.MetaField
 import com.metaobjects.field.ObjectField
 import com.metaobjects.generator.GeneratorIOWriter
 import com.metaobjects.generator.direct.MultiFileDirectGeneratorBase
 import com.metaobjects.identity.MetaIdentity
+import com.metaobjects.identity.SecondaryIdentity
+import com.metaobjects.index.LookupIndex
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.`object`.MetaObject
 import com.metaobjects.source.MetaSource
@@ -61,6 +66,17 @@ import com.metaobjects.generator.util.GeneratedFileWriter
  *    named columns, and a renamed/dropped column is a COMPILE error, not a silently skipped write.
  *  - `delete(id): Boolean`
  *
+ * ## Optional methods (each a generator arg, default `false`; off = the output is unchanged)
+ *  - `emitFindAll` — `findAll(): List<Entity>`, every row, with no limit.
+ *  - `emitIndexFinders` — one `findBy<Field>[And<Field>…]` per declared `identity.secondary`,
+ *    `identity.reference` and `index.lookup`. A secondary identity is unique, so its finder answers
+ *    `Entity?`; a partial one (`@where`) and every other key answer `List<Entity>`. An `@expr`
+ *    index names no field, so it gets no finder.
+ *  - `emitColumnWriter` — a public `writeColumns(stmt, dto)`, the counterpart of `rowTo<Entity>`,
+ *    for a caller's own insert, batch insert or upsert. `insert` writes through it.
+ *  - `emitTransactionHook` — a `protected open fun <T> inTransaction(block)` that every method runs
+ *    in, so a subclass can set up each transaction in one place.
+ *
  * ## Deferred to a Phase-2 follow-up (each SKIPPED with a log below):
  *   - `list`/`count` with the FR-009 filter + sort pipeline;
  *   - FR-018 M:N finders and ADR-0038 reverse finders;
@@ -77,6 +93,15 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
      * `exposedApi` generator arg (`<args><exposedApi>1</exposedApi></args>` in the pom).
      */
     protected fun exposedApi(): ExposedApi = ExposedApi.parse(getArg(ExposedApi.ARG_EXPOSED_API))
+
+    /**
+     * Where a `@provided` enum's class lives (`providedEnumNamespace` / `providedEnumPackages`),
+     * for a finder whose key is an enum — the same args every generator that types an enum takes.
+     */
+    private val providedEnums: Fr019SharedEnum.ProvidedEnumConfig
+        get() = Fr019SharedEnum.ProvidedEnumConfig.fromArgs(args)
+
+    private fun flag(arg: String): Boolean = (getArg(arg, "false") ?: "false").toBoolean()
 
     override fun getFilterClass(): Class<MetaObject> = MetaObject::class.java
 
@@ -173,17 +198,27 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         val hasAutoSet = autoSetFields.isNotEmpty()
         val hasOnUpdate = onUpdateFields.isNotEmpty()
 
+        val columnWriter = flag(ARG_EMIT_COLUMN_WRITER)
+        val transactionHook = flag(ARG_EMIT_TRANSACTION_HOOK)
+        val txn = if (transactionHook) "inTransaction" else "transaction"
+        val finders = if (flag(ARG_EMIT_INDEX_FINDERS)) indexFinders(entity, readScalarFields, pkFieldName) else emptyList()
+
         val w = KotlinWriter().packageName(pkg)
+
+        // The caller-supplied columns: every writable one but the key and the @autoSet ones.
+        fun callerColumns(stmt: String) {
+            for (field in scalarFields) {
+                if (field.name == pkFieldName) continue
+                if (field.name in autoSetNames) continue
+                w.line("$stmt[$writeObj.${field.name}] = dto.${field.name}")
+            }
+        }
 
         // Emit the non-PK, non-autoSet ("regular") columns of an insert into the current block,
         // then (when present) the shared autoSet stamping. `preserve` == insertPreserving: write
         // the autoSet columns verbatim from the dto rather than stamping now().
         fun insertColumns(preserve: Boolean) {
-            for (field in scalarFields) {
-                if (field.name == pkFieldName) continue
-                if (field.name in autoSetNames) continue
-                w.line("it[$writeObj.${field.name}] = dto.${field.name}")
-            }
+            if (columnWriter) w.line("writeColumns(it, dto)") else callerColumns("it")
             if (hasAutoSet) {
                 w.line("applyAutoSetColumns(it", if (preserve) ", dto, stampAutoSet = false" else "", ")")
             }
@@ -250,7 +285,8 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         }
         w.use(ExposedImports.jdbc(api, "selectAll"))
         // The @autoSet stamping helper writes through the common insert/update supertype.
-        if (hasAutoSet) w.use(ExposedImports.statements(api, "UpdateBuilder"))
+        if (hasAutoSet || columnWriter) w.use(ExposedImports.statements(api, "UpdateBuilder"))
+        if (finders.any { it.keys.size > 1 }) w.use(ExposedImports.core(api, "and"))
         w.use(ExposedImports.statements(api, "UpdateStatement"))
         w.use(ExposedImports.jdbc(api, "update"))
         w.use(ExposedImports.transactions(api, "transaction"))
@@ -275,12 +311,54 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             }
             w.blank()
 
+            if (columnWriter) {
+                w.doc(
+                    "Write the columns a caller supplies: the counterpart of [rowTo$shortName], for an insert,",
+                    "batch insert or upsert of your own. The primary key" +
+                        (if (hasAutoSet) " and the `@autoSet` columns are" else " is") + " not written here.",
+                )
+                w.block("open fun writeColumns(stmt: UpdateBuilder<*>, dto: $shortName) {") { callerColumns("stmt") }
+                w.blank()
+            }
+
+            if (transactionHook) {
+                w.doc(
+                    "Every method runs its statements in here. Override it to set up each transaction in one",
+                    "place (a session variable, a named database), and call `super.inTransaction`.",
+                )
+                w.line("protected open fun <T> inTransaction(block: () -> T): T = transaction { block() }")
+                w.blank()
+            }
+
             // --- findById ---
             w.doc("The $shortName with this primary key, or null.")
-            w.block("open fun findById(id: $pkParamType): $shortName? = transaction {") {
+            w.block("open fun findById(id: $pkParamType): $shortName? = $txn {") {
                 w.line("$readObj.selectAll().where { $readObj.$pkFieldName eq id }.singleOrNull()?.let(::rowTo$shortName)")
             }
             w.blank()
+
+            if (flag(ARG_EMIT_FIND_ALL)) {
+                w.doc("Every $shortName. There is no limit: use it for a table you know is small.")
+                w.block("open fun findAll(): List<$shortName> = $txn {") {
+                    w.line("$readObj.selectAll().map(::rowTo$shortName)")
+                }
+                w.blank()
+            }
+
+            for (finder in finders) {
+                val keys = finder.keys.joinToString(", ") { it.name }
+                w.doc(if (finder.unique) "The $shortName with this $keys, or null." else "Every $shortName with this $keys.")
+                val params = CodeWriter.list("(", finder.keys.map { "${it.name}: ${finderParamType(w, entity, it)}" }, ")")
+                val result = if (finder.unique) "$shortName?" else "List<$shortName>"
+                val where = finder.keys.joinToString(" and ") {
+                    val eq = "$readObj.${it.name} eq ${it.name}"
+                    if (finder.keys.size > 1) "($eq)" else eq
+                }
+                w.block(listOf("open fun ${finder.name}", params, ": $result = $txn {")) {
+                    w.line("$readObj.selectAll().where { $where }", if (finder.unique) ".singleOrNull()?.let" else ".map", "(::rowTo$shortName)")
+                }
+                w.blank()
+            }
 
             // --- @autoSet stamping (issue #203) ---
             if (hasAutoSet) {
@@ -326,7 +404,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             // @autoSet columns are stamped now() by applyAutoSetColumns — a fresh row's onUpdate
             // column equals its onCreate column, and the dto's value for them is ignored (#203).
             w.doc("Insert a $shortName and return it with the persisted primary key.")
-            w.block("open fun insert(dto: $shortName): $shortName = transaction {") { insertBody(preserve = false) }
+            w.block("open fun insert(dto: $shortName): $shortName = $txn {") { insertBody(preserve = false) }
             w.blank()
 
             // --- insertPreserving (escape hatch; only when the entity declares @autoSet fields) ---
@@ -336,7 +414,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                     "instead of stamping `now()` — the import / restore / replication escape hatch that",
                     "must keep the original timestamps. Primary-key handling matches [insert].",
                 )
-                w.block("open fun insertPreserving(dto: $shortName): $shortName = transaction {") { insertBody(preserve = true) }
+                w.block("open fun insertPreserving(dto: $shortName): $shortName = $txn {") { insertBody(preserve = true) }
                 w.blank()
             }
 
@@ -344,7 +422,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             // @autoSet onUpdate columns are stamped now(); onCreate columns are SKIPPED entirely —
             // a full-row update never rewrites created_at from the dto's (possibly stale) value (#203).
             w.doc("Overwrite every column of the row (present-non-null merge). Null if no such row.")
-            w.block("open fun update(id: $pkParamType, dto: $shortName): $shortName? = transaction {") {
+            w.block("open fun update(id: $pkParamType, dto: $shortName): $shortName? = $txn {") {
                 w.block("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }) {") {
                     for (field in scalarFields) {
                         if (field.name == pkFieldName) continue
@@ -377,7 +455,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                 patchDoc += "update still bumps them even if the block does not name them (#203)."
             }
             w.doc(*patchDoc.toTypedArray())
-            w.block("open fun patch(id: $pkParamType, block: $writeObj.(UpdateStatement) -> Unit): $shortName? = transaction {") {
+            w.block("open fun patch(id: $pkParamType, block: $writeObj.(UpdateStatement) -> Unit): $shortName? = $txn {") {
                 if (hasOnUpdate) {
                     // Stamp onUpdate first, then let the caller's block win on any column it names.
                     w.block("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }) {") {
@@ -393,7 +471,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
 
             // --- delete ---
             w.doc("Delete by primary key; true if a row was removed.")
-            w.block("open fun delete(id: $pkParamType): Boolean = transaction {") {
+            w.block("open fun delete(id: $pkParamType): Boolean = $txn {") {
                 if (api == ExposedApi.V1) {
                     // issue #390: under 1.x `eq` is a plain top-level import — deleteWhere's lambda
                     // no longer provides an implicit SqlExpressionBuilder receiver, so the `with(...)`
@@ -452,7 +530,61 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         if (KotlinGenUtil.isRequiredField(field)) "requireNotNull(dto!!.${field.name}) { \"${field.name} is required\" }"
         else "dto!!.${field.name}"
 
+    private class IndexFinder(val name: String, val keys: List<MetaField<*>>, val unique: Boolean)
+
+    /**
+     * One finder per distinct key the model declares, in declaration order: the secondary identities,
+     * then the references, then the lookup indexes. A key declared twice keeps the first, so a unique
+     * key stays a single-row finder. Nothing is inferred from a leading part of a longer key.
+     */
+    private fun indexFinders(entity: MetaObject, columns: List<MetaField<*>>, pkFieldName: String): List<IndexFinder> {
+        val byName = columns.filter { isFinderKey(it) }.associateBy { it.name }
+        // ADR-0039: resolving reads — a key declared on an abstract base is this entity's too.
+        val identities = entity.getIdentities(true).filterIsInstance<MetaIdentity>()
+        val declared =
+            identities.filter { it.isSecondary }.map { id ->
+                Triple(id.name, KotlinGenUtil.keyFields(entity, id), !id.hasMetaAttr(SecondaryIdentity.ATTR_WHERE))
+            } +
+            identities.filter { it.isReference }.map { Triple(it.name, KotlinGenUtil.keyFields(entity, it), false) } +
+            entity.getChildren(LookupIndex::class.java, true).map { Triple(it.name, it.fields, false) }
+        val out = LinkedHashMap<String, IndexFinder>()
+        for ((declaredName, names, unique) in declared) {
+            // An `@expr` index has no fields; the primary key already has findById.
+            if (names.isEmpty() || names == listOf(pkFieldName)) continue
+            val keys = names.mapNotNull { byName[it] }
+            val finderName = "findBy" + names.joinToString("And") { KotlinNaming.capitalizeFirst(it) }
+            if (keys.size != names.size || finderName == "findById") {
+                LOG.debug("no finder for {} of {} — {} is not one comparable column each", declaredName, entity.name, names)
+                continue
+            }
+            out.putIfAbsent(finderName, IndexFinder(finderName, keys, unique))
+        }
+        return out.values.toList()
+    }
+
+    /** An array or an open JSON bag has a column, but not one that `=` finds a row by. */
+    private fun isFinderKey(field: MetaField<*>): Boolean =
+        !field.isArrayType && !KotlinTypeMapper.isJsonbOpenBag(field)
+
+    /** The key's own type, as the generated table types its column; imported when it needs to be. */
+    private fun finderParamType(w: KotlinWriter, entity: MetaObject, field: MetaField<*>): String {
+        val type = KotlinTypeMapper.enumTypeName(field, entity, providedEnums) ?: KotlinTypeMapper.kotlinTypeName(field)
+        return if (type is KotlinClassName) w.use(type.canonicalName) else type.toString()
+    }
+
     private companion object {
+        /** Generator arg, default false: `findAll()`. */
+        const val ARG_EMIT_FIND_ALL = "emitFindAll"
+
+        /** Generator arg, default false: a finder per declared key and lookup index. */
+        const val ARG_EMIT_INDEX_FINDERS = "emitIndexFinders"
+
+        /** Generator arg, default false: the public `writeColumns(stmt, dto)`. */
+        const val ARG_EMIT_COLUMN_WRITER = "emitColumnWriter"
+
+        /** Generator arg, default false: every method runs in an overridable `inTransaction`. */
+        const val ARG_EMIT_TRANSACTION_HOOK = "emitTransactionHook"
+
         const val DEFAULT_PK_FIELD = "id"
 
         @JvmStatic
