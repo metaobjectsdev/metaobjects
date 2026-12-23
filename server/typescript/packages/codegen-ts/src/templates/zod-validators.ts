@@ -421,8 +421,14 @@ export type Rule = (w: CodeWriter) => void;
 
 export interface RefinementBuild { rules: Rule[]; helpers: Set<RefinementHelper> }
 
-export function crossFieldRefinement(obj: MetaObject): RefinementBuild {
-  const inSchema = insertSchemaFieldNameSet(obj);
+/**
+ * The cross-field rules enforceable over `inSchema`, the fields the body carries: the whole
+ * insert schema unless the caller checks fewer (a create form checks only what it shows).
+ */
+export function crossFieldRefinement(
+  obj: MetaObject,
+  inSchema: ReadonlySet<string> = insertSchemaFieldNameSet(obj),
+): RefinementBuild {
   const byName = new Map(flatSurfaceFields(obj).map((f) => [f.name, f] as const));
   // A reference must name a field that exists AND is in the insert schema; otherwise skip
   // the validator (migrate skips on a missing field; a readOnly/derived/auto-PK field is

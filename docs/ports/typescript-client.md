@@ -236,6 +236,10 @@ Each hook is React Query–native: query hooks return `UseQueryResult`,
 mutation hooks return `UseMutationResult`. Mutations aggressively
 invalidate `authorKeys.all()` so lists re-fetch after writes.
 
+A mutation hook is emitted only for a verb the routes generator mounts: with
+`routesFile({ expose: ["list", "get", "create"] })` there is no `useUpdateAuthor` or
+`useDeleteAuthor`. With no `expose` set, every hook is emitted.
+
 ### Grids are opt-in per entity
 
 Hooks are emitted for every entity; grid artifacts are **not**. `tanstackGrid()`
@@ -272,6 +276,8 @@ export function AuthorList() {
 Owning that state yourself is supported — drive `useAuthors({ sort, limit, offset,
 withCount: 1 })` from your own `useState` and pass `data`, `rowCount`, `state` and
 the three `onChange` callbacks by hand — but the hook exists so you don't have to.
+Pass `rowCount: undefined` while the total is not known yet: the grid then shows it as
+unknown, and a `0` always means there are no rows.
 
 ## `layout.dataGrid` metadata
 

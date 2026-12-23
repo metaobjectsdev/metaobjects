@@ -44,6 +44,8 @@ import {
   VIEW_SUBTYPE_CHECKBOX,
   VIEW_SUBTYPE_RADIO,
   VIEW_SUBTYPE_IMAGE,
+  VIEW_SUBTYPE_NUMBER,
+  VIEW_SUBTYPE_CURRENCY,
   VIEW_TEXTAREA_ATTR_ROWS,
   VIEW_IMAGE_ATTR_ASPECT_RATIO,
   VIEW_IMAGE_ATTR_MAX_EDGE,
@@ -65,7 +67,13 @@ import {
 } from "@metaobjectsdev/codegen-ts/engine";
 import { humanize, valueObjectFor, numericInputControl } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import { tphDiscriminatorPin } from "@metaobjectsdev/codegen-ts/engine";
-import { hasInsertRefinements } from "@metaobjectsdev/codegen-ts/templates/zod-validators";
+import {
+  crossFieldRefinement,
+  hasInsertRefinements,
+  insertSchemaFields,
+  writeRefinementBody,
+  type RefinementBuild,
+} from "@metaobjectsdev/codegen-ts/templates/zod-validators";
 
 function primaryFieldNames(entity: MetaObject): Set<string> {
   const set = new Set<string>();
@@ -151,6 +159,14 @@ function registerArg(path: string, dynamic: boolean): string {
   return dynamic ? `\`${path}\`` : str(path);
 }
 
+/** Name of the emitted helper that makes a number input submit a number. */
+const NUMBER_INPUT = "numberInput";
+
+/** Whether a scalar field's schema takes a JS number (a decimal takes text). */
+function submitsNumber(field: MetaField): boolean {
+  return numericInputControl(field.subType)?.htmlType === "number" && !field.resolvedIsArray();
+}
+
 /** A stable, identifier-safe useFieldArray hook variable for a static path. */
 function arrayHookVar(path: string): string {
   return `${path.replace(/[^A-Za-z0-9]+/g, "_")}Array`;
@@ -203,11 +219,13 @@ function renderNestedField(
       (htmlType !== undefined ? ` type=${str(htmlType)}` : "") +
       (numeric?.step !== undefined ? ` step=${str(numeric.step)}` : "") +
       (numeric?.inputMode !== undefined ? ` inputMode=${str(numeric.inputMode)}` : "");
+    // A nested blank is dropped from the object: the blank normalizer reads top-level keys only.
+    const options = submitsNumber(field) ? `, ${NUMBER_INPUT}(undefined)` : "";
     return {
       write: (w) =>
         w.block(`<div className="metaobjects-field" key=${str(path)}>`, () => {
           w.line(`<label className="metaobjects-field-label">${label}</label>`);
-          w.line(`<input className="metaobjects-field-input"${typeAttr} {...form.register(${registerArg(path, dynamic)})} />`);
+          w.line(`<input className="metaobjects-field-input"${typeAttr} {...form.register(${registerArg(path, dynamic)}${options})} />`);
         }, "</div>"),
       hooks: [],
     };
@@ -372,11 +390,23 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // A refined (cross-field) schema cannot be `.omit()`ed; codegen exports the refined,
   // discriminator-less `<Name>InsertBodySchema` for exactly this TPH case.
   const refinedTph = tphPin !== undefined && hasInsertRefinements(entity);
+  // A create is checked against the fields the form holds. A required field it does not show
+  // could never pass here, and its refusal would have no input to appear beside, so it leaves
+  // the form's check; the server's own check still asks for it.
+  const shown = new Set(fields.map((f) => f.name));
+  if (tphPin !== undefined) shown.add(tphPin.fieldName);
+  const notShown = insertSchemaFields(entity).filter((f) => !f.optional && !shown.has(f.name)).map((f) => f.name);
+  const shownRules = crossFieldRefinement(entity, shown);
+  const ownCreateSchema = hasInsertRefinements(entity)
+    && (notShown.length > 0 || shownRules.rules.length < crossFieldRefinement(entity).rules.length);
+  const omitted = [...(tphPin !== undefined ? [tphPin.fieldName] : []), ...notShown];
   const entityRef = w.use(entityName, entityFileSpec);
-  const insertSchemaName = w.use(refinedTph ? `${entityName}InsertBodySchema` : `${entityName}InsertSchema`, entityFileSpec);
+  const insertSchemaName = w.use(refinedTph && !ownCreateSchema ? `${entityName}InsertBodySchema` : `${entityName}InsertSchema`, entityFileSpec);
   const updateSchemaName = w.use(`${entityName}UpdateSchema`, entityFileSpec);
   const rowType = w.useType(entityName, entityFileSpec, `${entityName}Row`);
-  const insertSchema = refinedTph ? insertSchemaName : omitTph(insertSchemaName);
+  const insertSchema = ownCreateSchema
+    ? CREATE_SCHEMA
+    : refinedTph || omitted.length === 0 ? insertSchemaName : `${insertSchemaName}${omitCall(omitted)}`;
   const updateSchema = omitTph(updateSchemaName);
   const formSchema = `props.defaultValues !== undefined ? ${updateSchema} : ${insertSchema}`;
 
@@ -400,6 +430,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // all-required form is unchanged.
   const blankFields = blankableOptionalFields(fields);
   if (blankFields.length > 0) writeBlankNormalizer(w, blankFields);
+  if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omitted, shownRules);
 
   const isEdit = "props.defaultValues !== undefined";
   // Blanks are normalized BEFORE validation too. react-hook-form runs the resolver on the
@@ -434,6 +465,10 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
       : renderNestedField(f, f.name, false, ctx, new Set<string>(), 0),
   );
   const hooks = renders.flatMap((r) => r.hooks);
+  // Written to a scratch writer first: the helper is emitted only when some control calls it.
+  const markup = new TsWriter();
+  for (const r of renders) r.write(markup);
+  if (markup.toString().includes(`${NUMBER_INPUT}(`)) writeNumberInput(w);
 
   w.blank();
   w.block(`export interface ${entityName}FormProps {`, () => {
@@ -452,6 +487,11 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     "Customize: this file is regenerated on every `forge gen`. If you need a",
     "custom layout, write your own component using useEntityForm + the",
     `${entityName} constants directly.`,
+    ...(notShown.length === 0 ? [] : [
+      "",
+      `Not shown here, but required to create a ${entityName}: ${notShown.join(", ")}.`,
+      "The server refuses a create without them, so add them in `onSubmit`.",
+    ]),
   );
   const reactElement = w.useType("ReactElement", "react");
   w.block(`export function ${entityName}Form(props: ${entityName}FormProps): ${reactElement} {`, () => {
@@ -477,6 +517,57 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
       }, "</div>");
       w.close("</form>");
     }, ");");
+  });
+}
+
+/** Name of the emitted create schema, for a form that cannot use the exported one. */
+const CREATE_SCHEMA = "CREATE_FORM_SCHEMA";
+
+function omitCall(names: readonly string[]): string {
+  return `.omit({ ${names.map((n) => `${n}: true`).join(", ")} })`;
+}
+
+/**
+ * The create schema of an entity with cross-field rules, over the shown fields only. A refined
+ * schema cannot be `.omit()`ed, so this rebuilds the object from its shape and applies the
+ * rules that read nothing but shown fields.
+ */
+function writeCreateSchema(w: TsWriter, insertSchema: string, omitted: readonly string[], rules: RefinementBuild): void {
+  const z = w.use("z", "zod");
+  w.blank();
+  w.doc(
+    "What a create is checked against here: the insert schema, less what this form does not",
+    "show. The server checks the whole of it.",
+  );
+  w.line("// Zod 3 wraps a refined object, Zod 4 does not; both hold the same shape.");
+  w.line(`const refinedInsert = ${insertSchema} as unknown as { innerType?: () => ${z}.ZodObject<any>; shape: ${z}.ZodRawShape };`);
+  const base = `${z}.object((refinedInsert.innerType?.() ?? refinedInsert).shape as ${z}.ZodRawShape)`
+    + (omitted.length > 0 ? omitCall(omitted) : "");
+  if (rules.rules.length === 0) {
+    w.line(`const ${CREATE_SCHEMA} = ${base};`);
+    return;
+  }
+  w.open(`const ${CREATE_SCHEMA} = ${base}.superRefine((row: Record<string, any>, ctx) => {`);
+  writeRefinementBody(w, rules);
+  w.close("});");
+}
+
+/** The `register` options for a number input `useEntityForm` does not bind as one. */
+function writeNumberInput(w: TsWriter): void {
+  w.blank();
+  w.doc(
+    "Submit an input's text as a number, and a blank as `blank` (never 0). Text that is not a",
+    "number stays as typed, for the schema to refuse.",
+  );
+  w.block(`function ${NUMBER_INPUT}(blank: "" | undefined): { setValueAs: (value: unknown) => unknown } {`, () => {
+    w.block("return {", () => {
+      w.block("setValueAs: (value) => {", () => {
+        w.line(`if (typeof value !== "string") return value;`);
+        w.line(`if (value.trim() === "") return blank;`);
+        w.line("const parsed = Number(value);");
+        w.line("return Number.isNaN(parsed) ? value : parsed;");
+      }, "},");
+    }, "};");
   });
 }
 
@@ -528,7 +619,7 @@ function writeLabelAndError(w: TsWriter, entityRef: string, name: string, contro
  */
 function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string): void {
   const name = field.name;
-  const register = `{...form.register(${str(name)})}`;
+  const register = `{...form.register(${str(name)}${submitsNumber(field) ? `, ${NUMBER_INPUT}("")` : ""})}`;
   const ariaLabel = `aria-label={${entityRef}.${name}.label}`;
   // #356 + ADR-0039: the view declared for the FORM, resolving through extends.
   const view = viewForContext(field, VIEW_CONTEXT_FORM);
@@ -570,7 +661,10 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string): vo
       }, ")} />");
       return;
     }
-    w.line(`<input className="metaobjects-field-input" {...form.input.${name}} />`);
+    // `form.input` already submits a number for a number or currency view; another view on a
+    // numeric field (view.text, say) has to ask for it.
+    const bound = kind === null || kind === VIEW_SUBTYPE_NUMBER || kind === VIEW_SUBTYPE_CURRENCY || !submitsNumber(field);
+    w.line(`<input className="metaobjects-field-input" {...form.input.${name}}${bound ? "" : ` ${register}`} />`);
   });
 }
 

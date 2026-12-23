@@ -138,7 +138,8 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
       w.blank();
       w.block("return {", () => {
         w.line("data: query.data?.rows ?? [],");
-        w.line("rowCount: query.data?.total ?? 0,");
+        // Undefined until the server has answered: a 0 here would claim there are no rows.
+        w.line("rowCount: query.data?.total,");
         w.line("state: { sorting, pagination, columnFilters },");
         w.line("onSortingChange: setSorting,");
         w.line("onPaginationChange: setPagination,");
