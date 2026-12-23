@@ -336,7 +336,7 @@ entry instead:
 
 | setting | ports | what it does |
 |---|---|---|
-| `handEdits: keep` | all | the default: an edited generated file is refused, and so is an edited file no generator emits any more |
+| `handEdits: keep` | all | the default: an edited generated file is refused, and so is an edited file no generator emits any more. TypeScript first merges an edited file it can rebuild (above) |
 | `handEdits: overwrite` | all | replace that generator's edited files with fresh output and re-baseline them; the orphan sweep deletes an edited file no generator emits any more when every generator writing into its directory overwrites. Each discarded file is named. A file the manifest has no record of is still refused |
 
 | | `--baseline=fresh` | `handEdits: overwrite` |
