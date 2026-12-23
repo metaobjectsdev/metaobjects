@@ -730,8 +730,16 @@ cargo clippy --locked --all-targets -- -D warnings
 The codegen gates build generated crates under `server/rust/target/gen-check/` and write their scratch
 projects under `$DEV_SCRATCH` (the system temp directory when it is unset), removing them afterwards.
 The first run downloads and builds `reqwest`, `tokio` and `clap` once. When the generated crates'
-dependencies change, refresh the gate's lockfile deliberately:
-`UPDATE_GEN_LOCK=1 cargo test -p metaobjects-codegen --test compile generated_crates`.
+dependencies change, refresh the gate's lockfile deliberately. A refresh replaces the lock with
+exactly the packages the tests that pin resolved, so a package nothing uses any more drops out; the
+generated workspaces build against the committed lock as their pin, so no package version moves. It
+must run every test that pins, since each contributes its workspace's resolution. From `server/rust`:
+
+```bash
+rm -f metaobjects-codegen/tests/gen-check.lock.new
+UPDATE_GEN_LOCK=1 cargo test -p metaobjects-codegen
+mv metaobjects-codegen/tests/gen-check.lock.new metaobjects-codegen/tests/gen-check.lock
+```
 
 The repository's one pre-PR script runs the same steps, plus the `load_bench` and `gen_bench` tables
 (printed, never gated on a number):
