@@ -93,28 +93,30 @@ const w = (m) => console.log(`  \x1b[33m!\x1b[0m ${m}`);
 const out = (c) => execSync(c, { encoding: "utf8" }).trim();
 const head = async (url) => (await fetch(url, { method: "HEAD" })).status;
 
-// ── preflight: can we publish, and is the token the right TYPE? ────────────────────────
-// Read-only by design. A "Publish" token passes whoami AND `access list` (both reads) and
-// then EOTPs on the first write, so neither proves write capability — say so rather than
-// pretending, and never probe with a real write against a published package.
+// ── preflight: can we publish, and is the credential alive? ─────────────────────────
+// Read-only by design. The npm route is staged publishing: `npm stage publish` needs a login
+// with write access but never 2FA (the owner's approval supplies it), so there is no token
+// TYPE to prove anymore — a wrong credential fails at the first staged package, and the
+// tier-0 stage (metadata) is the real probe. Never probe with a write against a published
+// package.
 async function preflight() {
   console.log("\n── preflight ──\n");
   try { g(`npm auth: ${out("npm whoami")}`); }
   catch {
-    r("npm is NOT authenticated (`npm whoami` failed)");
-    console.log("      npm config set //registry.npmjs.org/:_authToken=<token>");
-    console.log("      Must be Classic → Automation (or granular w/ 2FA-bypass). A 'Publish'");
-    console.log("      token passes every read check, then EOTPs on the first publish.");
+    r("npm is NOT logged in (`npm whoami` failed)");
+    console.log("      Run `npm login` — staging uploads need a login with write access to");
+    console.log("      @metaobjectsdev, even though they never prompt for 2FA.");
     return;
   }
   try {
     const n = out("npm access list packages @metaobjectsdev").split("\n").filter(Boolean).length;
     g(`npm scope access: ${n} packages visible`);
-  } catch { w("could not list scope access (token may lack the read grant)"); }
-  w("token TYPE cannot be proven without a write. Do NOT probe with `npm dist-tag add` on a");
+  } catch { w("could not list scope access (the session may lack the read grant)"); }
+  w("write capability cannot be proven without a write. Do NOT probe with `npm dist-tag add` on a");
   w("published package — a bypass-2FA token can add a tag and CANNOT delete it (403 since");
-  w("2026-07-31). The tier-0 publish is the real probe: it fails first, before anything");
-  w("depends on it, and `release.mjs` publishes in tier order for exactly that reason.");
+  w("2026-07-31). The tier-0 stage is the real probe: `metadata` stages first, so a wrong");
+  w("credential fails there, before anything depends on it, and `release.mjs` stages in tier");
+  w("order for exactly that reason.");
 }
 
 // ── per-registry verification (all read-only) ──────────────────────────────────────────
@@ -146,7 +148,7 @@ async function verifyNpm() {
   const expected = new Set([EXPECTED_TAG, "latest"]);
   const stray = Object.keys(tags).filter((t) => !expected.has(t));
   if (stray.length) w(`extra dist-tags on cli: ${stray.map((t) => `${t}=${tags[t]}`).join(", ")}`
-    + "  → repoint via the `npm dist-tag` workflow (action `add`); `rm` 403s for every token");
+    + "  → repoint via `node scripts/npm-dist-tag.mjs add <version> <tag>`; `rm` may 403 for token credentials");
 }
 
 async function verifyPypi() {

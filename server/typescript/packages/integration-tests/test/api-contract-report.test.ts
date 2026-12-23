@@ -3,16 +3,18 @@
 // Drives fixtures/api-contract-conformance/report/ over HTTP against the GENERATED
 // report routes — the emitted <Report>.routes.ts files booted unmodified against a
 // real Postgres testcontainer, with the views the real lowering produces. Generated
-// lane only — see the corpus README. One Postgres testcontainer per scenario.
+// lane only — see the corpus README. One Postgres database and one server per lane and layout,
+// reseeded before every test.
 
-import { describe, expect, test } from "bun:test";
-import { API_LANES, laneLabel } from "../src/api-lane.ts";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { API_LANES, laneLabel, type ApiLane } from "../src/api-lane.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { API_CONTRACT_REPORT_DIR, API_CONTRACT_REPORT_SCENARIOS_DIR } from "../src/paths.ts";
 import { openApiCheck, type ContractCheck } from "../src/api-contract-openapi-check.ts";
 import { loadScenarios, assertResponseFull, type ApiScenario } from "../src/api-contract-scenario.ts";
-import { OUTPUT_LAYOUTS, postgresFor } from "../src/output-layout.ts";
+import { OUTPUT_LAYOUTS, type OutputLayout } from "../src/output-layout.ts";
+import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 import {
   startGeneratedReportServer,
   type GeneratedReportServerHandle,
@@ -38,29 +40,38 @@ const SERVED_PATHS: Array<[string, string]> = [
 
 const contractCheck: ContractCheck = openApiCheck("report");
 
+// Generation, the schema and the server boot happen ONCE per lane and layout, not once per test, as in
+// api-contract-report-sqlite.test.ts. A report is read-only, so every test here only reads or is
+// refused a write; it reseeds (truncate, then insert) before it runs, so no state carries over.
+function sharedServer(layout: OutputLayout, lane: ApiLane) {
+  let pg: RunningPg | undefined;
+  let server: GeneratedReportServerHandle | undefined;
+  beforeAll(async () => {
+    pg = await startPostgres();
+    server = await startGeneratedReportServer(pg.connectionUri, META_PATH, layout, lane);
+  }, 240_000);
+  afterAll(async () => {
+    await server?.close();
+    await pg?.stop();
+  }, 60_000);
+  return async (fn: (server: GeneratedReportServerHandle) => Promise<void>): Promise<void> => {
+    if (server === undefined) throw new Error("the report server did not start");
+    await server.applySeed(SEED);
+    await fn(server);
+  };
+}
+
 for (const lane of API_LANES) for (const layout of OUTPUT_LAYOUTS) describe(`api contract report (FR-044) — ${laneLabel(lane)} [${layout}]`, () => {
-  const startDb = postgresFor(layout);
+  const withServer = sharedServer(layout, lane);
+
   for (const scenario of loadScenarios(API_CONTRACT_REPORT_SCENARIOS_DIR)) {
     test(scenario.name, async () => {
-      const pg = await startDb();
-      let server: GeneratedReportServerHandle | null = null;
-      try {
-        server = await startGeneratedReportServer(pg.connectionUri, META_PATH, layout, lane);
-        await server.applySeed(SEED);
-        await runScenario(scenario, server);
-      } finally {
-        if (server) await server.close();
-        await pg.stop();
-      }
+      await withServer((server) => runScenario(scenario, server));
     }, { timeout: 60_000 });
   }
 
   test("the seeded report rows are what the views return", async () => {
-    const pg = await startDb();
-    let server: GeneratedReportServerHandle | null = null;
-    try {
-      server = await startGeneratedReportServer(pg.connectionUri, META_PATH, layout, lane);
-      await server.applySeed(SEED);
+    await withServer(async (server) => {
       for (const [name, path] of SERVED_PATHS) {
         const res = await fetch(server.baseUrl + path);
         expect(res.status).toBe(200);
@@ -79,10 +90,7 @@ for (const lane of API_LANES) for (const layout of OUTPUT_LAYOUTS) describe(`api
           unmatched.splice(idx, 1);
         }
       }
-    } finally {
-      if (server) await server.close();
-      await pg.stop();
-    }
+    });
   }, { timeout: 60_000 });
 });
 

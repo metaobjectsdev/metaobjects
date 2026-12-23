@@ -33,6 +33,9 @@ internal sealed class M2mGeneratedServerFactory : IAsyncDisposable
 {
     private const string GeneratedNamespace = "MetaObjects.ApiContract.M2mGenerated";
 
+    // Compiled once per test run: every scenario still boots a fresh host over a fresh database.
+    private static readonly Lazy<(Assembly Assembly, IReadOnlyList<string> EntityNames)> Compiled = new(CompileGeneratedServer);
+
     private readonly PostgresContainer _pg;
     private readonly WebApplication _app;
 
@@ -49,7 +52,7 @@ internal sealed class M2mGeneratedServerFactory : IAsyncDisposable
     {
         await M2mFixture.ProvisionSchemaAsync(pg.ConnectionString);
 
-        var (assembly, entityNames) = CompileGeneratedServer();
+        var (assembly, entityNames) = Compiled.Value;
         var dbContextType = MetaObjects.IntegrationTests.GeneratedTypes.Find(assembly, $"{GeneratedNamespace}.AppDbContext")
             ?? throw new InvalidOperationException("generated AppDbContext type not found");
 

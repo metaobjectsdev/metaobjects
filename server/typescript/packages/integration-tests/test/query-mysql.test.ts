@@ -11,7 +11,7 @@ import { startMysql, type MysqlContainerHandle } from "../src/mysql-container.ts
 
 let container: MysqlContainerHandle;
 beforeAll(async () => { container = await startMysql(); }, 240_000);
-afterAll(() => { container?.stop(); }, 60_000);
+afterAll(async () => { await container?.stop(); }, 60_000);
 
 describe("persistence conformance — report query scenarios on MySQL", () => {
   for (const scenario of loadQueriesFor(QUERIES_DIR, "mysql")) {

@@ -502,8 +502,12 @@
             <extensions>true</extensions>
             <configuration>
               <publishingServerId>central</publishingServerId>
-              <autoPublish>true</autoPublish>
-              <waitUntil>published</waitUntil>
+              <!-- Owner decision 2026-12-23: no auto-publish. A deploy UPLOADS the signed bundle
+                   and waits until Central has VALIDATED it, then stops: the owner presses
+                   Publish on the deployment in the Central Portal (docs/RELEASING.md, Maven).
+                   `waitUntil: published` requires autoPublish, so it moves to `validated`. -->
+              <autoPublish>false</autoPublish>
+              <waitUntil>validated</waitUntil>
             </configuration>
           </plugin>
           <!-- GPG Signing (required for Maven Central) -->

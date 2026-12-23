@@ -53,6 +53,9 @@ public sealed class MapValueObjectWriteBehaviorGeneratedServerTest
 {
     private const string GeneratedNamespace = "MetaObjects.IntegrationTests.MapEnumGenerated";
 
+    // Compiled once per test run: every test still boots a fresh host over a fresh database.
+    private static readonly Lazy<(Assembly Assembly, IReadOnlyList<string> RouteEntities)> Compiled = new(CompileGeneratedServer);
+
     // Address carries a string-backed enum (kind) and an int-backed one (tier,
     // @intValueMap A=1,B=2) — the same shape DbContextCompileTests uses to prove the
     // converter's delegates resolve; this test proves what those delegates ACTUALLY
@@ -186,7 +189,7 @@ public sealed class MapValueObjectWriteBehaviorGeneratedServerTest
 
     private static async Task<(string BaseUrl, WebApplication App)> StartGeneratedServerAsync(PostgresContainer pg)
     {
-        var (assembly, routeEntities) = CompileGeneratedServer();
+        var (assembly, routeEntities) = Compiled.Value;
         var dbContextType = MetaObjects.IntegrationTests.GeneratedTypes.Find(assembly, $"{GeneratedNamespace}.AppDbContext")
             ?? throw new InvalidOperationException("generated AppDbContext type not found");
 

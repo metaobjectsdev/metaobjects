@@ -1,23 +1,32 @@
 name: publish-npm
 
-# Publishes the @metaobjectsdev/* npm packages (the full lockstep set) in tier order, with npm
-# trusted publishing: npm checks GitHub's identity token for THIS workflow file, so no npm token is
-# stored anywhere and each package carries provenance. See docs/RELEASING.md.
+# MANUAL FALLBACK ONLY — the default npm route is staged publishing from the workstation:
+# `bun run release <version>` packs each package and uploads it with `npm stage publish`, then
+# the OWNER approves each staged package with 2FA (docs/RELEASING.md). npm is ending direct
+# publishing with tokens that bypass 2FA (target January 2027).
+#
+# This workflow publishes the @metaobjectsdev/* npm packages (the full lockstep set) in tier
+# order with npm trusted publishing: npm checks GitHub's identity token for THIS workflow file,
+# so no npm token is stored anywhere and each package carries provenance. Use it only when the
+# staging route cannot run. It has NO tag trigger: pushing an `npm-v*` tag publishes nothing.
+# The two routes must never publish one version — npm's version uniqueness index makes a
+# double-publish fail loudly, and a manual run publishes the COMMITTED version whatever the
+# staged state is, so check `npm stage list` before dispatching one.
 #
 # WHICH packages, and in WHAT ORDER, comes from `scripts/publish-set.mjs`, never from a list here.
-# It publishes the versions COMMITTED at the tagged commit. `bun run release <version>` makes that
-# commit, pushes the `npm-v*` tag that starts this workflow, and waits for it.
+# It publishes the versions COMMITTED at the checked-out commit.
 #
 # Two jobs, so the one that installs dependencies and runs the build cannot publish:
 #   pack     builds, packs every package with bun, checks the packed files, rehearses the publish.
 #   publish  the only job with `id-token: write`; uploads the files `pack` made.
 #
-# One-time setup: `scripts/npm-register-trusted-publisher.sh`, right before the first release that
-# uses it. npm binds the registration to this repository and this FILE NAME: renaming the file
-# breaks publishing. Trusted publishing works on GitHub-hosted runners only.
+# One-time setup: `scripts/npm-register-trusted-publisher.sh`, right before the first run that
+# uses this workflow (npm deletes a new registration that has not published within 2 days).
+# npm binds the registration to this repository and this FILE NAME: renaming the file breaks
+# publishing. Trusted publishing works on GitHub-hosted runners only.
 #
-# Triggers: a `npm-v*` tag (e.g. `npm-v1.4.0`), or a manual run. A manual run is a dry run unless
-# `dry_run` is unticked: it stops after `pack`, which has no permission to publish.
+# Triggers: manual run only. A manual run is a dry run unless `dry_run` is unticked: it stops
+# after `pack`, which has no permission to publish.
 
 on:
   workflow_dispatch:
@@ -26,9 +35,6 @@ on:
         description: 'Build, pack, check and rehearse only; publish nothing'
         type: boolean
         default: true
-  push:
-    tags:
-      - 'npm-v*'
 
 permissions:
   contents: read
@@ -53,7 +59,7 @@ jobs:
       # The tests must be green on this commit, or on the commit its version commits follow
       # (scripts/check-release-ci.mjs, the check `bun run release` makes too).
       - name: Tests are green on this commit
-        if: github.event_name == 'push' || !inputs.dry_run
+        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/check-release-ci.mjs
@@ -97,7 +103,7 @@ jobs:
 
   publish:
     needs: pack
-    if: github.event_name == 'push' || !inputs.dry_run
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
