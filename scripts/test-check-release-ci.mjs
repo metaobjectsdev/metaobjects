@@ -3,6 +3,11 @@
 //
 //   node scripts/test-check-release-ci.mjs
 
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { findGreen, notVersionOnly } from "./check-release-ci.mjs";
 
 let fails = 0;
@@ -41,6 +46,42 @@ check(!only(change("a.py", "v 1.3.4\n", "v 1.3.5\nimport os\n")), "an added line
 check(!only(change("lock", "11.3.4", "11.3.5")), "a longer version that contains a released one is refused");
 check(!only(change("new.py", "", "", { status: "A" })), "an added file is refused");
 check(!only(change("run.sh", "x", "x", { sameMode: false })), "a mode change is refused");
+
+// A publish-what-changed release in a scratch repository: npm moves first, then Java alone, whose
+// commit also rewrites a page that names both new versions.
+for (const name of Object.keys(process.env)) if (name.startsWith("GIT_")) delete process.env[name];
+const repo = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "release-ci-"));
+try {
+  const write = (path, text) => {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), text);
+  };
+  const git = (...args) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.test",
+    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { encoding: "utf8" }).trim();
+  const commit = (files) => {
+    for (const [path, text] of Object.entries(files)) write(path, text);
+    git("add", "-A");
+    git("commit", "-qm", "c");
+    return git("rev-parse", "HEAD");
+  };
+  cpSync(dirname(fileURLToPath(import.meta.url)), join(repo, "scripts"), { recursive: true });
+  git("init", "-q");
+  commit({
+    "server/typescript/packages/cli/package.json": '{"version":"1.3.4"}',
+    "server/python/pyproject.toml": 'version = "1.3.4"',
+    "server/csharp/Directory.Build.props": "<Version>1.3.4</Version>",
+    "server/java/pom.xml": "<version>8.3.4</version>",
+    "server/rust/Cargo.toml": 'version = "1.3.4"',
+    "llms.txt": "npm 1.3.4, Maven 8.3.4",
+  });
+  commit({ "server/typescript/packages/cli/package.json": '{"version":"1.3.5"}' });
+  const java = commit({ "server/java/pom.xml": "<version>8.3.5</version>", "llms.txt": "npm 1.3.5, Maven 8.3.5" });
+  const { commitNotVersionOnly } = await import(pathToFileURL(join(repo, "scripts/check-release-ci.mjs")).href);
+  check(commitNotVersionOnly(java) === null, "a later version commit may name a version an earlier one moved");
+  check(commitNotVersionOnly(commit({ "llms.txt": "npm 1.3.6, Maven 8.3.5" }))?.includes("llms.txt"), "a version no commit set is refused");
+} finally {
+  rmSync(repo, { recursive: true, force: true });
+}
 
 if (fails > 0) {
   console.error(`\n${fails} check(s) failed`);

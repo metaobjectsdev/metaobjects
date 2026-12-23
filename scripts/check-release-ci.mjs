@@ -34,7 +34,8 @@ const MANIFESTS = [
 
 /**
  * Why a commit is more than a version commit, or `null`. `bumps` holds `old→new` for each released
- * version it moves; those are the only edits allowed outside the release notes.
+ * version moved by it or the version commits before it; those are the only edits allowed outside the
+ * release notes.
  *
  * @param {readonly Change[]} changes
  * @param {ReadonlySet<string>} bumps
@@ -93,7 +94,14 @@ export function commitNotVersionOnly(sha) {
   const [parent, second] = parents(sha);
   if (parent === undefined || second !== undefined) return "there is not exactly one parent (a merge, or a checkout without history)";
   const show = (/** @type {string} */ at, /** @type {string} */ path) => git("show", `${at}:${path}`);
-  const bumps = new Set(MANIFESTS.map((m) => `${m.read(show(parent, m.file))}→${m.read(show(sha, m.file))}`));
+  /** @type {Set<string>} */
+  const bumps = new Set();
+  for (let at = sha, step = 0; step < MAX_VERSION_COMMITS; step++) {
+    const [up] = parents(at);
+    if (up === undefined) break;
+    for (const m of MANIFESTS) bumps.add(`${m.read(show(up, m.file))}→${m.read(show(at, m.file))}`);
+    at = up;
+  }
   const changes = git("diff", "--raw", "--no-renames", "-z", parent, sha).split("\0").slice(0, -1);
   /** @type {Change[]} */
   const read = [];

@@ -41,7 +41,7 @@ while read -r dir <&3; do
   name="$(node -p "require('$ROOT/$dir/package.json').name")"
   echo "── $name"
   npm trust github "$name" --file publish-npm.yml --repo metaobjectsdev/metaobjects \
-    --allow-publish --yes "${DRY[@]}" || failed+=("$name")
+    --allow-publish --yes ${DRY[@]+"${DRY[@]}"} || failed+=("$name")
   [ "${#DRY[@]}" -gt 0 ] || sleep 2   # npm asks for a pause between calls
 done 3<<< "$DIRS"
 
