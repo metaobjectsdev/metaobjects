@@ -375,7 +375,7 @@ gate_leak_scan() {
 gate_pom_versions() { scripts/check-pom-versions.sh; }
 
 # ── toolchain drift: local bun must not lag the hosted workflows' pin ─────────
-# The self-hosted lanes use the runner-PATH bun while hosted workflows pin one via
+# A local run uses the bun on PATH while the workflows pin one via
 # setup-bun; nothing keeps them in sync, and a stale bun has crashed/stalled these
 # lanes with no failing test name. See scripts/check-bun-version.sh.
 gate_bun_version() { scripts/check-bun-version.sh; }
@@ -885,7 +885,7 @@ gate_conf_ts() {
   ( cd server/typescript/packages/codegen-ts && conf_metric typescript codegen-ts bun test --timeout 30000 --parallel="${MO_CI_TS_WORKERS:-6}" ) || return 1
   # --timeout 30000: the cli suite invokes full `meta`/run() dispatch, which lazily
   # imports each command's (sometimes heavy: codegen, migrate-ts) module on first
-  # use. On a cold/contended self-hosted runner that first cold-start import can
+  # use. On a cold or contended machine that first cold-start import can
   # exceed bun's default 5s per-test timeout, flaking otherwise-instant exit-code /
   # --format tests (bunfig.toml `[test] timeout` is NOT honored by bun, so it must
   # be the CLI flag). 30s keeps a real hang loud while removing the timing flake.
@@ -903,7 +903,7 @@ gate_conf_ts() {
 # csharp/fixtures and takes many minutes.
 # --timeout 30000 (same reasoning as gate_cli above; bunfig.toml `[test] timeout`
 # is NOT honored by bun, so it must be the CLI flag): this lane has repeatedly
-# stalled on the self-hosted runner until the job's 20-minute cap, at a DIFFERENT
+# stalled on a self-hosted runner until the job's 20-minute cap, at a DIFFERENT
 # file each time (metadata/index.test.ts, react/currency-input.test.tsx,
 # tanstack/grid-from-metadata.test.ts) and never with a failing assertion — so the
 # stall is environmental, not one bad test. The whole lane measures ~5s, so any
@@ -1100,8 +1100,8 @@ gate_conf_kotlin() {
 # ── conformance.yml — full reactor + drift/mutation gates ─────────────────────
 # JaCoCo is skipped here: its coverage gate is haltOnFailure=false (pom.xml), so it
 # never fails the build — it is pure instrumentation overhead for a pass/fail CI
-# signal. `clean` stays: self-hosted workspaces persist and actions/checkout wipes
-# only git-tracked state, so a stale target/ can otherwise leak between runs.
+# signal. `clean` stays: a local checkout persists, so a stale target/ can otherwise
+# leak between runs.
 # MO_CI_JACOCO=1 keeps it ON — conformance.yml's hosted nightly, whose header says why.
 gate_java_reactor() {
   local jacoco="-Djacoco.skip=true"
