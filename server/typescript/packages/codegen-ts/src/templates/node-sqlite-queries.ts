@@ -312,6 +312,7 @@ function writeFindById(w: TsWriter, fnName: string, surface: Surface, ctx: Rende
 /**
  * `find<Entity>By<Key>` for each `identity.secondary`. One with a `@where` or an `@expr` is left out:
  * its fields alone do not name one row. Two keys over the same fields share the one function.
+ * A name in `taken` (a reverse finder of the same module) stays with its owner, so that key gets none.
  */
 function writeFindByKeys(w: TsWriter, surface: Surface, ctx: RenderContext, keyed: MetaObject = surface.obj, taken: readonly string[] = []): void {
   const { obj } = surface;
