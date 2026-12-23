@@ -216,6 +216,10 @@ describes had a `gen` looking somewhere its bodies were not — the `render-help
 silently resolving refs against a directory that did not exist. The rule is now
 `prompts/` **if that directory exists**, else `templates/`.
 
+The Node CLI reads a different default: with no `--prompts`, `verify --templates` and
+`prompt-snapshot` take `templates` from `metaobjects.config.ts` (relative to that file), and
+`prompts/` only when that key is absent. The flag wins over the key.
+
 A FALLBACK, never a flip: `prompts/` has to be there before it wins, so a project whose
 bodies live in `templates/` resolves exactly where it always did. That is what makes the
 correction shippable in a PATCH — flipping outright would move where an existing project's
