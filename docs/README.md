@@ -109,6 +109,7 @@ this tree is documentation, not the source of truth.
 | Keep drizzle-kit migrations while MetaObjects owns the model | [`recipes/drizzle-kit-migrations.md`](recipes/drizzle-kit-migrations.md) |
 | Put generated routes behind your own auth (Fastify, Hono, `expose`) | [`recipes/guarding-generated-routes.md`](recipes/guarding-generated-routes.md) |
 | Show that your `meta verify` CI gate actually fails on drift | [`recipes/prove-your-gate-fails.md`](recipes/prove-your-gate-fails.md) |
+| Use a code-graph or code-search indexer on a MetaObjects repository | [`recipes/code-graph-indexers.md`](recipes/code-graph-indexers.md) |
 | See the deeper design rationale for a feature | [`superpowers/specs/`](superpowers/specs/) |
 
 ## Conventions used in these docs

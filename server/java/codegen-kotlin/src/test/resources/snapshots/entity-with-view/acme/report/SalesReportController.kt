@@ -296,33 +296,35 @@ class SalesReportController {
         @RequestParam(required = false) sort: String?,
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
-    ): ResponseEntity<Any> = transaction {
-        if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
+    ): ResponseEntity<Any> {
+        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         // FR-009 filter operators — short-circuit 400 on invalid field/op/value.
         val filterResult = parseSalesReportFilter(request.queryString)
         if (filterResult.error != null) {
-            return@transaction ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
+            return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
         }
-        val whereOp = SalesReportWhereOp(filterResult.predicates)
-        var q = if (whereOp != null) SalesReportTable.selectAll().where { whereOp } else SalesReportTable.selectAll()
-        if (sort != null) {
-            val parsed = parseSalesReportSort(sort)
-                ?: return@transaction ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
-            val (field, dir) = parsed
-            q = q.orderBy(when (field) {
-                "id" -> SalesReportTable.id
-                "regionName" -> SalesReportTable.regionName
-                "totalCents" -> SalesReportTable.totalCents
-                else -> error("SalesReport: sort field has no column (generator drift): " + field)
-            } to dir)
+        val parsedSort = if (sort == null) null else parseSalesReportSort(sort)
+            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        return transaction {
+            val whereOp = SalesReportWhereOp(filterResult.predicates)
+            var q = if (whereOp != null) SalesReportTable.selectAll().where { whereOp } else SalesReportTable.selectAll()
+            if (parsedSort != null) {
+                val (field, dir) = parsedSort
+                q = q.orderBy(when (field) {
+                    "id" -> SalesReportTable.id
+                    "regionName" -> SalesReportTable.regionName
+                    "totalCents" -> SalesReportTable.totalCents
+                    else -> error("SalesReport: sort field has no column (generator drift): " + field)
+                } to dir)
+            }
+            val total: Long = if (withCount == 1) q.count() else -1L
+            val effectiveLimit = limit ?: 50
+            val effectiveOffset = (offset ?: 0).toLong()
+            val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToSalesReport(it) }
+            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
+            else ResponseEntity.ok(rows as Any)
         }
-        val total: Long = if (withCount == 1) q.count() else -1L
-        val effectiveLimit = limit ?: 50
-        val effectiveOffset = (offset ?: 0).toLong()
-        val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToSalesReport(it) }
-        if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-        else ResponseEntity.ok(rows as Any)
     }
 
     @PostMapping

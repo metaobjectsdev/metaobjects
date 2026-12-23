@@ -277,6 +277,53 @@ public class EjectAloneRoundTripTest {
         assertTrue(dto.contains("issuedCurrency"));
     }
 
+    /**
+     * The text of an enum declaration is a part the adopter owns. One edit to the owned
+     * {@code SpringEnumWriter} reaches every place a generator writes an enum: the shared enum's own
+     * file, the one nested in a DTO and the one nested in a value object.
+     */
+    @Test
+    public void anEditToTheOwnedEnumWriterChangesEveryEnumTheOwnedGeneratorsEmit() throws Exception {
+        MetaDataLoader model = enumModel();
+        List<String> names = List.of("dto", "value-object");
+        Path projectDir = tempFolder.newFolder("adopter-enums").toPath();
+        mojo(projectDir, String.join(",", names)).execute();
+        String[] files = {"Priority.java", "TicketDto.java", "Contact.java"};
+
+        Path before = runOwned(projectDir, names, model, "acme");
+        for (String f : files) assertFalse(f, emitted(before, f).contains("/** Mine. */"));
+
+        Path writer = projectDir.resolve("codegen/src/main/java/com/acme/codegen/SpringEnumWriter.java");
+        String src = Files.readString(writer, StandardCharsets.UTF_8);
+        String plain = "            w.line(\"public enum \"";
+        String edited = src.replace(plain, "            w.line(\"/** Mine. */\");\n" + plain);
+        assertFalse("the reference enum declaration changed shape; update this test's edit", edited.equals(src));
+        Files.writeString(writer, edited, StandardCharsets.UTF_8);
+
+        Path after = runOwned(projectDir, names, model, "acme");
+        for (String f : files) assertTrue(f, emitted(after, f).contains("/** Mine. */"));
+    }
+
+    /** One shared enum, one enum of an entity's own and one of a value object's own. */
+    private MetaDataLoader enumModel() throws IOException {
+        Path file = tempFolder.newFolder("enum-model").toPath().resolve("meta.enums.json");
+        Files.writeString(file, """
+            {"metadata.root":{"package":"acme","children":[
+              {"field.enum":{"name":"Priority","abstract":true,"@values":["LOW","HIGH"]}},
+              {"object.entity":{"name":"Ticket","children":[
+                {"source.rdb":{"@table":"tickets"}},
+                {"field.long":{"name":"id"}},
+                {"field.enum":{"name":"priority","extends":"Priority"}},
+                {"field.enum":{"name":"status","@values":["OPEN","CLOSED"]}},
+                {"identity.primary":{"name":"id","@fields":["id"],"@generation":"increment"}}
+              ]}},
+              {"object.value":{"name":"Contact","children":[
+                {"field.enum":{"name":"method","@values":["EMAIL","PHONE"]}}
+              ]}}
+            ]}}""", StandardCharsets.UTF_8);
+        return load(file, "eject-alone-enums");
+    }
+
     /** Ejecting a second generator later shares the one support copy, edits and all. */
     @Test
     public void reEjectingKeepsAnEditedSupportCopyUnlessForced() throws Exception {

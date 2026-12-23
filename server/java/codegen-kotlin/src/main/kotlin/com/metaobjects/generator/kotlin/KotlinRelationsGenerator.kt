@@ -193,7 +193,10 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
                 w.use(ExposedImports.core(api, "and"))
             }
         }
-        w.use(ExposedImports.jdbc(api, "selectAll"))
+        // An M:N read names the target's columns; every other helper reads its one table whole.
+        // `select` is a member of ColumnSet under 0.x and an extension under 1.x.
+        if (m2mNavs.isNotEmpty() && api == ExposedApi.V1) w.use(ExposedImports.jdbc(api, "select"))
+        if (helpers.isNotEmpty() || reverseFks.isNotEmpty()) w.use(ExposedImports.jdbc(api, "selectAll"))
         // java.util.UUID appears in helper signatures when the owner's PK (or a
         // reverse-FK value type) is uuid — the param types were already derived, but
         // without this import the generated file had an unresolved reference.
@@ -217,7 +220,8 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
 
         // FR-018 M:N junction-join query helpers. Each emits an Exposed Query that
         // INNER-JOINs the target table to the junction on the derived target-side FK,
-        // returning the target rows whose junction row matches the source id. The
+        // returning the target rows (the target's columns only) whose junction row matches the
+        // source id. The
         // junction FK columns are derived (KotlinM2mSupport → M2MFields), never restated.
         //   * hetero / directed self-join: WHERE junction.<sourceField> = :id
         //   * symmetric self-join:         WHERE junction.<sourceField> = :id
@@ -250,7 +254,7 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
                     // source, so no extra WHERE is needed.
                     val symDisc = nav.targetDiscriminator
                     val tail = if (symDisc != null) ".where { $target.${symDisc.column} eq ${symDisc.valueExpr} }" else ""
-                    w.block("$target.join($junction, JoinType.INNER) {", "}.selectAll()$tail") {
+                    w.block("$target.join($junction, JoinType.INNER) {", "}.select($target.columns)$tail") {
                         w.line("(($junction.${nav.sourceField} eq $target.${nav.targetPkField}) and ($junction.${nav.targetField} eq sourceId)) or")
                         w.indented {
                             w.line("(($junction.${nav.targetField} eq $target.${nav.targetPkField}) and ($junction.${nav.sourceField} eq sourceId))")
@@ -264,7 +268,7 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
                     // result back to just the declared target's own rows.
                     w.line("$target.join($junction, JoinType.INNER) { $target.${nav.targetPkField} eq $junction.${nav.targetField} }")
                     w.indented {
-                        w.line(".selectAll()")
+                        w.line(".select($target.columns)")
                         val disc = nav.targetDiscriminator
                         if (disc != null) {
                             w.line(".where { ($junction.${nav.sourceField} eq sourceId) and ($target.${disc.column} eq ${disc.valueExpr}) }")

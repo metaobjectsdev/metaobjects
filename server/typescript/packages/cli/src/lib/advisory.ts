@@ -117,6 +117,7 @@ export const RULE_UNINDEXED_FK = "unindexed-foreign-key";
 export const RULE_REFERENTIAL_ACTION_CONFLICT = "overridden-referential-action";
 export const RULE_UNENFORCED_LIFECYCLE = "unenforced-lifecycle";
 export const RULE_ROUTES_UNGUARDED = "WARN_ROUTES_UNGUARDED";
+export const RULE_VIEW_SELECTS_STAR = "view-selects-star";
 
 /** The next-step line for `n` rows of one advisory kind, each naming what the rows are. */
 const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (n: number) => string }> = [
@@ -139,6 +140,11 @@ const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (
     matches: (r) => r === RULE_ROUTES_UNGUARDED,
     line: () =>
       `generated routes are unguarded because "api.guard" is absent — see antiPatterns.rows[] (rule "${RULE_ROUTES_UNGUARDED}")`,
+  },
+  {
+    matches: (r) => r === RULE_VIEW_SELECTS_STAR,
+    line: (n) =>
+      `${n} hand-written view(s) that select * — see antiPatterns.rows[] (rule "${RULE_VIEW_SELECTS_STAR}"); list the columns`,
   },
   {
     matches: (r) => r === RULE_MISSING_BASE_URL,
@@ -284,6 +290,22 @@ export function routesUnguardedRows(
     file: f.file,
     line: 0,
     rule: RULE_ROUTES_UNGUARDED,
+    construct: f.construct,
+    message: f.message,
+  }));
+}
+
+/**
+ * Hand-written views that select `*`, in the same row shape. `construct` is
+ * `<object FQN>.<view name>`.
+ */
+export function starViewRows(
+  findings: readonly { file: string; construct: string; message: string }[],
+): AdvisoryFindingRow[] {
+  return findings.map((f) => ({
+    file: f.file,
+    line: 0,
+    rule: RULE_VIEW_SELECTS_STAR,
     construct: f.construct,
     message: f.message,
   }));

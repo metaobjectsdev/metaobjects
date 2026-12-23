@@ -19,9 +19,13 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.insertReturning
 import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
+import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.currentDialect
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -297,32 +301,34 @@ class AuthLineController(private val objectMapper: ObjectMapper, private val val
         @RequestParam(required = false) sort: String?,
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
-    ): ResponseEntity<Any> = transaction {
-        if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
+    ): ResponseEntity<Any> {
+        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         // FR-009 filter operators — short-circuit 400 on invalid field/op/value.
         val filterResult = parseAuthLineFilter(request.queryString)
         if (filterResult.error != null) {
-            return@transaction ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
+            return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
         }
-        val whereOp = AuthLineWhereOp(filterResult.predicates)
-        var q = if (whereOp != null) AuthLineTable.selectAll().where { whereOp } else AuthLineTable.selectAll()
-        if (sort != null) {
-            val parsed = parseAuthLineSort(sort)
-                ?: return@transaction ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
-            val (field, dir) = parsed
-            q = q.orderBy(when (field) {
-                "id" -> AuthLineTable.id
-                "label" -> AuthLineTable.label
-                else -> error("AuthLine: sort field has no column (generator drift): " + field)
-            } to dir)
+        val parsedSort = if (sort == null) null else parseAuthLineSort(sort)
+            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        return transaction {
+            val whereOp = AuthLineWhereOp(filterResult.predicates)
+            var q = if (whereOp != null) AuthLineTable.selectAll().where { whereOp } else AuthLineTable.selectAll()
+            if (parsedSort != null) {
+                val (field, dir) = parsedSort
+                q = q.orderBy(when (field) {
+                    "id" -> AuthLineTable.id
+                    "label" -> AuthLineTable.label
+                    else -> error("AuthLine: sort field has no column (generator drift): " + field)
+                } to dir)
+            }
+            val total: Long = if (withCount == 1) q.count() else -1L
+            val effectiveLimit = limit ?: 50
+            val effectiveOffset = (offset ?: 0).toLong()
+            val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToAuthLine(it) }
+            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
+            else ResponseEntity.ok(rows as Any)
         }
-        val total: Long = if (withCount == 1) q.count() else -1L
-        val effectiveLimit = limit ?: 50
-        val effectiveOffset = (offset ?: 0).toLong()
-        val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToAuthLine(it) }
-        if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-        else ResponseEntity.ok(rows as Any)
     }
 
     @GetMapping("/{id}")
@@ -333,11 +339,11 @@ class AuthLineController(private val objectMapper: ObjectMapper, private val val
     }
 
     @PostMapping
-    fun create(@RequestBody body: JsonNode): ResponseEntity<Any> = transaction {
+    fun create(@RequestBody body: JsonNode): ResponseEntity<Any> {
         val issues = MetaValidationIssues.Collector()
-        if (!body.isObject) return@transaction ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
+        if (!body.isObject) return ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
         val unknownKeys = MetaUnknownBodyKeys.refusal(body, AuthLineKnownFields)
-        if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)
+        if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)
         val dto: AuthLine = try {
             objectMapper.treeToValue(body, AuthLine::class.java)
         } catch (e: Exception) {
@@ -346,38 +352,46 @@ class AuthLineController(private val objectMapper: ObjectMapper, private val val
                 if (vLabel != null) issues.addAt(validator.validateValue(AuthLine::class.java, "label", vLabel), "label")
             }
             issues.addFailure(e)
-            return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
+            return ResponseEntity.badRequest().body(issues.body() as Any)
         }
         issues.addViolations(validator.validate(dto))
-        if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
-        val newId = AuthLineTable.insert {
-            it[AuthLineTable.label] = dto.label
-        }[AuthLineTable.id]
-        val saved = AuthLineTable.selectAll().where { AuthLineTable.id eq newId }.single()
-        ResponseEntity.status(HttpStatus.CREATED).body(rowToAuthLine(saved) as Any)
+        if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)
+        return transaction {
+            val values: AuthLineTable.(InsertStatement<Number>) -> Unit = {
+                it[AuthLineTable.label] = dto.label
+            }
+            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
+            val saved = if (currentDialect is PostgreSQLDialect) {
+                AuthLineTable.insertReturning(body = values).single()
+            } else {
+                val newId = AuthLineTable.insert(values)[AuthLineTable.id]
+                AuthLineTable.selectAll().where { AuthLineTable.id eq newId }.single()
+            }
+            ResponseEntity.status(HttpStatus.CREATED).body(rowToAuthLine(saved) as Any)
+        }
     }
 
     @RequestMapping(value = ["/{id}"], method = [RequestMethod.PATCH, RequestMethod.PUT])
-    fun update(@PathVariable id: Long, @RequestBody body: JsonNode): ResponseEntity<Any> = transaction {
+    fun update(@PathVariable id: Long, @RequestBody body: JsonNode): ResponseEntity<Any> {
         val issues = MetaValidationIssues.Collector()
-        if (!body.isObject) return@transaction ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
+        if (!body.isObject) return ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
         val unknownKeys = MetaUnknownBodyKeys.refusal(body, AuthLineKnownFields)
-        if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)
-        if (listOf("label").any { body.has(it) }) {
-            run {
-                val hasLabel = body.has("label")
-                val nullLabel = hasLabel && body.get("label").isNull
-                val vLabel: kotlin.String? = if (hasLabel && !nullLabel) issues.bind<kotlin.String>("label") { objectMapper.treeToValue(body.get("label"), object : TypeReference<kotlin.String>() {}) } else null
-                if (vLabel != null) issues.addAt(validator.validateValue(AuthLine::class.java, "label", vLabel), "label")
-                if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
+        if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)
+        val hasLabel = body.has("label")
+        val nullLabel = hasLabel && body.get("label").isNull
+        val vLabel: kotlin.String? = if (hasLabel && !nullLabel) issues.bind<kotlin.String>("label") { objectMapper.treeToValue(body.get("label"), object : TypeReference<kotlin.String>() {}) } else null
+        if (vLabel != null) issues.addAt(validator.validateValue(AuthLine::class.java, "label", vLabel), "label")
+        if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)
+        return transaction {
+            if (listOf("label").any { body.has(it) }) {
                 AuthLineTable.update({ AuthLineTable.id eq id }) {
                     if (hasLabel) { if (nullLabel) it[AuthLineTable.label] = null else it[AuthLineTable.label] = vLabel }
                 }
             }
+            val row = AuthLineTable.selectAll().where { AuthLineTable.id eq id }.singleOrNull()
+            if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "not_found") as Any)
+            else ResponseEntity.ok(rowToAuthLine(row) as Any)
         }
-        val row = AuthLineTable.selectAll().where { AuthLineTable.id eq id }.singleOrNull()
-        if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "not_found") as Any)
-        else ResponseEntity.ok(rowToAuthLine(row) as Any)
     }
 
     @DeleteMapping("/{id}")

@@ -25,6 +25,9 @@ public final class SpringRecordBuilder {
     /** The static factory's name, which a component of the same name would collide with. */
     private static final String FACTORY = "builder";
 
+    /** The instance method that starts a builder from an existing record. */
+    private static final String FROM_RECORD = "toBuilder";
+
     /** The nested class's name, which the record itself or a type it references may already use. */
     private static final String BUILDER_CLASS = "Builder";
 
@@ -47,11 +50,30 @@ public final class SpringRecordBuilder {
      * @return whether anything was written
      */
     public static boolean writeMembers(CodeWriter w, String recordName, List<String[]> components) {
+        return writeMembers(w, recordName, components, false);
+    }
+
+    /**
+     * {@link #writeMembers(CodeWriter, String, List)}, and with {@code toBuilder} also a
+     * {@code public Builder toBuilder()} that starts from this record's values. A component named
+     * {@code toBuilder} leaves that one method out: its accessor has the same signature.
+     */
+    public static boolean writeMembers(CodeWriter w, String recordName, List<String[]> components,
+                                       boolean toBuilder) {
         if (!applies(recordName, components)) return false;
         w.blank();
         w.line("/** A fluent builder, so a caller can set a subset of the components. */");
         w.line("public static Builder " + FACTORY + "() { return new Builder(); }");
         w.blank();
+        if (toBuilder && components.stream().noneMatch(c -> FROM_RECORD.equals(c[1]))) {
+            w.line("/** A builder holding this record's values, so a caller can copy it with some of them changed. */");
+            try (CodeWriter.Block b = w.block("public Builder " + FROM_RECORD + "() {")) {
+                w.line("Builder copy = new Builder();");
+                for (String[] c : components) w.line("copy." + c[1] + " = this." + c[1] + ";");
+                w.line("return copy;");
+            }
+            w.blank();
+        }
         w.line("/** Builds a {@link " + recordName + "}; an unset component stays null. */");
         try (CodeWriter.Block b = w.block("public static final class " + BUILDER_CLASS + " {")) {
             for (String[] c : components) w.line("private " + c[0] + " " + c[1] + ";");

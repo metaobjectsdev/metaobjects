@@ -79,11 +79,13 @@ one file (#266: a shared artifact rendered from the whole loaded root, like the 
 target, missing `importBase` for cross-target imports, or any generator throw, (6) writes each file under its target's `outDir`, deciding from
 `.metaobjects/.gen-state/` — a three-way merge against the snapshot body when one is
 present, else the committed `.hashes/` (hash matches what we recorded writing ⇒
-overwrite; edited or unrecorded ⇒ refused). The `@generated` header is **informational**:
+overwrite; unrecorded ⇒ refused; edited ⇒ merged against a base rebuilt from HEAD when that
+base hashes to the record, else refused). The `@generated` header is **informational**:
 every use of it is an emitter stamping the marker into output, and the overwrite decision
 never reads it. Because the snapshot bodies are gitignored while `.hashes/` is
-committed, a fresh clone or CI runner takes the second branch — so a hand-edited generated
-file is REFUSED there rather than merged.
+committed, a fresh clone or CI runner takes the second branch. `meta gen` supplies the
+rebuilt base (`cli/src/lib/head-merge-base.ts`) only when the generators and config are the
+same as at HEAD; an embedder calling `runGen()` passes `rebuildMergeBase` or gets the refusal.
 
 ### Filter syntax + sort (Project D)
 

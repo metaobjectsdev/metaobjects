@@ -214,6 +214,143 @@ class RepositoryGeneratorRunTest {
         }
     """.trimIndent()
 
+    // --- the optional methods ---------------------------------------------------------------
+    // One entity with every kind of key: a unique one, a partial unique one, an enum lookup, a
+    // two-field lookup, a foreign key, an expression index (no field, so no finder) and a second
+    // declaration of the unique key (one finder, still single-row). @autoSet proves writeColumns
+    // leaves the stamped column to insert.
+    private val optionsFixture = """{
+      "metadata.root": { "package": "acme::repo", "children": [
+        { "object.entity": { "name": "Team", "children": [
+            { "source.rdb":   { "@table": "teams" } },
+            { "field.long":   { "name": "id" } },
+            { "field.string": { "name": "name", "@required": true, "@maxLength": 200 } },
+            { "identity.primary": { "@fields": "id", "@generation": "increment" } }
+        ] } },
+        { "object.entity": { "name": "Member", "children": [
+            { "source.rdb":   { "@table": "members" } },
+            { "field.long":   { "name": "id" } },
+            { "field.long":   { "name": "teamId", "@required": true } },
+            { "field.string": { "name": "email", "@required": true, "@maxLength": 200 } },
+            { "field.string": { "name": "badge", "@maxLength": 20 } },
+            { "field.enum":   { "name": "status", "@required": true, "@values": ["ACTIVE", "GONE"] } },
+            { "field.date":   { "name": "joinedOn", "@required": true } },
+            { "field.timestamp": { "name": "createdAt", "@required": true, "@autoSet": "onCreate" } },
+            { "identity.primary":   { "@fields": "id", "@generation": "increment" } },
+            { "identity.secondary": { "name": "by_email", "@fields": ["email"] } },
+            { "identity.secondary": { "name": "live_badge", "@fields": ["badge"], "@where": "status = 'ACTIVE'" } },
+            { "identity.reference": { "name": "ref_team", "@fields": "teamId", "@references": "Team" } },
+            { "index.lookup": { "name": "ix_status", "@fields": ["status"] } },
+            { "index.lookup": { "name": "ix_team_joined", "@fields": ["teamId", "joinedOn"] } },
+            { "index.lookup": { "name": "ix_email", "@fields": ["email"] } },
+            { "index.lookup": { "name": "ix_lower_email", "@expr": "lower(email)" } }
+        ] } }
+      ] }
+    }""".trimIndent()
+
+    private val optionsDriver = """
+        package acme.repo
+        import java.time.Instant
+        import java.time.LocalDate
+        import org.jetbrains.exposed.sql.Database
+        import org.jetbrains.exposed.sql.SchemaUtils
+        import org.jetbrains.exposed.sql.insert
+        import org.jetbrains.exposed.sql.statements.UpdateBuilder
+        import org.jetbrains.exposed.sql.transactions.transaction
+
+        class CountingMembers : MemberRepositoryBase() {
+            var transactions = 0
+            override fun <T> inTransaction(block: () -> T): T { transactions++; return super.inTransaction(block) }
+            // An override reaches insert as well as a caller's own statement.
+            override fun writeColumns(stmt: UpdateBuilder<*>, dto: Member) {
+                super.writeColumns(stmt, dto)
+                stmt[MemberTable.email] = dto.email.lowercase()
+            }
+        }
+
+        object MemberRepoDriver {
+            fun run(jdbcUrl: String): String {
+                val db = Database.connect(jdbcUrl, driver = "org.h2.Driver")
+                return transaction(db) {
+                    SchemaUtils.create(TeamTable, MemberTable)
+                    val teamId = TeamRepositoryBase().insert(Team(name = "t")).id!!
+                    val repo = CountingMembers()
+                    val day = LocalDate.of(2026, 1, 2)
+                    fun member(email: String, badge: String?, status: MemberStatus) = Member(
+                        teamId = teamId, email = email, badge = badge, status = status, joinedOn = day, createdAt = Instant.EPOCH,
+                    )
+                    val a = repo.insert(member("A@x", "7", MemberStatus.ACTIVE))
+                    check(a.email == "a@x") { "insert did not go through writeColumns: ${'$'}a" }
+                    check(a.createdAt != Instant.EPOCH) { "insert did not stamp createdAt" }
+                    repo.insert(member("b@x", "7", MemberStatus.GONE))
+
+                    // The caller's own statement, with the generated column list.
+                    MemberTable.insert {
+                        repo.writeColumns(it, member("c@x", null, MemberStatus.GONE))
+                        it[MemberTable.createdAt] = Instant.EPOCH
+                    }
+
+                    check(repo.findAll().size == 3) { "findAll" }
+                    val one: Member? = repo.findByEmail("a@x")
+                    check(one?.id == a.id) { "unique finder" }
+                    check(repo.findByEmail("nobody@x") == null) { "unique finder, no row" }
+                    // Unique only among ACTIVE rows, so two rows can hold the badge.
+                    val badges: List<Member> = repo.findByBadge("7")
+                    check(badges.size == 2) { "partial unique finder" }
+                    check(repo.findByStatus(MemberStatus.GONE).size == 2) { "enum finder" }
+                    check(repo.findByTeamId(teamId).size == 3) { "foreign key finder" }
+                    check(repo.findByTeamIdAndJoinedOn(teamId, day).size == 3) { "two-field finder" }
+                    check(repo.findByTeamIdAndJoinedOn(teamId, day.plusDays(1)).isEmpty()) { "two-field finder, second key" }
+
+                    val before = repo.transactions
+                    repo.findById(a.id!!)
+                    repo.update(a.id!!, a)
+                    repo.patch(a.id!!) { it[MemberTable.badge] = "8" }
+                    repo.insertPreserving(member("d@x", null, MemberStatus.GONE))
+                    repo.delete(a.id!!)
+                    check(repo.transactions - before == 5) { "a method skipped inTransaction: ${'$'}{repo.transactions - before}" }
+                    "OK"
+                }
+            }
+        }
+    """.trimIndent()
+
+    private val allOptions = listOf("emitFindAll", "emitIndexFinders", "emitColumnWriter", "emitTransactionHook")
+
+    @Test
+    fun `optional methods — index finders, findAll, writeColumns and inTransaction`() {
+        runRepoScenario(
+            "repo-options", optionsFixture, "MemberRepoDriver", optionsDriver,
+            "jdbc:h2:mem:repo_options;DB_CLOSE_DELAY=-1;MODE=PostgreSQL",
+            repositoryArgs = allOptions.associateWith { "true" },
+        )
+    }
+
+    @Test
+    fun `optional methods are off by default, and each arg adds only its own`() {
+        fun emit(args: Map<String, String>): String {
+            val outDir = Files.createTempDirectory("repo-args-")
+            try {
+                KotlinRepositoryGenerator().apply { setArgs(args + ("outputDir" to outDir.toString())) }
+                    .execute(loadString("repo-args", optionsFixture))
+                return outDir.resolve("acme/repo/MemberRepositoryBase.kt").readText()
+            } finally {
+                outDir.toFile().deleteRecursively()
+            }
+        }
+        val methods = Regex("""fun (?:<T> )?(\w+)\(""")
+        fun names(src: String) = methods.findAll(src).map { it.groupValues[1] }.toSet()
+
+        val off = emit(emptyMap())
+        assertEquals(off, emit(allOptions.associateWith { "false" }))
+        val finders = setOf("findByEmail", "findByBadge", "findByTeamId", "findByStatus", "findByTeamIdAndJoinedOn")
+        val added = mapOf(
+            "emitFindAll" to setOf("findAll"), "emitIndexFinders" to finders,
+            "emitColumnWriter" to setOf("writeColumns"), "emitTransactionHook" to setOf("inTransaction"),
+        )
+        for ((arg, expected) in added) assertEquals(expected, names(emit(mapOf(arg to "true"))) - names(off), arg)
+    }
+
     @Test
     fun `write-through repository — insert re-reads the derived column through the view (read-your-writes)`() {
         runRepoScenario("repo-wt", writeThroughFixture, "OrderRepoDriver", writeThroughDriver, "jdbc:h2:mem:repo_wt;DB_CLOSE_DELAY=-1;MODE=PostgreSQL")
@@ -231,12 +368,14 @@ class RepositoryGeneratorRunTest {
 
     private fun runRepoScenario(
         name: String, fixture: String, driverClass: String, driverSource: String, jdbcUrl: String,
+        repositoryArgs: Map<String, String> = emptyMap(),
     ) {
         val outDir = Files.createTempDirectory("$name-")
         try {
             val loader = loadString(name, fixture)
             for (g in listOf(KotlinEntityGenerator(), KotlinExposedTableGenerator(), KotlinRepositoryGenerator())) {
-                g.setArgs(mapOf("outputDir" to outDir.toString()))
+                val own = if (g is KotlinRepositoryGenerator) repositoryArgs else emptyMap()
+                g.setArgs(own + ("outputDir" to outDir.toString()))
                 g.execute(loader)
             }
             val sources = Files.walk(outDir).filter { it.isRegularFile() }
