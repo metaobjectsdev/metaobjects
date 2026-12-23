@@ -115,6 +115,9 @@ export { postgresExprCanonProbe } from "./expr-canon-probe.js";
 export { postgresShadowSchema, canonProbeOverShadow } from "./shadow-canon.js";
 export type { ShadowHandle, ShadowOpener } from "./shadow-canon.js";
 export type { ShadowCatalog, ShadowSchemaSource } from "./shadow-expected.js";
+// Whether a view body selects `*` as a column list: `meta verify` advises against it, and a
+// scratch catalog of such a view depends on the declaration order of the columns.
+export { viewSelectsStar } from "./view-reads.js";
 export type { ExprCanon, ExprCanonProbe, IndexExprCanon } from "./expr-canon.js";
 // `baseline --from-db`: record the generated text for an expression the probe proved equal.
 export { adoptGeneratedSpelling } from "./snapshot/adopt-generated-spelling.js";

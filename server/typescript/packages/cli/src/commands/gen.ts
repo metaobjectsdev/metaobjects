@@ -48,6 +48,7 @@ import {
   clearStoredFingerprint, computeGenInputs, decideGenSkip, keyFor, withModel, writeStoredFingerprint, type GenInputs,
 } from "../lib/gen-fingerprint.js";
 import { GEN_CONFIG_FILE } from "../lib/gen-collection.js";
+import { rebuildMergeBaseFromHead } from "../lib/head-merge-base.js";
 import { emittedTypeScriptProblems } from "../lib/emitted-ts-parse-check.js";
 
 /**
@@ -333,6 +334,44 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
       catalog,
       ...(flags.generators !== undefined && { generatorNames: flags.generators }),
       baseline: flags.baseline,
+      // No snapshot body on this machine (a fresh clone, CI) and a hand-edited file: render
+      // what HEAD's metadata generated, so the edit can be merged instead of refused.
+      rebuildMergeBase: () => rebuildMergeBaseFromHead({
+        projectRoot,
+        discovered: collection,
+        collection: genCollection,
+        generatorInputs: (resolvedGenerators ?? []).flatMap((g) => g.inputs ?? []),
+        render: async (configDir, emptyGenStateDir) => {
+          const head = await resolveCollection(configDir, { explicitDir: configDir });
+          const { root } = await loadMemoryWithFindings(head.configDir, {
+            ...collectionLoadOptions(head),
+            ...loadMemoryOptionsFrom(forgeConfig),
+          });
+          const headSchema = schemaBuildOptions(head, forgeConfig);
+          // Never narrowed to the named entities: the manifest records what a full run wrote.
+          const rendered = await runGen({
+            config: forgeConfig,
+            metadata: root,
+            projectRoot,
+            genStateDir: emptyGenStateDir,
+            dryRun: true,
+            catalog,
+            ...(flags.generators !== undefined && { generatorNames: flags.generators }),
+            scope: head.inScope,
+            inLedger: head.inLedger,
+            sourceFiles: head.ownFiles,
+            sourceRoots: sourceRootsOf(head),
+            // This run's own render already said whatever these have to say.
+            agentSchema: () => buildAgentSchemaInput(
+              root, forgeConfig.dialect, () => {}, headSchema, head.migrateDialect !== undefined,
+            ),
+            schemaSettings: headSchema,
+            libraries: head.libraries,
+            requirementLedger: () => requirementPayload(root, head),
+          });
+          return rendered.rendered;
+        },
+      }),
       // --dry-run must actually preview. This was previously passed only to the
       // display object below, so a "preview" run wrote every file.
       dryRun: cliConfig.dryRun,

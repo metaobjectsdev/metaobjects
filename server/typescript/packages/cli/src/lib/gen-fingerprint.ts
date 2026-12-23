@@ -334,7 +334,8 @@ export function computeGenInputs(
   discovered: Collection,
   collection: Collection,
   selection: GenSelection,
-  /** Test seam: the engine's entries in place of this installation's own. */
+  /** The engine's entries in place of this installation's own: a test seam, and `[]` for a
+   *  caller that compares the project's own files only (`head-merge-base.ts`). */
   engine?: readonly FingerprintEntry[],
 ): GenInputs {
   const entries: FingerprintEntry[] = [];
