@@ -7,6 +7,7 @@
 // Map<Name>Routes is mounted at /api. No JSON option is configured on the host, so what is
 // observed is what an adopter who mounts the routes gets.
 
+using System.Collections.Concurrent;
 using System.Reflection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -26,6 +27,11 @@ namespace MetaObjects.IntegrationTests.Api;
 
 internal sealed class GeneratedRoutesServer : IAsyncDisposable
 {
+    // Compiled once per generated code: every test still boots a fresh host over a fresh database. The
+    // model's text and the namespace are all that the generated code depends on; the engine is host wiring.
+    private static readonly ConcurrentDictionary<(string MetaJson, string Namespace),
+        Lazy<(Assembly Assembly, IReadOnlyList<string> RoutedNames)>> Compiled = new();
+
     private readonly WebApplication _app;
 
     public string BaseUrl { get; }
@@ -39,7 +45,37 @@ internal sealed class GeneratedRoutesServer : IAsyncDisposable
     public static async Task<GeneratedRoutesServer> StartAsync(
         string metaJsonPath, string ns, ScenarioEngine engine, string connectionString)
     {
-        var load = new MetaDataLoader().Load([new FileSource(metaJsonPath)]);
+        var (assembly, routedNames) = Compiled.GetOrAdd(
+            (await File.ReadAllTextAsync(metaJsonPath), ns),
+            key => new(() => CompileGeneratedServer(key.MetaJson, key.Namespace))).Value;
+        var dbContextType = MetaObjects.IntegrationTests.GeneratedTypes.Find(assembly, $"{ns}.AppDbContext") ?? throw new InvalidOperationException("no AppDbContext");
+
+        var builder = WebApplication.CreateBuilder();
+        LoopbackKestrel.BindAnyPort(builder);
+        builder.Logging.ClearProviders();
+        var addDbContext = typeof(EntityFrameworkServiceCollectionExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .First(m => m.Name == "AddDbContext" && m.IsGenericMethodDefinition && m.GetGenericArguments().Length == 1 && m.GetParameters().Length == 4)
+            .MakeGenericMethod(dbContextType);
+        Action<DbContextOptionsBuilder> configure = opts => opts.UseEngine(engine, connectionString);
+        addDbContext.Invoke(null, [builder.Services, configure, ServiceLifetime.Scoped, ServiceLifetime.Scoped]);
+
+        var app = builder.Build();
+        foreach (var name in routedNames)
+            MetaObjects.IntegrationTests.GeneratedTypes.Find(assembly, $"{ns}.{name}Routes")!.GetMethod($"Map{name}Routes", BindingFlags.Public | BindingFlags.Static)!
+                .Invoke(null, [app, "/api"]);
+        await app.StartAsync();
+        return new GeneratedRoutesServer(app, LoopbackKestrel.BoundUrl(app));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await _app.StopAsync(); } catch { /* ignored */ }
+        try { await _app.DisposeAsync(); } catch { /* ignored */ }
+    }
+
+    private static (Assembly Assembly, IReadOnlyList<string> RoutedNames) CompileGeneratedServer(string metaJson, string ns)
+    {
+        var load = new MetaDataLoader().Load([new InMemoryStringSource(metaJson, id: "generated-routes.json")]);
         if (load.Errors.Count != 0)
             throw new InvalidOperationException("metadata failed to load: " + string.Join("; ", load.Errors.Select(e => e.ToString())));
         var root = load.Root;
@@ -77,30 +113,7 @@ internal sealed class GeneratedRoutesServer : IAsyncDisposable
         if (!emit.Success)
             throw new InvalidOperationException("generated server failed to compile:\n  " + string.Join("\n  ",
                 emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Id}: {d.GetMessage()}")));
-        var assembly = Assembly.Load(ms.ToArray());
-        var dbContextType = MetaObjects.IntegrationTests.GeneratedTypes.Find(assembly, $"{ns}.AppDbContext") ?? throw new InvalidOperationException("no AppDbContext");
-
-        var builder = WebApplication.CreateBuilder();
-        LoopbackKestrel.BindAnyPort(builder);
-        builder.Logging.ClearProviders();
-        var addDbContext = typeof(EntityFrameworkServiceCollectionExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .First(m => m.Name == "AddDbContext" && m.IsGenericMethodDefinition && m.GetGenericArguments().Length == 1 && m.GetParameters().Length == 4)
-            .MakeGenericMethod(dbContextType);
-        Action<DbContextOptionsBuilder> configure = opts => opts.UseEngine(engine, connectionString);
-        addDbContext.Invoke(null, [builder.Services, configure, ServiceLifetime.Scoped, ServiceLifetime.Scoped]);
-
-        var app = builder.Build();
-        foreach (var name in routedNames)
-            MetaObjects.IntegrationTests.GeneratedTypes.Find(assembly, $"{ns}.{name}Routes")!.GetMethod($"Map{name}Routes", BindingFlags.Public | BindingFlags.Static)!
-                .Invoke(null, [app, "/api"]);
-        await app.StartAsync();
-        return new GeneratedRoutesServer(app, LoopbackKestrel.BoundUrl(app));
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        try { await _app.StopAsync(); } catch { /* ignored */ }
-        try { await _app.DisposeAsync(); } catch { /* ignored */ }
+        return (Assembly.Load(ms.ToArray()), routedNames);
     }
 
     private static List<MetadataReference> BuildReferenceSet()

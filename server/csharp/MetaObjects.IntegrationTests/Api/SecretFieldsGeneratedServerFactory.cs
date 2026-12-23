@@ -2,6 +2,7 @@
 // corpus. Runs the real Codegen generators (Entity + DbContext + FilterAllowlist + Routes) on the
 // Account model, Roslyn-compiles the output in memory and hosts it on Kestrel against Postgres.
 
+using System.Collections.Concurrent;
 using MetaObjects.Meta;
 using System.Reflection;
 using Microsoft.AspNetCore.Builder;
@@ -35,6 +36,14 @@ internal sealed class SecretFieldsGeneratedServerFactory : IAsyncDisposable
 {
     private const string GeneratedNamespace = "MetaObjects.ApiContract.SecretFieldsGenerated";
 
+    // Compiled once per generated code: every scenario still boots a fresh host over a fresh database.
+    // The key is everything of the host that CompileGeneratedServer reads: whether there is one (it
+    // sets api.unknownFields), its model and its property resolver. The JSON options and the DDL
+    // belong to the host and the database, so hosts that differ only there share an assembly.
+    private static readonly ConcurrentDictionary<
+        (bool HasHost, string? MetaJson, Func<MetaField, string>? PropertyNaming),
+        Lazy<(Assembly Assembly, IReadOnlyList<string> EntityNames)>> Compiled = new();
+
     private readonly PostgresContainer _pg;
     private readonly WebApplication _app;
 
@@ -51,7 +60,9 @@ internal sealed class SecretFieldsGeneratedServerFactory : IAsyncDisposable
     {
         await SecretFieldsFixture.ProvisionSchemaAsync(pg.ConnectionString, host?.ExtraDdl);
 
-        var (assembly, entityNames) = CompileGeneratedServer(host);
+        var (assembly, entityNames) = Compiled.GetOrAdd(
+            (host is not null, host?.MetaJson, host?.PropertyNaming),
+            key => new(() => CompileGeneratedServer(key.HasHost, key.MetaJson, key.PropertyNaming))).Value;
         var dbContextType = MetaObjects.IntegrationTests.GeneratedTypes.Find(assembly, $"{GeneratedNamespace}.AppDbContext")
             ?? throw new InvalidOperationException("generated AppDbContext type not found");
 
@@ -91,9 +102,10 @@ internal sealed class SecretFieldsGeneratedServerFactory : IAsyncDisposable
         try { await _app.DisposeAsync(); } catch { /* ignored */ }
     }
 
-    private static (Assembly Assembly, IReadOnlyList<string> EntityNames) CompileGeneratedServer(SecretFieldsHost? host)
+    private static (Assembly Assembly, IReadOnlyList<string> EntityNames) CompileGeneratedServer(
+        bool hasHost, string? metaJson, Func<MetaField, string>? propertyNaming)
     {
-        var loadResult = new MetaDataLoader().Load([host?.MetaJson is { } json
+        var loadResult = new MetaDataLoader().Load([metaJson is { } json
             ? new InMemoryStringSource(json, id: "secret-fields-variant.json")
             : new FileSource(ApiContractCorpusPaths.SecretFieldsMetaJson)]);
         // ADR-0058 — the corpus's committed naming rule, not a hardcoded default.
@@ -103,7 +115,7 @@ internal sealed class SecretFieldsGeneratedServerFactory : IAsyncDisposable
         // most of which are no declared field at all. They pin credential stripping, not unknown-field
         // handling (the default `api.unknownFields: reject` answers those with a 400, covered by the
         // api-contract corpus), so those servers run under `drop`.
-        if (host is not null) loadResult.Root.Api = loadResult.Root.Api with { UnknownFields = UnknownFieldsMode.Drop };
+        if (hasHost) loadResult.Root.Api = loadResult.Root.Api with { UnknownFields = UnknownFieldsMode.Drop };
         if (loadResult.Errors.Count != 0)
             throw new InvalidOperationException(
                 "secret-fields corpus metadata failed to load: " +
@@ -131,7 +143,7 @@ internal sealed class SecretFieldsGeneratedServerFactory : IAsyncDisposable
                 // is the only lane that proves an <Entity>Names.NAME reference
                 // actually RESOLVES against a real EF Core compile.
                 IncludeNames = true,
-                PropertyNaming = host?.PropertyNaming,
+                PropertyNaming = propertyNaming,
             },
         };
 
