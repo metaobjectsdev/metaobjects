@@ -11,8 +11,9 @@ build), and Bun is simply the fastest dev workflow in this repo.
 
 Three-way merge is a TypeScript feature: on the machine that generated a file, `meta gen`
 merges your edits into regenerated output. On a fresh clone or in CI the snapshot bodies are
-not present, so an edited file is refused by name rather than merged (commit
-`.metaobjects/.gen-state/.hashes/`). The other ports do not merge at all.
+not present, so it rebuilds the last output from the metadata at HEAD and merges against that.
+An edited file is refused by name when the generators or config changed since HEAD, or when the
+rebuilt output does not match the committed hash (commit `.metaobjects/.gen-state/.hashes/`). The other ports do not merge at all.
 
 ## Keep your ORM (Prisma, TypeORM, Drizzle you already have)
 
@@ -1144,8 +1145,8 @@ cover Postgres, SQLite and D1 only (MySQL gets codegen and runtime, not migratio
 SQL Server are not supported targets: `meta migrate` will not manage their schema, and the generated
 Drizzle tier does not target them. The contract-only output of the other ports (Java records, sourceless
 C# POCOs, Pydantic models) never touches the database, so a team on Oracle or SQL Server can
-still use it, and manages its schema itself. Hand edits survive regeneration through the
-three-way merge only on the machine that generated the file. The other ports' gaps are listed on
+still use it, and manages its schema itself. On a fresh clone, a hand edit merges on
+regeneration only when the last output can be rebuilt from HEAD; otherwise the file is refused. The other ports' gaps are listed on
 their own pages: [C#](csharp.md), [Java](java.md#known-gaps),
 [Kotlin](kotlin.md), [Python](python.md).
 

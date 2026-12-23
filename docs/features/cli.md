@@ -343,7 +343,10 @@ ships. When `verify` renders, it compares in memory: no temp tree is written.
 Every port's `gen` decides per file whether it may overwrite, from a committed hash
 manifest (`.metaobjects/.gen-state/.hashes/`). A file that still hashes to what the
 generator recorded writing is safe to overwrite; one that was edited, or that no record
-covers, is **refused by name and left exactly as it is**.
+covers, is **refused by name and left exactly as it is**. The TypeScript `gen` first tries to
+merge an edited file, against its local snapshot or, on a fresh clone, against output rebuilt
+from the metadata at HEAD
+([when it can](own-your-codegen.md#recovering-a-refused-file-on-a-machine-that-never-generated-it)).
 
 **A refusal fails the run — exit 1 — on every port.** TypeScript has always done this;
 Python and C# printed the warning and exited 0 until 1.0, so an adopter who wired `gen`
