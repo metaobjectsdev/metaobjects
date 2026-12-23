@@ -329,6 +329,77 @@ to need longer sets `-Dmeta.loaderTimeoutMs=120000` (or `<loaderTimeoutMs>` in t
 loader argument `initTimeoutMs`, or the system property `metaobjects.loader.initTimeoutMs`.
 The timeout error names all three.
 
+### Without Maven (Ant, Gradle, plain `java`)
+
+A project that does not build with Maven runs the Java generators from a runnable jar:
+`metaobjects-codegen-spring-<version>-cli.jar`, published to Maven Central beside the plain
+jar with the classifier `cli` (from 8.3.6). It holds the generators and everything they need,
+so it is the only file to fetch. It needs a JDK 21 or later, because it checks the syntax of
+the Java it writes with `javac`.
+
+```bash
+# the model, as one file (any port's CLI, or `meta export --out build/meta.json`)
+java -jar metaobjects-codegen-spring-8.3.6-cli.jar gen \
+  --model build/meta.json --generators names,value-object,dto --out src-gen
+```
+
+It runs the same generators the same way as `mvn metaobjects:generate` (the generator list,
+the `requires` check, the model refusals, the settings in `.metaobjects/config.json`, the
+codegen hash manifest, writing only changed bytes, and refusing to overwrite a hand-edited
+file). The same model and generators give byte-identical files both ways.
+
+| Option | Meaning |
+|---|---|
+| `--model <file>[,<file>...]` | the model: canonical JSON or YAML, one or more files. Required |
+| `--generators <a,b,...>` | the generators to run, by the stable names `--list` prints or by class name. Required. Like `<generators>` in a pom, it is the complete list |
+| `--out <dir>` | every generator's `outputDir` (default `src/main/java`) |
+| `--project <dir>` | the project root: `.metaobjects/config.json` is read there, the hash manifest is kept under its `.metaobjects/.gen-state/.hashes/`, and relative paths resolve against it (default: the current directory) |
+| `--arg key=value` / `--arg <name>.key=value` | a generator arg (the pom's `<args>`) for every generator, or for the generator `<name>` only. Repeatable |
+| `--entities <A,B,...>` | regenerate only these objects, as `-Dmeta.entities` does |
+| `--allow-unmet-requires` | warn rather than fail when a generator's required generator is not in the list |
+| `--lax` | load without strict metadata provenance |
+
+`java -jar ... --list` prints each generator's name, what it writes, and which generators it needs beside it. The
+exit code is 0 on success, 1 when the model or the run fails, and 2 for a usage error. A file
+it refuses to overwrite because someone edited it is a warning naming the file, as in Maven.
+It does not fail the run.
+
+**Constants.** `names` writes `<Entity>Names` (the physical names, below) and nothing else
+in the list needs to come with it. `dto` needs `value-object` beside it: a DTO uses the record
+that generator writes for each value object, and a model with no value object gets no file
+from it. A shared `field.enum` (a root-level abstract one that fields `extend`) is written by
+`dto` as one Java `enum` per package. An inline enum is nested in its DTO.
+
+**Compiling the output.** `<Entity>Names` and the shared enums compile with nothing on the
+classpath. The DTO records need `com.fasterxml.jackson.core:jackson-annotations` and
+`jakarta.validation:jakarta.validation-api`. The `<Entity>Patch` that `dto` writes beside each
+DTO also needs `jackson-databind` and the helper classes in
+`com.metaobjects.generator.spring.runtime`, which ship in the plain
+`com.metaobjects:metaobjects-codegen-spring` jar (put it on the compile classpath, or pass
+`--arg dto.runtimePackage=<your package>` and keep copies of those classes there).
+
+**Ant.** Fetch the jar (by hand, or with Ivy:
+`<dependency org="com.metaobjects" name="metaobjects-codegen-spring" rev="8.3.6"><artifact name="metaobjects-codegen-spring" type="jar" maven:classifier="cli"/></dependency>`)
+and call it from a target that runs before `javac`:
+
+```xml
+<target name="constants">
+  <java jar="lib/metaobjects-codegen-spring-8.3.6-cli.jar" fork="true" failonerror="true">
+    <arg value="gen"/>
+    <arg value="--project"/><arg file="${basedir}"/>
+    <arg value="--model"/><arg value="build/meta.json"/>
+    <arg value="--out"/><arg value="src-gen"/>
+    <arg value="--generators"/><arg value="names,value-object,dto"/>
+  </java>
+</target>
+```
+
+Commit `.metaobjects/.gen-state/.hashes/` as a Maven project does. It is how the next run, on
+any machine, tells its own output from a hand edit. The jar runs the Java generators only.
+Kotlin generators and the `verify`, `init`, `eject` and `fmt` goals still need Maven. A run
+that names only some of the generators that write into a directory removes stale files of
+the generators it ran, never another generator's, so two Ant targets may share one `--out`.
+
 ## Verify
 
 ```bash
