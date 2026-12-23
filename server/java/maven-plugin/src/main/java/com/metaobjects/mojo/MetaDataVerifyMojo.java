@@ -201,6 +201,9 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
     /** The process environment, overridable so a test can set a variable. */
     String getEnv(String name) { return System.getenv(name); }
 
+    /** The system temp dir. Overridable so a test can point the render temp dir at its own folder. */
+    Path systemTempDir() { return Path.of(System.getProperty("java.io.tmpdir")); }
+
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         // #233: warm the global registry singletons before verify builds its loader,
@@ -569,7 +572,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
             if (scratch != null && !scratch.isEmpty() && Files.isDirectory(Path.of(scratch))) {
                 tempRoot = Files.createTempDirectory(Path.of(scratch), "metaobjects-verify");
             } else {
-                tempRoot = Files.createTempDirectory("metaobjects-verify");
+                tempRoot = Files.createTempDirectory(systemTempDir(), "metaobjects-verify");
             }
         } catch (IOException e) {
             throw new MojoExecutionException("Could not create temp dir for verify", e);
