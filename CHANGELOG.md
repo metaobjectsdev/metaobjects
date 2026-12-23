@@ -39,6 +39,11 @@ here.**
   `meta gen` warns once and names the operation. An unfiltered entry's output is unchanged.
   `GenContext` gains `generators`, the run's configured list, so a generator can see its peers.
 
+- **metamodel: the `operation.*`, `transition.action` and `api.operational` descriptions no longer
+  say "no shell is generated yet".** `meta types --detail` repeated it for `@permission`, `@public`,
+  `@errors` and `@condition`, though the `service` generator writes that shell. Wording only:
+  `metamodelVersion` does not move.
+
 ## [1.3.5] — 2026-12-22
 
 _npm `1.3.5` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.5`, NuGet `1.3.5`, Maven Central `8.3.5` and crates.io `1.3.5`._
