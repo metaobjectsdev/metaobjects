@@ -114,9 +114,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await admin?.end();
-  container?.stop();
+  await container?.stop();
   if (tmp !== "") rmSync(tmp, { recursive: true, force: true });
-});
+}, 60_000);
 
 const DRIVERS: Array<{ name: string; build: () => { driver: PersistenceDriver; close: () => Promise<void> } }> = [
   {

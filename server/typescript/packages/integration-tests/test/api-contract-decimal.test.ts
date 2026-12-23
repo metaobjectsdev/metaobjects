@@ -28,7 +28,7 @@ const ENGINES: readonly DecimalEngine[] = ["postgres", "mysql", "sqlite", "d1"];
 
 let mysqlContainer: MysqlContainerHandle | undefined;
 beforeAll(async () => { mysqlContainer = await startMysql(); }, 240_000);
-afterAll(() => { mysqlContainer?.stop(); }, 60_000);
+afterAll(async () => { await mysqlContainer?.stop(); }, 60_000);
 
 /** Run `fn` against a fresh server on `engine`, seeded with `seed`. Postgres gets its own container. */
 async function withServer(
