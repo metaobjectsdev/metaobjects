@@ -63,7 +63,7 @@ function prisma(root: string, ...args: string[]): { code: number; output: string
     cwd: root,
     env: { ...process.env, PRISMA_HIDE_UPDATE_MESSAGE: "1", CHECKPOINT_DISABLE: "1" },
   });
-  return { code: p.exitCode, output: `${p.stdout.toString()}${p.stderr.toString()}` };
+  return { code: p.exitCode ?? -1, output: `${p.stdout.toString()}${p.stderr.toString()}` };
 }
 
 let out: string[];
