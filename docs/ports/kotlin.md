@@ -526,6 +526,11 @@ initialization timeout for a large model. Both are the Maven plugin's, shared wi
 [Select objects](java.md#generate) on the Java page for what narrows, what stays whole-model,
 and the refusals.
 
+Schema migrations run in your own migration tool (Exposed's migration support, Flyway):
+`meta schema` prints the schema the metadata expects to hand it. The Node `meta migrate` is the
+reference migration helper, one option — see the
+[Migrations section](../features/migrations-and-drift.md#kotlin) for its commands.
+
 ### The Kotlin parser is fetched on first use
 
 `metaobjects:generate` and `metaobjects:verify` refuse generated Kotlin that does not parse
@@ -543,11 +548,6 @@ Fetch it while online:
 ```bash
 mvn dependency:get -Dartifact=org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.24
 ```
-
-Schema migrations run in your own migration tool (Exposed's migration support, Flyway):
-`meta schema` prints the schema the metadata expects to hand it. The Node `meta migrate` is the
-reference migration helper, one option — see the
-[Migrations section](../features/migrations-and-drift.md#kotlin) for its commands.
 
 ## Use
 
