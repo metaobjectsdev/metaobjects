@@ -135,9 +135,19 @@ jobs:
           # Tag, nightly and dispatch runs mutate EVERY stryker.conf.mjs file, not only the
           # changed ones ts-fast mutates elsewhere (see gate_completeness_diff).
           MO_CI_MUTATION_SCOPE: full
+          MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
         run: |
           METAOBJECTS_CI_M2_RUN_REPO="$HOME/.m2/repository" \
             scripts/ci-local.sh --only "$LANE" --no-integration --strict-toolchains
+      - name: Upload conformance metrics (record only; never fails the job)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-metrics-${{ matrix.lane }}
+          path: ${{ runner.temp }}/conformance-metrics
+          if-no-files-found: ignore
+          retention-days: 90
 
   java-reactor:
     # FULL-REACTOR build AND test of the Java parent reactor (server/java) — the

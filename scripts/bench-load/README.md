@@ -1,8 +1,8 @@
 # Cross-port benchmarks: load and generation
 
 This README owns the usage of every benchmark in this directory and of the Rust `load_bench`
-example. Two tools: `run.sh` (warm load across model sizes) and `stages.py` (every stage, every
-port).
+example. Three tools: `run.sh` (warm load across model sizes), `stages.py` (every stage, every
+port) and `conformance_metrics.py` (each port's conformance run time and memory, recorded in CI).
 
 ## Warm load by model size
 
@@ -78,3 +78,86 @@ a baseline you recorded yourself, before and after a change, on the same machine
 Wall-clock is noisy on a busy machine. Compare the 20x/1x growth ratio, not absolute
 milliseconds, and treat the deterministic call-count tests in each port
 (`top-level-index` tests) as the regression gate; this tool is for measurement, not CI.
+
+## Conformance run times and memory
+
+`conformance_metrics.py` records how long each port's conformance runner takes and how much memory
+it uses, in every CI job that runs a conformance gate, so the ports can be compared and a speed-up
+or slow-down shows over time. It is a record, never a limit: nothing here has a threshold, and a
+recording failure is a warning that cannot fail a conformance job.
+
+```
+MO_CI_METRICS_DIR=<dir> scripts/ci-local.sh --only python      # record while running a lane
+python3 scripts/bench-load/conformance_metrics.py fetch --out <dir> [--workflow conformance.yml] [--limit 10]
+python3 scripts/bench-load/conformance_metrics.py compare <run> <run> [<run>...] [--cases 20]
+```
+
+- **Recording.** `scripts/ci-local.sh` runs every conformance runner through `conf_metric`. With
+  `MO_CI_METRICS_DIR` set it calls `conformance_metrics.py measure`, which runs the runner, keeps its
+  exit status, and adds one suite to `<dir>/conformance-metrics.json`. Unset, the runner runs as
+  before.
+- **CI.** The jobs that run a conformance gate set `MO_CI_METRICS_DIR` and upload the directory as
+  the artifact `conformance-metrics-<lane>` (kept 90 days): `conformance.yml`'s nightly matrix
+  (typescript, csharp, java, kotlin, python), and the ts-fast, python, csharp and rust jobs of
+  `pr-ci.yml` and `local-ci.yml`. Java and Kotlin are recorded only in `conformance.yml`: elsewhere
+  their conformance classes run inside the full reactor, which is not wrapped. No generated history
+  is committed; the trend is read from the artifacts.
+- **Fetch** downloads the artifacts of a workflow's recent runs on `main` with `gh`, one directory
+  per run. An expired run is reported and skipped.
+- **Compare** takes two or more runs, oldest first by date, and prints one Markdown table: every
+  port (a port no run recorded still gets a row of `—`), its suites, each run's wall time and peak
+  RSS, and the change from the run before. A run is a report file or a directory; every report under
+  a directory is merged, so one CI run's per-job artifacts read as one run. `--cases N` adds the N
+  largest per-test changes between the first and the last run. A port total over a different set of
+  suites from the run before is marked `*` and not compared. Runs from different machine classes
+  are compared with a warning, because a delta between two machines measures the machine.
+
+### What is measured
+
+| field | meaning |
+|---|---|
+| `wall_s` | wall-clock seconds of the runner command |
+| `cpu_s` | user plus system CPU seconds of the runner and every process it waited for |
+| `peak_rss_mib` | peak resident set of the largest single process in the runner's tree (Linux `wait4` rusage: a JVM test fork or a test host counts, the sum of several processes does not; a daemon the runner leaves running, such as a reused MSBuild node, is not seen) |
+| `cases` | per-test times, from the report each runner already writes |
+
+Per-test times come from bun's `--reporter=junit` (TypeScript), pytest's `--junitxml` (Python),
+the built-in `trx` logger (C#) and Surefire's XML reports (Java, Kotlin). In the corpus-driven tests
+one test is one fixture, so these are the per-fixture times. Rust's `cargo test` exposes no per-test
+time on stable Rust, so the Rust suite is recorded whole, and its `cases_note` says so.
+
+Suites, one per runner invocation: TypeScript `metadata-corpora`, `metadata-registry`, `render`,
+`validation`, `migrate-ts`, `codegen-ts`, `cli`; C# `conformance`, `render`, `codegen`, `cli`; Java
+`conformance`; Kotlin `conformance`; Python `pytest`; Rust `cargo-test`.
+
+### Report format
+
+One JSON file per job, `conformance-metrics.json`:
+
+```jsonc
+{
+  "schema": "metaobjects.conformance-metrics.v1",
+  "commit": "<full sha>",                  // GITHUB_SHA, else git HEAD
+  "date": "2026-12-23T04:41:00+00:00",     // UTC start of the first suite
+  "machine": {
+    "class": "github-hosted Linux/X64 4cpu", // the comparability key: runs compare as equal only within one class
+    "name": "<runner name or hostname>",     // MO_METRICS_MACHINE overrides name and class
+    "kind": "github-hosted",                 // RUNNER_ENVIRONMENT, else "ci" or "local"
+    "os": "Linux", "arch": "x86_64", "cpus": 4, "cpu_model": "...", "mem_total_mib": 15990
+  },
+  "ci": { "workflow": "conformance", "job": "conformance", "run_id": "...", "run_attempt": "1",
+          "ref": "main", "event": "schedule", "lane": "python" },   // null outside GitHub Actions
+  "suites": [
+    { "port": "python", "suite": "pytest", "command": "uv run ... pytest tests/ -q -n 8",
+      "cwd": "server/python", "started": "...", "exit_code": 0,
+      "wall_s": 301.2, "cpu_s": 1105.7, "peak_rss_mib": 412.0,
+      "cases_source": "junit",              // junit | trx | surefire | null
+      "cases": [ { "name": "tests/conformance/...::test_fixture[x]", "wall_s": 0.12 } ],
+      "cases_note": null }                  // why cases is null or empty, when it is
+  ]
+}
+```
+
+A hosted runner's name changes every run while its class does not, so hosted runs are keyed by
+`github-hosted <os>/<arch> <cpus>cpu`, and any other runner by its own name. A failed suite keeps its
+numbers with its `exit_code`; compare marks it `FAILED` and does not compute a change for it.

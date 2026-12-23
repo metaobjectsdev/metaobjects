@@ -184,6 +184,11 @@
 # JaCoCo ON in the Java reactor, which local-ci skips — conformance.yml's nightly sets
 # it, because the second, instrumented environment is why that schedule exists.
 #
+# MO_CI_METRICS_DIR=<dir> records every conformance runner's wall time, peak RSS and per-test
+# times into <dir>/conformance-metrics.json (record only; see conf_metric and
+# scripts/bench-load/README.md). The CI jobs that run a conformance gate set it and upload
+# the directory as the conformance-metrics-* artifact.
+#
 # Set MO_CI_LIST_ONLY=1 to print the steps that would run (given the current
 # flags) and exit 0 without running anything — useful for verifying section
 # selection without waiting for tests to complete.
@@ -203,6 +208,11 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Absolute before the cd below, since the runners it records run from their own directories
+# (conf_metric). A directory that cannot be made turns recording off, never the run.
+if [ -n "${MO_CI_METRICS_DIR:-}" ]; then
+  MO_CI_METRICS_DIR="$(mkdir -p "$MO_CI_METRICS_DIR" 2>/dev/null && cd "$MO_CI_METRICS_DIR" && pwd)" || MO_CI_METRICS_DIR=""
+fi
 cd "$ROOT"
 
 QUICK=0; STRICT=0; ONLY=""; NO_INTEG=0; INTEG_ONLY=0; AFFECTED=0
@@ -440,6 +450,11 @@ gate_ci_port_selection() {
 # it from a lane that selects tests by name, and the other four go on passing while the
 # sentence stops being true. This checks the wiring itself.
 gate_no_magic_coverage() { scripts/check-no-magic-gate-coverage.sh; }
+
+# The conformance metrics recorder (conf_metric) wraps every conformance runner in CI, so its
+# promise — the runner's own exit status whatever happens to the recording — is tested here,
+# where a regression would otherwise show up as a red conformance lane.
+gate_conformance_metrics() { python3 -I scripts/bench-load/test-conformance-metrics.py; }
 
 # ── a comment that names a test file must name one that exists ────────────────
 # Several load-bearing comments delegate a guarantee to a test in ANOTHER package ("the two
@@ -839,26 +854,42 @@ gate_brownfield_pg() {
 }
 
 # ── conformance.yml — per-port conformance corpora (exact CI commands) ────────
+# conf_metric <port> <suite> <cmd...> runs one conformance runner. With MO_CI_METRICS_DIR set
+# (the CI jobs that run a conformance gate set it and upload the directory as an artifact) it
+# also records the runner's wall time, peak RSS and per-test times into
+# $MO_CI_METRICS_DIR/conformance-metrics.json — scripts/bench-load/README.md, "Conformance run
+# times and memory". Record only: the status is always the runner's own, and a recording
+# failure is a warning, so metrics can never fail a conformance run.
+conf_metric() {
+  local port="$1" suite="$2"; shift 2
+  if [ -n "${MO_CI_METRICS_DIR:-}" ] && have python3; then
+    MO_METRICS_LANE="${MO_METRICS_LANE:-${ONLY# }}" \
+      python3 -I "$ROOT/scripts/bench-load/conformance_metrics.py" measure \
+        --out "$MO_CI_METRICS_DIR" --port "$port" --suite "$suite" -- "$@"
+  else
+    "$@"
+  fi
+}
 gate_conf_ts() {
   bun_install || return 1
-  ( cd server/typescript/packages/metadata && bun test test/conformance.test.ts test/yaml-conformance.test.ts test/object-model-conformance.test.ts \
-      && bun test test/registry-conformance.test.ts test/registry-coverage.test.ts ) || return 1
-  ( cd server/typescript/packages/render && bun test test/render-conformance.test.ts test/verify-conformance.test.ts test/extract/extract-conformance.test.ts test/output-prompt-conformance.test.ts ) || return 1
-  ( cd server/typescript/packages/integration-tests && bun test test/validation-conformance.test.ts test/validation-conformance-runtime.test.ts ) || return 1
-  ( cd server/typescript/packages/migrate-ts && bun test ) || return 1
+  ( cd server/typescript/packages/metadata && conf_metric typescript metadata-corpora bun test test/conformance.test.ts test/yaml-conformance.test.ts test/object-model-conformance.test.ts \
+      && conf_metric typescript metadata-registry bun test test/registry-conformance.test.ts test/registry-coverage.test.ts ) || return 1
+  ( cd server/typescript/packages/render && conf_metric typescript render bun test test/render-conformance.test.ts test/verify-conformance.test.ts test/extract/extract-conformance.test.ts test/output-prompt-conformance.test.ts ) || return 1
+  ( cd server/typescript/packages/integration-tests && conf_metric typescript validation bun test test/validation-conformance.test.ts test/validation-conformance-runtime.test.ts ) || return 1
+  ( cd server/typescript/packages/migrate-ts && conf_metric typescript migrate-ts bun test ) || return 1
   # --parallel: the suite is many independent files (each builds its own model and writes
   # into its own mkdtemp directory), so serially they spent minutes waiting on each other.
   # Same worker count as the integration suite (scripts/integration-test.sh); MO_CI_TS_WORKERS
   # overrides it. The cli suite below stays serial on purpose: under --parallel its tests
   # that spawn prisma starved and timed out on the small hosted runner (pr-ci ts-fast).
-  ( cd server/typescript/packages/codegen-ts && bun test --timeout 30000 --parallel="${MO_CI_TS_WORKERS:-6}" ) || return 1
+  ( cd server/typescript/packages/codegen-ts && conf_metric typescript codegen-ts bun test --timeout 30000 --parallel="${MO_CI_TS_WORKERS:-6}" ) || return 1
   # --timeout 30000: the cli suite invokes full `meta`/run() dispatch, which lazily
   # imports each command's (sometimes heavy: codegen, migrate-ts) module on first
   # use. On a cold/contended self-hosted runner that first cold-start import can
   # exceed bun's default 5s per-test timeout, flaking otherwise-instant exit-code /
   # --format tests (bunfig.toml `[test] timeout` is NOT honored by bun, so it must
   # be the CLI flag). 30s keeps a real hang loud while removing the timing flake.
-  ( cd server/typescript/packages/cli && bun test --timeout 30000 ) || return 1
+  ( cd server/typescript/packages/cli && conf_metric typescript cli bun test --timeout 30000 ) || return 1
 }
 # The per-package TS unit suites that no lane gated until 2026-07-19: the ts-fast
 # conformance gate runs only NAMED conformance files in metadata/render, so the rest
@@ -948,10 +979,10 @@ gate_ts_unit() {
 gate_conf_csharp() {
   # The minimal console logger prints a failing test's message; plain `--verbosity quiet` names the test and nothing else.
   ( cd server/csharp \
-      && dotnet test MetaObjects.Conformance.Tests/MetaObjects.Conformance.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" \
-      && dotnet test MetaObjects.Render.Tests/MetaObjects.Render.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" \
-      && dotnet test MetaObjects.Codegen.Tests/MetaObjects.Codegen.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" \
-      && dotnet test MetaObjects.Cli.Tests/MetaObjects.Cli.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" )
+      && conf_metric csharp conformance dotnet test MetaObjects.Conformance.Tests/MetaObjects.Conformance.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" \
+      && conf_metric csharp render dotnet test MetaObjects.Render.Tests/MetaObjects.Render.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" \
+      && conf_metric csharp codegen dotnet test MetaObjects.Codegen.Tests/MetaObjects.Codegen.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" \
+      && conf_metric csharp cli dotnet test MetaObjects.Cli.Tests/MetaObjects.Cli.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" )
 }
 # NOTE: these -Dtest= lists are a CHERRY-PICK, so a new test class that is not named here
 # runs in NO per-push lane and reports green. Adding a test to this module means adding its
@@ -975,7 +1006,7 @@ gate_conf_java() {
   tests+=",$t.generator.spring.IllegalRecordComponentNameTest,$t.generator.spring.SpringIllegalNameCompileRunTest"
   tests+=",$t.mojo.EjectContractTest"
   ( cd server/java \
-      && mvn -pl metadata,render,codegen-base,codegen-spring,maven-plugin -am test -q \
+      && conf_metric java conformance mvn -pl metadata,render,codegen-base,codegen-spring,maven-plugin -am test -q \
            -Dsurefire.failIfNoSpecifiedTests=false -Dtest="$tests" )
 }
 gate_conf_python() {
@@ -1005,7 +1036,7 @@ gate_conf_python() {
   # was the longest step in the full run. MO_CI_PY_WORKERS overrides the worker count.
   local skip_integ="--ignore=tests/integration"
   if [ "$NO_INTEG" -eq 1 ] || ! docker info >/dev/null 2>&1; then skip_integ=""; fi
-  ( cd server/python && uv run --extra integration pytest tests/ $skip_integ -q -n "${MO_CI_PY_WORKERS:-8}" )
+  ( cd server/python && conf_metric python pytest uv run --extra integration pytest tests/ $skip_integ -q -n "${MO_CI_PY_WORKERS:-8}" )
 }
 # The Rust port (ADR-0065). The whole workspace suite, not a cherry-pick: the
 # registry-conformance and metamodel corpora, the unit tests, and the codegen tests (which run
@@ -1016,7 +1047,7 @@ gate_conf_rust() {
   ( cd server/rust \
       && cargo fmt --all --check \
       && cargo clippy --locked --all-targets -q -- -D warnings \
-      && cargo test --locked -q -- --nocapture \
+      && conf_metric rust cargo-test cargo test --locked -q -- --nocapture \
       && gate_rust_load_bench \
       && gate_rust_gen_bench \
       && gate_rust_publish_dry_run ) \
@@ -1062,7 +1093,7 @@ gate_conf_kotlin() {
   # A reactor build, like gate_conf_java: nothing installed, every name fully qualified.
   local k=com.metaobjects.generator.kotlin
   ( cd server/java \
-      && mvn -pl codegen-kotlin -am test -q -Dsurefire.failIfNoSpecifiedTests=false \
+      && conf_metric kotlin conformance mvn -pl codegen-kotlin -am test -q -Dsurefire.failIfNoSpecifiedTests=false \
            -Dtest="$k.ObjectModelConformanceTest,$k.OutputPromptConformanceTest,$k.ValidationConformanceTest,$k.GeneratorRegistryConformanceTest,$k.RegistryManifestConformanceTest,$k.NoMagicPhysicalNamesTest,$k.CodegenCompileConformanceTest,$k.EjectContractTest,$k.writer.KotlinWriterConformanceTest,$k.writer.layout.KotlinLayoutRatchetTest" )
 }
 
@@ -1598,6 +1629,7 @@ run_gates_offline() {
   if want gates; then step    "extract field kinds"              gate_extract_field_kinds;    fi
   if want gates; then step    "no-magic gate wired (5 ports)"    gate_no_magic_coverage;      fi
   if want gates; then step    "test-file references resolve"     gate_test_references;        fi
+  if want gates; then step_if python3 "conformance metrics recorder" gate_conformance_metrics; fi
   if want gates; then step    "metamodel-version bump"           gate_metamodel_version;      fi
   if want gates; then step    "positioning claims"               gate_positioning_claims;     fi
   if want gates; then step    "hosted assess prompt builds"      gate_assess_prompt;          fi

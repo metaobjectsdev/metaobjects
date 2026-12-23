@@ -125,7 +125,17 @@ jobs:
       - name: ${{ matrix.lane }}
         env:
           LANE: ${{ matrix.lane }}
+          MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
         run: scripts/ci-local.sh --only "$LANE" --no-integration --strict-toolchains
+      - name: Upload conformance metrics (record only; never fails the job)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-metrics-${{ matrix.lane }}
+          path: ${{ runner.temp }}/conformance-metrics
+          if-no-files-found: ignore
+          retention-days: 90
 
   # TS SLOW lane: the same `--only ts-slow` selection and sidecar as local-ci.yml's
   # ts-slow job, on a hosted runner. That job is not called from here: local-ci.yml runs
@@ -283,7 +293,17 @@ jobs:
           -c "SELECT pg_reload_conf()"
       - env:
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
+          MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
         run: scripts/ci-local.sh --only python --strict-toolchains
+      - name: Upload conformance metrics (record only; never fails the job)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-metrics-python
+          path: ${{ runner.temp }}/conformance-metrics
+          if-no-files-found: ignore
+          retention-days: 90
 
   csharp:
     needs: detect
@@ -332,7 +352,17 @@ jobs:
           -c "SELECT pg_reload_conf()"
       - env:
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
+          MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
         run: scripts/ci-local.sh --only csharp --strict-toolchains
+      - name: Upload conformance metrics (record only; never fails the job)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-metrics-csharp
+          path: ${{ runner.temp }}/conformance-metrics
+          if-no-files-found: ignore
+          retention-days: 90
 
   rust:
     needs: detect
@@ -356,7 +386,18 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('server/rust/Cargo.lock', 'server/rust/rust-toolchain.toml') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
-      - run: scripts/ci-local.sh --only rust --no-integration --strict-toolchains
+      - env:
+          MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
+        run: scripts/ci-local.sh --only rust --no-integration --strict-toolchains
+      - name: Upload conformance metrics (record only; never fails the job)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-metrics-rust
+          path: ${{ runner.temp }}/conformance-metrics
+          if-no-files-found: ignore
+          retention-days: 90
 
   # The stable required-check name. Runs even when lanes are skipped or failed.
   pr-ci:
