@@ -507,8 +507,8 @@ The codegen emits:
   (`MapGet` list, `MapPost` answering 405, no `{id}` route) and
   `<Report>FilterAllowlist.g.cs`, with every derived field that has filter operators
   filterable and sortable (on a report an enum dimension sorts too; an entity's enum field
-  does only when marked, under `RoutesSort.Declared`). A derived field that can be null is a nullable member (`long?`, `decimal?`); a
-  measure with `@default`, and in a `@spine` report a key or `@required` column of the spine
+  does only when marked, under `RoutesSort.Declared`). A derived field that can be null is a
+  nullable member (`long?`, `decimal?`); a measure with `@default`, and in a `@spine` report a key or `@required` column of the spine
   entity, is not (`long`, `decimal`). No names artifact. An enum dimension reaches the wire
   as its string symbol only when the host serializes enums as strings (`ConfigureHttpJsonOptions` with a
   `JsonStringEnumConverter`): the routes return the row object and the host owns serialization.
