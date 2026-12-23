@@ -80,7 +80,8 @@ public class DependencyConformanceTest {
                          List<String> expectFiles, List<String> expectImported,
                          List<String> expectSelected, List<String> expectMigrateGoverned,
                          String expectLoadError, List<String> expectErrorFiles, String expectError,
-                         Map<String, String> expectLedger, Boolean expectCoverageMeasured) {}
+                         Map<String, String> expectLedger, Boolean expectCoverageMeasured,
+                         List<List<String>> expectRules) {}
 
     static Path corpusDir() {
         Path dir = Paths.get("").toAbsolutePath();
@@ -110,6 +111,18 @@ public class DependencyConformanceTest {
         return c.has(key) ? c.get(key).getAsString() : null;
     }
 
+    /** The rules arm's expected diagnostics as sortable [severity, code, path, message] rows. */
+    private static List<List<String>> rulesRows(JsonArray arr) {
+        List<List<String>> out = new ArrayList<>();
+        for (JsonElement el : arr) {
+            JsonObject d = el.getAsJsonObject();
+            out.add(List.of(d.get("severity").getAsString(), d.get("code").getAsString(),
+                    d.get("path").getAsString(), d.get("message").getAsString()));
+        }
+        out.sort(java.util.Comparator.comparing(Object::toString));
+        return out;
+    }
+
     @Parameters(name = "{0}")
     public static Collection<Object[]> cases() throws IOException {
         String content = Files.readString(corpusDir().resolve("cases.json"), StandardCharsets.UTF_8);
@@ -135,7 +148,8 @@ public class DependencyConformanceTest {
                     optString(c, "expectLoadError"), stringList(c, "expectErrorFiles"),
                     optString(c, "expectError"),
                     c.has("expectLedger") ? stringMap(c, "expectLedger") : null,
-                    c.has("expectCoverageMeasured") ? c.get("expectCoverageMeasured").getAsBoolean() : null)});
+                    c.has("expectCoverageMeasured") ? c.get("expectCoverageMeasured").getAsBoolean() : null,
+                    c.has("expectRules") ? rulesRows(c.getAsJsonArray("expectRules")) : null)});
         }
         return rows;
     }
@@ -218,7 +232,7 @@ public class DependencyConformanceTest {
 
             boolean needsLoad = testCase.expectImported() != null || testCase.expectSelected() != null
                     || testCase.expectMigrateGoverned() != null || testCase.expectLoadError() != null
-                    || testCase.expectLedger() != null;
+                    || testCase.expectLedger() != null || testCase.expectRules() != null;
             if (!needsLoad) return;
 
             DependencySet deps = collection.dependencies();
@@ -293,6 +307,19 @@ public class DependencyConformanceTest {
                     walked.add(com.metaobjects.requirement.RequirementTestIdentities.addressOf(w.view().pkg(), w.view().path()));
                 }
                 assertEquals(new TreeSet<>(testCase.expectLedger().keySet()), walked);
+            }
+            if (testCase.expectRules() != null) {
+                // The RULES arm (ADR-0066): the permission-name check judges only what the
+                // project owns, so a dependency's operation or derived command is never reported.
+                com.metaobjects.config.RulesSettings settings = NeutralConfig.read(root)
+                        .map(NeutralConfig::getRulesSettings).orElse(com.metaobjects.config.RulesSettings.DEFAULT);
+                List<List<String>> got = new ArrayList<>();
+                for (com.metaobjects.requirement.RequirementCheck.Diagnostic d
+                        : com.metaobjects.api.RulesCheck.check(loader.getRoot(), settings).diagnostics()) {
+                    got.add(List.of(d.severity().name().toLowerCase(java.util.Locale.ROOT), d.code(), d.path(), d.message()));
+                }
+                got.sort(java.util.Comparator.comparing(Object::toString));
+                assertEquals(testCase.expectRules(), got);
             }
         } finally {
             delete(root);

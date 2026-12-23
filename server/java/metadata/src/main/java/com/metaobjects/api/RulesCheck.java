@@ -42,6 +42,13 @@ import java.util.Set;
  * paths and message text are copied from it, and {@code fixtures/rules-check-conformance/}
  * holds this port to it. A model that declares no operation and no transition gets no
  * diagnostics, no summary and no gate row.</p>
+ *
+ * <p>The permission-name check judges only what the project owns (FR-023). An operation whose
+ * API, or a derived command whose entity, sits in a package a dependency owns is the publisher's
+ * contract: the project cannot declare {@code @permission} on it, so {@code require} could never
+ * be met. Ownership is the dependency set the loader put on the root
+ * ({@link com.metaobjects.config.DependencySet#imported}), read with the owning top-level node's
+ * name.</p>
  */
 public final class RulesCheck {
 
@@ -323,9 +330,12 @@ public final class RulesCheck {
         if (settings.permissionNames() == RulesSettings.PermissionNames.DERIVE) return;
         Severity severity = settings.permissionNames() == RulesSettings.PermissionNames.REQUIRE ? Severity.ERROR : Severity.WARN;
 
+        com.metaobjects.config.DependencySet dependencies = root.getDependencySet();
+
         if (settings.lifecycleCommands() != RulesSettings.LifecycleCommands.NONE) {
             Map<MetaData, List<Claim>> claimed = claimedTransitions(root);
             for (MetaData entity : commandEntities(root)) {
+                if (dependencies.imported(entity.getName())) continue;
                 for (MetaData t : Lifecycles.entityTransitions(entity)) {
                     if (!derivesCommand(claimed, settings, entity, t)) continue;
                     if (!needsPermissionName(t)) continue;
@@ -340,6 +350,7 @@ public final class RulesCheck {
 
         for (MetaData op : operations(root)) {
             if (!needsPermissionName(op)) continue;
+            if (dependencies.imported(References.topLevelNodeOf(op).getName())) continue;
             out.add(new Diagnostic(severity, WARN_PERMISSION_DERIVED_NAME, rulesAddress(op),
                 "operation." + op.getSubType() + " \"" + op.getShortName() + "\" has no @permission, so it asks the policy about the derived name \""
                     + derivedPermissionName(op, op.getShortName()) + "\", " + advice("operation")));

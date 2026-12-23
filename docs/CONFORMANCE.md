@@ -51,7 +51,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/reference-source-conformance/`](../fixtures/reference-source-conformance/) | 6 cases | ✓ (reference implementation) | ✓ | inherits via Java (plus its own codegen exclusion test) | ✓ | ✓ | ✓ |
 | [`fixtures/response-verify-conformance/`](../fixtures/response-verify-conformance/) | 7 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/scope-conformance/`](../fixtures/scope-conformance/) | 10 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | — |
-| [`fixtures/dependency-conformance/`](../fixtures/dependency-conformance/) | 47 cases (36 resolution, 7 of them with a ledger arm, + 11 check) + 32 transport cases | ✓ (reference implementation; all four arms) | ✓ (resolution arm, all 36, ledger included; check arm, all 11) | inherits via Java | ✓ (resolution arm, all 36, ledger included; check arm, all 11, as `verify --deps`) | ✓ (resolution arm, all 36 identically, ledger included; check arm, all 11, as `deps check` and `verify --deps`; the transport arm is Node-only) | — |
+| [`fixtures/dependency-conformance/`](../fixtures/dependency-conformance/) | 48 cases (37 resolution, 7 of them with a ledger arm and 1 with a rules arm, + 11 check) + 32 transport cases | ✓ (reference implementation; all five arms) | ✓ (resolution arm, all 37, ledger and rules included; check arm, all 11) | inherits via Java | ✓ (resolution arm, all 37, ledger and rules included; check arm, all 11, as `verify --deps`) | ✓ (resolution arm, all 37 identically, ledger and rules included; check arm, all 11, as `deps check` and `verify --deps`; the transport arm is Node-only) | — |
 | [`fixtures/shared-model-conformance/`](../fixtures/shared-model-conformance/) | 15 cases (9 publish + 6 refusal) | ✓ (reference implementation) | ✓ (all 15; `SharedModelConformanceTest`) | inherits via Java (`KotlinSharedModelGeneratorTest` pins the generator) | ✓ (all 15; `SharedModelConformanceTests`) | ✓ (all 15; `test_shared_model_conformance.py`) | — |
 | [`fixtures/agent-context-conformance/`](../fixtures/agent-context-conformance/) (the static agent files each port's `agent-docs` writes; every port runs all 6 stacks, not only its own) | 6 | ✓ (reference) | ✓ (`metaobjects:agent-docs`) | inherits via Java (the same Maven goal) | ✓ (`dotnet meta agent-docs`) | ✓ | ✓ (`cargo meta agent-docs`) |
 | [`fixtures/agent-pages-pointer/`](../fixtures/agent-pages-pointer/) (the always-on agent file names the agent pages the last `gen` wrote, from the committed `.hashes/`) | 3 cases | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | ✓ |
@@ -669,18 +669,18 @@ also matches before a trailing newline. Kotlin has no runner of its own: it inhe
 the Java loader. Each of those two guards is pinned by a test beside the corpus, since
 the corpus asserts matches only and carries no invalid-pattern case.
 
-### `fixtures/dependency-conformance/` (47 cases + 32 transport cases)
+### `fixtures/dependency-conformance/` (48 cases + 32 transport cases)
 
-All 47 cases → [features/metadata-dependencies.md](features/metadata-dependencies.md)
+All 48 cases → [features/metadata-dependencies.md](features/metadata-dependencies.md)
 (declaring a dependency, `meta deps sync`, the committed snapshot + lock, default
 exclusion of imported metadata, overlay/extends across the boundary, every load-
 and resolution-time failure, the upstream check, and which imported requirements are the
-project's own ledger). File-shaped like `scope-conformance/` above: one committed `cases.json`,
-no per-port fixture. The corpus has four arms:
+project's own ledger, and which operations the business-rules gate judges). File-shaped like `scope-conformance/` above: one committed `cases.json`,
+no per-port fixture. The corpus has five arms:
 
-- **Resolution (36 cases).** Every case's `expectFiles`/`expectImported`/`expectSelected`/
+- **Resolution (37 cases).** Every case's `expectFiles`/`expectImported`/`expectSelected`/
   `expectMigrateGoverned`/`expectLoadError` assertions. **TypeScript (the reference
-  implementation), Python, Java and C# all run all 36, identically**, with no exemption. The two
+  implementation), Python, Java and C# all run all 37, identically**, with no exemption. The two
   overlay cases that need a view child as incidental content use `view.currency` (the one
   concrete `view.*` subtype registered cross-port), not `view.text` — a prior revision used
   `view.text`, which Python did not register then, and carried a since-discharged allowlist
@@ -693,6 +693,13 @@ no per-port fixture. The corpus has four arms:
   `cli/test/dependency-ledger-conformance.test.ts`, the other ports in their resolution runner.
   An eighth case refuses a new requirement declared into a dependency's package
   (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`) on the load-time path.
+- **Rules (1 of the resolution cases, `expectRules`).** The business-rules gate (ADR-0066) over a
+  project that loads a dependency, under `rules.permissions.names: require`: a dependency's
+  operation and derived commands are the publisher's contract and are never reported, while the
+  project's own with the same missing `@permission` still are. TypeScript runs it in
+  `cli/test/dependency-rules-conformance.test.ts`, the other ports in their resolution runner.
+  Rust has no row: it does not load dependency snapshots, so a dependency's nodes never reach
+  its gate.
 - **Check (11 cases, `expectCheck`).** For each declared dependency, `current`, `drifted` or
   `unresolved` (a missing path, a bad manifest, a hash mismatch, or not yet in the lock). Run
   by TypeScript, in `cli/test/dependency-check-conformance.test.ts`, by Java in

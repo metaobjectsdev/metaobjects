@@ -168,7 +168,7 @@ public class DependencyConformanceTests : IDisposable
 
         var resolved = MetadataLocation.Resolve(null, resolveDir);
         AssertResolvedFiles(resolved, expectFiles, name);
-        AssertArms(c, resolved, name);
+        AssertArms(c, resolved, name, resolveDir);
 
         if (hasExplicitRung)
         {
@@ -176,7 +176,7 @@ public class DependencyConformanceTests : IDisposable
             var expectedArtifacts = Strings(expectFiles).Where(f => f.Split('/').Contains(".metaobjects"));
             var gotArtifacts = (explicitResolved.Imports?.Dependencies.Select(d => d.ArtifactPath) ?? []).Select(Relative);
             Assert.Equal(Sorted(expectedArtifacts), Sorted(gotArtifacts));
-            AssertArms(c, explicitResolved, name + " (explicit metadata dir)");
+            AssertArms(c, explicitResolved, name + " (explicit metadata dir)", resolveDir);
         }
     }
 
@@ -190,11 +190,11 @@ public class DependencyConformanceTests : IDisposable
         Assert.Equal(expected.Count, got.Count);
     }
 
-    private static void AssertArms(JsonElement c, ResolvedMetadata resolved, string name)
+    private static void AssertArms(JsonElement c, ResolvedMetadata resolved, string name, string projectDir)
     {
         var needsLoad = c.TryGetProperty("expectImported", out _) || c.TryGetProperty("expectSelected", out _) ||
                         c.TryGetProperty("expectMigrateGoverned", out _) || c.TryGetProperty("expectLoadError", out _) ||
-                        c.TryGetProperty("expectLedger", out _);
+                        c.TryGetProperty("expectLedger", out _) || c.TryGetProperty("expectRules", out _);
         if (!needsLoad) return;
 
         var result = resolved.Load();
@@ -244,6 +244,19 @@ public class DependencyConformanceTests : IDisposable
             // The requirement-tests generator walks the same ledger: no test for the rest.
             Assert.Equal(Sorted(expected.Keys),
                 Sorted(RequirementTestIdentities.Walk(result.Root).Select(w => RequirementTestIdentities.AddressOf(w.View.Package, w.View.Path))));
+        }
+        if (c.TryGetProperty("expectRules", out var expectRules))
+        {
+            // The RULES arm (ADR-0066): the permission-name check judges only what the project owns,
+            // so a dependency's operation or derived command is never reported.
+            Assert.Same(imports, (result.Root as MetaRoot)?.ImportScope);
+            var settings = NeutralConfig.Read(projectDir)?.Rules ?? RulesSettings.Default;
+            var got = MetaObjects.Core.Transition.RulesCheck.Check(result.Root, settings).Diagnostics
+                .Select(d => $"{d.Severity} | {d.Code} | {d.Path} | {d.Message}");
+            var expected = expectRules.EnumerateArray().Select(d =>
+                $"{d.GetProperty("severity").GetString()} | {d.GetProperty("code").GetString()} | " +
+                $"{d.GetProperty("path").GetString()} | {d.GetProperty("message").GetString()}");
+            Assert.Equal(Sorted(expected), Sorted(got));
         }
     }
 }

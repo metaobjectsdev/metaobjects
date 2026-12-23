@@ -256,11 +256,19 @@ public static class RulesCheck
         var severity = settings.PermissionNames == "require" ? SeverityError : SeverityWarn;
         static string Advice(string kind) => $"which changes if the {kind} is renamed. Declare @permission, or @public: true.";
 
+        // Only what the project owns is judged (FR-023): an operation whose API, or a derived command
+        // whose entity, sits in a package a dependency owns is the publisher's contract, so the project
+        // cannot declare @permission on it and `require` could never be met. Ownership is the import
+        // scope the loader put on the root, read with the owning top-level node's resolution key.
+        var imports = (root as MetaRoot)?.ImportScope;
+        bool Imported(MetaData node) => imports?.Imported(NamingRefs.TopLevelNodeOf(node).ResolutionKey()) ?? false;
+
         if (settings.LifecycleCommands != "none")
         {
             var claimed = ClaimedTransitions(root);
             foreach (var entity in CommandEntities(root))
             {
+                if (Imported(entity)) continue;
                 foreach (var t in Lifecycles.EntityTransitions(entity))
                 {
                     if (!DerivesCommand(claimed, settings, entity, t)) continue;
@@ -276,6 +284,7 @@ public static class RulesCheck
         foreach (var op in Operations(root))
         {
             if (!NeedsPermissionName(op)) continue;
+            if (Imported(op)) continue;
             output.Add(new RequirementDiagnostic(severity, WARN_PERMISSION_DERIVED_NAME, Address(op),
                 $"operation.{op.SubType} \"{op.Name}\" has no @permission, so it asks the policy about the derived " +
                 $"name \"{DerivedPermissionName(op, op.Name)}\", {Advice("operation")}"));

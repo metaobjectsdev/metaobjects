@@ -28,11 +28,18 @@ Lifecycles are checked once per declaring field, so a lifecycle on an abstract b
 reported once, not once per inheritor. A derived command exists per concrete entity, so the
 permission check runs per concrete entity and names it.
 
+The permission-name check judges only what the project owns (FR-023). An operation whose API,
+or a derived command whose entity, sits in a package a dependency owns is the publisher's
+contract: the project cannot declare @permission on it, so ``require`` could never be met.
+``imported`` is the collection's own predicate (``collection.imported``), read with the owning
+top-level node's resolution key.
+
 ADR-0039 NAMING INVERSION: Python ``attr()`` is OWN-ONLY, so every read here is
 ``get_meta_attr()`` (resolving).
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from metaobjects.meta.core.api.api_constants import (
@@ -314,7 +321,12 @@ def _check_derived_bypasses_declared(root: MetaData, settings: RulesSettings, ou
             ))
 
 
-def _check_permission_names(root: MetaData, settings: RulesSettings, out: list[Diagnostic]) -> None:
+def _check_permission_names(
+    root: MetaData,
+    settings: RulesSettings,
+    out: list[Diagnostic],
+    imported: Callable[[str], bool],
+) -> None:
     if settings.permission_names == "derive":
         return
     severity = SEVERITY_ERROR if settings.permission_names == "require" else SEVERITY_WARN
@@ -325,6 +337,8 @@ def _check_permission_names(root: MetaData, settings: RulesSettings, out: list[D
     if settings.lifecycle_commands != "none":
         claimed = _claimed_transitions(root)
         for entity in _command_entities(root):
+            if imported(entity.resolution_key()):
+                continue
             for t in entity_transitions(entity):
                 if not _derives_command(claimed, settings, entity, t):
                     continue
@@ -345,6 +359,8 @@ def _check_permission_names(root: MetaData, settings: RulesSettings, out: list[D
     for op in _operations(root):
         if not _needs_permission_name(op):
             continue
+        if imported(top_level_node_of(op).resolution_key()):
+            continue
         out.append(Diagnostic(
             severity=severity,
             code=WARN_PERMISSION_DERIVED_NAME,
@@ -356,8 +372,18 @@ def _check_permission_names(root: MetaData, settings: RulesSettings, out: list[D
         ))
 
 
-def check_rules(root: MetaData, settings: RulesSettings) -> RulesCheckResult:
-    """The rules gate over a loaded model."""
+def check_rules(
+    root: MetaData,
+    settings: RulesSettings,
+    *,
+    imported: Callable[[str], bool] | None = None,
+) -> RulesCheckResult:
+    """The rules gate over a loaded model.
+
+    *imported* is ``collection.imported`` (FR-023): is a resolution key in a package one of the
+    project's dependencies owns? The permission-name check skips what such a package declares.
+    ``None`` means nothing is imported.
+    """
     lifecycles = _declared_lifecycles(root)
     ops = _operations(root)
     if not lifecycles and not ops:
@@ -368,7 +394,7 @@ def check_rules(root: MetaData, settings: RulesSettings) -> RulesCheckResult:
         _check_lifecycle(l, settings, diagnostics)
     _check_shadowed_permissions(root, settings, diagnostics)
     _check_derived_bypasses_declared(root, settings, diagnostics)
-    _check_permission_names(root, settings, diagnostics)
+    _check_permission_names(root, settings, diagnostics, imported or (lambda _fqn: False))
     return RulesCheckResult(
         diagnostics=diagnostics,
         summary=RulesSummary(

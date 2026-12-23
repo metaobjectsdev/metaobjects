@@ -191,6 +191,10 @@ is derived and includes its owner:
 A package prefix may use `::`, so a derived name can be declared as it is. A derived name
 changes when the operation, transition or entity is renamed, which silently moves access. The
 setting `rules.permissions.names` makes `verify` warn about derived names, or fail on them.
+The setting judges only what the project owns: an operation whose API, or a derived command whose
+entity, sits in a package one of the project's
+[dependencies](metadata-dependencies.md) owns is the publisher's contract, which the project
+cannot change, so `verify` never reports it.
 
 ## What the loader refuses
 
