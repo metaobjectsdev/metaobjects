@@ -48,9 +48,12 @@ breaking rewrite of the constructor (`workers` array; `modules`, `script` and
 `d1Databases` are rejected, and `d1Persist` is gone), so `startLocalD1()` needs
 retargeting at the same time.
 
-**Verifying.** `server/typescript/packages/integration-tests/test/miniflare-sync-fetcher-patch.test.ts`
-asserts the installed bundle carries the generation protocol, so a lost patch fails
-loudly instead of the suite flaking at random. A clean `bun install --frozen-lockfile`
-in a fresh copy applies it.
+**Verifying, and reproducing the failure.**
+`server/typescript/packages/integration-tests/test/miniflare-sync-fetcher-patch.test.ts`
+forces the race: it makes `Atomics.wait` wake early, as a late notify does, during real
+D1 `prepare().bind()` calls. With the patch, every call still gets its own reply. Without
+it, miniflare's `AssertionError` is thrown, so a lost patch fails loudly instead of the
+suite flaking at random. A clean `bun install --frozen-lockfile` in a fresh copy applies
+the patch.
 
 [1]: https://github.com/cloudflare/workers-sdk/pull/15552

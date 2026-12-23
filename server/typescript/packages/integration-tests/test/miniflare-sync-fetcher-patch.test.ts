@@ -1,4 +1,4 @@
-// miniflare-sync-fetcher-patch.test.ts — tripwire for the D1 lane's SynchronousFetcher fix.
+// miniflare-sync-fetcher-patch.test.ts — the D1 lane's SynchronousFetcher race, forced on purpose.
 //
 // WHY THIS EXISTS
 // The D1 lane reaches workerd through miniflare's SynchronousFetcher: `getD1Database()`
@@ -30,59 +30,47 @@
 // 4.20260730.0), so this repo carries it as a patchedDependency:
 // `patches/miniflare@4.20251210.0.patch`, declared in the root package.json.
 //
-// THIS TEST IS THE LOST-PATCH TRIPWIRE. The race itself cannot be forced through
-// miniflare's public surface (the worker script is inline and the preemption is the
-// scheduler's), so what is cheap and reliable to assert is that the installed bundle
-// actually carries the generation protocol. If the pin moves, the patch stops
-// applying, or `patchedDependencies` is dropped, the installed bundle reverts to the
-// racy handshake and THIS fails loudly — instead of the suite flaking at random and
-// nobody knowing why.
+// HOW THE RACE IS FORCED
+// To the waiting caller, a late notify is an `Atomics.wait` that returns "ok" although
+// its own reply is not there yet. The test makes `Atomics.wait` do exactly that during
+// the synchronous `prepare().bind()` calls. If the patch is lost, the first such wake
+// throws miniflare's AssertionError here, instead of the suite flaking at random.
 
 import { describe, expect, test } from "bun:test";
-import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { startLocalD1 } from "../src/query-scenario-d1.ts";
 
-const nodeRequire = createRequire(import.meta.url);
-
-/** The miniflare bundle this process actually loaded. */
-const bundlePath = nodeRequire.resolve("miniflare");
-const bundle = readFileSync(bundlePath, "utf8");
-
-const PATCHED =
-  "patches/miniflare@4.20251210.0.patch (declared in the repo-root package.json under \"patchedDependencies\")";
+/** Runs `call` with every other `Atomics.wait` woken early, as a late notify wakes it. */
+function withStaleNotifies<T>(call: () => T): { result: T; staleWakes: number } {
+  const realWait = Atomics.wait;
+  let staleWakes = 0;
+  let stale = false;
+  Atomics.wait = ((...args: Parameters<typeof realWait>) => {
+    stale = !stale;
+    if (!stale) return realWait(...args);
+    staleWakes++;
+    return "ok";
+  }) as typeof Atomics.wait;
+  try {
+    return { result: call(), staleWakes };
+  } finally {
+    Atomics.wait = realWait;
+  }
+}
 
 describe("miniflare SynchronousFetcher patch (D1 lane)", () => {
-  test("the installed miniflare carries the generation-protocol fix", () => {
-    // The caller must loop until it SEES this request's generation.
-    expect(bundle).toContain("receiveReply");
-    expect(bundle).toContain("(id + 1) | 0");
-  });
-
-  test("the racy single 0/1 flag is gone from the worker handshake", () => {
-    // miniflare 4's worker published a bare 1. The patch publishes the generation.
-    expect(bundle).not.toContain(
-      "Atomics.store(notifyHandle, /* index */ 0, /* value */ 1);",
-    );
-  });
-
-  test("the caller no longer resets a shared flag before each request", () => {
-    // miniflare 4 cleared the flag to 0 on every fetch(); the generation protocol
-    // has nothing to clear, so that reset must be absent.
-    expect(bundle).not.toContain("Atomics.store(\n      this.#notifyHandle,");
-  });
-
-  test("a missing patch is reported as a missing patch, not as a mystery flake", () => {
-    // If either assertion above ever fails, this message is what a reader gets.
-    const carried = bundle.includes("receiveReply") && bundle.includes("(id + 1) | 0");
-    if (carried) return;
-    throw new Error(
-      "miniflare's SynchronousFetcher is UNPATCHED: the installed bundle uses the " +
-        "racy single-flag handshake, so D1 calls can desynchronise and fail every " +
-        "later check in the suite. Re-apply " +
-        PATCHED +
-        " (run `bun install` at the repo root). Note this patch goes away with " +
-        "miniflare 5, which fixes the handshake upstream. Bundle: " +
-        bundlePath,
-    );
-  });
+  test("a stale notify does not shift any reply onto another D1 call", async () => {
+    const local = await startLocalD1();
+    try {
+      const values = [11, 22, 33];
+      const { result: statements, staleWakes } = withStaleNotifies(() =>
+        values.map((n) => local.d1.prepare("SELECT ?1 AS n").bind(n)),
+      );
+      expect(staleWakes).toBeGreaterThan(0);
+      for (const [i, statement] of statements.entries()) {
+        expect((await statement.all()).results).toEqual([{ n: values[i]! }]);
+      }
+    } finally {
+      await local.dispose();
+    }
+  }, 60_000);
 });
