@@ -61,6 +61,11 @@ export default defineConfig({
   - `encode<Name>(value)` — returns a plain JSON-ready object with only declared fields in model
     order, honoring `@fileKey` / `@fileFormat` / `@fileListFormat`, with top-level optional fields
     written as `null`.
+  - `rewrite<Name>(raw, changes?)` — a lossless rewrite of a raw record: validates it, applies
+    `changes` (keyed by logical field name), keeps unknown members with their values, and adds no
+    declared member the source does not carry (no null fill-in for absent optional fields, no
+    materialized `@default` values). Emitted for concrete objects; for a TPH base, narrow with the
+    emitted guards and rewrite the concrete subtype.
   - `parse<Name>KeyValue(text)` / `format<Name>KeyValue(value)` — emitted for objects whose fields
     are all scalars or scalar arrays.
 

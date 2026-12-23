@@ -298,6 +298,75 @@ describe("recordCodecFile golden + runtime conformance", () => {
       emitted.cleanup();
     }
   });
+
+  test("rewrite keeps unknown keys, leaves absent optional fields out, and applies changes", async () => {
+    const root = await loadMetaJson(readFileSync(join(FIXTURES, "fleet-ledger/meta.json"), "utf8"));
+    const emitted = await emitCodecs(root);
+    try {
+      const mod = await import(pathToFileURL(join(emitted.dir, "TaskDispatched.codec.ts")).href);
+
+      const raw = {
+        v: 1,
+        type: "task.dispatched",
+        ts: 1766188800,
+        task: "t-101",
+        branch: "fm/codec",
+        extra_field: "kept",
+        nested: { deep: [1, 2] },
+      };
+      // `note` is absent from the source: rewrite must not null-fill it.
+      const rewritten = mod.rewriteTaskDispatched(raw, { branch: "fm/next" });
+      expect(rewritten.ok).toBe(true);
+      expect("note" in rewritten.value).toBe(false);
+      expect(rewritten.value).toEqual({
+        extra_field: "kept",
+        nested: { deep: [1, 2] },
+        v: 1,
+        type: "task.dispatched",
+        ts: 1766188800,
+        task: "t-101",
+        branch: "fm/next",
+      });
+      // The rewritten record still decodes, with the unknown members untouched beside the typed ones.
+      expect(mod.decodeTaskDispatched(rewritten.value)).toEqual({
+        ok: true,
+        value: { version: 1, type: "task.dispatched", occurredAt: "2025-12-20T00:00:00Z", taskId: "t-101", branch: "fm/next", note: null },
+      });
+
+      // An explicit null in the source is kept as null.
+      const withNull = mod.rewriteTaskDispatched({ ...raw, note: null }, {});
+      expect(withNull.ok).toBe(true);
+      expect(withNull.value.note).toBeNull();
+
+      // An invalid source fails with the decoder's issues.
+      const badSource = mod.rewriteTaskDispatched({ ...raw, ts: "not-a-number" });
+      expect(badSource.ok).toBe(false);
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("rewrite does not materialize @default fields the source omits, and encodes changes on the wire", async () => {
+    const root = await loadMetaJson(readFileSync(join(FIXTURES, "idle-exit/meta.json"), "utf8"));
+    const emitted = await emitCodecs(root, { keys: "snake_case" });
+    try {
+      const mod = await import(pathToFileURL(join(emitted.dir, "IdleExitConfig.codec.ts")).href);
+
+      const raw = { grace_seconds: 60, unknown_key: "kept_quietly" };
+      const rewritten = mod.rewriteIdleExitConfig(raw);
+      expect(rewritten.ok).toBe(true);
+      // `workers` carries @default true but is absent from the source: it stays out.
+      expect("workers" in rewritten.value).toBe(false);
+      expect(rewritten.value).toEqual({ unknown_key: "kept_quietly", grace_seconds: 60 });
+
+      // A change is applied under the logical name and emitted under the wire key, in wire format.
+      const withChange = mod.rewriteIdleExitConfig(raw, { workers: false });
+      expect(withChange.ok).toBe(true);
+      expect(withChange.value.workers).toBe("off");
+    } finally {
+      emitted.cleanup();
+    }
+  });
 });
 
 describe("@fileFormat, @fileListFormat, and keys matrix", () => {

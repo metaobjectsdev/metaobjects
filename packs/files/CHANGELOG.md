@@ -13,3 +13,7 @@ Pack releases are tagged `pack-files-v<version>`.
   and per-object `<Name>.codec.ts` (`decode<Name>`, `encode<Name>`, TPH discriminator dispatch
   with `unknown_variant`, and `parse<Name>KeyValue` / `format<Name>KeyValue` for flat scalar and
   scalar-array objects).
+- Added `rewrite<Name>(raw, changes?)` to every concrete record codec: a lossless rewrite that
+  keeps unknown members with their values and adds no declared member the source record does not
+  carry (no null fill-in for absent optional fields, no materialized `@default` values).
+  `decode<Name>` / `encode<Name>` are unchanged.

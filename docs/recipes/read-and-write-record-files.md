@@ -143,6 +143,7 @@ What `recordCodecFile()` writes into `outDir`:
 
 - **Unknown fields are ignored on decode and omitted on encode.** `decode` tolerates extra keys written by newer tools without failing, and drops them from the typed value; `encode` emits only declared fields.
 - **Top-level optional fields are written as `null` on encode**, matching MetaObjects' contract serializer rule.
+- **`rewrite<Name>(raw, changes?)` is the lossless direction** for records you own: it keeps unknown members with their values and never adds a declared member the source record does not carry. See [atomic rewrite](#atomic-rewrite-single-owner-files-only) below.
 - **Unknown discriminator variants** return an issue with `code: "unknown_variant"` on `path: "<discriminator>"`; pass `{ skipUnknownVariants: true }` to `decodeLines` to skip future event types cleanly during rolling upgrades.
 
 ## 3. Read, tail, append, and rewrite with Node built-ins
@@ -238,6 +239,26 @@ export async function appendLedgerEvent(path: string, event: FleetEvent): Promis
 > fields** the other writer added. For shared logs or ledgers, **append rather than rewrite**. Use
 > atomic rewrite only for files your application owns exclusively (such as a settings snapshot or
 > single-writer state file).
+
+To rewrite a record you own without losing anything, use the emitted `rewrite<Name>(raw, changes?)`:
+it validates the record, applies `changes` (keyed by logical field name), keeps every unknown member
+with its value, and adds no declared member the source record does not carry — an optional field the
+file never had stays out, and a `@default` value is not materialized. `encode<Name>` is the lossy
+direction: it writes only declared fields and fills absent optional fields with `null`. For a
+polymorphic (TPH) record, narrow with the emitted `is<Subtype>` guards and rewrite the concrete
+subtype.
+
+```ts
+import { readFile } from "node:fs/promises";
+import { rewriteIdleExitConfig } from "./generated/IdleExitConfig.codec.js";
+
+export async function bumpGrace(path: string): Promise<void> {
+  const raw: unknown = JSON.parse(await readFile(path, "utf8"));
+  const rewritten = rewriteIdleExitConfig(raw, { graceSeconds: 600 });
+  if (!rewritten.ok) throw new Error(rewritten.issues.map((i) => `${i.path}: ${i.message}`).join("; "));
+  await writeFileAtomic(path, `${JSON.stringify(rewritten.value, null, 2)}\n`);
+}
+```
 
 ```ts
 import { randomBytes } from "node:crypto";

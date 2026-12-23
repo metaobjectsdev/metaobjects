@@ -94,6 +94,50 @@ export function encodeIdleExitConfig(value: IdleExitConfig): Record<string, unkn
   };
 }
 
+const IdleExitConfigWireKeys: ReadonlySet<string> = new Set([
+  "workers",
+  "secondmates",
+  "grace_seconds",
+  "label",
+  "watched_queues",
+]);
+
+/**
+ * Rewrite a raw `IdleExitConfig` record: validate the source, apply `changes`, and return the record to write back.
+ *
+ * Unknown members are kept with their values, and declared members the source does not carry are not added —
+ * an optional field the file never had stays out of the rewritten record. The source is validated; `changes`
+ * are applied as given, so validate untrusted changes with `decodeIdleExitConfig` first.
+ */
+export function rewriteIdleExitConfig(raw: unknown, changes?: Partial<IdleExitConfig>): DecodeResult<Record<string, unknown>> {
+  const dec = decodeIdleExitConfig(raw);
+  if (dec.ok === false) return dec;
+  const source = raw as Record<string, unknown>;
+  const changed = changes ?? ({} as Partial<IdleExitConfig>);
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(source)) {
+    if (!IdleExitConfigWireKeys.has(k)) {
+      out[k] = source[k];
+    }
+  }
+  if ("workers" in changed || "workers" in source) {
+    out["workers"] = "workers" in changed ? encodeFormattedBoolean(changed.workers, "onOff") : encodeFormattedBoolean(dec.value.workers, "onOff");
+  }
+  if ("secondmates" in changed || "secondmates" in source) {
+    out["secondmates"] = "secondmates" in changed ? encodeFormattedBoolean(changed.secondmates, "onOff") : encodeFormattedBoolean(dec.value.secondmates, "onOff");
+  }
+  if ("graceSeconds" in changed || "grace_seconds" in source) {
+    out["grace_seconds"] = "graceSeconds" in changed ? changed.graceSeconds : dec.value.graceSeconds;
+  }
+  if ("label" in changed || "label" in source) {
+    out["label"] = "label" in changed ? changed.label ?? null : dec.value.label ?? null;
+  }
+  if ("watchedQueues" in changed || "watched_queues" in source) {
+    out["watched_queues"] = "watchedQueues" in changed ? changed.watchedQueues === null ? null : formatDelimitedList([...changed.watchedQueues], "comma") : dec.value.watchedQueues === null ? null : formatDelimitedList([...dec.value.watchedQueues], "comma");
+  }
+  return { ok: true, value: out };
+}
+
 /**
  * Parse flat `key=value` text into `IdleExitConfig`. Blank lines and `#` comments are skipped,
  * the last duplicate key wins, one pair of surrounding quotes is stripped (unless `@fileFormat: "raw"`), and a bad value falls back to its `@default`.

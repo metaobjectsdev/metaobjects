@@ -1630,6 +1630,50 @@ export function renderRecordCodec(
     }, "};");
   });
 
+  // 4b. rewrite<Name>(raw, changes?): a faithful rewrite — unknown members survive with their
+  // values, and declared members the source does not carry are never added (no null fill-in).
+  const knownKeysConst = `${obj.name}WireKeys`;
+  w.blank();
+  w.line(`const ${knownKeysConst}: ReadonlySet<string> = new Set(`, arr(plans.map((p) => str(p.wireKey))), `);`);
+  w.blank();
+  w.doc(
+    `Rewrite a raw \`${obj.name}\` record: validate the source, apply \`changes\`, and return the record to write back.`,
+    "",
+    "Unknown members are kept with their values, and declared members the source does not carry are not added —",
+    `an optional field the file never had stays out of the rewritten record. The source is validated; \`changes\``,
+    `are applied as given, so validate untrusted changes with \`decode${obj.name}\` first.`,
+  );
+  w.block(
+    `export function rewrite${obj.name}(raw: unknown, changes?: Partial<${obj.name}>): ${DecodeResult}<Record<string, unknown>> {`,
+    () => {
+      w.line(`const dec = decode${obj.name}(raw);`);
+      // `=== false`, not `!dec.ok`: under a non-strict consumer tsconfig, negation does not
+      // narrow a named-interface union member, and the emitted code must compile under both.
+      w.line(`if (dec.ok === false) return dec;`);
+      w.line(`const source = raw as Record<string, unknown>;`);
+      w.line(`const changed = changes ?? ({} as Partial<${obj.name}>);`);
+      w.line(`const out: Record<string, unknown> = {};`);
+      w.block(`for (const k of Object.keys(source)) {`, () => {
+        w.block(`if (!${knownKeysConst}.has(k)) {`, () => {
+          w.line(`out[k] = source[k];`);
+        });
+      });
+      for (const p of plans) {
+        if (p.isPin && pin !== undefined) {
+          w.line(`out[${str(p.wireKey)}] = ${str(pin.value)};`);
+          continue;
+        }
+        const f = p.field;
+        const encChanged = encodeFieldExpr(w, runtimeSpec, f, propAccess("changed", f.name), p.nullable, p.listFormat, targetImport);
+        const encDecoded = encodeFieldExpr(w, runtimeSpec, f, propAccess("dec.value", f.name), p.nullable, p.listFormat, targetImport);
+        w.block(`if (${str(f.name)} in changed || ${str(p.wireKey)} in source) {`, () => {
+          w.line(`out[${str(p.wireKey)}] = ${str(f.name)} in changed ? ${encChanged} : ${encDecoded};`);
+        });
+      }
+      w.line(`return { ok: true, value: out };`);
+    },
+  );
+
   // 5. Key=value text codec for objects whose fields are all scalars or scalar arrays.
   if (kvEligible) {
     const allHaveFallback = plans.every((p) => p.isPin || p.defaultExpr !== undefined || p.nullable);
