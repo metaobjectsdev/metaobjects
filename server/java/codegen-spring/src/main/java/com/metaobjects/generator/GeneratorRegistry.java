@@ -39,6 +39,7 @@ import com.metaobjects.generator.spring.SpringServiceRoutesGenerator;
 import com.metaobjects.generator.spring.OutputFormatSpecEmitter;
 import com.metaobjects.generator.spring.SpringControllerGenerator;
 import com.metaobjects.generator.spring.SpringDtoGenerator;
+import com.metaobjects.generator.spring.SpringEnumWriter;
 import com.metaobjects.generator.spring.SpringFilterAllowlistGenerator;
 import com.metaobjects.generator.spring.SpringNamesGenerator;
 import com.metaobjects.generator.spring.SpringOutputParserGenerator;
@@ -296,13 +297,15 @@ public final class GeneratorRegistry {
             BaseObjectCodeWriter.class.getName(), JavaCodeWriter.class.getName(),
             PojoAwareCodeWriter.class.getName(), ValueObjectCodeWriter.class.getName());
 
-    /** The shared and externally-provided enum writer, and the builder a generated record
-     *  carries: emit code the DTO and value-object generators each call, so each takes a copy. */
+    /** The shared and externally-provided enum files, the enum declaration's text, and the builder
+     *  a generated record carries: emit code the DTO and value-object generators each call, so each takes a copy. */
     private static final List<String> RECORD_EMIT = List.of(
-            Fr019SharedEnum.class.getName(), SpringRecordBuilder.class.getName());
+            Fr019SharedEnum.class.getName(), SpringEnumWriter.class.getName(),
+            SpringRecordBuilder.class.getName());
 
-    /** The enum writer the output parser calls. */
-    private static final List<String> ENUM_EMIT = List.of(Fr019SharedEnum.class.getName());
+    /** The enum emit the output parser calls. */
+    private static final List<String> ENUM_EMIT = List.of(
+            Fr019SharedEnum.class.getName(), SpringEnumWriter.class.getName());
 
     /** The rest of {@code api-docs}: the page IR, the builder that fills it, the renderer, the page
      *  paths and the template provider. {@code GeneratorApplicability} is the engine. */

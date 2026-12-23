@@ -10,6 +10,7 @@ import com.metaobjects.field.MetaField;
 import com.metaobjects.generator.GeneratorException;
 import com.metaobjects.generator.util.GeneratedFileWriter;
 import com.metaobjects.generator.util.GeneratorUtil;
+import com.metaobjects.generator.spring.SpringEnumWriter;
 import com.metaobjects.generator.spring.SpringNaming;
 import com.metaobjects.generator.spring.SpringTypeMapper;
 import com.metaobjects.loader.MetaDataLoader;
@@ -218,7 +219,7 @@ public final class Fr019SharedEnum {
             JavaWriter w = new JavaWriter();
             if (!shared.javaPackage().isEmpty()) w.packageName(shared.javaPackage());
             w.line("/** GENERATED — shared enum " + shared.name() + ". Do not hand-edit; regenerated from metadata. */");
-            SpringTypeMapper.writeEnumDeclaration(
+            SpringEnumWriter.write(
                 w, shared.name(), shared.values(), shared.intValueMap(), shared.stringValueMap());
             try {
                 Path outFile = outRoot.resolve(shared.javaPackage().replace('.', '/'))

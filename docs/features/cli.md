@@ -314,7 +314,10 @@ ships. When `verify` renders, it compares in memory: no temp tree is written.
 Every port's `gen` decides per file whether it may overwrite, from a committed hash
 manifest (`.metaobjects/.gen-state/.hashes/`). A file that still hashes to what the
 generator recorded writing is safe to overwrite; one that was edited, or that no record
-covers, is **refused by name and left exactly as it is**.
+covers, is **refused by name and left exactly as it is**. The TypeScript `gen` first tries to
+merge an edited file, against its local snapshot or, on a fresh clone, against output rebuilt
+from the metadata at HEAD
+([when it can](own-your-codegen.md#recovering-a-refused-file-on-a-machine-that-never-generated-it)).
 
 **A refusal fails the run — exit 1 — on every port.** TypeScript has always done this;
 Python and C# printed the warning and exited 0 until 1.0, so an adopter who wired `gen`
@@ -333,7 +336,7 @@ entry instead:
 
 | setting | ports | what it does |
 |---|---|---|
-| `handEdits: keep` | all | the default: an edited generated file is refused, and so is an edited file no generator emits any more |
+| `handEdits: keep` | all | the default: an edited generated file is refused, and so is an edited file no generator emits any more. TypeScript first merges an edited file it can rebuild (above) |
 | `handEdits: overwrite` | all | replace that generator's edited files with fresh output and re-baseline them; the orphan sweep deletes an edited file no generator emits any more when every generator writing into its directory overwrites. Each discarded file is named. A file the manifest has no record of is still refused |
 
 | | `--baseline=fresh` | `handEdits: overwrite` |

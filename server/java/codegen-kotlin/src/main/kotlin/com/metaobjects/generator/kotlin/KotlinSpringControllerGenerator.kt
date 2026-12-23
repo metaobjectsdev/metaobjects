@@ -191,19 +191,88 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
     }
 
-    private fun reopenTransactionHandler(w: KotlinWriter, returnType: String, permission: String?) {
-        if (permission == null) {
-            w.reopen("): $returnType = transaction {")
-        } else {
-            w.reopen("): $returnType {")
-            w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
-            w.open("return transaction {")
-        }
-    }
-
     private fun closeTransactionHandler(w: KotlinWriter, permission: String?) {
         w.close("}")
         if (permission != null) w.close("}")
+    }
+
+    /**
+     * Opens a handler that checks its request BEFORE it takes a database connection: the permission,
+     * then the checks the caller writes (each a plain `return`), then [openTransactionBody]. A refused
+     * request opens no transaction. Close it with [closeCheckedHandler].
+     */
+    private fun openCheckedHandler(w: KotlinWriter, signature: String, permission: String?) {
+        w.open("$signature {")
+        if (permission != null) w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
+    }
+
+    /** [openCheckedHandler] for a handler whose parameter list is already open. */
+    private fun reopenCheckedHandler(w: KotlinWriter, returnType: String, permission: String?) {
+        w.reopen("): $returnType {")
+        if (permission != null) w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
+    }
+
+    private fun openTransactionBody(w: KotlinWriter) {
+        w.open("return transaction {")
+    }
+
+    private fun closeCheckedHandler(w: KotlinWriter) {
+        w.close("}")
+        w.close("}")
+    }
+
+    /** The `sort` parameter, parsed before the transaction opens; [badRequest] is the refusal expression. */
+    private fun appendSortCheck(w: KotlinWriter, shortName: String, badRequest: String) {
+        w.line("val parsedSort = if (sort == null) null else parse${shortName}Sort(sort)")
+        w.indented { w.line("?: return $badRequest") }
+    }
+
+    /** ORDER BY the sort [appendSortCheck] parsed, inside the transaction. */
+    private fun appendOrderBy(w: KotlinWriter, table: String, shortName: String, sortFields: List<String>) {
+        w.open("if (parsedSort != null) {")
+        w.line("val (field, dir) = parsedSort")
+        writeOrderBy(w, table, shortName, sortFields, exposedApi())
+        w.close("}")
+    }
+
+    /**
+     * Insert a row and bind it, as the database stored it, to `saved`. [columns] writes the
+     * `it[<table>.<column>] = …` lines.
+     *
+     * PostgreSQL answers the stored row from the INSERT itself (`RETURNING`), so the create is one
+     * statement. Exposed's `resultedValues` is not used for this: it holds the values the caller SENT
+     * (an unrounded decimal, a nanosecond timestamp), not the ones the column kept. Another store
+     * reads the row back by key, and so does a write-through entity, whose row is read from its view
+     * ([readObj]) and carries derived fields the table does not have.
+     */
+    private fun appendInsertReturningSaved(w: KotlinWriter, table: String, readObj: String, pkFieldName: String, columns: () -> Unit) {
+        val readBack = "$readObj.selectAll().where { $readObj.$pkFieldName eq newId }.single()"
+        if (readObj != table) {
+            w.open("val newId = $table.insert {")
+            columns()
+            w.close("}[$table.$pkFieldName]")
+            w.line("val saved = $readBack")
+            return
+        }
+        w.open("val values: $table.(InsertStatement<Number>) -> Unit = {")
+        columns()
+        w.close("}")
+        w.line("// PostgreSQL answers the stored row from the INSERT itself; another store reads it back.")
+        w.open("val saved = if (currentDialect is PostgreSQLDialect) {")
+        w.line("$table.insertReturning(body = values).single()")
+        w.reopen("} else {")
+        w.line("val newId = $table.insert(values)[$table.$pkFieldName]")
+        w.line(readBack)
+        w.close("}")
+    }
+
+    /** The imports [appendInsertReturningSaved] needs beyond `insert` and `selectAll`. */
+    private fun useInsertReturning(w: KotlinWriter) {
+        val api = exposedApi()
+        w.use(ExposedImports.jdbc(api, "insertReturning"))
+        w.use(ExposedImports.statements(api, "InsertStatement"))
+        w.use(ExposedImports.vendors(api, "PostgreSQLDialect"))
+        w.use(ExposedImports.vendors(api, "currentDialect"))
     }
 
     private fun appendGuardHelpers(w: KotlinWriter) {
@@ -234,7 +303,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private fun appendUnknownGuard(w: KotlinWriter, shortName: String) {
         if (!rejectUnknown) return
         w.line("val unknownKeys = MetaUnknownBodyKeys.refusal(body, ${shortName}KnownFields)")
-        w.line("if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)")
+        w.line("if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)")
     }
 
     /**
@@ -245,8 +314,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      */
     private fun appendLimitGuard(w: KotlinWriter) {
         val maxLimit = apiSettings.pagination()?.maxLimit() ?: ApiSettings.DEFAULT_MAX_PAGE_LIMIT
-        w.line("if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"limit\", \"value\" to limit.toString(), \"expected\" to \"a non-negative integer (0 or more)\") as Any)")
-        w.line("if (limit != null && limit > ${maxLimit}L) return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to \"limit_too_large\", \"maxLimit\" to ${maxLimit}L) as Any)")
+        w.line("if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"limit\", \"value\" to limit.toString(), \"expected\" to \"a non-negative integer (0 or more)\") as Any)")
+        w.line("if (limit != null && limit > ${maxLimit}L) return ResponseEntity.badRequest().body(mapOf(\"error\" to \"limit_too_large\", \"maxLimit\" to ${maxLimit}L) as Any)")
     }
 
     /** The page size a list handler uses when `limit` is omitted. */
@@ -580,6 +649,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.use(ExposedImports.core(api, "and"))
         w.use(ExposedImports.jdbc(api, "deleteWhere"))
         w.use(ExposedImports.jdbc(api, "insert"))
+        if (!writeThrough) useInsertReturning(w)
         w.use(ExposedImports.jdbc(api, "selectAll"))
         w.use(ExposedImports.jdbc(api, "update"))
         w.use(ExposedImports.transactions(api, "transaction"))
@@ -735,9 +805,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // Bind the raw body so a body Jackson cannot bind as a whole (a required value missing) still
             // gets EVERY issue listed: on a failed bind each present field is bound and validated on its own,
             // and the failure itself is added at the field it names.
-            openTransactionHandler(w, "fun create(@RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", createPerm)
+            openCheckedHandler(w, "fun create(@RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", createPerm)
             w.line("val issues = MetaValidationIssues.Collector()")
-            w.line("if (!body.isObject) return@transaction ResponseEntity.badRequest().body(issues.add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
+            w.line("if (!body.isObject) return ResponseEntity.badRequest().body(issues.add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
             appendUnknownGuard(w, shortName)
             w.open("val dto: ${shortName} = try {")
             w.line("objectMapper.treeToValue(body, ${shortName}::class.java)")
@@ -763,79 +833,77 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 w.close("}")
             }
             w.line("issues.addFailure(e)")
-            w.line("return@transaction ResponseEntity.badRequest().body(issues.body() as Any)")
+            w.line("return ResponseEntity.badRequest().body(issues.body() as Any)")
             w.close("}")
             w.line("issues.addViolations(validator.validate(dto))")
         } else if (rejectUnknown) {
             // The raw body is read first so an undeclared key is refused whatever the host's ObjectMapper does.
-            openTransactionHandler(w, "fun create(@RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", createPerm)
-            w.line("if (!body.isObject) return@transaction ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
+            openCheckedHandler(w, "fun create(@RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", createPerm)
+            w.line("if (!body.isObject) return ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
             appendUnknownGuard(w, shortName)
             w.open("val dto: ${shortName} = try {")
             w.line("objectMapper.treeToValue(body, ${shortName}::class.java)")
             w.reopen("} catch (e: Exception) {")
-            w.line("return@transaction ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)")
+            w.line("return ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)")
             w.close("}")
             w.line("val issues = MetaValidationIssues.Collector().addViolations(validator.validate(dto))")
         } else {
-            openTransactionHandler(w, "fun create(@RequestBody dto: ${shortName}$reqParam): ResponseEntity<Any>", createPerm)
+            openCheckedHandler(w, "fun create(@RequestBody dto: ${shortName}$reqParam): ResponseEntity<Any>", createPerm)
             w.line("val issues = MetaValidationIssues.Collector().addViolations(validator.validate(dto))")
         }
         for (field in entity.metaFields) appendDecimalRangeCheck(w, field, "dto.${field.name}")
         // Every issue is listed (never just the first): collected above, answered once.
-        w.line("if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)")
+        w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
+        openTransactionBody(w)
         // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
         for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
-        w.open("val newId = ${tableObjectName}.insert {")
-        // A `@generation: uuid` key is minted HERE, not left to the column's database default:
-        // Exposed hands back `[Table.id]` only for a value it inserted or an autoIncrement
-        // column, so a DB-defaulted uuid key read back as "id is not in record set" on every
-        // driver that will not return it. Minting app-side is what the TS runtime does too.
-        if (uuidGeneratedPk(entity, pkFieldName)) w.line("it[${tableObjectName}.${pkFieldName}] = java.util.UUID.randomUUID()")
-        for (field in KotlinGenUtil.columnFields(entity)) {
-            // Program D: a field.object value-object jsonb column IS written on create — the
-            // DTO property is the typed VO (record / List<VO>) and the Exposed Column<VO> codec
-            // encodes it to jsonb. A dict-of-VO MapField is written the same way (Map<String, VO>); a
-            // scalar-valued MapField stays skipped, and so does a flattened object field (no
-            // single `Table.<field>`).
-            if ((field is MapField && !isVoMapColumn(field)) || (field is ObjectField && !isJsonbObjectColumn(field))) continue
-            // The PK column: an ASSIGNED key (no @generation, or `assigned`) is the caller's, so it
-            // is written from the body (the DTO property is non-null: create-required). An
-            // increment/uuid key is the store's (or minted above) and is skipped.
-            if (field.name == pkFieldName) {
-                if (KotlinGenUtil.isAssignedPrimaryKeyField(field)) {
-                    w.line("it[${tableObjectName}.${field.name}] = dto.${field.name}")
+        appendInsertReturningSaved(w, tableObjectName, readObj, pkFieldName) {
+            // A `@generation: uuid` key is minted HERE, not left to the column's database default:
+            // Exposed hands back `[Table.id]` only for a value it inserted or an autoIncrement
+            // column, so a DB-defaulted uuid key read back as "id is not in record set" on every
+            // driver that will not return it. Minting app-side is what the TS runtime does too.
+            if (uuidGeneratedPk(entity, pkFieldName)) w.line("it[${tableObjectName}.${pkFieldName}] = java.util.UUID.randomUUID()")
+            for (field in KotlinGenUtil.columnFields(entity)) {
+                // Program D: a field.object value-object jsonb column IS written on create — the
+                // DTO property is the typed VO (record / List<VO>) and the Exposed Column<VO> codec
+                // encodes it to jsonb. A dict-of-VO MapField is written the same way (Map<String, VO>); a
+                // scalar-valued MapField stays skipped, and so does a flattened object field (no
+                // single `Table.<field>`).
+                if ((field is MapField && !isVoMapColumn(field)) || (field is ObjectField && !isJsonbObjectColumn(field))) continue
+                // The PK column: an ASSIGNED key (no @generation, or `assigned`) is the caller's, so it
+                // is written from the body (the DTO property is non-null: create-required). An
+                // increment/uuid key is the store's (or minted above) and is skipped.
+                if (field.name == pkFieldName) {
+                    if (KotlinGenUtil.isAssignedPrimaryKeyField(field)) {
+                        w.line("it[${tableObjectName}.${field.name}] = dto.${field.name}")
+                    }
+                    continue
                 }
-                continue
+                // #214: a DERIVED (origin.*) field on a write-through entity has no column on the
+                // write table (computed by the view), so it is never written on create.
+                if (writeThrough && KotlinGenUtil.isDerivedField(field)) continue
+                // #203/ADR-0045: insert stamps onCreate+onUpdate @autoSet columns from the captured
+                // now() (the caller's value is ignored — never bound from the dto).
+                if (KotlinGenUtil.isAutoSetField(field)) {
+                    w.line("it[${tableObjectName}.${field.name}] = ${insertNowVal[KotlinTypeMapper.nowExpr(field)]}")
+                    continue
+                }
+                // #484: a @formExclude / credential column is never bound from the request body.
+                if (KotlinGenUtil.isApiWriteDenied(field)) continue
+                // A readOnly or derived column is server-owned (the 1.2.x security fix). A client value
+                // is DROPPED (never 400'd) and the column keeps its default, the same rule as the
+                // PATCH settable set.
+                if (KotlinGenUtil.isReadOnlyMutability(field) || KotlinGenUtil.isDerivedField(field)) continue
+                // NOTE: a `field.string @dbColumnType=jsonb` open bag IS written here (create
+                // binds it from the @Valid DTO's kotlinx JsonElement property, gated by the
+                // jsonb-open-bag-roundtrip corpus). PATCH cannot (the raw-JsonNode path can't bind
+                // a JsonElement without surfacing the un-imported type the #179 guard forbids), so
+                // an open bag is a create-only column on the generated CRUD — see KNOWN_GAPS.
+                w.line("it[${tableObjectName}.${field.name}] = dto.${field.name}")
             }
-            // #214: a DERIVED (origin.*) field on a write-through entity has no column on the
-            // write table (computed by the view), so it is never written on create.
-            if (writeThrough && KotlinGenUtil.isDerivedField(field)) continue
-            // #203/ADR-0045: insert stamps onCreate+onUpdate @autoSet columns from the captured
-            // now() (the caller's value is ignored — never bound from the dto).
-            if (KotlinGenUtil.isAutoSetField(field)) {
-                w.line("it[${tableObjectName}.${field.name}] = ${insertNowVal[KotlinTypeMapper.nowExpr(field)]}")
-                continue
-            }
-            // #484: a @formExclude / credential column is never bound from the request body.
-            if (KotlinGenUtil.isApiWriteDenied(field)) continue
-            // A readOnly or derived column is server-owned (the 1.2.x security fix). A client value
-            // is DROPPED (never 400'd) and the column keeps its default, the same rule as the
-            // PATCH settable set.
-            if (KotlinGenUtil.isReadOnlyMutability(field) || KotlinGenUtil.isDerivedField(field)) continue
-            // NOTE: a `field.string @dbColumnType=jsonb` open bag IS written here (create
-            // binds it from the @Valid DTO's kotlinx JsonElement property, gated by the
-            // jsonb-open-bag-roundtrip corpus). PATCH cannot (the raw-JsonNode path can't bind
-            // a JsonElement without surfacing the un-imported type the #179 guard forbids), so
-            // an open bag is a create-only column on the generated CRUD — see KNOWN_GAPS.
-            w.line("it[${tableObjectName}.${field.name}] = dto.${field.name}")
         }
-        w.close("}[${tableObjectName}.${pkFieldName}]")
-        // #214: re-read the persisted row through the READ object (the view for a write-through
-        // entity) by PK so the returned entity carries the derived fields (read-your-writes).
-        w.line("val saved = ${readObj}.selectAll().where { ${readObj}.${pkFieldName} eq newId }.single()")
         w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
-        closeTransactionHandler(w, createPerm)
+        closeCheckedHandler(w)
         w.blank()
 
         // PATCH + PUT — single handler (per API contract; same body shape both verbs).
@@ -854,24 +922,16 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // field.object VO binds via Jackson treeToValue and is validated in FULL (spec §0).
         // When empty, no update{} block is emitted (an empty Exposed SET throws) — a no-op read-back.
         w.line("@RequestMapping(value = [\"/{id}\"], method = [RequestMethod.PATCH, RequestMethod.PUT])")
-        openTransactionHandler(w, "fun update(@PathVariable id: $pkParamType, @RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", updatePerm)
+        openCheckedHandler(w, "fun update(@PathVariable id: $pkParamType, @RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", updatePerm)
         appendPatchHead(w, patchSettableFields, shortName)
         val mustStampOnUpdate = onUpdateAutoSetFields.isNotEmpty()
         if (hasPatchFields) {
-            val settableNamesList = patchSettableFields.joinToString(", ") { "\"${it.name}\"" }
-            // #203/ADR-0045: with onUpdate @autoSet columns the update must run on EVERY patch
-            // (to bump them) — no "any present" guard; otherwise the guard keeps the update out
-            // when the caller sent no settable field (byte-identical to the pre-#203 output).
-            if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
             // A present value that cannot bind to its column's Kotlin type (e.g. a JSON object
             // for a String column) throws from treeToValue — map that to 400, not a 500. Catch
             // the specific Jackson JsonMappingException so no unrelated exception is swallowed.
-            w.open("run {")
             // FR-036: bind each PRESENT value into a typed local, then validate present NON-NULL
             // values against the entity's field constraints (validator.validateValue) — a bind
-            // failure OR a constraint violation → 400 BEFORE any write. Binding happens here (not
-            // inside the Exposed update{} lambda) so `return@transaction` on a violation is legal
-            // (a qualified return cannot cross the non-inline update{} lambda). present-null on a
+            // failure OR a constraint violation → 400 BEFORE the transaction opens. present-null on a
             // @required field was already 400'd above; present-null on a nullable field clears it
             // (no bind, no validation).
             for (field in patchSettableFields) {
@@ -908,7 +968,15 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 }
             }
             // Every issue found above is answered at once, before anything is written.
-            w.line("if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)")
+            w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
+        }
+        openTransactionBody(w)
+        if (hasPatchFields) {
+            val settableNamesList = patchSettableFields.joinToString(", ") { "\"${it.name}\"" }
+            // #203/ADR-0045: with onUpdate @autoSet columns the update must run on EVERY patch
+            // (to bump them) — no "any present" guard; otherwise the guard keeps the update out
+            // when the caller sent no settable field (Exposed rejects an empty SET).
+            if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
             // Apply the already-bound + validated values. Columns are qualified (`Table.col`)
             // so a field named like the `body`/`id` params can't shadow them.
             w.open("${tableObjectName}.update({ ${tableObjectName}.${pkFieldName} eq id }) {")
@@ -928,7 +996,6 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 }
             }
             w.close("}")
-            w.close("}")
             // Close the "any present" guard only when it was opened (see mustStampOnUpdate above).
             if (!mustStampOnUpdate) w.close("}")
         } else if (mustStampOnUpdate) {
@@ -944,7 +1011,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("val row = ${readObj}.selectAll().where { ${readObj}.${pkFieldName} eq id }.singleOrNull()")
         w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
         w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-        closeTransactionHandler(w, updatePerm)
+        closeCheckedHandler(w)
         w.blank()
 
         // DELETE — Exposed's `deleteWhere` is an extension fn on Table; the import
@@ -1131,6 +1198,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.use(ExposedImports.core(api, "and"))
         w.use(ExposedImports.jdbc(api, "deleteWhere"))
         w.use(ExposedImports.jdbc(api, "insert"))
+        if (plan.subtypes.isNotEmpty()) useInsertReturning(w)
         w.use(ExposedImports.jdbc(api, "selectAll"))
         w.use(ExposedImports.jdbc(api, "update"))
         w.use(ExposedImports.transactions(api, "transaction"))
@@ -1287,18 +1355,15 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("@RequestParam(required = false) sort: String?,")
         w.line("@RequestParam(required = false, name = \"withCount\") withCount: Int?,")
         w.line("request: HttpServletRequest,")
-        reopenTransactionHandler(w, "ResponseEntity<Any>", baseListPerm)
+        reopenCheckedHandler(w, "ResponseEntity<Any>", baseListPerm)
         appendLimitGuard(w)
         w.line("val filterResult = parse${shortName}Filter(request.queryString)")
-        w.line("if (filterResult.error != null) return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field) as Any)")
+        w.line("if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field) as Any)")
+        appendSortCheck(w, shortName, "ResponseEntity.badRequest().body(mapOf(\"error\" to \"invalid_sort\", \"field\" to sort.substringBefore(':')) as Any)")
+        openTransactionBody(w)
         w.line("val whereOp = ${shortName}WhereOp(filterResult.predicates)")
         w.line("var q = if (whereOp != null) $table.selectAll().where { whereOp } else $table.selectAll()")
-        w.open("if (sort != null) {")
-        w.line("val parsed = parse${shortName}Sort(sort)")
-        w.indented { w.line("?: return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to \"invalid_sort\", \"field\" to sort.substringBefore(':')) as Any)") }
-        w.line("val (field, dir) = parsed")
-        writeOrderBy(w, table, shortName, sortFields, exposedApi())
-        w.close("}")
+        appendOrderBy(w, table, shortName, sortFields)
         w.line("val total: Long = if (withCount == 1) q.count() else -1L")
         // issue #390: Exposed 1.x's Query.limit(count) dropped the 0.x 2-arg
         // limit(count, offset) overload — offset is now its OWN chained call.
@@ -1309,7 +1374,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.line("if (withCount == 1) ResponseEntity.ok(mapOf(\"rows\" to rows, \"total\" to total) as Any)")
         w.line("else ResponseEntity.ok(rows as Any)")
-        closeTransactionHandler(w, baseListPerm)
+        closeCheckedHandler(w)
         w.blank()
 
         // polymorphic get
@@ -1357,21 +1422,18 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("@RequestParam(required = false) offset: Int?,")
             w.line("@RequestParam(required = false) sort: String?,")
             w.line("request: HttpServletRequest,")
-            reopenTransactionHandler(w, "ResponseEntity<Any>", stListPerm)
+            reopenCheckedHandler(w, "ResponseEntity<Any>", stListPerm)
             appendLimitGuard(w)
             w.line("val filterResult = parse${shortName}Filter(request.queryString)")
-            w.line("if (filterResult.error != null) return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field) as Any)")
+            w.line("if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field) as Any)")
+            appendSortCheck(w, shortName, "ResponseEntity.badRequest().body(mapOf(\"error\" to \"invalid_sort\", \"field\" to sort.substringBefore(':')) as Any)")
+            openTransactionBody(w)
             w.line("val whereOp = ${shortName}WhereOp(filterResult.predicates)")
             w.open("var q = $table.selectAll().where {")
             w.line("val d = $table.${plan.discriminatorField} eq $disc")
             w.line("if (whereOp != null) d and whereOp else d")
             w.close("}")
-            w.open("if (sort != null) {")
-            w.line("val parsed = parse${shortName}Sort(sort)")
-            w.indented { w.line("?: return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to \"invalid_sort\", \"field\" to sort.substringBefore(':')) as Any)") }
-            w.line("val (field, dir) = parsed")
-            writeOrderBy(w, table, shortName, sortFields, exposedApi())
-            w.close("}")
+            appendOrderBy(w, table, shortName, sortFields)
             // issue #390: Exposed 1.x's Query.limit(count) dropped the 0.x 2-arg
         // limit(count, offset) overload — offset is now its OWN chained call.
         if (api == ExposedApi.V1) {
@@ -1380,7 +1442,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("val rows = q.limit(limit ?: ${defaultLimit()}, (offset ?: 0).toLong()).map { ${wireRow(shortName, creds, "it")} }")
         }
             w.line("ResponseEntity.ok(rows as Any)")
-            closeTransactionHandler(w, stListPerm)
+            closeCheckedHandler(w)
             w.blank()
 
             // per-subtype get
@@ -1412,16 +1474,16 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("@PostMapping(\"/$seg\")")
             if (rejectUnknown) {
                 // The raw body is read first so an undeclared key is refused whatever the host's ObjectMapper does.
-                openTransactionHandler(w, "fun create$sfx(@RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", stCreatePerm)
-                w.line("if (!body.isObject) return@transaction ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
+                openCheckedHandler(w, "fun create$sfx(@RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", stCreatePerm)
+                w.line("if (!body.isObject) return ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
                 appendUnknownGuard(w, shortName)
                 w.open("val dto: $shortName = try {")
                 w.line("objectMapper.treeToValue(body, ${shortName}::class.java)")
                 w.reopen("} catch (e: Exception) {")
-                w.line("return@transaction ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)")
+                w.line("return ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)")
                 w.close("}")
             } else {
-                openTransactionHandler(w, "fun create$sfx(@RequestBody dto: $shortName$reqParam): ResponseEntity<Any>", stCreatePerm)
+                openCheckedHandler(w, "fun create$sfx(@RequestBody dto: $shortName$reqParam): ResponseEntity<Any>", stCreatePerm)
             }
             w.line("val issues = MetaValidationIssues.Collector()")
             for (field in stPatch) {
@@ -1438,38 +1500,38 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             if (assignedPk) {
                 w.line("if (dto.$pkFieldName == null) issues.add(\"invalid_type\", listOf(\"$pkFieldName\"), \"must not be null\")")
             }
-            w.line("if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)")
+            w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
+            openTransactionBody(w)
             // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
             for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
-            w.open("val newId = $table.insert {")
-            w.line("it[$table.${plan.discriminatorField}] = $disc")
-            // `@generation: uuid` key minted app-side — see the vanilla create.
-            if (uuidGeneratedPk(base, pkFieldName)) w.line("it[$table.$pkFieldName] = java.util.UUID.randomUUID()")
-            // An ASSIGNED key is the caller's: write it from the body (the union DTO field is nullable).
-            if (assignedPk) w.line("it[$table.$pkFieldName] = dto.$pkFieldName!!")
-            // Only what THIS route's subtype may set on create: its effective (base + own)
-            // columns, never a readOnly or derived one and never a sibling subtype's column.
-            val createNames = st.entity.metaFields
-                .filter { !KotlinGenUtil.isReadOnlyMutability(it) && !KotlinGenUtil.isDerivedField(it) }
-                .map { it.name }.toSet()
-            for (f in writableFields.filter { it in createNames }) {
-                // A column is non-null in the union table iff it is a BASE @required field
-                // (subtype-only columns are folded NULLABLE). For a non-null column the union
-                // DTO field is still nullable, so force non-null on create (create bodies for
-                // that subtype always supply it); nullable columns bind the nullable value as-is.
-                val colNonNull = baseFieldNames.contains(f) && KotlinGenUtil.isRequiredField(scalarFields.first { it.name == f })
-                if (colNonNull) w.line("it[$table.$f] = dto.$f!!")
-                else w.line("it[$table.$f] = dto.$f")
+            appendInsertReturningSaved(w, table, table, pkFieldName) {
+                w.line("it[$table.${plan.discriminatorField}] = $disc")
+                // `@generation: uuid` key minted app-side — see the vanilla create.
+                if (uuidGeneratedPk(base, pkFieldName)) w.line("it[$table.$pkFieldName] = java.util.UUID.randomUUID()")
+                // An ASSIGNED key is the caller's: write it from the body (the union DTO field is nullable).
+                if (assignedPk) w.line("it[$table.$pkFieldName] = dto.$pkFieldName!!")
+                // Only what THIS route's subtype may set on create: its effective (base + own)
+                // columns, never a readOnly or derived one and never a sibling subtype's column.
+                val createNames = st.entity.metaFields
+                    .filter { !KotlinGenUtil.isReadOnlyMutability(it) && !KotlinGenUtil.isDerivedField(it) }
+                    .map { it.name }.toSet()
+                for (f in writableFields.filter { it in createNames }) {
+                    // A column is non-null in the union table iff it is a BASE @required field
+                    // (subtype-only columns are folded NULLABLE). For a non-null column the union
+                    // DTO field is still nullable, so force non-null on create (create bodies for
+                    // that subtype always supply it); nullable columns bind the nullable value as-is.
+                    val colNonNull = baseFieldNames.contains(f) && KotlinGenUtil.isRequiredField(scalarFields.first { it.name == f })
+                    if (colNonNull) w.line("it[$table.$f] = dto.$f!!")
+                    else w.line("it[$table.$f] = dto.$f")
+                }
+                // #203/ADR-0045: insert stamps onCreate+onUpdate @autoSet columns from the captured
+                // now() (the caller's dto value is ignored — never bound).
+                for (f in insertAutoSetFields) {
+                    w.line("it[$table.${f.name}] = ${insertNowVal[KotlinTypeMapper.nowExpr(f)]}")
+                }
             }
-            // #203/ADR-0045: insert stamps onCreate+onUpdate @autoSet columns from the captured
-            // now() (the caller's dto value is ignored — never bound).
-            for (f in insertAutoSetFields) {
-                w.line("it[$table.${f.name}] = ${insertNowVal[KotlinTypeMapper.nowExpr(f)]}")
-            }
-            w.close("}[$table.$pkFieldName]")
-            w.line("val saved = $table.selectAll().where { $table.$pkFieldName eq newId }.single()")
             w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
-            closeTransactionHandler(w, stCreatePerm)
+            closeCheckedHandler(w)
             w.blank()
 
             // per-subtype update — FR-035/FR-036 present-key PATCH tristate (mirrors the vanilla
@@ -1481,12 +1543,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // create) and its present non-null value is validated via the jakarta Validator against the
             // subtype's ANNOTATED <Sub>Validation shape (the folded union base data class is
             // annotation-free — so an over-@maxLength present value is a 400, matching the vanilla
-            // path + the per-subtype create). Binding + validation run at the transaction-lambda top
-            // level (a qualified return@transaction cannot cross the non-inline Exposed update{}
-            // lambda). An empty effective patch skips the update{} (Exposed rejects an empty SET) — a
+            // path + the per-subtype create). Binding + validation run before the transaction
+            // opens. An empty effective patch skips the update{} (Exposed rejects an empty SET) — a
             // no-op read-back.
             w.line("@RequestMapping(value = [\"/$seg/{id}\"], method = [RequestMethod.PATCH, RequestMethod.PUT])")
-            openTransactionHandler(w, "fun update$sfx(@PathVariable id: $pkParamType, @RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", stUpdatePerm)
+            openCheckedHandler(w, "fun update$sfx(@PathVariable id: $pkParamType, @RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", stUpdatePerm)
             appendPatchHead(w, stPatch, shortName)
             // #203/ADR-0045: mirrors the vanilla update handler's mustStampOnUpdate control flow —
             // an onUpdate @autoSet column must bump on EVERY patch, so the "any present" guard is
@@ -1494,9 +1555,6 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // bumping it); with no caller-settable columns at all, a standalone update{} still bumps.
             val mustStampOnUpdate = onUpdateAutoSetFields.isNotEmpty()
             if (stPatch.isNotEmpty()) {
-                val settableNamesList = stPatch.joinToString(", ") { "\"${it.name}\"" }
-                if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
-                w.open("run {")
                 for (field in stPatch) {
                     // The union column's element type — a field.enum's materialized enum class resolved
                     // with the BASE as owner (exactly as the union data class + table type the folded
@@ -1507,7 +1565,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                     val cap = capitalizeFirst(fn)
                     appendPatchFieldBinding(w, field, ktType, patchBindExpr(field, fn, ktType), "$validationRef::class.java")
                 }
-                w.line("if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)")
+                w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
+            }
+            openTransactionBody(w)
+            if (stPatch.isNotEmpty()) {
+                val settableNamesList = stPatch.joinToString(", ") { "\"${it.name}\"" }
+                if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
                 // Apply the already-bound + validated values, scoped to (pk eq id) and (disc eq value).
                 // Columns are qualified ($table.col) so a field named like the body/id params can't shadow.
                 w.open("$table.update({ ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }) {")
@@ -1527,7 +1590,6 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                     }
                 }
                 w.close("}")
-                w.close("}")
                 // Close the "any present" guard only when it was opened (see mustStampOnUpdate above).
                 if (!mustStampOnUpdate) w.close("}")
             } else if (mustStampOnUpdate) {
@@ -1541,7 +1603,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("val row = $table.selectAll().where { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }.singleOrNull()")
             w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
             w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-            closeTransactionHandler(w, stUpdatePerm)
+            closeCheckedHandler(w)
             w.blank()
 
             // per-subtype delete (404 cross-subtype)
@@ -1718,7 +1780,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      */
     private fun appendPatchHead(w: KotlinWriter, fields: List<MetaField<*>>, shortName: String) {
         w.line("val issues = MetaValidationIssues.Collector()")
-        w.line("if (!body.isObject) return@transaction ResponseEntity.badRequest().body(issues.add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
+        w.line("if (!body.isObject) return ResponseEntity.badRequest().body(issues.add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
         appendUnknownGuard(w, shortName)
         for (field in fields) {
             if (KotlinGenUtil.isRequiredField(field)) {
@@ -2717,21 +2779,18 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("@RequestParam(required = false) sort: String?,")
         w.line("@RequestParam(required = false, name = \"withCount\") withCount: Int?,")
         w.line("request: HttpServletRequest,")
-        reopenTransactionHandler(w, "ResponseEntity<Any>", permission)
+        reopenCheckedHandler(w, "ResponseEntity<Any>", permission)
         appendLimitGuard(w)
         w.line("// FR-009 filter operators — short-circuit 400 on invalid field/op/value.")
         w.line("val filterResult = parse${shortName}Filter(request.queryString)")
         w.open("if (filterResult.error != null) {")
-        w.line("return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field) as Any)")
+        w.line("return ResponseEntity.badRequest().body(mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field) as Any)")
         w.close("}")
+        appendSortCheck(w, shortName, "ResponseEntity.badRequest().body(mapOf(\"error\" to \"invalid_sort\", \"field\" to sort.substringBefore(':')) as Any)")
+        openTransactionBody(w)
         w.line("val whereOp = ${shortName}WhereOp(filterResult.predicates)")
         w.line("var q = if (whereOp != null) ${readObj}.selectAll().where { whereOp } else ${readObj}.selectAll()")
-        w.open("if (sort != null) {")
-        w.line("val parsed = parse${shortName}Sort(sort)")
-        w.indented { w.line("?: return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to \"invalid_sort\", \"field\" to sort.substringBefore(':')) as Any)") }
-        w.line("val (field, dir) = parsed")
-        writeOrderBy(w, readObj, shortName, sortFields, exposedApi())
-        w.close("}")
+        appendOrderBy(w, readObj, shortName, sortFields)
         w.line("val total: Long = if (withCount == 1) q.count() else -1L")
         w.line("val effectiveLimit = limit ?: ${defaultLimit()}")
         w.line("val effectiveOffset = (offset ?: 0).toLong()")
@@ -2743,7 +2802,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.line("if (withCount == 1) ResponseEntity.ok(mapOf(\"rows\" to rows, \"total\" to total) as Any)")
         w.line("else ResponseEntity.ok(rows as Any)")
-        closeTransactionHandler(w, permission)
+        closeCheckedHandler(w)
         w.blank()
     }
 
@@ -2795,9 +2854,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             }
             w.open("private fun listRows(")
             w.line("limit: String?, offset: String?, sort: String?, withCount: String?, request: HttpServletRequest,")
-            w.reopen("): ResponseEntity<Any> = transaction {")
+            w.reopen("): ResponseEntity<Any> {")
         } else {
-            reopenTransactionHandler(w, "ResponseEntity<Any>", permission)
+            reopenCheckedHandler(w, "ResponseEntity<Any>", permission)
         }
         val withCountOne = if (export) "withCount == \"1\"" else "withCount == 1"
         w.line("val maxRows = $maxRows")
@@ -2805,24 +2864,21 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("var requestedLimit: Int? = null")
         w.open("if (limit != null) {")
         w.line("val n = limit.toLongOrNull()?.takeIf { it >= 1 }")
-        w.indented { w.line("?: return@transaction ${bad}mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"limit\", \"value\" to limit, \"expected\" to \"an integer from 1 to \$maxRows\") as Any)") }
-        w.line("if (n > maxRows) return@transaction tooLarge")
+        w.indented { w.line("?: return ${bad}mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"limit\", \"value\" to limit, \"expected\" to \"an integer from 1 to \$maxRows\") as Any)") }
+        w.line("if (n > maxRows) return tooLarge")
         w.line("requestedLimit = n.toInt()")
         w.close("}")
         w.line("val effectiveOffset: Long = if (offset == null) 0L else offset.toLongOrNull()?.takeIf { it >= 0 }")
-        w.indented { w.line("?: return@transaction ${bad}mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"offset\", \"value\" to offset, \"expected\" to \"a non-negative integer (0 or more)\") as Any)") }
+        w.indented { w.line("?: return ${bad}mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"offset\", \"value\" to offset, \"expected\" to \"a non-negative integer (0 or more)\") as Any)") }
         w.line("val filterResult = parse${shortName}Filter(request.queryString)")
         w.open("if (filterResult.error != null) {")
-        w.line("return@transaction ${bad}mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field) as Any)")
+        w.line("return ${bad}mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field) as Any)")
         w.close("}")
+        appendSortCheck(w, shortName, "${bad}mapOf(\"error\" to \"invalid_sort\", \"field\" to sort.substringBefore(':')) as Any)")
+        openTransactionBody(w)
         w.line("val whereOp = ${shortName}WhereOp(filterResult.predicates)")
         w.line("var q = if (whereOp != null) ${readObj}.selectAll().where { whereOp } else ${readObj}.selectAll()")
-        w.open("if (sort != null) {")
-        w.line("val parsed = parse${shortName}Sort(sort)")
-        w.indented { w.line("?: return@transaction ${bad}mapOf(\"error\" to \"invalid_sort\", \"field\" to sort.substringBefore(':')) as Any)") }
-        w.line("val (field, dir) = parsed")
-        writeOrderBy(w, readObj, shortName, sortFields, api)
-        w.close("}")
+        appendOrderBy(w, readObj, shortName, sortFields)
         w.line("val total: Long = if ($withCountOne) q.count() else -1L")
         w.line("val effectiveLimit = requestedLimit ?: (maxRows + 1)")
         if (api == ExposedApi.V1) {
@@ -2833,7 +2889,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("if (requestedLimit == null && rows.size > maxRows) return@transaction tooLarge")
         w.line("if ($withCountOne) ${okBody}mapOf(\"rows\" to rows, \"total\" to total) as Any)")
         w.line("else ${okBody}rows as Any)")
-        closeTransactionHandler(w, if (export) null else permission)
+        closeCheckedHandler(w)
         w.blank()
         if (export) appendReportExportHandler(w, shortName, readObj, sortFields, creds)
     }
@@ -2856,31 +2912,28 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val x = "${shortName}Export"
         w.open("private fun export(")
         w.line("format: String, limit: String?, offset: String?, sort: String?, withCount: String?, request: HttpServletRequest,")
-        w.reopen("): ResponseEntity<Any> = transaction {")
+        w.reopen("): ResponseEntity<Any> {")
         w.line("val maxRows = $x.MAX_ROWS")
-        w.line("if (!$x.isFormat(format)) return@transaction jsonBadRequest($x.invalidFormat())")
-        w.line("if (format != \"json\" && $x.isTruthy(withCount)) return@transaction jsonBadRequest($x.withCountRefused())")
+        w.line("if (!$x.isFormat(format)) return jsonBadRequest($x.invalidFormat())")
+        w.line("if (format != \"json\" && $x.isTruthy(withCount)) return jsonBadRequest($x.withCountRefused())")
         w.line("var requestedLimit: Int? = null")
         w.open("if (limit != null) {")
         w.line("val n = limit.toLongOrNull()?.takeIf { it >= 1 }")
-        w.indented { w.line("?: return@transaction jsonBadRequest(mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"limit\", \"value\" to limit, \"expected\" to \"an integer from 1 to \$maxRows\"))") }
-        w.line("if (n > maxRows) return@transaction jsonBadRequest($x.tooLarge())")
+        w.indented { w.line("?: return jsonBadRequest(mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"limit\", \"value\" to limit, \"expected\" to \"an integer from 1 to \$maxRows\"))") }
+        w.line("if (n > maxRows) return jsonBadRequest($x.tooLarge())")
         w.line("requestedLimit = n.toInt()")
         w.close("}")
         w.line("val effectiveOffset: Long = if (offset == null) 0L else offset.toLongOrNull()?.takeIf { it >= 0 }")
-        w.indented { w.line("?: return@transaction jsonBadRequest(mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"offset\", \"value\" to offset, \"expected\" to \"a non-negative integer (0 or more)\"))") }
+        w.indented { w.line("?: return jsonBadRequest(mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"offset\", \"value\" to offset, \"expected\" to \"a non-negative integer (0 or more)\"))") }
         w.line("val filterResult = parse${shortName}Filter(request.queryString)")
         w.open("if (filterResult.error != null) {")
-        w.line("return@transaction jsonBadRequest(mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field))")
+        w.line("return jsonBadRequest(mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field))")
         w.close("}")
+        appendSortCheck(w, shortName, "jsonBadRequest(mapOf(\"error\" to \"invalid_sort\", \"field\" to sort.substringBefore(':')))")
+        openTransactionBody(w)
         w.line("val whereOp = ${shortName}WhereOp(filterResult.predicates)")
         w.line("var q = if (whereOp != null) ${readObj}.selectAll().where { whereOp } else ${readObj}.selectAll()")
-        w.open("if (sort != null) {")
-        w.line("val parsed = parse${shortName}Sort(sort)")
-        w.indented { w.line("?: return@transaction jsonBadRequest(mapOf(\"error\" to \"invalid_sort\", \"field\" to sort.substringBefore(':')))") }
-        w.line("val (field, dir) = parsed")
-        writeOrderBy(w, readObj, shortName, sortFields, api)
-        w.close("}")
+        appendOrderBy(w, readObj, shortName, sortFields)
         w.line("val total: Long = if (withCount == \"1\") q.count() else -1L")
         w.line("val effectiveLimit = requestedLimit ?: (maxRows + 1)")
         if (api == ExposedApi.V1) {
@@ -2901,7 +2954,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("\"xml\" -> ok.body($x.xml(rows) as Any)")
         w.line("else -> if (withCount == \"1\") ok.body(mapOf(\"rows\" to $jsonRows, \"total\" to total) as Any) else ok.body($jsonRows as Any)")
         w.close("}")
-        w.close("}").blank()
+        closeCheckedHandler(w)
+        w.blank()
         w.line("private fun jsonBadRequest(body: Any): ResponseEntity<Any> =")
         w.indented { w.line("ResponseEntity.badRequest().contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(body)") }.blank()
         w.line("private fun jsonOk(body: Any): ResponseEntity<Any> =")

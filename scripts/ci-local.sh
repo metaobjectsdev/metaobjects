@@ -364,9 +364,10 @@ gate_bun_version() { scripts/check-bun-version.sh; }
 # them as installable. Offline check; see scripts/check-publish-intent.sh.
 gate_publish_intent() { scripts/check-publish-intent.sh; }
 
-# ── publish set: the two publish paths must agree on WHICH packages ship ──────
-# `bun run release` and .github/workflows/publish-npm.yml both publish the npm
-# lockstep set. release.mjs DERIVED it; the workflow HARDCODED 13 directories — and
+# ── publish set: the publish paths must agree on WHICH packages ship ──────────
+# `bun run release` (staging) and .github/workflows/publish-npm.yml (manual
+# fallback) both move the npm lockstep set. release.mjs DERIVED it; the workflow
+# HARDCODED 13 directories — and
 # they drifted. @metaobjectsdev/docs-site is a runtime dependency of
 # @metaobjectsdev/cli and was absent from the workflow's list, so a release cut
 # through the workflow would have published a cli pinning a docs-site version that
@@ -631,7 +632,7 @@ gate_site_reference() { bun_install && bun scripts/build-site-reference.ts --che
 # exercised) are the ones worth a test at all. See scripts/maven-coordinate.mjs.
 # And the publish workflows' tag check (scripts/check-release-tag.mjs), whose test also reads
 # each real manifest, so a layout change fails here rather than on a release tag.
-gate_release_tag() { bun test scripts/finish-release.test.ts scripts/eject-release-gate.test.ts && node scripts/test-maven-coordinate.mjs && node scripts/test-prerelease-version.mjs && node scripts/test-check-release-tag.mjs && node scripts/test-changelog-promote.mjs && node scripts/test-release-branch.mjs && node scripts/test-release-ci.mjs && node scripts/test-lock-versions.mjs && node scripts/test-npm-tarballs.mjs && node scripts/test-check-release-ci.mjs && node scripts/test-rust-release.mjs && bash tools/prerelease/test-prerelease-link.sh && bash tools/prerelease/test-estate-run.sh; }
+gate_release_tag() { bun test scripts/finish-release.test.ts scripts/eject-release-gate.test.ts && node scripts/test-maven-coordinate.mjs && node scripts/test-prerelease-version.mjs && node scripts/test-check-release-tag.mjs && node scripts/test-changelog-promote.mjs && node scripts/test-release-branch.mjs && node scripts/test-release-ci.mjs && node scripts/test-lock-versions.mjs && node scripts/test-npm-tarballs.mjs && node scripts/test-npm-dist-tag.mjs && node scripts/test-check-release-ci.mjs && node scripts/test-rust-release.mjs && bash tools/prerelease/test-prerelease-link.sh && bash tools/prerelease/test-estate-run.sh; }
 
 # ── repo-root scripts/ typechecks ─────────────────────────────────────────────
 # `bun test` transpiles per file and never typechecks, and `bun run

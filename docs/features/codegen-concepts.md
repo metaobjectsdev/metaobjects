@@ -108,7 +108,8 @@ generators you author, not as behaviour to expect from `meta gen`.
    snapshot baseline + `git merge-file --diff3` re-applies your edits on every regen.
    Best when edits are small and scattered through otherwise-generated files. The
    baseline lives in `.metaobjects/.gen-state/` and its **bodies are gitignored**, so
-   the merge happens on the machine that generated the file and nowhere else; elsewhere
+   on a fresh clone the baseline is rebuilt from the metadata at HEAD; when it cannot be
+   (the generators or config changed, or the result does not match the committed hash)
    an edited file is refused rather than merged. C#, Python, Java and Kotlin refuse rather
    than merge (see [own-your-codegen.md](own-your-codegen.md)). Say which of those you mean whenever you
    say "hand edits survive".
@@ -162,7 +163,8 @@ the decision, except on Java and Kotlin for a file the manifest has no record of
 
 - **TypeScript** decides from `.metaobjects/.gen-state/` — the snapshot body if this
   machine has one (three-way merge), otherwise the committed `.hashes/` (byte-for-byte
-  what we wrote ⇒ overwrite; anything else ⇒ refused, path named, exit 1). The
+  what we wrote ⇒ overwrite; edited ⇒ merged when the last output can be rebuilt from HEAD;
+  anything else ⇒ refused, path named, exit 1). The
   `@generated` header is emitted for human readers and **the write decision never reads
   it**. Deleting it does not take ownership of a file — it changes the content, so the
   hash stops matching and the file is refused like any other edit.

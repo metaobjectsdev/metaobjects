@@ -119,10 +119,13 @@ or `SKIP_TS_TYPECHECK=1 git push`.
 that "nothing fires" as history. It came back because **NuGet cannot be published without
 it**: `publish-csharp.yml` uses Trusted Publishing (OIDC), and the short-lived key is minted
 by `id-token: write` INSIDE a workflow run. There is no long-lived NuGet key to publish with
-locally — only a `NUGET_USER` username. npm also publishes from its workflow with no stored token
-(`publish-npm.yml`, trusted publishing). PyPI and Maven Central publish LOCALLY in the RC
-dance and must: `publish-python.yml` and `publish-java.yml` take no version override, so they
-would publish the committed (non-RC) version; only `publish-csharp.yml` has a `version` input.
+locally — only a `NUGET_USER` username. npm publishes from the workstation by STAGING
+(`scripts/release.mjs` uploads with `npm stage publish`; the owner approves each staged package
+with 2FA), with `publish-npm.yml` (trusted publishing) as a manual fallback that no tag triggers.
+PyPI publishes from `publish-python.yml` (OIDC trusted publishing, `pypi` environment) and Maven
+Central from `publish-java.yml` or a local deploy (see `docs/RELEASING.md`). `publish-python.yml` and
+`publish-java.yml` take no version override, so they publish the committed version; only
+`publish-csharp.yml` has a `version` input.
 (To toggle it: `gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=true` — `-F`
 for a TYPED boolean, since `-f` sends the string `"true"` and 422s.)
 
@@ -265,7 +268,7 @@ import { EntityFetcherProvider, EntityGrid } from "@metaobjectsdev/tanstack";
 
 - **TS runtime**: Bun-first for development (zero-config TS, native test runner). Node-compatible for distribution; users install via npm/pnpm/bun without lock-in to Bun's runtime.
 - **Module system**: ESM only. No CommonJS, no transpile step required.
-- **Storage format**: JSON files in `metaobjects/meta.<concept>.json` at project root. `.metaobjects/.gen-state/` holds the codegen merge base: the snapshot **bodies are gitignored** (a second full copy of all generated output), but **`.hashes/` (one file per model package) is COMMITTED** — one hash per generated path, and the only thing that lets `meta gen` tell "this file is exactly what I wrote" from "somebody edited this" on a machine that did not generate it. Ignore it and a fresh clone or CI runner silently overwrites hand edits; commit it and an edited file is refused by name instead.
+- **Storage format**: JSON files in `metaobjects/meta.<concept>.json` at project root. `.metaobjects/.gen-state/` holds the codegen merge base: the snapshot **bodies are gitignored** (a second full copy of all generated output), but **`.hashes/` (one file per model package) is COMMITTED** — one hash per generated path, and the only thing that lets `meta gen` tell "this file is exactly what I wrote" from "somebody edited this" on a machine that did not generate it. Ignore it and a fresh clone or CI runner silently overwrites hand edits; commit it and an edited file is merged against output rebuilt from HEAD, or refused by name when that cannot be proved.
 - **Codegen substrate**: the code writer (`codegen-ts/src/writer/`, ADR-0063) for greenfield emit, ts-morph for in-place edits, no formatter in generation (the generator's writer lays out the text, ADR-0063), `git merge-file --diff3` for hand-edit-preserving regen.
 - **Runtime substrate**: Kysely for TS (user-provided connection, async-only).
 - **Migration substrate**: Postgres + SQLite for TS v0.3.
@@ -477,7 +480,7 @@ PRs welcome. When contributing:
 
 For significant new features or architectural changes, open an issue first to discuss the approach.
 
-**Publishing:** To iterate an unreleased change against a downstream project, use [docs/features/prerelease.md](docs/features/prerelease.md) — publish to the private registry (`bun run prerelease:publish`), consume it, iterate, and revert with one verified command. For full public releases, see [docs/RELEASING.md](docs/RELEASING.md) — the procedure (RC → smoke-test → promote) plus the non-obvious gotchas (publish with `bun`, regen the lockfile after every version bump, runtime imports must be `dependencies`, verify a real external install in npm *and* pnpm).
+**Publishing:** To iterate an unreleased change against a downstream project, use [docs/features/prerelease.md](docs/features/prerelease.md) — publish to the private registry (`bun run prerelease:publish`), consume it, iterate, and revert with one verified command. For full public releases, see [docs/RELEASING.md](docs/RELEASING.md) — the procedure (RC → smoke-test → owner-approved staging) plus the non-obvious gotchas (pack with `bun`, stage with `npm stage publish` — the owner approves, regen the lockfile after every version bump, runtime imports must be `dependencies`, verify a real external install in npm *and* pnpm).
 
 **Never hardcode the npm publish set.** `scripts/publish-set.mjs` is the single source of
 truth for WHICH `@metaobjectsdev/*` packages a release publishes and in WHAT ORDER; both

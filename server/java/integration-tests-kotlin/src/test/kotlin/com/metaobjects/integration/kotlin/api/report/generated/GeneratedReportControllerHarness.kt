@@ -159,7 +159,11 @@ class GeneratedReportControllerHarness(
                         dropMysql(st, schema)
                         ScenarioEngine.splitStatements(schema).forEach { st.execute(it) }
                     }
-                    ScenarioEngine.SQLITE -> ScenarioEngine.splitStatements(schema).forEach { st.execute(it) }
+                    ScenarioEngine.SQLITE -> {
+                        // A throwaway file: without this every statement below waits for the disk (its own fsync).
+                        st.execute("PRAGMA synchronous = OFF")
+                        ScenarioEngine.splitStatements(schema).forEach { st.execute(it) }
+                    }
                 }
                 seedBaseTables(st, engine)
             }

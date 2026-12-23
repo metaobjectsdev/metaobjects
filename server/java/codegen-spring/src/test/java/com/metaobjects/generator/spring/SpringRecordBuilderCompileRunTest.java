@@ -126,6 +126,60 @@ public class SpringRecordBuilderCompileRunTest extends SharedRegistryTestBase {
         }
     }
 
+    /** Copies a record with one value changed, and shows the original kept its own. */
+    private static final String COPY_CALLER = """
+        package acme.shop;
+
+        public final class Caller {
+            public static String run() {
+                Address a = Address.builder().street("1 Main St").zip(12345).build();
+                Address b = a.toBuilder().street("2 High St").build();
+                return a.street() + "|" + a.zip() + "|" + b.street() + "|" + b.zip() + "|" + b.city()
+                    + "|" + a.equals(a.toBuilder().build());
+            }
+        }
+        """;
+
+    @Test
+    public void toBuilderCopiesAValueObjectAndIsWrittenOnlyWhenAsked() throws Exception {
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(tmp.newFolder("ws").toPath(), "shop", FIXTURE);
+        Path off = generateValueObjects(loader, Map.of());
+        Path explicitOff = generateValueObjects(loader, Map.of("emitToBuilder", "false"));
+        Path on = generateValueObjects(loader, Map.of("emitToBuilder", "true"));
+        String plain = Files.readString(off.resolve("acme/shop/Address.java"));
+        assertFalse(plain, plain.contains("toBuilder"));
+        assertEquals(plain, Files.readString(explicitOff.resolve("acme/shop/Address.java")));
+
+        Path caller = tmp.newFolder("caller").toPath().resolve("acme/shop/Caller.java");
+        Files.createDirectories(caller.getParent());
+        Files.writeString(caller, COPY_CALLER);
+        Path classes = compile(on, caller);
+        try (URLClassLoader cl = new URLClassLoader(
+                new URL[] { classes.toUri().toURL() }, getClass().getClassLoader())) {
+            Object out = cl.loadClass("acme.shop.Caller").getMethod("run").invoke(null);
+            assertEquals("1 Main St|12345|2 High St|12345|null|true", out);
+        }
+    }
+
+    @Test
+    public void aComponentNamedToBuilderKeepsTheBuilderAndLeavesTheCopyMethodOut() {
+        com.metaobjects.generator.writer.JavaWriter w = new com.metaobjects.generator.writer.JavaWriter();
+        assertTrue(SpringRecordBuilder.writeMembers(w, "Widget",
+            List.<String[]>of(new String[] { "String", "toBuilder" }), true));
+        assertTrue(w.toString().contains("public static Builder builder()"));
+        assertFalse(w.toString().contains("public Builder toBuilder() {"));
+    }
+
+    private Path generateValueObjects(MetaDataLoader loader, Map<String, String> extra) throws Exception {
+        Path gen = tmp.newFolder().toPath();
+        Map<String, String> args = new HashMap<>(extra);
+        args.put("outputDir", gen.toString());
+        SpringValueObjectGenerator g = new SpringValueObjectGenerator();
+        g.setArgs(args);
+        g.execute(loader);
+        return gen;
+    }
+
     @Test
     public void aComponentNamedBuilderSuppressesTheBuilderRatherThanCollideWithIt() {
         // Its accessor `builder()` and the static factory `builder()` would share a signature.

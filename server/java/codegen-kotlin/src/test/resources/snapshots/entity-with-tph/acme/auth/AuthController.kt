@@ -22,9 +22,13 @@ import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.castTo
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.insertReturning
 import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
+import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.currentDialect
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -357,28 +361,30 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         @RequestParam(required = false) sort: String?,
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
-    ): ResponseEntity<Any> = transaction {
-        if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
+    ): ResponseEntity<Any> {
+        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         val filterResult = parseAuthFilter(request.queryString)
-        if (filterResult.error != null) return@transaction ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
-        val whereOp = AuthWhereOp(filterResult.predicates)
-        var q = if (whereOp != null) AuthTable.selectAll().where { whereOp } else AuthTable.selectAll()
-        if (sort != null) {
-            val parsed = parseAuthSort(sort)
-                ?: return@transaction ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
-            val (field, dir) = parsed
-            q = q.orderBy(when (field) {
-                "id" -> AuthTable.id
-                "type" -> AuthTable.type
-                "reference" -> AuthTable.reference
-                else -> error("Auth: sort field has no column (generator drift): " + field)
-            } to dir)
+        if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
+        val parsedSort = if (sort == null) null else parseAuthSort(sort)
+            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        return transaction {
+            val whereOp = AuthWhereOp(filterResult.predicates)
+            var q = if (whereOp != null) AuthTable.selectAll().where { whereOp } else AuthTable.selectAll()
+            if (parsedSort != null) {
+                val (field, dir) = parsedSort
+                q = q.orderBy(when (field) {
+                    "id" -> AuthTable.id
+                    "type" -> AuthTable.type
+                    "reference" -> AuthTable.reference
+                    else -> error("Auth: sort field has no column (generator drift): " + field)
+                } to dir)
+            }
+            val total: Long = if (withCount == 1) q.count() else -1L
+            val rows = q.limit(limit ?: 50, (offset ?: 0).toLong()).map { rowToAuth(it) }
+            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
+            else ResponseEntity.ok(rows as Any)
         }
-        val total: Long = if (withCount == 1) q.count() else -1L
-        val rows = q.limit(limit ?: 50, (offset ?: 0).toLong()).map { rowToAuth(it) }
-        if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-        else ResponseEntity.ok(rows as Any)
     }
 
     @GetMapping("/{id}")
@@ -395,29 +401,31 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         @RequestParam(required = false) offset: Int?,
         @RequestParam(required = false) sort: String?,
         request: HttpServletRequest,
-    ): ResponseEntity<Any> = transaction {
-        if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
+    ): ResponseEntity<Any> {
+        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         val filterResult = parseAuthFilter(request.queryString)
-        if (filterResult.error != null) return@transaction ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
-        val whereOp = AuthWhereOp(filterResult.predicates)
-        var q = AuthTable.selectAll().where {
-            val d = AuthTable.type eq AuthType.Bridge
-            if (whereOp != null) d and whereOp else d
+        if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
+        val parsedSort = if (sort == null) null else parseAuthSort(sort)
+            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        return transaction {
+            val whereOp = AuthWhereOp(filterResult.predicates)
+            var q = AuthTable.selectAll().where {
+                val d = AuthTable.type eq AuthType.Bridge
+                if (whereOp != null) d and whereOp else d
+            }
+            if (parsedSort != null) {
+                val (field, dir) = parsedSort
+                q = q.orderBy(when (field) {
+                    "id" -> AuthTable.id
+                    "type" -> AuthTable.type
+                    "reference" -> AuthTable.reference
+                    else -> error("Auth: sort field has no column (generator drift): " + field)
+                } to dir)
+            }
+            val rows = q.limit(limit ?: 50, (offset ?: 0).toLong()).map { rowToAuth(it) }
+            ResponseEntity.ok(rows as Any)
         }
-        if (sort != null) {
-            val parsed = parseAuthSort(sort)
-                ?: return@transaction ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
-            val (field, dir) = parsed
-            q = q.orderBy(when (field) {
-                "id" -> AuthTable.id
-                "type" -> AuthTable.type
-                "reference" -> AuthTable.reference
-                else -> error("Auth: sort field has no column (generator drift): " + field)
-            } to dir)
-        }
-        val rows = q.limit(limit ?: 50, (offset ?: 0).toLong()).map { rowToAuth(it) }
-        ResponseEntity.ok(rows as Any)
     }
 
     @GetMapping("/bridge/{id}")
@@ -428,56 +436,64 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
     }
 
     @PostMapping("/bridge")
-    fun createBridge(@RequestBody body: JsonNode): ResponseEntity<Any> = transaction {
-        if (!body.isObject) return@transaction ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
+    fun createBridge(@RequestBody body: JsonNode): ResponseEntity<Any> {
+        if (!body.isObject) return ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
         val unknownKeys = MetaUnknownBodyKeys.refusal(body, AuthKnownFields)
-        if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)
+        if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)
         val dto: Auth = try {
             objectMapper.treeToValue(body, Auth::class.java)
         } catch (e: Exception) {
-            return@transaction ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
+            return ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
         }
         val issues = MetaValidationIssues.Collector()
         issues.addAt(validator.validateValue(BridgeAuthValidation::class.java, "quantity", dto.quantity), "quantity")
         issues.addAt(validator.validateValue(BridgeAuthValidation::class.java, "reference", dto.reference), "reference")
-        if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
-        val newId = AuthTable.insert {
-            it[AuthTable.type] = AuthType.Bridge
-            it[AuthTable.reference] = dto.reference!!
-            it[AuthTable.quantity] = dto.quantity
-        }[AuthTable.id]
-        val saved = AuthTable.selectAll().where { AuthTable.id eq newId }.single()
-        ResponseEntity.status(HttpStatus.CREATED).body(rowToAuth(saved) as Any)
+        if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)
+        return transaction {
+            val values: AuthTable.(InsertStatement<Number>) -> Unit = {
+                it[AuthTable.type] = AuthType.Bridge
+                it[AuthTable.reference] = dto.reference!!
+                it[AuthTable.quantity] = dto.quantity
+            }
+            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
+            val saved = if (currentDialect is PostgreSQLDialect) {
+                AuthTable.insertReturning(body = values).single()
+            } else {
+                val newId = AuthTable.insert(values)[AuthTable.id]
+                AuthTable.selectAll().where { AuthTable.id eq newId }.single()
+            }
+            ResponseEntity.status(HttpStatus.CREATED).body(rowToAuth(saved) as Any)
+        }
     }
 
     @RequestMapping(value = ["/bridge/{id}"], method = [RequestMethod.PATCH, RequestMethod.PUT])
-    fun updateBridge(@PathVariable id: Long, @RequestBody body: JsonNode): ResponseEntity<Any> = transaction {
+    fun updateBridge(@PathVariable id: Long, @RequestBody body: JsonNode): ResponseEntity<Any> {
         val issues = MetaValidationIssues.Collector()
-        if (!body.isObject) return@transaction ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
+        if (!body.isObject) return ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
         val unknownKeys = MetaUnknownBodyKeys.refusal(body, AuthKnownFields)
-        if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)
+        if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)
         if (body.has("quantity") && body.get("quantity").isNull) issues.add("invalid_type", listOf("quantity"), "field 'quantity' cannot be null")
         if (body.has("reference") && body.get("reference").isNull) issues.add("invalid_type", listOf("reference"), "field 'reference' cannot be null")
-        if (listOf("quantity", "reference").any { body.has(it) }) {
-            run {
-                val hasQuantity = body.has("quantity")
-                val nullQuantity = hasQuantity && body.get("quantity").isNull
-                val vQuantity: kotlin.Int? = if (hasQuantity && !nullQuantity) issues.bind<kotlin.Int>("quantity") { objectMapper.treeToValue(body.get("quantity"), object : TypeReference<kotlin.Int>() {}) } else null
-                if (vQuantity != null) issues.addAt(validator.validateValue(BridgeAuthValidation::class.java, "quantity", vQuantity), "quantity")
-                val hasReference = body.has("reference")
-                val nullReference = hasReference && body.get("reference").isNull
-                val vReference: kotlin.String? = if (hasReference && !nullReference) issues.bind<kotlin.String>("reference") { objectMapper.treeToValue(body.get("reference"), object : TypeReference<kotlin.String>() {}) } else null
-                if (vReference != null) issues.addAt(validator.validateValue(BridgeAuthValidation::class.java, "reference", vReference), "reference")
-                if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
+        val hasQuantity = body.has("quantity")
+        val nullQuantity = hasQuantity && body.get("quantity").isNull
+        val vQuantity: kotlin.Int? = if (hasQuantity && !nullQuantity) issues.bind<kotlin.Int>("quantity") { objectMapper.treeToValue(body.get("quantity"), object : TypeReference<kotlin.Int>() {}) } else null
+        if (vQuantity != null) issues.addAt(validator.validateValue(BridgeAuthValidation::class.java, "quantity", vQuantity), "quantity")
+        val hasReference = body.has("reference")
+        val nullReference = hasReference && body.get("reference").isNull
+        val vReference: kotlin.String? = if (hasReference && !nullReference) issues.bind<kotlin.String>("reference") { objectMapper.treeToValue(body.get("reference"), object : TypeReference<kotlin.String>() {}) } else null
+        if (vReference != null) issues.addAt(validator.validateValue(BridgeAuthValidation::class.java, "reference", vReference), "reference")
+        if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)
+        return transaction {
+            if (listOf("quantity", "reference").any { body.has(it) }) {
                 AuthTable.update({ (AuthTable.id eq id) and (AuthTable.type eq AuthType.Bridge) }) {
                     if (hasQuantity) it[AuthTable.quantity] = vQuantity!!
                     if (hasReference) it[AuthTable.reference] = vReference!!
                 }
             }
+            val row = AuthTable.selectAll().where { (AuthTable.id eq id) and (AuthTable.type eq AuthType.Bridge) }.singleOrNull()
+            if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "not_found") as Any)
+            else ResponseEntity.ok(rowToAuth(row) as Any)
         }
-        val row = AuthTable.selectAll().where { (AuthTable.id eq id) and (AuthTable.type eq AuthType.Bridge) }.singleOrNull()
-        if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "not_found") as Any)
-        else ResponseEntity.ok(rowToAuth(row) as Any)
     }
 
     @DeleteMapping("/bridge/{id}")
@@ -494,29 +510,31 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         @RequestParam(required = false) offset: Int?,
         @RequestParam(required = false) sort: String?,
         request: HttpServletRequest,
-    ): ResponseEntity<Any> = transaction {
-        if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
+    ): ResponseEntity<Any> {
+        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         val filterResult = parseAuthFilter(request.queryString)
-        if (filterResult.error != null) return@transaction ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
-        val whereOp = AuthWhereOp(filterResult.predicates)
-        var q = AuthTable.selectAll().where {
-            val d = AuthTable.type eq AuthType.Coupon
-            if (whereOp != null) d and whereOp else d
+        if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
+        val parsedSort = if (sort == null) null else parseAuthSort(sort)
+            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        return transaction {
+            val whereOp = AuthWhereOp(filterResult.predicates)
+            var q = AuthTable.selectAll().where {
+                val d = AuthTable.type eq AuthType.Coupon
+                if (whereOp != null) d and whereOp else d
+            }
+            if (parsedSort != null) {
+                val (field, dir) = parsedSort
+                q = q.orderBy(when (field) {
+                    "id" -> AuthTable.id
+                    "type" -> AuthTable.type
+                    "reference" -> AuthTable.reference
+                    else -> error("Auth: sort field has no column (generator drift): " + field)
+                } to dir)
+            }
+            val rows = q.limit(limit ?: 50, (offset ?: 0).toLong()).map { rowToAuth(it) }
+            ResponseEntity.ok(rows as Any)
         }
-        if (sort != null) {
-            val parsed = parseAuthSort(sort)
-                ?: return@transaction ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
-            val (field, dir) = parsed
-            q = q.orderBy(when (field) {
-                "id" -> AuthTable.id
-                "type" -> AuthTable.type
-                "reference" -> AuthTable.reference
-                else -> error("Auth: sort field has no column (generator drift): " + field)
-            } to dir)
-        }
-        val rows = q.limit(limit ?: 50, (offset ?: 0).toLong()).map { rowToAuth(it) }
-        ResponseEntity.ok(rows as Any)
     }
 
     @GetMapping("/coupon/{id}")
@@ -527,57 +545,65 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
     }
 
     @PostMapping("/coupon")
-    fun createCoupon(@RequestBody body: JsonNode): ResponseEntity<Any> = transaction {
-        if (!body.isObject) return@transaction ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
+    fun createCoupon(@RequestBody body: JsonNode): ResponseEntity<Any> {
+        if (!body.isObject) return ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
         val unknownKeys = MetaUnknownBodyKeys.refusal(body, AuthKnownFields)
-        if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)
+        if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)
         val dto: Auth = try {
             objectMapper.treeToValue(body, Auth::class.java)
         } catch (e: Exception) {
-            return@transaction ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
+            return ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
         }
         val issues = MetaValidationIssues.Collector()
         issues.addAt(validator.validateValue(CouponAuthValidation::class.java, "couponAmount", dto.couponAmount), "couponAmount")
         if (!MetaDecimalWire.fits(dto.couponAmount, 10, 2)) issues.add("too_big", listOf("couponAmount"), "decimal does not fit the declared precision and scale")
         issues.addAt(validator.validateValue(CouponAuthValidation::class.java, "reference", dto.reference), "reference")
-        if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
-        val newId = AuthTable.insert {
-            it[AuthTable.type] = AuthType.Coupon
-            it[AuthTable.reference] = dto.reference!!
-            it[AuthTable.couponAmount] = dto.couponAmount
-        }[AuthTable.id]
-        val saved = AuthTable.selectAll().where { AuthTable.id eq newId }.single()
-        ResponseEntity.status(HttpStatus.CREATED).body(rowToAuth(saved) as Any)
+        if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)
+        return transaction {
+            val values: AuthTable.(InsertStatement<Number>) -> Unit = {
+                it[AuthTable.type] = AuthType.Coupon
+                it[AuthTable.reference] = dto.reference!!
+                it[AuthTable.couponAmount] = dto.couponAmount
+            }
+            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
+            val saved = if (currentDialect is PostgreSQLDialect) {
+                AuthTable.insertReturning(body = values).single()
+            } else {
+                val newId = AuthTable.insert(values)[AuthTable.id]
+                AuthTable.selectAll().where { AuthTable.id eq newId }.single()
+            }
+            ResponseEntity.status(HttpStatus.CREATED).body(rowToAuth(saved) as Any)
+        }
     }
 
     @RequestMapping(value = ["/coupon/{id}"], method = [RequestMethod.PATCH, RequestMethod.PUT])
-    fun updateCoupon(@PathVariable id: Long, @RequestBody body: JsonNode): ResponseEntity<Any> = transaction {
+    fun updateCoupon(@PathVariable id: Long, @RequestBody body: JsonNode): ResponseEntity<Any> {
         val issues = MetaValidationIssues.Collector()
-        if (!body.isObject) return@transaction ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
+        if (!body.isObject) return ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
         val unknownKeys = MetaUnknownBodyKeys.refusal(body, AuthKnownFields)
-        if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)
+        if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)
         if (body.has("reference") && body.get("reference").isNull) issues.add("invalid_type", listOf("reference"), "field 'reference' cannot be null")
-        if (listOf("couponAmount", "reference").any { body.has(it) }) {
-            run {
-                val hasCouponAmount = body.has("couponAmount")
-                val nullCouponAmount = hasCouponAmount && body.get("couponAmount").isNull
-                val vCouponAmount: java.math.BigDecimal? = if (hasCouponAmount && !nullCouponAmount) issues.bind<java.math.BigDecimal>("couponAmount") { MetaDecimalWire.fromNode(body.get("couponAmount")) } else null
-                if (vCouponAmount != null) issues.addAt(validator.validateValue(CouponAuthValidation::class.java, "couponAmount", vCouponAmount), "couponAmount")
-                if (!MetaDecimalWire.fits(vCouponAmount, 10, 2)) issues.add("too_big", listOf("couponAmount"), "decimal does not fit the declared precision and scale")
-                val hasReference = body.has("reference")
-                val nullReference = hasReference && body.get("reference").isNull
-                val vReference: kotlin.String? = if (hasReference && !nullReference) issues.bind<kotlin.String>("reference") { objectMapper.treeToValue(body.get("reference"), object : TypeReference<kotlin.String>() {}) } else null
-                if (vReference != null) issues.addAt(validator.validateValue(CouponAuthValidation::class.java, "reference", vReference), "reference")
-                if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
+        val hasCouponAmount = body.has("couponAmount")
+        val nullCouponAmount = hasCouponAmount && body.get("couponAmount").isNull
+        val vCouponAmount: java.math.BigDecimal? = if (hasCouponAmount && !nullCouponAmount) issues.bind<java.math.BigDecimal>("couponAmount") { MetaDecimalWire.fromNode(body.get("couponAmount")) } else null
+        if (vCouponAmount != null) issues.addAt(validator.validateValue(CouponAuthValidation::class.java, "couponAmount", vCouponAmount), "couponAmount")
+        if (!MetaDecimalWire.fits(vCouponAmount, 10, 2)) issues.add("too_big", listOf("couponAmount"), "decimal does not fit the declared precision and scale")
+        val hasReference = body.has("reference")
+        val nullReference = hasReference && body.get("reference").isNull
+        val vReference: kotlin.String? = if (hasReference && !nullReference) issues.bind<kotlin.String>("reference") { objectMapper.treeToValue(body.get("reference"), object : TypeReference<kotlin.String>() {}) } else null
+        if (vReference != null) issues.addAt(validator.validateValue(CouponAuthValidation::class.java, "reference", vReference), "reference")
+        if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)
+        return transaction {
+            if (listOf("couponAmount", "reference").any { body.has(it) }) {
                 AuthTable.update({ (AuthTable.id eq id) and (AuthTable.type eq AuthType.Coupon) }) {
                     if (hasCouponAmount) { if (nullCouponAmount) it[AuthTable.couponAmount] = null else it[AuthTable.couponAmount] = vCouponAmount }
                     if (hasReference) it[AuthTable.reference] = vReference!!
                 }
             }
+            val row = AuthTable.selectAll().where { (AuthTable.id eq id) and (AuthTable.type eq AuthType.Coupon) }.singleOrNull()
+            if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "not_found") as Any)
+            else ResponseEntity.ok(rowToAuth(row) as Any)
         }
-        val row = AuthTable.selectAll().where { (AuthTable.id eq id) and (AuthTable.type eq AuthType.Coupon) }.singleOrNull()
-        if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "not_found") as Any)
-        else ResponseEntity.ok(rowToAuth(row) as Any)
     }
 
     @DeleteMapping("/coupon/{id}")
@@ -594,29 +620,31 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         @RequestParam(required = false) offset: Int?,
         @RequestParam(required = false) sort: String?,
         request: HttpServletRequest,
-    ): ResponseEntity<Any> = transaction {
-        if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
+    ): ResponseEntity<Any> {
+        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         val filterResult = parseAuthFilter(request.queryString)
-        if (filterResult.error != null) return@transaction ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
-        val whereOp = AuthWhereOp(filterResult.predicates)
-        var q = AuthTable.selectAll().where {
-            val d = AuthTable.type eq AuthType.Permit
-            if (whereOp != null) d and whereOp else d
+        if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
+        val parsedSort = if (sort == null) null else parseAuthSort(sort)
+            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        return transaction {
+            val whereOp = AuthWhereOp(filterResult.predicates)
+            var q = AuthTable.selectAll().where {
+                val d = AuthTable.type eq AuthType.Permit
+                if (whereOp != null) d and whereOp else d
+            }
+            if (parsedSort != null) {
+                val (field, dir) = parsedSort
+                q = q.orderBy(when (field) {
+                    "id" -> AuthTable.id
+                    "type" -> AuthTable.type
+                    "reference" -> AuthTable.reference
+                    else -> error("Auth: sort field has no column (generator drift): " + field)
+                } to dir)
+            }
+            val rows = q.limit(limit ?: 50, (offset ?: 0).toLong()).map { rowToAuth(it) }
+            ResponseEntity.ok(rows as Any)
         }
-        if (sort != null) {
-            val parsed = parseAuthSort(sort)
-                ?: return@transaction ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
-            val (field, dir) = parsed
-            q = q.orderBy(when (field) {
-                "id" -> AuthTable.id
-                "type" -> AuthTable.type
-                "reference" -> AuthTable.reference
-                else -> error("Auth: sort field has no column (generator drift): " + field)
-            } to dir)
-        }
-        val rows = q.limit(limit ?: 50, (offset ?: 0).toLong()).map { rowToAuth(it) }
-        ResponseEntity.ok(rows as Any)
     }
 
     @GetMapping("/permit/{id}")
@@ -627,55 +655,63 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
     }
 
     @PostMapping("/permit")
-    fun createPermit(@RequestBody body: JsonNode): ResponseEntity<Any> = transaction {
-        if (!body.isObject) return@transaction ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
+    fun createPermit(@RequestBody body: JsonNode): ResponseEntity<Any> {
+        if (!body.isObject) return ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
         val unknownKeys = MetaUnknownBodyKeys.refusal(body, AuthKnownFields)
-        if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)
+        if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)
         val dto: Auth = try {
             objectMapper.treeToValue(body, Auth::class.java)
         } catch (e: Exception) {
-            return@transaction ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
+            return ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
         }
         val issues = MetaValidationIssues.Collector()
         issues.addAt(validator.validateValue(PermitAuthValidation::class.java, "permitNumber", dto.permitNumber), "permitNumber")
         issues.addAt(validator.validateValue(PermitAuthValidation::class.java, "reference", dto.reference), "reference")
-        if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
-        val newId = AuthTable.insert {
-            it[AuthTable.type] = AuthType.Permit
-            it[AuthTable.reference] = dto.reference!!
-            it[AuthTable.permitNumber] = dto.permitNumber
-        }[AuthTable.id]
-        val saved = AuthTable.selectAll().where { AuthTable.id eq newId }.single()
-        ResponseEntity.status(HttpStatus.CREATED).body(rowToAuth(saved) as Any)
+        if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)
+        return transaction {
+            val values: AuthTable.(InsertStatement<Number>) -> Unit = {
+                it[AuthTable.type] = AuthType.Permit
+                it[AuthTable.reference] = dto.reference!!
+                it[AuthTable.permitNumber] = dto.permitNumber
+            }
+            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
+            val saved = if (currentDialect is PostgreSQLDialect) {
+                AuthTable.insertReturning(body = values).single()
+            } else {
+                val newId = AuthTable.insert(values)[AuthTable.id]
+                AuthTable.selectAll().where { AuthTable.id eq newId }.single()
+            }
+            ResponseEntity.status(HttpStatus.CREATED).body(rowToAuth(saved) as Any)
+        }
     }
 
     @RequestMapping(value = ["/permit/{id}"], method = [RequestMethod.PATCH, RequestMethod.PUT])
-    fun updatePermit(@PathVariable id: Long, @RequestBody body: JsonNode): ResponseEntity<Any> = transaction {
+    fun updatePermit(@PathVariable id: Long, @RequestBody body: JsonNode): ResponseEntity<Any> {
         val issues = MetaValidationIssues.Collector()
-        if (!body.isObject) return@transaction ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
+        if (!body.isObject) return ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
         val unknownKeys = MetaUnknownBodyKeys.refusal(body, AuthKnownFields)
-        if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)
+        if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)
         if (body.has("reference") && body.get("reference").isNull) issues.add("invalid_type", listOf("reference"), "field 'reference' cannot be null")
-        if (listOf("permitNumber", "reference").any { body.has(it) }) {
-            run {
-                val hasPermitNumber = body.has("permitNumber")
-                val nullPermitNumber = hasPermitNumber && body.get("permitNumber").isNull
-                val vPermitNumber: kotlin.String? = if (hasPermitNumber && !nullPermitNumber) issues.bind<kotlin.String>("permitNumber") { objectMapper.treeToValue(body.get("permitNumber"), object : TypeReference<kotlin.String>() {}) } else null
-                if (vPermitNumber != null) issues.addAt(validator.validateValue(PermitAuthValidation::class.java, "permitNumber", vPermitNumber), "permitNumber")
-                val hasReference = body.has("reference")
-                val nullReference = hasReference && body.get("reference").isNull
-                val vReference: kotlin.String? = if (hasReference && !nullReference) issues.bind<kotlin.String>("reference") { objectMapper.treeToValue(body.get("reference"), object : TypeReference<kotlin.String>() {}) } else null
-                if (vReference != null) issues.addAt(validator.validateValue(PermitAuthValidation::class.java, "reference", vReference), "reference")
-                if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
+        val hasPermitNumber = body.has("permitNumber")
+        val nullPermitNumber = hasPermitNumber && body.get("permitNumber").isNull
+        val vPermitNumber: kotlin.String? = if (hasPermitNumber && !nullPermitNumber) issues.bind<kotlin.String>("permitNumber") { objectMapper.treeToValue(body.get("permitNumber"), object : TypeReference<kotlin.String>() {}) } else null
+        if (vPermitNumber != null) issues.addAt(validator.validateValue(PermitAuthValidation::class.java, "permitNumber", vPermitNumber), "permitNumber")
+        val hasReference = body.has("reference")
+        val nullReference = hasReference && body.get("reference").isNull
+        val vReference: kotlin.String? = if (hasReference && !nullReference) issues.bind<kotlin.String>("reference") { objectMapper.treeToValue(body.get("reference"), object : TypeReference<kotlin.String>() {}) } else null
+        if (vReference != null) issues.addAt(validator.validateValue(PermitAuthValidation::class.java, "reference", vReference), "reference")
+        if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)
+        return transaction {
+            if (listOf("permitNumber", "reference").any { body.has(it) }) {
                 AuthTable.update({ (AuthTable.id eq id) and (AuthTable.type eq AuthType.Permit) }) {
                     if (hasPermitNumber) { if (nullPermitNumber) it[AuthTable.permitNumber] = null else it[AuthTable.permitNumber] = vPermitNumber }
                     if (hasReference) it[AuthTable.reference] = vReference!!
                 }
             }
+            val row = AuthTable.selectAll().where { (AuthTable.id eq id) and (AuthTable.type eq AuthType.Permit) }.singleOrNull()
+            if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "not_found") as Any)
+            else ResponseEntity.ok(rowToAuth(row) as Any)
         }
-        val row = AuthTable.selectAll().where { (AuthTable.id eq id) and (AuthTable.type eq AuthType.Permit) }.singleOrNull()
-        if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "not_found") as Any)
-        else ResponseEntity.ok(rowToAuth(row) as Any)
     }
 
     @DeleteMapping("/permit/{id}")

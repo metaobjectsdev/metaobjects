@@ -134,6 +134,12 @@ export interface DecideAndWriteOpts {
    * with no record of being generated is never overwritten by this setting.
    */
   handEdits?: HandEdits;
+  /**
+   * Text that may be what we last wrote to this path, for a machine with no snapshot body
+   * (`RunGenOpts.rebuildMergeBase`). Read only where the file would otherwise be refused, and
+   * used only when it hashes to the recorded hash, which proves it is the last output.
+   */
+  rebuiltBase?: string;
 }
 
 /**
@@ -817,7 +823,8 @@ type WriteCase =
   | { kind: "snapshot-unchanged" }
   | { kind: "fresh-equals-disk" }
   | { kind: "snapshot-pristine-overwrite" }
-  | { kind: "snapshot-merge-required"; snapshotText: string };
+  /** `rebuilt`: the base came from `rebuiltBase`, so this machine has no snapshot body yet. */
+  | { kind: "snapshot-merge-required"; snapshotText: string; rebuilt?: true };
 
 function classifyWrite(
   path: string,
@@ -906,10 +913,14 @@ function classifyWrite(
       return { kind: "no-snapshot-adopt", currentText: current };
     }
 
-    return {
-      kind: "no-snapshot-refused",
-      hasRecord: readGeneratedHash(genStateDir, relPath) !== undefined,
-    };
+    // …or the caller rebuilt the text we last wrote. The recorded hash is the proof: a base
+    // that does not match it is not our last output, and the file is refused as before.
+    const recorded = readGeneratedHash(genStateDir, relPath);
+    if (opts.rebuiltBase !== undefined && recorded === sha256(opts.rebuiltBase)) {
+      return { kind: "snapshot-merge-required", snapshotText: opts.rebuiltBase, rebuilt: true };
+    }
+
+    return { kind: "no-snapshot-refused", hasRecord: recorded !== undefined };
   }
 
   // Snapshot exists — a real three-way merge decides this one.
@@ -925,6 +936,16 @@ function classifyWrite(
   // runs only for a real hand edit.
   if (current === snapshot.text) return { kind: "snapshot-pristine-overwrite" };
   return { kind: "snapshot-merge-required", snapshotText: snapshot.text };
+}
+
+/**
+ * True when this file would be refused only because this machine has no snapshot body: it was
+ * edited, and the manifest records what we last wrote. A rebuilt base can turn exactly these
+ * into a merge, so the runner asks before it pays for rebuilding one.
+ */
+export function lacksMergeBase(path: string, content: string, opts: DecideAndWriteOpts): boolean {
+  const kase = classifyWrite(path, content, opts);
+  return kase.kind === "no-snapshot-refused" && kase.hasRecord;
 }
 
 /**
@@ -1087,7 +1108,10 @@ export function decideAndWrite(
       }
 
       // Conflict — do NOT advance the snapshot. The output now contains diff3
-      // markers from git merge-file.
+      // markers from git merge-file. A rebuilt base is stored as it stands (its hash is the
+      // recorded one), so the run after the conflict is resolved merges as it does on the
+      // machine that generated the file.
+      if (kase.rebuilt === true) advanceSnapshot(genStateDir, relPath, kase.snapshotText);
       return {
         path,
         status: "conflict",

@@ -4,10 +4,14 @@ import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.insertReturning
 import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.statements.UpdateStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
+import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.currentDialect
 
 /**
  * GENERATED — persistence repository base for Note. Do not hand-edit.
@@ -30,11 +34,17 @@ open class NoteRepositoryBase {
 
     /** Insert a Note and return it with the persisted primary key. */
     open fun insert(dto: Note): Note = transaction {
-        val newId = NoteTable.insert {
+        val values: NoteTable.(InsertStatement<Number>) -> Unit = {
             it[NoteTable.title] = dto.title
             it[NoteTable.body] = dto.body
-        }[NoteTable.id]
-        NoteTable.selectAll().where { NoteTable.id eq newId }.single().let(::rowToNote)
+        }
+        // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
+        if (currentDialect is PostgreSQLDialect) {
+            NoteTable.insertReturning(body = values).single().let(::rowToNote)
+        } else {
+            val newId = NoteTable.insert(values)[NoteTable.id]
+            NoteTable.selectAll().where { NoteTable.id eq newId }.single().let(::rowToNote)
+        }
     }
 
     /** Overwrite every column of the row (present-non-null merge). Null if no such row. */

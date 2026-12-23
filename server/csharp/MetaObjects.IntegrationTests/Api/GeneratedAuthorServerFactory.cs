@@ -54,6 +54,9 @@ internal sealed class GeneratedAuthorServerFactory : IAsyncDisposable
 {
     private const string GeneratedNamespace = "MetaObjects.ApiContract.Generated";
 
+    // Compiled once per test run: every scenario still boots a fresh host over a fresh database.
+    private static readonly Lazy<Assembly> Compiled = new(CompileGeneratedServer);
+
     // ISO-8601 without zone — matches the seed/wire format and the hand-rolled
     // AuthorApiServer's formatter (the corpus expects this exact shape).
     private const string TimestampFmt = "yyyy-MM-ddTHH:mm:ss";
@@ -100,7 +103,7 @@ internal sealed class GeneratedAuthorServerFactory : IAsyncDisposable
             await cmd.ExecuteNonQueryAsync();
         }
 
-        var generatedAssembly = CompileGeneratedServer();
+        var generatedAssembly = Compiled.Value;
         var dbContextType = MetaObjects.IntegrationTests.GeneratedTypes.Find(generatedAssembly, $"{GeneratedNamespace}.AppDbContext")
             ?? throw new InvalidOperationException("generated AppDbContext type not found");
         var routesType = MetaObjects.IntegrationTests.GeneratedTypes.Find(generatedAssembly, $"{GeneratedNamespace}.AuthorRoutes")

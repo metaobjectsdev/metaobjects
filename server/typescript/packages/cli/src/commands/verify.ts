@@ -25,12 +25,14 @@ import {
   referentialActionConflictRows,
   unenforcedLifecycleRows,
   routesUnguardedRows,
+  starViewRows,
   advisoryHelpLines,
 } from "../lib/advisory.js";
 import { scanForUnprovenancedLibraryPrefix } from "../lib/library-prefix-advisory.js";
 import { scanForUnindexedForeignKeys, summarizeUnindexedFks, type UnindexedFkFinding } from "../lib/fk-index-advisory.js";
 import { scanForReferentialActionConflicts, type ReferentialActionConflictFinding } from "../lib/referential-action-advisory.js";
 import { scanForUnenforcedLifecycles, type GeneratorEntry, type UnenforcedLifecycleFinding } from "../lib/unenforced-lifecycle-advisory.js";
+import { scanForStarViews, type ViewStarFinding } from "../lib/view-star-advisory.js";
 import { scanForUnguardedRoutes, type UnguardedRoutesFinding } from "../lib/routes-unguarded-advisory.js";
 import { warnIfAgentContextMissesRequirements, warnIfAgentContextStale } from "../lib/agent-context-staleness.js";
 import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
@@ -1192,6 +1194,18 @@ export async function verifyCommand(
       // advisory only — a model the schema builder refuses is migrate's to report.
     }
 
+    // A hand-written view that selects `*`: the database expands it at CREATE VIEW, so a column
+    // added to a table later reads as drift in the view.
+    let starViews: ViewStarFinding[] = [];
+    try {
+      starViews = scanForStarViews(root, {
+        dialect: flags.dialect ?? collection.migrateDialect ?? forgeConfig?.dialect ?? "postgres",
+        skip: collection.imported,
+      });
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
     // ADR-0067 §6 — a lifecycle in a project whose generators include no service for that
     // entity: the flat routes enforce nothing. Only with a loaded config, since the generator
     // list is what it reads; a project without one (a non-TypeScript port's) has its own list.
@@ -1229,6 +1243,7 @@ export async function verifyCommand(
       ...libraryPrefixRows(libraryPrefix),
       ...unindexedFkRows(unindexedFkSummary === undefined ? [] : [unindexedFkSummary]),
       ...referentialActionConflictRows(actionConflicts),
+      ...starViewRows(starViews),
       ...unenforcedLifecycleRows(unenforcedLifecycles),
       ...routesUnguardedRows(unguardedRoutes),
     ]);
@@ -1266,6 +1281,13 @@ export async function verifyCommand(
           `that disagree on its referential action (advisory — does not fail the build):`,
       );
       warnAdvisory(actionConflicts.map((f) => `  ${f.message}`), flags.limit, { structured });
+    }
+    if (starViews.length > 0) {
+      log.warn(
+        `meta verify — ${starViews.length} hand-written view(s) select \`*\` instead of listing their ` +
+          `columns (advisory — does not fail the build):`,
+      );
+      warnAdvisory(starViews.map((f) => `  ${f.message}`), flags.limit, { structured });
     }
     if (unenforcedLifecycles.length > 0) {
       log.warn(

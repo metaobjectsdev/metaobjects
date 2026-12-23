@@ -172,7 +172,7 @@ The 22 generators registered in `codegen-kotlin` (`GeneratorRegistry.kt`):
 | `KotlinExposedTableGenerator` | `<Entity>Table.kt` — Exposed `Table` object with PK + FK + `@storage` columns | entities with `source.rdb` |
 | `KotlinNamesGenerator` | `<Entity>Names.kt` — physical database name constants mirroring the metadata tree (per-role source name + kind + schema, columns, identity/index names) | every object with a declared/inherited primary `source.rdb`, and every served report (its view and derived columns) |
 | `KotlinRelationsGenerator` | `<Entity>Relations.kt` — extension fns for `cardinality=many` query helpers | entities with to-many relationships |
-| `KotlinRepositoryGenerator` | `<Entity>RepositoryBase.kt` — persistence repository base (row-mapper + CRUD + patch) | writable entities (`source.rdb @kind="table"`) |
+| `KotlinRepositoryGenerator` | `<Entity>RepositoryBase.kt` — persistence repository base (row-mapper + CRUD + patch; finders and more are [optional](#optional-repository-methods)) | writable entities (`source.rdb @kind="table"`) |
 | `KotlinFilterAllowlistGenerator` | `<Entity>FilterAllowlist.kt` — FR-009 filter allowlist (filterable field names + allowed ops per field) | writable entities (`source.rdb @kind="table"`) |
 | `KotlinOutputParserGenerator` | `<Prompt>Parser.kt` — `object` with `parseXxx` (Jackson; throws on a malformed or mismatched reply) + `safeParseXxx` (returns `Result<TResponse>`), where `TResponse` is the `@responseRef` value object's own data class | every responding `template.prompt` (FR-006); strict tier JSON-only |
 | `KotlinOutputPromptGenerator` | `<Prompt>ResponseFormat.kt` — response-format prompt fragment (FR-010) | every responding `template.prompt` |
@@ -419,13 +419,51 @@ Every generator above that emits Exposed code reads one shared `exposedApi` arg:
   not others emits a mix of `org.jetbrains.exposed.sql.*` and `.v1.*` imports that cannot
   compile together.
 
+### Optional repository methods
+
+`KotlinRepositoryGenerator` always writes `rowTo<Entity>`, `findById`, `insert`, `update`, `patch` and
+`delete` (and `insertPreserving` when a field is `@autoSet`). Four args add to that, each off by default:
+
+```xml
+<generator>
+  <classname>com.metaobjects.generator.kotlin.KotlinRepositoryGenerator</classname>
+  <args>
+    <outputDir>${project.build.directory}/generated-sources/kotlin</outputDir>
+    <emitIndexFinders>true</emitIndexFinders>
+    <emitFindAll>true</emitFindAll>
+    <emitColumnWriter>true</emitColumnWriter>
+    <emitTransactionHook>true</emitTransactionHook>
+  </args>
+</generator>
+```
+
+| Arg | Adds |
+|---|---|
+| `emitIndexFinders` | `findBy<Field>[And<Field>…]` for each `identity.secondary`, `identity.reference` and `index.lookup`. A secondary identity answers `<Entity>?`; one with `@where`, a reference and a lookup answer `List<Entity>`. An `@expr` index and a key on an array or open JSON field get none. |
+| `emitFindAll` | `findAll(): List<Entity>`. It has no limit, so use it for small tables. |
+| `emitColumnWriter` | `writeColumns(stmt, dto)`, public and open: every caller-supplied column, for your own `insert`, `batchInsert` or `upsert`. The primary key and `@autoSet` columns are not in it. The generated inserts write through it. |
+| `emitTransactionHook` | `protected open fun <T> inTransaction(block: () -> T): T`, which every method runs in. Override it to set a session variable or choose a database. |
+
+### A builder on projections (`emitProjectionBuilder`)
+
+Entity and value-object data classes have a nested `Builder` and a `builder()`, for Java callers. A
+projection has none, since you usually read one rather than build one. Set
+`<emitProjectionBuilder>true</emitProjectionBuilder>` on `KotlinEntityGenerator` to add them. An
+`object.report` row never has one.
+
+### Queries the generated code runs
+
+On PostgreSQL a create is one `INSERT … RETURNING`, which does not show a change an `AFTER INSERT`
+trigger makes. Other databases, and an entity read through a view, insert and then read the row back.
+A request the controller refuses with a 400 opens no transaction.
+
 ### `@provided` enums (`providedEnumNamespace` / `providedEnumPackages`)
 
 A `field.enum` declared `@provided` is your own enum class: MetaObjects never generates it,
 and every generated reference points at the namespace you configure. Every Kotlin generator
 that types an enum reads the same two args: `KotlinEntityGenerator`,
 `KotlinExposedTableGenerator`, `KotlinSpringControllerGenerator`, `KotlinRelationsGenerator`,
-`KotlinOutputParserGenerator`, and `KotlinApiDocsGenerator`. Set them once,
+`KotlinRepositoryGenerator` (for a finder), `KotlinOutputParserGenerator`, and `KotlinApiDocsGenerator`. Set them once,
 in the plugin's `<globals>`, so no generator can be left out:
 
 ```xml
@@ -530,6 +568,24 @@ Schema migrations run in your own migration tool (Exposed's migration support, F
 `meta schema` prints the schema the metadata expects to hand it. The Node `meta migrate` is the
 reference migration helper, one option — see the
 [Migrations section](../features/migrations-and-drift.md#kotlin) for its commands.
+
+### The Kotlin parser is fetched on first use
+
+`metaobjects:generate` and `metaobjects:verify` refuse generated Kotlin that does not parse
+(`ERR_GEN_SYNTAX`). The parser is the Kotlin compiler, about 61 MB with what it needs, so the
+plugin does not ship it: the first time a goal has a `.kt` file to check, Maven downloads
+`org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.24` into your local repository. It uses the
+project's plugin repositories and your `settings.xml` (mirrors, proxies, credentials). Later runs
+use the local copy. This version is only the parser; it does not change the Kotlin version your
+project compiles with.
+
+A build that runs offline (`mvn -o`) needs the parser in the local repository first, and
+`mvn dependency:go-offline` does not fetch it. Without it the goal fails and names the artifact.
+Fetch it while online:
+
+```bash
+mvn dependency:get -Dartifact=org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.24
+```
 
 ## Use
 
