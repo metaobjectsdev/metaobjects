@@ -1,0 +1,4 @@
+metaobjects[jinja,pydantic]==1.3.5
+mypy
+psycopg[binary]
+pydantic
