@@ -79,6 +79,8 @@ function writeTypes(w: TsWriter): void {
       readonly filter: Readonly<Record<string, { readonly ops: readonly string[]; readonly members?: readonly string[] }>>;
       /** The sortable fields, with the order used when a sort names none. */
       readonly sort: Readonly<Record<string, "asc" | "desc">>;
+      /** The primary key's fields, which order rows whose sort values are equal. Empty for rows with no key. */
+      readonly key: readonly string[];
       /** The largest limit a caller may ask for. */
       readonly maxLimit: number;
     }
@@ -461,7 +463,9 @@ function writeListQuery(w: TsWriter): void {
       if (rest.length > 0 || (direction !== "asc" && direction !== "desc")) {
         return refuse("sort", "field:asc or field:desc");
       }
-      return " ORDER BY " + quoted(column.name) + (direction === "asc" ? " ASC NULLS LAST" : " DESC NULLS FIRST");
+      // Rows with equal sort values follow the primary key, so a page boundary never repeats or skips one.
+      const ties = rules.key.filter((k) => k !== field).map((k) => ", " + quoted((own(rules.columns, k) ?? refuse(k, "a declared field")).name) + " ASC");
+      return " ORDER BY " + quoted(column.name) + (direction === "asc" ? " ASC NULLS LAST" : " DESC NULLS FIRST") + ties.join("");
     }
 
     function pageBound(name: string, value: unknown, max: number): bigint | undefined {
