@@ -1,0 +1,19 @@
+{
+  "metadata.root": {
+    "package": "acme::samples",
+    "children": [
+      {
+        "object.value": {
+          "name": "SampleEntry",
+          "children": [
+            { "field.string": { "name": "name", "@required": true } },
+            { "field.int": { "name": "count", "@required": true } },
+            { "field.timestamp": { "name": "occurredAt", "@required": true, "@fileFormat": "unixSeconds" } },
+            { "field.string": { "name": "note" } },
+            { "field.string": { "name": "tags", "isArray": true, "@fileListFormat": "comma" } }
+          ]
+        }
+      }
+    ]
+  }
+}

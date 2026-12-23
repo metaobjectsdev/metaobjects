@@ -30,3 +30,6 @@ Pack releases are tagged `pack-files-v<version>`.
 - Added `parseMarkdownList` / `formatMarkdownList` to `_codec.ts`: a flat Markdown list of `- `
   items. Blank lines are skipped, item content is trimmed, and every other non-blank line is a
   `bad_line` issue naming its line number; nested lists and other bullet styles are out of scope.
+- The TypeScript package now ships a README (one short example per record-file format) and small
+  valid and invalid `samples/` per format, with the sample model they describe, in the published
+  files list. The test suite verifies every sample on each run.

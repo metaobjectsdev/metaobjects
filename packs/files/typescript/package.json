@@ -16,7 +16,8 @@
   "files": [
     "dist",
     "src",
-    "README.md"
+    "README.md",
+    "samples"
   ],
   "scripts": {
     "build": "tsc -p .",

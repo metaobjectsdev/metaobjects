@@ -1025,6 +1025,52 @@ describe("Markdown list format", () => {
   });
 });
 
+describe("shipped samples", () => {
+  const SAMPLES = join(import.meta.dir, "..", "samples");
+
+  test("the sample model's codecs accept the valid samples and refuse the invalid ones", async () => {
+    const root = await loadMetaJson(readFileSync(join(SAMPLES, "meta.sample.json"), "utf8"));
+    const emitted = await emitCodecs(root);
+    try {
+      const mod = await import(pathToFileURL(join(emitted.dir, "SampleEntry.codec.ts")).href);
+      const rt = await import(pathToFileURL(join(emitted.dir, "_codec.ts")).href);
+
+      // JSON record.
+      const validRec = mod.decodeSampleEntry(JSON.parse(readFileSync(join(SAMPLES, "record-valid.json"), "utf8")));
+      expect(validRec.ok).toBe(true);
+      const invalidRec = mod.decodeSampleEntry(JSON.parse(readFileSync(join(SAMPLES, "record-invalid.json"), "utf8")));
+      expect(invalidRec.ok).toBe(false);
+      expect(invalidRec.issues.map((i: { path: string; code: string }) => [i.path, i.code])).toEqual([["count", "bad_type"]]);
+
+      // JSON Lines.
+      const validLed = rt.decodeLines(readFileSync(join(SAMPLES, "ledger-valid.jsonl"), "utf8"), mod.decodeSampleEntry, { eof: true });
+      expect(validLed.records).toHaveLength(2);
+      expect(validLed.issues).toEqual([]);
+      const invalidLed = rt.decodeLines(readFileSync(join(SAMPLES, "ledger-invalid.jsonl"), "utf8"), mod.decodeSampleEntry, { eof: true });
+      expect(invalidLed.records).toHaveLength(1);
+      expect(invalidLed.issues.map((i: { line: number; code: string }) => [i.line, i.code])).toEqual([[2, "bad_json"], [3, "bad_type"]]);
+
+      // key=value.
+      const validKv = mod.parseSampleEntryKeyValue(readFileSync(join(SAMPLES, "settings-valid.conf"), "utf8"));
+      expect(validKv.ok).toBe(true);
+      expect(validKv.issues).toEqual([]);
+      const invalidKv = mod.parseSampleEntryKeyValue(readFileSync(join(SAMPLES, "settings-invalid.conf"), "utf8"));
+      expect(invalidKv.ok).toBe(false);
+      expect(invalidKv.issues.map((i: { code: string }) => i.code)).toEqual(["bad_line", "bad_type"]);
+
+      // Markdown list.
+      const validList = rt.parseMarkdownList(readFileSync(join(SAMPLES, "list-valid.md"), "utf8"));
+      expect(validList.items).toEqual(["alpha", "beta", "gamma"]);
+      expect(validList.issues).toEqual([]);
+      const invalidList = rt.parseMarkdownList(readFileSync(join(SAMPLES, "list-invalid.md"), "utf8"));
+      expect(invalidList.items).toEqual(["gamma"]);
+      expect(invalidList.issues.map((i: { code: string }) => i.code)).toEqual(["bad_line", "bad_line"]);
+    } finally {
+      emitted.cleanup();
+    }
+  });
+});
+
 describe("recordCodecFile guard errors", () => {
   test("refuses @fileListFormat on a non-array field", async () => {
     const root = await loadMetaJson(
