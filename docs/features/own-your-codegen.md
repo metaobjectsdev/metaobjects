@@ -17,8 +17,9 @@ there; your copy is yours.
 an escape hatch ([ADR-0034 Amendment 4](../../spec/decisions/ADR-0034-codegen-scaffold-and-own.md#amendment-4-2026-09-26--write-your-own-generator-is-the-primary-path)):
 a client, a DTO or service layer, docs — anything the model
 describes. OpenAPI and JSON Schema are [stock generators](contract-emitters.md). A generator is a name plus a function from the model to files; `verify
---codegen` gates it with nothing to register. On TypeScript, `meta generator new <name>`
-scaffolds a working one and wires it. Every port's 20-line shape, run end to end, plus
+--codegen` gates it with nothing to register. On TypeScript and Python, `meta generator new <name>` /
+`metaobjects generator new <name>` scaffolds a working one (TypeScript wires it into the
+config; Python prints the entry to add). Every port's 20-line shape, run end to end, plus
 worked examples to copy:
 [Write your own generator](../recipes/write-your-own-generator.md). Eject a reference
 (below) only when one already emits something close to what you want. A worked TypeScript

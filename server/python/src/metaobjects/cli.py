@@ -167,6 +167,13 @@ from metaobjects.codegen.generator_registry import (
     resolve_options,
     unsatisfied_requires,
 )
+from metaobjects.codegen.generator_skeleton import (
+    SCOPES as GENERATOR_SCOPES,
+    factory_name_for,
+    is_kebab,
+    module_stem,
+    render_generator_skeleton,
+)
 from metaobjects.codegen.project_import import import_project_symbol
 from metaobjects.codegen.orphan_sweep import refused_orphan_message, sweep_orphans, sweep_scope
 from metaobjects.codegen.runner import run_gen
@@ -1506,6 +1513,74 @@ def _cmd_eject(args: argparse.Namespace) -> int:
     for line in result.err:
         print(f"error: {line}", file=sys.stderr)
     return result.code
+
+
+def _cmd_generator_new(args: argparse.Namespace) -> int:
+    """Scaffold a generator of the adopter's OWN into ``codegen/generators/`` (ADR-0034
+    Amendment 4) — a NEW generator, not a copy of a reference one (that is ``eject``).
+
+    Mirrors TypeScript's ``meta generator new``: kebab-case name, refused when the name is
+    a reference generator's, a working commented skeleton whose ``generate()`` follows the
+    ``--scope``, and ``--force`` to replace an existing copy. Like ``eject``, it PRINTS the
+    ``module:symbol`` config entry rather than editing ``metaobjects.config.yaml``: a YAML
+    round-trip would drop the file's comments, and a project may name several targets, so
+    the author adds the entry to the target that should run it (``--no-wire`` silences the
+    hint)."""
+    root = Path(args.root) if args.root else Path.cwd()
+    name = args.name
+    if not is_kebab(name):
+        print(
+            f'error: generator name "{name}" must be kebab-case '
+            "(e.g. json-schema, openapi, data-dictionary).",
+            file=sys.stderr,
+        )
+        return 2
+    if name in GENERATOR_REGISTRY:
+        print(
+            f"error: \"{name}\" is a reference generator's name. Pick another name for your "
+            f"own generator, or take a copy of that one with `metaobjects eject {name}`.",
+            file=sys.stderr,
+        )
+        return 2
+    stem = module_stem(name)
+    rel = f"codegen/generators/{stem}.py"
+    target = root / "codegen" / "generators" / f"{stem}.py"
+    existed = target.exists()
+    if existed and not args.force:
+        print(
+            f"error: {rel} already exists — it is yours; edit it, or pass --force to "
+            "replace it.",
+            file=sys.stderr,
+        )
+        return 2
+    # The owned directory is a package (an empty __init__.py at each level), exactly as
+    # eject makes it, so `codegen.generators.<stem>` resolves when `meta gen` imports it.
+    (root / "codegen" / "generators").mkdir(parents=True, exist_ok=True)
+    for init in (
+        root / "codegen" / "__init__.py",
+        root / "codegen" / "generators" / "__init__.py",
+    ):
+        if not init.exists():
+            init.write_text("", encoding="utf-8")
+    target.write_text(render_generator_skeleton(name, args.scope), encoding="utf-8")
+    token = f"codegen.generators.{stem}:{factory_name_for(name)}"
+    print(f"{'Overwrote' if existed else 'Created'} {rel} — yours to edit.")
+    if not args.no_wire:
+        print(
+            "Wire it into metaobjects.config.yaml — add the entry to the target that should "
+            "run it. This command never edits the config (a YAML round-trip would drop its "
+            "comments, and a project may name several targets):"
+        )
+        print(f"  generators: [..., {token}]")
+    print()
+    print("Next:")
+    print("  metaobjects gen                # runs it; output lands under the target's outDir")
+    print("  metaobjects verify --codegen   # drift-gates it (nothing to register)")
+    print(
+        f"Then edit {rel}: change what it emits, and keep reading the model through the "
+        "resolving accessors (fields(), is_required(), enum_values()) — ADR-0039."
+    )
+    return 0
 
 
 #: The metadata a fresh ``init`` writes: a loadable, empty model to author into.
@@ -3975,6 +4050,40 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     eject_p.add_argument("--root", default=None, help="project root (default: cwd)")
     eject_p.set_defaults(func=_cmd_eject)
+
+    generator_p = sub.add_parser(
+        "generator",
+        help="scaffold a generator of your own (a NEW generator, not an ejected copy)",
+    )
+    gen_sub = generator_p.add_subparsers(dest="generator_command", required=True)
+    gen_new = gen_sub.add_parser(
+        "new",
+        help=(
+            "write a working, commented generator into codegen/generators/ and print the "
+            "config entry to wire it with"
+        ),
+    )
+    gen_new.add_argument(
+        "name", metavar="NAME",
+        help="kebab-case name for your generator (e.g. json-schema, openapi)",
+    )
+    gen_new.add_argument(
+        "--scope", choices=list(GENERATOR_SCOPES), default="entity",
+        help=(
+            "which objects the skeleton's generate() sees: entity (one file per object, the "
+            "default), package (one per metadata package), or model (one for the whole model)"
+        ),
+    )
+    gen_new.add_argument(
+        "--force", action="store_true",
+        help="replace an existing codegen/generators/<name>.py",
+    )
+    gen_new.add_argument(
+        "--no-wire", action="store_true",
+        help="do not print the config entry to wire the generator with",
+    )
+    gen_new.add_argument("--root", default=None, help="project root (default: cwd)")
+    gen_new.set_defaults(func=_cmd_generator_new)
 
     init_p = sub.add_parser(
         "init",
