@@ -174,7 +174,10 @@ to the out-of-memory killer, and a killed test host looked like a test crash.
 `--only` run serially. `MO_CI_PY_WORKERS` (default 8), `MO_CI_TS_WORKERS` (default 6) and
 `MO_CI_JVM_FORKS` (default 3) set the worker counts for pytest-xdist, the TypeScript
 integration suite and the TypeScript `codegen-ts` conformance suite, and the JVM
-integration modules' surefire forks.
+integration modules' surefire forks. `MO_CI_TS_TIMEOUT_S` (default 1500) is the time limit on
+the TypeScript integration suite; past it the run is killed and fails with a message, so a
+hung Bun worker cannot hold the lane until the CI job limit. The limit needs GNU `timeout`
+and is skipped where it is absent.
 
 It SKIPS (loudly, not silently) any port whose toolchain (bun/dotnet/uv/mvn) isn't
 installed. The `.githooks/pre-push` hook additionally runs the identity guard (the
