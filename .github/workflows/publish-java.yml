@@ -30,13 +30,25 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read     # reads the result of the test run
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10   # the check below compares the version commits with their parents
 
       # The tag must name the version the manifest commits: these workflows publish the
       # manifest's version whatever tag started them (scripts/check-release-tag.mjs).
       - name: Tag matches the manifest version
         run: node scripts/check-release-tag.mjs java
+
+      # The tests must be green on this commit, or on the commit its version commits follow
+      # (scripts/check-release-ci.mjs, the check `bun run release` makes for npm).
+      - name: Tests are green on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-release-ci.mjs
 
       # A final version is not published while the eject pending list has entries
       # (ADR-0034 Amendment 8). A release candidate passes.
@@ -72,7 +84,7 @@ jobs:
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-        # Tests run on every PR via the conformance workflow; the release tag is cut
-        # from already-green main, so the publish build skips them (it still builds
+        # The "Tests are green" step above already refused an untested commit, so the
+        # publish build skips the tests (it still builds
         # + signs + attaches the javadoc/sources jars Central requires via -Prelease).
         run: mvn -B -Prelease deploy -DskipTests -Dgpg.passphrase="${MAVEN_GPG_PASSPHRASE}"

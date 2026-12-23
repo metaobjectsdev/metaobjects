@@ -86,9 +86,18 @@ pass:
 gh workflow run local-ci.yml --ref <branch> -f tier=full
 ```
 
-`release.mjs` does not check a release that uses only the npm, PyPI, NuGet or Maven workflow. For such a
-release, first run `gh run list --workflow local-ci.yml --commit <sha> --limit 1 --json databaseId,status,conclusion,url`
-and confirm that the run completed with `success`.
+**The four publish workflows make the same check** before they build anything
+(`scripts/check-release-ci.mjs`), on a tag push and on a manual run. `local-ci` must be green on the
+commit being published. The version commits a release adds have no finished run of their own, so a
+green parent also counts, for up to three commits, when every commit after it changes only:
+
+- the released version strings, from the old release version to the new one
+- `CHANGELOG.md`, `changelog.d/` and `examples/showcase/site-payload.json`
+
+Any other change, a merge commit, or a failed run on the commit itself is refused. Then dispatch a
+full run on that commit as above, wait for it to pass, and re-run the publish workflow. A publish you
+type by hand (`uv publish`, `mvn deploy`) skips this check, so run
+`node scripts/check-release-ci.mjs` yourself first.
 
 **The eject pending list (1.1.0).** 1.1.0 does not ship while
 `fixtures/generator-registry-conformance/registry.json` has an entry in `eject.pending`
@@ -683,7 +692,7 @@ and it is the only one that runs before it, so the flagless script (all six port
 reactor, the docker matrix) is what you run, not `--quick`. Run it on the commit you
 release from, after every fix for this release has merged. Only version commits may follow it: the
 npm release commit, then the PyPI/NuGet/Maven version commit that carries the `python-v`,
-`csharp-v` and `java-v` tags.
+`csharp-v` and `java-v` tags. The publish workflows refuse anything else.
 
 ```bash
 scripts/ci-local.sh --strict-toolchains        # must end "LOCAL CI PASSED"
@@ -1013,7 +1022,7 @@ Project `metaobjects` → **Settings → Publishing → Add a new GitHub publish
    exists` on a release that had shipped — a red run that reads exactly like a failed publish.
    The local route is the fallback only when the workflow cannot run. Run
    `node scripts/eject-release-gate.mjs <version>` from the repository root first (it must exit
-   0; the workflow runs the same gate), then `UV_PUBLISH_TOKEN=<a PyPI API token> uv publish
+   0; the workflow runs the same gate) and `node scripts/check-release-ci.mjs`, then `UV_PUBLISH_TOKEN=<a PyPI API token> uv publish
    dist/*` from `server/python`, and then do not push a `python-v*` tag for that version.
 4. **Verify:** `curl -s https://pypi.org/pypi/metaobjects/json | python3 -c "import sys,json;print(json.load(sys.stdin)['info']['version'])"`.
 
@@ -1100,7 +1109,7 @@ versioned on its own major line — npm major + 7, so `7.x` while npm was `0.x` 
    shipped; it takes no version override, so it deploys the COMMITTED version — do not fire
    it for an uncommitted pre-release); or run
    `node scripts/eject-release-gate.mjs <maven-version>` from the repository root (it must exit
-   0; the workflow runs the same gate) and then `mvn -Prelease deploy` from `server/java`.
+   0; the workflow runs the same gate) and `node scripts/check-release-ci.mjs`, and then `mvn -Prelease deploy` from `server/java`.
    The `central-publishing-maven-plugin`
    (`<publishingServerId>central</publishingServerId>`, `<autoPublish>true</autoPublish>`) uploads
    the signed bundle and auto-releases — **no manual staging → release promotion**. Auth + the GPG

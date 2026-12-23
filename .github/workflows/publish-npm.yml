@@ -36,15 +36,27 @@ permissions:
 jobs:
   pack:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read     # reads the result of the test run
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 10   # the check below compares the version commits with their parents
           persist-credentials: false
 
       # The tag must name the version the manifest commits: these workflows publish the
       # manifest's version whatever tag started them (scripts/check-release-tag.mjs).
       - name: Tag matches the manifest version
         run: node scripts/check-release-tag.mjs npm
+
+      # The tests must be green on this commit, or on the commit its version commits follow
+      # (scripts/check-release-ci.mjs, the check `bun run release` makes too).
+      - name: Tests are green on this commit
+        if: github.event_name == 'push' || !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-release-ci.mjs
 
       # A final version is not published while the eject pending list has entries
       # (ADR-0034 Amendment 8). A release candidate passes.

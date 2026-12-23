@@ -174,6 +174,7 @@ describe("eject release gate — the publish workflows", () => {
   };
   const isCheckout = (step: Step) => (step.uses ?? "").startsWith("actions/checkout@");
   const isGate = (step: Step) => (step.run ?? "").includes("scripts/eject-release-gate.mjs");
+  const isCiCheck = (step: Step) => (step.run ?? "").includes("scripts/check-release-ci.mjs");
   const publishes = (step: Step) =>
     /\bnpm-tarballs\.mjs publish (?!.*--dry-run)|\bbun publish\b|\bmvn\b.*\bdeploy\b|\bdotnet nuget push\b/.test(step.run ?? "") ||
     (step.uses ?? "").startsWith("pypa/gh-action-pypi-publish@");
@@ -204,6 +205,20 @@ describe("eject release gate — the publish workflows", () => {
         expect(checkout).toBeGreaterThan(-1);
         expect(gate).toBeGreaterThan(checkout);
         expect(gate).toBeLessThan(steps.findIndex(publishes));
+      }
+    });
+
+    // The tests must have passed on the commit before anything is published from it.
+    test(`${p.workflow} checks for a green test run before its first publishing step`, () => {
+      const publishing = stepsOf(p.workflow).filter((steps) => steps.some(publishes));
+      expect(publishing.length).toBeGreaterThan(0);
+      for (const steps of publishing) {
+        const check = steps.findIndex(isCiCheck);
+        expect(check).toBeGreaterThan(-1);
+        expect(check).toBeLessThan(steps.findIndex(publishes));
+        // Skipped only when the publishing job is skipped too (a dry run).
+        const publisher = Object.values(jobsOf(p.workflow)).find((job) => job.steps.some(publishes));
+        expect(steps[check]?.if).toEqual(publisher?.if);
       }
     });
 
