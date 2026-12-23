@@ -136,7 +136,8 @@ await runGen({
 
 What `recordCodecFile()` writes into `outDir`:
 
-- `_codec.ts` — shared zero-dependency runtime (`decodeLines`, `parseKeyValueLines`, scalar/format/list checkers).
+- `_codec.ts` — shared zero-dependency runtime (`decodeLines`, `readAppendOnly`,
+  `parseMarkdownList`/`formatMarkdownList`, `parseKeyValueLines`, scalar/format/list checkers).
 - `<Name>.codec.ts` — TypeScript interface/union, `decode<Name>(raw: unknown)` (returns `{ ok: true, value } | { ok: false, issues }`), `encode<Name>(value)` (returns a plain JSON object with top-level optional fields written as `null`), plus `parse<Name>KeyValue` / `format<Name>KeyValue` when the object is flat.
 
 **Contract rules to keep in mind:**
@@ -183,52 +184,36 @@ const strict = decodeLines(text, decodeFleetEvent, { duplicateKeys: "refuse" });
 
 ### Tail a live append-only JSONL file (byte offset + torn-line buffer + rotation reset)
 
-`decodeLines` leaves any unterminated trailing line in `rest` (when `eof` is omitted or `false`)
-so a watcher reading mid-write never parses a torn JSON line:
+`readAppendOnly` reads the complete records a file gained after a byte position. An unfinished
+trailing line with no final newline is left for the next read (underneath, `decodeLines` leaves it
+in `rest` when `eof` is omitted or `false`, so a watcher reading mid-write never parses a torn
+JSON line); positions count UTF-8 bytes, not characters; and a position past the end of the file
+means the file was truncated or rotated, so reading restarts at the beginning. `nextLine` carries
+the issue line numbers across reads:
 
 ```ts
-import { open, stat } from "node:fs/promises";
-import { decodeLines } from "./generated/_codec.js";
+import { readFile } from "node:fs/promises";
+import { readAppendOnly } from "./generated/_codec.js";
 import { decodeFleetEvent, type FleetEvent } from "./generated/FleetEvent.codec.js";
 
 export class LedgerTailer {
   private offset = 0;
-  private rest = "";
   private line = 1;
 
   constructor(private readonly path: string) {}
 
   async poll(): Promise<FleetEvent[]> {
-    const info = await stat(this.path);
-    // Reset cleanly if the file was truncated or rotated.
-    if (info.size < this.offset) {
-      this.offset = 0;
-      this.rest = "";
-      this.line = 1;
+    const bytes = await readFile(this.path);
+    const res = readAppendOnly(bytes, this.offset, decodeFleetEvent, {
+      startLine: this.line,
+      skipUnknownVariants: true,
+    });
+    for (const issue of res.issues) {
+      console.warn(`${this.path}:${issue.line} (${issue.path || "$"}): [${issue.code}] ${issue.message}`);
     }
-    if (info.size === this.offset) return [];
-
-    const len = info.size - this.offset;
-    const buf = Buffer.allocUnsafe(len);
-    const fh = await open(this.path, "r");
-    try {
-      const { bytesRead } = await fh.read(buf, 0, len, this.offset);
-      this.offset += bytesRead;
-      const chunk = this.rest + buf.subarray(0, bytesRead).toString("utf8");
-      const res = decodeLines(chunk, decodeFleetEvent, {
-        startLine: this.line,
-        skipUnknownVariants: true,
-      });
-      // Advance line counter by the number of complete newlines consumed.
-      const consumed = chunk.length - res.rest.length;
-      for (let i = 0; i < consumed; i++) {
-        if (chunk.charCodeAt(i) === 10) this.line++;
-      }
-      this.rest = res.rest;
-      return res.records;
-    } finally {
-      await fh.close();
-    }
+    this.offset = res.nextByte;
+    this.line = res.nextLine;
+    return res.records;
   }
 }
 ```
@@ -338,6 +323,32 @@ export async function saveIdleExitConfig(path: string, cfg: IdleExitConfig): Pro
 strips one pair of surrounding quotes (unless `@fileFormat: "raw"`), converts `on`/`off` back to
 real TypeScript booleans, and falls back to each field's `@default` while returning issues that
 name the offending key.
+
+### Read and write a flat Markdown list
+
+A flat Markdown list — lines of `- item` — is a record-file format for string lists:
+`parseMarkdownList` / `formatMarkdownList` in `_codec.ts`. Blank lines are skipped, item content is
+trimmed, and every other non-blank line is a `bad_line` issue naming its line number. Nested
+lists, `*`/`+` bullets, numbered lists and headings are not part of the format — the file is a
+flat list, full stop.
+
+```ts
+import { readFile } from "node:fs/promises";
+import { formatMarkdownList, parseMarkdownList } from "./generated/_codec.js";
+
+export async function loadWatchedQueues(path: string): Promise<string[]> {
+  const text = await readFile(path, "utf8").catch(() => "");
+  const { items, issues } = parseMarkdownList(text);
+  for (const issue of issues) {
+    console.warn(`${path}: ${issue.message}`);
+  }
+  return items;
+}
+
+export async function saveWatchedQueues(path: string, queues: string[]): Promise<void> {
+  await writeFileAtomic(path, formatMarkdownList(queues));
+}
+```
 
 ## 4. Validate Bash / `jq` writers against `jsonSchemaFile()`
 

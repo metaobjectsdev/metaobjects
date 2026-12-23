@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -788,6 +788,237 @@ describe("decodeLines duplicate-key policy", () => {
       expect(first.issues).toEqual(plain.issues);
       expect(refuse.records).toEqual(plain.records);
       expect(refuse.issues).toEqual(plain.issues);
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe("readAppendOnly (append-only log reader)", () => {
+  async function ledger() {
+    const root = await loadMetaJson(readFileSync(join(FIXTURES, "fleet-ledger/meta.json"), "utf8"));
+    const emitted = await emitCodecs(root);
+    const mod = await import(pathToFileURL(join(emitted.dir, "TaskDispatched.codec.ts")).href);
+    const rt = await import(pathToFileURL(join(emitted.dir, "_codec.ts")).href);
+    return { mod, rt, cleanup: emitted.cleanup };
+  }
+
+  const line = (branch: string, ts = 1766188800): string =>
+    JSON.stringify({ v: 1, type: "task.dispatched", ts, task: "t-1", branch }) + "\n";
+
+  test("reads from a byte position, returns records and the next position, and continues after an append", async () => {
+    const { mod, rt, cleanup } = await ledger();
+    const dir = mkdtempSync(join(tmpdir(), "mo-append-"));
+    try {
+      const path = join(dir, "ledger.jsonl");
+      writeFileSync(path, line("first") + line("second"));
+      const bytes = readFileSync(path);
+      const r1 = rt.readAppendOnly(bytes, 0, mod.decodeTaskDispatched);
+      expect(r1.records).toHaveLength(2);
+      expect(r1.issues).toEqual([]);
+      expect(r1.nextByte).toBe(bytes.length);
+      expect(r1.nextLine).toBe(3);
+
+      appendFileSync(path, line("third"));
+      const grown = readFileSync(path);
+      const r2 = rt.readAppendOnly(grown, r1.nextByte, mod.decodeTaskDispatched, { startLine: r1.nextLine });
+      expect(r2.records).toHaveLength(1);
+      expect(r2.records[0].branch).toBe("third");
+      expect(r2.nextByte).toBe(grown.length);
+      expect(r2.nextLine).toBe(4);
+
+      // Nothing new since the last read: empty result, position unchanged.
+      const r3 = rt.readAppendOnly(grown, r2.nextByte, mod.decodeTaskDispatched);
+      expect(r3.records).toHaveLength(0);
+      expect(r3.issues).toEqual([]);
+      expect(r3.nextByte).toBe(r2.nextByte);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      cleanup();
+    }
+  });
+
+  test("a last line without a newline is left for the next read", async () => {
+    const { mod, rt, cleanup } = await ledger();
+    const dir = mkdtempSync(join(tmpdir(), "mo-append-"));
+    try {
+      const path = join(dir, "ledger.jsonl");
+      const torn = '{"v":1,"type":"task.dispatched","ts":1766188800,"task":"t-1","br';
+      writeFileSync(path, line("whole") + torn);
+      const bytes = readFileSync(path);
+      const r1 = rt.readAppendOnly(bytes, 0, mod.decodeTaskDispatched);
+      expect(r1.records).toHaveLength(1);
+      expect(r1.records[0].branch).toBe("whole");
+      expect(r1.issues).toEqual([]);
+      // The torn line is not consumed: the position stops after the whole line's newline.
+      expect(r1.nextByte).toBe(Buffer.byteLength(line("whole")));
+
+      appendFileSync(path, 'anch":"torn"}\n');
+      const grown = readFileSync(path);
+      const r2 = rt.readAppendOnly(grown, r1.nextByte, mod.decodeTaskDispatched);
+      expect(r2.records).toHaveLength(1);
+      expect(r2.records[0].branch).toBe("torn");
+      expect(r2.issues).toEqual([]);
+      expect(r2.nextByte).toBe(grown.length);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      cleanup();
+    }
+  });
+
+  test("positions count UTF-8 bytes, not characters, across multi-byte content", async () => {
+    const { mod, rt, cleanup } = await ledger();
+    const dir = mkdtempSync(join(tmpdir(), "mo-append-"));
+    try {
+      const path = join(dir, "ledger.jsonl");
+      const emoji =
+        JSON.stringify({ v: 1, type: "task.dispatched", ts: 1766188800, task: "t-1", branch: "fm/codec 🚀 日本語" }) + "\n";
+      // The fixture proves the distinction: the line is longer in bytes than in characters.
+      expect(Buffer.byteLength(emoji)).toBeGreaterThan(emoji.length);
+      writeFileSync(path, emoji);
+      const r1 = rt.readAppendOnly(readFileSync(path), 0, mod.decodeTaskDispatched);
+      expect(r1.records).toHaveLength(1);
+      expect(r1.records[0].branch).toBe("fm/codec 🚀 日本語");
+      expect(r1.nextByte).toBe(Buffer.byteLength(emoji));
+
+      appendFileSync(path, line("after"));
+      const grown = readFileSync(path);
+      const r2 = rt.readAppendOnly(grown, r1.nextByte, mod.decodeTaskDispatched);
+      expect(r2.records).toHaveLength(1);
+      expect(r2.records[0].branch).toBe("after");
+      expect(r2.nextByte).toBe(grown.length);
+
+      // Re-reading the whole file from 0 still decodes the multi-byte record intact.
+      const whole = rt.readAppendOnly(grown, 0, mod.decodeTaskDispatched);
+      expect(whole.records).toHaveLength(2);
+      expect(whole.records[0].branch).toBe("fm/codec 🚀 日本語");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      cleanup();
+    }
+  });
+
+  test("a file shorter than the position restarts from the beginning (truncation or rotation)", async () => {
+    const { mod, rt, cleanup } = await ledger();
+    const dir = mkdtempSync(join(tmpdir(), "mo-append-"));
+    try {
+      const path = join(dir, "ledger.jsonl");
+      writeFileSync(path, line("one") + line("two"));
+      const full = readFileSync(path);
+      const rFull = rt.readAppendOnly(full, 0, mod.decodeTaskDispatched);
+      expect(rFull.records).toHaveLength(2);
+
+      // The file is replaced by a shorter one: the old position is past its end.
+      writeFileSync(path, line("rotated"));
+      const rotated = readFileSync(path);
+      expect(rotated.length).toBeLessThan(rFull.nextByte);
+      const r = rt.readAppendOnly(rotated, rFull.nextByte, mod.decodeTaskDispatched);
+      expect(r.records).toHaveLength(1);
+      expect(r.records[0].branch).toBe("rotated");
+      expect(r.nextByte).toBe(rotated.length);
+      expect(r.nextLine).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      cleanup();
+    }
+  });
+
+  test("startLine numbers issues and nextLine continues them across reads", async () => {
+    const { mod, rt, cleanup } = await ledger();
+    const dir = mkdtempSync(join(tmpdir(), "mo-append-"));
+    try {
+      const path = join(dir, "ledger.jsonl");
+      writeFileSync(path, line("ok") + "{not-json\n" + line("later"));
+      const bytes = readFileSync(path);
+      const r1 = rt.readAppendOnly(bytes, 0, mod.decodeTaskDispatched, { startLine: 10 });
+      expect(r1.records).toHaveLength(2);
+      expect(r1.issues.map((i: { line: number; code: string }) => [i.line, i.code])).toEqual([[11, "bad_json"]]);
+      expect(r1.nextLine).toBe(13);
+
+      appendFileSync(path, line("more"));
+      const grown = readFileSync(path);
+      const r2 = rt.readAppendOnly(grown, r1.nextByte, mod.decodeTaskDispatched, { startLine: r1.nextLine });
+      expect(r2.records).toHaveLength(1);
+      expect(r2.issues).toEqual([]);
+      expect(r2.nextLine).toBe(14);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      cleanup();
+    }
+  });
+
+  test("the duplicateKeys policy passes through to each line", async () => {
+    const { mod, rt, cleanup } = await ledger();
+    const dir = mkdtempSync(join(tmpdir(), "mo-append-"));
+    try {
+      const path = join(dir, "ledger.jsonl");
+      writeFileSync(path, line("clean") + '{"v":1,"type":"task.dispatched","ts":1766188800,"task":"t-1","branch":"a","branch":"b"}\n');
+      const bytes = readFileSync(path);
+      const res = rt.readAppendOnly(bytes, 0, mod.decodeTaskDispatched, { duplicateKeys: "refuse" });
+      expect(res.records).toHaveLength(1);
+      expect(res.records[0].branch).toBe("clean");
+      expect(res.issues).toEqual([{ line: 2, path: "branch", code: "duplicate_key", message: 'duplicate key "branch"' }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      cleanup();
+    }
+  });
+});
+
+describe("Markdown list format", () => {
+  async function markdownRuntime() {
+    const root = await loadMetaJson(readFileSync(join(FIXTURES, "idle-exit/meta.json"), "utf8"));
+    const emitted = await emitCodecs(root);
+    const rt = await import(pathToFileURL(join(emitted.dir, "_codec.ts")).href);
+    return { rt, cleanup: emitted.cleanup };
+  }
+
+  test("a flat list of - items parses; blank lines are skipped; item content is trimmed", async () => {
+    const { rt, cleanup } = await markdownRuntime();
+    try {
+      const res = rt.parseMarkdownList("- alpha\n- beta  \n\n- gamma\n- delta\t\n");
+      expect(res.items).toEqual(["alpha", "beta", "gamma", "delta"]);
+      expect(res.issues).toEqual([]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("non-list lines are bad_line issues naming the line; the items still collect", async () => {
+    const { rt, cleanup } = await markdownRuntime();
+    try {
+      const res = rt.parseMarkdownList("# Tasks\n- alpha\n* beta\n  - nested\n1. numbered\n- gamma\n");
+      expect(res.items).toEqual(["alpha", "gamma"]);
+      expect(res.issues).toEqual([
+        { path: "", code: "bad_line", message: 'line 1: expected a "- " list item' },
+        { path: "", code: "bad_line", message: 'line 3: expected a "- " list item' },
+        { path: "", code: "bad_line", message: 'line 4: expected a "- " list item' },
+        { path: "", code: "bad_line", message: 'line 5: expected a "- " list item' },
+      ]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("a dash without a space is not an item; an empty item is kept", async () => {
+    const { rt, cleanup } = await markdownRuntime();
+    try {
+      const res = rt.parseMarkdownList("-nospace\n- \n");
+      expect(res.items).toEqual([""]);
+      expect(res.issues).toEqual([{ path: "", code: "bad_line", message: 'line 1: expected a "- " list item' }]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("format writes one - line per item with a trailing newline, and round-trips", async () => {
+    const { rt, cleanup } = await markdownRuntime();
+    try {
+      expect(rt.formatMarkdownList(["alpha", "beta"])).toBe("- alpha\n- beta\n");
+      expect(rt.formatMarkdownList([])).toBe("");
+      const res = rt.parseMarkdownList(rt.formatMarkdownList(["alpha", "beta", "gamma"]));
+      expect(res.items).toEqual(["alpha", "beta", "gamma"]);
+      expect(res.issues).toEqual([]);
     } finally {
       cleanup();
     }

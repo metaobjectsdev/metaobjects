@@ -50,8 +50,9 @@ export default defineConfig({
 ## What `recordCodecFile()` writes
 
 - `<outDir>/_codec.ts` — shared pure TypeScript helpers (`CodecIssue`, `DecodeResult`,
-  `decodeLines` with the `duplicateKeys` repeated-key policy, `parseKeyValueLines`, scalar/format/list
-  checks, `key=value` helpers). Imports nothing.
+  `decodeLines` with the `duplicateKeys` repeated-key policy, `readAppendOnly` for byte-positioned
+  append-only reads, `parseMarkdownList` / `formatMarkdownList` for flat `- ` lists,
+  `parseKeyValueLines`, scalar/format/list checks, `key=value` helpers). Imports nothing.
 - `<Name>.codec.ts` — per selected object (plus any referenced `field.object` / `field.map` targets
   and concrete TPH subtypes), importing only `_codec.ts` and sibling `<Target>.codec.ts` modules
   (no `zod`, no `@metaobjectsdev/*` runtime):

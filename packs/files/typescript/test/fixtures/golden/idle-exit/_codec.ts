@@ -768,6 +768,59 @@ function decodeOneLine<T>(
   }
 }
 
+export interface AppendOnlyReadResult<T> {
+  readonly records: T[];
+  readonly issues: LineIssue[];
+  /** The byte position to pass as `fromByte` on the next read. */
+  readonly nextByte: number;
+  /** The line number to pass as `startLine` on the next read. */
+  readonly nextLine: number;
+}
+
+export interface AppendOnlyReadOptions {
+  /** Starting 1-based line number for issue reports. Default: 1. */
+  readonly startLine?: number;
+  /** Skip lines whose only issue is `unknown_variant` instead of adding them to `issues`. Default: false. */
+  readonly skipUnknownVariants?: boolean;
+  /** Repeated-key policy for a record. Default: `"last"`. */
+  readonly duplicateKeys?: "last" | "first" | "refuse";
+}
+
+/**
+ * Read the complete newline-delimited JSON records a file gained after byte `fromByte` —
+ * `bytes` is the file's current content (for example, what `readFile` returned). An
+ * unfinished trailing line with no final newline is left for the next read: `nextByte`
+ * stops at the last consumed newline and counts UTF-8 bytes, not characters. A `fromByte`
+ * past the end of the file means the file was truncated or rotated, and reading restarts at
+ * the beginning. `fromByte` must be a position a previous read returned (or 0): a position
+ * inside a multi-byte character decodes as replacement characters and fails as bad JSON.
+ */
+export function readAppendOnly<T>(
+  bytes: Uint8Array,
+  fromByte: number,
+  decode: (raw: unknown) => DecodeResult<T>,
+  options?: AppendOnlyReadOptions,
+): AppendOnlyReadResult<T> {
+  const start = fromByte > bytes.length || fromByte < 0 ? 0 : fromByte;
+  const text = new TextDecoder().decode(bytes.subarray(start));
+  const res = decodeLines(text, decode, {
+    ...(options?.startLine !== undefined && { startLine: options.startLine }),
+    ...(options?.skipUnknownVariants !== undefined && { skipUnknownVariants: options.skipUnknownVariants }),
+    ...(options?.duplicateKeys !== undefined && { duplicateKeys: options.duplicateKeys }),
+  });
+  const consumed = text.slice(0, text.length - res.rest.length);
+  let lines = 0;
+  for (let i = 0; i < consumed.length; i++) {
+    if (consumed[i] === "\n") lines++;
+  }
+  return {
+    records: res.records,
+    issues: res.issues,
+    nextByte: start + new TextEncoder().encode(consumed).length,
+    nextLine: (options?.startLine ?? 1) + lines,
+  };
+}
+
 export interface KeyValueEntry {
   /** Value with one pair of matching surrounding quotes removed. */
   readonly value: string;
@@ -900,4 +953,36 @@ export function formatKvLine(
 
 export function joinKvLines(lines: readonly string[]): string {
   return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
+}
+
+export interface MarkdownListResult {
+  readonly items: string[];
+  readonly issues: CodecIssue[];
+}
+
+/**
+ * Parse a flat Markdown list: lines starting with `- ` are items (their content is trimmed),
+ * blank lines are skipped, and every other non-blank line is a `bad_line` issue naming its
+ * line number. Nested lists, `*`/`+` bullets, numbered lists and headings are not part of
+ * the format: the file is a flat list, full stop.
+ */
+export function parseMarkdownList(text: string): MarkdownListResult {
+  const items: string[] = [];
+  const issues: CodecIssue[] = [];
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (line.trim() === "") continue;
+    if (line.startsWith("- ")) {
+      items.push(line.slice(2).trim());
+      continue;
+    }
+    issues.push({ path: "", code: "bad_line", message: `line ${i + 1}: expected a "- " list item` });
+  }
+  return { items, issues };
+}
+
+/** Format items as a flat Markdown list: one `- item` line each with a trailing newline. Items must be single-line. */
+export function formatMarkdownList(items: readonly string[]): string {
+  return items.length === 0 ? "" : `${items.map((item) => `- ${item}`).join("\n")}\n`;
 }

@@ -22,3 +22,11 @@ Pack releases are tagged `pack-files-v<version>`.
   behavior, now documented); `duplicateKeys: "first"` keeps the first occurrence, and
   `duplicateKeys: "refuse"` rejects the line with a `duplicate_key` issue naming the line and
   the key. Keys are compared decoded, so two spellings of one key count as the same key.
+- Added `readAppendOnly(bytes, fromByte, decode, options?)` to `_codec.ts`: the append-only log
+  reader — it reads the complete newline-delimited JSON records a file gained after a byte
+  position, leaves a last line without a newline for the next read, counts UTF-8 bytes rather
+  than characters, and restarts at the beginning when the position is past the end of a
+  truncated or rotated file. `nextLine` carries issue line numbers across reads.
+- Added `parseMarkdownList` / `formatMarkdownList` to `_codec.ts`: a flat Markdown list of `- `
+  items. Blank lines are skipped, item content is trimmed, and every other non-blank line is a
+  `bad_line` issue naming its line number; nested lists and other bullet styles are out of scope.
