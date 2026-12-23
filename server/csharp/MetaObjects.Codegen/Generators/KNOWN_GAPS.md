@@ -8,7 +8,7 @@ Update when a gap closes or a new one surfaces.
 
 - `GET /api/<entity>` list, `GET /:id`, `POST`, `PATCH /:id`, `PUT /:id`, `DELETE /:id` mount under `apiPrefix` (default `/api`); entity segment is lowercased + pluralized.
 - `?limit=N&offset=N` pagination — honoured on the list route.
-- `?sort=<field>:asc|desc` — honoured against per-entity static `SortRules` derived from scalar fields; `?sort=<field>` takes its `@sortableDefaultOrder`. Unknown field returns 400 `{ "error": "invalid_sort", "field": ... }`.
+- `?sort=<field>:asc|desc` — honoured against per-entity static `SortRules` derived from scalar fields (from the declared sortable fields under `Sort = RoutesSort.Declared`, G10); `?sort=<field>` takes its `@sortableDefaultOrder`. Unknown field returns 400 `{ "error": "invalid_sort", "field": ... }`.
 - `?withCount=1` — switches the list envelope from `[<row>...]` to `{ rows, total }`. The grid hook always sends this. `total` reflects the filtered count when `filter[...]` is present.
 - `?filter[<field>][<op>]=<value>` (and the `filter[<field>]=<value>` sugar form for `eq`) — honoured against a per-entity `<Entity>FilterAllowlist` emitted by `FilterAllowlistGenerator`. Errors return 400 `{ "error": "invalid_filter_field" | "invalid_filter_op" | "invalid_filter_value" }`. The list handler calls `ListQueryParser.Parse` and applies the result via `EfCoreFilterDispatch.Apply` (both in the `MetaObjects.AspNetCore` package). FR-009.
 - The REST standard's list handling (since 1.3.0): `filter[or]` / `filter[and]` groups five levels deep, `?search=`, and the `filter.bare_field`, `filter.leading_wildcard_disallowed` and `filter.nesting_too_deep` refusals. A body that is not JSON is 400 `{ "error": "invalid_json" }` and a path id the key cannot hold is 400 `{ "error": "invalid_id" }` (`RouteErrors`). Gated by `fixtures/list-query-conformance/` and the api-contract `list-query/` sub-corpus.
@@ -20,11 +20,13 @@ Update when a gap closes or a new one surfaces.
 
 ## Gaps
 
-### G10 — The list routes sort on more fields than the contract's sortable set
+### G10 — By default the list routes sort on more fields than the contract's sortable set
 
 **Contract.** `sort=<field>` names a field in the entity's sort allowlist: `@sortable: true`, or no `@sortable` and `@filterable: true` ([`api-contract.md` "Sort + pagination"](../../../../docs/features/api-contract.md)). The TypeScript routes serve exactly that set, and the C# `<Entity>FilterAllowlist.Sort` table lists it (the `list-query-conformance` corpus reads it).
 
-**Today.** The generated C# routes sort on every scalar, non-credential field (`SortRules` in `RoutesGenerator.cs`), whatever `@sortable` and `@filterable` say: a request TypeScript refuses with `invalid_sort` is served here, and `invalid_sort`'s `allowed` lists the wider set. Narrowing it is a breaking change for any C# client that sorts on an undeclared field (a grid column, say), so it waits on a ruling rather than riding in a REST-standard change.
+**Today.** By default the generated C# routes sort on every scalar, non-credential field (`SortRules` in `RoutesGenerator.cs`), whatever `@sortable` and `@filterable` say: a request TypeScript refuses with `invalid_sort` is served here, and `invalid_sort`'s `allowed` lists the wider set. Narrowing the default would break any C# client that sorts on an undeclared field (a grid column, say).
+
+**Workaround.** `new RoutesGenerator { Sort = RoutesSort.Declared }` in `codegen/Generators.cs` serves exactly the contract's set (the `api-contract-conformance/declared-sort/` corpus gates it). Use it when a table is large: a sort on a column with no index reads the whole table.
 
 ### G3 — Multi-field sort
 

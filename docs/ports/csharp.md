@@ -507,7 +507,7 @@ The codegen emits:
   (`MapGet` list, `MapPost` answering 405, no `{id}` route) and
   `<Report>FilterAllowlist.g.cs`, with every derived field that has filter operators
   filterable and sortable (on a report an enum dimension sorts too; an entity's enum field
-  does not). A derived field that can be null is a nullable member (`long?`, `decimal?`); a
+  does only when marked, under `RoutesSort.Declared`). A derived field that can be null is a nullable member (`long?`, `decimal?`); a
   measure with `@default`, and in a `@spine` report a key or `@required` column of the spine
   entity, is not (`long`, `decimal`). No names artifact. An enum dimension reaches the wire
   as its string symbol only when the host serializes enums as strings (`ConfigureHttpJsonOptions` with a
@@ -521,9 +521,30 @@ The codegen emits:
   than storing another member's integer. On an `isArray` enum that pair is the element converter
   of an EF Core primitive collection; see
   [Int-backed enum arrays](../features/field-types.md#int-backed-enum-arrays).
-- `AuthorRoutes.g.cs` — CRUD minimal-API endpoints.
+- `AuthorRoutes.g.cs` — CRUD minimal-API endpoints. Which fields a list sorts on is a generator
+  option, [`Sort`](#which-fields-a-list-sorts-on).
 - `AuthorFilterAllowlist.g.cs` — the server-side filter/sort allowlist feeding the
   generated list handler.
+
+### Which fields a list sorts on
+
+By default a generated list accepts `?sort=` on every scalar field that is not a credential, marked
+or not. A sort on a column with no index reads the whole table, so on a large table limit the list
+to the fields the metadata marks sortable, in `codegen/Generators.cs`:
+
+```csharp
+new RoutesGenerator { Sort = RoutesSort.Declared }
+```
+
+A field is then sortable when it says `@sortable: true`, or `@filterable: true` with no `@sortable`.
+Any other field answers `400 {"error": "invalid_sort"}`, which is what the TypeScript routes do. An
+enum field sorts too when it is marked. This applies to entities, projections and single-table
+hierarchies; a report still sorts on every derived field that has filter operators.
+
+Give each sortable field an index: an `index.lookup` that starts with it. The loader warns
+(`[filterable-without-index]`) about a marked field that has none. Before you turn this on for a live
+API, check which fields its clients sort by: a grid that sorts on an unmarked column starts getting
+the `400`.
 
 ### Entity and DbContext generator options
 
@@ -1382,7 +1403,7 @@ integer is `400 pagination.invalid_value` with or without the setting.
 
 **Known gaps** (full list with workarounds in
 [KNOWN_GAPS.md](https://github.com/metaobjectsdev/metaobjects/blob/main/server/csharp/MetaObjects.Codegen/Generators/KNOWN_GAPS.md)):
-a single sort key only (`G3`); the sort set is wider than the contract's sortable set (`G10`); the `<Entity>View` / `<Entity>Views` names are reserved for a
+a single sort key only (`G3`); by default the sort set is wider than the contract's sortable set (`G10`; [`RoutesSort.Declared`](#which-fields-a-list-sorts-on) narrows it); the `<Entity>View` / `<Entity>Views` names are reserved for a
 write-through entity's generated read model; an `EmitMappedClass` override does not reach that
 read model; M:N traversal on a write-through entity is not routed through the replica view; there is no metadata-driven runtime tier (EF Core output is
 generated code), and no `migrate` surface (EF Core Migrations, or the Node `meta migrate` reference helper).
