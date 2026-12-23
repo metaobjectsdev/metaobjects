@@ -311,12 +311,12 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                     if (onCreateFields.isNotEmpty()) {
                         w.block("if (includeOnCreate) {") {
                             for (field in onCreateFields) {
-                                w.line("stmt[$writeObj.${field.name}] = if (stampAutoSet) ${nowExpr(field)} else dto!!.${field.name}")
+                                w.line("stmt[$writeObj.${field.name}] = if (stampAutoSet) ${nowExpr(field)} else ${autoSetFromDto(field)}")
                             }
                         }
                     }
                     for (field in onUpdateFields) {
-                        w.line("stmt[$writeObj.${field.name}] = if (stampAutoSet) ${nowExpr(field)} else dto!!.${field.name}")
+                        w.line("stmt[$writeObj.${field.name}] = if (stampAutoSet) ${nowExpr(field)} else ${autoSetFromDto(field)}")
                     }
                 }
                 w.blank()
@@ -443,6 +443,14 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         val fqn = (tn as? com.metaobjects.generator.kotlin.writer.KotlinClassName)?.canonicalName ?: tn.toString()
         return "$fqn.now()"
     }
+
+    /**
+     * The verbatim read of an `@autoSet` column. The data class makes every such property nullable
+     * (a caller need not supply it), so one whose column is NOT NULL is checked here.
+     */
+    private fun autoSetFromDto(field: MetaField<*>): String =
+        if (KotlinGenUtil.isRequiredField(field)) "requireNotNull(dto!!.${field.name}) { \"${field.name} is required\" }"
+        else "dto!!.${field.name}"
 
     private companion object {
         const val DEFAULT_PK_FIELD = "id"
