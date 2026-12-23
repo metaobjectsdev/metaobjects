@@ -17,6 +17,13 @@ here.**
   `--prompts <dir>` still wins, and with neither the default stays `prompts/`. An unresolved ref's
   `ERR_PARTIAL_UNRESOLVED` names the directory it searched and where that directory came from.
 
+- **cli: `meta init --server python|java|kotlin|csharp|rust` no longer writes a TypeScript
+  project.** The full scaffold (`metaobjects.config.ts`, `codegen/generators/`) is read by nothing
+  those ports run, so a `--server` list with no TypeScript server now exits 2, writes nothing, and
+  names that port's own init (`metaobjects init`, `mvn metaobjects:init`, `dotnet meta init`,
+  `cargo meta init`) or `meta init --docs-only --server <port>` for the agent context alone.
+  `--docs-only` and `--config-only` are unchanged, as is a stack that includes `typescript`.
+
 ## [1.3.5] — 2026-12-22
 
 _npm `1.3.5` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.5`, NuGet `1.3.5`, Maven Central `8.3.5` and crates.io `1.3.5`._
