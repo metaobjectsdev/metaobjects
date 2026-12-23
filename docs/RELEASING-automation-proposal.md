@@ -1,7 +1,9 @@
 # Proposal: release automation — Changesets + OIDC Trusted Publishing
 
-**Status:** proposal (not adopted). Companion to [`RELEASING.md`](RELEASING.md) (the
-current manual procedure) and the `releasing` skill (the gated workflow over it).
+**Status:** partly adopted. npm trusted publishing (publishing without a long-lived token)
+is now in place; [`RELEASING.md`](RELEASING.md) is the current procedure. The Changesets
+part is still a proposal, not adopted. The `releasing` skill is the gated workflow over
+the procedure. The "Current state" section below describes 0.11.x.
 
 ## Current state (0.11.x)
 

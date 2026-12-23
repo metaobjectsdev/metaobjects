@@ -41,9 +41,12 @@ Do not bump or publish anything until every check is green. Print each result.
 | **Target version is free** | `npm view @metaobjectsdev/cli@<version> version` (a 404 = free); `git tag -l v<version>` | the target version is NOT already published or tagged (npm versions are permanent — a taken version can never be reused) |
 | CHANGELOG ready | `sed -n '1,20p' CHANGELOG.md`; `ls changelog.d/` | an entry or a fragment exists, or you will add one (see Phase 8). `release.mjs` assembles the `changelog.d/` fragments into `[Unreleased]`; `node scripts/changelog-fragments.mjs --assemble` does it by hand |
 | **`metamodelVersion` moved if the metamodel did** | `node scripts/check-metamodel-version.mjs` | exit 0. It diffs `expected-registry.json` against the last release tag and fails if the vocabulary changed without the version moving. Read its PROSE warning too — a rule can change with no machine-readable footprint (#210 changed only a `rules` string). Fix with `--set <version>`; detail with `--explain`. |
-| **You CAN publish** | `npm whoami` | prints your username (see the note under this table) |
+| **You CAN publish** | `gh run list --workflow publish-npm.yml --event push --limit 1` | the last release's run is `success`, so the trusted publisher works (see the note under this table) |
 
-**Check that you CAN publish.** `scripts/release.mjs` runs `npm whoami` in preflight; do the same
+**Check that you CAN publish.** npm publishes from `publish-npm.yml` with trusted publishing, so no
+token is needed once every package is registered (`scripts/npm-register-trusted-publisher.sh`, run
+by the maintainer right before the first release that uses it). For the `--npm-token` fallback,
+`scripts/release.mjs` runs `npm whoami` in preflight; do the same
 by hand if you are publishing manually, and use an **Automation / bypass-2FA** token. A "Publish"
 token passes `whoami`, shows `read-write`, passes `--dry-run`, and then `EOTP`s on every write,
 at which point `bun publish` falls back to a browser flow that cannot complete non-interactively
@@ -126,7 +129,7 @@ Then spot-check `dist` reflects the change (a deleted file is gone, new code pre
 
 ```bash
 # bump the lockstep set to <version>-rc.1 (sed the "version" field of each)
-rm bun.lock && bun install        # CRITICAL: re-pins workspace:* from the lockfile, not package.json
+node scripts/lock-versions.mjs && bun install --frozen-lockfile   # CRITICAL: re-pins workspace:* from the lockfile, not package.json
 # verify a packed tarball pins siblings to the RC (catches the stale-lockfile bug):
 ( cd server/typescript/packages/cli && bun pm pack --destination /tmp/p )
 tar -xzOf /tmp/p/*.tgz package/package.json | grep '@metaobjectsdev'   # must show <version>-rc.1, no workspace:*
@@ -134,8 +137,9 @@ tar -xzOf /tmp/p/*.tgz package/package.json | grep '@metaobjectsdev'   # must sh
 
 ## Phase 4 — Publish RC to `next`
 
-Publish each in **tier order** (deps before dependents; see RELEASING.md), leaf
-packages last: `( cd <pkg> && bun publish --tag=next )`. RC does not move `latest`.
+Commit only the version change on top of a commit with a green `local-ci`, push the branch, then
+`git tag npm-v<version>-rc.1 && git push origin npm-v<version>-rc.1`. `publish-npm.yml` publishes the
+set in tier order to `next`. RC does not move `latest`.
 
 ## Phase 5 — External smoke test (npm AND pnpm)
 
@@ -158,9 +162,8 @@ and get explicit human confirmation before Phase 7. Do not auto-promote.
 
 ## Phase 7 — Promote to `latest`
 
-Bump the set `-rc.N` → final `<version>`, `rm bun.lock && bun install`, re-verify
-packed deps = `<version>`, commit `chore(release): <version>`, then
-`( cd <pkg> && bun publish )` in tier order.
+`bun run release <version>`: bumps the set, keeps the tested lock, checks the packed files, commits,
+pushes the `npm-v<version>` tag, and waits for `publish-npm.yml` to publish in tier order.
 
 ## Phase 8 — Tag + GitHub release + changelog
 
@@ -204,8 +207,8 @@ version FAILS by design — skip what's done, never force.
 
 ## Common mistakes
 - **Shipping stale `dist`** — forgot `bun run clean && bun run build`; the tarball lacks your change.
-- **Not regenerating `bun.lock`** after a version bump — siblings publish pinned to the *previous* version (uninstallable). Always `rm bun.lock && bun install`, then verify the packed tarball.
-- **`npm publish` instead of `bun publish`** — ships the literal `workspace:*`, breaking every consumer.
+- **Not updating `bun.lock`** after a version bump — siblings publish pinned to the *previous* version (uninstallable). Always `node scripts/lock-versions.mjs && bun install --frozen-lockfile`; never delete the lock, which re-resolves every third-party dependency. Then verify the packed tarball.
+- **`npm publish` in a package directory** — ships the literal `workspace:*`, breaking every consumer.
 - **Bumping NuGet/PyPI/Maven** version refs in docs — those are separate release lines; npm-only.
 - **Trusting "CI is green"** without checking it's green on the *release SHA*.
 - **Auto-promoting to `latest`** — it's immutable; always stop-and-confirm (Phase 6).
@@ -216,12 +219,12 @@ version FAILS by design — skip what's done, never force.
 - "It builds and `bun test` is green on my branch, just publish it" → local green ≠ releasable; the work must be merged + CI-green on the release SHA + RC-smoke-tested first.
 - A required check is `pending`/`fail` on `HEAD` → wait/fix, don't override.
 - Urgency pressure pushing you to skip the RC + npm/pnpm smoke test (Phases 4–5) → those are exactly what protect an immutable `latest`; never collapse them.
-- About to `bun publish` to `latest` without human confirmation → stop.
+- About to publish to `latest` without human confirmation → stop.
 - About to push the site repo without confirming the live deploy → stop.
 
 ## npm credentials and Trusted Publishing
-The npm token type, the read-only auth preflight, and the dated plan to move publishing to
-OIDC Trusted Publishing are in `docs/RELEASING.md` → Prerequisites. Read them before the
+The trusted publisher registration, the few uses left for the npm token, and its read-only auth
+preflight are in `docs/RELEASING.md` → Prerequisites. Read them before the
 first publish of a cut.
 
 Separately, and optional: **Changesets** (per-PR intent files → a reviewable "Version

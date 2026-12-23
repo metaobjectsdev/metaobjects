@@ -71,6 +71,7 @@ import { dirname, join, relative } from "node:path";
 import { FRAGMENT_DIR, assembleChangelog, readFragments, unfoldedFragmentsProblem } from "./lib/changelog-fragments.mjs";
 import { mavenVersion } from "./maven-coordinate.mjs";
 import { TIER_ORDER } from "./publish-set.mjs";
+import { relockProblem, setLockVersions } from "./lock-versions.mjs";
 import { RUST_DIR, assertCargoPublishOutput, assertCargoPublishTarget, candidateRustManifest, rustPublishOrder } from "./lib/rust-release.mjs";
 import {
   appendCandidateLog, candidateChangelog, candidateFragmentMessage, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase, installRestoreHandlers, releasedVersion, run as runStep,
@@ -423,9 +424,15 @@ if (wants("npm")) {
   ok(`npm lockstep set: ${set.length} packages → ${V.npm}, each with the CHANGELOG`);
 
   touch("bun.lock");
-  await run("rm -f bun.lock && bun install");                  // re-pins workspace:* to V.npm
-  await run("bun run clean && bun run build");
-  ok("relocked + clean rebuild");
+  // The tested lock with our version lines moved, which is what pins workspace:* to V.npm
+  // (scripts/lock-versions.mjs).
+  const relocked = setLockVersions(readFileSync(join(ROOT, "bun.lock"), "utf8"), LOCKSTEP.map((p) => p.dir), V.npm);
+  writeFileSync(join(ROOT, "bun.lock"), relocked);
+  await run("bun install --frozen-lockfile");
+  await run("bun run clean && bun run build && bun run typecheck");
+  const lockProblem = relockProblem(relocked, readFileSync(join(ROOT, "bun.lock"), "utf8"));
+  if (lockProblem !== null) die(lockProblem);
+  ok("bun.lock keeps the tested dependencies; clean rebuild + typecheck");
 
   const p = scratch("pack");
   await run(`cd server/typescript/packages/cli && bun pm pack --destination ${p}`);

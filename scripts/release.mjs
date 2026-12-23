@@ -7,20 +7,25 @@
 //   bun run release <version> --yes      # skip the interactive confirm (CI)
 //   bun run release <version> --preflight-only   # run PHASE 0 and stop
 //   bun run release <version> --crates=publish|skip   # override whether the crates ship
+//   bun run release <version> --npm-token        # publish npm from here with a stored token
+//
+// npm is published by .github/workflows/publish-npm.yml with trusted publishing, so no npm token
+// is needed: this script commits, pushes the branch and the `npm-v<version>` tag that starts the
+// workflow, and waits for it. `--npm-token` is the fallback for when the workflow cannot run.
 //
 // The Rust crates publish to crates.io behind the same confirm, after npm, in dependency
 // order, when a file they ship changed since the last `rust-v*` tag (or they never shipped,
 // or expected-registry.json moved). scripts/lib/rust-release.mjs holds those rules.
 //
 // --preflight-only is NOT --dry-run. --dry-run still runs Phase 1, which writes the
-// new version into every package.json of the lockstep set, rebuilds, and regenerates bun.lock —
+// new version into every package.json of the lockstep set and into bun.lock, and rebuilds —
 // nothing reverts that, and this repo carries a scar from a corrupting version bump.
 // --preflight-only returns before any of it, so it is the safe way to exercise a
 // preflight change.
 //
 // Collapses the manual 11-phase ceremony into one command: preflight → bump →
-// build → relock → pack-verify → [CONFIRM] → commit → publish (tier order) → tag →
-// push → smoke-verify. It is the DIRECT-to-`latest` path (no RC) — correct for the
+// relock → build + typecheck → pack-verify → [CONFIRM] → commit → push + `npm-v*` tag →
+// publish (tier order) → smoke-verify. It is the DIRECT-to-`latest` path (no RC) — correct for the
 // common patch/minor where dependencies + package structure don't change; the
 // pack-verify + post-publish external smoke are the safety net the RC used to
 // provide. Use the RC dance manually only when deps/package layout change.
@@ -38,11 +43,13 @@ import { promoteChangelog } from "./lib/changelog-promote.mjs";
 import { FRAGMENT_DIR, assembleChangelog, fragmentProblems, readFragments } from "./lib/changelog-fragments.mjs";
 import { createInterface } from "node:readline/promises";
 import { publishSet } from "./publish-set.mjs";
+import { relockProblem, setLockVersions } from "./lock-versions.mjs";
 import { mavenVersion } from "./maven-coordinate.mjs";
 import {
   RUST_DIR, RUST_TAG_PREFIX, bumpRustManifest, crateVersionTaken, newestRustTag, rustPublishDecision,
   rustPublishOrder,
 } from "./lib/rust-release.mjs";
+import { distTag } from "./npm-tarballs.mjs";
 import { ejectReleaseRefusalAt } from "./eject-release-gate.mjs";
 import {
   releaseBranchRefusal, newestNpmReleaseTag, latestRegressionRefusal, unmergedMaintenanceRefusal,
@@ -53,6 +60,7 @@ const VERSION = process.argv[2];
 const DRY = process.argv.includes("--dry-run");
 const PREFLIGHT_ONLY = process.argv.includes("--preflight-only");
 const YES = process.argv.includes("--yes");
+const NPM_TOKEN_PUBLISH = process.argv.includes("--npm-token");
 const CRATES_MODE = process.argv.find((a) => a.startsWith("--crates="))?.slice("--crates=".length) ?? "auto";
 
 // A scratch root for the post-publish smoke that no stray node_modules can shadow.
@@ -128,7 +136,8 @@ if (dirty.length) die(`uncommitted changes:\n${dirty.join("\n")}\n(commit or sta
 const fragmentErrors = readFragments(FRAGMENT_DIR).flatMap((f) => fragmentProblems(f.name, f.text));
 if (fragmentErrors.length) die(`malformed changelog fragments (${FRAGMENT_DIR}/README.md):\n${fragmentErrors.join("\n")}`);
 
-if (out(`git tag -l v${VERSION}`)) die(`tag v${VERSION} already exists`);
+const NPM_TAG = `npm-v${VERSION}`;
+for (const tag of [`v${VERSION}`, NPM_TAG]) if (out(`git tag -l ${tag}`)) die(`tag ${tag} already exists`);
 
 // `bun publish` tags `latest`, so a version older than the newest release would move
 // `latest` backwards — finish-release gate 6 catches that only after the publish; this
@@ -137,14 +146,15 @@ if (out(`git tag -l v${VERSION}`)) die(`tag v${VERSION} already exists`);
 const latestRefusal = latestRegressionRefusal(VERSION, newestNpmReleaseTag(out));
 if (latestRefusal !== null) die(latestRefusal);
 
-// Can we publish AT ALL? Checked here, before the version bump, because the bump is
+// Can we publish AT ALL with a local token (`--npm-token`)? The workflow needs none.
+// Checked here, before the version bump, because the bump is
 // committed and pushed long before the first `bun publish` — so discovering a dead
 // credential at the publish step strands the release mid-flight. The 0.24.0 cut found
 // BOTH npm paths dead at once (the local token had been revoked per this doc's own
 // advice, and the NPM_TOKEN secret was empty), after PyPI and NuGet had already shipped
 // irreversibly. Note npm answers 404, not 401, for an unauthorized scoped package, so
 // the raw failure reads like "the package does not exist".
-try {
+if (NPM_TOKEN_PUBLISH) try {
   const who = out("npm whoami").trim();
   ok(`npm auth: ${who}`);
 } catch {
@@ -321,12 +331,23 @@ if (rust.publish) {
   ok(`bumped the Rust workspace → ${VERSION} (${rustManifests.length} manifests, Cargo.lock)`);
 }
 
-// --- PHASE 2+3: clean build + relock --------------------------------------
+// --- PHASE 2+3: relock + clean build --------------------------------------
+// The tested bun.lock is kept: only our own version lines move in it (scripts/lock-versions.mjs
+// says why). Compared again after the build, so nothing in between can have re-resolved it.
+const relocked = setLockVersions(readFileSync("bun.lock", "utf8"), set.map((p) => p.dir), VERSION);
+writeFileSync("bun.lock", relocked);
+const assertLockKept = () => {
+  const problem = relockProblem(relocked, readFileSync("bun.lock", "utf8"));
+  if (problem !== null) die(problem);
+};
+sh("bun install --frozen-lockfile", { quiet: true });
+assertLockKept();
+ok(`bun.lock: ${set.length} version lines → ${VERSION}, every dependency as tested`);
 sh("bun run clean", { quiet: true });
 sh("bun run build", { quiet: true });
-ok("clean rebuild");
-sh("rm -f bun.lock && bun install", { quiet: true });
-ok("lockfile regenerated");
+sh("bun run typecheck", { quiet: true });
+assertLockKept();
+ok("clean rebuild + typecheck");
 
 // --- pack-verify: the cli tarball pins siblings to VERSION, no workspace:* --
 const p = mkdtempSync(join(tmpdir(), "rel-pack-"));
@@ -379,7 +400,9 @@ sh("bun scripts/build-site-payload.ts", { quiet: true });
 ok("site payload regenerated for the new version");
 
 // --- PHASE 6: STOP — confirm before the irreversible publish --------------
-console.log(`\n\x1b[1mReady to publish ${VERSION} to npm \`latest\` (IRREVERSIBLE).\x1b[0m`);
+// `bun publish` tags `latest` whatever the version; the workflow sends a candidate to `next`.
+const npmDistTag = NPM_TOKEN_PUBLISH ? "latest" : distTag(VERSION);
+console.log(`\n\x1b[1mReady to publish ${VERSION} to npm \`${npmDistTag}\` (IRREVERSIBLE).\x1b[0m`);
 console.log(`  packages: ${set.length}  |  packed deps: pinned  |  build: clean`);
 console.log(rust.publish
   ? `  and ${crates.length} crates to crates.io (IRREVERSIBLE): ${crates.join(", ")}`
@@ -387,7 +410,7 @@ console.log(rust.publish
 if (DRY) { ok("dry run — stopping before commit/publish/tag (no changes published)"); process.exit(0); }
 if (!YES) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const ans = (await rl.question(`Promote ${VERSION} to latest? (y/N) `)).trim().toLowerCase();
+  const ans = (await rl.question(`Publish ${VERSION} to ${npmDistTag}? (y/N) `)).trim().toLowerCase();
   rl.close();
   if (ans !== "y" && ans !== "yes") die("aborted — nothing published");
 }
@@ -398,15 +421,37 @@ if (rust.publish) sh(`git add ${[...rustManifests, join(RUST_DIR, "Cargo.lock")]
 sh(`git commit -q -m "chore(release): @metaobjectsdev TypeScript packages ${VERSION}"`);
 ok("committed");
 
-// --- PHASE 7: publish to latest, tier order -------------------------------
-const ordered = set;   // publishSet() returns it in tier order, already validated
-for (const pkg of ordered) {
-  sh(`cd ${pkg.dir} && bun publish`, { quiet: true });
-  ok(`published ${pkg.short}@${VERSION}`);
+// --- PHASE 7: publish npm, tier order --------------------------------------
+if (NPM_TOKEN_PUBLISH) {
+  for (const pkg of set) {   // publishSet() returns it in tier order, already validated
+    sh(`cd ${pkg.dir} && bun publish`, { quiet: true });
+    ok(`published ${pkg.short}@${VERSION}`);
+  }
+} else {
+  // The branch goes first: the tag must name a commit the branch holds.
+  sh(`git push origin ${branch}`, { quiet: true });
+  sh(`git tag ${NPM_TAG} && git push origin ${NPM_TAG}`, { quiet: true });
+  ok(`pushed ${branch} and ${NPM_TAG}; publish-npm.yml publishes from it`);
+  const releaseSha = out("git rev-parse HEAD");
+  let run;
+  for (let i = 0; run === undefined && i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 4_000));
+    run = JSON.parse(out(`gh run list --workflow publish-npm.yml --commit ${releaseSha} --event push --limit 1 --json databaseId,url`))[0];
+  }
+  const finish = "  Then finish by hand: the crates, if this release has them, and the smoke test (docs/RELEASING.md).";
+  if (run === undefined) die(`no publish-npm run started for ${NPM_TAG} within 2 minutes. Look at the repository's Actions page.\n${finish}`);
+  console.log(`  waiting for ${run.url}`);
+  try {
+    sh(`gh run watch ${run.databaseId} --exit-status --interval 15`, { quiet: true });
+  } catch {
+    die(`publish-npm did not finish green, so npm may hold only some packages: ${run.url}\n` +
+      `  Once the cause is fixed, this skips the packages that are already published:\n    gh run rerun ${run.databaseId} --failed\n${finish}`);
+  }
+  ok(`published ${set.length} packages at ${VERSION} (${npmDistTag})`);
 }
 
 // --- PHASE 7b: the crates, in dependency order ------------------------------
-// After npm, so a dead npm token (the likelier failure) stops the cut before anything on
+// After npm, so a failed npm publish (the likelier failure) stops the cut before anything on
 // crates.io is permanent. cargo waits for each crate to appear in the index before it
 // returns, so the next crate can resolve it.
 for (const name of crates) {
@@ -414,7 +459,7 @@ for (const name of crates) {
   ok(`published ${name}@${VERSION} to crates.io`);
 }
 
-// --- PHASE 8: push (the tag is NOT cut here) -------------------------------
+// --- PHASE 8: push (the `v` tag is NOT cut here) -------------------------------
 // This script publishes npm, which is one of FOUR registries. The PyPI/NuGet/Maven
 // version bump is a separate, later commit — so at this point the branch states the new npm
 // coordinate and three stale ones, and the site payload committed above says exactly
@@ -428,8 +473,8 @@ for (const name of crates) {
 //
 // So the tag moves to the END of the coordinated cut: `scripts/finish-release.mjs`,
 // which refuses to tag until the payload's coordinates match what actually shipped.
-sh(`git push origin ${branch}`, { quiet: true });
-ok(`pushed ${branch} (tag deferred to finish-release)`);
+if (NPM_TOKEN_PUBLISH) sh(`git push origin ${branch}`, { quiet: true });
+ok(`${branch} is pushed (v${VERSION} tag deferred to finish-release)`);
 
 // --- PHASE 11: post-publish smoke (the RC's safety net) -------------------
 // NOT under tmpdir(). Node's resolution walks UP from the scratch dir, so a stale
@@ -440,12 +485,12 @@ ok(`pushed ${branch} (tag deferred to finish-release)`);
 // absent export resolves against the stale copy and the gate passes.
 const sm = mkdtempSync(join(smokeRoot(), "rel-smoke-"));
 sh(`cd ${sm} && npm init -y`, { quiet: true });
-sh(`cd ${sm} && npm i @metaobjectsdev/cli --prefer-online`, { quiet: true });
+sh(`cd ${sm} && npm i @metaobjectsdev/cli@${npmDistTag} --prefer-online`, { quiet: true });
 const v = out(`cd ${sm} && ./node_modules/.bin/meta --version`);
 if (!v.includes(VERSION)) die(`smoke FAILED: clean install reports ${v}, expected ${VERSION}`);
 ok(`smoke: clean external install → meta --version = ${v}`);
 
-console.log(`\n\x1b[32m\x1b[1m✅ ${VERSION} is live on npm latest${rust.publish ? " and crates.io" : ""}.\x1b[0m`);
+console.log(`\n\x1b[32m\x1b[1m✅ ${VERSION} is live on npm ${npmDistTag}${rust.publish ? " and crates.io" : ""}.\x1b[0m`);
 console.log(`\n\x1b[1mNOT DONE — v${VERSION} is not tagged yet, by design.\x1b[0m`);
 console.log(`   1. Bump PyPI/NuGet/Maven, run \`bun run site:payload\`, commit, push.`);
 console.log(`   2. Tag the ports: python-v${VERSION}, csharp-v${VERSION}, java-v${mavenVersion(VERSION)}` +

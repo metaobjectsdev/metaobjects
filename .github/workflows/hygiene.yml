@@ -1,7 +1,8 @@
 name: hygiene
 
 # Public-repo leak gate: scans a PR's added lines for absolute local paths and
-# private/other-project names (structural patterns; the private denylist is local-only).
+# private/other-project names (structural patterns only), and its commits' author and
+# committer identities for names on the private word list.
 # The scanner lives in .githooks/leak-scan.sh so its pattern literals don't self-trip.
 #
 # THIN WRAPPER: scripts/ci-local.sh is the single definition of this check. This
@@ -27,3 +28,11 @@ jobs:
         env:
           MO_CI_LEAK_BASE: origin/${{ github.base_ref }}
         run: scripts/ci-local.sh --only leak-scan --strict-toolchains
+      # The list is the PRIVATE_DENYLIST repository secret. Only this step gets it: the scan above
+      # prints the lines it matched. The range ends at the PR's own head, not at the merge commit
+      # GitHub makes for this run.
+      - name: Commit identities (vs the private word list)
+        env:
+          PRIVATE_DENYLIST: ${{ secrets.PRIVATE_DENYLIST }}
+          RANGE: origin/${{ github.base_ref }}..${{ github.event.pull_request.head.sha }}
+        run: .githooks/hosted-identity-scan.sh "$RANGE"
