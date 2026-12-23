@@ -27,9 +27,10 @@ here.**
 - **rust: a provider subtype with `extendsBase` may no longer redeclare a base attribute under
   its own name.** The Rust registry exempted every attribute that shared a name with
   `<type>.base` from the ADR-0062 ownership check once `extendsBase` was set, so it accepted a
-  provider definition TypeScript and C# refuse with `ERR_PROVIDER_ATTR_SHADOW`. It now marks the
-  attributes it folds in (`TypeDefinition::folded_base_attrs`, replacing the `extends_base` flag)
-  and exempts only those, and only while they are unchanged from the registered base.
+  provider definition TypeScript and C# refuse with `ERR_PROVIDER_ATTR_SHADOW`. Reading a provider
+  definition now refuses a subtype that redeclares an attribute of a base another provider
+  registered, identical or not, and the registry exempts only an attribute identical to the base's.
+  A plain fold registers as before. `TypeDefinition` is unchanged.
 
 - **codegen-ts: a filtered `rulesNamesFile()` no longer writes an operation it cannot place into
   every file.** An operation with no target to derive (a query from one `object.value` to

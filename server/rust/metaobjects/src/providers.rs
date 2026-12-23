@@ -445,8 +445,6 @@ fn define_from_data(
     for (t, (_, own_attrs, own_rules)) in real.iter().zip(lowered.iter()) {
         let mut attributes = own_attrs.clone();
         let mut child_rules = own_rules.clone();
-        // Names folded in from the base; an attribute the subtype declares itself is not one.
-        let mut folded: HashSet<String> = HashSet::new();
         if t.extends_base && t.sub_type != SUBTYPE_BASE {
             let base_key = format!("{}.{SUBTYPE_BASE}", t.type_name);
             // The base is this definition's own, else one another provider registered.
@@ -460,10 +458,21 @@ fn define_from_data(
                 .map(|(_, a, r)| (a.clone(), r.clone()))
                 .or_else(registered);
             if let Some((base_attrs, base_rules)) = base {
+                // A subtype that redeclares a base attribute claims it; against a base another
+                // provider registered, that is ERR_PROVIDER_ATTR_SHADOW, as in TypeScript and C#.
+                // Checked here, before folding, while the subtype's own attributes are known.
+                if let Some(reg) =
+                    registry.filter(|_| !lowered.iter().any(|(k, _, _)| *k == base_key))
+                {
+                    for a in own_attrs {
+                        if base_attrs.iter().any(|b| b.name == a.name) {
+                            reg.check_attr_ownership(&t.type_name, &t.sub_type, &a.name)?;
+                        }
+                    }
+                }
                 let mut have: HashSet<String> = attributes.iter().map(|a| a.name.clone()).collect();
                 for a in &base_attrs {
                     if have.insert(a.name.clone()) {
-                        folded.insert(a.name.clone());
                         attributes.push(a.clone());
                     }
                 }
@@ -488,7 +497,7 @@ fn define_from_data(
         def.ports = t.ports.clone();
         def.max_occurs = t.max_occurs;
         def.default_name = t.default_name.clone();
-        def.folded_base_attrs = folded;
+        def.extends_base = t.extends_base;
         out.push(def);
     }
     Ok(out)

@@ -18,16 +18,14 @@ fn with_base() -> TypeRegistry {
     r
 }
 
-fn subtype(folded: bool, description: &str) -> TypeDefinition {
+fn subtype(extends_base: bool, description: &str) -> TypeDefinition {
     let mut def = TypeDefinition::new("object", "foo", "foo");
     def.attributes.push(AttrSchema::simple(
         "discriminator",
         Some("string"),
         description,
     ));
-    if folded {
-        def.folded_base_attrs.insert("discriminator".to_string());
-    }
+    def.extends_base = extends_base;
     def
 }
 
@@ -48,7 +46,7 @@ fn a_redeclared_base_attribute_is_refused() {
 }
 
 #[test]
-fn a_folded_mark_on_an_attribute_that_differs_from_the_base_is_still_a_claim() {
+fn an_extends_base_attribute_that_differs_from_the_base_is_still_a_claim() {
     let mut r = with_base();
     let err = r
         .run_as_provider("pack", |r| {
@@ -58,15 +56,15 @@ fn a_folded_mark_on_an_attribute_that_differs_from_the_base_is_still_a_claim() {
     assert_eq!(err.code, ERR_PROVIDER_ATTR_SHADOW, "{err:?}");
 }
 
-fn pack_definition(redeclare: bool) -> serde_json::Value {
+fn pack_definition(redeclare: Option<&str>) -> serde_json::Value {
     let mut children = vec![json!({
         "type": "attr", "subType": "string", "name": "flavour", "min": 0, "max": 1,
         "description": "The pack's own attribute."
     })];
-    if redeclare {
+    if let Some(description) = redeclare {
         children.push(json!({
             "type": "attr", "subType": "string", "name": "discriminator", "min": 0, "max": 1,
-            "description": "d"
+            "description": description
         }));
     }
     json!({
@@ -82,18 +80,21 @@ fn pack_definition(redeclare: bool) -> serde_json::Value {
 #[test]
 fn extends_base_folds_the_base_attribute_without_claiming_it() {
     let mut r = with_base();
-    let def = pack_definition(false);
+    let def = pack_definition(None);
     r.run_as_provider("pack", |r| apply_provider_definition(r, &def))
         .expect("an extendsBase subtype may fold in the base attributes");
     let foo = r.find("object", "foo").expect("object.foo registers");
     assert!(foo.attributes.iter().any(|a| a.name == "discriminator"));
-    assert!(foo.folded_base_attrs.contains("discriminator"));
+    assert_eq!(
+        r.attr_owner("object", "foo", "discriminator"),
+        Some("core"),
+        "a folded attribute keeps the base owner"
+    );
 }
 
-#[test]
-fn extends_base_with_a_redeclared_base_attribute_is_refused() {
+fn assert_redeclaration_refused(description: &str) {
     let mut r = with_base();
-    let def = pack_definition(true);
+    let def = pack_definition(Some(description));
     let err = r
         .run_as_provider("pack", |r| apply_provider_definition(r, &def))
         .expect_err("extendsBase does not license a redeclaration of a base attribute");
@@ -102,4 +103,15 @@ fn extends_base_with_a_redeclared_base_attribute_is_refused() {
         r.find("object", "foo").is_none(),
         "a refused registration leaves no trace"
     );
+}
+
+#[test]
+fn extends_base_with_a_redeclared_base_attribute_is_refused() {
+    // Identical to the base's own attribute: still a claim, as in TypeScript and C#.
+    assert_redeclaration_refused("d");
+}
+
+#[test]
+fn extends_base_with_a_changed_redeclaration_of_a_base_attribute_is_refused() {
+    assert_redeclaration_refused("a different attribute");
 }
