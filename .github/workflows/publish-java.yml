@@ -7,10 +7,12 @@ name: publish-java
 # `mvn -Prelease deploy` from server/java (docs/RELEASING.md).
 #
 # Publishes the versions already in the parent + module poms at the tagged commit
-# (the `7.x` line) — bump them first, commit, then tag. The central-publishing
-# plugin runs with <autoPublish>true</autoPublish> + <waitUntil>published</waitUntil>,
-# so a green run means the artifacts are live on Central (no manual staging
-# promotion). Maven Central versions are immutable.
+# (the `8.x` line) — bump them first, commit, then tag. The central-publishing
+# plugin runs with <autoPublish>false</autoPublish> + <waitUntil>validated</waitUntil>
+# (owner decision 2026-12-23): a green run means the signed bundle is UPLOADED and
+# VALIDATED — it is NOT live yet. The owner presses Publish on the deployment in
+# the Sonatype Central Portal, and only then are the artifacts on Central.
+# Maven Central versions are immutable.
 #
 # One-time setup (repo Settings -> Secrets and variables -> Actions) — ALREADY SET:
 #   MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD = the Central Portal token pair
@@ -19,7 +21,7 @@ name: publish-java
 #   MAVEN_GPG_PASSPHRASE = the key's passphrase (empty here — the signing key is
 #     passphraseless; the empty secret is intentional).
 #
-# Triggers: a `java-v*` tag (e.g. `java-v7.4.3`), or manual workflow_dispatch.
+# Triggers: a `java-v*` tag (e.g. `java-v8.1.1`), or manual workflow_dispatch.
 
 on:
   workflow_dispatch:
@@ -78,7 +80,7 @@ jobs:
           echo "allow-loopback-pinentry" >> ~/.gnupg/gpg-agent.conf
           gpg-connect-agent reloadagent /bye || true
 
-      - name: Deploy to Maven Central (signed, auto-published)
+      - name: Deploy to Maven Central (signed; uploads + validates — the owner publishes in the portal)
         working-directory: server/java
         env:
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
