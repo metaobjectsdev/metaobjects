@@ -1,8 +1,8 @@
 # Files pack (`@metaobjectsdev/pack-files`)
 
 Independent pack ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)) for describing
-how modeled objects serialize to and from local/record files (JSON, JSON Lines, and flat
-`key=value` settings files) and generating zero-dependency TypeScript codecs.
+how modeled objects serialize to and from local/record files (JSON, JSON Lines, flat
+`key=value` settings files, and flat Markdown lists) and generating zero-dependency TypeScript codecs.
 
 - **Provider id:** `metaobjects-files` (`filesProvider` / `provider`)
 - **Stability:** `preview` (`0.1.0`)
@@ -50,7 +50,9 @@ export default defineConfig({
 ## What `recordCodecFile()` writes
 
 - `<outDir>/_codec.ts` — shared pure TypeScript helpers (`CodecIssue`, `DecodeResult`,
-  `decodeLines`, scalar/format/list checks, `key=value` helpers). Imports nothing.
+  `decodeLines` with the `duplicateKeys` repeated-key policy, `readAppendOnly` for byte-positioned
+  append-only reads, `parseMarkdownList` / `formatMarkdownList` for flat `- ` lists,
+  `parseKeyValueLines`, scalar/format/list checks, `key=value` helpers). Imports nothing.
 - `<Name>.codec.ts` — per selected object (plus any referenced `field.object` / `field.map` targets
   and concrete TPH subtypes), importing only `_codec.ts` and sibling `<Target>.codec.ts` modules
   (no `zod`, no `@metaobjectsdev/*` runtime):
@@ -61,6 +63,11 @@ export default defineConfig({
   - `encode<Name>(value)` — returns a plain JSON-ready object with only declared fields in model
     order, honoring `@fileKey` / `@fileFormat` / `@fileListFormat`, with top-level optional fields
     written as `null`.
+  - `rewrite<Name>(raw, changes?)` — a lossless rewrite of a raw record: validates it, applies
+    `changes` (keyed by logical field name), keeps unknown members with their values, and adds no
+    declared member the source does not carry (no null fill-in for absent optional fields, no
+    materialized `@default` values). Emitted for concrete objects; for a TPH base, narrow with the
+    emitted guards and rewrite the concrete subtype.
   - `parse<Name>KeyValue(text)` / `format<Name>KeyValue(value)` — emitted for objects whose fields
     are all scalars or scalar arrays.
 

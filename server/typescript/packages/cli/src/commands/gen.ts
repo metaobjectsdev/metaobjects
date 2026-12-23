@@ -244,9 +244,13 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
 
   // ADR-0023: gen loads leniently, so an unknown attribute (`isAbstrakt: true`, a
   // misspelt `@required`) used to pass without a word while `meta verify` rejected the
-  // same file — and the typo changed what was generated. Say so, naming attribute, node
-  // and file. Advisory: the exit code is unchanged.
-  // The findings come from the same load: the model is loaded once.
+  // same file — and the typo changed what was generated. The unquoted comma is the same
+  // gap from the value side: `description: hello, world` in a one-line YAML record splits
+  // the value, the trailing `world` materializes as an attr that cannot convert, the
+  // lenient load drops it silently and `meta verify` refuses it. Say so, naming attribute,
+  // node and file. Advisory: the exit code is unchanged.
+  // The findings come from the same load: the model is loaded once (a strict re-parse
+  // only when the lenient load left a trace of either kind).
   const metadata = loaded.root;
   const unknownAttrFindings = unknownAttrWarnings(loaded.unknownAttributes, projectRoot);
   const unknownAttrs = unknownAttrFindings.length > 0

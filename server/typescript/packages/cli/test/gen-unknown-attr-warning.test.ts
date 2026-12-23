@@ -42,11 +42,15 @@ function model(opts: { typos: boolean; bareTypo?: boolean }): string {
   });
 }
 
-function setupRepo(opts: { typos: boolean }): string {
+function setupRepo(opts: { typos: boolean; yamlModel?: string }): string {
   mkdirSync(WORKSPACE_TMP, { recursive: true });
   const root = mkdtempSync(join(WORKSPACE_TMP, "gen-unknown-attr-"));
   mkdirSync(join(root, "metaobjects"), { recursive: true });
-  writeFileSync(join(root, "metaobjects", "meta.app.json"), model(opts), "utf8");
+  if (opts.yamlModel !== undefined) {
+    writeFileSync(join(root, "metaobjects", "meta.app.yaml"), opts.yamlModel, "utf8");
+  } else {
+    writeFileSync(join(root, "metaobjects", "meta.app.json"), model(opts), "utf8");
+  }
   mkdirSync(join(root, ".metaobjects"), { recursive: true });
   writeFileSync(join(root, ".metaobjects", "config.json"), JSON.stringify({ schema_version: 1, sources: [] }), "utf8");
   writeFileSync(
@@ -119,6 +123,46 @@ describe("meta gen — unknown attributes are warned about, not swallowed", () =
     try {
       expect(await run(["gen", "--cwd", root])).toBe(0);
       expect(err.join("\n")).not.toContain("ERR_UNKNOWN_ATTR");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("meta gen — a downgraded attr conversion (the unquoted comma)", () => {
+  // One-line YAML record: the unquoted comma splits `description: hello, world`, and the
+  // trailing `world` materializes as an attr whose value cannot convert. The lenient load
+  // drops it behind a WARN_LEGACY warning; `meta verify` refuses the same file.
+  const commaModel = [
+    "metadata:",
+    "  package: app",
+    "  children:",
+    "    - object.value: { name: Thing, children: [{ field.string: { name: a, description: hello, world } }] }",
+    "",
+  ].join("\n");
+
+  test("names the attr and the file as a warning; exit code unchanged", async () => {
+    const root = setupRepo({ typos: false, yamlModel: commaModel });
+    try {
+      expect(await run(["gen", "--cwd", root])).toBe(0);
+      const stderr = err.join("\n");
+      expect(stderr).toContain("ERR_BAD_ATTR_VALUE");
+      expect(stderr).toContain("@world");
+      expect(stderr).toContain("meta.app.yaml");
+      expect(stderr).toContain("meta verify");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a quoted comma is clean: no warning", async () => {
+    const root = setupRepo({
+      typos: false,
+      yamlModel: commaModel.replace("description: hello, world", 'description: "hello, world"'),
+    });
+    try {
+      expect(await run(["gen", "--cwd", root])).toBe(0);
+      expect(err.join("\n")).not.toContain("ERR_BAD_ATTR_VALUE");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

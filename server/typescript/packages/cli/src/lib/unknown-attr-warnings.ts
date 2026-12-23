@@ -7,8 +7,9 @@ import type { LoaderError } from "@metaobjectsdev/metadata";
  */
 export const UNKNOWN_ATTR_GEN_ADVICE =
   "meta gen loads leniently and generated anyway, but `meta verify` rejects this metadata " +
-  "(ADR-0023): fix or remove the attribute — a typo'd one (`isAbstrakt`, `@requird`) " +
-  "silently changes what is generated. `meta gen --strict` stops the run instead.";
+  "(ADR-0023): fix or remove the attribute or the value — a typo'd attribute (`isAbstrakt`, " +
+  "`@requird`) or a stray unquoted comma part (`hello, world`) is dropped silently and changes " +
+  "what is generated. `meta gen --strict` stops the run instead.";
 
 /** What `meta gen --strict` adds when the strict load rejects the model. Nothing was written. */
 export const STRICT_GEN_HINT =

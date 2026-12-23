@@ -107,6 +107,31 @@ export function encodeTaskStatus(value: TaskStatus): Record<string, unknown> {
 }
 
 /**
+ * Rewrite a raw `TaskStatus` record: validate the source, apply `changes`, and return the record to write back.
+ *
+ * Members that `changes` leaves unset (or `undefined`) are kept exactly as the source holds them, unknown ones
+ * included, and declared members the source does not carry are not added. The source is validated; `changes`
+ * are applied as given, so validate untrusted changes with `decodeTaskStatus` first.
+ */
+export function rewriteTaskStatus(raw: unknown, changes?: Partial<TaskStatus>): DecodeResult<Record<string, unknown>> {
+  const dec = decodeTaskStatus(raw);
+  if (dec.ok === false) return dec;
+  const changed = changes ?? ({} as Partial<TaskStatus>);
+  const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+  const c_0 = changed.version;
+  if (c_0 !== undefined) out["v"] = c_0;
+  const c_2 = changed.occurredAt;
+  if (c_2 !== undefined) out["ts"] = encodeUnixTimestamp(c_2, "unixSeconds");
+  const c_3 = changed.taskId;
+  if (c_3 !== undefined) out["task"] = c_3;
+  const c_4 = changed.state;
+  if (c_4 !== undefined) out["state"] = c_4;
+  const c_5 = changed.decisionKey;
+  if (c_5 !== undefined) out["key"] = c_5 ?? null;
+  return { ok: true, value: out };
+}
+
+/**
  * Parse flat `key=value` text into `TaskStatus`. Blank lines and `#` comments are skipped,
  * the last duplicate key wins, one pair of surrounding quotes is stripped (unless `@fileFormat: "raw"`), and a bad value falls back to its `@default`.
  */

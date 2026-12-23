@@ -1,7 +1,7 @@
 # Read and write local record files with generated codecs
 
-Use MetaObjects to describe the typed records stored in local files (JSON, JSON Lines, or flat
-`key=value` configs), generate **zero-dependency** TypeScript codecs from the [`files`](../../packs/files/README.md)
+Use MetaObjects to describe the typed records stored in local files (JSON, JSON Lines, flat
+`key=value` configs, or flat Markdown lists), generate **zero-dependency** TypeScript codecs from the [`files`](../../packs/files/README.md)
 independent pack (`@metaobjectsdev/pack-files`), and keep all file I/O in your own application
 code using standard Node built-ins (`node:fs/promises`).
 
@@ -136,13 +136,16 @@ await runGen({
 
 What `recordCodecFile()` writes into `outDir`:
 
-- `_codec.ts` — shared zero-dependency runtime (`decodeLines`, `parseKeyValueLines`, scalar/format/list checkers).
+- `_codec.ts` — shared zero-dependency runtime (`decodeLines`, `readAppendOnly`,
+  `parseMarkdownList`/`formatMarkdownList`, `parseKeyValueLines`, scalar/format/list checkers).
 - `<Name>.codec.ts` — TypeScript interface/union, `decode<Name>(raw: unknown)` (returns `{ ok: true, value } | { ok: false, issues }`), `encode<Name>(value)` (returns a plain JSON object with top-level optional fields written as `null`), plus `parse<Name>KeyValue` / `format<Name>KeyValue` when the object is flat.
 
 **Contract rules to keep in mind:**
 
 - **Unknown fields are ignored on decode and omitted on encode.** `decode` tolerates extra keys written by newer tools without failing, and drops them from the typed value; `encode` emits only declared fields.
 - **Top-level optional fields are written as `null` on encode**, matching MetaObjects' contract serializer rule.
+- **`rewrite<Name>(raw, changes?)` is the lossless direction** for records you own: it keeps unknown members with their values and never adds a declared member the source record does not carry. See [atomic rewrite](#atomic-rewrite-single-owner-files-only) below.
+- **A repeated key inside one record is a stated decision.** By default the last occurrence wins — that is what `JSON.parse` does, and it is the documented rule. Pass `duplicateKeys: "first"` to `decodeLines` to keep the first occurrence, or `duplicateKeys: "refuse"` to reject the line with a `duplicate_key` issue naming the line and the key.
 - **Unknown discriminator variants** return an issue with `code: "unknown_variant"` on `path: "<discriminator>"`; pass `{ skipUnknownVariants: true }` to `decodeLines` to skip future event types cleanly during rolling upgrades.
 
 ## 3. Read, tail, append, and rewrite with Node built-ins
@@ -167,54 +170,50 @@ export async function readLedger(path: string): Promise<FleetEvent[]> {
 }
 ```
 
-### Tail a live append-only JSONL file (byte offset + torn-line buffer + rotation reset)
-
-`decodeLines` leaves any unterminated trailing line in `rest` (when `eof` is omitted or `false`)
-so a watcher reading mid-write never parses a torn JSON line:
+A record whose JSON object repeats a key keeps the **last** occurrence by default. To decide
+instead, pass `duplicateKeys`:
 
 ```ts
-import { open, stat } from "node:fs/promises";
-import { decodeLines } from "./generated/_codec.js";
+// Keep the first occurrence of a repeated key:
+const firstWins = decodeLines(text, decodeFleetEvent, { duplicateKeys: "first" });
+
+// Or refuse such lines outright — each refused line gets an issue naming the line and the key:
+// { line: 2, path: "branch", code: "duplicate_key", message: 'duplicate key "branch"' }
+const strict = decodeLines(text, decodeFleetEvent, { duplicateKeys: "refuse" });
+```
+
+### Tail a live append-only JSONL file (byte offset + torn-line buffer + rotation reset)
+
+`readAppendOnly` reads the complete records a file gained after a byte position. An unfinished
+trailing line with no final newline is left for the next read (underneath, `decodeLines` leaves it
+in `rest` when `eof` is omitted or `false`, so a watcher reading mid-write never parses a torn
+JSON line); positions count UTF-8 bytes, not characters; and a position past the end of the file
+means the file was truncated or rotated, so reading restarts at the beginning, at line 1. `nextLine` carries
+the issue line numbers across reads:
+
+```ts
+import { readFile } from "node:fs/promises";
+import { readAppendOnly } from "./generated/_codec.js";
 import { decodeFleetEvent, type FleetEvent } from "./generated/FleetEvent.codec.js";
 
 export class LedgerTailer {
   private offset = 0;
-  private rest = "";
   private line = 1;
 
   constructor(private readonly path: string) {}
 
   async poll(): Promise<FleetEvent[]> {
-    const info = await stat(this.path);
-    // Reset cleanly if the file was truncated or rotated.
-    if (info.size < this.offset) {
-      this.offset = 0;
-      this.rest = "";
-      this.line = 1;
+    const bytes = await readFile(this.path);
+    const res = readAppendOnly(bytes, this.offset, decodeFleetEvent, {
+      startLine: this.line,
+      skipUnknownVariants: true,
+    });
+    for (const issue of res.issues) {
+      console.warn(`${this.path}:${issue.line} (${issue.path || "$"}): [${issue.code}] ${issue.message}`);
     }
-    if (info.size === this.offset) return [];
-
-    const len = info.size - this.offset;
-    const buf = Buffer.allocUnsafe(len);
-    const fh = await open(this.path, "r");
-    try {
-      const { bytesRead } = await fh.read(buf, 0, len, this.offset);
-      this.offset += bytesRead;
-      const chunk = this.rest + buf.subarray(0, bytesRead).toString("utf8");
-      const res = decodeLines(chunk, decodeFleetEvent, {
-        startLine: this.line,
-        skipUnknownVariants: true,
-      });
-      // Advance line counter by the number of complete newlines consumed.
-      const consumed = chunk.length - res.rest.length;
-      for (let i = 0; i < consumed; i++) {
-        if (chunk.charCodeAt(i) === 10) this.line++;
-      }
-      this.rest = res.rest;
-      return res.records;
-    } finally {
-      await fh.close();
-    }
+    this.offset = res.nextByte;
+    this.line = res.nextLine;
+    return res.records;
   }
 }
 ```
@@ -238,6 +237,26 @@ export async function appendLedgerEvent(path: string, event: FleetEvent): Promis
 > fields** the other writer added. For shared logs or ledgers, **append rather than rewrite**. Use
 > atomic rewrite only for files your application owns exclusively (such as a settings snapshot or
 > single-writer state file).
+
+To rewrite a record you own without losing anything, use the emitted `rewrite<Name>(raw, changes?)`:
+it validates the record, applies `changes` (keyed by logical field name), keeps every unchanged
+member as written (unknown members and nested objects included), and adds no declared member the source record does not carry — an optional field the
+file never had stays out, and a `@default` value is not materialized. `encode<Name>` is the lossy
+direction: it writes only declared fields and fills absent optional fields with `null`. For a
+polymorphic (TPH) record, narrow with the emitted `is<Subtype>` guards and rewrite the concrete
+subtype.
+
+```ts
+import { readFile } from "node:fs/promises";
+import { rewriteIdleExitConfig } from "./generated/IdleExitConfig.codec.js";
+
+export async function bumpGrace(path: string): Promise<void> {
+  const raw: unknown = JSON.parse(await readFile(path, "utf8"));
+  const rewritten = rewriteIdleExitConfig(raw, { graceSeconds: 600 });
+  if (!rewritten.ok) throw new Error(rewritten.issues.map((i) => `${i.path}: ${i.message}`).join("; "));
+  await writeFileAtomic(path, `${JSON.stringify(rewritten.value, null, 2)}\n`);
+}
+```
 
 ```ts
 import { randomBytes } from "node:crypto";
@@ -304,6 +323,32 @@ export async function saveIdleExitConfig(path: string, cfg: IdleExitConfig): Pro
 strips one pair of surrounding quotes (unless `@fileFormat: "raw"`), converts `on`/`off` back to
 real TypeScript booleans, and falls back to each field's `@default` while returning issues that
 name the offending key.
+
+### Read and write a flat Markdown list
+
+A flat Markdown list — lines of `- item` — is a record-file format for string lists:
+`parseMarkdownList` / `formatMarkdownList` in `_codec.ts`. Blank lines are skipped, item content is
+trimmed, and every other non-blank line is a `bad_line` issue naming its line number. Nested
+lists, `*`/`+` bullets, numbered lists and headings are not part of the format — the file is a
+flat list, full stop.
+
+```ts
+import { readFile } from "node:fs/promises";
+import { formatMarkdownList, parseMarkdownList } from "./generated/_codec.js";
+
+export async function loadWatchedQueues(path: string): Promise<string[]> {
+  const text = await readFile(path, "utf8").catch(() => "");
+  const { items, issues } = parseMarkdownList(text);
+  for (const issue of issues) {
+    console.warn(`${path}: ${issue.message}`);
+  }
+  return items;
+}
+
+export async function saveWatchedQueues(path: string, queues: string[]): Promise<void> {
+  await writeFileAtomic(path, formatMarkdownList(queues));
+}
+```
 
 ## 4. Validate Bash / `jq` writers against `jsonSchemaFile()`
 

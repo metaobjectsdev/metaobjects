@@ -189,8 +189,12 @@ back to the package's. There is no `meta doctor`: `meta eject --list` is the rep
 A copy you changed stays yours.
 
 `meta gen` loads leniently, so an attribute the registry does not know (a typo such as
-`@sensitve`) is a warning and the run goes on. `meta gen --strict` makes it an error, as
-`meta verify` does: it exits 1 and writes nothing.
+`@sensitve`) is a warning and the run goes on. The unquoted comma is the same gap from
+the value side: `description: hello, world` in a one-line YAML record splits the value,
+the trailing `world` becomes an attribute that cannot convert — `meta gen` names it
+(`ERR_BAD_ATTR_VALUE`, with the file) and goes on, `meta verify` refuses the same file.
+`meta gen --strict` makes either an error, as `meta verify` does: it exits 1 and writes
+nothing.
 
 Documentation is generated the same way, from the same list: there is no docs command
 (ADR-0034 Amendment 9). `apiDocsFile()`, `requirementsFile()`,
