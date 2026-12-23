@@ -349,6 +349,8 @@ export {
 } from "./metamodel-docs/index.js";
 export type { MetamodelDocsPage } from "./metamodel-docs/index.js";
 export type { RegistryManifest, ManifestType, ManifestAttr, ManifestChild, ManifestRef } from "./registry-manifest.js";
+// ADR-0071 — the way back from a manifest: a provider for the vocabulary this build lacks.
+export { providerFromManifest, MANIFEST_PROVIDER_ID } from "./manifest-provider.js";
 
 // Registry coverage (SP-G Unit 5) — untested-vocabulary report (manifest vs
 // fixture corpora). NODE-ONLY: registry-coverage.ts statically imports node:fs

@@ -766,6 +766,7 @@ root-level), so you do **not** hand-walk the tree in a `validate` hook.
 ## See also
 
 - [`semantic-modelling.md`](semantic-modelling.md) — how to shape vocabulary of your own before registering it
+- [`metadata-snapshot-format.md`](metadata-snapshot-format.md) — how a model that uses your own vocabulary is read where your provider is not installed (`providerFromManifest`, TypeScript)
 - [`../recipes/extending-metaobjects-with-providers.md`](../recipes/extending-metaobjects-with-providers.md) — hands-on walkthrough
 - [`../ports/typescript.md`](../ports/typescript.md), [`../ports/csharp.md`](../ports/csharp.md), [`../ports/python.md`](../ports/python.md), [`../ports/java.md`](../ports/java.md), [`../ports/kotlin.md`](../ports/kotlin.md) — per-port quickstarts
 - [`templates-and-payloads.md`](templates-and-payloads.md) — the core

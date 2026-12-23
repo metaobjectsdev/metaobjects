@@ -33,6 +33,7 @@ docs/
 │   ├── loaders.md
 │   ├── migrations-and-drift.md
 │   ├── schema-snapshot-format.md    # the expected schema as JSON: what `meta schema --as json` prints and migrate commits
+│   ├── metadata-snapshot-format.md  # one application's model, vocabulary and build facts in one file, for a server that reads snapshots (ADR-0071)
 │   ├── migrations/                  # per-version migration guides (start at upgrading-1.0-to-1.1.md for 1.0.x → 1.1)
 │   ├── api-contract.md          # cross-port REST contract (the universal browser client speaks it)
 │   ├── abstracts-and-inheritance.md # abstract: true + extends: — author-side shape reuse
@@ -100,6 +101,7 @@ this tree is documentation, not the source of truth.
 | Restyle the generated forms and grids with your own components, or generate a list, create and edit screen per entity (`componentMap`, `recordAdmin()`; TypeScript) | [`features/ui-catalog.md`](features/ui-catalog.md) |
 | Export the reporting vocabulary to Cube (`cube-model`: cubes, joins, rollups; the `cube` lane that checks it against a real Cube) | [`features/cube-export.md`](features/cube-export.md) |
 | Build the data a model explorer reads (the docs view, `explorer.json`, from the loaded model, `meta verify --format json`, the generated-file manifest and the routes) | [`features/docs-view.md`](features/docs-view.md), [`features/explorer-data.md`](features/explorer-data.md) |
+| Send an application's metadata to a server that does not have its code, your own types included (the metadata snapshot file; read in TypeScript) | [`features/metadata-snapshot-format.md`](features/metadata-snapshot-format.md) |
 | Build the model explorer site: what the software does, the model map, requirement pages, the matrix, trace and gaps (`docsSiteFile()`) | [`features/explorer-site.md`](features/explorer-site.md) |
 | Wire prompt construction (FR-004) | [`features/templates-and-payloads.md`](features/templates-and-payloads.md) |
 | Share a metadata shape across multiple instances (abstracts, `extends:`) | [`features/abstracts-and-inheritance.md`](features/abstracts-and-inheritance.md) |
