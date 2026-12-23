@@ -34,8 +34,8 @@ const MANIFESTS = [
 
 /**
  * Why a commit is more than a version commit, or `null`. `bumps` holds `old→new` for each released
- * version moved by it or the version commits before it; those are the only edits allowed outside the
- * release notes.
+ * version moved by it or the few commits before it (`MAX_VERSION_COMMITS` in all); those are the only
+ * edits allowed outside the release notes.
  *
  * @param {readonly Change[]} changes
  * @param {ReadonlySet<string>} bumps
