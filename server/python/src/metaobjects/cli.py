@@ -469,9 +469,11 @@ def _load_root(
 ) -> tuple[MetaData | None, list[str]]:
     """Load metadata; return ``(root, error_messages)``. ``root`` is None on error.
 
-    ``unknown_attr_out`` — when given on a LENIENT load, a second strict load of the
-    same metadata is run and its ``ERR_UNKNOWN_ATTR`` findings are appended, formatted,
-    so ``gen`` can warn about what ``verify`` would reject instead of staying silent.
+    ``unknown_attr_out`` — when given on a LENIENT load, the ERR_UNKNOWN_ATTR findings a
+    STRICT load of the same metadata would raise are appended, formatted, so ``gen`` can warn
+    about what ``verify`` would reject instead of staying silent. They are derived IN MEMORY
+    from the one lenient tree (Check 0 re-run over the loaded root — the TS
+    ``loadMemoryWithFindings`` derivation), so the model is never parsed a second time.
 
     ``strict`` (ADR-0023, #96) — when True, an undeclared own ``@attr`` →
     ``ERR_UNKNOWN_ATTR``. Defaults False so ``gen`` / ``docs`` keep the legacy
@@ -524,7 +526,9 @@ def _load_root(
     try:
         result = load(strict)
         if unknown_attr_out is not None and not strict and not result.errors:
-            unknown_attr_out.extend(_unknown_attr_findings(load(True)))
+            # See `_load_root_from_collection`: the strict findings, derived from this one
+            # lenient tree — Check 0 is a pure function of the tree and the registry.
+            unknown_attr_out.extend(_strict_unknown_attr_findings(result.root, providers))
     except OSError as e:
         # `DirectorySource.expand()` walks via `iterdir()` (not `rglob()`, so it
         # can follow a symlinked subdirectory — the I1 fix) and raises a plain
@@ -651,15 +655,13 @@ def _load_root_from_collection(
         msgs = [f"{e.code}: {e.message}" for e in result.errors]
         return None, msgs
     if unknown_attr_out is not None and not strict:
-        # See `_load_root`: what a strict load (`verify`) would reject, for `gen` to warn.
-        try:
-            strict_result = _load_collection_result(
-                collection, strict=True, providers=providers, libraries=libraries
-            )
-        except ParseError:
-            strict_result = None
-        if strict_result is not None:
-            unknown_attr_out.extend(_unknown_attr_findings(strict_result))
+        # See `_load_root`: what a strict load (`verify`) would reject, for `gen` to warn —
+        # derived IN MEMORY from the lenient tree above (Check 0 re-run over the loaded root),
+        # so `gen` parses the model ONCE, never a second strict pass (the TS
+        # `loadMemoryWithFindings` derivation). A strict load adds nothing over a lenient one
+        # for an `@attr` except that rejection, and Python's parser is strict-blind for bare
+        # keys (it drops them in BOTH modes), so there is no second-parse case here either.
+        unknown_attr_out.extend(_strict_unknown_attr_findings(result.root, providers))
     return result.root, []
 
 
@@ -685,12 +687,28 @@ def _format_unknown_attr(err: MetaError) -> str:
     return f"{head}\n  in {where}" if where else head
 
 
-def _unknown_attr_findings(result: LoadResult) -> list[str]:
-    """The ERR_UNKNOWN_ATTR findings of a STRICT load, formatted for ``gen``."""
+def _unknown_attr_findings_from_errors(errors: list[MetaError]) -> list[str]:
+    """Format the ERR_UNKNOWN_ATTR members of *errors* for ``gen`` (one line each)."""
     return [
-        _format_unknown_attr(e) for e in result.errors
+        _format_unknown_attr(e) for e in errors
         if (e.code.value if hasattr(e.code, "value") else e.code) == ErrorCode.ERR_UNKNOWN_ATTR.value
     ]
+
+
+def _strict_unknown_attr_findings(root: MetaData, providers: list[object] | None) -> list[str]:
+    """What a STRICT load of *root* would reject as unknown attributes, formatted for ``gen``.
+
+    Re-runs Check 0 of the attribute-schema pass IN MEMORY over the already-loaded tree with
+    the SAME registry the lenient load composed from the same providers — one parse, not two
+    (mirrors the TS ``loadMemoryWithFindings`` derivation)."""
+    from metaobjects.core_types import core_providers
+    from metaobjects.loader.validation_passes import strict_unknown_attr_errors
+    from metaobjects.provider import compose_registry
+
+    all_providers = [*core_providers, *providers] if providers else list(core_providers)
+    return _unknown_attr_findings_from_errors(
+        strict_unknown_attr_errors(root, compose_registry(all_providers))
+    )
 
 
 def _print_unknown_attr_warnings(findings: list[str]) -> None:

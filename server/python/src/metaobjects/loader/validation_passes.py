@@ -663,6 +663,24 @@ def _validate_attr_schema(
                         )
 
 
+def strict_unknown_attr_errors(root: MetaData, registry: TypeRegistry) -> list[MetaError]:
+    """The ERR_UNKNOWN_ATTR findings a STRICT load of this tree would raise, computed
+    IN MEMORY from an already-loaded root — Check 0 re-run, no second parse.
+
+    Mirrors the TS ``loadMemoryWithFindings`` derivation (``sdk/src/memory.ts``): a strict
+    load adds nothing over a lenient one for an ``@attr`` except Check 0's rejection of an
+    own attr no registered provider declares, and Check 0 is a pure function of the tree and
+    the registry — so a command that loaded leniently (``meta gen``) can name what a strict
+    load (``verify``) would reject from its ONE load instead of parsing the model twice.
+    The whole Check-0-adjacent pass runs (required attrs, allowed values, …); everything
+    except ERR_UNKNOWN_ATTR is filtered out, which is exactly what a strict load's findings
+    channel keeps.
+    """
+    errors: list[MetaError] = []
+    _validate_attr_schema(root, registry, errors, strict=True)
+    return [e for e in errors if e.code == ErrorCode.ERR_UNKNOWN_ATTR]
+
+
 # ---------------------------------------------------------------------------
 # Pass: field.enum @values content validation (cross-language contract)
 # ---------------------------------------------------------------------------
