@@ -458,6 +458,16 @@ describe("the emitted modules", () => {
   const files = (dir: string): string[] =>
     readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.startsWith(".metaobjects")).sort();
 
+  const diagnostics = (dir: string, of: readonly string[]): string[] => {
+    const program = ts.createProgram(of.map((f) => join(dir, f)), {
+      strict: true, noEmit: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true, noUnusedLocals: true,
+      noUnusedParameters: true, noPropertyAccessFromIndexSignature: true, verbatimModuleSyntax: true, isolatedModules: true,
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+      skipLibCheck: true, types: ["bun-types"],
+    });
+    return ts.getPreEmitDiagnostics(program).map((d) => `${d.file?.fileName.slice(dir.length)}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
+  };
+
   for (const layout of ["flat", "package"] as const) {
     test(`${layout} layout: import only the DatabaseSync type and compile under the strictest settings`, async () => {
       const dir = scratch();
@@ -477,15 +487,33 @@ describe("the emitted modules", () => {
         'export const paged: SlotFilter = { and: [{ sort: "sort:desc" }] };',
         "",
       ].join("\n"));
-      const program = ts.createProgram(files(dir).map((f) => join(dir, f)), {
-        strict: true, noEmit: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true, noUnusedLocals: true,
-        noUnusedParameters: true, noPropertyAccessFromIndexSignature: true, verbatimModuleSyntax: true, isolatedModules: true,
-        target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
-        skipLibCheck: true, types: ["bun-types"],
-      });
-      expect(ts.getPreEmitDiagnostics(program).map((d) => `${d.file?.fileName.slice(dir.length)}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`)).toEqual([]);
+      expect(diagnostics(dir, files(dir))).toEqual([]);
     }, 60_000);
   }
+
+  test("a unique key named like a reverse finder declares no second function", async () => {
+    const dir = scratch();
+    const model = JSON.stringify({
+      "metadata.root": { package: "acme::news", children: [
+        { "object.entity": { name: "Owner", children: [
+          { "source.rdb": { "@table": "owners" } },
+          { "field.string": { name: "code" } },
+          { "identity.primary": { name: "pk", "@fields": "code" } },
+        ] } },
+        { "object.entity": { name: "NewsSettings", children: [
+          { "source.rdb": { "@table": "news_settings" } },
+          id, key,
+          { "field.string": { name: "ownerCode" } },
+          { "field.string": { name: "ownerCodeIn" } },
+          { "identity.reference": { name: "ownerRef", "@fields": "ownerCode", "@references": "Owner" } },
+          { "identity.secondary": { name: "ownerKey", "@fields": "ownerCode" } },
+          { "identity.secondary": { name: "ownerInKey", "@fields": "ownerCodeIn" } },
+        ] } },
+      ] },
+    });
+    await generate(dir, await load(model), [nodeSqliteQueriesFile()]);
+    expect(diagnostics(dir, files(dir))).toEqual([]);
+  }, 60_000);
 
   test("the filter option narrows the objects, and none covered writes no support module", async () => {
     const dir = scratch();

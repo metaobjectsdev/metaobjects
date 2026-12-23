@@ -121,7 +121,8 @@ function writeEntityFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void
     decode: (row) => `${w.use("decodeRow", s)}<${obj.name}>(COLUMNS, ${row})`,
   };
   writeFindById(w, findByIdFnName(obj.name), surface, ctx);
-  writeFindByKeys(w, surface, ctx);
+  const reverse = reverseFksFor(obj).flatMap((fk) => [reverseFinderFnName(obj, fk.fkField), reverseFinderInFnName(obj, fk.fkField)]);
+  writeFindByKeys(w, surface, ctx, obj, reverse);
   writeList(w, surface, ctx);
   const { fieldName: pk, tsType: pkType } = getPkInfo(obj, ctx);
   const db = w.useType("DatabaseSync", "node:sqlite");
@@ -312,10 +313,10 @@ function writeFindById(w: TsWriter, fnName: string, surface: Surface, ctx: Rende
  * `find<Entity>By<Key>` for each `identity.secondary`. One with a `@where` or an `@expr` is left out:
  * its fields alone do not name one row. Two keys over the same fields share the one function.
  */
-function writeFindByKeys(w: TsWriter, surface: Surface, ctx: RenderContext, keyed: MetaObject = surface.obj): void {
+function writeFindByKeys(w: TsWriter, surface: Surface, ctx: RenderContext, keyed: MetaObject = surface.obj, taken: readonly string[] = []): void {
   const { obj } = surface;
   const columns = new Map(surface.columns.map((c) => [c.key, c.field]));
-  const written = new Set([findByIdFnName(obj.name)]);
+  const written = new Set([findByIdFnName(obj.name), ...taken]);
   for (const identity of obj.secondaryIdentities()) {
     if (identity.attr(IDENTITY_ATTR_WHERE) !== undefined || identity.attr(IDENTITY_ATTR_EXPR) !== undefined) continue;
     const { fields } = identity;
