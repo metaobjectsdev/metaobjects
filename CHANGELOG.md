@@ -10,6 +10,13 @@ here.**
 
 ## [Unreleased]
 
+- **cli: `meta verify --templates` and `meta prompt-snapshot` read the template directory from
+  `templates` in `metaobjects.config.ts`.** They always looked in `prompts/`, while the Python port
+  reads the same `templates` key from `metaobjects.config.yaml`, so a project whose bodies live
+  elsewhere failed only in TypeScript. The key is relative to the config file. An explicit
+  `--prompts <dir>` still wins, and with neither the default stays `prompts/`. An unresolved ref's
+  `ERR_PARTIAL_UNRESOLVED` names the directory it searched and where that directory came from.
+
 ## [1.3.5] — 2026-12-22
 
 _npm `1.3.5` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.5`, NuGet `1.3.5`, Maven Central `8.3.5` and crates.io `1.3.5`._

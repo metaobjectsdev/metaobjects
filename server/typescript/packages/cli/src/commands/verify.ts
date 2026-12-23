@@ -158,12 +158,11 @@ import {
 } from "@metaobjectsdev/render";
 import { describeLoadError, reportLoadError } from "../lib/load-error.js";
 import { describeError } from "../lib/error-text.js";
+import { promptsDirOrigin, resolvePromptsDir } from "../lib/prompts-dir.js";
 import {
   scanUuidPlaces, uuidPlacesOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumnResult, type UuidScanDialect,
 } from "../lib/uuid-values-check.js";
 import { sql } from "kysely";
-
-const DEFAULT_PROMPTS_DIR = "prompts";
 
 // Loader error code (from @metaobjectsdev/metadata's ERROR_CODES) raised by the
 // ADR-0023 strict-attr check for an undeclared/typo'd own @attr. Not individually
@@ -453,7 +452,9 @@ export async function verifyCommand(
   // loaded, which is every project that declares no scope.
   const schemaScope = collection.inMigrateScope;
 
-  const promptsDir = join(projectRoot, flags.prompts ?? DEFAULT_PROMPTS_DIR);
+  // `--prompts`, else `templates` in metaobjects.config.ts, else `prompts/` (lib/prompts-dir.ts).
+  const { dir: promptsDir, source: promptsDirSource } =
+    resolvePromptsDir(projectRoot, genConfigDir, flags.prompts, forgeConfig?.templates);
   const provider = new FileProvider(promptsDir);
 
   // The advisory sections, captured as the gates run so the structured payload
@@ -1414,7 +1415,8 @@ export async function verifyCommand(
         if (text === undefined) {
           log.error(
             `[${tmpl.name}] (${label}) ${ERR_PARTIAL_UNRESOLVED}: ref "${ref}" did not resolve under ${promptsDir}` +
-              ` — create ${join(promptsDir, `${ref}.mustache`)} (or .jinja, .j2, .txt), or point --prompts at the directory that holds it`,
+              ` (${promptsDirOrigin(promptsDirSource)})` +
+              ` — create ${join(promptsDir, `${ref}.mustache`)} (or .jinja, .j2, .txt), or point \`templates\` in metaobjects.config.ts (or --prompts) at the directory that holds it`,
           );
           errorCount++;
           anyErrorHere = true;

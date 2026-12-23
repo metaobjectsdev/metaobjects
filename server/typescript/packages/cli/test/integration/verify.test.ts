@@ -294,6 +294,68 @@ describe("meta verify", () => {
   });
 });
 
+// `templates` in metaobjects.config.ts names the template directory — the key the Python
+// port reads from metaobjects.config.yaml. Before it was read here, this CLI always looked
+// in `prompts/`, so a project whose bodies live elsewhere failed only in TypeScript.
+describe("meta verify — templates directory from metaobjects.config.ts", () => {
+  function scaffoldConfigured(templates: string | undefined): string {
+    const tmp = mkdtempSync(join(tmpdir(), "metaobjects-verify-config-"));
+    mkdirSync(join(tmp, "metaobjects"), { recursive: true });
+    writeFileSync(join(tmp, "metaobjects", "meta.ai.json"), JSON.stringify(META), "utf8");
+    mkdirSync(join(tmp, "bodies", "prompt"), { recursive: true });
+    writeFileSync(join(tmp, "bodies", "prompt", "strategy.mustache"), "Hi {{displayName}}.", "utf8");
+    const key = templates === undefined ? "" : `templates: ${JSON.stringify(templates)}, `;
+    writeFileSync(join(tmp, "metaobjects.config.ts"), `export default { ${key}generators: [] };\n`, "utf8");
+    return tmp;
+  }
+
+  test("resolves template refs under the configured directory", async () => {
+    const tmp = scaffoldConfigured("bodies");
+    try {
+      expect(await run(["verify", "--templates", "--cwd", tmp])).toBe(0);
+      expect([...out, ...err].join("\n")).toContain("1 template(s) clean");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("an explicit --prompts still wins over the config", async () => {
+    const tmp = scaffoldConfigured("bodies");
+    try {
+      expect(await run(["verify", "--templates", "--cwd", tmp, "--prompts", "elsewhere"])).toBe(1);
+      const line = [...out, ...err].find((l) => l.includes(ERR_PARTIAL_UNRESOLVED));
+      expect(line).toContain(join(tmp, "elsewhere"));
+      expect(line).toContain("named by --prompts");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("with no key the default stays prompts/, and the error names it", async () => {
+    const tmp = scaffoldConfigured(undefined);
+    try {
+      expect(await run(["verify", "--templates", "--cwd", tmp])).toBe(1);
+      const line = [...out, ...err].find((l) => l.includes(ERR_PARTIAL_UNRESOLVED));
+      expect(line).toContain(`did not resolve under ${join(tmp, "prompts")}`);
+      expect(line).toContain("the default");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("an unresolved ref names the configured directory it searched", async () => {
+    const tmp = scaffoldConfigured("missing-bodies");
+    try {
+      expect(await run(["verify", "--templates", "--cwd", tmp])).toBe(1);
+      const line = [...out, ...err].find((l) => l.includes(ERR_PARTIAL_UNRESOLVED));
+      expect(line).toContain(`did not resolve under ${join(tmp, "missing-bodies")}`);
+      expect(line).toContain("from `templates` in metaobjects.config.ts");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
 // ADR-0061: a template body may be a Jinja file beside the Mustache ones. The same gate
 // checks it, walking the Jinja syntax, and the diagnostic names the .jinja file and line.
 describe("meta verify — Jinja template bodies", () => {

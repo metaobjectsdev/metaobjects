@@ -280,6 +280,14 @@ export interface MetaobjectsGenConfig extends Omit<ResolvedGenConfig, "dbImport"
   /** Path prefix applied to generated route registrations + hook fetch URLs. Defaults to "". */
   apiPrefix?: string;
   /**
+   * The directory template refs (`@textRef`, an email part ref) resolve from, relative to
+   * the directory this config file sits in (or absolute). Read by `meta verify --templates`
+   * and `meta prompt-snapshot`; an explicit `--prompts <dir>` still wins. Unset means
+   * `prompts/` under the project root. The same key the Python port reads from
+   * `metaobjects.config.yaml`. Nothing here affects codegen.
+   */
+  templates?: string;
+  /**
    * Whether abstract entities (`@isAbstract: true`) emit their shape artifact
    * (the type-only interface / value-object file from the entity-file
    * generator). Defaults to `true`. Instance/write artifacts (forms, CRUD/read

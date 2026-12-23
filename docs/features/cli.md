@@ -196,7 +196,7 @@ divergence that costs a polyglot adopter an afternoon:
 
 | Port | Converged (use this) | Still accepted | Notes |
 |---|---|---|---|
-| Node `meta` | `--prompts <dir>` | — | the reference; always spelled this way |
+| Node `meta` | `--prompts <dir>` | — | the reference; always spelled this way. With no flag, `templates` in `metaobjects.config.ts` (relative to that file) names the directory, the key Python reads from `metaobjects.config.yaml`; the flag wins over it |
 | `metaobjects` (Python) | `--prompts <dir>` | `--templates-root <dir>` | alias, deprecated in 1.1 |
 | `dotnet meta` (C#) | `--prompts <dir>` | `--templates <root>` (inline value) | alias, deprecated in 1.1 |
 
