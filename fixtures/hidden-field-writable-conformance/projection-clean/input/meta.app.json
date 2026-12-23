@@ -1,0 +1,37 @@
+{
+  "metadata.root": {
+    "package": "acme::app",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Account",
+          "children": [
+            { "source.rdb": { "@table": "accounts" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "role" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "AccountSummary",
+          "children": [
+            { "source.rdb": { "@kind": "view", "@view": "v_account_summary" } },
+            { "field.long": { "name": "id", "extends": "Account.id" } },
+            {
+              "field.string": {
+                "name": "role",
+                "extends": "Account.role",
+                "children": [
+                  { "view.hidden": {} }
+                ]
+              }
+            },
+            { "identity.primary": { "name": "pk", "extends": "Account.pk" } }
+          ]
+        }
+      }
+    ]
+  }
+}

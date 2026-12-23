@@ -49,6 +49,17 @@ public sealed class SystemsRulesConformanceTests : IDisposable
             "Could not locate fixtures/systems-conformance/quillhaven/ by walking up from " + AppContext.BaseDirectory);
     }
 
+    private static List<(string Severity, string Code, string Path)> ExpectedBaseFindings(string repo)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Corpus, "expected", "base-findings.json")));
+        return doc.RootElement.GetProperty(repo).EnumerateArray()
+            .Select(e => (
+                e.GetProperty("severity").GetString()!,
+                e.GetProperty("code").GetString()!,
+                e.TryGetProperty("path", out var p) ? p.GetString()! : ""))
+            .ToList();
+    }
+
     private static List<JsonElement> AllCases()
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Corpus, "cases.json")));
@@ -211,11 +222,13 @@ public sealed class SystemsRulesConformanceTests : IDisposable
 
     [Theory]
     [MemberData(nameof(RepoNames))]
-    public void Rules_each_repository_raises_no_model_rule_finding_and_no_rules_gate_finding(string repo)
+    public void Rules_each_repository_raises_no_error_and_matches_expected_base_findings(string repo)
     {
         var dir = Path.Combine(Repos, repo);
         var root = Load(dir);
-        Assert.Empty(Findings(root));
+        var got = Findings(root);
+        Assert.DoesNotContain(got, f => f.Severity == "error");
+        Assert.Equal(ExpectedBaseFindings(repo), got);
         Assert.Empty(RulesFindings(root, dir));
     }
 

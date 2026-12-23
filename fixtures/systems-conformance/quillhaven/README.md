@@ -77,8 +77,8 @@ the day it does. No repository depends on it; the case `the-stub-gives-way` adds
 ## The verify cases
 
 The core rules `meta verify` runs over the systems vocabulary (ADR-0070 Amendment 5) are pinned
-by the `"stage": "verify"` cases of `cases.json`, each a change to `quillhaven-parcels`. Every
-repository raises no finding as committed.
+by `expected/base-findings.json` (each committed repository raises no error; its security
+advisories are pinned) and the `"stage": "verify"` cases of `cases.json`.
 
 | Rule | Code | Cases |
 |---|---|---|
@@ -86,6 +86,10 @@ repository raises no finding as committed.
 | An eventing or batch API an app provides is carried by one resource of its system | `ERR_API_NOT_CARRIED` | `an-event-api-no-resource-carries`, `an-event-api-two-resources-carry` |
 | The extract chain | `ERR_EXTRACT_NOT_GRANTED`, `WARN_MATVIEW_NEVER_REFRESHED` (the design's `ADV_`), `ERR_EXTRACT_SHAPE_MISMATCH` | `an-extract-from-an-ungranted-resource`, `an-extract-from-an-ungranted-schema`, `a-materialized-view-never-refreshed`, `an-extract-missing-a-promised-field` |
 | A job's schedule keeps its batch API's promise | `ERR_SCHEDULE_BREAKS_PROMISE` | `a-schedule-after-the-promised-time`, `a-schedule-rarer-than-the-promise`, `an-import-scheduled-rarer-than-its-files` |
+| A client app holds no backing-store grant | `ERR_CLIENT_STORE_GRANT` | `a-client-app-with-a-store-grant`, `a-client-app-with-only-an-api-grant` |
+| A running service does not own a database schema (advice) | `WARN_SERVICE_RUNS_AS_OWNER` | `a-service-running-as-schema-owner`, `a-job-running-as-schema-owner` |
+| One declared credential is not shared by two roles (advice) | `WARN_CREDENTIAL_SHARED` | `a-credential-shared-by-two-roles`, `a-credential-held-by-one-role` |
+| A `grant.api` over a multi-operation API names its operations (advice) | `WARN_GRANT_ALL_OPERATIONS` | `a-grant-of-all-operations-on-a-multi-operation-api`, `a-grant-scoped-to-named-operations` |
 
 The provider rule runs over the repository's own sources only. Ledger imports Parcels' contract
 package and not its system, so in Ledger's repository `ShipmentEvents` has no provider in sight,

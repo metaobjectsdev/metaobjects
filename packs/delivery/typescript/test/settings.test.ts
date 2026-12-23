@@ -148,3 +148,91 @@ describe("Quillhaven setups: settings", () => {
     }
   }
 });
+
+describe("ERR_SECRET_VALUE_IN_SETTINGS with object.settings (@secret)", () => {
+  test("a plain value for a @secret setting fails; a { key } reference or non-secret setting passes", async () => {
+    const { MetaDataLoader, InMemoryStringSource, composeRegistry, coreProviders } = await import("@metaobjectsdev/metadata");
+    const { configProvider } = await import("../../../config/typescript/src/index.js");
+    const { provider: deliveryProvider, ERR_SECRET_VALUE_IN_SETTINGS } = await import("../src/index.js");
+
+    const modelYaml = `
+metadata:
+  package: acme
+  children:
+    - organization.company: { name: Acme }
+    - location.jurisdiction:
+        name: US
+        countries: [US]
+        children:
+          - location.region: { name: UsEast }
+    - environment.stage:
+        name: Production
+        owner: Acme
+        purpose: production
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - app.service: { name: api }
+    - deployment.system:
+        name: shop-prod
+        system: Shop
+        environment: Production
+        locations: [US.UsEast]
+    - object.settings:
+        name: Stripe
+        children:
+          - field.string: { name: apiKey, secret: true }
+          - field.string: { name: webhookSecret, secret: true, envName: STRIPE_HOOK_SECRET }
+          - field.string: { name: mode }
+`;
+    const registry = composeRegistry([...coreProviders, configProvider, deliveryProvider]);
+    const res = await new MetaDataLoader({ registry, strict: true }).load([
+      new InMemoryStringSource(modelYaml, { id: "meta.acme.yaml", format: "yaml" }),
+    ]);
+    expect(res.errors).toEqual([]);
+
+    const baseDoc = {
+      platforms: { docker: { emitter: "compose" } },
+      targets: { prod: { platform: "docker", country: "US" } },
+      placement: [{ location: "US.UsEast", target: "prod" }],
+      secrets: { stores: { vault: { product: "openbao" } }, generated: { docker: "vault" }, adopted: "vault" },
+    };
+
+    const bad = await settingsFrom({
+      ...baseDoc,
+      environments: {
+        Production: {
+          variables: {
+            "acme::Shop.api": {
+              STRIPE_API_KEY: "sk_live_plaintext",
+              STRIPE_HOOK_SECRET: "whsec_plaintext",
+              STRIPE_MODE: "live",
+            },
+          },
+        },
+      },
+    });
+    const badFindings = settingsFindings(res.root, bad);
+    expect(badFindings.map((f) => [f.severity, f.code, f.path])).toEqual([
+      ["error", ERR_SECRET_VALUE_IN_SETTINGS, "/environments/Production/variables/acme::Shop.api/STRIPE_API_KEY"],
+      ["error", ERR_SECRET_VALUE_IN_SETTINGS, "/environments/Production/variables/acme::Shop.api/STRIPE_HOOK_SECRET"],
+    ]);
+
+    const clean = await settingsFrom({
+      ...baseDoc,
+      environments: {
+        Production: {
+          variables: {
+            "acme::Shop.api": {
+              STRIPE_API_KEY: { key: "ACME_STRIPE_API_KEY" },
+              STRIPE_HOOK_SECRET: { key: "ACME_STRIPE_HOOK_SECRET" },
+              STRIPE_MODE: "live",
+            },
+          },
+        },
+      },
+    });
+    expect(settingsFindings(res.root, clean)).toEqual([]);
+  });
+});

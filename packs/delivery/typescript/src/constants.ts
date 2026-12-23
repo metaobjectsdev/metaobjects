@@ -213,6 +213,8 @@ export const ERR_PRODUCT_CANNOT = "ERR_PRODUCT_CANNOT";
 export const ERR_PRODUCT_PROTOCOL_MISMATCH = "ERR_PRODUCT_PROTOCOL_MISMATCH";
 /** A platform in use has no store for generated credentials, or the model adopts a key and no store for adopted keys is named. */
 export const ERR_SECRET_STORE_UNSET = "ERR_SECRET_STORE_UNSET";
+/** A settings file writes a plain value for a secret variable (a secret contract variable or an `@secret` field of an `object.settings`). */
+export const ERR_SECRET_VALUE_IN_SETTINGS = "ERR_SECRET_VALUE_IN_SETTINGS";
 /** Advisory: a deployment or provision names a zone and its target has no zones, so it runs in the region. */
 export const WARN_TARGET_NO_ZONES = "WARN_TARGET_NO_ZONES";
 /** Advisory: a resource's product gives something up to offer what it offers. */

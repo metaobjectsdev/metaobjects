@@ -45,6 +45,9 @@ def _corpus() -> Path:
 CORPUS = _corpus()
 REPOS = CORPUS / "repos"
 CASES: list[dict[str, Any]] = json.loads((CORPUS / "cases.json").read_text(encoding="utf-8"))["cases"]
+BASE_FINDINGS: dict[str, list[dict[str, Any]]] = json.loads(
+    (CORPUS / "expected" / "base-findings.json").read_text(encoding="utf-8")
+)
 REPO_NAMES = sorted(p.name for p in REPOS.iterdir() if p.is_dir())
 VERIFY_CASES = [c for c in CASES if c["stage"] == STAGE_VERIFY and "knownGap" not in c]
 RULES_CASES = [c for c in CASES if c["stage"] == STAGE_RULES and "knownGap" not in c]
@@ -161,9 +164,12 @@ def test_the_corpus_has_repositories_and_verify_cases_and_every_stage_is_known()
 
 
 @pytest.mark.parametrize("repo", REPO_NAMES)
-def test_rules_each_repository_raises_no_model_rule_or_rules_gate_finding(repo: str) -> None:
+def test_rules_each_repository_raises_no_error_and_matches_expected_base_findings(repo: str) -> None:
     root = _load(REPOS / repo)
-    assert _findings(root) == []
+    got = _findings(root)
+    assert [f for f in got if f[0] == "error"] == []
+    wanted = [(e["severity"], e["code"], e.get("path", "")) for e in BASE_FINDINGS[repo]]
+    assert got == wanted
     assert _rules_findings(root, REPOS / repo) == []
 
 

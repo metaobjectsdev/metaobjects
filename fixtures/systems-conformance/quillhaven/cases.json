@@ -448,6 +448,16 @@
           "severity": "error",
           "code": "ERR_API_NOT_CARRIED",
           "path": "quillhaven::parcels::Parcels.api"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.ospreyOrders"
         }
       ]
     },
@@ -476,6 +486,16 @@
           "severity": "error",
           "code": "ERR_API_NOT_CARRIED",
           "path": "quillhaven::parcels::Parcels.api"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.ospreyOrders"
         }
       ]
     },
@@ -501,6 +521,16 @@
           "severity": "error",
           "code": "ERR_API_NO_PROVIDER",
           "path": "quillhaven::parcels::api::ManifestFeed"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.ospreyOrders"
         }
       ]
     },
@@ -530,6 +560,16 @@
           "severity": "error",
           "code": "ERR_API_TWO_PROVIDERS",
           "path": "quillhaven::parcels::api::ManifestFeed"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.ospreyOrders"
         }
       ]
     },
@@ -554,6 +594,16 @@
           "severity": "error",
           "code": "ERR_EXTRACT_SHAPE_MISMATCH",
           "path": "quillhaven::parcels::Parcels.manifestExport"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.ospreyOrders"
         }
       ]
     },
@@ -579,6 +629,16 @@
           "severity": "error",
           "code": "ERR_EXTRACT_NOT_GRANTED",
           "path": "quillhaven::parcels::Parcels.manifestExport"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.ospreyOrders"
         }
       ]
     },
@@ -606,6 +666,16 @@
           "severity": "error",
           "code": "ERR_EXTRACT_NOT_GRANTED",
           "path": "quillhaven::parcels::Parcels.manifestExport"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.ospreyOrders"
         }
       ]
     },
@@ -632,6 +702,16 @@
           "severity": "warn",
           "code": "WARN_MATVIEW_NEVER_REFRESHED",
           "path": "quillhaven::parcels::Parcels.manifestExport"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.ospreyOrders"
         }
       ]
     },
@@ -658,6 +738,16 @@
           "severity": "error",
           "code": "ERR_SCHEDULE_BREAKS_PROMISE",
           "path": "quillhaven::parcels::Parcels.manifestExport"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.ospreyOrders"
         }
       ]
     },
@@ -684,6 +774,16 @@
           "severity": "error",
           "code": "ERR_SCHEDULE_BREAKS_PROMISE",
           "path": "quillhaven::parcels::Parcels.manifestExport"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.ospreyOrders"
         }
       ]
     },
@@ -710,6 +810,16 @@
           "severity": "error",
           "code": "ERR_SCHEDULE_BREAKS_PROMISE",
           "path": "quillhaven::parcels::Parcels.scanImport"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.ospreyOrders"
         }
       ]
     },
@@ -746,6 +856,16 @@
           "severity": "error",
           "code": "ERR_SCHEDULE_BREAKS_PROMISE",
           "path": "quillhaven::parcels::Parcels.scanImport"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::parcels::Parcels.ospreyOrders"
         }
       ]
     },
@@ -826,6 +946,326 @@
           "path": "quillhaven::parcels::Shipment.status.collect"
         }
       ]
+    },
+    {
+      "name": "a-client-app-with-a-store-grant",
+      "about": "A browser client runs as a role holding a database grant. A client cannot hold a backing-store credential safely.",
+      "repo": "quillhaven-rates",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "child": {
+            "role.service": {
+              "name": "web",
+              "children": [
+                {
+                  "grant.rdb": {
+                    "resource": "db",
+                    "access": "read"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "child": {
+            "app.client": {
+              "name": "web",
+              "runsAs": "web"
+            }
+          }
+        }
+      ],
+      "expectError": "ERR_CLIENT_STORE_GRANT",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_CLIENT_STORE_GRANT",
+          "path": "quillhaven::rates::Rates.web"
+        }
+      ]
+    },
+    {
+      "name": "a-client-app-with-only-an-api-grant",
+      "about": "A browser client runs as a role holding only a grant.api. Calling a service API is clean.",
+      "repo": "quillhaven-rates",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "child": {
+            "role.service": {
+              "name": "web",
+              "children": [
+                {
+                  "grant.api": {
+                    "api": "quillhaven::rates::api::RateApi",
+                    "operations": [
+                      "quote"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "child": {
+            "app.client": {
+              "name": "web",
+              "runsAs": "web"
+            }
+          }
+        }
+      ],
+      "expectFindings": []
+    },
+    {
+      "name": "a-service-running-as-schema-owner",
+      "about": "The long-running api service runs as the migrator role, which owns the database schema.",
+      "repo": "quillhaven-rates",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates",
+            "app.service:api"
+          ],
+          "attr": "runsAs",
+          "value": "migrator"
+        }
+      ],
+      "expectError": "WARN_SERVICE_RUNS_AS_OWNER",
+      "expectFindings": [
+        {
+          "severity": "warn",
+          "code": "WARN_SERVICE_RUNS_AS_OWNER",
+          "path": "quillhaven::rates::Rates.api"
+        }
+      ]
+    },
+    {
+      "name": "a-job-running-as-schema-owner",
+      "about": "A migration job runs as the migrator role holding access: owner. Only running services warn.",
+      "repo": "quillhaven-rates",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "child": {
+            "app.job": {
+              "name": "migrate",
+              "runsAs": "migrator"
+            }
+          }
+        }
+      ],
+      "expectFindings": []
+    },
+    {
+      "name": "a-credential-shared-by-two-roles",
+      "about": "Two distinct roles in Rates present the same declared credential.",
+      "repo": "quillhaven-rates",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "child": {
+            "credential.secret": {
+              "name": "partnerKey"
+            }
+          }
+        },
+        {
+          "op": "set",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates",
+            "role.service:api"
+          ],
+          "attr": "credential",
+          "value": "partnerKey"
+        },
+        {
+          "op": "set",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates",
+            "role.token:ci"
+          ],
+          "attr": "credential",
+          "value": "partnerKey"
+        }
+      ],
+      "expectError": "WARN_CREDENTIAL_SHARED",
+      "expectFindings": [
+        {
+          "severity": "warn",
+          "code": "WARN_CREDENTIAL_SHARED",
+          "path": "quillhaven::rates::Rates.partnerKey"
+        }
+      ]
+    },
+    {
+      "name": "a-credential-held-by-one-role",
+      "about": "One role presents a declared credential. No warning.",
+      "repo": "quillhaven-rates",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "child": {
+            "credential.secret": {
+              "name": "partnerKey"
+            }
+          }
+        },
+        {
+          "op": "set",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates",
+            "role.service:api"
+          ],
+          "attr": "credential",
+          "value": "partnerKey"
+        }
+      ],
+      "expectFindings": []
+    },
+    {
+      "name": "a-grant-of-all-operations-on-a-multi-operation-api",
+      "about": "RateApi declares two operations and ci's grant.api omits @operations, granting all of them.",
+      "repo": "quillhaven-rates",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.api.yaml",
+          "node": [
+            "api.operational:RateApi"
+          ],
+          "child": {
+            "operation.query": {
+              "name": "quoteBulk",
+              "inputRef": "RateQuery",
+              "outputRef": "RateQuote",
+              "permission": "rates.quotes.read",
+              "children": [
+                {
+                  "binding.rest": {
+                    "method": "POST",
+                    "path": "/quotes/bulk"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates",
+            "role.token:ci"
+          ],
+          "child": {
+            "grant.api": {
+              "api": "quillhaven::rates::api::RateApi"
+            }
+          }
+        }
+      ],
+      "expectError": "WARN_GRANT_ALL_OPERATIONS",
+      "expectFindings": [
+        {
+          "severity": "warn",
+          "code": "WARN_GRANT_ALL_OPERATIONS",
+          "path": "quillhaven::rates::Rates.ci"
+        }
+      ]
+    },
+    {
+      "name": "a-grant-scoped-to-named-operations",
+      "about": "RateApi declares two operations and ci's grant.api names the operation it needs in @operations.",
+      "repo": "quillhaven-rates",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.api.yaml",
+          "node": [
+            "api.operational:RateApi"
+          ],
+          "child": {
+            "operation.query": {
+              "name": "quoteBulk",
+              "inputRef": "RateQuery",
+              "outputRef": "RateQuote",
+              "permission": "rates.quotes.read",
+              "children": [
+                {
+                  "binding.rest": {
+                    "method": "POST",
+                    "path": "/quotes/bulk"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates",
+            "role.token:ci"
+          ],
+          "child": {
+            "grant.api": {
+              "api": "quillhaven::rates::api::RateApi",
+              "operations": [
+                "quote"
+              ]
+            }
+          }
+        }
+      ],
+      "expectFindings": []
     }
   ]
 }

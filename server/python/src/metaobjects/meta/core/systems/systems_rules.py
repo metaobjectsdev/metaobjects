@@ -24,6 +24,16 @@ schedules  A scheduled job's cron line can keep the promise of each export and
            import of a batch API it provides: it runs in every calendar period
            of the @frequency (UTC; a week starts on Monday), and, for an export
            with @availableBy, at or before that time within the period.     ERR_SCHEDULE_BREAKS_PROMISE
+security   A browser or device client (app.client) holds no direct resource
+           grant (database, bucket, cache, queue, stream, document, search),
+           directly or through a @memberOf group.                           ERR_CLIENT_STORE_GRANT
+           A running service (app.service) does not run as a role holding
+           grant.rdb @access: owner (advisory; keep owner on migrations).   WARN_SERVICE_RUNS_AS_OWNER
+           A declared credential is not presented by two or more distinct
+           roles of the system (advisory).                                  WARN_CREDENTIAL_SHARED
+           A grant.api on an API with more than one operation lists the
+           operations it needs in @operations rather than granting all of
+           them (advisory).                                                 WARN_GRANT_ALL_OPERATIONS
 
 "Own sources" is every top-level node whose package no dependency owns and that no reference
 source alone declares (``MetaRoot.imported_packages`` and ``MetaRoot.reference_nodes``). A
@@ -57,6 +67,7 @@ from ....naming_refs import _declaring_node_for, effective_package_of, top_level
 from ....shared.base_types import (
     TYPE_API,
     TYPE_APP,
+    TYPE_CREDENTIAL,
     TYPE_FIELD,
     TYPE_GRANT,
     TYPE_OBJECT,
@@ -96,15 +107,21 @@ from .systems_constants import (
     APP_ATTR_PROVIDES,
     APP_ATTR_RUNS_AS,
     APP_ATTR_SCHEDULE,
+    APP_SUBTYPE_CLIENT,
     APP_SUBTYPE_JOB,
+    APP_SUBTYPE_SERVICE,
     GRANT_ACCESS_OWNER,
     GRANT_ATTR_ACCESS,
+    GRANT_ATTR_API,
+    GRANT_ATTR_CREDENTIAL,
     GRANT_ATTR_MAINTAIN,
+    GRANT_ATTR_OPERATIONS,
     GRANT_ATTR_RESOURCE,
     GRANT_ATTR_SCHEMA,
     GRANT_SUBTYPE_API,
     GRANT_SUBTYPE_RDB,
     RESOURCE_ATTR_CARRIES,
+    ROLE_ATTR_CREDENTIAL,
     ROLE_ATTR_MEMBER_OF,
 )
 
@@ -126,10 +143,19 @@ WARN_MATVIEW_NEVER_REFRESHED = "WARN_MATVIEW_NEVER_REFRESHED"
 ERR_EXTRACT_SHAPE_MISMATCH = "ERR_EXTRACT_SHAPE_MISMATCH"
 #: A job's schedule cannot keep the frequency or the time an export or import of its API promises.
 ERR_SCHEDULE_BREAKS_PROMISE = "ERR_SCHEDULE_BREAKS_PROMISE"
+#: An ``app.client`` runs as a role that holds a grant on a backing resource (database, bucket, cache, etc.).
+ERR_CLIENT_STORE_GRANT = "ERR_CLIENT_STORE_GRANT"
+#: An ``app.service`` runs as a role that holds ``grant.rdb @access: owner``.
+WARN_SERVICE_RUNS_AS_OWNER = "WARN_SERVICE_RUNS_AS_OWNER"
+#: A declared credential is presented by two or more distinct roles of its system.
+WARN_CREDENTIAL_SHARED = "WARN_CREDENTIAL_SHARED"
+#: A ``grant.api`` omits ``@operations`` on an API that declares more than one operation.
+WARN_GRANT_ALL_OPERATIONS = "WARN_GRANT_ALL_OPERATIONS"
 
 SYSTEMS_RULE_APIS = "apis"
 SYSTEMS_RULE_EXTRACTS = "extracts"
 SYSTEMS_RULE_SCHEDULES = "schedules"
+SYSTEMS_RULE_SECURITY = "security"
 
 # ---------------------------------------------------------------------------
 # Reading the model
@@ -640,6 +666,145 @@ def schedules_findings(root: MetaData) -> list[ModelRuleFinding]:
 
 
 # ---------------------------------------------------------------------------
+# security
+# ---------------------------------------------------------------------------
+
+
+def _held_grants(role: MetaData) -> list[MetaData]:
+    """Every grant (resolving, ADR-0039) held by *role* or any group it belongs to via ``@memberOf``."""
+    out: list[MetaData] = []
+    for held in _roles_held_by(role):
+        for c in held.children():
+            if c.type == TYPE_GRANT:
+                out.append(c)
+    return out
+
+
+def _presented_credentials(role: MetaData) -> list[MetaData]:
+    """Distinct declared credentials *role* presents directly (``role @credential``) or on any ``grant.api``."""
+    out: list[MetaData] = []
+
+    def add(cred: Optional[MetaData]) -> None:
+        if cred is not None and not any(c is cred for c in out):
+            out.append(cred)
+
+    add(_resolve_first(role, ROLE_ATTR_CREDENTIAL, TYPE_CREDENTIAL))
+    # ADR-0039: resolving, the grants the role effectively holds.
+    for g in role.children():
+        if g.type == TYPE_GRANT and g.sub_type == GRANT_SUBTYPE_API:
+            add(_resolve_first(g, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL))
+    return out
+
+
+def security_findings(root: MetaData) -> list[ModelRuleFinding]:
+    out: list[ModelRuleFinding] = []
+    for system in _systems(root):
+        if not _is_own(root, system):
+            continue
+        apps = _members_of(system, TYPE_APP)
+        roles = _members_of(system, TYPE_ROLE)
+
+        # 1. A browser/device client must not hold a direct grant on a backing resource.
+        for app in apps:
+            if app.sub_type != APP_SUBTYPE_CLIENT:
+                continue
+            role = _resolve_first(app, APP_ATTR_RUNS_AS, TYPE_ROLE)
+            if role is None:
+                continue
+            for g in _held_grants(role):
+                if g.sub_type == GRANT_SUBTYPE_API:
+                    continue
+                resource = _resolve_first(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE)
+                if resource is None:
+                    continue
+                out.append(
+                    _finding(
+                        MODEL_RULE_SEVERITY_ERROR,
+                        ERR_CLIENT_STORE_GRANT,
+                        app,
+                        f'client app "{_address(app)}" runs as role "{_address(role)}", which holds a '
+                        f'{_kind(g)} on resource "{_address(resource)}". A browser or device client '
+                        f"cannot safely hold a store credential; remove the resource grant and call a "
+                        f"service API with grant.api instead.",
+                    )
+                )
+
+        # 2. A long-running service should not run as a schema owner.
+        for app in apps:
+            if app.sub_type != APP_SUBTYPE_SERVICE:
+                continue
+            role = _resolve_first(app, APP_ATTR_RUNS_AS, TYPE_ROLE)
+            if role is None:
+                continue
+            for g in _held_grants(role):
+                if g.sub_type != GRANT_SUBTYPE_RDB or g.get_meta_attr(GRANT_ATTR_ACCESS) != GRANT_ACCESS_OWNER:
+                    continue
+                resource = _resolve_first(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE)
+                if resource is None:
+                    continue
+                schema = _string_attr(g, GRANT_ATTR_SCHEMA)
+                where = f'resource "{_address(resource)}"' + ("" if schema is None else f" (schema {schema})")
+                out.append(
+                    _finding(
+                        MODEL_RULE_SEVERITY_WARN,
+                        WARN_SERVICE_RUNS_AS_OWNER,
+                        app,
+                        f'service "{_address(app)}" runs as role "{_address(role)}", which holds '
+                        f"@{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_OWNER} on {where}. A running service "
+                        f"should hold readWrite or read; keep @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_OWNER} "
+                        f"on a separate migration role.",
+                    )
+                )
+
+        # 3. A declared credential shared by two or more distinct roles.
+        holders_by_cred: dict[int, list[MetaData]] = {}
+        for role in roles:
+            for cred in _presented_credentials(role):
+                holders_by_cred.setdefault(id(cred), []).append(role)
+        for cred in _members_of(system, TYPE_CREDENTIAL):
+            holders = holders_by_cred.get(id(cred), [])
+            if len(holders) <= 1:
+                continue
+            out.append(
+                _finding(
+                    MODEL_RULE_SEVERITY_WARN,
+                    WARN_CREDENTIAL_SHARED,
+                    cred,
+                    f'credential "{_address(cred)}" is shared by {len(holders)} roles '
+                    f"({', '.join(_address(r) for r in holders)}). Give each identity its own "
+                    f"credential so one can be rotated or revoked without affecting the others.",
+                )
+            )
+
+        # 4. A grant.api omitting @operations on an API with more than one operation.
+        for role in roles:
+            # ADR-0039: resolving, the grants the role effectively holds.
+            for g in role.children():
+                if g.type != TYPE_GRANT or g.sub_type != GRANT_SUBTYPE_API:
+                    continue
+                if _ref_list(g, GRANT_ATTR_OPERATIONS):
+                    continue
+                api = _resolve_first(g, GRANT_ATTR_API, TYPE_API)
+                if api is None:
+                    continue
+                # ADR-0039: resolving, the API's effective operations.
+                ops = [c for c in api.children() if c.type == TYPE_OPERATION]
+                if len(ops) <= 1:
+                    continue
+                out.append(
+                    _finding(
+                        MODEL_RULE_SEVERITY_WARN,
+                        WARN_GRANT_ALL_OPERATIONS,
+                        role,
+                        f'role "{_address(role)}" holds a grant.api on "{api.resolution_key()}" with no '
+                        f"@{GRANT_ATTR_OPERATIONS}, granting all {len(ops)} operations. List the "
+                        f"operations this role needs in @{GRANT_ATTR_OPERATIONS}.",
+                    )
+                )
+    return out
+
+
+# ---------------------------------------------------------------------------
 # The rules the systems provider registers, in order
 # ---------------------------------------------------------------------------
 
@@ -675,5 +840,13 @@ SCHEDULES_RULE = _Rule(
     schedules_findings,
 )
 
+SECURITY_RULE = _Rule(
+    SYSTEMS_RULE_SECURITY,
+    "ADR-0070: a client app holds no backing-store grant, a running service does not own a database "
+    "schema, a declared credential is not shared by two roles, and a grant.api over a multi-operation "
+    "API names its operations.",
+    security_findings,
+)
+
 #: The systems provider's rules, in registration order.
-SYSTEMS_RULES = (APIS_RULE, EXTRACTS_RULE, SCHEDULES_RULE)
+SYSTEMS_RULES = (APIS_RULE, EXTRACTS_RULE, SCHEDULES_RULE, SECURITY_RULE)

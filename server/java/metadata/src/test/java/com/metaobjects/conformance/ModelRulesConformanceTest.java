@@ -261,7 +261,7 @@ public class ModelRulesConformanceTest {
     }
 
     @Test
-    public void theBundledSystemsProviderRegistersItsThreeRulesInOrder() {
+    public void theBundledSystemsProviderRegistersItsFourRulesInOrder() {
         MetaDataLoader loader = new MetaDataLoader(LoaderOptions.create(false, false, true),
             MetaDataLoader.SUBTYPE_MANUAL, "model_rules_bundled_" + name.replace('-', '_'));
         loader.init();
@@ -269,6 +269,6 @@ public class ModelRulesConformanceTest {
         List<String> got = new ArrayList<>();
         for (RegisteredModelRule r : loader.getRoot().getModelRules()) got.add(r.rule().id() + "@" + r.providerId());
         String p = SystemsTypesMetaDataProvider.LOGICAL_ID;
-        assertEquals(List.of("apis@" + p, "extracts@" + p, "schedules@" + p), got);
+        assertEquals(List.of("apis@" + p, "extracts@" + p, "schedules@" + p, "security@" + p), got);
     }
 }

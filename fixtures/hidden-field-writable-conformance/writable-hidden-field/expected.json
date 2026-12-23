@@ -1,0 +1,8 @@
+{
+  "findings": [
+    {
+      "code": "WARN_HIDDEN_FIELD_WRITABLE",
+      "construct": "acme::app::Account.role"
+    }
+  ]
+}

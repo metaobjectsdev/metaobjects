@@ -27,6 +27,17 @@
 //!            of the @frequency (UTC; a week starts on Monday), and, for an export
 //!            with @availableBy, at or before that time within the period.
 //!                                                                       ERR_SCHEDULE_BREAKS_PROMISE
+//! security   A browser or device client (app.client) holds no direct resource
+//!            grant (database, bucket, cache, queue, stream, document, search),
+//!            directly or through a @memberOf group.                     ERR_CLIENT_STORE_GRANT
+//!            A running service (app.service) does not run as a role holding
+//!            grant.rdb @access: owner (advisory; keep owner on migrations).
+//!                                                                       WARN_SERVICE_RUNS_AS_OWNER
+//!            A declared credential is not presented by two or more distinct
+//!            roles of the system (advisory).                            WARN_CREDENTIAL_SHARED
+//!            A grant.api on an API with more than one operation lists the
+//!            operations it needs in @operations rather than granting all of
+//!            them (advisory).                                           WARN_GRANT_ALL_OPERATIONS
 //! ```
 //!
 //! "Own sources" is every top-level node whose package no dependency owns and that no
@@ -67,10 +78,19 @@ pub const WARN_MATVIEW_NEVER_REFRESHED: &str = "WARN_MATVIEW_NEVER_REFRESHED";
 pub const ERR_EXTRACT_SHAPE_MISMATCH: &str = "ERR_EXTRACT_SHAPE_MISMATCH";
 /// A job's schedule cannot keep the frequency or the time an export or import of its API promises.
 pub const ERR_SCHEDULE_BREAKS_PROMISE: &str = "ERR_SCHEDULE_BREAKS_PROMISE";
+/// An `app.client` runs as a role that holds a grant on a backing resource (database, bucket, cache, etc.).
+pub const ERR_CLIENT_STORE_GRANT: &str = "ERR_CLIENT_STORE_GRANT";
+/// An `app.service` runs as a role that holds `grant.rdb @access: owner`.
+pub const WARN_SERVICE_RUNS_AS_OWNER: &str = "WARN_SERVICE_RUNS_AS_OWNER";
+/// A declared credential is presented by two or more distinct roles of its system.
+pub const WARN_CREDENTIAL_SHARED: &str = "WARN_CREDENTIAL_SHARED";
+/// A `grant.api` omits `@operations` on an API that declares more than one operation.
+pub const WARN_GRANT_ALL_OPERATIONS: &str = "WARN_GRANT_ALL_OPERATIONS";
 
 pub const SYSTEMS_RULE_APIS: &str = "apis";
 pub const SYSTEMS_RULE_EXTRACTS: &str = "extracts";
 pub const SYSTEMS_RULE_SCHEDULES: &str = "schedules";
+pub const SYSTEMS_RULE_SECURITY: &str = "security";
 
 // ---- vocabulary the rules read -----------------------------------------------------------
 
@@ -78,6 +98,7 @@ const TYPE_SYSTEM: &str = "system";
 const TYPE_APP: &str = "app";
 const TYPE_RESOURCE: &str = "resource";
 const TYPE_ROLE: &str = "role";
+const TYPE_CREDENTIAL: &str = "credential";
 const TYPE_GRANT: &str = "grant";
 const TYPE_API: &str = "api";
 const TYPE_OPERATION: &str = "operation";
@@ -85,6 +106,8 @@ const TYPE_OBJECT: &str = "object";
 const TYPE_FIELD: &str = "field";
 const TYPE_SOURCE: &str = "source";
 
+const APP_SUBTYPE_SERVICE: &str = "service";
+const APP_SUBTYPE_CLIENT: &str = "client";
 const APP_SUBTYPE_JOB: &str = "job";
 const GRANT_SUBTYPE_RDB: &str = "rdb";
 const GRANT_SUBTYPE_API: &str = "api";
@@ -107,11 +130,16 @@ const APP_ATTR_EXTRACTS: &str = "extracts";
 const RESOURCE_ATTR_CARRIES: &str = "carries";
 /// The groups a role belongs to.
 const ROLE_ATTR_MEMBER_OF: &str = "memberOf";
+/// The declared credential a role presents.
+const ROLE_ATTR_CREDENTIAL: &str = "credential";
 const GRANT_ATTR_RESOURCE: &str = "resource";
 const GRANT_ATTR_ACCESS: &str = "access";
 const GRANT_ACCESS_OWNER: &str = "owner";
 const GRANT_ATTR_SCHEMA: &str = "schema";
 const GRANT_ATTR_MAINTAIN: &str = "maintain";
+const GRANT_ATTR_API: &str = "api";
+const GRANT_ATTR_OPERATIONS: &str = "operations";
+const GRANT_ATTR_CREDENTIAL: &str = "credential";
 const SOURCE_ATTR_RESOURCE: &str = "resource";
 const SOURCE_ATTR_SCHEMA: &str = "schema";
 const SOURCE_ATTR_KIND: &str = "kind";
@@ -858,6 +886,174 @@ pub fn schedules_findings(model: &ModelView<'_>) -> Vec<ModelRuleFinding> {
     out
 }
 
+// ---- security ----------------------------------------------------------------------------
+
+/// Every grant (resolving, ADR-0039) held by `role` or any group it belongs to via `@memberOf`.
+fn held_grants(r: &Reader<'_>, role: NodeId) -> Vec<NodeId> {
+    let mut roles = Vec::new();
+    roles_held_by(r, role, &mut roles);
+    roles
+        .into_iter()
+        .flat_map(|held| r.children_of(held, TYPE_GRANT))
+        .collect()
+}
+
+/// Distinct declared credentials `role` presents directly (`role @credential`) or on any `grant.api`.
+fn presented_credentials(r: &Reader<'_>, role: NodeId) -> Vec<NodeId> {
+    let mut out = Vec::new();
+    let mut add = |cred: Option<NodeId>| {
+        if let Some(c) = cred
+            && !out.contains(&c)
+        {
+            out.push(c);
+        }
+    };
+    add(r.resolve_first(role, ROLE_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
+    // ADR-0039: resolving, the grants the role effectively holds.
+    for g in r.children_of(role, TYPE_GRANT) {
+        if r.sub_type_of(g) == GRANT_SUBTYPE_API {
+            add(r.resolve_first(g, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
+        }
+    }
+    out
+}
+
+pub fn security_findings(model: &ModelView<'_>) -> Vec<ModelRuleFinding> {
+    let r = Reader::new(model);
+    let mut out = Vec::new();
+    for system in r.systems() {
+        if !r.is_own(system) {
+            continue;
+        }
+        let apps = r.members_of(system, TYPE_APP);
+        let roles = r.members_of(system, TYPE_ROLE);
+
+        // 1. A browser/device client must not hold a direct grant on a backing resource.
+        for &app in &apps {
+            if r.sub_type_of(app) != APP_SUBTYPE_CLIENT {
+                continue;
+            }
+            let Some(role) = r.resolve_first(app, APP_ATTR_RUNS_AS, TYPE_ROLE) else {
+                continue;
+            };
+            for g in held_grants(&r, role) {
+                if r.sub_type_of(g) == GRANT_SUBTYPE_API {
+                    continue;
+                }
+                let Some(resource) = r.resolve_first(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) else {
+                    continue;
+                };
+                out.push(error(
+                    ERR_CLIENT_STORE_GRANT,
+                    app,
+                    format!(
+                        "client app \"{}\" runs as role \"{}\", which holds a {} on resource \"{}\". A browser or device client cannot safely hold a store credential; remove the resource grant and call a service API with grant.api instead.",
+                        r.address(app),
+                        r.address(role),
+                        r.kind(g),
+                        r.address(resource)
+                    ),
+                ));
+            }
+        }
+
+        // 2. A long-running service should not run as a schema owner.
+        for &app in &apps {
+            if r.sub_type_of(app) != APP_SUBTYPE_SERVICE {
+                continue;
+            }
+            let Some(role) = r.resolve_first(app, APP_ATTR_RUNS_AS, TYPE_ROLE) else {
+                continue;
+            };
+            for g in held_grants(&r, role) {
+                if r.sub_type_of(g) != GRANT_SUBTYPE_RDB
+                    || r.tree.attr(g, GRANT_ATTR_ACCESS).and_then(Value::as_str)
+                        != Some(GRANT_ACCESS_OWNER)
+                {
+                    continue;
+                }
+                let Some(resource) = r.resolve_first(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) else {
+                    continue;
+                };
+                let schema = r.string_attr(g, GRANT_ATTR_SCHEMA);
+                let where_ = format!(
+                    "resource \"{}\"{}",
+                    r.address(resource),
+                    schema.map_or_else(String::new, |s| format!(" (schema {s})"))
+                );
+                out.push(ModelRuleFinding::at_node(
+                    Severity::Warn,
+                    WARN_SERVICE_RUNS_AS_OWNER,
+                    app,
+                    format!(
+                        "service \"{}\" runs as role \"{}\", which holds @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_OWNER} on {where_}. A running service should hold readWrite or read; keep @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_OWNER} on a separate migration role.",
+                        r.address(app),
+                        r.address(role)
+                    ),
+                ));
+            }
+        }
+
+        // 3. A declared credential shared by two or more distinct roles.
+        let mut holders_by_cred: IndexMap<NodeId, Vec<NodeId>> = IndexMap::new();
+        for &role in &roles {
+            for cred in presented_credentials(&r, role) {
+                holders_by_cred.entry(cred).or_default().push(role);
+            }
+        }
+        for cred in r.members_of(system, TYPE_CREDENTIAL) {
+            let holders = holders_by_cred.get(&cred).map_or(&[][..], Vec::as_slice);
+            if holders.len() <= 1 {
+                continue;
+            }
+            out.push(ModelRuleFinding::at_node(
+                Severity::Warn,
+                WARN_CREDENTIAL_SHARED,
+                cred,
+                format!(
+                    "credential \"{}\" is shared by {} roles ({}). Give each identity its own credential so one can be rotated or revoked without affecting the others.",
+                    r.address(cred),
+                    holders.len(),
+                    join_addresses(&r, holders)
+                ),
+            ));
+        }
+
+        // 4. A grant.api omitting @operations on an API with more than one operation.
+        for &role in &roles {
+            // ADR-0039: resolving, the grants the role effectively holds.
+            for g in r.children_of(role, TYPE_GRANT) {
+                if r.sub_type_of(g) != GRANT_SUBTYPE_API {
+                    continue;
+                }
+                if !r.ref_list(g, GRANT_ATTR_OPERATIONS).is_empty() {
+                    continue;
+                }
+                let Some(api) = r.resolve_first(g, GRANT_ATTR_API, TYPE_API) else {
+                    continue;
+                };
+                // ADR-0039: resolving, the API's effective operations.
+                let ops = r.children_of(api, TYPE_OPERATION);
+                if ops.len() <= 1 {
+                    continue;
+                }
+                out.push(ModelRuleFinding::at_node(
+                    Severity::Warn,
+                    WARN_GRANT_ALL_OPERATIONS,
+                    role,
+                    format!(
+                        "role \"{}\" holds a grant.api on \"{}\" with no @{GRANT_ATTR_OPERATIONS}, granting all {} operations. List the operations this role needs in @{GRANT_ATTR_OPERATIONS}.",
+                        r.address(role),
+                        r.key(api),
+                        ops.len()
+                    ),
+                ));
+            }
+        }
+    }
+    out
+}
+
 // ---- the rules the systems provider registers, in order ----------------------------------
 
 struct SystemsRule {
@@ -879,7 +1075,7 @@ impl ModelRule for SystemsRule {
     }
 }
 
-/// The systems provider's rules, in registration order: `apis`, `extracts`, `schedules`.
+/// The systems provider's rules, in registration order: `apis`, `extracts`, `schedules`, `security`.
 pub fn systems_rules() -> Vec<Arc<dyn ModelRule>> {
     vec![
         Arc::new(SystemsRule {
@@ -893,6 +1089,10 @@ pub fn systems_rules() -> Vec<Arc<dyn ModelRule>> {
         Arc::new(SystemsRule {
             id: SYSTEMS_RULE_SCHEDULES,
             check: schedules_findings,
+        }),
+        Arc::new(SystemsRule {
+            id: SYSTEMS_RULE_SECURITY,
+            check: security_findings,
         }),
     ]
 }

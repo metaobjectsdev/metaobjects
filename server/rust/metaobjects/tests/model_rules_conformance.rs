@@ -236,7 +236,7 @@ fn model_rules_conformance() {
 }
 
 #[test]
-fn the_bundled_systems_provider_registers_three_rules() {
+fn the_bundled_systems_provider_registers_four_rules() {
     let registry = compose_registry(&core_providers()).unwrap();
     let ids: Vec<(&str, Option<&str>)> = registry
         .model_rules()
@@ -249,7 +249,8 @@ fn the_bundled_systems_provider_registers_three_rules() {
         [
             ("apis", systems),
             ("extracts", systems),
-            ("schedules", systems)
+            ("schedules", systems),
+            ("security", systems),
         ]
     );
 }

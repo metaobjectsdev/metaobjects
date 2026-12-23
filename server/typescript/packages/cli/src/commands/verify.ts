@@ -26,6 +26,7 @@ import {
   referentialActionConflictRows,
   unenforcedLifecycleRows,
   routesUnguardedRows,
+  hiddenFieldWritableRows,
   starViewRows,
   advisoryHelpLines,
 } from "../lib/advisory.js";
@@ -35,6 +36,7 @@ import { scanForReferentialActionConflicts, type ReferentialActionConflictFindin
 import { scanForUnenforcedLifecycles, type GeneratorEntry, type UnenforcedLifecycleFinding } from "../lib/unenforced-lifecycle-advisory.js";
 import { scanForStarViews, type ViewStarFinding } from "../lib/view-star-advisory.js";
 import { scanForUnguardedRoutes, type UnguardedRoutesFinding } from "../lib/routes-unguarded-advisory.js";
+import { scanForWritableHiddenFields, type WritableHiddenFieldFinding } from "../lib/hidden-field-writable-advisory.js";
 import { warnIfAgentContextMissesRequirements, warnIfAgentContextStale } from "../lib/agent-context-staleness.js";
 import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
 import { scanSourceForAntiPatterns } from "../lib/anti-patterns.js";
@@ -1318,6 +1320,15 @@ export async function verifyCommand(
       // advisory only — never breaks verify.
     }
 
+    // A `view.hidden` field on a writable entity that the generated API still accepts on write.
+    // Advisory only — never fails the build.
+    let writableHiddenFields: WritableHiddenFieldFinding[] = [];
+    try {
+      writableHiddenFields = scanForWritableHiddenFields(root, { skip: collection.imported });
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
     // Self-cleanup: whole generator categories nothing uses, owned copies that are the shipped
     // reference, and literals that retype a generated name. Only with a loaded TypeScript config,
     // whose generator list and gen-state they read. Each is advisory, in its own try.
@@ -1400,6 +1411,7 @@ export async function verifyCommand(
       { rows: starViewRows(starViews), header: (n) => `${n} hand-written view(s) select \`*\` instead of listing their columns` },
       { rows: unenforcedLifecycleRows(unenforcedLifecycles), header: (n) => `${n} entit(ies) declare a lifecycle no service generator enforces` },
       { rows: routesUnguardedRows(unguardedRoutes), header: () => `generated routes have no "api.guard" setting` },
+      { rows: hiddenFieldWritableRows(writableHiddenFields), header: (n) => `${n} view.hidden field(s) are still accepted on API write` },
       {
         rows: unconsumed,
         header: (n) => `${n} generator categor(ies) whose output nothing outside generated code and tests imports`,

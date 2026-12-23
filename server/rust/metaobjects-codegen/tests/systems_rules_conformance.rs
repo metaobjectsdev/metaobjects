@@ -292,12 +292,36 @@ fn the_corpus_has_repositories_and_verify_cases_and_every_stage_is_known() {
     assert!(cases.iter().any(|c| c["stage"] == STAGE_VERIFY));
 }
 
+fn base_findings(repo: &str) -> Vec<Finding> {
+    let text = std::fs::read_to_string(corpus().join("expected/base-findings.json")).unwrap();
+    let doc: Value = serde_json::from_str(&text).unwrap();
+    doc[repo]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["severity"].as_str().unwrap().to_string(),
+                e["code"].as_str().unwrap().to_string(),
+                e.get("path")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+            )
+        })
+        .collect()
+}
+
 #[test]
-fn rules_each_repository_raises_no_model_rule_or_rules_gate_finding() {
+fn rules_each_repository_raises_no_error_and_matches_expected_base_findings() {
     for repo in repo_names() {
         let dir = corpus().join("repos").join(&repo);
         let got = findings(&dir);
-        assert!(got.is_empty(), "{repo}: model rules: {got:?}");
+        assert!(
+            got.iter().all(|f| f.0 != "error"),
+            "{repo}: expected no error: {got:?}"
+        );
+        assert_eq!(got, base_findings(&repo), "{repo}: model rules");
         let got = rules_findings(&dir);
         assert!(got.is_empty(), "{repo}: rules gate: {got:?}");
     }
@@ -357,8 +381,8 @@ fn verify_cases() {
         ran += 1;
     }
     assert_eq!(
-        ran, 14,
-        "the corpus holds 12 verify cases and 2 rules cases"
+        ran, 22,
+        "the corpus holds 20 verify cases and 2 rules cases"
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

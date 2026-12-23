@@ -169,11 +169,11 @@ public class ModelRulesConformanceTests
     }
 
     [Fact]
-    public void The_bundled_systems_provider_registers_its_three_rules_in_order()
+    public void The_bundled_systems_provider_registers_its_four_rules_in_order()
     {
         var root = MetaDataLoader.FromDirectory(Path.Combine(CorpusDir, "no-rules", "input"), strict: true).Root;
         Assert.Equal(
-            [("apis", "metaobjects-systems-core"), ("extracts", "metaobjects-systems-core"), ("schedules", "metaobjects-systems-core")],
+            [("apis", "metaobjects-systems-core"), ("extracts", "metaobjects-systems-core"), ("schedules", "metaobjects-systems-core"), ("security", "metaobjects-systems-core")],
             root.ModelRules.Select(r => (r.Rule.Id, r.ProviderId)).ToList());
     }
 }

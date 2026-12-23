@@ -15,6 +15,6 @@
     with these rules, but it depends on deployments, so it ships in the delivery pack as
     `WARN_ADOPTED_KEY_UNNAMED` (`packs/delivery/CHANGELOG.md`).
   - **What you will see.** Every project's `meta verify` now has a `model-rules` gate row counting the
-    three core rules (`modelRulesCounts` `{ "rules": 3, "providers": 1 }` in `--format json`); a model
+    four core rules (`modelRulesCounts` `{ "rules": 4, "providers": 1 }` in `--format json`, the three here and the `security` rules in `security-verify-rules.md`); a model
     with no system finds nothing. `readCron` is exported from `@metaobjectsdev/metadata` and still from
     the delivery pack. No vocabulary changes; `metamodelVersion` is unchanged.

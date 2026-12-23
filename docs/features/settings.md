@@ -189,5 +189,6 @@ nothing in the model (`ERR_SETTING_NAMES_NOTHING`), a location with no target or
 (`ERR_REGIONS_SHARE_TARGET`), a target outside its jurisdiction
 (`ERR_TARGET_OUTSIDE_JURISDICTION`), a product that is unset, cannot do what a provision asks or
 does not speak a pinned protocol (`ERR_PRODUCT_UNSET`, `ERR_PRODUCT_CANNOT`,
-`ERR_PRODUCT_PROTOCOL_MISMATCH`), and a missing secret store (`ERR_SECRET_STORE_UNSET`). Its
-README (`packs/delivery/README.md`, "Settings rules") has the table.
+`ERR_PRODUCT_PROTOCOL_MISMATCH`), a secret's plain value written in the settings file instead of a
+secret-store key reference (`ERR_SECRET_VALUE_IN_SETTINGS`), and a missing secret store
+(`ERR_SECRET_STORE_UNSET`). Its README (`packs/delivery/README.md`, "Settings rules") has the table.

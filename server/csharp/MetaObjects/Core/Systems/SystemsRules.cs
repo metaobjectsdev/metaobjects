@@ -24,6 +24,16 @@
 //            import of a batch API it provides: it runs in every calendar period
 //            of the @frequency (UTC; a week starts on Monday), and, for an export
 //            with @availableBy, at or before that time within the period.     ERR_SCHEDULE_BREAKS_PROMISE
+// security   A browser or device client (app.client) holds no direct resource
+//            grant (database, bucket, cache, queue, stream, document, search),
+//            directly or through a @memberOf group.                           ERR_CLIENT_STORE_GRANT
+//            A running service (app.service) does not run as a role holding
+//            grant.rdb @access: owner (advisory; keep owner on migrations).   WARN_SERVICE_RUNS_AS_OWNER
+//            A declared credential is not presented by two or more distinct
+//            roles of the system (advisory).                                  WARN_CREDENTIAL_SHARED
+//            A grant.api on an API with more than one operation lists the
+//            operations it needs in @operations rather than granting all of
+//            them (advisory).                                                 WARN_GRANT_ALL_OPERATIONS
 //
 // "Own sources" is every top-level node whose package no dependency owns and that no reference
 // source alone declares (the root's ImportScope and ReferenceNodes). A dependency's nodes are its
@@ -61,10 +71,19 @@ public static class SystemsRules
     public const string ERR_EXTRACT_SHAPE_MISMATCH = "ERR_EXTRACT_SHAPE_MISMATCH";
     /// <summary>A job's schedule cannot keep the frequency or the time an export or import of its API promises.</summary>
     public const string ERR_SCHEDULE_BREAKS_PROMISE = "ERR_SCHEDULE_BREAKS_PROMISE";
+    /// <summary>An <c>app.client</c> runs as a role that holds a grant on a backing resource (database, bucket, cache, etc.).</summary>
+    public const string ERR_CLIENT_STORE_GRANT = "ERR_CLIENT_STORE_GRANT";
+    /// <summary>An <c>app.service</c> runs as a role that holds <c>grant.rdb @access: owner</c>.</summary>
+    public const string WARN_SERVICE_RUNS_AS_OWNER = "WARN_SERVICE_RUNS_AS_OWNER";
+    /// <summary>A declared credential is presented by two or more distinct roles of its system.</summary>
+    public const string WARN_CREDENTIAL_SHARED = "WARN_CREDENTIAL_SHARED";
+    /// <summary>A <c>grant.api</c> omits <c>@operations</c> on an API that declares more than one operation.</summary>
+    public const string WARN_GRANT_ALL_OPERATIONS = "WARN_GRANT_ALL_OPERATIONS";
 
     public const string SYSTEMS_RULE_APIS = "apis";
     public const string SYSTEMS_RULE_EXTRACTS = "extracts";
     public const string SYSTEMS_RULE_SCHEDULES = "schedules";
+    public const string SYSTEMS_RULE_SECURITY = "security";
 
     // -----------------------------------------------------------------------
     // Reading the model
@@ -521,6 +540,126 @@ public static class SystemsRules
     }
 
     // -----------------------------------------------------------------------
+    // security
+    // -----------------------------------------------------------------------
+
+    /// <summary>Every grant (resolving, ADR-0039) held by <paramref name="role"/> or any group it belongs to via <c>@memberOf</c>.</summary>
+    private static List<MetaData> HeldGrants(MetaData role) =>
+        RolesHeldBy(role).SelectMany(r => r.Children().Where(c => c.Type == TYPE_GRANT)).ToList();
+
+    /// <summary>Distinct declared credentials <paramref name="role"/> presents directly (<c>role @credential</c>) or on any <c>grant.api</c>.</summary>
+    private static List<MetaData> PresentedCredentials(MetaData role)
+    {
+        var output = new List<MetaData>();
+        void Add(MetaData? cred)
+        {
+            if (cred is not null && !output.Contains(cred, ReferenceEqualityComparer.Instance)) output.Add(cred);
+        }
+        Add(ResolveFirst(role, ROLE_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
+        // ADR-0039: resolving, the grants the role effectively holds.
+        foreach (var g in role.Children())
+        {
+            if (g.Type == TYPE_GRANT && g.SubType == GRANT_SUBTYPE_API)
+            {
+                Add(ResolveFirst(g, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
+            }
+        }
+        return output;
+    }
+
+    public static IEnumerable<ModelRuleFinding> SecurityFindings(MetaRoot root)
+    {
+        foreach (var system in Systems(root))
+        {
+            if (!IsOwn(root, system)) continue;
+            var apps = MembersOf(system, TYPE_APP);
+            var roles = MembersOf(system, TYPE_ROLE);
+
+            // 1. A browser/device client must not hold a direct grant on a backing resource.
+            foreach (var app in apps)
+            {
+                if (app.SubType != APP_SUBTYPE_CLIENT) continue;
+                var role = ResolveFirst(app, APP_ATTR_RUNS_AS, TYPE_ROLE);
+                if (role is null) continue;
+                foreach (var g in HeldGrants(role))
+                {
+                    if (g.SubType == GRANT_SUBTYPE_API) continue;
+                    var resource = ResolveFirst(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE);
+                    if (resource is null) continue;
+                    yield return Finding(
+                        ModelRuleSeverity.Error,
+                        ERR_CLIENT_STORE_GRANT,
+                        app,
+                        $"client app \"{Address(app)}\" runs as role \"{Address(role)}\", which holds a {Kind(g)} on resource \"{Address(resource)}\". A browser or device client cannot safely hold a store credential; remove the resource grant and call a service API with grant.api instead.");
+                }
+            }
+
+            // 2. A long-running service should not run as a schema owner.
+            foreach (var app in apps)
+            {
+                if (app.SubType != APP_SUBTYPE_SERVICE) continue;
+                var role = ResolveFirst(app, APP_ATTR_RUNS_AS, TYPE_ROLE);
+                if (role is null) continue;
+                foreach (var g in HeldGrants(role))
+                {
+                    if (g.SubType != GRANT_SUBTYPE_RDB || g.Attr(GRANT_ATTR_ACCESS) is not GRANT_ACCESS_OWNER) continue;
+                    var resource = ResolveFirst(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE);
+                    if (resource is null) continue;
+                    var schema = StringAttr(g, GRANT_ATTR_SCHEMA);
+                    var where = $"resource \"{Address(resource)}\"{(schema is null ? "" : $" (schema {schema})")}";
+                    yield return Finding(
+                        ModelRuleSeverity.Warn,
+                        WARN_SERVICE_RUNS_AS_OWNER,
+                        app,
+                        $"service \"{Address(app)}\" runs as role \"{Address(role)}\", which holds @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_OWNER} on {where}. A running service should hold readWrite or read; keep @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_OWNER} on a separate migration role.");
+                }
+            }
+
+            // 3. A declared credential shared by two or more distinct roles.
+            var holdersByCredential = new Dictionary<MetaData, List<MetaData>>(ReferenceEqualityComparer.Instance);
+            foreach (var role in roles)
+            {
+                foreach (var cred in PresentedCredentials(role))
+                {
+                    if (!holdersByCredential.TryGetValue(cred, out var list)) holdersByCredential[cred] = list = [];
+                    list.Add(role);
+                }
+            }
+            foreach (var cred in MembersOf(system, TYPE_CREDENTIAL))
+            {
+                var holders = holdersByCredential.TryGetValue(cred, out var list) ? list : [];
+                if (holders.Count <= 1) continue;
+                yield return Finding(
+                    ModelRuleSeverity.Warn,
+                    WARN_CREDENTIAL_SHARED,
+                    cred,
+                    $"credential \"{Address(cred)}\" is shared by {holders.Count} roles ({string.Join(", ", holders.Select(Address))}). Give each identity its own credential so one can be rotated or revoked without affecting the others.");
+            }
+
+            // 4. A grant.api omitting @operations on an API with more than one operation.
+            foreach (var role in roles)
+            {
+                // ADR-0039: resolving, the grants the role effectively holds.
+                foreach (var g in role.Children())
+                {
+                    if (g.Type != TYPE_GRANT || g.SubType != GRANT_SUBTYPE_API) continue;
+                    if (RefList(g, GRANT_ATTR_OPERATIONS).Count > 0) continue;
+                    var api = ResolveFirst(g, GRANT_ATTR_API, TYPE_API);
+                    if (api is null) continue;
+                    // ADR-0039: resolving, the API's effective operations.
+                    var ops = api.Children().Where(c => c.Type == TYPE_OPERATION).ToList();
+                    if (ops.Count <= 1) continue;
+                    yield return Finding(
+                        ModelRuleSeverity.Warn,
+                        WARN_GRANT_ALL_OPERATIONS,
+                        role,
+                        $"role \"{Address(role)}\" holds a grant.api on \"{api.ResolutionKey()}\" with no @{GRANT_ATTR_OPERATIONS}, granting all {ops.Count} operations. List the operations this role needs in @{GRANT_ATTR_OPERATIONS}.");
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // The rules the systems provider registers, in order
     // -----------------------------------------------------------------------
 
@@ -545,4 +684,9 @@ public static class SystemsRules
         SYSTEMS_RULE_SCHEDULES,
         "ADR-0070: a scheduled job runs often enough, and early enough, to keep each export and import of the batch APIs it provides.",
         SchedulesFindings);
+
+    public static readonly IModelRule SecurityRule = new Rule(
+        SYSTEMS_RULE_SECURITY,
+        "ADR-0070: a client app holds no backing-store grant, a running service does not own a database schema, a declared credential is not shared by two roles, and a grant.api over a multi-operation API names its operations.",
+        SecurityFindings);
 }

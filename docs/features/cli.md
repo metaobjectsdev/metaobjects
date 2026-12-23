@@ -160,6 +160,12 @@ Rules of the contract:
   `verify` advises once. It never fails a build. Set `"api": { "guard": "required" }` (permission point per
   verb) or `"api": { "guard": "open" }` (explicit open routes). See
   [api-contract](api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1).
+- **`WARN_HIDDEN_FIELD_WRITABLE` (TypeScript).** When a field on a concrete writable entity
+  declares `view.hidden` for forms (`view.hidden` is registered for TypeScript only) and the
+  generated API still accepts it on write (not excluded by `@formExclude: true`,
+  `@mutability: "readOnly"`, `@autoSet`, an auto-generated primary key, an `origin.*`, a TPH
+  discriminator pin, or a credential view), `verify` advises. It never fails a build. Gated by
+  [`fixtures/hidden-field-writable-conformance/`](../../fixtures/hidden-field-writable-conformance/README.md).
 - **The requirement gate runs on every `verify`, in every port**
   ([ADR-0057](../../spec/decisions/ADR-0057-requirement-checks-and-tests-in-every-port.md)).
   It is not a subverb and nothing mutes it. A model with no `requirement.*` node gets no
@@ -200,8 +206,10 @@ Rules of the contract:
   `dotnet meta verify`, Python's `metaobjects verify` and a bare `cargo meta verify` print the
   same summary line and findings on stderr, and `metaobjects:verify` logs them and fails the build on an `error` finding. It is gated by
   [`fixtures/model-rules-conformance/`](../../fixtures/model-rules-conformance/README.md). Since
-  1.4.0 core registers three rules over the systems vocabulary
-  ([ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules)),
+  1.4.0 core registers four rules over the systems vocabulary (`apis`, `extracts`, `schedules`,
+  `security`;
+  [ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules),
+  and the `security` rule in [ADR-0070 Amendment 8](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-8-2026-12-23-the-security-rules)),
   so every project gets the gate row; a model that declares no system finds nothing:
 
   | Rule | Code |
@@ -212,6 +220,10 @@ Rules of the contract:
   | A materialized view a job extracts is one its role may refresh (`maintain: true` or `access: owner`, directly or through a `@memberOf` group); advice | `WARN_MATVIEW_NEVER_REFRESHED` |
   | Every field an `operation.export` of the job's batch API promises (its `@outputRef`) is on the extracted object, with the same subtype and array-ness | `ERR_EXTRACT_SHAPE_MISMATCH` |
   | A job's `@schedule` runs in every calendar period (UTC; a week starts on Monday) of each export's and import's `@frequency`, and by an export's `@availableBy` within it. A schedule that does not read as one cron line is not judged | `ERR_SCHEDULE_BREAKS_PROMISE` |
+  | A browser or device client (`app.client`) holds no direct grant on a backing resource (`grant.rdb`, `grant.objectStore`, `grant.keyValue`, `grant.document`, `grant.search`, `grant.queue`, `grant.stream`), directly or through a `@memberOf` group | `ERR_CLIENT_STORE_GRANT` |
+  | A running service (`app.service`) does not run as a role holding `grant.rdb @access: owner`, directly or through a `@memberOf` group (keep `owner` on a migration role); advice | `WARN_SERVICE_RUNS_AS_OWNER` |
+  | One declared credential (`credential.*`) is not presented by two or more distinct roles of its system (`role @credential` or `grant.api @credential`); advice | `WARN_CREDENTIAL_SHARED` |
+  | A `grant.api` on an API that declares more than one operation names the operations it needs in `@operations` rather than omitting `@operations` and granting all of them; advice | `WARN_GRANT_ALL_OPERATIONS` |
 
   The delivery pack's `residency` rule adds `WARN_ADOPTED_KEY_UNNAMED` (`packs/delivery/README.md`).
 
