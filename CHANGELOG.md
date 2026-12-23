@@ -10,6 +10,21 @@ here.**
 
 ## [Unreleased]
 
+- **java: Java codegen without Maven, from a runnable jar.** `metaobjects-codegen-spring` now
+  publishes a second jar, classifier `cli` (`metaobjects-codegen-spring-8.3.6-cli.jar`), that
+  runs the Java generators on a model file: `java -jar ...-cli.jar gen --model build/meta.json
+  --generators names,value-object,dto --out src-gen`. A project that builds with Ant, Gradle or
+  plain `javac` gets its `<Entity>Names` constants, DTOs and shared enums without a `pom.xml`.
+  It is the Maven plugin's runner, moved where both can call it (the `requires` check, the
+  model refusals, `.metaobjects/config.json`, the hash manifest and the hand-edit refusal), so
+  one model gives byte-identical files through `mvn metaobjects:generate` and through the jar.
+  The plugin's behaviour is unchanged. The jar runs the Java generators only, and is published
+  to Maven Central only. Usage, the compile classpath of the output and an Ant target:
+  [docs/ports/java.md](docs/ports/java.md#without-maven-ant-gradle-plain-java).
+  **A new command in a PATCH release is a one-off exception, by the owner's decision of
+  2026-12-23**: the compatibility policy places a new command in a MINOR, and it still does.
+  This entry does not change that rule or set a precedent.
+
 - **cli: `meta verify --templates` and `meta prompt-snapshot` read the template directory from
   `templates` in `metaobjects.config.ts`.** They always looked in `prompts/`, while the Python port
   reads the same `templates` key from `metaobjects.config.yaml`, so a project whose bodies live

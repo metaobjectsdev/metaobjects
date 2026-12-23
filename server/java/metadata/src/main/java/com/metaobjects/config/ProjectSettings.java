@@ -1,0 +1,32 @@
+package com.metaobjects.config;
+
+import com.metaobjects.MetaRoot;
+import com.metaobjects.database.PhysicalNaming;
+
+import java.util.Optional;
+
+/**
+ * Sets a project's {@code .metaobjects/config.json} settings on a loaded root, so every
+ * generator and runtime downstream of that load reads one setting: physical naming
+ * (ADR-0058), the wire form (ADR-0019 Amendment 2), the enum storage defaults, and the
+ * {@code api}, {@code rules} and {@code migrate} blocks. Each setting a config does not
+ * carry, or every setting when there is no config, takes its default.
+ *
+ * <p>Both Java runners call this: {@code mvn metaobjects:generate} and the {@code cli}
+ * jar's {@code gen} command, so the two map the file the same way.</p>
+ */
+public final class ProjectSettings {
+
+    private ProjectSettings() {
+    }
+
+    /** Set each setting of {@code config} (or its default) on {@code root}. */
+    public static void apply(MetaRoot root, Optional<NeutralConfig> config) {
+        root.setPhysicalNaming(config.map(NeutralConfig::getPhysicalNaming).orElse(PhysicalNaming.DEFAULT));
+        root.setWireFormat(config.map(NeutralConfig::getWireFormat).orElse(WireFormat.DEFAULT));
+        root.setEnumDefaults(config.map(NeutralConfig::getEnumDefaults).orElse(EnumDefaults.DEFAULT));
+        root.setApiSettings(config.map(NeutralConfig::getApiSettings).orElse(ApiSettings.DEFAULT));
+        root.setRulesSettings(config.map(NeutralConfig::getRulesSettings).orElse(RulesSettings.DEFAULT));
+        root.setMigrateSettings(config.map(NeutralConfig::getMigrateSettings).orElse(MigrateSettings.DEFAULT));
+    }
+}

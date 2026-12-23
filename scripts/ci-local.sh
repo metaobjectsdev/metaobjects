@@ -1065,6 +1065,9 @@ gate_java_reactor() {
 # integration lanes read it side by side, and installing there too would race them over
 # the same jars. No `clean`: it reuses the reactor step's compiled classes.
 gate_java_install() { ( cd server/java && mvn -q -DskipTests -Djacoco.skip=true install ); }
+# The shaded `cli` jar of codegen-spring, booted with `java -jar` (and by Ant when it is on
+# PATH): the reactor's `verify` packaged it, so nothing is built here.
+gate_java_cli_smoke() { scripts/java-cli-smoke.sh --no-build; }
 # ── The mutation (completeness) gate: two scopes over ONE file list ───────────
 # Stryker mutates the files listed in `mutate` in server/typescript/packages/metadata/
 # stryker.conf.mjs — the ONLY copy of that list; both scopes read it from there.
@@ -1654,6 +1657,7 @@ lane_java() {
   if want java; then
     echo "  (conformance: java / kotlin run inside java-reactor — every class they name is in a reactor module)"
     step_if mvn "java-reactor" gate_java_reactor
+    run_java_cli_smoke
     step_if mvn "export surface (jvm)" gate_export_surface_jvm
     # The reactor installs nothing, so the integration lanes get their jars HERE, whether
     # the reactor passed or not: a red module still leaves them their own verdict.
@@ -1763,9 +1767,16 @@ run_python_steps()  {
   if want python; then step_if uv "export surface (python)" gate_export_surface_python; fi
 }
 run_rust_steps()    { if want rust; then step_if cargo "conformance: rust" gate_conf_rust; fi; }
+# Only on a green reactor: a red one may have packaged no jar, and says why already.
+run_java_cli_smoke() {
+  if [ "${MO_CI_LIST_ONLY:-0}" = "1" ] || step_passed "java-reactor"; then
+    step_if mvn "java cli jar smoke" gate_java_cli_smoke
+  fi
+}
 run_java_reactor_steps() {
   if want_any java java-slow; then
     step_if mvn "java-reactor" gate_java_reactor
+    run_java_cli_smoke
     step_if mvn "export surface (jvm)" gate_export_surface_jvm
   fi
 }
