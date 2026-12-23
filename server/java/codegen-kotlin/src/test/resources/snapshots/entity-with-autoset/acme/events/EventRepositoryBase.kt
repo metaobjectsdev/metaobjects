@@ -4,11 +4,15 @@ import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.insertReturning
 import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.statements.UpdateBuilder
 import org.jetbrains.exposed.sql.statements.UpdateStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
+import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.currentDialect
 
 /**
  * GENERATED — persistence repository base for Event. Do not hand-edit.
@@ -55,11 +59,17 @@ open class EventRepositoryBase {
 
     /** Insert a Event and return it with the persisted primary key. */
     open fun insert(dto: Event): Event = transaction {
-        val newId = EventTable.insert {
+        val values: EventTable.(InsertStatement<Number>) -> Unit = {
             it[EventTable.name] = dto.name
             applyAutoSetColumns(it)
-        }[EventTable.id]
-        EventTable.selectAll().where { EventTable.id eq newId }.single().let(::rowToEvent)
+        }
+        // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
+        if (currentDialect is PostgreSQLDialect) {
+            EventTable.insertReturning(body = values).single().let(::rowToEvent)
+        } else {
+            val newId = EventTable.insert(values)[EventTable.id]
+            EventTable.selectAll().where { EventTable.id eq newId }.single().let(::rowToEvent)
+        }
     }
 
     /**
@@ -68,11 +78,17 @@ open class EventRepositoryBase {
      * must keep the original timestamps. Primary-key handling matches [insert].
      */
     open fun insertPreserving(dto: Event): Event = transaction {
-        val newId = EventTable.insert {
+        val values: EventTable.(InsertStatement<Number>) -> Unit = {
             it[EventTable.name] = dto.name
             applyAutoSetColumns(it, dto, stampAutoSet = false)
-        }[EventTable.id]
-        EventTable.selectAll().where { EventTable.id eq newId }.single().let(::rowToEvent)
+        }
+        // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
+        if (currentDialect is PostgreSQLDialect) {
+            EventTable.insertReturning(body = values).single().let(::rowToEvent)
+        } else {
+            val newId = EventTable.insert(values)[EventTable.id]
+            EventTable.selectAll().where { EventTable.id eq newId }.single().let(::rowToEvent)
+        }
     }
 
     /** Overwrite every column of the row (present-non-null merge). Null if no such row. */

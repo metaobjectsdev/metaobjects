@@ -203,27 +203,35 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             // table). A `@kind:materializedView` (unrefreshed) or a filtered replica that does not
             // surface the row throws here; that is an unsupported write-through replica shape (the
             // data-oriented ports degrade to the table row instead) — a documented limitation.
-            when {
-                incrementPk -> {
-                    w.block("val newId = $writeObj.insert {", "}[$writeObj.$pkFieldName]") { insertColumns(preserve) }
-                    w.line("$readObj.selectAll().where { $readObj.$pkFieldName eq newId }.single().let(::rowTo$shortName)")
-                }
-                uuidPk -> {
-                    w.line("val newId = UUID.randomUUID()")
-                    w.block("$writeObj.insert {") {
-                        w.line("it[$writeObj.$pkFieldName] = newId")
-                        insertColumns(preserve)
-                    }
-                    w.line("$readObj.selectAll().where { $readObj.$pkFieldName eq newId }.single().let(::rowTo$shortName)")
-                }
-                else -> {
-                    w.block("$writeObj.insert {") {
-                        w.line("it[$writeObj.$pkFieldName] = dto.$pkFieldName")
-                        insertColumns(preserve)
-                    }
-                    w.line("$readObj.selectAll().where { $readObj.$pkFieldName eq dto.$pkFieldName }.single().let(::rowTo$shortName)")
-                }
+            val readBack = "$readObj.selectAll().where { $readObj.$pkFieldName eq %s }.single().let(::rowTo$shortName)"
+            if (uuidPk) w.line("val newId = UUID.randomUUID()")
+            val knownKey = when {
+                incrementPk -> null
+                uuidPk -> "newId"
+                else -> "dto.$pkFieldName"
             }
+            fun columns() {
+                if (knownKey != null) w.line("it[$writeObj.$pkFieldName] = $knownKey")
+                insertColumns(preserve)
+            }
+            if (writeThrough) {
+                if (knownKey == null) w.block("val newId = $writeObj.insert {", "}[$writeObj.$pkFieldName]") { columns() }
+                else w.block("$writeObj.insert {") { columns() }
+                w.line(readBack.format(knownKey ?: "newId"))
+                return
+            }
+            // PostgreSQL answers the stored row from the INSERT itself, so an insert is one statement.
+            // Exposed's `resultedValues` is not used: it holds the values the caller SENT, not the ones
+            // the column kept.
+            w.block("val values: $writeObj.(InsertStatement<Number>) -> Unit = {") { columns() }
+            w.line("// PostgreSQL answers the stored row from the INSERT itself; another store reads it back.")
+            w.open("if (currentDialect is PostgreSQLDialect) {")
+            w.line("$writeObj.insertReturning(body = values).single().let(::rowTo$shortName)")
+            w.reopen("} else {")
+            if (knownKey == null) w.line("val newId = $writeObj.insert(values)[$writeObj.$pkFieldName]")
+            else w.line("$writeObj.insert(values)")
+            w.line(readBack.format(knownKey ?: "newId"))
+            w.close("}")
         }
 
         w.use(ExposedImports.core(api, "ResultRow"))
@@ -234,6 +242,12 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         else w.use(ExposedImports.core(api, "SqlExpressionBuilder"))
         w.use(ExposedImports.jdbc(api, "deleteWhere"))
         w.use(ExposedImports.jdbc(api, "insert"))
+        if (!writeThrough) {
+            w.use(ExposedImports.jdbc(api, "insertReturning"))
+            w.use(ExposedImports.statements(api, "InsertStatement"))
+            w.use(ExposedImports.vendors(api, "PostgreSQLDialect"))
+            w.use(ExposedImports.vendors(api, "currentDialect"))
+        }
         w.use(ExposedImports.jdbc(api, "selectAll"))
         // The @autoSet stamping helper writes through the common insert/update supertype.
         if (hasAutoSet) w.use(ExposedImports.statements(api, "UpdateBuilder"))

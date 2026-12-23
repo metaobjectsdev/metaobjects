@@ -20,9 +20,13 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.insertReturning
 import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
+import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.currentDialect
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -346,34 +350,36 @@ class ProductController(private val objectMapper: ObjectMapper, private val vali
         @RequestParam(required = false) sort: String?,
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
-    ): ResponseEntity<Any> = transaction {
-        if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
+    ): ResponseEntity<Any> {
+        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         // FR-009 filter operators — short-circuit 400 on invalid field/op/value.
         val filterResult = parseProductFilter(request.queryString)
         if (filterResult.error != null) {
-            return@transaction ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
+            return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
         }
-        val whereOp = ProductWhereOp(filterResult.predicates)
-        var q = if (whereOp != null) ProductTable.selectAll().where { whereOp } else ProductTable.selectAll()
-        if (sort != null) {
-            val parsed = parseProductSort(sort)
-                ?: return@transaction ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
-            val (field, dir) = parsed
-            q = q.orderBy(when (field) {
-                "id" -> ProductTable.id
-                "name" -> ProductTable.name
-                "price" -> ProductTable.price
-                "rating" -> ProductTable.rating
-                else -> error("Product: sort field has no column (generator drift): " + field)
-            } to dir)
+        val parsedSort = if (sort == null) null else parseProductSort(sort)
+            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        return transaction {
+            val whereOp = ProductWhereOp(filterResult.predicates)
+            var q = if (whereOp != null) ProductTable.selectAll().where { whereOp } else ProductTable.selectAll()
+            if (parsedSort != null) {
+                val (field, dir) = parsedSort
+                q = q.orderBy(when (field) {
+                    "id" -> ProductTable.id
+                    "name" -> ProductTable.name
+                    "price" -> ProductTable.price
+                    "rating" -> ProductTable.rating
+                    else -> error("Product: sort field has no column (generator drift): " + field)
+                } to dir)
+            }
+            val total: Long = if (withCount == 1) q.count() else -1L
+            val effectiveLimit = limit ?: 50
+            val effectiveOffset = (offset ?: 0).toLong()
+            val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToProduct(it) }
+            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
+            else ResponseEntity.ok(rows as Any)
         }
-        val total: Long = if (withCount == 1) q.count() else -1L
-        val effectiveLimit = limit ?: 50
-        val effectiveOffset = (offset ?: 0).toLong()
-        val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToProduct(it) }
-        if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-        else ResponseEntity.ok(rows as Any)
     }
 
     @GetMapping("/{id}")
@@ -384,11 +390,11 @@ class ProductController(private val objectMapper: ObjectMapper, private val vali
     }
 
     @PostMapping
-    fun create(@RequestBody body: JsonNode): ResponseEntity<Any> = transaction {
+    fun create(@RequestBody body: JsonNode): ResponseEntity<Any> {
         val issues = MetaValidationIssues.Collector()
-        if (!body.isObject) return@transaction ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
+        if (!body.isObject) return ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
         val unknownKeys = MetaUnknownBodyKeys.refusal(body, ProductKnownFields)
-        if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)
+        if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)
         val dto: Product = try {
             objectMapper.treeToValue(body, Product::class.java)
         } catch (e: Exception) {
@@ -407,53 +413,61 @@ class ProductController(private val objectMapper: ObjectMapper, private val vali
                 if (vRating != null) issues.addAt(validator.validateValue(Product::class.java, "rating", vRating), "rating")
             }
             issues.addFailure(e)
-            return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
+            return ResponseEntity.badRequest().body(issues.body() as Any)
         }
         issues.addViolations(validator.validate(dto))
         if (!MetaDecimalWire.fits(dto.price, 10, 2)) issues.add("too_big", listOf("price"), "decimal does not fit the declared precision and scale")
-        if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
-        val newId = ProductTable.insert {
-            it[ProductTable.name] = dto.name
-            it[ProductTable.price] = dto.price
-            it[ProductTable.rating] = dto.rating
-        }[ProductTable.id]
-        val saved = ProductTable.selectAll().where { ProductTable.id eq newId }.single()
-        ResponseEntity.status(HttpStatus.CREATED).body(rowToProduct(saved) as Any)
+        if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)
+        return transaction {
+            val values: ProductTable.(InsertStatement<Number>) -> Unit = {
+                it[ProductTable.name] = dto.name
+                it[ProductTable.price] = dto.price
+                it[ProductTable.rating] = dto.rating
+            }
+            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
+            val saved = if (currentDialect is PostgreSQLDialect) {
+                ProductTable.insertReturning(body = values).single()
+            } else {
+                val newId = ProductTable.insert(values)[ProductTable.id]
+                ProductTable.selectAll().where { ProductTable.id eq newId }.single()
+            }
+            ResponseEntity.status(HttpStatus.CREATED).body(rowToProduct(saved) as Any)
+        }
     }
 
     @RequestMapping(value = ["/{id}"], method = [RequestMethod.PATCH, RequestMethod.PUT])
-    fun update(@PathVariable id: Long, @RequestBody body: JsonNode): ResponseEntity<Any> = transaction {
+    fun update(@PathVariable id: Long, @RequestBody body: JsonNode): ResponseEntity<Any> {
         val issues = MetaValidationIssues.Collector()
-        if (!body.isObject) return@transaction ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
+        if (!body.isObject) return ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
         val unknownKeys = MetaUnknownBodyKeys.refusal(body, ProductKnownFields)
-        if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)
+        if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)
         if (body.has("name") && body.get("name").isNull) issues.add("invalid_type", listOf("name"), "field 'name' cannot be null")
-        if (listOf("name", "price", "rating").any { body.has(it) }) {
-            run {
-                val hasName = body.has("name")
-                val nullName = hasName && body.get("name").isNull
-                val vName: kotlin.String? = if (hasName && !nullName) issues.bind<kotlin.String>("name") { objectMapper.treeToValue(body.get("name"), object : TypeReference<kotlin.String>() {}) } else null
-                if (vName != null) issues.addAt(validator.validateValue(Product::class.java, "name", vName), "name")
-                val hasPrice = body.has("price")
-                val nullPrice = hasPrice && body.get("price").isNull
-                val vPrice: java.math.BigDecimal? = if (hasPrice && !nullPrice) issues.bind<java.math.BigDecimal>("price") { MetaDecimalWire.fromNode(body.get("price")) } else null
-                if (vPrice != null) issues.addAt(validator.validateValue(Product::class.java, "price", vPrice), "price")
-                if (!MetaDecimalWire.fits(vPrice, 10, 2)) issues.add("too_big", listOf("price"), "decimal does not fit the declared precision and scale")
-                val hasRating = body.has("rating")
-                val nullRating = hasRating && body.get("rating").isNull
-                val vRating: kotlin.Float? = if (hasRating && !nullRating) issues.bind<kotlin.Float>("rating") { objectMapper.treeToValue(body.get("rating"), object : TypeReference<kotlin.Float>() {}) } else null
-                if (vRating != null) issues.addAt(validator.validateValue(Product::class.java, "rating", vRating), "rating")
-                if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
+        val hasName = body.has("name")
+        val nullName = hasName && body.get("name").isNull
+        val vName: kotlin.String? = if (hasName && !nullName) issues.bind<kotlin.String>("name") { objectMapper.treeToValue(body.get("name"), object : TypeReference<kotlin.String>() {}) } else null
+        if (vName != null) issues.addAt(validator.validateValue(Product::class.java, "name", vName), "name")
+        val hasPrice = body.has("price")
+        val nullPrice = hasPrice && body.get("price").isNull
+        val vPrice: java.math.BigDecimal? = if (hasPrice && !nullPrice) issues.bind<java.math.BigDecimal>("price") { MetaDecimalWire.fromNode(body.get("price")) } else null
+        if (vPrice != null) issues.addAt(validator.validateValue(Product::class.java, "price", vPrice), "price")
+        if (!MetaDecimalWire.fits(vPrice, 10, 2)) issues.add("too_big", listOf("price"), "decimal does not fit the declared precision and scale")
+        val hasRating = body.has("rating")
+        val nullRating = hasRating && body.get("rating").isNull
+        val vRating: kotlin.Float? = if (hasRating && !nullRating) issues.bind<kotlin.Float>("rating") { objectMapper.treeToValue(body.get("rating"), object : TypeReference<kotlin.Float>() {}) } else null
+        if (vRating != null) issues.addAt(validator.validateValue(Product::class.java, "rating", vRating), "rating")
+        if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)
+        return transaction {
+            if (listOf("name", "price", "rating").any { body.has(it) }) {
                 ProductTable.update({ ProductTable.id eq id }) {
                     if (hasName) it[ProductTable.name] = vName!!
                     if (hasPrice) { if (nullPrice) it[ProductTable.price] = null else it[ProductTable.price] = vPrice }
                     if (hasRating) { if (nullRating) it[ProductTable.rating] = null else it[ProductTable.rating] = vRating }
                 }
             }
+            val row = ProductTable.selectAll().where { ProductTable.id eq id }.singleOrNull()
+            if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "not_found") as Any)
+            else ResponseEntity.ok(rowToProduct(row) as Any)
         }
-        val row = ProductTable.selectAll().where { ProductTable.id eq id }.singleOrNull()
-        if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "not_found") as Any)
-        else ResponseEntity.ok(rowToProduct(row) as Any)
     }
 
     @DeleteMapping("/{id}")
