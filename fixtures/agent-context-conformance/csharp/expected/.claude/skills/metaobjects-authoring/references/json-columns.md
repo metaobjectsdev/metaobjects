@@ -25,8 +25,10 @@ feature, not a bytecode one, so the generated Kotlin entities and value objects 
 nested `Builder` and a `@JvmStatic builder()` (`Money.builder().currency("USD").build()`), and the
 Java port's own generated records (an entity's `<Name>Dto`, a value object, a prompt payload) get
 a builder too. Its `build()` passes nulls through, because `@NotNull` on a record component is
-enforced at validation. `object.projection` gets no builder: it is derived and read-only, and
-nothing constructs one.
+enforced at validation. `object.projection` gets no builder by default: it is derived and
+read-only. In Kotlin, `<emitProjectionBuilder>true</emitProjectionBuilder>` on the entity generator
+adds one. In Java, `<emitToBuilder>true</emitToBuilder>` on the value-object generator adds
+`toBuilder()`, which copies a record so some values can be changed.
 
 Every rung but the first keeps the column jsonb, so moving a column up the ladder is a
 codegen/contract change rather than a migration; read the emitted DDL before promising that.

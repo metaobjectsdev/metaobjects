@@ -64,6 +64,10 @@ import com.metaobjects.reporting.ReportReadModel
  * <ul>
  *   <li>{@code outputDir} (required): output directory root; package directories are
  *       created under it.</li>
+ *   <li>{@code emitProjectionBuilder} (optional, default {@code false}): also write the nested
+ *       {@code Builder} and {@code builder()} on an {@code object.projection} data class, for a Java
+ *       caller that builds one itself (a test, a hand-written query). Entities and value objects
+ *       always have it; a report's row never does.</li>
  * </ul>
  */
 open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
@@ -78,6 +82,9 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
      */
     private var fr019Config = Fr019SharedEnum.ProvidedEnumConfig(null, emptyMap())
 
+    /** [ARG_EMIT_PROJECTION_BUILDER] for the current run. */
+    private var emitProjectionBuilder = false
+
     /** Real work happens here — sidesteps the parent's print-style writer machinery. */
     override fun execute(loader: MetaDataLoader) {
         parseArgs()
@@ -88,6 +95,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         wire = WireFormat.of(loader.root)
         requestBodies = RestSurfaceGate.requestBodyShapes(loader)
         fr019Config = Fr019SharedEnum.ProvidedEnumConfig.fromArgs(args)
+        emitProjectionBuilder = (getArg(ARG_EMIT_PROJECTION_BUILDER, "false") ?: "false").toBoolean()
         // emitAbstractShapes (default OFF): when ON, an abstract entity is emitted as a Kotlin
         // `interface` shape (read-only properties) instead of being suppressed. It is NEVER
         // emitted as an instantiable data class — abstracts are scaffolding.
@@ -911,6 +919,9 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         validator(field, type) != null
 
     private companion object {
+        /** Generator arg, default false: write the builder on an `object.projection` data class too. */
+        const val ARG_EMIT_PROJECTION_BUILDER = "emitProjectionBuilder"
+
         /** MetaObject subtypes this generator emits a Kotlin data class for.
          *  FR-024 (ADR-0028): object.projection included — a derived read-only
          *  representation still needs its data class for query results. */
@@ -1006,12 +1017,11 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
      */
     private fun javaBuilderApplies(obj: MetaObject, params: List<PropertyParam>): Boolean {
         if (params.isEmpty()) return false
-        // NOT on an object.projection. A projection is a DERIVED read-only representation —
-        // it arrives from a view query and nothing constructs one, so a builder would be an
-        // affordance for something callers must not do. It would also put `var` backing fields
-        // into a type KotlinProjectionCompileTest requires to be immutable, which is how this
-        // exclusion was found rather than reasoned about.
-        if (obj.subType == MetaObject.SUBTYPE_PROJECTION) return false
+        // NOT on an object.projection unless the project asks (emitProjectionBuilder). A projection
+        // is a DERIVED read-only representation: it arrives from a view query, so by default a
+        // builder would be an affordance for something callers do not do. The data class itself
+        // stays immutable either way; only the Builder's own backing fields are `var`.
+        if (obj.subType == MetaObject.SUBTYPE_PROJECTION) return emitProjectionBuilder
         // Nor on a report's row (FR-044), for the same reason: it arrives from the view.
         return obj !is ReportReadModel
     }

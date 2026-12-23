@@ -242,6 +242,7 @@
                                         <!-- The emit classes a generator above calls, handed over
                                              with it (GeneratorInfo.ejectWith()). -->
                                         <include>Fr019SharedEnum.java</include>
+                                        <include>SpringEnumWriter.java</include>
                                         <include>SpringRecordBuilder.java</include>
                                         <include>OutputFormatSpecEmitter.java</include>
                                     </includes>

@@ -585,6 +585,12 @@ The api-docs, report export and collision check read the same segment. Reverse f
 by the foreign-key field (`findByAuthorId`), so a collection name does not change them. The Kotlin
 generators share this rule.
 
+### Copying a value object (`emitToBuilder`)
+
+A generated value-object record has a static `builder()`. Set `<emitToBuilder>true</emitToBuilder>` in
+the `<args>` of `SpringValueObjectGenerator` to add `toBuilder()`, a builder that starts from the
+record's own values. It is off by default. A record with a component named `toBuilder` gets none.
+
 ### Shared and `@provided` enums
 
 A package-level abstract `field.enum` that fields extend is one top-level Java `enum`,
