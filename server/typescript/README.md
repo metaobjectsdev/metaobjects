@@ -41,8 +41,9 @@ meta migrate        # database migrations
 ## Releasing
 
 Publishing these packages to npm: see [docs/RELEASING.md](../../docs/RELEASING.md) — the
-RC → smoke-test → promote procedure plus the must-know gotchas (publish with `bun publish`,
-`node scripts/lock-versions.mjs` after every version bump, runtime imports must be `dependencies`).
+RC → smoke-test → promote procedure plus the must-know gotchas (pack with bun, not `npm publish`;
+`node scripts/lock-versions.mjs && bun install --frozen-lockfile` after every version bump;
+runtime imports must be `dependencies`).
 
 ## Project layout in a consumer
 
