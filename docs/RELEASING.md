@@ -1189,3 +1189,16 @@ the context that release documents, so the version rule is the right answer ther
 This repo is public. Before committing release changes, ensure no local paths or private/consumer
 names leak (the `.githooks/pre-commit` guard enforces this — activate with
 `git config core.hooksPath .githooks`). See [CLAUDE.md](../CLAUDE.md) → *Public repository hygiene*.
+
+**Commit identities on hosted pull requests.** The hosted `leak-scan` check also refuses a pull
+request that has a commit whose author or committer matches the private word list. The list is the
+repository secret `PRIVATE_DENYLIST`: the content of the maintainer's local denylist file (the one
+`hooks.denyListPath` names), one extended regular expression per line. After you edit that file, update the secret:
+
+```bash
+gh secret set PRIVATE_DENYLIST < <your-denylist-file>
+```
+
+The log names commits, never the matched word. A pull request from a fork gets no secrets, so there
+the check says the list was not available and passes. Added lines are not compared with the list,
+because that scan prints the lines it matches.
