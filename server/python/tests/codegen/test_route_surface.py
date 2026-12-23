@@ -25,6 +25,7 @@ from metaobjects.meta.core.identity.identity_constants import (
 )
 from metaobjects.meta.core.identity.meta_identity import MetaIdentity
 from metaobjects.meta.core.object.meta_object import MetaObject
+from metaobjects.meta.core.object.object_constants import OBJECT_ATTR_COLLECTION_NAME
 from metaobjects.meta.persistence.source.meta_source import MetaSource
 from metaobjects.meta.persistence.source.source_constants import (
     SOURCE_ATTR_KIND,
@@ -148,8 +149,8 @@ def test_entity_with_no_source_is_served_by_nothing() -> None:
     assert route_surface(_entity("Author", source_kind=None)) is None
 
 
-def _report(source_kind: str) -> MetaObject:
-    report = MetaObject(TYPE_OBJECT, "report", "Sales")
+def _report(source_kind: str, name: str = "Sales") -> MetaObject:
+    report = MetaObject(TYPE_OBJECT, "report", name)
     src = MetaSource(TYPE_SOURCE, SOURCE_SUBTYPE_RDB, "")
     src.set_attr(SOURCE_ATTR_KIND, source_kind, sub_type="string")
     report.add_child(src)
@@ -159,6 +160,15 @@ def _report(source_kind: str) -> MetaObject:
 def test_view_backed_report_serves_the_collection_only() -> None:
     surface = route_surface(_report(SOURCE_KIND_VIEW))
     assert surface == RouteSurface("/api/sales", None, None, ("GET",))
+
+
+def test_report_collection_name_does_not_move_the_served_path() -> None:
+    # The router serves a report from its detached read model, which keeps neither the
+    # report's @collectionName nor the root's naming, so the default rule names the path.
+    report = _report(SOURCE_KIND_VIEW, "SalesByMonth")
+    report.set_attr(OBJECT_ATTR_COLLECTION_NAME, "MonthlySales", sub_type="string")
+    surface = route_surface(report)
+    assert surface == RouteSurface("/api/sales_by_months", None, None, ("GET",))
 
 
 def test_unserved_report_is_served_by_nothing() -> None:
@@ -174,3 +184,36 @@ def test_route_surface_is_frozen() -> None:
 
 def test_returns_a_route_surface_dataclass() -> None:
     assert isinstance(route_surface(_entity("Author")), RouteSurface)
+
+def test_report_surface_is_the_path_the_router_serves(tmp_path) -> None:
+    # End to end over the shared report corpus: give a served report a @collectionName,
+    # route it from its read model as `gen` does, and the helper names the path the
+    # rendered router mounts.
+    import json
+    from pathlib import Path
+
+    from metaobjects import MetaDataLoader
+    from metaobjects.codegen.generators.router_generator import render_router
+    from metaobjects.meta.core.reporting.report_read_model import report_read_model
+
+    corpus = Path(__file__).parents[3].parent / "fixtures" / "api-contract-conformance" / "report"
+    meta = json.loads((corpus / "meta.json").read_text())
+    for child in meta["metadata.root"]["children"]:
+        report = child.get("object.report")
+        if report is not None and report["name"] == "InvoiceTotals":
+            report["@collectionName"] = "MonthlyInvoiceTotals"
+    (tmp_path / "meta.json").write_text(json.dumps(meta))
+    result = MetaDataLoader.from_directory(str(tmp_path))
+    assert not result.errors, [e.message for e in result.errors]
+    declared = next(
+        c for c in result.root.children() if c.type == TYPE_OBJECT and c.name == "InvoiceTotals"
+    )
+
+    surface = route_surface(declared)
+    assert surface is not None
+    assert surface.collection == "/api/invoice_totals"
+    assert route_surface(report_read_model(declared, result.root)) == surface
+    router = render_router(report_read_model(declared, result.root))
+    assert router is not None
+    assert '"/api/invoice_totals"' in router
+    assert "monthly_invoice_totals" not in router

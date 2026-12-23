@@ -10,6 +10,14 @@ here.**
 
 ## [Unreleased]
 
+- **python: `route_surface` returns the path the router serves for a report.** The router serves
+  a declared `object.report` from its read model, which carries neither the report's own
+  `@collectionName` nor the project's `naming.collections`, so it names the path by the default
+  rule. The helper read both and could return a path nothing served (`SalesByMonth` with
+  `@collectionName: MonthlySales` gave `/api/monthly_sales`; the router serves
+  `/api/sales_by_months`). It now derives a report's segment the way the router does. The router
+  is unchanged.
+
 - **verify: `rules.permissions.names` no longer judges a dependency's operations.** Under `advise`
   or `require`, the business-rules gate reported an operation with no `@permission`, or a
   transition's derived command, even when it came from a dependency package the project loads but
