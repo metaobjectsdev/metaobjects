@@ -973,7 +973,7 @@ shared input.
 
 The fixtures in the nine corpora mapped above (metamodel 584 + yaml 19 + verify 45
 + render 26 + persistence 68 + api-contract 213 + source-resolution 30 + scope 10 +
-dependency 47) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `shared-model-conformance`, the
+dependency 48) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `shared-model-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
 composition, agent context, docs emit) rather than user-facing metamodel behaviour,
