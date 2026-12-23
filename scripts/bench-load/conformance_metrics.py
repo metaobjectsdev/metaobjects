@@ -63,8 +63,10 @@ def plan_cases(cmd, scratch):
         out = os.path.join(scratch, "dotnet.trx")
         return cmd + ["--logger", "trx;LogFileName=" + out], ("trx", lambda t0: read_trx(out))
     if words and words[0] == "mvn":
-        # Surefire writes its XML reports whatever the command says; read the ones this run wrote.
-        return cmd, ("surefire", read_surefire)
+        # Surefire writes its XML reports whatever the command says; read the ones this run wrote,
+        # limited to the classes its -Dtest named, since another lane's mvn may share the tree.
+        named = {c.strip() for w in cmd if w.startswith("-Dtest=") for c in w[len("-Dtest="):].split(",") if c.strip()}
+        return cmd, ("surefire", lambda t0: read_surefire(t0, named))
     return cmd, None
 
 
@@ -96,13 +98,16 @@ def read_trx(path):
     return cases
 
 
-def read_surefire(t0):
+def read_surefire(t0, named=frozenset()):
     cases = []
     for p in sorted(glob.glob("**/target/surefire-reports/TEST-*.xml", recursive=True)):
         if os.path.getmtime(p) < t0:
             continue  # left over from an earlier build of this checkout
         module = p.split(os.sep + "target" + os.sep)[0]
         for tc in ET.parse(p).getroot().iter("testcase"):
+            cls = tc.get("classname") or ""
+            if named and cls not in named and cls.rsplit(".", 1)[-1] not in named:
+                continue  # written by another mvn running in the same tree
             cases.append({"name": "%s/%s::%s" % (module, tc.get("classname") or "", tc.get("name") or ""),
                           "wall_s": round(float(tc.get("time") or 0), 4)})
     return cases
@@ -121,11 +126,13 @@ def run_child(cmd):
     except OSError as e:
         warn("cannot run %s: %s" % (cmd[0], e))
         return 127, 0.0, None
-    # Pass Ctrl-C and SIGTERM on to the runner and keep waiting for it, so a cancelled job
-    # stops the runner and never leaves it behind.
+    # Pass SIGTERM on to the runner and keep waiting for it, so a cancelled job stops the runner
+    # and never leaves it behind. Ctrl-C already reaches the runner from the terminal; forwarding
+    # it too would send a second SIGINT, which many runners take as "abort without cleanup".
     def forward(sig, _frame):
-        with contextlib.suppress(OSError):
-            os.kill(child.pid, sig)
+        if sig == signal.SIGTERM:
+            with contextlib.suppress(OSError):
+                os.kill(child.pid, sig)
     old = {s: signal.signal(s, forward) for s in (signal.SIGINT, signal.SIGTERM)}
     try:
         while True:
@@ -214,9 +221,14 @@ def add_suite(out_dir, suite):
             with contextlib.suppress(ValueError, OSError):
                 with open(path) as fh:
                     report = json.load(fh)
-        if not isinstance(report, dict) or report.get("schema") != SCHEMA:
+        ci = ci_context()
+        same_run = (isinstance(report, dict) and report.get("commit") == git_commit()
+                    and (report.get("ci") or {}).get("run_id") == (ci or {}).get("run_id")
+                    and (report.get("ci") or {}).get("run_attempt") == (ci or {}).get("run_attempt"))
+        if not same_run or report.get("schema") != SCHEMA:
+            # A report left by another commit or CI run is replaced, never merged into.
             report = {"schema": SCHEMA, "commit": git_commit(), "date": suite["started"],
-                      "machine": machine(), "ci": ci_context(), "suites": []}
+                      "machine": machine(), "ci": ci, "suites": []}
         report["suites"] = [s for s in report["suites"] if (s["port"], s["suite"]) != (suite["port"], suite["suite"])]
         report["suites"].append(suite)
         tmp = path + ".tmp"

@@ -63,7 +63,8 @@ class Recorder(unittest.TestCase):
         """ % TRX)
         fake(self.bin, "cargo", "import sys; sys.exit(0)\n")
         self.env = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"])
-        for k in ("GITHUB_RUN_ID", "RUNNER_ENVIRONMENT", "RUNNER_NAME", "MO_METRICS_MACHINE"):
+        for k in ("CI", "GITHUB_ACTIONS", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "RUNNER_ENVIRONMENT", "RUNNER_NAME",
+                  "MO_METRICS_MACHINE"):
             self.env.pop(k, None)
 
     def tearDown(self):
@@ -95,6 +96,16 @@ class Recorder(unittest.TestCase):
         self.assertIsNone(s["rust"]["cases"])
         self.assertIn("per suite", s["rust"]["cases_note"])
         self.assertGreaterEqual(s["rust"]["wall_s"], 0)
+
+    def test_a_report_from_another_commit_is_replaced_not_merged(self):
+        os.makedirs(self.out)
+        Path(self.out, cm.REPORT_NAME).write_text(json.dumps(
+            {"schema": cm.SCHEMA, "commit": "0" * 40, "date": "2020-01-01T00:00:00+00:00", "machine": {},
+             "ci": None, "suites": [{"port": "python", "suite": "pytest"}]}))
+        self.assertEqual(self.measure("rust", "cargo-test", "cargo", "test").returncode, 0)
+        r = self.report()
+        self.assertNotEqual(r["commit"], "0" * 40)
+        self.assertEqual([s["suite"] for s in r["suites"]], ["cargo-test"])
 
     def test_keeps_the_runners_exit_status(self):
         p = self.measure("typescript", "render", "bun", "test", "3")
