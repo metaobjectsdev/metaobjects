@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import re
 
+from .writer.py_writer import PyWriter
+
 #: A generator name is kebab-case: lowercase, digits, single hyphens between segments
 #: (``json-schema``, ``openapi``, ``data-dictionary``). Mirrors TypeScript's NAME_PATTERN.
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
@@ -55,7 +57,9 @@ def class_name_for(name: str) -> str:
     return "".join(part.capitalize() for part in name.split("-")) + "Generator"
 
 
-_HEADER = '''"""{name} — a generator of your own. It is yours: edit it freely; no MetaObjects
+def _write_header(w: PyWriter, name: str, scope: str, token: str) -> None:
+    w.text(f'''
+"""{name} — a generator of your own. It is yours: edit it freely; no MetaObjects
 release changes it. Scaffolded by `metaobjects generator new {name} --scope {scope}`.
 
 HOW IT RUNS. `metaobjects.config.yaml` lists it in a target's `generators:` as
@@ -84,9 +88,12 @@ ROUTE-SHAPED OUTPUT: `metaobjects.codegen.route_surface.route_surface(entity, pr
 gives the REST collection path, item path, id field and verbs an entity is served at —
 use it instead of reaching into the router generator for a custom route-shaped output.
 """
-'''
+''')
 
-_IMPORTS = '''from __future__ import annotations
+
+def _write_imports(w: PyWriter, helper: str) -> None:
+    w.text(f'''
+from __future__ import annotations
 
 import json
 
@@ -101,10 +108,11 @@ from metaobjects.codegen.generator import (
 from metaobjects.codegen.model_walk import enum_values, is_required
 from metaobjects.codegen.value_objects import object_ref_target, pkg_of
 from metaobjects.meta.core.object.meta_object import MetaObject
-'''
+''')
 
-_DESCRIBE = '''
 
+def _write_describe(w: PyWriter) -> None:
+    w.text('''
 def describe_field(field: object) -> dict[str, object]:
     """One field, described. Replace this with whatever your output needs per field."""
     out: dict[str, object] = {
@@ -119,8 +127,9 @@ def describe_field(field: object) -> dict[str, object]:
     if target is not None:
         out["ref"] = target.resolution_key()
     return out
-
-
+''')
+    w.gap()
+    w.text('''
 def describe_object(entity: MetaObject) -> dict[str, object]:
     """One object, described. Replace this with whatever your output needs per object."""
     return {
@@ -128,21 +137,21 @@ def describe_object(entity: MetaObject) -> dict[str, object]:
         "package": pkg_of(entity) or None,
         "fields": [describe_field(f) for f in entity.fields()],
     }
-'''
+''')
 
-# The scope-specific emit function + the generate() body that wraps it.
-_EMIT_BY_SCOPE: dict[str, str] = {
-    "entity": '''
 
+def _write_emit(w: PyWriter, name: str, scope: str) -> None:
+    if scope == "entity":
+        w.text('''
 def _emit(entity: MetaObject, ctx: GenContext) -> EmittedFile:
     # per_entity: generate() runs once per matched object; return one file (or an array).
     return EmittedFile(
         path=f"{entity.name}.json",
         content=json.dumps(describe_object(entity), indent=2) + "\\n",
     )
-''',
-    "package": '''
-
+''')
+    elif scope == "package":
+        w.text('''
 def _emit(pkg: str, entities: list[MetaObject], ctx: GenContext) -> EmittedFile:
     # per_package: generate() runs once per metadata package; one file for that package's
     # objects. `pkg` is "" for the root package (objects that declare none).
@@ -153,40 +162,19 @@ def _emit(pkg: str, entities: list[MetaObject], ctx: GenContext) -> EmittedFile:
         )
         + "\\n",
     )
-''',
-    "model": '''
-
+''')
+    else:
+        w.text(f'''
 def _emit(entities: list[MetaObject], ctx: GenContext) -> EmittedFile:
     # per_model: generate() runs once with every matched object; one file for the whole model.
     return EmittedFile(
-        path="__NAME__.json",
+        path="{name}.json",
         content=json.dumps(
-            {"objects": [describe_object(e) for e in entities]}, indent=2
+            {{"objects": [describe_object(e) for e in entities]}}, indent=2
         )
         + "\\n",
     )
-''',
-}
-
-_GENERATE_BY_SCOPE: dict[str, str] = {
-    "entity": '''    def generate(self, ctx: GenContext) -> list[EmittedFile]:
-        return per_entity(_emit)(ctx)
-''',
-    "package": '''    def generate(self, ctx: GenContext) -> list[EmittedFile]:
-        return per_package(_emit)(ctx)
-''',
-    "model": '''    def generate(self, ctx: GenContext) -> list[EmittedFile]:
-        return per_model(_emit)(ctx)
-''',
-}
-
-_TAIL = '''
-
-def {factory}() -> Generator:
-    """Factory `meta gen` calls for the `{token}` config entry. Returns the generator;
-    `name` and `generate` are the two attributes the runner reads."""
-    return {cls}()
-'''
+''')
 
 
 def render_generator_skeleton(name: str, scope: str) -> str:
@@ -197,24 +185,19 @@ def render_generator_skeleton(name: str, scope: str) -> str:
     """
     if scope not in _HELPER_BY_SCOPE:
         raise ValueError(f"unknown generator scope {scope!r}; expected one of {', '.join(SCOPES)}")
-    stem = module_stem(name)
     factory = factory_name_for(name)
     cls = class_name_for(name)
-    token = f"codegen.generators.{stem}:{factory}"
+    token = f"codegen.generators.{module_stem(name)}:{factory}"
     helper = _HELPER_BY_SCOPE[scope]
-    # Only the model scope interpolates the generator name; the entity/package templates
-    # carry f-string braces ({entity.name}, {pkg...}) that must reach the file verbatim, so
-    # they are never passed through .format() (which would read those braces as fields).
-    emit = _EMIT_BY_SCOPE[scope]
-    if scope == "model":
-        emit = emit.replace("__NAME__", name)
-    return (
-        _HEADER.format(name=name, scope=scope, token=token)
-        + _IMPORTS.format(helper=helper)
-        + _DESCRIBE
-        + emit
-        + f'''
-
+    w = PyWriter()
+    _write_header(w, name, scope, token)
+    _write_imports(w, helper)
+    w.gap()
+    _write_describe(w)
+    w.gap()
+    _write_emit(w, name, scope)
+    w.gap()
+    w.text(f'''
 class {cls}:
     name = "{name}"
 
@@ -224,7 +207,14 @@ class {cls}:
         # Drop or replace this to change what the generator sees.
         return not entity.is_abstract
 
-'''
-        + _GENERATE_BY_SCOPE[scope]
-        + _TAIL.format(factory=factory, cls=cls, token=token)
-    )
+    def generate(self, ctx: GenContext) -> list[EmittedFile]:
+        return {helper}(_emit)(ctx)
+''')
+    w.gap()
+    w.text(f'''
+def {factory}() -> Generator:
+    """Factory `meta gen` calls for the `{token}` config entry. Returns the generator;
+    `name` and `generate` are the two attributes the runner reads."""
+    return {cls}()
+''')
+    return w.to_string()
