@@ -20,6 +20,7 @@ name: conformance
 #   ts-fast   — workspace build + typecheck, TS conformance, completeness (mutation) gate
 #               (the FULL pass here: MO_CI_MUTATION_SCOPE=full on that job)
 #   csharp / java-fast (java + kotlin) / python — each port's conformance corpora
+#   rust      — fmt, clippy and the crate tests (registry + metamodel corpora)
 #   java-reactor — full-reactor `mvn clean verify`, tests on (`--only java-slow`)
 # The Java lanes make ~/.m2/repository the script's per-run Maven repository
 # (METAOBJECTS_CI_M2_RUN_REPO) so setup-java's maven cache applies. That is safe only because
@@ -79,7 +80,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [ts-fast, csharp, java-fast, python]
+        lane: [ts-fast, csharp, java-fast, python, rust]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -128,6 +129,23 @@ jobs:
         uses: astral-sh/setup-uv@v3
         with:
           enable-cache: true
+
+      - name: Install the pinned toolchain (Rust)
+        if: matrix.lane == 'rust'
+        # The hosted image carries rustup; this reads server/rust/rust-toolchain.toml.
+        run: ( cd server/rust && rustup toolchain install && rustup show active-toolchain )
+
+      - name: Cache Cargo registry and build (Rust)
+        if: matrix.lane == 'rust'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            server/rust/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('server/rust/Cargo.lock', 'server/rust/rust-toolchain.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
 
       - name: Conformance (${{ matrix.lane }})
         env:

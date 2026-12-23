@@ -98,10 +98,10 @@ python3 scripts/bench-load/conformance_metrics.py compare <run> <run> [<run>...]
   before.
 - **CI.** The jobs that run a conformance gate set `MO_CI_METRICS_DIR` and upload the directory as
   the artifact `conformance-metrics-<lane>` (kept 90 days): `conformance.yml`'s nightly matrix
-  (typescript, csharp, java, kotlin, python), and the ts-fast, python, csharp and rust jobs of
-  `pr-ci.yml` and `local-ci.yml`. Java and Kotlin are recorded only in `conformance.yml`: elsewhere
-  their conformance classes run inside the full reactor, which is not wrapped. No generated history
-  is committed; the trend is read from the artifacts.
+  (typescript, csharp, java, kotlin, python, rust), and the ts-fast, python, csharp and rust jobs of
+  `pr-ci.yml` and `local-ci.yml`. So one `conformance.yml` run holds every language. Java and Kotlin
+  are recorded only there: elsewhere their conformance classes run inside the full reactor, which is
+  not wrapped. No generated history is committed; the trend is read from the artifacts.
 - **Fetch** downloads the artifacts of a workflow's recent runs on `main` with `gh`, one directory
   per run. An expired run is reported and skipped.
 - **Compare** takes two or more runs, oldest first by date, and prints one Markdown table: every

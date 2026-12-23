@@ -202,7 +202,7 @@
 #
 # Called by: hygiene.yml (--only leak-scan) · pr-ci.yml (the touched ports' lanes, with
 # --no-integration only for the lanes that have no docker half) · conformance.yml (--only gates /
-# ts-fast / csharp / java-fast / python, and java-slow for the reactor, all with
+# ts-fast / csharp / java-fast / python / rust, and java-slow for the reactor, all with
 # --no-integration) · integration-tests.yml (--integration-only, one job per lane) ·
 # local-ci.yml (one job per lane; its packs job also runs estate).
 set -uo pipefail
