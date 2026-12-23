@@ -354,6 +354,19 @@ describe("meta verify — templates directory from metaobjects.config.ts", () =>
       rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  test("an unresolved partial inside a body names the configured directory it searched", async () => {
+    const tmp = scaffoldConfigured("bodies");
+    writeFileSync(join(tmp, "bodies", "prompt", "strategy.mustache"), "Hi {{displayName}}.{{> missing/partial}}", "utf8");
+    try {
+      expect(await run(["verify", "--templates", "--cwd", tmp])).toBe(1);
+      const line = [...out, ...err].find((l) => l.includes(ERR_PARTIAL_UNRESOLVED));
+      expect(line).toContain(`missing/partial did not resolve under ${join(tmp, "bodies")}`);
+      expect(line).toContain("from `templates` in metaobjects.config.ts");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });
 
 // ADR-0061: a template body may be a Jinja file beside the Mustache ones. The same gate

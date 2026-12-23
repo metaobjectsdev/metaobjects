@@ -1462,7 +1462,11 @@ export async function verifyCommand(
             log.warn(`[${tmpl.name}] (${label}) ${e.code}: ${e.path}${where(e.path)}`);
             warnCount++;
           } else {
-            log.error(`[${tmpl.name}] (${label}) ${e.code}: ${e.path}${where(e.path)}`);
+            const searched =
+              e.code === ERR_PARTIAL_UNRESOLVED
+                ? ` did not resolve under ${promptsDir} (${promptsDirOrigin(promptsDirSource)})`
+                : "";
+            log.error(`[${tmpl.name}] (${label}) ${e.code}: ${e.path}${searched}${where(e.path)}`);
             errorCount++;
             anyErrorHere = true;
           }

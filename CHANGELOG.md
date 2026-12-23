@@ -14,8 +14,8 @@ here.**
   `templates` in `metaobjects.config.ts`.** They always looked in `prompts/`, while the Python port
   reads the same `templates` key from `metaobjects.config.yaml`, so a project whose bodies live
   elsewhere failed only in TypeScript. The key is relative to the config file. An explicit
-  `--prompts <dir>` still wins, and with neither the default stays `prompts/`. An unresolved ref's
-  `ERR_PARTIAL_UNRESOLVED` names the directory it searched and where that directory came from.
+  `--prompts <dir>` still wins, and with neither the default stays `prompts/`. An unresolved ref's or
+  partial's `ERR_PARTIAL_UNRESOLVED` names the directory it searched and where that directory came from.
 
 - **cli: `meta init --server python|java|kotlin|csharp|rust` no longer writes a TypeScript
   project.** The full scaffold (`metaobjects.config.ts`, `codegen/generators/`) is read by nothing
