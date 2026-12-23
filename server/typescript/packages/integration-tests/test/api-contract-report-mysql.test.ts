@@ -32,7 +32,7 @@ const SERVED_PATHS: Array<[string, string]> = [
 
 let container: MysqlContainerHandle;
 beforeAll(async () => { container = await startMysql(); }, 240_000);
-afterAll(() => { container?.stop(); }, 60_000);
+afterAll(async () => { await container?.stop(); }, 60_000);
 
 // Generation and the server boot happen ONCE per lane and layout, not once per test, as in
 // api-contract-report-sqlite.test.ts. A report is read-only, so every test here only reads or is
