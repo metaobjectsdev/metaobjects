@@ -28,6 +28,7 @@ from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.persistence.source.meta_source import MetaSource
 from metaobjects.meta.persistence.source.source_constants import (
     SOURCE_ATTR_KIND,
+    SOURCE_KIND_MATERIALIZED_VIEW,
     SOURCE_KIND_VIEW,
     SOURCE_SUBTYPE_RDB,
 )
@@ -86,8 +87,9 @@ def test_writable_entity_serves_full_crud() -> None:
     assert surface.verbs == ("GET", "POST", "PATCH", "PUT", "DELETE")
 
 
-def test_api_prefix_is_baked_into_both_paths() -> None:
-    surface = route_surface(_entity("Author"), api_prefix="/v2")
+@pytest.mark.parametrize("prefix", ["/v2", "/v2/"])
+def test_api_prefix_is_baked_into_both_paths(prefix: str) -> None:
+    surface = route_surface(_entity("Author"), api_prefix=prefix)
     assert surface is not None
     assert surface.collection == "/v2/authors"
     assert surface.item == "/v2/authors/{author_id}"
@@ -144,6 +146,23 @@ def test_abstract_entity_is_served_by_nothing() -> None:
 
 def test_entity_with_no_source_is_served_by_nothing() -> None:
     assert route_surface(_entity("Author", source_kind=None)) is None
+
+
+def _report(source_kind: str) -> MetaObject:
+    report = MetaObject(TYPE_OBJECT, "report", "Sales")
+    src = MetaSource(TYPE_SOURCE, SOURCE_SUBTYPE_RDB, "")
+    src.set_attr(SOURCE_ATTR_KIND, source_kind, sub_type="string")
+    report.add_child(src)
+    return report
+
+
+def test_view_backed_report_serves_the_collection_only() -> None:
+    surface = route_surface(_report(SOURCE_KIND_VIEW))
+    assert surface == RouteSurface("/api/sales", None, None, ("GET",))
+
+
+def test_unserved_report_is_served_by_nothing() -> None:
+    assert route_surface(_report(SOURCE_KIND_MATERIALIZED_VIEW)) is None
 
 
 def test_route_surface_is_frozen() -> None:

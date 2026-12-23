@@ -28,10 +28,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from metaobjects.meta.core.object.meta_object import MetaObject
+from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_REPORT
 
 from ..apidocs import naming
 from .config import DEFAULT_API_PREFIX
-from .instance_artifacts import has_item_route
+from .instance_artifacts import has_item_route, is_served_report
 from .model_walk import primary_key_fields
 from .runtime.shared_predicates import emits_writable_router, is_read_only_routed
 
@@ -76,9 +77,9 @@ def route_surface(
     ``None`` — the same answer the router generator and the api-docs builder give for an
     object they emit nothing for: an abstract type, an entity with no ``source.rdb``, a
     table/function source, a table-per-hierarchy subtype (its CRUD is folded into its
-    base's routes, so it has no surface of its own), or a declared report node. A served
-    report's rows are addressed through its read model; ask of that, or of the projection
-    it lowers to, for a surface.
+    base's routes, so it has no surface of its own), or a report that is not served (see
+    :func:`is_served_report`). A served report answers the same for its declared node and
+    its read model: the read-only collection, with no item route.
 
     *api_prefix* is where the generated routes mount (``metaobjects.config.yaml``'s
     ``apiPrefix``, default ``/api``). It is baked into the collection path here exactly
@@ -90,10 +91,13 @@ def route_surface(
     :mod:`model_walk`); it composes them rather than recomputing a path, so a surface it
     returns is byte-for-byte the surface the generated router serves.
     """
+    if entity.sub_type == OBJECT_SUBTYPE_REPORT and not is_served_report(entity):
+        return None
+    prefix = api_prefix.rstrip("/")
     if emits_writable_router(entity):
         # The writable surface emits its item routes unconditionally (the api-docs
         # builder's `_add_rest_symbols` does the same), keyed on the router's pk_param.
-        collection = f"{api_prefix}/{naming.collection_segment(entity)}"
+        collection = f"{prefix}/{naming.collection_segment(entity)}"
         return RouteSurface(
             collection=collection,
             item=f"{collection}/{{{naming.pk_param(entity.name)}}}",
@@ -104,7 +108,7 @@ def route_surface(
         # The read-only router mounts the collection GET always and the item GET only
         # when the object has an item route (a declared primary identity); the write
         # verbs are 405 refusals, so they are not part of the served surface.
-        collection = f"{api_prefix}/{naming.collection_segment(entity)}"
+        collection = f"{prefix}/{naming.collection_segment(entity)}"
         item = (
             f"{collection}/{{{naming.pk_param(entity.name)}}}"
             if has_item_route(entity)

@@ -1554,7 +1554,7 @@ def _cmd_generator_new(args: argparse.Namespace) -> int:
         )
         return 2
     # The owned directory is a package (an empty __init__.py at each level), exactly as
-    # eject makes it, so `codegen.generators.<stem>` resolves when `meta gen` imports it.
+    # eject makes it, so `codegen.generators.<stem>` resolves when `metaobjects gen` imports it.
     (root / "codegen" / "generators").mkdir(parents=True, exist_ok=True)
     for init in (
         root / "codegen" / "__init__.py",

@@ -6,7 +6,7 @@ this writes a NEW one (ADR-0034 Amendment 4, mirroring TypeScript's
 the ``__init__.py`` scaffolding.
 
 The skeleton is a WORKING generator: it loads through ``build_owned`` and runs under
-``meta gen`` before the author has changed a line, emitting one JSON description per
+``metaobjects gen`` before the author has changed a line, emitting one JSON description per
 object. It is commented so the author can see how to read the model (through the
 RESOLVING accessors — ADR-0039) and where their own output goes.
 
@@ -63,7 +63,7 @@ def _write_header(w: PyWriter, name: str, scope: str, token: str) -> None:
 release changes it. Scaffolded by `metaobjects generator new {name} --scope {scope}`.
 
 HOW IT RUNS. `metaobjects.config.yaml` lists it in a target's `generators:` as
-`{token}`. `meta gen` calls generate() with the loaded model and writes each returned
+`{token}`. `metaobjects gen` calls generate() with the loaded model and writes each returned
 EmittedFile under the target's outDir (paths are relative to it). `metaobjects verify
 --codegen` re-runs it and fails when committed output is stale — there is nothing to
 register for that.
@@ -213,7 +213,7 @@ class {cls}:
     w.gap()
     w.text(f'''
 def {factory}() -> Generator:
-    """Factory `meta gen` calls for the `{token}` config entry. Returns the generator;
+    """Factory `metaobjects gen` calls for the `{token}` config entry. Returns the generator;
     `name` and `generate` are the two attributes the runner reads."""
     return {cls}()
 ''')
