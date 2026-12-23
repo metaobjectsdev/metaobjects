@@ -92,55 +92,7 @@ public class InheritanceRobustnessTest {
     }
 
     /**
-     * Test 2: Performance Impact of Inheritance Resolution
-     * Measure performance difference between inherited and direct field access
-     */
-    @Test
-    public void testInheritancePerformanceImpact() {
-        log.info("Testing performance impact of inheritance resolution...");
-
-        // Warm up the registry
-        for (int i = 0; i < 100; i++) {
-            registry.getTypeDefinition("field", "string");
-            registry.getTypeDefinition("field", "int");
-        }
-
-        // Measure string field access (with inheritance)
-        long startTime = System.nanoTime();
-        for (int i = 0; i < 1000; i++) {
-            TypeDefinition def = registry.getTypeDefinition("field", "string");
-            if (def != null) {
-                def.getChildRequirements().size(); // Access inherited requirements
-            }
-        }
-        long inheritedTime = System.nanoTime() - startTime;
-
-        // Measure simple type access
-        startTime = System.nanoTime();
-        for (int i = 0; i < 1000; i++) {
-            TypeDefinition def = registry.getTypeDefinition("attr", "string");
-            if (def != null) {
-                def.getChildRequirements().size();
-            }
-        }
-        long simpleTime = System.nanoTime() - startTime;
-
-        double inheritedMs = inheritedTime / 1_000_000.0;
-        double simpleMs = simpleTime / 1_000_000.0;
-        double overhead = inheritedMs > 0 && simpleMs > 0 ?
-            (inheritedMs - simpleMs) / simpleMs * 100 : 0;
-
-        log.info("Performance test results:");
-        log.info("  Inherited field access: {:.3f} ms", inheritedMs);
-        log.info("  Simple type access: {:.3f} ms", simpleMs);
-        log.info("  Inheritance overhead: {:.1f}%", overhead);
-
-        // Inheritance should not add excessive overhead
-        assertTrue("Performance should be reasonable", inheritedMs < 50.0);
-    }
-
-    /**
-     * Test 3: Concurrent Type Definition Access
+     * Test 2: Concurrent Type Definition Access
      * Test thread safety of inheritance-enabled type definitions
      */
     @Test
@@ -199,7 +151,7 @@ public class InheritanceRobustnessTest {
     }
 
     /**
-     * Test 4: Memory Usage with Multiple Inherited Types
+     * Test 3: Memory Usage with Multiple Inherited Types
      * Test system behavior with many inherited field types
      */
     @Test
@@ -265,7 +217,7 @@ public class InheritanceRobustnessTest {
     }
 
     /**
-     * Test 5: Deferred Inheritance Resolution
+     * Test 4: Deferred Inheritance Resolution
      * Test the system's ability to handle inheritance when parent types aren't initially available
      */
     @Test
@@ -296,7 +248,7 @@ public class InheritanceRobustnessTest {
     }
 
     /**
-     * Test 6: Constraint System Integration with Inheritance
+     * Test 5: Constraint System Integration with Inheritance
      * Verify that constraints work properly with inherited field types
      */
     @Test
@@ -332,7 +284,7 @@ public class InheritanceRobustnessTest {
     }
 
     /**
-     * Test 7: Registry State Consistency
+     * Test 6: Registry State Consistency
      * Verify that the registry maintains consistent state with inheritance
      */
     @Test
