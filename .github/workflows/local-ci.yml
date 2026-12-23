@@ -56,8 +56,10 @@ permissions:
   contents: read
   actions: read
 
+# Per event, so a push to main supersedes an older push but never the nightly, which is the
+# full run with every database suite.
 concurrency:
-  group: local-ci-${{ github.ref }}
+  group: local-ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
