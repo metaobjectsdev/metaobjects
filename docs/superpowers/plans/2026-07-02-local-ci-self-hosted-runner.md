@@ -1,5 +1,7 @@
 # Local CI via Self-Hosted Runner — Implementation Plan
 
+> **Superseded 2026-12-23:** `local-ci.yml` runs on GitHub-hosted runners. The self-hosted runner described below is no longer used.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Every push to `main` triggers, within seconds and at zero Actions cost, a parallel affected-ports test run on a repo-scoped self-hosted runner, with a nightly/dispatch full matrix and a desktop notification on failure.

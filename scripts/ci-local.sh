@@ -915,7 +915,7 @@ gate_conf_ts() {
 # `Illegal instruction (core dumped)` on one run and wedged past the 20-minute
 # job cap on others. A per-test timer cannot fire when the runtime itself is
 # gone. If a lane is cancelled at the job timeout with no named test, this flag
-# is not the thing that failed — look at the bun runtime on the runner.
+# is not the thing that failed — look at the bun runtime on the lane's machine.
 gate_ts_unit() {
   bun_install || return 1
   # The client/web browser-bundleability gates (#287) bundle each package's BUILT
