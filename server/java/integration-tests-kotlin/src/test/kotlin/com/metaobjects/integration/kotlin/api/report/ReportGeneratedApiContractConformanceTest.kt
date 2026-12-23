@@ -33,27 +33,14 @@ import java.util.stream.Stream
  * Generated lane ONLY, on purpose and on every port (see the sub-corpus README): what is
  * under test is whether the port's GENERATOR emits a route for a served report. A
  * hand-rolled reference controller would answer every scenario by construction.
+ *
+ * One concrete class per engine, below: surefire spreads CLASSES over its forks (`forkCount`), so
+ * the engines run at the same time. Each class generates and compiles its own controllers once.
  */
-@DisplayName("API contract report (FR-044) — GENERATED Kotlin Spring controllers over embedded Tomcat, real views")
-internal class ReportGeneratedApiContractConformanceTest {
-
-    @ParameterizedTest(name = "postgres {0}")
-    @MethodSource("scenarios")
-    fun scenarioOnPostgres(name: String, scenario: ApiScenario) =
-        run(scenario, ReportDb(ScenarioEngine.POSTGRES, PG.jdbcUrl, PG.username, PG.password))
-
-    @ParameterizedTest(name = "sqlite {0}")
-    @MethodSource("scenarios")
-    fun scenarioOnSqlite(name: String, scenario: ApiScenario, @TempDir dir: Path) =
-        run(scenario, ReportDb(ScenarioEngine.SQLITE, "jdbc:sqlite:${dir.resolve("report.db")}", "", ""))
-
-    @ParameterizedTest(name = "mysql {0}")
-    @MethodSource("scenarios")
-    fun scenarioOnMySql(name: String, scenario: ApiScenario) =
-        run(scenario, ReportDb(ScenarioEngine.MYSQL, MYSQL.jdbcUrl, MYSQL.username, MYSQL.password))
+internal abstract class ReportGeneratedApiContractConformanceTest {
 
     /** A fresh schema (real tables and views) and base-table seed per scenario, then the requests over HTTP. */
-    private fun run(scenario: ApiScenario, db: ReportDb) {
+    protected fun run(scenario: ApiScenario, db: ReportDb) {
         // `engines:` is exact: a scenario that names other engines is not this engine's.
         Assumptions.assumeTrue(scenario.runsOn(db.engine.name), "${scenario.name} does not run on ${db.engine}")
         assertDoesNotThrow {
@@ -65,6 +52,83 @@ internal class ReportGeneratedApiContractConformanceTest {
             }
         }
     }
+
+    companion object {
+        // Set per concrete class: a fork that runs a second engine's class builds a new one.
+        @JvmStatic
+        protected lateinit var HARNESS: GeneratedReportControllerHarness
+
+        @BeforeAll
+        @JvmStatic
+        fun setUp() {
+            val corpus = ApiContractScenarioLoader.findCorpusRoot()
+            val genDir = Files.createTempDirectory("fr044-generated-kotlin-report-controller")
+            HARNESS = GeneratedReportControllerHarness(corpus, genDir)
+        }
+
+        @AfterAll
+        @JvmStatic
+        fun tearDown() {
+            if (::HARNESS.isInitialized) HARNESS.close()
+        }
+
+        @JvmStatic
+        fun scenarios(): Stream<Arguments> {
+            val corpus = ApiContractScenarioLoader.findCorpusRoot()
+            val scenarios = ApiContractScenarioLoader.loadScenarios(corpus.resolve("report/scenarios"))
+            return scenarios.stream().map { Arguments.of(it.name, it) }
+        }
+    }
+}
+
+@DisplayName("API contract report (FR-044) — GENERATED Kotlin Spring controllers over embedded Tomcat, real views, Postgres")
+internal class ReportGeneratedPostgresApiContractConformanceTest : ReportGeneratedApiContractConformanceTest() {
+
+    @ParameterizedTest(name = "postgres {0}")
+    @MethodSource("scenarios")
+    fun scenarioOnPostgres(name: String, scenario: ApiScenario) =
+        run(scenario, ReportDb(ScenarioEngine.POSTGRES, DB.jdbcUrl, DB.username, DB.password))
+
+    companion object {
+        // One server for the class; each scenario rebuilds its schema on it.
+        private val DB by lazy { PostgresContainer() }
+
+        @AfterAll
+        @JvmStatic
+        fun stopDb() {
+            runCatching { DB.close() }
+        }
+    }
+}
+
+@DisplayName("API contract report (FR-044) — GENERATED Kotlin Spring controllers over embedded Tomcat, real views, MySQL")
+internal class ReportGeneratedMySqlApiContractConformanceTest : ReportGeneratedApiContractConformanceTest() {
+
+    @ParameterizedTest(name = "mysql {0}")
+    @MethodSource("scenarios")
+    fun scenarioOnMySql(name: String, scenario: ApiScenario) =
+        run(scenario, ReportDb(ScenarioEngine.MYSQL, DB.jdbcUrl, DB.username, DB.password))
+
+    companion object {
+        // One server for the class; each scenario rebuilds its schema on it.
+        private val DB by lazy { MySqlContainer() }
+
+        @AfterAll
+        @JvmStatic
+        fun stopDb() {
+            runCatching { DB.close() }
+        }
+    }
+}
+
+/** The SQLite lane, and the two checks that need no database (here so that they run once, without Docker). */
+@DisplayName("API contract report (FR-044) — GENERATED Kotlin Spring controllers over embedded Tomcat, real views, SQLite")
+internal class ReportGeneratedSqliteApiContractConformanceTest : ReportGeneratedApiContractConformanceTest() {
+
+    @ParameterizedTest(name = "sqlite {0}")
+    @MethodSource("scenarios")
+    fun scenarioOnSqlite(name: String, scenario: ApiScenario, @TempDir dir: Path) =
+        run(scenario, ReportDb(ScenarioEngine.SQLITE, "jdbc:sqlite:${dir.resolve("report.db")}", "", ""))
 
     @Test
     fun `the corpus has all its scenarios`() {
@@ -86,38 +150,6 @@ internal class ReportGeneratedApiContractConformanceTest {
                 assertTrue("acme/sales/$report$suffix.kt" in HARNESS.emittedFiles, "$report$suffix was not generated")
             }
             assertTrue("acme/sales/${report}Export.kt" in HARNESS.emittedFiles, "${report}Export was not generated")
-        }
-    }
-
-    companion object {
-        // One server per engine for the class; each scenario rebuilds its schema on it. Lazy, so a
-        // run that selects one engine's tests does not boot the others' containers.
-        private val PG by lazy { PostgresContainer() }
-        private val MYSQL by lazy { MySqlContainer() }
-
-        private lateinit var HARNESS: GeneratedReportControllerHarness
-
-        @BeforeAll
-        @JvmStatic
-        fun setUp() {
-            val corpus = ApiContractScenarioLoader.findCorpusRoot()
-            val genDir = Files.createTempDirectory("fr044-generated-kotlin-report-controller")
-            HARNESS = GeneratedReportControllerHarness(corpus, genDir)
-        }
-
-        @AfterAll
-        @JvmStatic
-        fun tearDown() {
-            if (::HARNESS.isInitialized) HARNESS.close()
-            runCatching { PG.close() }
-            runCatching { MYSQL.close() }
-        }
-
-        @JvmStatic
-        fun scenarios(): Stream<Arguments> {
-            val corpus = ApiContractScenarioLoader.findCorpusRoot()
-            val scenarios = ApiContractScenarioLoader.loadScenarios(corpus.resolve("report/scenarios"))
-            return scenarios.stream().map { Arguments.of(it.name, it) }
         }
     }
 }
