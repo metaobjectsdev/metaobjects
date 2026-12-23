@@ -38,6 +38,7 @@ import org.apache.maven.project.ProjectBuilder;
 import org.apache.maven.project.ProjectBuildingException;
 import org.apache.maven.project.ProjectBuildingRequest;
 import org.codehaus.plexus.util.xml.Xpp3Dom;
+import org.eclipse.aether.RepositorySystem;
 
 import java.io.File;
 import java.lang.reflect.Constructor;
@@ -78,6 +79,9 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
 
     @Component
     protected ProjectBuilder projectBuilder;
+
+    @Component
+    protected RepositorySystem repositorySystem;
 
     @Parameter( defaultValue = "${mojoExecution}", readonly = true, required = true )
     protected MojoExecution execution;
@@ -1340,6 +1344,13 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
         }
 
         return configurable;
+    }
+
+    /** Fetches a syntax check's parser as this build's Maven would fetch a plugin dependency. */
+    protected MavenParserLibraries parserLibraries() {
+        return new MavenParserLibraries(repositorySystem,
+                session != null ? session.getRepositorySession() : null,
+                project != null ? project.getRemotePluginRepositories() : List.of());
     }
 
     protected ClassLoader createProjectClassLoader()

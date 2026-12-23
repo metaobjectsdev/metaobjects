@@ -1,65 +1,76 @@
 package com.metaobjects.generator.kotlin
 
 import com.metaobjects.generator.util.GeneratedSyntaxCheck
+import com.metaobjects.generator.util.GeneratedSyntaxCheck.ParserLibraries
+import java.net.URL
+import java.net.URLClassLoader
 import java.util.Optional
-import org.jetbrains.kotlin.cli.common.CLIConfigurationKeys
-import org.jetbrains.kotlin.cli.common.messages.MessageCollector
-import org.jetbrains.kotlin.cli.jvm.compiler.EnvironmentConfigFiles
-import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
-import org.jetbrains.kotlin.com.intellij.openapi.Disposable
-import org.jetbrains.kotlin.com.intellij.openapi.util.Disposer
-import org.jetbrains.kotlin.com.intellij.openapi.util.text.StringUtilRt
-import org.jetbrains.kotlin.com.intellij.psi.PsiElement
-import org.jetbrains.kotlin.com.intellij.psi.PsiErrorElement
-import org.jetbrains.kotlin.com.intellij.psi.PsiRecursiveElementVisitor
-import org.jetbrains.kotlin.config.CommonConfigurationKeys
-import org.jetbrains.kotlin.config.CompilerConfiguration
-import org.jetbrains.kotlin.psi.KtPsiFactory
+import java.util.function.BiFunction
 
 /**
- * Parse-only check of generated `.kt` files, with the Kotlin compiler's own parser (PSI,
- * `PsiErrorElement`): no symbol resolution, no classpath. Registered through
- * `META-INF/services` so [com.metaobjects.generator.util.GeneratedFileWriter] finds it only when
- * this module is on the classpath. The PSI environment is created once, on first use.
+ * Parse-only check of generated `.kt` files, with the Kotlin compiler's own parser: no symbol
+ * resolution, no classpath. Registered through `META-INF/services` so
+ * [com.metaobjects.generator.util.GeneratedFileWriter] finds it only when this module is on the
+ * classpath.
+ *
+ * The compiler is 60 MB, so the Maven plugin does not ship it. When it is not on the classpath, the
+ * first `.kt` file fetches it through [ParserLibraries]. This class must not link against it: the
+ * code that does is [KotlinPsiSyntaxParser].
  */
 class KotlinSyntaxCheck : GeneratedSyntaxCheck {
 
     override fun handles(fileName: String): Boolean = fileName.endsWith(".kt") || fileName.endsWith(".kts")
 
-    override fun firstError(fileName: String, content: String): Optional<GeneratedSyntaxCheck.Error> {
-        val text = StringUtilRt.convertLineSeparators(content)
-        var found: PsiErrorElement? = null
-        synchronized(LOCK) {
-            val file = psiFactory.createFile(fileName, text)
-            file.accept(object : PsiRecursiveElementVisitor() {
-                override fun visitErrorElement(element: PsiErrorElement) {
-                    if (found == null) found = element
-                }
+    override fun firstError(fileName: String, content: String): Optional<GeneratedSyntaxCheck.Error> =
+        firstError(fileName, content) { throw IllegalStateException("$it is not on the classpath") }
 
-                override fun visitElement(element: PsiElement) {
-                    if (found == null) super.visitElement(element)
-                }
-            })
+    override fun firstError(
+        fileName: String, content: String, libraries: ParserLibraries,
+    ): Optional<GeneratedSyntaxCheck.Error> = parser(libraries).apply(fileName, content)
+
+    internal companion object {
+        /** The compiler whose parser runs. The same version as `kotlin.parser.version` in the pom. */
+        const val PARSER = "org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.24"
+
+        private const val PARSER_CLASS = "com.metaobjects.generator.kotlin.KotlinPsiSyntaxParser"
+        private const val COMPILER_CLASS = "org.jetbrains.kotlin.psi.KtPsiFactory"
+
+        private var loaded: BiFunction<String, String, Optional<GeneratedSyntaxCheck.Error>>? = null
+
+        /** Kept for the JVM's lifetime: one fetch and one PSI environment per build. */
+        @Synchronized
+        private fun parser(libraries: ParserLibraries): BiFunction<String, String, Optional<GeneratedSyntaxCheck.Error>> =
+            loaded ?: load(libraries).also { loaded = it }
+
+        @Suppress("UNCHECKED_CAST")
+        private fun load(libraries: ParserLibraries): BiFunction<String, String, Optional<GeneratedSyntaxCheck.Error>> {
+            val own = KotlinSyntaxCheck::class.java.classLoader
+            val loader = if (hasCompiler(own)) own else {
+                val here = KotlinSyntaxCheck::class.java.protectionDomain.codeSource.location
+                ParserClassLoader(libraries.resolve(PARSER).map { it.toUri().toURL() } + here, own)
+            }
+            return Class.forName(PARSER_CLASS, true, loader).getDeclaredConstructor().newInstance()
+                as BiFunction<String, String, Optional<GeneratedSyntaxCheck.Error>>
         }
-        val error = found ?: return Optional.empty()
-        val offset = error.textRange.startOffset.coerceIn(0, text.length)
-        val before = text.substring(0, offset).lines()
-        return Optional.of(GeneratedSyntaxCheck.Error(before.size, before.last().length + 1, error.errorDescription))
+
+        private fun hasCompiler(loader: ClassLoader): Boolean = try {
+            Class.forName(COMPILER_CLASS, false, loader)
+            true
+        } catch (_: ClassNotFoundException) {
+            false
+        }
     }
 
-    private companion object {
-        val LOCK = Any()
-
-        val psiFactory: KtPsiFactory by lazy {
-            // Never disposed: the environment lives as long as the JVM. A shutdown hook disposing it
-            // runs after Maven has closed the plugin's class realm and fails with NoClassDefFoundError.
-            val disposable: Disposable = Disposer.newDisposable("metaobjects-kotlin-syntax-check")
-            val configuration = CompilerConfiguration()
-            configuration.put(CLIConfigurationKeys.MESSAGE_COLLECTOR_KEY, MessageCollector.NONE)
-            configuration.put(CommonConfigurationKeys.MODULE_NAME, "metaobjects-syntax-check")
-            val environment = KotlinCoreEnvironment.createForProduction(
-                disposable, configuration, EnvironmentConfigFiles.JVM_CONFIG_FILES)
-            KtPsiFactory(environment.project, false)
+    /**
+     * The fetched compiler over this module's own loader. The parser class is defined here rather
+     * than by the parent, which can see it but not the compiler it links against.
+     */
+    private class ParserClassLoader(urls: List<URL>, parent: ClassLoader) : URLClassLoader(urls.toTypedArray(), parent) {
+        override fun loadClass(name: String, resolve: Boolean): Class<*> {
+            if (!name.startsWith(PARSER_CLASS)) return super.loadClass(name, resolve)
+            synchronized(getClassLoadingLock(name)) {
+                return findLoadedClass(name) ?: findClass(name)
+            }
         }
     }
 }
