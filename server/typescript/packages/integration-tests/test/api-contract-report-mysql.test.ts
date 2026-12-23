@@ -34,19 +34,26 @@ let container: MysqlContainerHandle;
 beforeAll(async () => { container = await startMysql(); }, 240_000);
 afterAll(() => { container?.stop(); }, 60_000);
 
-async function withServer(layout: OutputLayout, lane: ApiLane, fn: (server: MysqlReportServerHandle) => Promise<void>, seed: ReportSeed = SEED): Promise<void> {
-  const server = await startMysqlReportServer(container.url, META_PATH, layout, lane);
-  try {
+// Generation and the server boot happen ONCE per lane and layout, not once per test, as in
+// api-contract-report-sqlite.test.ts. A report is read-only, so every test here only reads or is
+// refused a write; it reseeds before it runs, so no state carries from one test into the next. The
+// zero-row test reseeds too: a second server would rebuild the one database this one is reading.
+function sharedServer(layout: OutputLayout, lane: ApiLane) {
+  let server: MysqlReportServerHandle | undefined;
+  beforeAll(async () => { server = await startMysqlReportServer(container.url, META_PATH, layout, lane); }, 120_000);
+  afterAll(async () => { await server?.close(); }, 60_000);
+  return async (fn: (server: MysqlReportServerHandle) => Promise<void>, seed: ReportSeed = SEED): Promise<void> => {
+    if (server === undefined) throw new Error("the report server did not start");
     await server.applySeed(seed);
     await fn(server);
-  } finally {
-    await server.close();
-  }
+  };
 }
 
 for (const lane of API_LANES) for (const layout of OUTPUT_LAYOUTS) describe(`api contract report (FR-044) — ${laneLabel(lane)} on MySQL [${layout}]`, () => {
+  const withServer = sharedServer(layout, lane);
+
   test("a ratio is a decimal string (MySQL keeps its scale), and the integers around it stay numbers", async () => {
-    await withServer(layout, lane, async (server) => {
+    await withServer(async (server) => {
       const res = await fetch(server.baseUrl + "/api/invoice_totals");
       expect(res.status).toBe(200);
       const rows = (await res.json()) as Array<Record<string, unknown>>;
@@ -59,14 +66,14 @@ for (const lane of API_LANES) for (const layout of OUTPUT_LAYOUTS) describe(`api
   }, { timeout: 120_000 });
 
   test("a ratio over zero rows is null", async () => {
-    await withServer(layout, lane, async (server) => {
+    await withServer(async (server) => {
       const res = await fetch(server.baseUrl + "/api/invoice_totals");
       expect(await res.json()).toEqual([{ invoices: 0, totalCents: null, paidShare: null }]);
     }, { invoices: [] });
   }, { timeout: 120_000 });
 
   test("the seeded report rows are what the views return", async () => {
-    await withServer(layout, lane, async (server) => {
+    await withServer(async (server) => {
       for (const [name, path] of SERVED_PATHS) {
         const res = await fetch(server.baseUrl + path);
         expect(res.status).toBe(200);
@@ -83,12 +90,11 @@ for (const lane of API_LANES) for (const layout of OUTPUT_LAYOUTS) describe(`api
     });
   }, { timeout: 120_000 });
 
-  // The package layout runs the named tests above only: a MySQL scenario costs a server boot
-  // and a schema rebuild, the layout does not change what a scenario asserts, and the
-  // Postgres report lane runs every scenario in both layouts.
+  // The package layout runs the named tests above only: it does not change what a scenario
+  // asserts, and the Postgres report lane runs every scenario in both layouts.
   for (const scenario of layout === "flat" ? loadScenarios(API_CONTRACT_REPORT_SCENARIOS_DIR) : []) {
     test(`shared scenario: ${scenario.name}`, async () => {
-      await withServer(layout, lane, (server) => runScenario(scenario, server.baseUrl));
+      await withServer((server) => runScenario(scenario, server.baseUrl));
     }, { timeout: 120_000 });
   }
 });
