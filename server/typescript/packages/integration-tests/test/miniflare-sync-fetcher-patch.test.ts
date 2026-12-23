@@ -1,34 +1,11 @@
 // miniflare-sync-fetcher-patch.test.ts — the D1 lane's SynchronousFetcher race, forced on purpose.
 //
 // WHY THIS EXISTS
-// The D1 lane reaches workerd through miniflare's SynchronousFetcher: `getD1Database()`
-// hands back a Proxy over the native D1Database, and every property read plus every
-// method call that does not return a Promise goes through it. In miniflare 4 that
-// handshake used ONE shared 0/1 Atomics flag:
-//
-//   worker:  postMessage(reply) -> Atomics.store(handle,0,1) -> Atomics.notify(handle,0)
-//   caller:  Atomics.store(handle,0,0) -> postMessage(request)
-//            -> Atomics.wait(handle,0,0) -> receiveMessageOnPort(port1)?.message
-//            -> assert(message?.id === id)
-//
-// A notify is not tied to the request that is waiting. If the worker thread is
-// preempted between its store and its notify, the caller can finish call k (its wait
-// returned "not-equal" because the reply was already queued), reset the flag to 0,
-// post request k+1 and arm the wait — and the LATE notify from k wakes it. The port
-// queue is then read empty, the assert throws, and reply k+1 lands one slot late:
-// from then on every call receives the PREVIOUS call's reply, so every later D1 check
-// in the suite fails. That is the "answers the wrong question" cascade, and it is why
-// the same SHA could pass on a re-run.
-//
-// `D1Database#prepare()` and `#bind()` are always on that path — they return a proxy,
-// never a Promise, so the proxy client never marks them async — which is why the
-// reported stack lands on `bind()`.
-//
-// Upstream fixed it in cloudflare/workers-sdk PR #15552 by giving each request its own
-// generation (`id + 1`, never 0) and looping `Atomics.wait` until the caller SEES that
-// generation. **No miniflare 4.x release carries the fix** (the last 4.x is
-// 4.20260730.0), so this repo carries it as a patchedDependency:
-// `patches/miniflare@4.20251210.0.patch`, declared in the root package.json.
+// Miniflare 4's SynchronousFetcher shares one 0/1 Atomics flag between request and
+// reply, so a late notify can make the caller read the previous call's reply. The full
+// mechanism, the upstream fix and why the repo patches miniflare instead of upgrading:
+// `patches/README.md`. The patch is `patches/miniflare@4.20251210.0.patch`, declared in
+// the root package.json. This test keeps that patch honest.
 //
 // HOW THE RACE IS FORCED
 // To the waiting caller, a late notify is an `Atomics.wait` that returns "ok" although
