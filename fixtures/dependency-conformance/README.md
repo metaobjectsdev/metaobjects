@@ -14,12 +14,14 @@ cases.json          # { cases: [ { name, tree, treeFiles?, config, lock?,
                      #             expectSelected?, expectMigrateGoverned?,
                      #             expectLoadError?, expectErrorFiles?, expectError?,
                      #             expectLedger?, expectCoverageMeasured?,
+                     #             expectRules?,
                      #             expectCheck? } ] }
 transport-cases.json # the npm / python / maven / nuget transport arm (Node `meta deps sync` only — see below)
 README.md
 artifacts/           # pinned dependency artifacts, referenced by cases via `treeFiles`
   acme-common-v1.json
   acme-common-v1-requirements.json
+  acme-common-v1-rules.json
   acme-common-v1-widened.json
   acme-common-v2-email-removed.json
 ```
@@ -46,6 +48,7 @@ artifacts/           # pinned dependency artifacts, referenced by cases via `tre
   "expectErrorFiles": ["dep:…"],     // OPTIONAL with expectLoadError: source.files[0] of the first error
   "expectLedger": { "<pkg>::<path>": "<status>" }, // OPTIONAL: the LEDGER arm, EXHAUSTIVE (see below)
   "expectCoverageMeasured": true,    // OPTIONAL with expectLedger: default false
+  "expectRules": [ { "severity", "code", "path", "message" } ], // OPTIONAL: the RULES arm (see below)
   "expectError": "ERR_*",            // resolution itself fails with this code
   "expectCheck": { "<name>": "current" | "drifted" | "unresolved" }  // the CHECK arm
 } ] }
@@ -111,6 +114,13 @@ belong to the other.
 - **`expectCoverageMeasured`** — OPTIONAL, alongside `expectLedger`, default `false`: whether
   the gate measures object coverage. Only a requirement the project wrote itself switches it on;
   an imported requirement never does, inherited or not, as a library's never does.
+- **`expectRules`** — OPTIONAL, alongside `expectFiles`: the RULES arm. The exact multiset of
+  diagnostics the business-rules gate (ADR-0066) reports over the loaded model, with the
+  project's `rules` settings, compared unordered as `severity`, `code`, `path` and `message`.
+  It pins that the permission-name check judges only what the project owns: a dependency's
+  operation, and the command derived from a dependency's transition for a dependency's entity, is
+  never reported. An operation or transition the project adds by overlay, and the command derived
+  for a project entity extending a dependency's entity, still is.
 
 - **`expectCheck`** — the check arm (`meta deps check` / `verify --deps`): for each declared
   dependency, resolve its `path` against the config's directory, read and validate the
@@ -142,6 +152,10 @@ identical except the whole `email` field child is absent (a breaking removal).
 with `requirements: true`: `requirement.functional Customers` (live, claiming `Customer`, with a
 `ReachableByEmail` child claiming `Customer.email`) and `requirement.architectural AuditedRows`
 (live, claiming `Audited`). The shared-model corpus produces it byte for byte.
+`acme-common-v1-rules.json` is the base artifact plus business rules with no `@permission`:
+a `status` lifecycle on `Customer` (`close`, `reopen`) and an `api.operational CustomerApi` with
+an `operation.query customerById`. Under `require` they would each be an error if the gate
+judged them.
 
 Verify the bytes from the repo root:
 
@@ -154,6 +168,7 @@ Expected, exactly:
 ```
 sha256-10fbf886e22faceca32c56e5e647c3ff1c82f503e638cba3bd3aa9390f7c409d fixtures/dependency-conformance/artifacts/acme-common-v1.json
 sha256-4a812237fec408e10eaf1dfa25550cc642c9b3c0e41dc72581db8ba93c87eb57 fixtures/dependency-conformance/artifacts/acme-common-v1-requirements.json
+sha256-a478dccb64aa2ff1805b2417e4a7c85768caa657abde9f49d3d3b93795792f08 fixtures/dependency-conformance/artifacts/acme-common-v1-rules.json
 sha256-fa00b9f3c54a2c302cf269af051589afc0a3217999ac82c54c77e33494638c36 fixtures/dependency-conformance/artifacts/acme-common-v1-widened.json
 sha256-c4ba364bff0071b164b127326c095d6d32915b57781271e0be64a7003c27ce7a fixtures/dependency-conformance/artifacts/acme-common-v2-email-removed.json
 ```
@@ -289,6 +304,9 @@ package are `ERR_DEPENDENCY_UNRESOLVED`; a `dir` that exists but holds no `metao
 - **The ledger arm** (`expectLedger`) runs in every port but Kotlin, which shares Java's gate:
   TypeScript `cli/test/dependency-ledger-conformance.test.ts` (the gate lives in the CLI
   package), Python, Java and C# in the same runners named below.
+- **The rules arm** (`expectRules`) runs in the same ports, for the same reason: TypeScript
+  `cli/test/dependency-rules-conformance.test.ts`, and Python, Java and C# in their resolution
+  runners. Rust does not load dependency snapshots, so it has nothing to run it on.
 - **C#** — the resolution arm: resolution, load-time failure, lock/snapshot integrity, on the
   neutral source ladder and again through the explicit metadata directory (C# has no native
   config surface, so `.metaobjects/config.json` is where a dependency is declared at every

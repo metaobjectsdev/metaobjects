@@ -847,8 +847,8 @@ but **not** built yet — do not assume any of the following exists:
 
 ## Verified by
 
-- [`fixtures/dependency-conformance/`](../../fixtures/dependency-conformance/) — 47
-  cases. 36 pin resolution (including `npm`, `python`, `maven` and `nuget` dependencies loading from their
+- [`fixtures/dependency-conformance/`](../../fixtures/dependency-conformance/) — 48
+  cases. 37 pin resolution (including `npm`, `python`, `maven` and `nuget` dependencies loading from their
   committed snapshot with nothing installed), the exhaustive `imported`/`inScope`/`inMigrateScope` sets,
   overlay/extends/reference behavior against a synced snapshot, and every load- and
   resolution-time error above, run by TypeScript (the reference implementation),
@@ -857,9 +857,9 @@ but **not** built yet — do not assume any of the following exists:
   check (`current`, `drifted`, `unresolved`), run by TypeScript, Java (Kotlin through the same
   `metaobjects:verify` goal), Python (`metaobjects deps check`, `verify --deps`) and C#
   (`dotnet meta verify --deps`).
-  Four artifacts under `fixtures/dependency-conformance/artifacts/` are
+  Five artifacts under `fixtures/dependency-conformance/artifacts/` are
   pinned by sha256 in the README so the corpus itself can never silently drift.
-  Python's runner asserts all 36 resolution cases identically to TypeScript's, with no
+  Python's runner asserts all 37 resolution cases identically to TypeScript's, with no
   exemptions — the two overlay cases that need a view child as incidental content
   use `view.currency` (the one concrete `view.*` subtype registered cross-port,
   per `fixtures/registry-conformance/expected-registry.json`), not `view.text`,

@@ -10,6 +10,23 @@ here.**
 
 ## [Unreleased]
 
+- **python: `route_surface` returns the path the router serves for a report.** The router serves
+  a declared `object.report` from its read model, which carries neither the report's own
+  `@collectionName` nor the project's `naming.collections`, so it names the path by the default
+  rule. The helper read both and could return a path nothing served (`SalesByMonth` with
+  `@collectionName: MonthlySales` gave `/api/monthly_sales`; the router serves
+  `/api/sales_by_months`). It now derives a report's segment the way the router does. The router
+  is unchanged.
+
+- **verify: `rules.permissions.names` no longer judges a dependency's operations.** Under `advise`
+  or `require`, the business-rules gate reported an operation with no `@permission`, or a
+  transition's derived command, even when it came from a dependency package the project loads but
+  does not own. The project cannot edit a publisher's contract, so under `require` it could never
+  pass. The check now skips an operation a dependency declares, and the command derived from a
+  dependency's transition for a dependency's entity, in TypeScript, Python, Java and Kotlin, and
+  C#. The project's own are still reported, including what it adds by overlay. The lifecycle warnings are unchanged. Rust does not load dependency snapshots,
+  so it was never affected. A new rules arm in `fixtures/dependency-conformance/` pins it.
+
 - **java: Java codegen without Maven, from a runnable jar.** `metaobjects-codegen-spring` now
   publishes a second jar, classifier `cli` (`metaobjects-codegen-spring-8.3.6-cli.jar`), that
   runs the Java generators on a model file: `java -jar ...-cli.jar gen --model build/meta.json

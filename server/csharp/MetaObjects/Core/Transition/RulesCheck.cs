@@ -256,6 +256,13 @@ public static class RulesCheck
         var severity = settings.PermissionNames == "require" ? SeverityError : SeverityWarn;
         static string Advice(string kind) => $"which changes if the {kind} is renamed. Declare @permission, or @public: true.";
 
+        // Only what the project owns is judged (FR-023). An operation a dependency declared, or the
+        // command derived from a dependency's transition for a dependency's entity, is the publisher's
+        // contract. Ownership is read from each node's own source files, so what the project adds by
+        // overlay is the project's own.
+        static bool DeclaredByDependency(MetaData node) => ReferenceSources.FilesOf(node.Source)
+            .Any(f => f.StartsWith(DependencyFiles.SourceIdPrefix, StringComparison.Ordinal));
+
         if (settings.LifecycleCommands != "none")
         {
             var claimed = ClaimedTransitions(root);
@@ -263,6 +270,7 @@ public static class RulesCheck
             {
                 foreach (var t in Lifecycles.EntityTransitions(entity))
                 {
+                    if (DeclaredByDependency(entity) && DeclaredByDependency(t)) continue;
                     if (!DerivesCommand(claimed, settings, entity, t)) continue;
                     if (!NeedsPermissionName(t)) continue;
                     output.Add(new RequirementDiagnostic(severity, WARN_PERMISSION_DERIVED_NAME,
@@ -276,6 +284,7 @@ public static class RulesCheck
         foreach (var op in Operations(root))
         {
             if (!NeedsPermissionName(op)) continue;
+            if (DeclaredByDependency(op)) continue;
             output.Add(new RequirementDiagnostic(severity, WARN_PERMISSION_DERIVED_NAME, Address(op),
                 $"operation.{op.SubType} \"{op.Name}\" has no @permission, so it asks the policy about the derived " +
                 $"name \"{DerivedPermissionName(op, op.Name)}\", {Advice("operation")}"));

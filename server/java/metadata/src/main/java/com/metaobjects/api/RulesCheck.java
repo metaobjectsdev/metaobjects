@@ -18,10 +18,15 @@ package com.metaobjects.api;
 import com.metaobjects.MetaData;
 import com.metaobjects.MetaRoot;
 import com.metaobjects.api.Lifecycles.Lifecycle;
+import com.metaobjects.config.Dependencies;
 import com.metaobjects.config.RulesSettings;
 import com.metaobjects.loader.References;
 import com.metaobjects.requirement.RequirementCheck.Diagnostic;
 import com.metaobjects.requirement.RequirementCheck.Severity;
+import com.metaobjects.source.ErrorSource;
+import com.metaobjects.source.JsonSource;
+import com.metaobjects.source.MergedSource;
+import com.metaobjects.source.YamlSource;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -42,6 +47,11 @@ import java.util.Set;
  * paths and message text are copied from it, and {@code fixtures/rules-check-conformance/}
  * holds this port to it. A model that declares no operation and no transition gets no
  * diagnostics, no summary and no gate row.</p>
+ *
+ * <p>The permission-name check judges only what the project owns (FR-023). An operation a
+ * dependency declared, or the command derived from a dependency's transition for a dependency's
+ * entity, is the publisher's contract: {@code require} could never be met. Ownership is read from
+ * each node's own source files, so what the project adds by overlay is the project's own.</p>
  */
 public final class RulesCheck {
 
@@ -319,6 +329,16 @@ public final class RulesCheck {
         }
     }
 
+    /** A dependency's file declared the node. An overlay only adds files, so it stays declared. */
+    private static boolean declaredByDependency(MetaData node) {
+        ErrorSource source = node.getSource();
+        List<String> files = source instanceof JsonSource js ? js.files()
+            : source instanceof YamlSource ys ? ys.files()
+            : source instanceof MergedSource ms ? ms.files()
+            : List.of();
+        return files.stream().anyMatch(f -> f.startsWith(Dependencies.SOURCE_ID_PREFIX));
+    }
+
     private static void checkPermissionNames(MetaRoot root, RulesSettings settings, List<Diagnostic> out) {
         if (settings.permissionNames() == RulesSettings.PermissionNames.DERIVE) return;
         Severity severity = settings.permissionNames() == RulesSettings.PermissionNames.REQUIRE ? Severity.ERROR : Severity.WARN;
@@ -327,6 +347,7 @@ public final class RulesCheck {
             Map<MetaData, List<Claim>> claimed = claimedTransitions(root);
             for (MetaData entity : commandEntities(root)) {
                 for (MetaData t : Lifecycles.entityTransitions(entity)) {
+                    if (declaredByDependency(entity) && declaredByDependency(t)) continue;
                     if (!derivesCommand(claimed, settings, entity, t)) continue;
                     if (!needsPermissionName(t)) continue;
                     out.add(new Diagnostic(severity, WARN_PERMISSION_DERIVED_NAME,
@@ -340,6 +361,7 @@ public final class RulesCheck {
 
         for (MetaData op : operations(root)) {
             if (!needsPermissionName(op)) continue;
+            if (declaredByDependency(op)) continue;
             out.add(new Diagnostic(severity, WARN_PERMISSION_DERIVED_NAME, rulesAddress(op),
                 "operation." + op.getSubType() + " \"" + op.getShortName() + "\" has no @permission, so it asks the policy about the derived name \""
                     + derivedPermissionName(op, op.getShortName()) + "\", " + advice("operation")));

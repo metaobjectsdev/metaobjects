@@ -108,7 +108,7 @@ def route_surface(
         # The read-only router mounts the collection GET always and the item GET only
         # when the object has an item route (a declared primary identity); the write
         # verbs are 405 refusals, so they are not part of the served surface.
-        collection = f"{prefix}/{naming.collection_segment(entity)}"
+        collection = f"{prefix}/{_collection_segment(entity)}"
         item = (
             f"{collection}/{{{naming.pk_param(entity.name)}}}"
             if has_item_route(entity)
@@ -121,6 +121,22 @@ def route_surface(
             verbs=_READ_ONLY_VERBS,
         )
     return None
+
+
+def _collection_segment(entity: MetaObject) -> str:
+    """The segment the router serves *entity* under.
+
+    A report is routed from its read model (:func:`report_read_model`), a detached copy
+    that carries neither the report's own ``@collectionName`` nor a root to read
+    ``naming.collections`` from, so the router names it by the default rule over the
+    report's name. Read the declared node's attribute or the root's pluralizer here and
+    the helper names a path the router does not serve (``SalesByMonth`` with
+    ``@collectionName: MonthlySales`` is served at ``sales_by_months``, not
+    ``monthly_sales``). Every other object is routed as declared.
+    """
+    if entity.sub_type == OBJECT_SUBTYPE_REPORT:
+        return naming.collection_segment_of(entity.name)
+    return naming.collection_segment(entity)
 
 
 def _id_field(entity: MetaObject) -> str | None:
