@@ -173,6 +173,28 @@ public class JavaGenTest {
         assertTrue(err.toString(), err.toString().contains("Address.java"));
     }
 
+    /**
+     * The refusal compares what the generators EMIT, not what reaches the disk: a hand-edited file is
+     * left alone by both generators, and the two still disagree about its content.
+     */
+    @Test
+    public void twoGeneratorsWritingOneHandEditedFileDifferentlyFail() throws IOException {
+        Files.writeString(project.resolve("build/meta.json"), read("build/meta.json").replace(
+                "\"object.entity\": {",
+                "\"object.value\": { \"name\": \"Address\", \"children\": "
+                        + "[ { \"field.string\": { \"name\": \"city\" } } ] } }, { \"object.entity\": {"));
+        assertEquals(err.toString(), 0, gen("--generators", "value-object"));
+        Path address = project.resolve("src-gen/shop/Address.java");
+        String edited = Files.readString(address) + "// mine\n";
+        Files.writeString(address, edited);
+
+        assertEquals(1, gen("--generators", "entity,value-object", "--arg", "entity.type=interface"));
+
+        assertTrue(err.toString(), err.toString().contains("different content"));
+        assertTrue(err.toString(), err.toString().contains("Address.java"));
+        assertEquals(edited, Files.readString(address));
+    }
+
     @Test
     public void aPerGeneratorArgReachesOnlyThatGenerator() throws IOException {
         assertEquals(err.toString(), 0, gen("--generators", "names", "--arg", "names.outputDir=names-out"));
