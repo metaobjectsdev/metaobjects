@@ -73,8 +73,10 @@ nothing about the other.
    prompt in the worker; the same files in both setups) is reported beside it. The probe is informational
    and is not part of either gate.
 2. **Does a breaking change for outside callers get flagged?** Only the baseline has a check for this
-   (`oasdiff`). MetaObjects 1.2.0 has no equivalent, so every pull-request row in that table reads "no such
-   check" for it (S5 is `n/a` on both sides). A change can be perfectly consistent across every layer and
+   (`oasdiff`). The MetaObjects setup has no equivalent, so every pull-request row in that table reads "no
+   such check" for it (S5 is `n/a` on both sides). MetaObjects documents one way to add it, its `openapi`
+   generator plus `oasdiff`, but that document describes the generated routes, and this app's handlers are
+   hand-written, so it is not wired here. A change can be perfectly consistent across every layer and
    still break a partner; consistency checks
    cannot see that, and this is the one place the baseline is simply ahead.
 
@@ -92,9 +94,10 @@ These are interpretation, written by hand, not measured. Check them against the 
   migration it proposed carries a warning that adding a required column fails on a table that has rows;
   the harness prints it under *authoring*.
 - **S3.** The baseline fails at render time (`StrictUndefined`), in a test. MetaObjects fails at
-  `verify` time with `ERR_VAR_NOT_ON_PAYLOAD`. At runtime MetaObjects' renderer is lenient and silently
-  drops the unknown variable, which is why the probe fails there with a prompt that has no name in it.
-  `verify` has to be in your pipeline for that to matter.
+  `verify` time with `ERR_VAR_NOT_ON_PAYLOAD`, before anything renders. At runtime both renderers now
+  refuse the unknown variable: the probe fails in the worker on both sides, MetaObjects' with the same
+  `ERR_VAR_NOT_ON_PAYLOAD` (through 1.2 its renderer dropped the variable and sent a prompt with no
+  name in it).
 - **S6.** MetaObjects has no check for this. The change is legal everywhere in the project and breaks
   only callers outside it.
 

@@ -5,4 +5,4 @@ __pycache__/
 .pytest_cache/
 .ci-logs/
 .metaobjects/.gen-state/*
-!.metaobjects/.gen-state/.hashes.json
+!.metaobjects/.gen-state/.hashes/

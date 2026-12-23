@@ -591,9 +591,12 @@ def render_scorecard(outcomes: dict[tuple[str, str], Outcome], versions, counts,
     w("")
     w("### Does a breaking change for partners get flagged?")
     w("")
-    w("The DIY baseline runs `oasdiff` against the OpenAPI document released to partners. MetaObjects 1.2.0 has no "
-      "equivalent check, so it cannot flag a change that is legal everywhere in the project but breaks an outside "
-      "caller. This is the row MetaObjects loses.")
+    mo = npm_version("metaobjects", "@metaobjectsdev/cli")
+    w(f"The DIY baseline runs `oasdiff` against the OpenAPI document released to partners. The MetaObjects {mo} setup "
+      "has no equivalent check, so it cannot flag a change that is legal everywhere in the project but breaks an "
+      "outside caller. MetaObjects documents one way to add it (its `openapi` generator plus `oasdiff`), but that "
+      "document describes the generated routes and this app's handlers are hand-written, so it is not wired here. "
+      "This is the row MetaObjects loses.")
     w("")
     w("| # | Scenario | DIY baseline | MetaObjects |")
     w("|---|---|---|---|")

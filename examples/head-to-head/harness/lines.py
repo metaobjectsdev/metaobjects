@@ -1,17 +1,17 @@
 """Count the lines each setup makes you write, by one rule on both sides.
 
-The rule: every file under a setup directory is committed source unless it is a
-dependency directory, a cache, a lock file or machine-generated output (the GENERATED
-list below), or a .gitignore (counted in no category). Each remaining file falls in exactly one category; a file that matches no
+The rule: every file git tracks (or would track: untracked and not ignored) under a
+setup directory is committed source unless it is a lock file or machine-generated
+output (the GENERATED list below), or a .gitignore (counted in no category). Ignored
+local state (dependency directories, caches, codegen snapshot bodies) is never read. Each remaining file falls in exactly one category; a file that matches no
 category is an error, so nothing can escape the count. Blank lines and comment-only
 lines are not counted.
 """
 from __future__ import annotations
 
 import fnmatch
+import subprocess
 from pathlib import Path
-
-SKIP_DIRS = {"node_modules", ".venv", "__pycache__", ".mypy_cache", ".pytest_cache", ".ci-logs"}
 
 # Machine-written or machine-resolved: not counted, and listed so the reader can see them.
 GENERATED = {
@@ -84,10 +84,14 @@ def count_setup(root: Path, setup: str) -> dict:
     files: dict[str, list[tuple[str, int]]] = {c: [] for c in totals}
     generated: list[str] = []
     probe: list[tuple[str, int]] = []
-    for path in sorted(root.rglob("*")):
-        if not path.is_file() or any(part in SKIP_DIRS for part in path.relative_to(root).parts):
+    listed = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "."],
+        cwd=root, check=True, capture_output=True, text=True,
+    ).stdout.split("\0")
+    for rel in sorted(r for r in listed if r):
+        path = root / rel
+        if not path.is_file():  # deleted in the working tree but still in the index
             continue
-        rel = path.relative_to(root).as_posix()
         if _match(rel, GENERATED[setup]):
             generated.append(rel)
         elif rel in PROBE:

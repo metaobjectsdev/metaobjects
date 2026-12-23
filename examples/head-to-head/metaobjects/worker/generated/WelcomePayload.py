@@ -4,19 +4,19 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 from pydantic import BaseModel, Field
+from typing import Literal
 
 
 class WelcomePayload(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     email: str = Field(max_length=320)
-    plan: Literal["free", "pro"] = 'free'
+    plan: Literal["free", "pro"] = "free"
 
 
 class WelcomePayloadCreate(BaseModel):
     """GENERATED — CREATE input: auto-gen PK / @mutability readOnly omitted (writeOnce is settable here, once); @default/@autoSet optional; present values validated (FR-036)."""
+
     name: str | None = Field(default=None, max_length=200)
     email: str = Field(min_length=1, max_length=320)
-    plan: Literal["free", "pro"] = 'free'
+    plan: Literal["free", "pro"] = "free"
