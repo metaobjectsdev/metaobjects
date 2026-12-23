@@ -9,7 +9,7 @@ name: conformance
 #   scripts/ci-local.sh --quick    # everything except the docker integration suite
 # The .githooks/pre-push hook also runs the TS build+typecheck gate locally, and the
 # cheap public-repo SECURITY gate (hygiene / leak-scan) still runs on every PR.
-# Push-to-main coverage comes from local-ci.yml on the self-hosted runner.
+# Push-to-main coverage comes from local-ci.yml.
 #
 # THIN WRAPPER: scripts/ci-local.sh is the single definition of every check here. Each
 # job checks out, installs the toolchain its lane needs, and calls the script with that
@@ -28,21 +28,17 @@ name: conformance
 # $DEV_SCRATCH in front of a read-only shared cache, so a developer's or a self-hosted
 # runner's shared repository is never written (scripts/lib/maven-private-repo.sh).
 #
-# WHY A SCHEDULE, given local-ci already runs nightly: local-ci's `java-slow` lane runs
-# the same full reactor (`gate_java_reactor`, `mvn clean verify`) — so "it does not run
-# the reactor" is NOT the gap. The gap is environmental, and it is measured. Two Java
-# test defects (a test asserting on an NPE message HotSpot's fast-throw is entitled to
-# stop producing once the path is hot; two test classes sharing files with nothing
-# declaring their surefire order) were found by the `v1.0.0-rc.5` tag's run of THIS
-# workflow and fixed in 1c24b8f9d / cd0158073. The 08:17 nightly local-ci run that
-# preceded both fixes reported `java-slow: success` with both defects live on `main`.
-# The two runs differ in environment, not in scope — hosted ubuntu-latest with jacoco ON
-# here, self-hosted with `-Djacoco.skip=true` there — and JIT heat and filesystem
-# ordering are exactly the defect classes one environment cannot see on its own. A
-# tag-only trigger meant the second environment looked only at a cut, which is the most
-# expensive moment to find out. Standard runners are free for a public repo, so the
-# second look costs nothing but wall-clock. The java-reactor job below sets
-# MO_CI_JACOCO=1 so the script keeps JaCoCo ON here — that is the second environment.
+# WHY A SCHEDULE, given local-ci already runs nightly: this run is not the same one.
+# local-ci's nightly has the database suites and the estate check, which this one leaves
+# out. This one keeps JaCoCo ON in the reactor (MO_CI_JACOCO=1 on the java-reactor job; it
+# is skipped there) and runs the FULL mutation pass (there it is diff-scoped). JaCoCo changes
+# JIT heat, and that has mattered: two Java test defects (a test asserting on an NPE message
+# HotSpot's fast-throw may stop producing once the path is hot; two test classes sharing
+# files with no declared surefire order) were live on `main` under a green local-ci nightly,
+# then on a self-hosted machine with JaCoCo off, and the `v1.0.0-rc.5` tag's run of THIS
+# workflow found them (fixed in 1c24b8f9d / cd0158073). A tag-only trigger would find such a
+# defect only at a cut, the most expensive moment. Standard runners are free for a public
+# repo, so the second look costs only wall-clock.
 on:
   push:
     tags:
