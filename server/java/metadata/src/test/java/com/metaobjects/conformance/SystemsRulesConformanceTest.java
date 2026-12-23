@@ -102,6 +102,18 @@ public class SystemsRulesConformanceTest {
         }
     }
 
+    private static List<String> expectedBaseFindings(String repo) throws IOException {
+        JsonObject doc = JsonParser.parseString(
+            Files.readString(ESTATE.resolve("expected").resolve("base-findings.json"), StandardCharsets.UTF_8)).getAsJsonObject();
+        List<String> out = new ArrayList<>();
+        for (JsonElement el : doc.getAsJsonArray(repo)) {
+            JsonObject e = el.getAsJsonObject();
+            out.add(row(e.get("severity").getAsString(), e.get("code").getAsString(),
+                e.has("path") ? e.get("path").getAsString() : ""));
+        }
+        return out;
+    }
+
     private static List<JsonObject> allCases() throws IOException {
         JsonObject doc = JsonParser.parseString(Files.readString(ESTATE.resolve("cases.json"), StandardCharsets.UTF_8)).getAsJsonObject();
         List<JsonObject> out = new ArrayList<>();
@@ -310,7 +322,9 @@ public class SystemsRulesConformanceTest {
     public void reportsWhatTheReferenceReports() throws IOException {
         if ("repo".equals(kind)) {
             MetaRoot root = load(REPOS.resolve(name));
-            assertEquals(name, List.of(), findings(root));
+            List<String> got = findings(root);
+            assertTrue(name + ": expected no error, got " + got, got.stream().noneMatch(r -> r.startsWith("error | ")));
+            assertEquals(name, expectedBaseFindings(name), got);
             assertEquals(name + " (rules gate)", List.of(), rulesFindings(root, REPOS.resolve(name)));
             return;
         }

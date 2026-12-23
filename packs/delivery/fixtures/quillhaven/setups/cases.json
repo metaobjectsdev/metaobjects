@@ -941,6 +941,57 @@
           }
         ]
       }
+    },
+    {
+      "name": "a-secret-variable-value-in-settings",
+      "about": "Wayfinder's planner has a secret DB_PASSWORD variable from its database grant, and the settings write a plain value for it instead of keeping it in a secret store.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/environments/Production/variables/corvid::wayfinder::Wayfinder.planner/DB_PASSWORD",
+          "value": "not-in-a-vault"
+        }
+      ],
+      "expectError": "ERR_SECRET_VALUE_IN_SETTINGS",
+      "expect": {
+        "b": [
+          {
+            "severity": "error",
+            "code": "ERR_SECRET_VALUE_IN_SETTINGS",
+            "at": "/environments/Production/variables/corvid::wayfinder::Wayfinder.planner/DB_PASSWORD"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-secret-variable-by-key-reference-in-settings",
+      "about": "Wayfinder's planner receives a non-secret own variable as a plain value and an adopted secret by store key reference ({ key }), with no secret value in the settings file.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/environments/Production/variables/corvid::wayfinder::Wayfinder.planner/LOG_LEVEL",
+          "value": "info"
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Production/variables/corvid::wayfinder::Wayfinder.planner/MAPS_KEY",
+          "value": { "key": "WAYFINDER_MAPS_KEY" }
+        }
+      ],
+      "expect": {
+        "b": [
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          }
+        ]
+      }
     }
   ]
 }

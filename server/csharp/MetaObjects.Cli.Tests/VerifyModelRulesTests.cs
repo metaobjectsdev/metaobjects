@@ -92,7 +92,7 @@ public sealed class VerifyModelRulesTests : IDisposable
         var (exitCode, _, stderr) = CliProcess.Run(_tmp, Project(Model("0 2 * * *")));
 
         Assert.True(exitCode == 0, $"exit={exitCode}\nstderr={stderr}");
-        Assert.Equal(["dotnet meta verify — model rules: 3 rule(s) from 1 provider(s)."],
+        Assert.Equal(["dotnet meta verify — model rules: 4 rule(s) from 1 provider(s)."],
             Lines(stderr).Where(l => l.Contains("model rules")).ToList());
         Assert.DoesNotContain("ERR_", stderr);
     }

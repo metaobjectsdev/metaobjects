@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **52 shared conformance corpora** under
+The MetaObjects standard ships **53 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -53,7 +53,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/scope-conformance/`](../fixtures/scope-conformance/) | 10 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | ✓ (`scope_conformance.rs`) |
 | [`fixtures/dependency-conformance/`](../fixtures/dependency-conformance/) | 47 cases (36 resolution, 7 of them with a ledger arm, + 11 check) + 32 transport cases | ✓ (reference implementation; all four arms) | ✓ (resolution arm, all 36, ledger included; check arm, all 11) | inherits via Java | ✓ (resolution arm, all 36, ledger included; check arm, all 11, as `verify --deps`) | ✓ (resolution arm, all 36 identically, ledger included; check arm, all 11, as `deps check` and `verify --deps`; the transport arm is Node-only) | ✓ (resolution arm, all 36, ledger included, through the ledger's scan: no requirement gate yet, RS-V2; check arm, all 11, as `verify --deps`) |
 | [`fixtures/shared-model-conformance/`](../fixtures/shared-model-conformance/) | 15 cases (9 publish + 6 refusal) | ✓ (reference implementation) | ✓ (all 15; `SharedModelConformanceTest`) | inherits via Java (`KotlinSharedModelGeneratorTest` pins the generator) | ✓ (all 15; `SharedModelConformanceTests`) | ✓ (all 15; `test_shared_model_conformance.py`) | ✓ (all 15; `shared_model_conformance.rs`) |
-| [`fixtures/systems-conformance/`](../fixtures/systems-conformance/) (ADR-0070: the Quillhaven systems half, six repositories loaded each from its own root) | 6 repositories, 7 publishes, 37 cases (12 `verify`, 2 `rules`, 1 known gap) | ✓ (reference implementation; `cli/test/systems-conformance.test.ts`) | partial: the rules arm, the 12 `verify` and the 2 `rules` cases (`SystemsRulesConformanceTest`); the rest planned (F1-java) | inherits via Java (the same `metaobjects:verify` goal) | partial: the rules arm, the 12 `verify` and the 2 `rules` cases (`SystemsRulesConformanceTests.cs`); the rest planned (F1-cs) | partial: the rules arm, the 12 `verify` and the 2 `rules` cases (`test_systems_rules_conformance.py`); the rest planned (F1-py) | partial: the rules arm, the 12 `verify` and the 2 `rules` cases (`systems_rules_conformance.rs`); the rest planned (F1-rs) |
+| [`fixtures/systems-conformance/`](../fixtures/systems-conformance/) (ADR-0070: the Quillhaven systems half, six repositories loaded each from its own root) | 6 repositories, 7 publishes, 45 cases (20 `verify`, 2 `rules`, 1 known gap) | ✓ (reference implementation; `cli/test/systems-conformance.test.ts`) | partial: the rules arm, the 20 `verify` and the 2 `rules` cases (`SystemsRulesConformanceTest`); the rest planned (F1-java) | inherits via Java (the same `metaobjects:verify` goal) | partial: the rules arm, the 20 `verify` and the 2 `rules` cases (`SystemsRulesConformanceTests.cs`); the rest planned (F1-cs) | partial: the rules arm, the 20 `verify` and the 2 `rules` cases (`test_systems_rules_conformance.py`); the rest planned (F1-py) | partial: the rules arm, the 20 `verify` and the 2 `rules` cases (`systems_rules_conformance.rs`); the rest planned (F1-rs) |
 | [`fixtures/agent-context-conformance/`](../fixtures/agent-context-conformance/) (the static agent files each port's `agent-docs` writes; every port runs all 6 stacks, not only its own) | 6 | ✓ (reference) | ✓ (`metaobjects:agent-docs`) | inherits via Java (the same Maven goal) | ✓ (`dotnet meta agent-docs`) | ✓ | ✓ (`cargo meta agent-docs`) |
 | [`fixtures/agent-pages-pointer/`](../fixtures/agent-pages-pointer/) (the always-on agent file names the agent pages the last `gen` wrote, from the committed `.hashes/`) | 3 cases | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/list-query-conformance/`](../fixtures/list-query-conformance/) (how a list route reads its query string: filter tree, search, sort, page, or the named 400) | 95 cases | ✓ (reference; the source of the expected answers) | planned (R-JV) | planned (R-KT) | ✓ (`ListQueryConformanceTests`) | planned (R-PY) | ✓ (`list_query_conformance.rs`, the parser `meta_http` ships) |
@@ -62,6 +62,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/fmt-conformance/`](../fixtures/fmt-conformance/) (#304 — `meta fmt`) | 13 | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | — (no `fmt`) |
 | [`fixtures/field-lint-conformance/`](../fixtures/field-lint-conformance/) (the `verify` field authoring lint) | 15 | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | — |
 | [`fixtures/model-lint-conformance/`](../fixtures/model-lint-conformance/) (the `verify` overlay, node-name and deprecated-reference authoring lints) | 17 | ✓ (reference) | planned | planned (through Java) | ✓ | planned | — |
+| [`fixtures/hidden-field-writable-conformance/`](../fixtures/hidden-field-writable-conformance/) (the `verify` `WARN_HIDDEN_FIELD_WRITABLE` advisory for `view.hidden` fields accepted on write) | 5 cases | ✓ (reference; `cli/test/verify-hidden-field-writable.test.ts`) | — (`view.hidden` is TypeScript-only) | — | — | — | — |
 | [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 53 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | planned (RS-V2); the `WARN_REQUIREMENT_LEDGER_EMPTY` rows of five cases |
 | [`fixtures/requirement-test-identity-conformance/`](../fixtures/requirement-test-identity-conformance/) (the identity, skip state and digest of each generated requirement test, and the filter seam, ADR-0057) | 27 cases | ✓ (reference) | ✓ | identity function inherits via Java; emitted names asserted by its own generator test | ✓ | ✓ | — |
 | [`fixtures/security-tests-conformance/`](../fixtures/security-tests-conformance/) (the generated HTTP security test plan: routes, derived/declared permissions, 401/403/granted cases, `limit_too_large` ceiling and route inventory, ADR-0066 Amendment 1) | 5 cases | ✓ (reference; `security-tests-conformance.test.ts`) | ✓ (`SecurityTestsConformanceTest`) | inherits via Java (`SecurityTestsWalk`); emitted Kotlin suite proved in `KotlinSecurityTestsGeneratorTest` | ✓ (`SecurityTestsConformanceTests.cs`) | ✓ (`test_security_tests_conformance.py`) | ✓ (`security_tests_conformance.rs`; no `route_inventory` on axum) |
@@ -117,6 +118,7 @@ the contracts and the conformance corpora this repository runs against every por
   (the canonical serializer, surfaced per-file — ADR-0034's "canonical format" is core),
   `field-lint-conformance/` (the advisory field lint every port's `verify` prints),
   `model-lint-conformance/` (the advisory overlay, node-name and deprecated-reference lints),
+  `hidden-field-writable-conformance/` (the advisory check for `view.hidden` fields accepted on write, TypeScript only),
   `requirement-check-conformance/` (the requirement gate every port's `verify` runs; a
   drift gate is core, and it is not ejectable in any port),
   `rules-check-conformance/` (the business-rules gate every port's `verify` runs, ADR-0066),
@@ -760,7 +762,7 @@ only `KotlinSharedModelGeneratorTest`. **C# runs all 15**, in `SharedModelConfor
 > recorded here rather than in a ledger, because ledgering a fixture the design intends to pass
 > is how a port quietly stays behind.
 
-### `fixtures/systems-conformance/` (6 repositories, 7 publishes, 37 cases, 12 of them `verify` and 2 `rules`, 1 a known gap)
+### `fixtures/systems-conformance/` (6 repositories, 7 publishes, 45 cases, 20 of them `verify` and 2 `rules`, 1 a known gap)
 
 → [features/metadata-dependencies.md](features/metadata-dependencies.md) and
 [ADR-0070](../spec/decisions/ADR-0070-systems-estates-and-apis.md). One fictional carrier, Quillhaven,
@@ -771,14 +773,17 @@ own repository alone, is byte-identical to the snapshot every consumer committed
 entry that pins it; the three contract packages (`…::api`) publish from their own file with nothing
 beside them. **Reader**: each repository loads from its own root with only its own dependencies, to
 `expected/<repo>.canonical.json`. **Packages**: each package, cut from every root that loads it,
-is `expected/packages/<package>.json`, byte for byte. **Rules**: each repository raises no finding
-from the model rules `verify` runs, nor from the business-rules gate (ADR-0066) under its own
-`rules` and `verify` settings. **Cases**: `cases.json` applies one change to
+is `expected/packages/<package>.json`, byte for byte. **Rules**: each repository raises no `error`
+finding from the model rules `verify` runs, matches the pinned baseline advisories in
+`expected/base-findings.json`, and raises no finding from the business-rules gate (ADR-0066) under
+its own `rules` and `verify` settings. **Cases**: `cases.json` applies one change to
 one repository and names the code the load raises, or the canonical form it still produces (the
 stub of a company that publishes nothing gives way to that company's own package with no reference
 changed), or, for a `"verify"` case, every finding the core systems rules raise (ADR-0070
 Amendment 5: one provider per API, one carrier per eventing or batch API, the extract chain, the
-schedule against its promise), or, for a `"rules"` case, every finding the business-rules gate raises
+schedule against its promise, and the `security` rules: `ERR_CLIENT_STORE_GRANT`,
+`WARN_SERVICE_RUNS_AS_OWNER`, `WARN_CREDENTIAL_SHARED`, `WARN_GRANT_ALL_OPERATIONS`), or, for a
+`"rules"` case, every finding the business-rules gate raises
 under the repository's settings (a derived permission name under `require`, an unreachable state under
 `error`). A case marked `knownGap` is one the design asks for and main does not do yet; a runner skips it and reports why. The estate half (locations, environments, deployments) is in the delivery pack, TypeScript
 only (ADR-0069), and so is its rule `WARN_ADOPTED_KEY_UNNAMED`. Format:
@@ -988,6 +993,15 @@ Kotlin runs the same `metaobjects:verify` goal), Python
 (`server/python/tests/conformance/test_model_rules_conformance.py`) and Rust
 (`server/rust/metaobjects/tests/model_rules_conformance.rs`) have the hook. The format names
 nothing language-specific.
+
+### `fixtures/hidden-field-writable-conformance/` (5 cases)
+
+→ [features/cli.md](features/cli.md#verify--drift-detection). Each case is a model under `input/`
+and an `expected.json` listing the `WARN_HIDDEN_FIELD_WRITABLE` advisories `verify` emits when a
+`view.hidden` field on a concrete writable entity is still accepted by the generated API on write
+(and an empty array when `@formExclude`, `@mutability: "readOnly"`, `@autoSet`, or a read-only
+projection excludes it from writes). TypeScript only (`view.hidden` is TypeScript-only), run in
+`server/typescript/packages/cli/test/verify-hidden-field-writable.test.ts`.
 
 ### `fixtures/cube-model/` (46 cases)
 

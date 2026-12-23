@@ -170,7 +170,7 @@ def test_fixture(name: str) -> None:
     assert summary == expected["summary"]
 
 
-def test_the_bundled_systems_provider_registers_its_three_rules() -> None:
+def test_the_bundled_systems_provider_registers_its_four_rules() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
         result = MetaDataLoader.from_directory(str(CORPUS / "no-rules" / "input"), strict=True)
@@ -179,6 +179,7 @@ def test_the_bundled_systems_provider_registers_its_three_rules() -> None:
         ("metaobjects-systems-core", "apis"),
         ("metaobjects-systems-core", "extracts"),
         ("metaobjects-systems-core", "schedules"),
+        ("metaobjects-systems-core", "security"),
     ]
     # A model with no system finds nothing.
     assert check_model_rules(result.root).diagnostics == []

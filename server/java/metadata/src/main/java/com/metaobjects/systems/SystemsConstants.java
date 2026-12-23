@@ -27,6 +27,8 @@ public final class SystemsConstants {
     public static final String TYPE_APP = "app";
     public static final String TYPE_ROLE = "role";
 
+    public static final String APP_SUBTYPE_SERVICE = "service";
+    public static final String APP_SUBTYPE_CLIENT = "client";
     public static final String APP_SUBTYPE_JOB = "job";
 
     public static final String GRANT_SUBTYPE_RDB = "rdb";
@@ -46,12 +48,17 @@ public final class SystemsConstants {
 
     /** The groups a role belongs to. */
     public static final String ROLE_ATTR_MEMBER_OF = "memberOf";
+    /** The declared credential a role presents. */
+    public static final String ROLE_ATTR_CREDENTIAL = "credential";
 
     public static final String GRANT_ATTR_RESOURCE = "resource";
     public static final String GRANT_ATTR_ACCESS = "access";
     public static final String GRANT_ACCESS_OWNER = "owner";
     public static final String GRANT_ATTR_SCHEMA = "schema";
     public static final String GRANT_ATTR_MAINTAIN = "maintain";
+    public static final String GRANT_ATTR_API = "api";
+    public static final String GRANT_ATTR_OPERATIONS = "operations";
+    public static final String GRANT_ATTR_CREDENTIAL = "credential";
 
     /** The {@code resource} a source's data lives in ({@code source.rdb}, {@code source.document}, {@code source.search}). */
     public static final String SOURCE_ATTR_RESOURCE = "resource";

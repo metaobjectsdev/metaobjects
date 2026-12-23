@@ -120,7 +120,7 @@ public class SystemsRulesTest {
         return loader.getRoot();
     }
 
-    private static final List<ModelRule> RULES = List.of(SystemsRules.APIS, SystemsRules.EXTRACTS, SystemsRules.SCHEDULES);
+    private static final List<ModelRule> RULES = List.of(SystemsRules.APIS, SystemsRules.EXTRACTS, SystemsRules.SCHEDULES, SystemsRules.SECURITY);
 
     private static List<String> codes(MetaRoot root) {
         List<String> out = new ArrayList<>();
@@ -129,12 +129,12 @@ public class SystemsRulesTest {
     }
 
     @Test
-    public void theSystemsProviderRegistersApisExtractsAndSchedulesInThatOrder() {
+    public void theSystemsProviderRegistersApisExtractsSchedulesAndSecurityInThatOrder() {
         List<String> ids = new ArrayList<>();
         for (RegisteredModelRule r : load(model()).getModelRules()) {
             if (SystemsTypesMetaDataProvider.LOGICAL_ID.equals(r.providerId())) ids.add(r.rule().id());
         }
-        assertEquals(List.of("apis", "extracts", "schedules"), ids);
+        assertEquals(List.of("apis", "extracts", "schedules", "security"), ids);
     }
 
     @Test

@@ -147,7 +147,7 @@ public class MetaDataVerifyModelRulesTest {
     public void aModelThatKeepsItsPromisesPrintsTheSummaryAndPasses() throws Exception {
         Run run = run(model("0 2 * * *", true));
         assertNull(run.log().errors.toString(), run.failure());
-        assertEquals(List.of(PREFIX + "model rules: 3 rule(s) from 1 provider(s)."),
+        assertEquals(List.of(PREFIX + "model rules: 4 rule(s) from 1 provider(s)."),
             run.log().infos.stream().filter(l -> l.contains("model rules")).toList());
         assertTrue(run.log().errors.toString(), run.log().errors.stream().noneMatch(l -> l.contains("ERR_")));
     }

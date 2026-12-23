@@ -117,6 +117,7 @@ export const RULE_UNINDEXED_FK = "unindexed-foreign-key";
 export const RULE_REFERENTIAL_ACTION_CONFLICT = "overridden-referential-action";
 export const RULE_UNENFORCED_LIFECYCLE = "unenforced-lifecycle";
 export const RULE_ROUTES_UNGUARDED = "WARN_ROUTES_UNGUARDED";
+export const RULE_HIDDEN_FIELD_WRITABLE = "WARN_HIDDEN_FIELD_WRITABLE";
 export const RULE_VIEW_SELECTS_STAR = "view-selects-star";
 // The self-cleanup rows (cleanup-advisory.ts). Spelled here too so the help lines below need
 // no import from the scanner.
@@ -145,6 +146,11 @@ const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (
     matches: (r) => r === RULE_ROUTES_UNGUARDED,
     line: () =>
       `generated routes are unguarded because "api.guard" is absent — see antiPatterns.rows[] (rule "${RULE_ROUTES_UNGUARDED}")`,
+  },
+  {
+    matches: (r) => r === RULE_HIDDEN_FIELD_WRITABLE,
+    line: (n) =>
+      `${n} view.hidden field(s) still accepted on API write — see antiPatterns.rows[] (rule "${RULE_HIDDEN_FIELD_WRITABLE}")`,
   },
   {
     matches: (r) => r === RULE_VIEW_SELECTS_STAR,
@@ -310,6 +316,21 @@ export function routesUnguardedRows(
     file: f.file,
     line: 0,
     rule: RULE_ROUTES_UNGUARDED,
+    construct: f.construct,
+    message: f.message,
+  }));
+}
+
+/**
+ * `view.hidden` fields that the generated API still accepts on write, in the same row shape.
+ */
+export function hiddenFieldWritableRows(
+  findings: readonly { file: string; construct: string; message: string }[],
+): AdvisoryFindingRow[] {
+  return findings.map((f) => ({
+    file: f.file,
+    line: 0,
+    rule: RULE_HIDDEN_FIELD_WRITABLE,
     construct: f.construct,
     message: f.message,
   }));

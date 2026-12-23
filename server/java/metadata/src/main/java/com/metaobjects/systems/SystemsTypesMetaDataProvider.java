@@ -188,6 +188,7 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
         registry.registerModelRule(SystemsRules.APIS, LOGICAL_ID);
         registry.registerModelRule(SystemsRules.EXTRACTS, LOGICAL_ID);
         registry.registerModelRule(SystemsRules.SCHEDULES, LOGICAL_ID);
+        registry.registerModelRule(SystemsRules.SECURITY, LOGICAL_ID);
     }
 
     private static void str(TypeDefinitionBuilder d, String name) {

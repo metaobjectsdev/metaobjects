@@ -16,6 +16,7 @@ const CORE_RULES = [
   ["apis", SYSTEMS_CORE_PROVIDER_ID],
   ["extracts", SYSTEMS_CORE_PROVIDER_ID],
   ["schedules", SYSTEMS_CORE_PROVIDER_ID],
+  ["security", SYSTEMS_CORE_PROVIDER_ID],
 ];
 
 const ids = (rules: readonly RegisteredModelRule[]) => rules.map((r) => [r.rule.id, r.providerId]);
@@ -61,7 +62,7 @@ describe("TypeRegistry.registerModelRule", () => {
     expect(registry.modelRules()).toEqual([{ rule: expect.objectContaining({ id: "loose" }), providerId: undefined }]);
   });
 
-  test("of the bundled providers, only the systems provider registers rules: apis, extracts, schedules", () => {
+  test("of the bundled providers, only the systems provider registers rules: apis, extracts, schedules, security", () => {
     expect(ids(composeRegistry(coreProviders).modelRules())).toEqual(CORE_RULES);
   });
 

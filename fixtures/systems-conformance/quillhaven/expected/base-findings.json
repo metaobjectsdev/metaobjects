@@ -1,0 +1,36 @@
+{
+  "corvid-wayfinder": [
+    {
+      "severity": "warn",
+      "code": "WARN_SERVICE_RUNS_AS_OWNER",
+      "path": "corvid::wayfinder::Wayfinder.planner"
+    }
+  ],
+  "larkspur-pay": [],
+  "quillhaven-common": [],
+  "quillhaven-ledger": [
+    {
+      "severity": "warn",
+      "code": "WARN_GRANT_ALL_OPERATIONS",
+      "path": "quillhaven::ledger::Ledger.api"
+    },
+    {
+      "severity": "warn",
+      "code": "WARN_GRANT_ALL_OPERATIONS",
+      "path": "quillhaven::ledger::Ledger.payments"
+    }
+  ],
+  "quillhaven-parcels": [
+    {
+      "severity": "warn",
+      "code": "WARN_GRANT_ALL_OPERATIONS",
+      "path": "quillhaven::parcels::Parcels.tidewellFeeds"
+    },
+    {
+      "severity": "warn",
+      "code": "WARN_GRANT_ALL_OPERATIONS",
+      "path": "quillhaven::parcels::Parcels.ospreyOrders"
+    }
+  ],
+  "quillhaven-rates": []
+}

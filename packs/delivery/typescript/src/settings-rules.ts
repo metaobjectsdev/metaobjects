@@ -23,6 +23,8 @@
 //   The product speaks the protocol a binding of an API it carries pins.    ERR_PRODUCT_PROTOCOL_MISMATCH
 //   What a product gives up to offer what it offers (advisory).             WARN_PRODUCT_LIMITATION
 //   A variable the settings give an app has a name nothing else uses.        ERR_NAMES_CLASH
+//   A settings file never writes a plain value for a secret variable (a
+//   secret contract variable or a `@secret` field of an `object.settings`).  ERR_SECRET_VALUE_IN_SETTINGS
 //   Every target in use has a store for generated credentials; a model
 //   that presents a declared credential names a store for it: its own
 //   (credentials.<credential>.store) or the one for adopted keys.          ERR_SECRET_STORE_UNSET
@@ -43,11 +45,14 @@ import {
   TYPE_APP,
   TYPE_BINDING,
   TYPE_CREDENTIAL,
+  TYPE_FIELD,
   TYPE_GRANT,
+  TYPE_OBJECT,
   TYPE_OPERATION,
   TYPE_RESOURCE,
   TYPE_ROLE,
   TYPE_SYSTEM,
+  toSnakeCase,
   type MetaData,
   type MetaRoot,
   type ModelRule,
@@ -76,6 +81,7 @@ import {
   ERR_PRODUCT_UNSET,
   ERR_REGIONS_SHARE_TARGET,
   ERR_SECRET_STORE_UNSET,
+  ERR_SECRET_VALUE_IN_SETTINGS,
   ERR_SETTING_NAMES_NOTHING,
   ERR_TARGET_OUTSIDE_JURISDICTION,
   LOCATION_ATTR_COUNTRIES,
@@ -194,6 +200,8 @@ class Model {
   readonly credentials = new Names((n) => [nodeAddress(n)]);
   /** The nodes that present a declared credential: a role or a grant with `@credential`, each with the credential. */
   readonly adopting: { readonly node: MetaData; readonly credential: MetaData }[] = [];
+  /** Env-var names of `@secret: true` fields declared on non-abstract `object.settings` nodes (config pack), keyed by envName to `pkg::Group.field`. */
+  readonly secretSettings = new Map<string, string>();
 
   constructor(
     root: MetaRoot,
@@ -207,7 +215,13 @@ class Model {
         this.environmentBlocks.add(top);
       }
       else if (top.type === TYPE_API) this.apis.add(top);
-      else if (top.type === TYPE_LOCATION && top.subType === LOCATION_SUBTYPE_JURISDICTION) {
+      else if (top.type === TYPE_OBJECT && top.subType === "settings") {
+        for (const f of top.children()) {
+          if (f.type !== TYPE_FIELD || f.attr("secret") !== true) continue;
+          const envName = stringAttr(f, "envName") ?? `${toSnakeCase(top.name)}_${toSnakeCase(f.name)}`.toUpperCase();
+          this.secretSettings.set(envName, `${top.resolutionKey()}.${f.name}`);
+        }
+      } else if (top.type === TYPE_LOCATION && top.subType === LOCATION_SUBTYPE_JURISDICTION) {
         this.jurisdictions.add(top);
         for (const l of descendants(top)) if (l.type === TYPE_LOCATION) this.locations.add(l);
       } else if (top.type === TYPE_SYSTEM) {
@@ -301,7 +315,7 @@ function* checkNames(model: Model, settings: Settings): Iterable<ModelRuleFindin
   }
 }
 
-/** The variables settings give an app: none may take a name that already has a meaning, and a key needs the adopted store. */
+/** The variables settings give an app: none may hold a secret's value or take a name that already has a meaning, and a key needs the adopted store. */
 function* checkVariables(model: Model, settings: Settings): Iterable<ModelRuleFinding> {
   for (const [envName, env] of Object.entries(settings.data.environments ?? {})) {
     const environment = model.environmentBlocks.get(envName)[0];
@@ -310,7 +324,33 @@ function* checkVariables(model: Model, settings: Settings): Iterable<ModelRuleFi
       const app = model.apps.get(address)[0];
       if (app === undefined) continue;
       const at = (name: string): string => pointer(["environments", envName, "variables", address, name]);
-      for (const clash of variableClashes(settings, environment, app, contractVariables(app))) {
+      const contract = contractVariables(app);
+      const secretContract = new Map(contract.filter((v) => v.secret === true).map((v) => [v.name, v]));
+      const secretValueNames = new Set<string>();
+      for (const [name, v] of Object.entries(variables)) {
+        if (typeof v === "object") continue;
+        const fromContract = secretContract.get(name);
+        if (fromContract !== undefined) {
+          secretValueNames.add(name);
+          yield error(
+            ERR_SECRET_VALUE_IN_SETTINGS,
+            `${at(name)} writes a value for secret variable "${name}" (the ${fromContract.output} of ${fromContract.of}) in the settings file. Remove it: secrets stay in a secret store, never in settings.`,
+            { path: at(name) },
+          );
+          continue;
+        }
+        const fromSettings = model.secretSettings.get(name);
+        if (fromSettings !== undefined) {
+          secretValueNames.add(name);
+          yield error(
+            ERR_SECRET_VALUE_IN_SETTINGS,
+            `${at(name)} writes a value for @secret setting "${fromSettings}" in the settings file. Replace it with { "key": "<store key>" } so the value stays in a secret store.`,
+            { path: at(name) },
+          );
+        }
+      }
+      for (const clash of variableClashes(settings, environment, app, contract)) {
+        if (secretValueNames.has(clash.name)) continue;
         yield error(ERR_NAMES_CLASH, `${at(clash.name)} gives app "${address}" a variable that is already ${clash.with}. Remove it, or give it another name.`, { path: at(clash.name) });
       }
       const key = Object.entries(variables).find(([, v]) => typeof v === "object")?.[0];
