@@ -31,6 +31,14 @@ here.**
   attributes it folds in (`TypeDefinition::folded_base_attrs`, replacing the `extends_base` flag)
   and exempts only those, and only while they are unchanged from the registered base.
 
+- **codegen-ts: a filtered `rulesNamesFile()` no longer writes an operation it cannot place into
+  every file.** An operation with no target to derive (a query from one `object.value` to
+  another, no `@objectRef`) passed every entry's filter, so splitting the names across targets
+  wrote it into each of them. It now goes with its package: a filtered entry writes it when its
+  filter keeps an object of that package, and when every entry is filtered and none keeps one,
+  `meta gen` warns once and names the operation. An unfiltered entry's output is unchanged.
+  `GenContext` gains `generators`, the run's configured list, so a generator can see its peers.
+
 ## [1.3.5] — 2026-12-22
 
 _npm `1.3.5` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.5`, NuGet `1.3.5`, Maven Central `8.3.5` and crates.io `1.3.5`._

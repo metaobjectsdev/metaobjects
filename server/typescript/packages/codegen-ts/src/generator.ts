@@ -183,6 +183,12 @@ export interface GenContext {
   /** This generator's entry in the run's list, `#n`: for a scope that is one entry's own (a
    *  routes entry's segments). Absent outside `runGen`. */
   entryLabel?: string;
+  /**
+   * The generators this run declares, in order: for a generator whose output depends on what
+   * another entry writes (several `rulesNamesFile()` entries split by `filter` decide together
+   * whether an operation with no target is written anywhere). Absent outside `runGen`.
+   */
+  generators?: readonly Generator[];
   warn: (msg: string) => void;
 }
 
