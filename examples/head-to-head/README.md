@@ -34,7 +34,7 @@ You need Docker (Postgres 16, Atlas and oasdiff run as containers), Node.js 20 o
 `python3`. The first run installs both setups' dependencies and pulls three images; later runs reuse them.
 
 ```sh
-./run.sh            # every scenario, both setups, rewrites SCORECARD.md (about four minutes)
+./run.sh            # every scenario, both setups, rewrites SCORECARD.md (about two minutes)
 ./run.sh S1 S6      # chosen scenarios (S0, the control, always runs); prints the scorecard, does not write SCORECARD.md
 ./run.sh --keep /tmp/h2h-work   # also keep each scenario's working copy and its .ci-logs/
 ```
