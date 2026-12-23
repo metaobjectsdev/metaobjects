@@ -25,7 +25,7 @@ command surface splits in two:
 
 | Capability | Tool | Invocation | Notes |
 |---|---|---|---|
-| Project scaffold (`init`) | Node `meta` | `meta init` | TS projects; `--dialect sqlite\|postgres\|mysql\|d1` writes the codegen `dialect` in `metaobjects.config.ts` and, for sqlite, postgres and d1, `migrate.dialect` in `.metaobjects/config.json` (d1 is `--d1`; MySQL schema is not `meta migrate`'s). A new `.metaobjects/config.json` also carries `"api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject", "guard": "required" }`, the generated list routes' page size, the refusal of undeclared write keys and the per-verb permission points ([api-contract.md](api-contract.md)); for `--dialect sqlite` it also adds `@libsql/kysely-libsql` to the project's `dependencies`, the SQLite driver the CLI's optional peer names (run your package manager's install afterwards); `--force` over an existing config does not add it. `--with-services` wires the recommended service list ([business-rules.md](business-rules.md#the-service-layer-typescript)) instead of the empty one, and `--with-docs` the two docs generators (`docsSiteFile(), apiDocsFile()`). `--with-plain-contracts` (TypeScript only: no other port's `init` has it) is for a package that ships no added dependency: it wires `plainContracts()`, adds MetaObjects to `devDependencies` only and declares no driver ([business-rules.md](business-rules.md#contracts-with-no-run-time-dependency-typescript)) |
+| Project scaffold (`init`) | Node `meta` | `meta init` | TS projects; `--dialect sqlite\|postgres\|mysql\|d1` writes the codegen `dialect` in `metaobjects.config.ts` and, for sqlite, postgres and d1, `migrate.dialect` in `.metaobjects/config.json` (d1 is `--d1`; MySQL schema is not `meta migrate`'s). A new `.metaobjects/config.json` also carries `"api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject", "guard": "required" }`, the generated list routes' page size, the refusal of undeclared write keys and the per-verb permission points ([api-contract.md](api-contract.md)); for `--dialect sqlite` it also adds `@libsql/kysely-libsql` to the project's `dependencies`, the SQLite driver the CLI's optional peer names (run your package manager's install afterwards); `--force` over an existing config does not add it. `--with-services` wires the recommended service list ([business-rules.md](business-rules.md#the-service-layer-typescript)) instead of the empty one, and `--with-docs` the two docs generators (`docsSiteFile(), apiDocsFile()`). `--with-plain-contracts` (TypeScript only: no other port's `init` has it) is for a package that ships no added dependency: it wires `plainContracts()`, adds MetaObjects to `devDependencies` only and declares no driver ([business-rules.md](business-rules.md#contracts-with-no-run-time-dependency-typescript)). A `--server` list that names no TypeScript server (`python`, `java`, `kotlin`, `csharp`, `rust`) is refused with exit 2 and nothing written, because that port reads none of the TypeScript scaffold: the message names the port's own init (`metaobjects init`, `mvn metaobjects:init`, `dotnet meta init`, `cargo meta init`) and `meta init --docs-only --server <port>` for the agent context; `--docs-only` and `--config-only` stay open to every stack |
 | **Agent-context scaffold** (`agent-docs`) | **Node `meta`** | `npx meta agent-docs --server <lang>` | **any backend** — single assembler (ADR-0033); every port writes the same files itself with no Node: `metaobjects agent-docs` (Python), `dotnet meta agent-docs` (C#), `mvn metaobjects:agent-docs` (Java/Kotlin), `cargo meta agent-docs` (Rust) |
 | **Expected schema** (`schema`) | **Node `meta`** | `meta schema [--dialect <d>] [--as ddl\|json]` | **any backend** — read-only: prints the schema the metadata expects as DDL or as the neutral document ([schema-snapshot-format.md](schema-snapshot-format.md)); reads no database; writes nothing unless `--out` names a file |
 | **Schema migrate** | **Node `meta`** | `meta migrate` | **any backend** — the reference migration helper, one option beside each language's own tool (ADR-0015) |
@@ -196,7 +196,7 @@ divergence that costs a polyglot adopter an afternoon:
 
 | Port | Converged (use this) | Still accepted | Notes |
 |---|---|---|---|
-| Node `meta` | `--prompts <dir>` | — | the reference; always spelled this way |
+| Node `meta` | `--prompts <dir>` | — | the reference; always spelled this way. With no flag, `templates` in `metaobjects.config.ts` (relative to that file) names the directory, the key Python reads from `metaobjects.config.yaml`; the flag wins over it |
 | `metaobjects` (Python) | `--prompts <dir>` | `--templates-root <dir>` | alias, deprecated in 1.1 |
 | `dotnet meta` (C#) | `--prompts <dir>` | `--templates <root>` (inline value) | alias, deprecated in 1.1 |
 
@@ -215,6 +215,10 @@ default looks for first** (1.0.5). The Node CLI has always defaulted to `prompts
 describes had a `gen` looking somewhere its bodies were not — the `render-helper` generator
 silently resolving refs against a directory that did not exist. The rule is now
 `prompts/` **if that directory exists**, else `templates/`.
+
+The Node CLI reads a different default: with no `--prompts`, `verify --templates` and
+`prompt-snapshot` take `templates` from `metaobjects.config.ts` (relative to that file), and
+`prompts/` only when that key is absent. The flag wins over the key.
 
 A FALLBACK, never a flip: `prompts/` has to be there before it wins, so a project whose
 bodies live in `templates/` resolves exactly where it always did. That is what makes the
@@ -314,7 +318,10 @@ ships. When `verify` renders, it compares in memory: no temp tree is written.
 Every port's `gen` decides per file whether it may overwrite, from a committed hash
 manifest (`.metaobjects/.gen-state/.hashes/`). A file that still hashes to what the
 generator recorded writing is safe to overwrite; one that was edited, or that no record
-covers, is **refused by name and left exactly as it is**.
+covers, is **refused by name and left exactly as it is**. The TypeScript `gen` first tries to
+merge an edited file, against its local snapshot or, on a fresh clone, against output rebuilt
+from the metadata at HEAD
+([when it can](own-your-codegen.md#recovering-a-refused-file-on-a-machine-that-never-generated-it)).
 
 **A refusal fails the run — exit 1 — on every port.** TypeScript has always done this;
 Python and C# printed the warning and exited 0 until 1.0, so an adopter who wired `gen`
@@ -333,7 +340,7 @@ entry instead:
 
 | setting | ports | what it does |
 |---|---|---|
-| `handEdits: keep` | all | the default: an edited generated file is refused, and so is an edited file no generator emits any more |
+| `handEdits: keep` | all | the default: an edited generated file is refused, and so is an edited file no generator emits any more. TypeScript first merges an edited file it can rebuild (above) |
 | `handEdits: overwrite` | all | replace that generator's edited files with fresh output and re-baseline them; the orphan sweep deletes an edited file no generator emits any more when every generator writing into its directory overwrites. Each discarded file is named. A file the manifest has no record of is still refused |
 
 | | `--baseline=fresh` | `handEdits: overwrite` |

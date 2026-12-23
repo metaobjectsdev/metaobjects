@@ -7,6 +7,7 @@ package com.metaobjects.generator.spring;
 import com.metaobjects.generator.spring.SpringGeneratorSupport;
 import com.metaobjects.generator.spring.SpringNaming;
 import com.metaobjects.generator.spring.SpringJavaWriter;
+import com.metaobjects.generator.spring.SpringEnumWriter;
 import com.metaobjects.generator.spring.SpringRecordBuilder;
 import com.metaobjects.generator.spring.SpringTypeMapper;
 
@@ -64,6 +65,8 @@ import com.metaobjects.generator.util.GeneratedFileWriter;
  * <p>Args:</p>
  * <ul>
  *   <li>{@code outputDir} (required): output directory root.</li>
+ *   <li>{@code emitToBuilder} (optional, default {@code false}): also write {@code toBuilder()} on
+ *       each record that carries a {@code builder()}, to copy a record with some values changed.</li>
  * </ul>
  */
 public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<MetaObject> {
@@ -73,7 +76,11 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
     /** The default package of the shipped helper runtime ({@code CanonicalDecimal*}). */
     public static final String RUNTIME_PACKAGE = "com.metaobjects.generator.spring.runtime";
 
+    /** Optional arg, default false: write {@code toBuilder()} beside each record's {@code builder()}. */
+    public static final String ARG_EMIT_TO_BUILDER = "emitToBuilder";
+
     private String runtimePackage = RUNTIME_PACKAGE;
+    private boolean emitToBuilder;
 
     /**
      * FR-019 per-port config for resolving {@code @provided} enum namespaces, parsed from the
@@ -101,6 +108,7 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
     public void execute(MetaDataLoader loader) {
         parseArgs();
         runtimePackage = getArg(ARG_RUNTIME_PACKAGE, RUNTIME_PACKAGE);
+        emitToBuilder = Boolean.parseBoolean(getArg(ARG_EMIT_TO_BUILDER, "false"));
         wire = loader.getRoot().getWireFormat();
         Path outRoot = Paths.get(outDir.getAbsolutePath());
         fr019Config = Fr019SharedEnum.ProvidedEnumConfig.of(
@@ -212,7 +220,7 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
         } else {
             try (CodeWriter.Block body = w.block(") {")) {
                 writeEnumDecls(w, vo, fields);
-                SpringRecordBuilder.writeMembers(w, recordName, components);
+                SpringRecordBuilder.writeMembers(w, recordName, components, emitToBuilder);
             }
         }
 
@@ -263,7 +271,7 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
             if (values.isEmpty()) continue;
             String typeName = SpringTypeMapper.enumTypeName(owner, ef);
             if (!seen.add(typeName)) continue;
-            SpringTypeMapper.writeEnumDeclaration(
+            SpringEnumWriter.write(
                 w, typeName, values, SpringTypeMapper.intValueMap(ef), SpringTypeMapper.stringValueMap(ef));
         }
     }

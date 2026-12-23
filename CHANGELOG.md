@@ -10,6 +10,41 @@ here.**
 
 ## [Unreleased]
 
+- **cli: `meta verify --templates` and `meta prompt-snapshot` read the template directory from
+  `templates` in `metaobjects.config.ts`.** They always looked in `prompts/`, while the Python port
+  reads the same `templates` key from `metaobjects.config.yaml`, so a project whose bodies live
+  elsewhere failed only in TypeScript. The key is relative to the config file. An explicit
+  `--prompts <dir>` still wins, and with neither the default stays `prompts/`. An unresolved ref's or
+  partial's `ERR_PARTIAL_UNRESOLVED` names the directory it searched and where that directory came from.
+
+- **cli: `meta init --server python|java|kotlin|csharp|rust` no longer writes a TypeScript
+  project.** The full scaffold (`metaobjects.config.ts`, `codegen/generators/`) is read by nothing
+  those ports run, so a `--server` list with no TypeScript server now exits 2, writes nothing, and
+  names that port's own init (`metaobjects init`, `mvn metaobjects:init`, `dotnet meta init`,
+  `cargo meta init`) or `meta init --docs-only --server <port>` for the agent context alone.
+  `--docs-only` and `--config-only` are unchanged, as is a stack that includes `typescript`.
+
+- **rust: a provider subtype with `extendsBase` may no longer redeclare a base attribute under
+  its own name.** The Rust registry exempted every attribute that shared a name with
+  `<type>.base` from the ADR-0062 ownership check once `extendsBase` was set, so it accepted a
+  provider definition TypeScript and C# refuse with `ERR_PROVIDER_ATTR_SHADOW`. Reading a provider
+  definition now refuses a subtype that redeclares an attribute of a base another provider
+  registered, identical or not, and the registry exempts only an attribute identical to the base's.
+  A plain fold registers as before. `TypeDefinition` is unchanged.
+
+- **codegen-ts: a filtered `rulesNamesFile()` no longer writes an operation it cannot place into
+  every file.** An operation with no target to derive (a query from one `object.value` to
+  another, no `@objectRef`) passed every entry's filter, so splitting the names across targets
+  wrote it into each of them. It now goes with its package: a filtered entry writes it when its
+  filter keeps an object of that package, and when every entry is filtered and none keeps one,
+  `meta gen` warns once and names the operation. An unfiltered entry's output is unchanged.
+  `GenContext` gains `generators`, the run's configured list, so a generator can see its peers.
+
+- **metamodel: the `operation.*`, `transition.action` and `api.operational` descriptions no longer
+  say "no shell is generated yet".** `meta types --detail` repeated it for `@permission`, `@public`,
+  `@errors` and `@condition`, though the `service` generator writes that shell. Wording only:
+  `metamodelVersion` does not move.
+
 ## [1.3.5] — 2026-12-22
 
 _npm `1.3.5` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.5`, NuGet `1.3.5`, Maven Central `8.3.5` and crates.io `1.3.5`._

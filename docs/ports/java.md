@@ -117,6 +117,10 @@ defaults to Java 8, where `mvn compile` fails with "records are not supported in
 
 For Spring integration: add `metaobjects-core-spring`.
 
+The plugin does not ship the Kotlin parser. A project that generates only Java never downloads it;
+one that generates Kotlin fetches it on first use (see
+[the Kotlin page](kotlin.md#the-kotlin-parser-is-fetched-on-first-use)).
+
 ## Configure
 
 Keep the `<configuration>` at plugin level, as below, not inside the `<execution>`: the
@@ -580,6 +584,12 @@ applies only when the project configures one, so an unconfigured project's route
 The api-docs, report export and collision check read the same segment. Reverse finders are named
 by the foreign-key field (`findByAuthorId`), so a collection name does not change them. The Kotlin
 generators share this rule.
+
+### Copying a value object (`emitToBuilder`)
+
+A generated value-object record has a static `builder()`. Set `<emitToBuilder>true</emitToBuilder>` in
+the `<args>` of `SpringValueObjectGenerator` to add `toBuilder()`, a builder that starts from the
+record's own values. It is off by default. A record with a component named `toBuilder` gets none.
 
 ### Shared and `@provided` enums
 

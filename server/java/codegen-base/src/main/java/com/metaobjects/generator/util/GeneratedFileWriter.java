@@ -189,6 +189,8 @@ public final class GeneratedFileWriter {
         private boolean modelCarriesStringifiedObject;
         // Files whose content did not parse, each already formatted for the error; never written.
         private final List<String> syntaxFailures = new ArrayList<>();
+        // How a syntax check fetches a parser this build tool does not ship; set by the runner.
+        private GeneratedSyntaxCheck.ParserLibraries parserLibraries = NO_PARSER_LIBRARIES;
 
         private Run() {}
 
@@ -197,6 +199,13 @@ public final class GeneratedFileWriter {
         public void assertSyntaxClean() {
             if (syntaxFailures.isEmpty()) return;
             throw new GeneratorException(syntaxMessage(syntaxFailures));
+        }
+
+        /** Fetch a syntax check's parser through {@code libraries} when it is not on the classpath.
+         *  Asked only when there is a file that parser reads. */
+        public Run fetchParsersWith(GeneratedSyntaxCheck.ParserLibraries libraries) {
+            this.parserLibraries = libraries;
+            return this;
         }
 
         /** Read the loaded model's string values for the stringified-object marker, so an
@@ -698,6 +707,12 @@ public final class GeneratedFileWriter {
                 + "build the text with the code writer instead.");
     }
 
+    /** With no runner to fetch it, a parser must already be on the classpath. */
+    private static final GeneratedSyntaxCheck.ParserLibraries NO_PARSER_LIBRARIES = coordinates -> {
+        throw new GeneratorException("Checking the syntax of generated files needs " + coordinates
+            + ", which is not on the classpath. Add it as a dependency.");
+    };
+
     private static final List<GeneratedSyntaxCheck> SYNTAX_CHECKS = loadSyntaxChecks();
 
     private static List<GeneratedSyntaxCheck> loadSyntaxChecks() {
@@ -727,7 +742,8 @@ public final class GeneratedFileWriter {
         String name = outFile.getFileName().toString();
         for (GeneratedSyntaxCheck check : SYNTAX_CHECKS) {
             if (!check.handles(name)) continue;
-            java.util.Optional<GeneratedSyntaxCheck.Error> error = check.firstError(name, content);
+            java.util.Optional<GeneratedSyntaxCheck.Error> error = check.firstError(name, content,
+                run == null ? NO_PARSER_LIBRARIES : run.parserLibraries);
             if (error.isEmpty()) return true;
             GeneratedSyntaxCheck.Error e = error.get();
             String shown = outFile.toString();

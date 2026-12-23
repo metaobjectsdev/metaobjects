@@ -25,12 +25,14 @@ import {
   referentialActionConflictRows,
   unenforcedLifecycleRows,
   routesUnguardedRows,
+  starViewRows,
   advisoryHelpLines,
 } from "../lib/advisory.js";
 import { scanForUnprovenancedLibraryPrefix } from "../lib/library-prefix-advisory.js";
 import { scanForUnindexedForeignKeys, summarizeUnindexedFks, type UnindexedFkFinding } from "../lib/fk-index-advisory.js";
 import { scanForReferentialActionConflicts, type ReferentialActionConflictFinding } from "../lib/referential-action-advisory.js";
 import { scanForUnenforcedLifecycles, type GeneratorEntry, type UnenforcedLifecycleFinding } from "../lib/unenforced-lifecycle-advisory.js";
+import { scanForStarViews, type ViewStarFinding } from "../lib/view-star-advisory.js";
 import { scanForUnguardedRoutes, type UnguardedRoutesFinding } from "../lib/routes-unguarded-advisory.js";
 import { warnIfAgentContextMissesRequirements, warnIfAgentContextStale } from "../lib/agent-context-staleness.js";
 import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
@@ -158,12 +160,11 @@ import {
 } from "@metaobjectsdev/render";
 import { describeLoadError, reportLoadError } from "../lib/load-error.js";
 import { describeError } from "../lib/error-text.js";
+import { promptsDirOrigin, resolvePromptsDir } from "../lib/prompts-dir.js";
 import {
   scanUuidPlaces, uuidPlacesOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumnResult, type UuidScanDialect,
 } from "../lib/uuid-values-check.js";
 import { sql } from "kysely";
-
-const DEFAULT_PROMPTS_DIR = "prompts";
 
 // Loader error code (from @metaobjectsdev/metadata's ERROR_CODES) raised by the
 // ADR-0023 strict-attr check for an undeclared/typo'd own @attr. Not individually
@@ -453,7 +454,9 @@ export async function verifyCommand(
   // loaded, which is every project that declares no scope.
   const schemaScope = collection.inMigrateScope;
 
-  const promptsDir = join(projectRoot, flags.prompts ?? DEFAULT_PROMPTS_DIR);
+  // `--prompts`, else `templates` in metaobjects.config.ts, else `prompts/` (lib/prompts-dir.ts).
+  const { dir: promptsDir, source: promptsDirSource } =
+    resolvePromptsDir(projectRoot, genConfigDir, flags.prompts, forgeConfig?.templates);
   const provider = new FileProvider(promptsDir);
 
   // The advisory sections, captured as the gates run so the structured payload
@@ -1191,6 +1194,18 @@ export async function verifyCommand(
       // advisory only — a model the schema builder refuses is migrate's to report.
     }
 
+    // A hand-written view that selects `*`: the database expands it at CREATE VIEW, so a column
+    // added to a table later reads as drift in the view.
+    let starViews: ViewStarFinding[] = [];
+    try {
+      starViews = scanForStarViews(root, {
+        dialect: flags.dialect ?? collection.migrateDialect ?? forgeConfig?.dialect ?? "postgres",
+        skip: collection.imported,
+      });
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
     // ADR-0067 §6 — a lifecycle in a project whose generators include no service for that
     // entity: the flat routes enforce nothing. Only with a loaded config, since the generator
     // list is what it reads; a project without one (a non-TypeScript port's) has its own list.
@@ -1228,6 +1243,7 @@ export async function verifyCommand(
       ...libraryPrefixRows(libraryPrefix),
       ...unindexedFkRows(unindexedFkSummary === undefined ? [] : [unindexedFkSummary]),
       ...referentialActionConflictRows(actionConflicts),
+      ...starViewRows(starViews),
       ...unenforcedLifecycleRows(unenforcedLifecycles),
       ...routesUnguardedRows(unguardedRoutes),
     ]);
@@ -1265,6 +1281,13 @@ export async function verifyCommand(
           `that disagree on its referential action (advisory — does not fail the build):`,
       );
       warnAdvisory(actionConflicts.map((f) => `  ${f.message}`), flags.limit, { structured });
+    }
+    if (starViews.length > 0) {
+      log.warn(
+        `meta verify — ${starViews.length} hand-written view(s) select \`*\` instead of listing their ` +
+          `columns (advisory — does not fail the build):`,
+      );
+      warnAdvisory(starViews.map((f) => `  ${f.message}`), flags.limit, { structured });
     }
     if (unenforcedLifecycles.length > 0) {
       log.warn(
@@ -1414,7 +1437,8 @@ export async function verifyCommand(
         if (text === undefined) {
           log.error(
             `[${tmpl.name}] (${label}) ${ERR_PARTIAL_UNRESOLVED}: ref "${ref}" did not resolve under ${promptsDir}` +
-              ` — create ${join(promptsDir, `${ref}.mustache`)} (or .jinja, .j2, .txt), or point --prompts at the directory that holds it`,
+              ` (${promptsDirOrigin(promptsDirSource)})` +
+              ` — create ${join(promptsDir, `${ref}.mustache`)} (or .jinja, .j2, .txt), or point \`templates\` in metaobjects.config.ts (or --prompts) at the directory that holds it`,
           );
           errorCount++;
           anyErrorHere = true;
@@ -1438,7 +1462,11 @@ export async function verifyCommand(
             log.warn(`[${tmpl.name}] (${label}) ${e.code}: ${e.path}${where(e.path)}`);
             warnCount++;
           } else {
-            log.error(`[${tmpl.name}] (${label}) ${e.code}: ${e.path}${where(e.path)}`);
+            const searched =
+              e.code === ERR_PARTIAL_UNRESOLVED
+                ? ` did not resolve under ${promptsDir} (${promptsDirOrigin(promptsDirSource)})`
+                : "";
+            log.error(`[${tmpl.name}] (${label}) ${e.code}: ${e.path}${searched}${where(e.path)}`);
             errorCount++;
             anyErrorHere = true;
           }

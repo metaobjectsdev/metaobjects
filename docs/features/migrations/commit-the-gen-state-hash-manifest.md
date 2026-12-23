@@ -87,7 +87,7 @@ two people who both regenerated do not conflict over ordering.
 | situation | before | after |
 |---|---|---|
 | File matches its recorded hash (an engine bump moved the output) | overwritten, reported `NEW` | overwritten, reported `overwrite` |
-| File carries a hand edit | **overwritten silently** | `refused`, path named, exit code 1 |
+| File carries a hand edit | **overwritten silently** | merged when the last output can be rebuilt from HEAD (TypeScript); otherwise `refused`, path named, exit code 1 |
 | File we have no record of writing | **overwritten silently** | `refused`, path named, exit code 1 |
 | Snapshot body present (the machine that generated it) | three-way merge | three-way merge, unchanged |
 

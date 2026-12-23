@@ -281,7 +281,12 @@ setting behaves as it does today.
 `rulesNamesFile()` (stable name `rules-names`, ejectable like any reference generator) writes one
 `rules.names.ts` per metadata package that declares a lifecycle or an operation, under the
 package's directory (`acme/purchasing/rules.names.ts`) in either output layout. A package without
-the vocabulary gets no file. Hand-written code (a command body, a policy, a grant table) imports
+the vocabulary gets no file. With a `filter`, an entry writes the operations whose target its filter
+keeps (the target derived from the operation's input, output or `@objectRef`, as the service layer
+derives it). An operation with no target to derive, such as a query from one `object.value` to
+another, goes with its package: a filtered entry writes it when its filter keeps an object of that
+package, and when every entry is filtered and none does, `meta gen` warns and names it. An unfiltered
+entry writes every operation, as before. Hand-written code (a command body, a policy, a grant table) imports
 these instead of writing a state, a transition, a permission or an error code as a string, so a
 rename in the model stops it compiling:
 

@@ -54,6 +54,11 @@ function canonical<T extends string>(
   return aliases[v];
 }
 
+/** The canonical server language a `--server` value names, or `undefined` when it names none. */
+export function canonicalServer(raw: string): ServerLang | undefined {
+  return canonical(raw, SERVER_LANGS as readonly string[], SERVER_ALIASES);
+}
+
 /**
  * Refuse an unknown `--server` / `--client` value instead of dropping it.
  *

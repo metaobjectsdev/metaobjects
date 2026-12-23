@@ -34,8 +34,10 @@ earlier have no builder. The Java port's own generated records (`codegen-spring`
 `<Name>Dto`, a value object, a prompt payload) gain a builder in the same release. Its `build()`
 passes nulls through, because `@NotNull` on a record component is enforced at validation. Reading is unaffected on every version (Kotlin `val` emits Java
 getters), so a bag that is only READ converts safely today; it is construction that was blocked.
-`object.projection` deliberately gets no builder — it is derived and read-only, and nothing
-constructs one.
+`object.projection` gets no builder by default: it is derived and read-only. In Kotlin,
+`<emitProjectionBuilder>true</emitProjectionBuilder>` on the entity generator adds one. In Java,
+`<emitToBuilder>true</emitToBuilder>` on the value-object generator adds `toBuilder()`, which
+copies a record so some values can be changed.
 
 **One sharp edge where generated code IS the consumer, and it is now a VERSION question rather
 than a port question: nested map values.** As of **1.0.1** every port validates them on every

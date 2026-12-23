@@ -6,10 +6,10 @@
  */
 import { describe, expect, test } from "bun:test";
 import { sql } from "kysely";
-import type { SchemaSnapshot } from "@metaobjectsdev/migrate-ts";
+import { parseSnapshot, serializeSnapshot, type SchemaSnapshot, type ViewDescriptor } from "@metaobjectsdev/migrate-ts";
 import { parseMigrateArgs, parseVerifyArgs } from "../src/lib/args.js";
 import { buildKyselyFromUrl } from "../src/lib/kysely.js";
-import { describeExprCanonPath, shadowOpener, shadowSession, urlForDatabase } from "../src/lib/shadow.js";
+import { describeExprCanonPath, shadowCatalogKey, shadowOpener, shadowSession, urlForDatabase } from "../src/lib/shadow.js";
 
 const PG_URL = process.env["MIGRATE_TS_PG_URL"];
 
@@ -18,6 +18,38 @@ describe("shadow flags", () => {
     expect(parseMigrateArgs(["--shadow-db", "postgres://h/s"]).shadowDb).toBe("postgres://h/s");
     const v = parseVerifyArgs(["--db", "postgres://h/d", "--shadow-db", "postgres://h/s"]);
     expect(v.shadowDb).toBe("postgres://h/s");
+  });
+});
+
+/** `cols` in declaration order, so a snapshot (sorted by name) lists them differently. */
+const schemaOf = (cols: string[], views: ViewDescriptor[] = []): SchemaSnapshot => ({
+  tables: [{
+    name: "gadgets",
+    columns: cols.map((name) => ({ name, sqlType: { kind: "integer", bits: 32 } as const, nullable: true })),
+    indexes: [], foreignKeys: [], checks: [], primaryKey: [],
+  }],
+  views,
+});
+const asCommitted = (s: SchemaSnapshot): SchemaSnapshot => parseSnapshot(serializeSnapshot(s));
+
+describe("shadowCatalogKey", () => {
+  const narrow: ViewDescriptor = { name: "v_narrow", sql: "SELECT size FROM gadgets", opaque: true };
+  test("a model's schema and the snapshot committed from it are one schema", () => {
+    const model = schemaOf(["size", "age"], [narrow]);
+    expect(shadowCatalogKey(asCommitted(model))).toBe(shadowCatalogKey(model));
+  });
+  test("a different column, or a different view body, is a different schema", () => {
+    const model = schemaOf(["size", "age"], [narrow]);
+    expect(shadowCatalogKey(schemaOf(["size"], [narrow]))).not.toBe(shadowCatalogKey(model));
+    expect(shadowCatalogKey(schemaOf(["size", "age"], [{ ...narrow, sql: "SELECT age FROM gadgets" }]))).not.toBe(shadowCatalogKey(model));
+  });
+  test("declaration order counts where a view's catalog text depends on it", () => {
+    const star = schemaOf(["size", "age"], [{ name: "v_all", sql: "SELECT * FROM gadgets" }]);
+    expect(shadowCatalogKey(asCommitted(star))).not.toBe(shadowCatalogKey(star));
+    const chained = schemaOf(["size"], [narrow, { name: "v_above", sql: "SELECT size FROM v_narrow" }]);
+    expect(shadowCatalogKey(asCommitted(chained))).not.toBe(shadowCatalogKey(chained));
+    const folded = schemaOf(["size"], [narrow, { name: "v_above", sql: "SELECT size FROM V_NARROW" }]);
+    expect(shadowCatalogKey(asCommitted(folded))).not.toBe(shadowCatalogKey(folded));
   });
 });
 
@@ -81,6 +113,21 @@ describe("shadowOpener", () => {
       expect(await shadowDbs(target)).toEqual(before);
     } finally {
       await target.close();
+    }
+  });
+
+  test("a session applies one expected schema once, and a different one builds its own", async () => {
+    const session = shadowSession(undefined, PG_URL);
+    try {
+      const model = schemaOf(["size", "age"]);
+      const first = await session.schema(model);
+      expect(await session.schema(asCommitted(model))).toBe(first);
+      const other = await session.schema(schemaOf(["size"]));
+      expect(other).not.toBe(first);
+      const columns = "catalog" in other ? other.catalog.tables[0]?.columns.map((c) => c.name) : undefined;
+      expect(columns).toEqual(["size"]);
+    } finally {
+      await session.close();
     }
   });
 

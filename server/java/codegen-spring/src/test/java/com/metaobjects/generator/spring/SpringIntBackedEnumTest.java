@@ -29,10 +29,10 @@ public class SpringIntBackedEnumTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
-    /** The declaration {@link SpringTypeMapper#writeEnumDeclaration} writes, as text without its trailing newline. */
+    /** The declaration {@link SpringEnumWriter#write} writes, as text without its trailing newline. */
     private static String decl(String name, List<String> values, Map<String, Integer> ints, Map<String, String> strings) {
         com.metaobjects.generator.writer.JavaWriter w = new com.metaobjects.generator.writer.JavaWriter();
-        SpringTypeMapper.writeEnumDeclaration(w, name, values, ints, strings);
+        SpringEnumWriter.write(w, name, values, ints, strings);
         return w.toString().stripTrailing();
     }
 
