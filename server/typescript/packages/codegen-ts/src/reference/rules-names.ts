@@ -23,6 +23,7 @@ import {
   NAMES_FILE_SUFFIX,
   packageToPath,
   rulesNamesOf,
+  warnUnplacedOperations,
   type EmittedFile,
   type GenContext,
   type Generator,
@@ -32,7 +33,9 @@ import { isMetaObject, type MetaData, type MetaObject } from "@metaobjectsdev/me
 
 export interface RulesNamesFileOpts {
   /** Narrow which entities' lifecycles and operations are written. ANDed with the generator's own
-   *  gates, so it can only narrow; an operation with no target entity is always kept. */
+   *  gates, so it can only narrow. An operation with no target that can be derived goes with its
+   *  package: a filtered entry writes it only when the filter keeps an object of that package, and
+   *  the run warns, naming it, when no entry writes it. */
   filter?: (entity: MetaObject) => boolean;
   /** Named output target, as on every other generator. */
   target?: string;
@@ -43,7 +46,8 @@ export function rulesNamesFile(opts?: RulesNamesFileOpts): Generator {
     name: "rules-names",
     generate: (ctx: GenContext): EmittedFile[] => {
       const matches = (obj: MetaData): boolean => isMetaObject(obj) && ctx.matches(obj);
-      return rulesNamesOf(ctx.loadedRoot, { matches }).map((pkg) => {
+      warnUnplacedOperations(ctx, generator);
+      return rulesNamesOf(ctx.loadedRoot, { matches, filtered: opts?.filter !== undefined }).map((pkg) => {
         // One file per PACKAGE, under the package's directory in either layout: under the flat
         // layout two packages would otherwise both write `rules.names.ts`. The `.names.ts`
         // suffix is what makes `meta verify --codegen` hold it fail-closed, like `<Entity>.names.ts`.

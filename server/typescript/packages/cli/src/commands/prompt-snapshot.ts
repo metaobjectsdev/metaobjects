@@ -21,8 +21,7 @@ import { loadMemory, resolveCollection } from "@metaobjectsdev/sdk";
 import { TYPE_TEMPLATE, TEMPLATE_ATTR_TEXT_REF, TEMPLATE_ATTR_FORMAT } from "@metaobjectsdev/metadata";
 import { render, ESCAPERS, type RenderFormat } from "@metaobjectsdev/render";
 import { describeError } from "../lib/error-text.js";
-
-const DEFAULT_PROMPTS_DIR = "prompts";
+import { resolvePromptsDir } from "../lib/prompts-dir.js";
 
 export async function promptSnapshotCommand(args: string[], cwd: string): Promise<number> {
   let flags;
@@ -61,6 +60,7 @@ export async function promptSnapshotCommand(args: string[], cwd: string): Promis
   // or invalid, fall back to defaults — the loader still works for any
   // metadata that only uses core+forge subtypes.
   let configLoadOptions: ReturnType<typeof loadMemoryOptionsFrom> = {};
+  let configuredTemplates: string | undefined;
   // `metaobjects.config.ts` gets its own nearest-ancestor walk, not `projectRoot`:
   // it answers a different question from `.metaobjects/config.json` (design §4.6)
   // and in a Maven- or pip-rooted monorepo the two legitimately sit in different
@@ -69,7 +69,9 @@ export async function promptSnapshotCommand(args: string[], cwd: string): Promis
   const genConfigDir = resolveGenConfigDir(cwd, projectRoot);
   if (existsSync(join(genConfigDir, "metaobjects.config.ts"))) {
     try {
-      configLoadOptions = loadMemoryOptionsFrom(await loadMetaobjectsConfig(genConfigDir));
+      const config = await loadMetaobjectsConfig(genConfigDir);
+      configLoadOptions = loadMemoryOptionsFrom(config);
+      configuredTemplates = config.templates;
     } catch (err) {
       // A config that exists but fails to load is reported as itself, not as the
       // unknown-subtype error its providers would have prevented.
@@ -89,7 +91,8 @@ export async function promptSnapshotCommand(args: string[], cwd: string): Promis
     return 1;
   }
 
-  const promptsDir = join(projectRoot, flags.prompts ?? DEFAULT_PROMPTS_DIR);
+  // The same directory `meta verify --templates` checks (lib/prompts-dir.ts).
+  const promptsDir = resolvePromptsDir(projectRoot, genConfigDir, flags.prompts, configuredTemplates).dir;
   const provider = new FileProvider(promptsDir);
 
   // ADR-0039: effective children — resolve rather than rely on root being unextended.

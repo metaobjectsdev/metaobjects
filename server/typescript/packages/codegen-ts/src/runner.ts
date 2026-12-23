@@ -1110,6 +1110,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       ...(requirementLedger !== undefined && { requirementLedger }),
       claim: (scope, name, claimant, remedy) => claims.claim(scope, name, claimant, remedy),
       entryLabel: `#${config.generators.indexOf(generator) + 1}`,
+      generators: config.generators,
       warn: (msg) => warnings.push(`[${generator.name}] ${msg}`),
     };
 
