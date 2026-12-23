@@ -208,7 +208,8 @@ Rules of the contract:
   [`fixtures/model-rules-conformance/`](../../fixtures/model-rules-conformance/README.md). Since
   1.4.0 core registers four rules over the systems vocabulary (`apis`, `extracts`, `schedules`,
   `security`;
-  [ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules)),
+  [ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules),
+  and the `security` rule in [ADR-0070 Amendment 8](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-8-2026-12-23-the-security-rules)),
   so every project gets the gate row; a model that declares no system finds nothing:
 
   | Rule | Code |
