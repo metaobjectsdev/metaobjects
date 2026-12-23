@@ -10,6 +10,7 @@ import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.SpringGeneratorSupport;
 import com.metaobjects.generator.spring.SpringNaming;
 import com.metaobjects.generator.spring.SpringJavaWriter;
+import com.metaobjects.generator.spring.SpringEnumWriter;
 import com.metaobjects.generator.spring.SpringRecordBuilder;
 import com.metaobjects.generator.spring.SpringTypeMapper;
 import com.metaobjects.generator.spring.TphPlan;
@@ -1050,7 +1051,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
             String typeName = SpringTypeMapper.enumTypeName(owner, ef);
             if (!seen.add(typeName)) continue; // dedup shared abstract-enum types
             List<String> values = SpringTypeMapper.effectiveEnumValues(ef);
-            SpringTypeMapper.writeEnumDeclaration(
+            SpringEnumWriter.write(
                 w, typeName, values, SpringTypeMapper.intValueMap(ef), SpringTypeMapper.stringValueMap(ef));
         }
     }

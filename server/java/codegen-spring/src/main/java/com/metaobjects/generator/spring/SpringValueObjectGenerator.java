@@ -7,6 +7,7 @@ package com.metaobjects.generator.spring;
 import com.metaobjects.generator.spring.SpringGeneratorSupport;
 import com.metaobjects.generator.spring.SpringNaming;
 import com.metaobjects.generator.spring.SpringJavaWriter;
+import com.metaobjects.generator.spring.SpringEnumWriter;
 import com.metaobjects.generator.spring.SpringRecordBuilder;
 import com.metaobjects.generator.spring.SpringTypeMapper;
 
@@ -263,7 +264,7 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
             if (values.isEmpty()) continue;
             String typeName = SpringTypeMapper.enumTypeName(owner, ef);
             if (!seen.add(typeName)) continue;
-            SpringTypeMapper.writeEnumDeclaration(
+            SpringEnumWriter.write(
                 w, typeName, values, SpringTypeMapper.intValueMap(ef), SpringTypeMapper.stringValueMap(ef));
         }
     }
