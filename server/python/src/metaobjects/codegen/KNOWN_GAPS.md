@@ -73,3 +73,12 @@ one is feature work, and it is additionally blocked: the originating plan left
 **Workaround.** Call the procedure by hand. The physical name is available from the
 generated names artifact, so the call site need not respell it.
 
+## A create refuses an explicit null for a field with a `@default`
+
+**Status:** gap; held by a strict expected failure on `create-null-stores-null`
+(`fixtures/api-contract-conformance/enum-default/`).
+
+The contract stores an explicit null for a field that is not required, and applies the `@default`
+only when the field is left out. The generated model types such a field without `None`, so a create
+that sends null is answered `400`. Leaving the field out works, and a field with no `@default`
+already takes null.

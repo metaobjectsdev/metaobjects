@@ -359,13 +359,9 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const fields = visibleFields(entity, tphPin?.fieldName);
   // #227: the resolver must match the MODE. `defaultValues` is what distinguishes
   // edit from create everywhere else in this template, so it selects the schema too.
-  // InsertSchema's optionals are `.optional()` (absent ok, null REJECTED); an edit is
-  // seeded from a real row where every unset optional column is `null`, so validating
-  // an edit against InsertSchema fails on untouched fields and handleSubmit never
-  // fires — the save silently does nothing. UpdateSchema is `.optional().nullable()`,
-  // and is the semantically right pairing anyway: an edit submits a PATCH, so it
-  // validates against the PATCH schema (still enforcing min/max/enum on present keys,
-  // just not demanding required keys the PATCH isn't sending — FR-035 present-key).
+  // An edit submits a PATCH, so it validates against the PATCH schema: still enforcing
+  // min/max/enum on present keys, but not demanding required keys the PATCH isn't
+  // sending (FR-035 present-key).
   const omitTph = (schema: string) => tphPin !== undefined
     ? `${schema}.omit({ ${tphPin.fieldName}: true })`
     : schema;

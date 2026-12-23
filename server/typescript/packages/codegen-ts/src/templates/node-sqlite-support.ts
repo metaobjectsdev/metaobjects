@@ -261,8 +261,8 @@ function writeStatements(w: TsWriter): void {
 
     /**
      * Insert the declared fields of \`data\` and return the stored row. A field left out keeps its
-     * column default. Generated ids are always minted here; so are the automatic timestamps, unless
-     * \`preserve\` keeps the ones \`data\` carries.
+     * column default, and null stores NULL where the field is not required. Generated ids are always
+     * minted here; so are the automatic timestamps, unless \`preserve\` keeps the ones \`data\` carries.
      */
     export function insertRow(db: DatabaseSync, table: SqliteTable, data: object, preserve = false): SqliteRow {
       const input = data as Record<string, unknown>;
@@ -274,7 +274,7 @@ function writeStatements(w: TsWriter): void {
         let value = input[field];
         if (column.auto === "uuid") {
           value = crypto.randomUUID();
-        } else if (column.auto !== undefined && (!preserve || value === undefined)) {
+        } else if (column.auto !== undefined && (!preserve || value === undefined || value === null)) {
           value = now;
         }
         if (value === undefined) {
@@ -282,9 +282,6 @@ function writeStatements(w: TsWriter): void {
             refuse(field, "a value");
           }
           continue;
-        }
-        if (value === null) {
-          refuse(field, "a value; leave it out for none");
         }
         names.push(quoted(column.name));
         params.push(toSqlite(column, field, value));

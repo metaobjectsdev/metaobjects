@@ -535,11 +535,11 @@ function writeInputTypes(w: TsWriter, obj: MetaObject, columns: readonly Column[
     return field.subType === FIELD_SUBTYPE_DECIMAL && !field.resolvedIsArray() ? `${declared} | number` : declared;
   };
   w.blank();
-  w.line(`/** What a create takes. An omitted field keeps its column default${hasAutoSetFields(obj) ? "; the automatic timestamps are stamped" : ""}. */`);
+  w.line(`/** What a create takes. An omitted field keeps its column default, and null stores no value${hasAutoSetFields(obj) ? "; the automatic timestamps are stamped" : ""}. */`);
   w.block(`export interface ${obj.name}Create {`, () => {
     for (const f of insertSchemaFields(obj)) {
       if (f.pinnedLiteral !== undefined) continue;
-      w.line(f.optional ? `${f.name}?: ${type(f.name)} | undefined;` : `${f.name}: ${type(f.name)};`);
+      w.line(f.optional ? `${f.name}?: ${type(f.name)}${f.nullable === true ? " | null" : ""} | undefined;` : `${f.name}: ${type(f.name)};`);
     }
   });
   w.blank();

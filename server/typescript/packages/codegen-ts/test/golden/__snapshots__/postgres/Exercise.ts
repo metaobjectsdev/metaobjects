@@ -28,9 +28,9 @@ export type ExerciseUpdate = Partial<ExerciseInsert>;
 export const ExerciseInsertSchema = z.object({
   workoutId: z.number().int(),
   name: z.string().min(1).max(200),
-  sets: z.number().int().optional(),
-  reps: z.number().int().optional(),
-  notes: z.string().optional(),
+  sets: z.number().int().optional().nullable(),
+  reps: z.number().int().optional().nullable(),
+  notes: z.string().optional().nullable(),
 });
 
 export const ExerciseUpdateSchema = z.object({

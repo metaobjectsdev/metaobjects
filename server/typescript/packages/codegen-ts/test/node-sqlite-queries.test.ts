@@ -57,6 +57,7 @@ const MODEL = JSON.stringify({
       { "field.timestamp": { name: "seenAt", ...list } },
       { "field.timestamp": { name: "localAt", "@localTime": true, ...list } },
       { "field.duration": { name: "wait" } },
+      { "field.int": { name: "rank", "@default": 3 } },
       { "field.object": { name: "size", "@objectRef": "Dimensions", "@storage": "jsonb" } },
       { "field.object": { name: "parts", "@objectRef": "Dimensions", "@storage": "jsonb", isArray: true } },
       { "field.map": { name: "extras", "@valueType": "int" } },
@@ -194,11 +195,14 @@ await call("createItem", { name: "lamp", storeId: 1, weight: 0.1, price: "0.30" 
 await call("createItem", { name: "Desk'); DROP TABLE items;--", score: 7, views: 0 });
 await call("createItem", { name: null });
 await call("createItem", { name: "bad", score: null });
+await call("createItem", { name: "Emptied", rank: null, createdAt: null, updatedAt: null, size: null, tags: null });
+await call("createItem", { name: "bad", active: null });
 await call("createItem", { score: 1 });
 await call("createItem", { name: "bad", status: "gone" });
 await call("createItem", { name: "bad", level: "middle" });
 await call("createItem", { name: "bad", score: "three" });
 await call("createItem", { name: "bad", storeId: 99 });
+await call("insertPreservingItem", { name: "Stamped", createdAt: null });
 await call("insertPreservingItem", { name: "Old", createdAt: "2001-01-01T00:00:00Z", updatedAt: "2002-01-01T00:00:00Z" });
 await call("findItemById", 1);
 await call("findItemById", 404);
@@ -434,11 +438,11 @@ describe("node:sqlite queries match the generated Drizzle queries and routes", (
     for (const [name, status] of Object.entries(report.extra).filter(([, v]) => typeof v === "number" && v >= 200)) {
       expect([name, status]).toEqual([name, 400]);
     }
-    expect(report.extra["itemsLeft"]).toBe(5);
+    expect(report.extra["itemsLeft"]).toBe(8);
   });
 
   test("an offset needs no limit, and a subtype's create pins its discriminator", () => {
-    expect(report.extra["offsetAlone"]).toEqual([4, 5]);
+    expect(report.extra["offsetAlone"]).toEqual([4, 5, 6, 7, 8]);
     expect(report.extra["pinned"]).toBe("Cash");
   });
 

@@ -113,7 +113,7 @@ describe("a read answers what the wire setting says", () => {
     for (const name of ["all-fields", "all-fields-wire-string-omit", "all-fields-wire-string-emit"]) {
       const tree = await contractTree(corpusCase(name));
       const amount = (jsonAt(tree, `${ALL_FIELDS}.create.schema.json`)["properties"] as Record<string, JsonDoc>)["amount"]!;
-      expect(amount["type"], name).toEqual(["string", "number"]);
+      expect(amount["type"], name).toEqual(["string", "number", "null"]);
     }
   });
 
@@ -234,12 +234,13 @@ describe("the three shapes", () => {
     expect(valid({ title: null })).toBe(false);
   });
 
-  test("a create leaves an optional field out, and does not take null for it", async () => {
+  test("a create leaves an optional field out or takes null for it, and refuses null for a required one", async () => {
     const valid = validatorOf(await contractTree(corpusCase("all-fields")), `${ALL_FIELDS}.create.schema.json`);
     const title = "A title";
     const status = "draft";
     expect(valid({ title, quantity: 1, status })).toBe(true);
-    expect(valid({ title, quantity: 1, status, email: null })).toBe(false);
+    expect(valid({ title, quantity: 1, status, email: null })).toBe(true);
+    expect(valid({ title: null, quantity: 1, status })).toBe(false);
     expect(valid({ quantity: 1, status })).toBe(false);
   });
 

@@ -27,8 +27,8 @@ export type VideoUpdate = Partial<VideoInsert>;
 export const VideoInsertSchema = z.object({
   exerciseId: z.number().int(),
   url: z.string().min(1).max(500),
-  title: z.string().max(200).optional(),
-  durationSeconds: z.number().int().optional(),
+  title: z.string().max(200).optional().nullable(),
+  durationSeconds: z.number().int().optional().nullable(),
 });
 
 export const VideoUpdateSchema = z.object({

@@ -44,9 +44,9 @@ function utcIsoTimestamp(v: string): string {
 
 export const SubscriberInsertSchema = z.object({
   email: z.string().min(1).max(320),
-  name: z.string().optional(),
+  name: z.string().optional().nullable(),
   status: z.enum(["active", "paused", "cancelled"]),
-  createdAt: z.string().optional().transform(() => new Date().toISOString()),
+  createdAt: z.string().optional().nullable().transform(() => new Date().toISOString()),
 });
 
 export const SubscriberUpdateSchema = z.object({
@@ -75,9 +75,9 @@ export type SubscriberPatch = z.input<typeof SubscriberUpdateSchema>;
  */
 export const SubscriberInsertPreservingSchema = z.object({
   email: z.string().min(1).max(320),
-  name: z.string().optional(),
+  name: z.string().optional().nullable(),
   status: z.enum(["active", "paused", "cancelled"]),
-  createdAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
+  createdAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional().nullable().transform((value) => value ?? undefined),
 });
 
 /** Typed input of `insertPreservingSubscriber` — SubscriberInsertPreservingSchema's pre-transform shape. */
