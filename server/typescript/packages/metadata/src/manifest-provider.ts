@@ -85,8 +85,6 @@ function registerManifest(registry: TypeRegistry, manifest: RegistryManifest): v
   const common = manifest.commonAttrs.filter((a) => !isCommon(registry, a.name));
   const perType = common.filter((a) => heldNames.has(a.name));
 
-  registerUnknownTypes(registry, unknown, perType);
-
   const extensions: ExtendDef[] = [];
   for (const t of known) {
     const children = withCommon(t.attrs, perType)
@@ -104,6 +102,7 @@ function registerManifest(registry: TypeRegistry, manifest: RegistryManifest): v
     children: common.filter((a) => !heldNames.has(a.name)).map((a) => attrChild(a, 0)),
   };
   applyProviderDefinition(registry, { provider: MANIFEST_PROVIDER_ID, types: [universal], extends: extensions }, {});
+  registerUnknownTypes(registry, unknown, perType);
 
   for (const [type, subType] of Object.entries(manifest.defaultSubTypes)) {
     if (registry.defaultSubTypeOf(type) === undefined) registry.setDefaultSubType(type, subType);

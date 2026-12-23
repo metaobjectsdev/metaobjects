@@ -248,6 +248,19 @@ describe("providerFromManifest", () => {
     expect(read.attrOwner("field", "string", "searchable")).toBe(MANIFEST_PROVIDER_ID);
   });
 
+  test("a required attribute new on a known base is optional there and on a new subtype", () => {
+    const manifest = carried();
+    for (const key of ["field.base", "field.money"]) {
+      manifest.types
+        .find((t) => `${t.type}.${t.subType}` === key)!
+        .attrs.push({ name: "owner", valueType: "string", isArray: false, required: true, description: "The owner." });
+    }
+    const read = readerRegistry(manifest);
+    for (const subType of ["base", "money"]) {
+      expect(read.attrsOf("field", subType).find((a) => a.name === "owner")?.required).toBe(false);
+    }
+  });
+
   test("the manifest of the reader's own build adds nothing", () => {
     const own = composeRegistry(coreProviders);
     expect(emitRegistryManifest(readerRegistry(carried(own)))).toBe(emitRegistryManifest(own));
