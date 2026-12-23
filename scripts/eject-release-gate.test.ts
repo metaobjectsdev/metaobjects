@@ -104,7 +104,7 @@ describe("eject release gate — the command and its wiring", () => {
   // check after it is the branch check, so a fixture on another branch tells the two apart:
   // a refused version stops before "not on main", and an allowed one reaches it.
   test("release.mjs asks the gate first in its preflight, and stops on a refusal", () => {
-    const RELEASE_SCRIPTS = ["release.mjs", "lib/changelog-promote.mjs", "lib/changelog-fragments.mjs", "lib/release-branch.mjs", "lib/release-ci.mjs", "lib/rust-release.mjs", "publish-set.mjs", "maven-coordinate.mjs"];
+    const RELEASE_SCRIPTS = ["release.mjs", "lib/changelog-promote.mjs", "lib/changelog-fragments.mjs", "lib/release-branch.mjs", "lib/release-ci.mjs", "lib/rust-release.mjs", "lock-versions.mjs", "npm-tarballs.mjs", "publish-set.mjs", "maven-coordinate.mjs"];
     const onBranch = (pending: (typeof ENTRY)[]) => {
       const root = repoWith(JSON.stringify(manifest(pending)), RELEASE_SCRIPTS);
       const git = (...args: string[]) => spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
@@ -140,8 +140,8 @@ describe("eject release gate — the command and its wiring", () => {
 // walked in order, and its gate step is run as the shell it is against a throwaway
 // repository whose committed version this test wrote.
 describe("eject release gate — the publish workflows", () => {
-  type Step = { uses?: string; run?: string; env?: Record<string, string> };
-  type Workflow = { jobs: Record<string, { steps: Step[] }> };
+  type Step = { uses?: string; run?: string; if?: string; env?: Record<string, string> };
+  type Workflow = { jobs: Record<string, { needs?: string; if?: string; steps: Step[] }> };
   const WORKFLOWS = join(REPO, ".github/workflows");
   const VERSION_INPUT = "${{ github.event.inputs.version }}";
 
@@ -166,12 +166,16 @@ describe("eject release gate — the publish workflows", () => {
     },
   ];
 
-  const stepsOf = (workflow: string): Step[][] =>
-    Object.values((Bun.YAML.parse(readFileSync(join(WORKFLOWS, workflow), "utf8")) as Workflow).jobs).map((job) => job.steps);
+  const jobsOf = (workflow: string) => (Bun.YAML.parse(readFileSync(join(WORKFLOWS, workflow), "utf8")) as Workflow).jobs;
+  /** Each job's steps in the order they run, after those of the job it needs. */
+  const stepsOf = (workflow: string): Step[][] => {
+    const jobs = jobsOf(workflow);
+    return Object.values(jobs).map((job) => [...(job.needs === undefined ? [] : jobs[job.needs]?.steps ?? []), ...job.steps]);
+  };
   const isCheckout = (step: Step) => (step.uses ?? "").startsWith("actions/checkout@");
   const isGate = (step: Step) => (step.run ?? "").includes("scripts/eject-release-gate.mjs");
   const publishes = (step: Step) =>
-    /\bbun publish\b|\bmvn\b.*\bdeploy\b|\bdotnet nuget push\b/.test(step.run ?? "") ||
+    /\bnpm-tarballs\.mjs publish (?!.*--dry-run)|\bbun publish\b|\bmvn\b.*\bdeploy\b|\bdotnet nuget push\b/.test(step.run ?? "") ||
     (step.uses ?? "").startsWith("pypa/gh-action-pypi-publish@");
 
   /** Run a workflow's gate step the way the runner does, in a repository holding `versionBody`. */
