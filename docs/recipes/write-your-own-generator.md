@@ -88,10 +88,13 @@ export function fieldListGenerator(): Generator {
 Wire it by hand, if you did not use the scaffold: import it in `metaobjects.config.ts` and
 add `fieldListGenerator()` to `generators: [...]`.
 
-### Python
+### Python — start with the scaffold
 
+`metaobjects generator new field-list` writes a commented, working generator into
 `codegen/generators/field_list.py` (with an empty `__init__.py` in `codegen/` and
-`codegen/generators/`):
+`codegen/generators/`) and prints the `module:symbol` entry to wire into
+`metaobjects.config.yaml` — like `eject`, it never edits the config itself. The field-list
+shape (what you edit the scaffold into):
 
 ```python
 from metaobjects.codegen.model_walk import EmittedFile, field_is_array, is_abstract, is_required, per_entity
@@ -141,6 +144,13 @@ the generator itself. `metaobjects.codegen.model_walk` is the one import for mod
 (`is_required`, `max_length`, `field_is_array`, `enum_values`, `object_ref_target`,
 `description`, `primary_key_fields`, `package_of`, `route_path`) — use it rather than
 `field.attr(...)`, which is OWN-ONLY in Python and drops what a field inherits.
+
+For ROUTE-SHAPED output — a typed client, an OpenAPI document, a custom router —
+`metaobjects.codegen.route_surface.route_surface(entity, prefix)` returns the REST collection
+path (with the prefix), the item path, the id field and the verbs an entity is served at, or
+`None` when no router serves it. It composes the router's own predicates and naming rather
+than recomputing a path, so a surface it returns is byte-for-byte what the generated router
+serves.
 
 ### C#
 
