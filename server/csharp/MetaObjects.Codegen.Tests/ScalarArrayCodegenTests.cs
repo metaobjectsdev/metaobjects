@@ -278,9 +278,7 @@ public class ScalarArrayCodegenTests
         var trees = sources
             .Select(s => CSharpSyntaxTree.ParseText(s, new CSharpParseOptions(LanguageVersion.CSharp12)))
             .ToList();
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator).Where(p => p.Length > 0)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+        var refs = SharedReferences.TrustedPlatform();
         var comp = CSharpCompilation.Create("array_" + label + "_" + Guid.NewGuid().ToString("N"),
             trees, refs, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var errors = comp.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)

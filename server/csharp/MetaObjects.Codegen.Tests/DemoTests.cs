@@ -55,12 +55,8 @@ public class DemoTests
     private static IReadOnlyList<string> CompileErrors(IEnumerable<string> sources)
     {
         var trees = sources.Select(src => CSharpSyntaxTree.ParseText(src, new CSharpParseOptions(LanguageVersion.CSharp12)));
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Where(p => p.Length > 0)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
-            .ToList();
-        refs.Add(MetadataReference.CreateFromFile(typeof(Renderer).Assembly.Location));
+        var refs = SharedReferences.TrustedPlatform();
+        refs.Add(SharedReferences.FromFile(typeof(Renderer).Assembly.Location));
 
         var compilation = CSharpCompilation.Create(
             "demo_" + Guid.NewGuid().ToString("N"),

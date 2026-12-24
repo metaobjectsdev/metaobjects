@@ -244,15 +244,13 @@ public sealed class Fr010CodegenTests
         var trees = sources.Select(s =>
             CSharpSyntaxTree.ParseText(s, new CSharpParseOptions(LanguageVersion.CSharp12))).ToArray();
 
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator).Where(p => p.Length > 0)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+        var refs = SharedReferences.TrustedPlatform();
         // The generated delegating extract/prompt code references the render engine, MetaObjects
         // core (MetaObject / MetaRoot / ValueObject), AND MetaObjects.Codegen (runtime ExtractObject).
-        refs.Add(MetadataReference.CreateFromFile(
+        refs.Add(SharedReferences.FromFile(
             typeof(MetaObjects.Render.Extract.ExtractSchema).Assembly.Location));
-        refs.Add(MetadataReference.CreateFromFile(typeof(MetaObject).Assembly.Location));
-        refs.Add(MetadataReference.CreateFromFile(
+        refs.Add(SharedReferences.FromFile(typeof(MetaObject).Assembly.Location));
+        refs.Add(SharedReferences.FromFile(
             typeof(MetaObjects.Codegen.Runtime.ExtractObject).Assembly.Location));
 
         // Elevate the nullable-covariance warning (CS8619) to an error so a mirror-type ↔

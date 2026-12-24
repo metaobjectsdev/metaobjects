@@ -115,9 +115,7 @@ public sealed class CrossFieldValidationConformanceTests
             var trees = new EntityGenerator().Generate(ctx)
                 .Select(f => CSharpSyntaxTree.ParseText(f.Content, new CSharpParseOptions(LanguageVersion.CSharp12)))
                 .ToArray();
-            var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-                .Split(Path.PathSeparator).Where(p => p.Length > 0)
-                .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+            var refs = SharedReferences.TrustedPlatform();
             var comp = CSharpCompilation.Create("crossfield_" + Guid.NewGuid().ToString("N"), trees, refs,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
             using var ms = new MemoryStream();
