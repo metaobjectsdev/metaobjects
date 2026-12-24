@@ -19,6 +19,7 @@ import {
   resolveAdoptedStore,
   resolveCredentialStore,
   resolveDefaultStore,
+  resolveSnapshotStore,
   resolveApp,
   resolveGeneratedStore,
   resolveResource,
@@ -330,6 +331,21 @@ describe("what a settings file may not say", () => {
     const s = await loadSettingsFile(join(await dirWith({ "s.json": { ...minimal, secrets: stores, credentials } }), "s.json"));
     expect(resolveCredentialStore(s, "acme::Shop.payKey")).toMatchObject({ name: "partners", chosenBy: ["credentials", "acme::Shop.payKey", "store"] });
     expect(resolveCredentialStore(s, "acme::Shop.mailKey")).toMatchObject({ name: "vault", chosenBy: ["secrets", "adopted"] });
+  });
+
+  test("snapshotServer takes an address, a key's name and a declared store, and nothing else", async () => {
+    const secrets = { stores: { keys: { product: "infisical", project: "acme-app" }, ops: { product: "infisical", project: "acme-ops" } }, default: "keys" };
+    const snapshotServer = { address: "https://snapshots.example.com/in", key: "SNAPSHOT_TOKEN" };
+    expect(await load({ ...minimal, secrets, snapshotServer })).toBe("resolved");
+    expect(await load({ ...minimal, secrets, snapshotServer: { address: snapshotServer.address } })).toBe("ERR_SETTINGS_INVALID");
+    expect(await load({ ...minimal, secrets, snapshotServer: { key: "SNAPSHOT_TOKEN" } })).toBe("ERR_SETTINGS_INVALID");
+    expect(await load({ ...minimal, secrets, snapshotServer: { ...snapshotServer, token: "s3cret" } })).toBe("ERR_SETTINGS_INVALID");
+    expect(await load({ ...minimal, secrets, snapshotServer: { ...snapshotServer, store: "elsewhere" } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
+    expect(await load({ ...minimal, snapshotServer: { ...snapshotServer, store: "toString" } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
+    const from = async (json: object) => loadSettingsFile(join(await dirWith({ "s.json": { ...minimal, ...json } }), "s.json"));
+    expect(resolveSnapshotStore(await from({ secrets, snapshotServer: { ...snapshotServer, store: "ops" } }))).toMatchObject({ name: "ops", chosenBy: ["snapshotServer", "store"] });
+    expect(resolveSnapshotStore(await from({ secrets, snapshotServer }))).toMatchObject({ name: "keys", chosenBy: ["secrets", "default"] });
+    expect(resolveSnapshotStore(await from({ snapshotServer }))).toBeUndefined();
   });
 
   test("secrets.default names a declared store, exactly, and resolves to it", async () => {

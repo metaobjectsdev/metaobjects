@@ -59,6 +59,13 @@ services:
       DB_PASSWORD: "${RATES_API_DB_PASSWORD:?}"
       DB_PORT: "5432"
       DB_USERNAME: "rates_api"
+      RELEASE_APP: "quillhaven::rates::Rates.api"
+      RELEASE_COMMIT: "${RELEASE_COMMIT:-}"
+      RELEASE_DEPLOY_COMMIT: "${RELEASE_DEPLOY_COMMIT:-}"
+      RELEASE_ENVIRONMENT: "Staging"
+      RELEASE_PROJECT: "quillhaven::rates::Rates"
+      RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
+      RELEASE_VERSION: "${RELEASE_VERSION:-}"
     depends_on:
       cache:
         condition: service_healthy

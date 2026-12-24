@@ -128,6 +128,12 @@ systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.
 - **Two apps never share a unit on a host** (`ERR_SYSTEMD_UNIT_CLASH`), and no resource's directory
   or backup unit shares an app's name.
 
+When the settings name a `snapshotServer`, `deploy.sh` ends by sending the
+[metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
+to it. A failure there is a warning and never a failed deployment. It sends only when the
+checkout is the deployed commit and has no changes, because the model is read from the checkout; a
+rollback to an older commit therefore warns and sends nothing.
+
 ## Resources on the host
 
 Nothing here installs a server. A `postgres` database goes into the cluster the host already runs,
@@ -166,7 +172,8 @@ address and certificate, a resource in any other product (and installing a serve
 ## Tests
 
 `bun test` in `typescript/` holds the golden tree to the generator, checks the schedules against
-systemd's own calendar, and runs `systemd-analyze verify` and shellcheck on every generated file.
+systemd's own calendar, and runs `systemd-analyze verify` and shellcheck on every generated file. With a stand-in for `ssh` it also runs a
+`deploy.sh` that sends the metadata snapshot to a server that answers and to one that is down.
 `scripts/ci-local.sh --only estate` also deploys the golden apps for real, to a throwaway container
 whose PID 1 is systemd: a first release, a swap, a rollback, pruning, a timer and user units. The container
 runs a PostgreSQL 18 cluster on a tmpfs that already serves another app's database: the resources'

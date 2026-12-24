@@ -1,6 +1,6 @@
 // The golden trees checked by the tools that run them: Docker Compose parses and validates every
 // compose.yaml and compose.test.yaml once the variables it requires are set, and refuses it while one is missing;
-// ShellCheck finds nothing in any provision.sh. A tool that is not installed skips its
+// ShellCheck finds nothing in any deploy.sh or provision.sh. A tool that is not installed skips its
 // test, except Docker Compose in the `estate` lane (MO_COMPOSE_LIVE=1), which fails without it.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";

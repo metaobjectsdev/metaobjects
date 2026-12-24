@@ -12,6 +12,7 @@
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
+import { snapshotStep, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
 import type { Settings } from "@metaobjectsdev/sdk";
 import {
   ACCOUNT_ID_VARIABLE,
@@ -214,7 +215,7 @@ const RELEASE = [
   "REPOSITORY=\"$(git remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\\1#' || true)\"",
 ];
 
-function deploySh(s: Site, p: Paths): string {
+function deploySh(s: Site, p: Paths, send: SnapshotStep | undefined, projectDir: string): string {
   const isPages = pages(s);
   const build = s.environments.find((e) => e.build?.command !== undefined)?.build;
   const usage = `bash ${p.deploy} <environment>${build !== undefined ? " [--no-build]" : ""}${copies(s) ? " [--no-secrets]" : ""}`;
@@ -224,6 +225,7 @@ function deploySh(s: Site, p: Paths): string {
     ...(build?.command === undefined ? [] : [`builds it (\`${build.command}\`, skipped with --no-build),`]),
     ...(sync ? [`copies its secrets from their store (${FILE_SYNC_SECRETS}, skipped with --no-secrets),`] : []),
     isPages ? "uploads the build to the environment's Pages project and branch, recording the commit." : `runs \`wrangler deploy\` with the environment's block of ${FILE_WRANGLER}, telling the Worker its release.`,
+    ...(send === undefined ? [] : [`${send.summary}.`]),
   ];
   return text([
     ...head(
@@ -234,7 +236,7 @@ function deploySh(s: Site, p: Paths): string {
         ...steps.map((x, i) => `  ${i + 1}. ${x}`),
         ...(isPages ? ["The values the app reads, and its release, are exported for the build first; a value already in the", "environment wins."] : []),
         "",
-        `Needs: git, and what ${p.runner} needs.`,
+        `Needs: git, and what ${p.runner} needs${send === undefined ? "" : `; ${send.needs}`}.`,
       ],
       usage,
       "set -euo pipefail",
@@ -250,16 +252,18 @@ function deploySh(s: Site, p: Paths): string {
     "",
     ...(build?.command === undefined ? [] : ['if [ "$BUILD" = 1 ]; then', `  # ${local(s.app)}'s build @command`, `  ${build.command}`, "fi"]),
     ...(sync ? [`if [ "$SECRETS" = 1 ]; then bash ${sh(p.syncSecrets)} "$ENVIRONMENT"; fi`, ""] : []),
-    ...perEnvironment(s, usage, (e) =>
-      isPages
+    ...(send === undefined ? [] : [...send.definition, ""]),
+    ...perEnvironment(s, usage, (e) => [
+      ...(isPages
         ? [
             `bash ${sh(p.runner)} "$ENVIRONMENT" pages deploy ${sh(e.build!.directory!)} --project-name=${sh(e.cfName)}${e.branch === undefined ? "" : ` --branch=${sh(e.branch)}`} --commit-hash="$COMMIT" --commit-message="$VERSION"`,
           ]
         : [
             `bash ${sh(p.runner)} "$ENVIRONMENT" deploy ${workerTarget(s, e, p)} --message "$VERSION" \\`,
             '  --var "RELEASE_VERSION:$VERSION" --var "RELEASE_COMMIT:$COMMIT" --var "RELEASE_REPOSITORY:$REPOSITORY" --var "RELEASE_DEPLOY_COMMIT:$COMMIT"',
-          ],
-    ),
+          ]),
+      ...(send?.calls({ root: sh(projectDir), deployed: e.apps, environment: e.node, commit: '"$COMMIT"', version: '"$VERSION"' }) ?? []),
+    ]),
   ]);
 }
 
@@ -368,7 +372,7 @@ function doctorSh(s: Site, p: Paths): string {
 
 // ── the deploy skill ─────────────────────────────────────────────────────────
 
-function skillMd(s: Site, p: Paths, platformDir: string): string {
+function skillMd(s: Site, p: Paths, platformDir: string, send: SnapshotStep | undefined): string {
   const envs = s.environments.map((e) => e.name);
   const sync = copies(s);
   return text([
@@ -398,6 +402,7 @@ function skillMd(s: Site, p: Paths, platformDir: string): string {
     `- The deploy token is in its store (${[...new Set(s.environments.map((e) => `${md(e.token.key)} in ${md(`${e.token.project}/${e.token.env}`)}`))].join(", ")}): a Cloudflare API token limited to the account and what deploying needs, never the global key.`,
     ...(pages(s) ? [`- The Pages project exists: \`bash ${p.runner} <environment> pages project create <name> --production-branch <branch>\`.`] : []),
     "- `git`, `jq`, `curl` and `npx` on the path.",
+    ...(send === undefined ? [] : [`- For its last step, ${FILE_DEPLOY} ${send.summary}: ${send.neededTools}.`]),
     "",
     "## Deploy",
     "",
@@ -446,8 +451,9 @@ function workerFacts(s: Site, p: Paths): void {
  * no target's platform names this pack's emitter. Throws one CloudflareError listing every
  * setting, schedule and name Cloudflare would refuse, and whatever the names contract throws.
  */
-export function cloudflareTree(root: MetaRoot, settings: Settings, prefix = ""): CloudflareFile[] {
+export function cloudflareTree(root: MetaRoot, settings: Settings, prefix = "", project = "."): CloudflareFile[] {
   const sites = cloudflareSites(root, settings);
+  const send = sites.length === 0 ? undefined : snapshotStep(settings);
   const files: CloudflareFile[] = [];
   for (const s of sites) {
     const dir = `${prefix}deploy/${s.platform}/${s.slug}`;
@@ -464,10 +470,10 @@ export function cloudflareTree(root: MetaRoot, settings: Settings, prefix = ""):
       files.push({ path: p.config, content: renderWrangler(s, header(s, FILE_WRANGLER, "//"), p.config) });
     }
     files.push({ path: p.runner, content: runnerSh(s, p) });
-    files.push({ path: p.deploy, content: deploySh(s, p) });
+    files.push({ path: p.deploy, content: deploySh(s, p, send, project) });
     files.push({ path: p.doctor, content: doctorSh(s, p) });
     if (copies(s)) files.push({ path: p.syncSecrets, content: syncSecretsSh(s, p) });
-    files.push({ path: `.claude/skills/${skillName(s)}/SKILL.md`, content: skillMd(s, p, `${prefix}deploy/${s.platform}`) });
+    files.push({ path: `.claude/skills/${skillName(s)}/SKILL.md`, content: skillMd(s, p, `${prefix}deploy/${s.platform}`, send) });
   }
   for (const platform of [...new Set(sites.map((s) => s.platform))]) {
     files.push({ path: `${prefix}deploy/${platform}/${FILE_UNEXPRESSED}`, content: unexpressedMd(platform, sites.filter((s) => s.platform === platform)) });

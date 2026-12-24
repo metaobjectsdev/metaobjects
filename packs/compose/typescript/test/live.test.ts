@@ -1,6 +1,6 @@
 // The harbour project run for real, when MO_COMPOSE_LIVE=1 (the `estate` lane): provision.sh
 // twice (the second run changes nothing), then each login and cache user is tried with its
-// password, and the cache is restarted to show its users survive, and an app to show its volume does. PostgreSQL's data is on tmpfs
+// password, and the cache is restarted to show its users survive, and an app to show its volume does; then deploy.sh, once good and once with an app that fails to start. PostgreSQL's data is on tmpfs
 // with fsync off. The cache's /data is a host directory under DEV_SCRATCH (RAM), which survives
 // the container restart the test checks; a tmpfs-backed volume would be emptied by it. The cache
 // runs as the test's user, so every file it writes there can be removed. Everything is removed
@@ -115,4 +115,26 @@ function check(): void {
   expect(web("exec", "-T", "web", "cat", "/mnt/uploads/file")).toBe("written by the app");
   web("up", "-d", "--wait", "--no-deps", "--force-recreate", "web"); // a restart alone keeps what is in the container itself
   expect(web("exec", "-T", "web", "cat", "/mnt/uploads/file")).toBe("written by the app");
+  deploys(web);
+}
+
+/** deploy.sh as written. The web app has no health check. */
+function deploys(compose: (...args: string[]) => string): void {
+  const git = (...args: string[]): string =>
+    spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).stdout.trim();
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-qm", "the release");
+  const deploy = (override: string) => {
+    writeFileSync(join(dir, "deploy-override.yaml"), override);
+    return run("bash", ["deploy.sh"], { COMPOSE_FILE: "compose.yaml:test-override.yaml:deploy-override.yaml" });
+  };
+  const good = deploy(`services:\n  finishes:\n    image: valkey/valkey:9\n    command: ["sh", "-c", "exit 0"]\n`);
+  expect({ status: good.status, stderr: good.status === 0 ? "" : good.stderr }).toEqual({ status: 0, stderr: "" });
+  const env = compose("exec", "-T", "web", "env");
+  expect(env).toContain(`RELEASE_COMMIT=${git("rev-parse", "HEAD")}`);
+  expect(env).toContain("RELEASE_APP=harbour::Tides.web");
+  const bad = deploy(`services:\n  web:\n    command: ["sh", "-c", "exit 3"]\n    restart: "no"\n`);
+  expect(bad.status).not.toBe(0);
+  expect(bad.stderr).toContain("exited (3)");
 }

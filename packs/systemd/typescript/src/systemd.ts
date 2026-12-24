@@ -36,10 +36,12 @@ import {
   nodeAddress,
   readBuild,
   readProcesses,
+  snapshotStep,
   stringAttr,
   type Lifespan,
   type NameVariable,
   type Process,
+  type SnapshotStep,
 } from "@metaobjectsdev/pack-delivery";
 import { resolveAdoptedStore, resolveApp, resolveCredentialStore, resolveGeneratedStore, resolveTarget, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
@@ -76,7 +78,7 @@ import {
   type SystemdErrorCode,
 } from "./constants.js";
 import { onCalendar } from "./schedule.js";
-import { DEPLOY_SH, HOST_SH, ROLLBACK_NOTE } from "./scripts.js";
+import { DEPLOY_LAST, DEPLOY_MAIN, DEPLOY_SH, HOST_SH, ROLLBACK_NOTE } from "./scripts.js";
 import { assignment, execWord, unitText } from "./unit.js";
 import { clusterOf, hostResources, resourceFacts, resourceFiles, type HostResource } from "./resources.js";
 
@@ -526,7 +528,7 @@ function healthFile(a: App): string {
 // deploy.sh, host.sh, README.md and unexpressed.md
 // ---------------------------------------------------------------------------------------------
 
-function deploySh(a: App): string {
+function deploySh(a: App, send: SnapshotStep | undefined, project: string): string {
   const image = "image" in a.build ? a.build : undefined;
   return [
     "#!/usr/bin/env bash",
@@ -534,6 +536,7 @@ function deploySh(a: App): string {
     "# Deploys a commit of this repository: bash deploy.sh [<commit, tag or branch>], HEAD by default.",
     "# It builds, copies to a new release directory, migrates, swaps the `current` symlink, checks the new release's",
     "# health and rolls back when the check fails. README.md describes each step.",
+    ...(send === undefined ? [] : [`# Last, it ${send.summary}.`]),
     `NAME=${a.name}`,
     `HOST=${a.on.host}`,
     `SCOPE=${a.on.scope}`,
@@ -544,7 +547,29 @@ function deploySh(a: App): string {
     "# shellcheck disable=SC2034 # an app has a build command or an image, and the other is empty",
     `BUILD_COMMAND=${shell("command" in a.build ? a.build.command : "")}`,
     `IMAGE=${shell(image === undefined ? "" : `${image.image}:${image.tag}`)} IMAGE_TAG=${shell(image?.tag ?? "")}`,
-  ].join("\n") + `\n${DEPLOY_SH}`;
+  ].join("\n") + `\n${send === undefined ? DEPLOY_SH : sending(a, send, project)}`;
+}
+
+/** deploy.sh's body with the sending step: defined before `main`, called as its last statement. */
+function sending(a: App, send: SnapshotStep, project: string): string {
+  const calls = send.calls({
+    root: `"$here"/${shell(posix.join(posix.relative(a.dir, "."), project))}`,
+    deployed: [a.node],
+    environment: a.environment,
+    commit: '"$commit"',
+    version: '"${IMAGE_TAG:-$version}"',
+    refusal: '"$why_not"',
+  });
+  const last = [
+    "",
+    "  # The snapshot is written from the checkout, so only a checkout that is the deployed commit says what was deployed.",
+    '  local why_not=""',
+    '  if [ "$(git -C "$repo" rev-parse HEAD)" != "$commit" ] || [ -n "$(git -C "$repo" status --porcelain)" ]; then',
+    '    why_not="the checkout is not commit $commit without changes, so its metadata may not be what was deployed"',
+    "  fi",
+    ...calls.map((c) => `  ${c}`),
+  ];
+  return DEPLOY_SH.replace(DEPLOY_MAIN, () => `${send.definition.join("\n")}\n\n${DEPLOY_MAIN}`).replace(DEPLOY_LAST, () => `${DEPLOY_LAST}${last.join("\n")}\n`);
 }
 
 function hostSh(a: App): string {
@@ -574,7 +599,7 @@ function storeText(s: ResolvedStore | undefined, missing: string): string {
   return `store ${s.name} (${[product, ...Object.entries(rest).map(([k, v]) => `${k} ${v}`)].join(", ")})`;
 }
 
-function readme(a: App, settings: Settings): string {
+function readme(a: App, settings: Settings, send: SnapshotStep | undefined): string {
   const { scope, host, installRoot, target, platform } = a.on;
   const user = scope === "user";
   const dir = `${installRoot}/${a.name}`;
@@ -600,6 +625,7 @@ function readme(a: App, settings: Settings): string {
     ...(service ? ["Checks health, as below."] : []),
     "Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.",
     `After a deployment that succeeds, keeps ${a.keep} releases (the running one, the one it replaced and the newest others) and removes the rest.`,
+    ...(send === undefined ? [] : [`Then it ${send.summary}. The snapshot is written from the checkout, so it is not sent when that is another commit or has uncommitted changes. This needs ${send.neededTools}.`]),
   ];
   const generated = resolveGeneratedStore(settings, target);
   const adopted = resolveAdoptedStore(settings, a.environment.name);
@@ -701,7 +727,7 @@ function unexpressedMd(platform: string, facts: Facts): string {
  * Throws one {@link SystemdError} listing every problem: a target without its host, scope or
  * install root, a schedule systemd cannot run exactly, two apps that would share a unit.
  */
-export function systemdTree(root: MetaRoot, settings: Settings): HostFile[] {
+export function systemdTree(root: MetaRoot, settings: Settings, project = "."): HostFile[] {
   const problems: SystemdProblem[] = [];
   const facts: Facts = new Map();
   const on = hosts(settings, problems);
@@ -720,11 +746,12 @@ export function systemdTree(root: MetaRoot, settings: Settings): HostFile[] {
   const [first, ...rest] = problems;
   if (first !== undefined) throw new SystemdError([first, ...rest]);
 
+  const send = all.length === 0 ? undefined : snapshotStep(settings);
   const files: HostFile[] = [];
   for (const a of all) {
     const put = (path: string, content: string): void => void files.push({ path: `${a.dir}/${path}`, content });
-    put("README.md", readme(a, settings));
-    put("deploy.sh", deploySh(a));
+    put("README.md", readme(a, settings, send));
+    put("deploy.sh", deploySh(a, send, project));
     put("host.sh", hostSh(a));
     put("release/health", healthFile(a));
     for (const u of a.units) put(`release/units/${u.name}.service`, serviceUnit(a, u.name, u.process));

@@ -146,6 +146,12 @@ as Railway knows them:
 `RELEASE_DEPLOY_COMMIT` is always listed: naming the deploying repository's commit in the file would
 change the file at every commit.
 
+## Sending the metadata snapshot
+
+When the settings name a `snapshotServer`, `deploy.sh` ends by sending the
+[metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
+to it. A failure there is a warning and never a failed deployment.
+
 ## Cache grants are not enforced here
 
 Railway's Redis gives every app its one login, which reads and writes every key. A `grant.keyValue`'s
@@ -185,7 +191,7 @@ delivery pack's corpus) and this pack's own [`switchyard`](fixtures/switchyard/)
 services on one repository; its `names.json` is byte-identical under its Railway, Compose and systemd
 settings). It compiles
 each `railway.ts`, runs `bash -n` and ShellCheck on every script, runs the scripts against stand-ins
-for `railway`, `keys-axi`, `npm` and `curl`, and checks that an app has the same variables under
+for `railway`, `keys-axi`, `npm` and `curl` (also with a snapshot server that answers and one that is down), and checks that an app has the same variables under
 Compose, systemd and Railway. Nothing in the tests reaches Railway: no generated file has been applied
 to a real project by them. The compile check uses a hand-written copy of the part of the `railway`
 3.17.0 types the file uses (`typescript/test/railway-iac.d.ts`).

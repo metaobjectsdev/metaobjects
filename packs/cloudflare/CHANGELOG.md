@@ -4,6 +4,11 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **`deploy.sh` can send the metadata snapshot.** When the settings have a `snapshotServer`, the last step
+  sends the [metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
+  to it once the deployment has succeeded. Whatever goes wrong there is a warning, and the script still
+  succeeds. Without the setting no file changes.
+
 - **Access applications and Pages custom domains are listed with their manual steps (plan row CF2).**
   `unexpressed.md` now names a Cloudflare Access application for each host of an `app.service` that is
   not `@public`, with the roles holding a `grant.api` on an API it provides as the ones the policy

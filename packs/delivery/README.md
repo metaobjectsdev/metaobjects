@@ -351,6 +351,16 @@ not list it, since no app reads it. `keyVariable(key)` is the environment variab
 key is read from: the key, with each character outside `[A-Za-z0-9_]` made `_`, in upper case, and
 a `_` in front when it starts with a digit. The compose pack reads all of these.
 
+## Sending the metadata snapshot
+
+`snapshotStep(settings)` is the last step of a generated deploy script: the shell text that sends the
+[metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
+once the deployment has succeeded. It is undefined when the settings have no `snapshotServer`, and a
+pack then writes nothing. A pack places `definition` before its own steps and `calls(...)` as the
+script's last statements, and tells the call the project's directory (`projectDirFrom`), the nodes it
+deployed, the environment, the commit and the version. Whatever goes wrong in the step is one warning.
+An address, key or store the scripts cannot use throws `SnapshotServerError` at generation.
+
 ## Ports
 
 TypeScript only (ADR-0069's port rule: elsewhere a model that uses it fails by name). The settings rules need `@metaobjectsdev/sdk`, which reads the settings, as a peer.
@@ -362,3 +372,7 @@ bun scripts/pack-vocabulary.ts delivery
 bun scripts/pack-conformance.ts delivery
 scripts/ci-local.sh --only packs
 ```
+
+`typescript/test/snapshot-step.test.ts` runs the sending step's real text against a server on the
+machine, a closed port, and stand-ins for `meta` and `keys-axi`. `test/sending.ts` holds the checks each
+of the four packs runs on its own `deploy.sh`.

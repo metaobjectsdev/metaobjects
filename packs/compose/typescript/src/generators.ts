@@ -1,31 +1,20 @@
 // The compose pack's generator: the Compose tree, written by `meta gen` from the model and the
 // project's settings file. The settings are read once per run.
 import { type GenContext, type Generator } from "@metaobjectsdev/codegen-ts";
+import { projectDirFrom } from "@metaobjectsdev/pack-delivery";
 import { DEFAULT_METAOBJECTS_DIR, loadSettings, type Settings } from "@metaobjectsdev/sdk";
 import { join } from "node:path";
-import { composeTree, type ComposeFile } from "./compose.js";
+import { composeTree } from "./compose.js";
 import { SETTINGS_INPUT } from "./constants.js";
-
 
 export interface ComposeGeneratorOptions {
   /** The directory the tree is written under, relative to the output directory. Default: none. */
   readonly dir?: string;
 }
 
-const treeByRun = new WeakMap<object, Promise<ComposeFile[]>>();
-
 async function load(ctx: GenContext): Promise<Settings | undefined> {
   const projectRoot = ctx.inputRoot ?? ctx.projectRoot;
   return projectRoot === undefined ? undefined : loadSettings(join(projectRoot, DEFAULT_METAOBJECTS_DIR));
-}
-
-function treeOf(ctx: GenContext): Promise<ComposeFile[]> {
-  let tree = treeByRun.get(ctx.entities);
-  if (tree === undefined) {
-    tree = load(ctx).then((settings) => (settings === undefined ? [] : composeTree(ctx.loadedRoot, settings)));
-    treeByRun.set(ctx.entities, tree);
-  }
-  return tree;
 }
 
 /**
@@ -39,7 +28,9 @@ export function composeFiles(options: ComposeGeneratorOptions = {}): Generator {
     name: "compose",
     inputs: [SETTINGS_INPUT],
     async generate(ctx) {
-      return (await treeOf(ctx)).map((f) => ({ path: `${dir}${f.path}`, content: f.content }));
+      const settings = await load(ctx);
+      if (settings === undefined) return [];
+      return composeTree(ctx.loadedRoot, settings, projectDirFrom(ctx, dir)).map((f) => ({ path: `${dir}${f.path}`, content: f.content }));
     },
   };
 }

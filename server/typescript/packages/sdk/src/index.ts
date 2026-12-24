@@ -37,6 +37,7 @@ export {
   resolveAdoptedStore,
   resolveCredentialStore,
   resolveDefaultStore,
+  resolveSnapshotStore,
   type Settings,
   type SettingsFile,
   type PlacementRule,

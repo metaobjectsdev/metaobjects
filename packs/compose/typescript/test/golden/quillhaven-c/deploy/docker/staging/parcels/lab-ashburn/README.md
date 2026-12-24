@@ -8,8 +8,14 @@ System `quillhaven::parcels::Parcels` in environment Staging, on target `lab-ash
 ## Run it
 
 1. Set every variable below, with `DOCKER_HOST=ssh://iad-lab-01.dc.quillhaven.example`.
-2. `bash provision.sh`: starts the databases and caches and sets up their roles, users and passwords.
-3. `docker compose up -d`.
+2. `bash deploy.sh`, from a git checkout: runs `provision.sh`, then starts the apps and waits until each runs, telling each which commit is deployed.
+
+Or each step by hand:
+
+- `bash provision.sh`: starts the databases and caches and sets up their roles, users and passwords.
+- `docker compose up -d`: starts the apps.
+
+By hand, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT` are empty unless you set them.
 
 Run a job with `docker compose run --rm <job>`.
 
