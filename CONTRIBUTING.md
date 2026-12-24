@@ -205,11 +205,12 @@ author and committer of every outgoing commit against the private denylist; not 
 every push (activate hooks once per clone: `git config core.hooksPath .githooks`).
 
 If you drive changes through the no-mistakes validation gate, `.no-mistakes.yaml` pins its
-`test` step to `scripts/ci-local.sh --affected --strict-toolchains` and its `lint` step to
-`scripts/ci-local.sh --only gates --strict-toolchains`: the lanes the change affects, then
-the gates every change runs, split so the gates run after the build `test` does.
-`--strict-toolchains` is part of both: it promotes a SKIP to a FAIL, so a gate host missing
-bun (or, for a change to a port, that port's toolchain) cannot report green. Those commands are
+`test` step to `bun install && bun run build && bun run typecheck` and its `lint` step to
+`scripts/ci-local.sh --only gates --strict-toolchains`: about two minutes together, split so the
+gates run after the build. It runs no language tests. Those run once, in `pr-ci.yml` on the pull
+request, and a failure there blocks the merge into `main` and `release/1.3`. Run the tests of the
+code you changed first. `--strict-toolchains` promotes a SKIP to a FAIL, so a gate host missing
+bun cannot report green. Those commands are
 read from the **default branch**, so editing them on a feature branch has no effect until it
 merges.
 

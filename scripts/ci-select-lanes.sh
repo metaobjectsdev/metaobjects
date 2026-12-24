@@ -2,19 +2,19 @@
 # Select the ci-local lanes a change must run, from scripts/ci-lane-map.txt.
 #
 # Two callers share this file and the map. They differ in one thing, what a SHARED path runs:
-#   scripts/ci-local.sh --affected   validation: select_validation_lanes, SHARED = ts-fast
+#   scripts/ci-local.sh --affected   a local run: select_validation_lanes, SHARED = ts-fast
 #   scripts/ci-affected-ports.sh     hosted workflows: select_lanes, SHARED = every lane,
 #                                    printed as the ports those lanes belong to
 #
-# Run directly it explains validation's selection, which is how a reviewer sees what a change skips:
+# Run directly it explains the local run's selection, which is how a reviewer sees what a change skips:
 #   scripts/ci-select-lanes.sh [<base-ref>]   # the diff against the merge base with <base-ref>
 #   git diff --name-only main | scripts/ci-select-lanes.sh -   # paths on stdin
 # It prints the rule each path matched and a final `lanes:` line. With no base it uses the
-# one the gate uses: MO_CI_AFFECTED_BASE, else default_base (below), else origin/main.
+# one --affected uses: MO_CI_AFFECTED_BASE, else default_base (below), else origin/main.
 #
 # Fail-open policy: an unreadable map, an unknown lane name, an unresolvable base and a git
 # failure select every lane, for both callers. A path no rule claims is SHARED: every lane on
-# the pull request, ts-fast in validation. It is never skipped by both.
+# the pull request, ts-fast in the local run. It is never skipped by both.
 set -uo pipefail
 
 CI_SELECT_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -168,7 +168,7 @@ select_lanes() {
   done
 }
 
-# select_validation_lanes <path>... — select_lanes as validation (`--affected`) reads the map.
+# select_validation_lanes <path>... — select_lanes as a local run (`--affected`) reads the map.
 select_validation_lanes() {
   local CI_SHARED_LANES="$CI_VALIDATION_SHARED_LANES"
   select_lanes "$@"

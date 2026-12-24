@@ -13,10 +13,11 @@ name: pr-ci
 # WHICH PORTS: `detect` maps the PR's changed paths to ports with
 # scripts/ci-affected-ports.sh, the same mapper local-ci.yml uses. A change under a
 # port's directory selects that port; a change to fixtures/, spec/, scripts/, .github/,
-# agent-context/, docs/ or anything unrecognised selects ALL ports. Local validation
-# (`ci-local.sh --affected`) runs only ts-fast for such a change and relies on this
-# workflow for the other languages. Only the root prose files (README.md, CHANGELOG.md, CONTRIBUTING.md,
-# AGENTS.md, CLAUDE.md) select none and run only the offline `gates` lane.
+# agent-context/, docs/ or anything unrecognised selects ALL ports. This is the only
+# place a pull request's language tests run: validation (.no-mistakes.yaml) builds,
+# type-checks and runs the `gates` lane, and leaves the tests to this workflow. Only
+# the root prose files (README.md, CHANGELOG.md, CONTRIBUTING.md, AGENTS.md, CLAUDE.md)
+# select none and run only the offline `gates` lane.
 #
 # WHAT RUNS PER PORT: unit tests plus the conformance corpora, and the port's docker
 # integration suites against a Postgres sidecar on a tmpfs (a PR that breaks one goes red
@@ -36,8 +37,9 @@ name: pr-ci
 #   rust    — fmt, clippy and the crate's tests (registry + metamodel corpora); preview
 #
 # THE REQUIRED CHECK: the final job, `pr-ci`, is the one branch protection requires
-# on main, beside `leak-scan`. It always runs and is green only when every lane that was
-# selected passed, so the set of lanes can change per PR without touching branch protection. Do not rename it.
+# on main and release/1.3, beside `leak-scan`. It always runs and is green only when
+# every lane that was selected passed, so the set of lanes can change per PR without
+# touching branch protection. Do not rename it.
 #
 # SECURITY: this is a `pull_request` workflow on GitHub-hosted runners with a read-only
 # token and no secrets, so fork-submitted code cannot reach anything. It must NEVER move
@@ -228,6 +230,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0          # the layout ratchet compares its allowlist with the merge base
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -276,6 +279,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0          # the layout ratchet compares its allowlist with the merge base
           persist-credentials: false
       - uses: astral-sh/setup-uv@v3
         with:
@@ -328,6 +332,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0          # the layout ratchet compares its allowlist with the merge base
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
@@ -370,6 +375,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0          # the layout ratchet compares its allowlist with the merge base
           persist-credentials: false
       - name: Install the pinned toolchain
         # The hosted image carries rustup; this reads server/rust/rust-toolchain.toml.
