@@ -1188,12 +1188,12 @@ rows:
       - server/typescript/packages/integration-tests/test/iam-policy-e2e.test.ts
     aliases: [permission policy, role-based access policy]
     hunt: |-
-      **Generated permission policy** (`iam-policy`) — hunt a hand-written `policy` that joins users,
-      roles and permissions to answer the generated service or routes, and a hand-kept list of
+      **Generated permission policy** (`iam-policy`) — hunt an application's own `policy` that joins
+      users, roles and permissions to answer the generated service, and a hand-kept list of
       permission names: with `libraries: ["iam/db"]` the `iam-policy` generator writes both, reading
       the roles the actor holds in the current organisation.
     whenMissing: >-
-      Only TypeScript generates it. On another port a hand-written policy behind the generated guard is
+      Only TypeScript generates it. On another port the application's own policy behind the generated guard is
       expected; a hand-kept permission list is still worth checking against the generated code.
 
   # ── Cross-cutting ─────────────────────────────────────────────────────────

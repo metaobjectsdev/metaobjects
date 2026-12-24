@@ -426,11 +426,11 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   the exact permission), a `400 limit_too_large` check on every paginated list, and a
   route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
   exposes no route table).
-- **Generated permission policy** (`iam-policy`) — hunt a hand-written `policy` that joins users,
-  roles and permissions to answer the generated service or routes, and a hand-kept list of
+- **Generated permission policy** (`iam-policy`) — hunt an application's own `policy` that joins
+  users, roles and permissions to answer the generated service, and a hand-kept list of
   permission names: with `libraries: ["iam/db"]` the `iam-policy` generator writes both, reading
   the roles the actor holds in the current organisation.
-  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript generates it. On another port a hand-written policy behind the generated guard is expected; a hand-kept permission list is still worth checking against the generated code.
+  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript generates it. On another port the application's own policy behind the generated guard is expected; a hand-kept permission list is still worth checking against the generated code.
 
 ## Cross-cutting
 

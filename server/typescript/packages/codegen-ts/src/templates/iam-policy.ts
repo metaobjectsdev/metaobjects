@@ -96,8 +96,8 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
     "Whether the actor holds a permission, read from the iam tables on every call:",
     "",
     "- a built-in role granted to the user in `UserRole` counts in every organisation;",
-    "- a role granted in `GroupMemberRole` counts in the group's organisation, while the membership",
-    "  is `active`. The role is built in or owned by that organisation.",
+    "- a role granted in `GroupMemberRole` counts in the group's organisation, if it is built in or",
+    "owned by that organisation, while the user's membership of the group is `active`.",
     "",
     "Anything else is refused. A read that fails throws, so the request fails and nothing is allowed.",
     "`row` and `input` are what the caller acts on, when it has them. This policy answers from roles",
@@ -223,7 +223,7 @@ export function renderIamPolicyTest(model: IamPolicyModel, ctx: RenderContext, o
     w,
     "Proves the generated iam policy against a real database: who is allowed, and who is refused.",
     `Adopter-owned harness (never written by this generator): ${opts.harnessImport}`,
-    "  export const policyHarness: PolicyHarness = { db: () => testDatabase };",
+    "export const policyHarness: PolicyHarness = { db: () => testDatabase };",
     "The tests add rows with new ids and read only those, so give them a test database, not a live one.",
   );
   const runner = TEST_RUNNER_MODULE[opts.framework];
