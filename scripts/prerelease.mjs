@@ -448,7 +448,7 @@ if (wants("npm")) {
   const ordered = [...set].sort((a, b) => TIER_ORDER.indexOf(a.short) - TIER_ORDER.indexOf(b.short));
 
   // GATE 3 — ask bun where it would actually publish, and believe only that.
-  const probe = await run("bun publish --dry-run",
+  const probe = await run("bun publish --dry-run --tag prerelease",
     { cwd: join(ROOT, ordered[0].dir), env: { ...process.env, HOME: home } });
   const seen = (probe.match(/^Registry:\s*(\S+)/m) || [])[1];
   if (seen !== NPM_REG) die(`bun would publish to ${seen}, not ${NPM_REG} — aborting`);
