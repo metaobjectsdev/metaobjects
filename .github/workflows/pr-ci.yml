@@ -13,8 +13,9 @@ name: pr-ci
 # WHICH PORTS: `detect` maps the PR's changed paths to ports with
 # scripts/ci-affected-ports.sh, the same mapper local-ci.yml uses. A change under a
 # port's directory selects that port; a change to fixtures/, spec/, scripts/, .github/,
-# agent-context/, docs/ or anything unrecognised selects ALL ports (the mapper fails
-# open); only the root prose files (README.md, CHANGELOG.md, CONTRIBUTING.md,
+# agent-context/, docs/ or anything unrecognised selects ALL ports. Local validation
+# (`ci-local.sh --affected`) runs only ts-fast for such a change and relies on this
+# workflow for the other languages. Only the root prose files (README.md, CHANGELOG.md, CONTRIBUTING.md,
 # AGENTS.md, CLAUDE.md) select none and run only the offline `gates` lane.
 #
 # WHAT RUNS PER PORT: unit tests plus the conformance corpora, and the port's docker
@@ -35,7 +36,7 @@ name: pr-ci
 #   rust    — fmt, clippy and the crate's tests (registry + metamodel corpora); preview
 #
 # THE REQUIRED CHECK: the final job, `pr-ci`, is the name to put in branch protection
-# when a maintainer decides to (it is not required yet; `leak-scan` is). It always runs
+# (it is required on main, beside `leak-scan`). It always runs
 # and is green only when every lane that was selected passed, so the set of lanes can
 # change per PR without touching branch protection. Do not rename it.
 #
