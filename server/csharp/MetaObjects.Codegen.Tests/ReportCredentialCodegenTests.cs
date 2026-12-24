@@ -156,7 +156,7 @@ public class ReportCredentialCodegenTests
             .ToList();
         var comp = CSharpCompilation.Create(
             "report_credential_" + Guid.NewGuid().ToString("N"), trees,
-            paths.Where(File.Exists).Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList(),
+            paths.Where(File.Exists).Select(SharedReferences.FromFile).ToList(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var errors = comp.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)

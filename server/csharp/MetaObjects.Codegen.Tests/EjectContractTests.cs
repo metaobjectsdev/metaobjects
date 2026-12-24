@@ -144,9 +144,9 @@ public class EjectContractTests
         }
         var usings = CSharpSyntaxTree.ParseText(ImplicitUsings, options, path: "GlobalUsings.g.cs");
         var references = DbContextCompileTests.BuildReferences();
-        references.Add(MetadataReference.CreateFromFile(typeof(IGenerator).Assembly.Location));
-        references.Add(MetadataReference.CreateFromFile(typeof(MetaObject).Assembly.Location));
-        references.Add(MetadataReference.CreateFromFile(typeof(MetaObjects.Render.FilesystemProvider).Assembly.Location));
+        references.Add(SharedReferences.FromFile(typeof(IGenerator).Assembly.Location));
+        references.Add(SharedReferences.FromFile(typeof(MetaObject).Assembly.Location));
+        references.Add(SharedReferences.FromFile(typeof(MetaObjects.Render.FilesystemProvider).Assembly.Location));
         var compilation = CSharpCompilation.Create(
             "owned_" + stableName.Replace('-', '_') + "_" + Guid.NewGuid().ToString("N"),
             [.. trees, usings], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));

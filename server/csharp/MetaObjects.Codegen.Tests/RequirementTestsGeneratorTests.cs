@@ -125,7 +125,7 @@ public sealed class RequirementTestsGeneratorTests : IDisposable
         {
             var location = type.Assembly.Location;
             if (!refs.Any(r => r is PortableExecutableReference p && p.FilePath == location))
-                refs.Add(MetadataReference.CreateFromFile(location));
+                refs.Add(SharedReferences.FromFile(location));
         }
         return refs;
     }

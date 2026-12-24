@@ -165,7 +165,7 @@ public class DbContextCompileTests
 
         return paths
             .Where(p => File.Exists(p))
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
+            .Select(SharedReferences.FromFile)
             .ToList();
     }
 
