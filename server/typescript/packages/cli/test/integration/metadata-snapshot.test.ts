@@ -234,11 +234,15 @@ describe("setting values", () => {
       schemaDrift: { changes: [], findings: [`the committed schema snapshot disagrees with ${host}`] },
       uuidValues: [{ table: "t", column: "c", status: "scanned", reason: `from ${host}`, nonCanonical: 1, samples: ["A-STORED-VALUE"] }],
       errors: [{ gate: "schema", error: `failed to introspect ${host}` }],
+      help: [
+        `the schema gate could not run, which is not drift: failed to introspect ${host} — fix the connection and re-run`,
+        "the failing gate's drift DETAIL is printed as text on stderr",
+      ],
     }));
     const { file, text, err } = await written(dir, "--checks", "checks.json");
     expect(text).not.toContain(host);
     expect(text).not.toContain("A-STORED-VALUE");
-    expect(err).toContain("withheld 5");
+    expect(err).toContain("withheld 6");
     expect(file.facts["checks"]).toEqual({
       version: 1,
       data: {
@@ -248,6 +252,7 @@ describe("setting values", () => {
         schemaDrift: { changes: [], findings: [WITHHELD] },
         uuidValues: [{ table: "t", column: "c", status: "scanned", reason: WITHHELD, nonCanonical: 1, samples: [] }],
         errors: [{ gate: "schema", error: WITHHELD }],
+        help: [WITHHELD, "the failing gate's drift DETAIL is printed as text on stderr"],
       },
     });
   }, TIMEOUT_MS);

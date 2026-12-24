@@ -22,8 +22,8 @@ function isGateRow(v: unknown): boolean {
  * Four places in that output are not about the model alone, and a snapshot carries no setting
  * value and no data row (docs/features/metadata-snapshot-format.md, "What is never sent"):
  * a whole-model rule reads the project's settings and can quote one; a database gate that could
- * not run, and the schema gate's findings, name the database's host; and the uuid-values scan
- * lists stored values. Those texts are withheld. Every verdict, code, path and count stays.
+ * not run (also quoted by its `help` line), and the schema gate's findings, name the database's
+ * host; and the uuid-values scan lists stored values. Those texts are withheld. Every verdict, code, path and count stays.
  *
  * Throws, naming what is wrong, on anything that is not that output.
  */
@@ -48,7 +48,17 @@ export function readSnapshotChecks(text: string): SnapshotChecks {
 
   const modelRules = data["modelRules"];
   if (isRecord(modelRules)) for (const row of rows(modelRules["rows"])) withholdText(row, "message");
+  const errorTexts = rows(data["errors"]).flatMap((row) =>
+    isRecord(row) && typeof row["error"] === "string" ? [row["error"]] : [],
+  );
   for (const row of rows(data["errors"])) withholdText(row, "error");
+  if (Array.isArray(data["help"])) {
+    data["help"] = data["help"].map((line) => {
+      if (typeof line !== "string" || !errorTexts.some((t) => line.includes(t))) return line;
+      withheld++;
+      return WITHHELD;
+    });
+  }
   const drift = data["schemaDrift"];
   if (isRecord(drift) && Array.isArray(drift["findings"])) {
     withheld += drift["findings"].length;

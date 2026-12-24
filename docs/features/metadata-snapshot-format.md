@@ -139,8 +139,9 @@ meta metadata-snapshot --checks checks.json --out snapshot.json
 **No setting value is in the file.** The command does not read `.metaobjects/settings.json`. The
 output of `meta verify` can quote one, so the command replaces these texts of a `--checks` file with
 a line that says so, and prints how many: the `message` of a `modelRules` row, the `error` of an
-`errors` row, each of `schemaDrift.findings`, and the `reason` of a `uuidValues` row. It empties the
-`samples` of a `uuidValues` row, which are stored data. Every result, code, path and count stays.
+`errors` row, each `help` line that quotes such an `error`, each of `schemaDrift.findings`, and the
+`reason` of a `uuidValues` row. It empties the `samples` of a `uuidValues` row, which are stored data.
+Every result, code, path and count stays.
 
 ## Reading a snapshot (TypeScript)
 
