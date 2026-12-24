@@ -188,8 +188,9 @@ share back, and a step that runs alone gets all of it. The share sets the worker
 pytest-xdist, `bun test --parallel`, Stryker, the JVM integration modules' surefire forks,
 Cargo, .NET and Maven. `MO_CI_PY_WORKERS` (at most 8 by default), `MO_CI_TS_WORKERS` (6),
 `MO_CI_JVM_FORKS` (3) and `MO_CI_JOBS` still win when you set them, even past the limit. On
-GitHub's runners there is no limit unless `MO_CI_CPUS` is set. `scripts/ci-local.sh --help`
-lists every count, and `scripts/test-ci-cpu-budget.sh` (in the `gates` lane) pins the split.
+GitHub's runners there is no limit unless `MO_CI_CPUS` is set. The header of
+`scripts/ci-local.sh` lists every tool the share reaches, and `scripts/test-ci-cpu-budget.sh`
+(in the `gates` lane) pins the split.
 
 `MO_CI_METRICS_DIR` records each conformance runner's time and
 memory; see [`scripts/bench-load/README.md`](scripts/bench-load/README.md#conformance-run-times-and-memory).
