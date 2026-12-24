@@ -163,6 +163,9 @@ describe("catalog declarations are resolved against what the generators emit", (
     //                   table; this fixture has neither, so the generator refuses. The integration
     //                   suite runs what it writes against real databases and compiles it, with the
     //                   packages the entry declares.
+    //   iam-policy      writes files only for a model that asks about a permission; this fixture
+    //                   sets no `api.guard` and declares none. codegen-ts's iam-policy test runs it
+    //                   over the `iam` library, and the integration suite compiles what it writes.
     const silent = [...emissions.entries()].filter(([, e]) => e.size === 0).map(([n]) => n).sort();
     expect(silent).toEqual([
       "agent-docs",
@@ -171,6 +174,7 @@ describe("catalog declarations are resolved against what the generators emit", (
       "audit-events",
       "cube-model",
       "docs-site",
+      "iam-policy",
       "metamodel-docs",
       "render-helper",
       "report-export",

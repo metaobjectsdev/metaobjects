@@ -302,6 +302,14 @@ const CORPORA: Corpus[] = [
     ],
     appendOnly: [AUDIT_ENTRY],
   },
+  // The same model over the `iam` library's tables, which `iam-policy` reads.
+  {
+    label: "rules-over-iam",
+    files: [
+      ...["model.yaml", "db.yaml"].map((f) => join(FIXTURES, "..", "library", "iam", f)),
+      join(FIXTURES, "codegen-noop", "rules", "with", "meta.purchasing.json"),
+    ],
+  },
 ];
 
 /** The options a factory cannot be called without. `shared-model` publishes nothing until told what to include. */

@@ -363,6 +363,7 @@ job is a finding.
 - **Web forms, grids and data hooks** (in TypeScript only). The web client generators run from the Node `meta` CLI for a project on any backend.
 - **Record-admin screens through a UI component map** (in TypeScript only). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
 - **Audit history of the generated services' writes** (in TypeScript only). Only TypeScript generates the rows. On another port the library's table is available and the application writes to it; check that it does so in the transaction of the change.
+- **Generated authorization policy over the iam library's roles** (in TypeScript only). Only TypeScript generates it. On another port the application's own policy behind the generated guard is expected; a hand-kept permission list is still worth checking against the generated code.
 
 
 ## 6. What agents skip: check these on every change

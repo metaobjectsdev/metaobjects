@@ -248,7 +248,8 @@ from your copy, and check the key when you write a built-in role.
 **A membership has a status and a source.** `status` is `invited`, `active` or `suspended`;
 `source` is `manual`, `invitation`, `sign_in` or `provisioning`. They default to `active` and
 `manual`, so adding someone by hand still needs only the user and the group. `User.groups` returns
-every membership whatever its status, so a permission check must also require `status = 'active'`.
+every membership whatever its status, so a permission check must also require `status = 'active'`,
+as [the generated policy](#iam-the-generated-policy) does.
 
 **A permission key is a dotted name** such as `purchasing.approve`: letters, digits and underscores
 between dots. That is the form `@permission` accepts, so one text is both the row's `key` and the
@@ -257,6 +258,98 @@ value on the operation it guards. A key with a colon or a hyphen is refused by `
 The schema does not check that a parent group, or a role granted in a group, belongs to the same
 organisation. The library's ledger records that as an accepted gap (`organisationOwnership`) for
 your own code to close.
+
+## `iam`: the generated policy
+
+The generated service and guarded routes ask a `policy` whether the caller may do something
+([business rules](business-rules.md)). In TypeScript, `iamPolicyFile()` writes that policy: it reads
+the roles the actor holds in the current organisation and the permissions those roles hold. It
+needs the tables (`"libraries": ["iam/db"]`) and is opt-in, so a project that does not list it gets
+the same output as before.
+
+```ts
+import { entityFile, iamPolicyFile, securityTests, serviceFile } from "@metaobjectsdev/codegen-ts/generators";
+
+generators: [entityFile(), serviceFile(), iamPolicyFile(), securityTests() /* ... */],
+```
+
+| File | What it holds |
+|---|---|
+| `security/permissions.ts` | `Permissions`: every permission the model asks about, sorted, with the type `Permission`. Both the declared `@permission` names and the names derived where a point declares none. |
+| `security/policy.ts` | `iamPolicy()`, `missingPermissions()` and `seedPermissions()` |
+| `security/policy.test.ts` | Proves the policy on your test database. Written by `securityTests()` when both generators run. |
+
+```ts
+import { iamPolicy, seedPermissions } from "./generated/security/policy.js";
+
+const organisationOf = (actor: Actor) => actor.organisationId;
+const policy = iamPolicy({ db, userOf: (actor: Actor) => actor.userId, organisationOf });
+
+await seedPermissions(db); // when you deploy, after the migrations
+const service = createAcmeService({ db, policy, tenantOf: organisationOf });
+```
+
+**What counts**
+
+| Role | Counts when |
+|---|---|
+| Granted in a group (`GroupMemberRole`) | The group belongs to the current organisation, the user's membership of that group is `active`, and the role is built in or belongs to that organisation. A role limited to a group type counts only in groups of that type. |
+| Granted to the user (`UserRole`) | The role is built in and not limited to a group type. It then counts in every organisation, because the grant names none. |
+
+An organisation's own roles count the same as the built-in ones. To give someone a role across a
+whole organisation, grant it in the organisation's own `Group` row. A role held in a team counts for
+the organisation, not only for that team's things, and it does not pass down through `parentId`.
+
+**What is refused:** no actor, a user who does not exist or is not `active`, a permission the model
+does not declare, no current organisation (for a role held in a group), and a membership that is
+missing, `invited` or `suspended`. When the user's membership of the organisation itself is not
+active, no role held in its teams counts either. A database read that fails throws, so the request
+fails; it never allows.
+
+**There is no administrator role and no bypass.** The library ships no roles. A role that may do
+everything is a role you create and give every permission, for example from the list
+`seedPermissions` returns.
+
+**Which organisation?** `organisationOf` is yours and answers the id of the `Group` row that names
+itself:
+
+- With [`tenancy`](tenancy.md) set to `metaobjects::iam::Group`, pass the function you pass as
+  `tenantOf`. If your tenant is an entity of your own, return the id of its `iam` organisation.
+- Without `tenancy`, return the organisation the user picked, for example from the session. You need
+  not check that they belong to it: with no active membership, no role held there counts.
+- An application without tenants returns the id of its one organisation row.
+
+**Permission rows follow the model.** A role can hold a permission only when `iam_permission` has a
+row for its key. `seedPermissions(db)` adds the missing rows and returns their names. It grants
+nothing, and it changes and removes no row, so a permission the model no longer declares keeps its
+row until you delete it. `missingPermissions(db)` reports without writing; check it at start-up if
+something else fills the table. A permission longer than the key column stops generation.
+
+**What is acted on.** `policy.allows(permission, actor, row, input, tx)` receives the row and the
+input wherever the generated code has them, and reads in the caller's transaction when there is one.
+This policy answers from roles alone. For a finer limit, wrap it, and no caller changes:
+
+```ts
+const limited = {
+  allows: async (...ask: Parameters<typeof policy.allows>) =>
+    (await policy.allows(...ask)) && withinLimit(ask[0], ask[2]),
+};
+```
+
+**Testing it.** `securityTests()` writes `policy.test.ts` beside the suite. It covers a role with
+and without the permission, a customer's own role, a role held in a team, another organisation's
+role, a membership that is not active, and an unknown permission. It inserts rows with new ids, so
+give it a migrated test database, from the harness file the suite already uses:
+
+```ts
+// security/security.harness.ts, beside `harness`
+export const policyHarness: PolicyHarness = { db: () => testDatabase };
+```
+
+`policyHarness.extra` gives values for required columns you added to the library's entities.
+
+Nothing is cached: each check reads the tables, so a role taken away stops counting on the next
+request. The other languages do not generate this policy yet.
 
 ## `iam`: the sign-in records
 

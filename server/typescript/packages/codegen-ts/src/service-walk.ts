@@ -38,6 +38,7 @@ import {
   OPERATION_ATTR_INPUT_REF,
   OPERATION_ATTR_MANY,
   OPERATION_ATTR_OUTPUT_REF,
+  OPERATION_ATTR_PERMISSION,
   OPERATION_ATTR_TRANSITIONS,
   OPERATION_SUBTYPE_COMMAND,
   TRANSITION_ATTR_CONDITION,
@@ -52,6 +53,7 @@ import {
   TYPE_FIELD,
   TYPE_GRANT,
   TYPE_OPERATION,
+  TYPE_TRANSITION,
   apiGuardOf,
   claimedTransitions,
   commandPermission,
@@ -60,6 +62,7 @@ import {
   effectivePackageOf,
   entityLineage,
   isMetaObject,
+  isPublicPoint,
   lifecyclesOf,
   lookupReference,
   modelOperations,
@@ -96,6 +99,7 @@ import { tphPlan } from "./templates/tph-discriminator.js";
 import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
 import { pkInfoOf } from "./pk-resolver.js";
 import { isAppendOnlyObject, refusedVerb } from "./append-only.js";
+import { rulesNamesOf } from "./rules-walk.js";
 import { isSharedObject, stampsTenant, tenantModelOf, tenantOfModel, tenantScopedClassOf, type TenantModel } from "./service-tenancy.js";
 import { listFnName, toCamelCase, toPascalCase, toSnakeCase } from "./naming.js";
 
@@ -519,6 +523,42 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
       entities.some((e) => e.tenant !== undefined || e.relations.some((r) => r.junctionTenant !== undefined || r.targetTenant !== undefined));
     return { package: pkg, entities, operations, permissions: [...permissions].sort(), settings, guarded, tenantId: needsTenant ? tenantId : undefined };
   });
+}
+
+/** Every `@permission` a transition or operation at or below `node` declares. */
+function declaredPermissionsOf(node: MetaData, out: Set<string>): void {
+  if (node.type === TYPE_TRANSITION || node.type === TYPE_OPERATION) {
+    const declared = node.attr(OPERATION_ATTR_PERMISSION);
+    if (typeof declared === "string" && !isPublicPoint(node)) out.add(declared);
+  }
+  // ADR-0039: resolving; the names are a set, so an inherited member counted twice is one name.
+  for (const child of node.children()) declaredPermissionsOf(child, out);
+}
+
+/**
+ * Every permission of the whole model, sorted, once each: each declared `@permission`, each name a
+ * point derives when it declares none, and under `api.guard: required` the names the derived
+ * routes ask about.
+ *
+ * It takes no filter and reads no `tenancy`, on purpose: it holds at least every name
+ * {@link serviceModelOf} gives a package, whichever objects a generator was narrowed to, and an
+ * object `tenancy` does not classify is a problem for the generator that emits its data access.
+ */
+export function modelPermissionsOf(root: MetaRoot): string[] {
+  const out = new Set<string>();
+  declaredPermissionsOf(root, out);
+  for (const pkg of rulesNamesOf(root)) for (const p of pkg.permissions) out.add(p);
+  if (apiGuardOf(root) === API_GUARD_REQUIRED) {
+    const relationMap = buildRelationMap(root);
+    for (const obj of generatableObjects(root.children().filter(isMetaObject), root)) {
+      if (!servesReadApi(obj)) continue;
+      // An object the service leaves out (a composite key) is still served by the flat routes.
+      const verbs = hasServiceOperations(obj) ? shapeOf(obj, root).verbs : DERIVED_OPERATIONS;
+      for (const v of verbs) out.add(crudPermission(obj, v));
+      for (const r of relationMap.get(obj.name) ?? []) if (r.junction !== undefined) out.add(crudPermission(r.target, "list"));
+    }
+  }
+  return [...out].sort();
 }
 
 /** The service walk's key for one operation: its package and its name, case ignored (O6). */

@@ -779,7 +779,8 @@ cargo clippy --locked --all-targets -- -D warnings
 
 The codegen gates build generated crates under `server/rust/target/gen-check/` and write their scratch
 projects under `$DEV_SCRATCH` (the system temp directory when it is unset), removing them afterwards.
-The first run downloads and builds `reqwest`, `tokio` and `clap` once. When the generated crates'
+The first run downloads and builds `reqwest`, `tokio` and `clap` once per checkout; with `sccache` installed,
+other checkouts reuse those compiled crates (see [CONTRIBUTING.md](../../CONTRIBUTING.md)). When the generated crates'
 dependencies change, refresh the gate's lockfile deliberately:
 `UPDATE_GEN_LOCK=1 cargo test -p metaobjects-codegen --test compile generated_crates`.
 

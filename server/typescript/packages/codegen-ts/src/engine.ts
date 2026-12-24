@@ -49,6 +49,7 @@ export * from "./render-engine/framework-provider.js";
 export * from "./requirement-walk.js";
 export * from "./routes-expose.js";
 export * from "./rules-walk.js";
+export * from "./iam-policy-walk.js";
 export * from "./security-tests-walk.js";
 export * from "./contract-walk.js";
 export * from "./service-tenancy.js";

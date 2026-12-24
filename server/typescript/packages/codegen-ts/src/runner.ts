@@ -50,6 +50,7 @@ import {
 import { generatorsOffNote, generatorsOffUnmatchedWarning, partitionGeneratorsOff } from "./generators-off.js";
 import { libraryManifests, splitLayerToken } from "@metaobjectsdev/metadata/library";
 import { generatorRegistry, type GeneratorRegistryEntry } from "./generator-registry.js";
+import { IAM_POLICY_STABLE_NAME } from "./iam-policy-walk.js";
 import { DOCS_TARGET_NAME, docsRunFacts, onceAgentSchema, type DocsRunFacts } from "./docs-run.js";
 import type { AgentSchemaInput } from "./generators/agent-schema-input.js";
 
@@ -841,6 +842,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const includeServiceRoutes = config.generators.some(
     (g) => g.name === "service-routes" || g.name === "service-routes-hono",
   );
+  const includeIamPolicy = config.generators.some((g) => g.name === IAM_POLICY_STABLE_NAME);
 
   // Same auto-detection for the CLIENT UI tier. `agent/ui.md` describes forms, grids
   // and the endpoints their hooks call; whether any of that is emitted is a generator
@@ -1107,6 +1109,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
         includeQueries,
         includeRestRoutes,
         ...(includeServiceRoutes && { includeServiceRoutes }),
+        ...(includeIamPolicy && { includeIamPolicy }),
         includeNames: namesTargets.has(selfTarget.name),
         includeReportExport: reportExportTargets.has(selfTarget.name),
         reportExportInRun: reportExportTargets.size > 0,

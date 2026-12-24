@@ -68,6 +68,7 @@ export {
 // primitives beside it are the real escape hatch, so an app needing different
 // behaviour composes its own generator instead of filing an issue here.
 export { requirementTests } from "./requirement-tests.js";
+export { iamPolicyFile, type IamPolicyFileOpts } from "./iam-policy-file.js";
 export { securityTests, type SecurityTestsOpts } from "./security-tests.js";
 export { auditEvents, type AuditEventsFileOpts } from "./audit-events-file.js";
 export { requirementsFile } from "./requirements-file.js";

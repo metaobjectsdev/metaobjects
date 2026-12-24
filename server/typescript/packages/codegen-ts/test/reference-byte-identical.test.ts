@@ -53,6 +53,8 @@ import { securityTests as builtinSecurityTests } from "../src/generators/securit
 import { securityTests as refSecurityTests } from "../src/reference/security-tests.js";
 import { auditEvents as builtinAuditEvents } from "../src/generators/audit-events-file.js";
 import { auditEvents as refAuditEvents } from "../src/reference/audit-events.js";
+import { iamPolicyFile as builtinIamPolicy } from "../src/generators/iam-policy-file.js";
+import { iamPolicyFile as refIamPolicy } from "../src/reference/iam-policy.js";
 import {
   requirementTests as refRequirementTests,
   renderRequirementTest as refRenderRequirementTest,
@@ -224,6 +226,9 @@ const PAIRS: Record<ReferenceGeneratorName, { builtin: () => Generator; ref: () 
   // Refuses the entity-shaped fixtures, which have no audit table;
   // test/audit-events.test.ts runs the pair over the `audit` library.
   "audit-events": { builtin: builtinAuditEvents, ref: refAuditEvents },
+  // Emits nothing over the entity-shaped fixtures (none asks about a permission);
+  // test/iam-policy.test.ts runs the pair over the `iam` library.
+  "iam-policy": { builtin: builtinIamPolicy, ref: refIamPolicy },
   // Over the entity-shaped fixtures above this emits nothing (none declares reporting
   // vocabulary), so the pair is compared over two empty sets there; the describe at the end
   // of this file runs both over models that DO, under both Cube dialects.

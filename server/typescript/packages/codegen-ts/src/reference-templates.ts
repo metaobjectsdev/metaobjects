@@ -48,6 +48,9 @@ export const REFERENCE_GENERATOR_NAMES = [
   // The write hook that records who changed what in the `audit` library's table. The walk, which
   // refuses an audit table generated code could change, stays engine.
   "audit-events",
+  // The policy the generated services and routes ask, answered from the `iam` library's tables,
+  // and the list of every permission the model asks about. The walk stays engine.
+  "iam-policy",
   // The Cube exporter (FR-044 Plan 4): which entities get a cube, the file layout and the YAML,
   // with `buildCubeModel` and `renderCubeYaml` handed over beside it.
   "cube-model",

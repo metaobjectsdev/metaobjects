@@ -2184,6 +2184,26 @@
       ]
     },
     {
+      "id": "iam-policy",
+      "capability": "Generated authorization policy over the iam library's roles",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "iam-policy"
+      ],
+      "whenMissing": "Only TypeScript generates it. On another port the application's own policy behind the generated guard is expected; a hand-kept permission list is still worth checking against the generated code.",
+      "notAGap": false,
+      "hunt": "**Generated permission policy** (`iam-policy`) — hunt an application's own `policy` that joins\nusers, roles and permissions to answer the generated service, and a hand-kept list of\npermission names: with `libraries: [\"iam/db\"]` the `iam-policy` generator writes both, reading\nthe roles the actor holds in the current organisation.",
+      "layers": [
+        "api",
+        "capability",
+        "service"
+      ]
+    },
+    {
       "id": "entity-barrel",
       "capability": "One module re-exporting every generated entity",
       "kind": "generator",

@@ -43,6 +43,7 @@ const EXPECTED_NATIVE = [
   "requirement-tests",
   "security-tests",
   "audit-events",
+  "iam-policy",
   "cube-model",
   "shared-model",
 ] as const;

@@ -1195,6 +1195,22 @@ rows:
     whenMissing: >-
       Only TypeScript generates the rows. On another port the library's table is available and the
       application writes to it; check that it does so in the transaction of the change.
+  - id: iam-policy
+    capability: Generated authorization policy over the iam library's roles
+    requirements: [apiSurface]
+    section: security
+    generators: [iam-policy]
+    evidence:
+      - server/typescript/packages/integration-tests/test/iam-policy-e2e.test.ts
+    aliases: [permission policy, role-based access policy]
+    hunt: |-
+      **Generated permission policy** (`iam-policy`) — hunt an application's own `policy` that joins
+      users, roles and permissions to answer the generated service, and a hand-kept list of
+      permission names: with `libraries: ["iam/db"]` the `iam-policy` generator writes both, reading
+      the roles the actor holds in the current organisation.
+    whenMissing: >-
+      Only TypeScript generates it. On another port the application's own policy behind the generated guard is
+      expected; a hand-kept permission list is still worth checking against the generated code.
 
   # ── Cross-cutting ─────────────────────────────────────────────────────────
   - id: entity-barrel

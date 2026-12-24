@@ -430,6 +430,11 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   `libraries: ["audit/db"]` the `audit-events` generator writes one row per write, in the write's
   own transaction, with the actor, the organisation and the values before and after.
   - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript generates the rows. On another port the library's table is available and the application writes to it; check that it does so in the transaction of the change.
+- **Generated permission policy** (`iam-policy`) — hunt an application's own `policy` that joins
+  users, roles and permissions to answer the generated service, and a hand-kept list of
+  permission names: with `libraries: ["iam/db"]` the `iam-policy` generator writes both, reading
+  the roles the actor holds in the current organisation.
+  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript generates it. On another port the application's own policy behind the generated guard is expected; a hand-kept permission list is still worth checking against the generated code.
 
 ## Cross-cutting
 

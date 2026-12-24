@@ -379,6 +379,7 @@ export {
 // behaviour must reimplement the requirement walk, and reimplementing it badly is
 // worse than the bug report this is meant to avoid.
 export { requirementTests } from "./generators/requirement-tests.js";
+export { iamPolicyFile, type IamPolicyFileOpts } from "./generators/iam-policy-file.js";
 export { securityTests, type SecurityTestsOpts } from "./generators/security-tests.js";
 export { auditEvents, type AuditEventsFileOpts } from "./generators/audit-events-file.js";
 export {
