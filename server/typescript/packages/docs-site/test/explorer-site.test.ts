@@ -6,6 +6,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 import { MetaDataLoader, buildDocsView, type DocsView } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
 import { EXPLORER_ASSET_NAMES, generateExplorerSite, readPromptTexts } from "../src/index.js";
@@ -57,15 +58,45 @@ async function buildFitness(): Promise<{ page: (p: string) => string; files: str
 describe("explorer site over explorer-conformance/shop", () => {
   const shop = buildShop();
 
-  test("every page has the Menu button beside the rail it opens, and the theme decides light or dark by itself", () => {
+  test("every page has the Menu button beside the rail it opens", () => {
     for (const p of shop.pages) {
       expect(shop.page(p)).toContain('<button id="menu" type="button" aria-controls="rail" aria-expanded="false">');
       expect(shop.page(p)).toContain('<header class="top" id="rail">');
     }
-    const css = shop.page("assets/explorer.css");
-    // Light unless the reader chooses dark: neither file asks the device.
-    expect(css + shop.page("assets/explorer.js")).not.toContain("prefers-color-scheme");
-    expect(css).toContain(':root[data-theme="dark"]');
+  });
+
+  test("light is the default whatever the device says; dark comes from the toggle and is remembered", () => {
+    const headScript = /<script>([\s\S]*?)<\/script>/.exec(shop.page("index.html"))![1]!;
+    const saved = new Map<string, string>();
+    const load = () => {
+      const attrs = new Map<string, string>();
+      const button: { onclick?: () => void } = {};
+      const ctx: Record<string, unknown> = {
+        document: {
+          documentElement: {
+            getAttribute: (n: string) => attrs.get(n) ?? null,
+            setAttribute: (n: string, v: string) => attrs.set(n, v),
+            classList: { toggle: () => false, contains: () => false },
+          },
+          body: { getAttribute: () => "" },
+          querySelector: (s: string) => (s === "#theme" ? button : null),
+          querySelectorAll: () => [],
+        },
+        localStorage: { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v) },
+        getComputedStyle: () => ({ getPropertyValue: () => "" }),
+        matchMedia: () => ({ matches: true }),
+      };
+      ctx.window = ctx;
+      runInNewContext(headScript, ctx);
+      runInNewContext(shop.page("assets/explorer.js"), ctx);
+      return { theme: () => attrs.get("data-theme"), toggle: () => button.onclick!() };
+    };
+    const first = load();
+    expect(first.theme()).not.toBe("dark");
+    first.toggle();
+    expect(first.theme()).toBe("dark");
+    expect(saved.get("mo-theme")).toBe("dark");
+    expect(load().theme()).toBe("dark");
   });
 
   test("the theme's typefaces are inside the stylesheet, with their licence", () => {
