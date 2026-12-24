@@ -1011,7 +1011,7 @@ live in [`scripts/lib/rust-release.mjs`](../scripts/lib/rust-release.mjs) and ar
    release's, then `cargo update --workspace` updates the lockfile. The commit carries them
    with npm's.
 4. **Pack-verify**: `scripts/rust-publish-dry-run.sh` runs `cargo publish --dry-run --workspace`
-   after clearing stale unpacked copies and builds of our own crates, so each crate packages and
+   with our own crates unpacked fresh and their stale builds cleared, so each crate packages and
    builds against its siblings' tarballs and a crate that builds only from a path in the checkout
    fails before the confirm.
 5. **Publish**, after npm: `cargo publish -p <crate>` in dependency order (`metaobjects`,
