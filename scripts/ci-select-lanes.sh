@@ -175,7 +175,7 @@ select_validation_lanes() {
 }
 
 # default_base — the base ref a change is measured against, empty when none resolves. The one
-# definition: the gate's mutation scope and --affected both call it, so they cannot disagree.
+# definition: the mutation scope and --affected both call it, so they cannot disagree.
 # MO_CI_MUTATION_BASE and GITHUB_BASE_REF name it outright; otherwise it is whichever of
 # origin/main and origin/release/* is closest to HEAD (a release-branch change has main as a
 # distant ancestor).

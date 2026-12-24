@@ -10,8 +10,8 @@
 # drift apart. Add or change a check HERE, never in a workflow. When GitHub
 # Actions is off, this script is the only thing that runs them, including the
 # public-repo leak scan. Run it before opening or merging a PR, so nothing red
-# leaves your machine. The no-mistakes validation gate runs it automatically —
-# see .no-mistakes.yaml.
+# leaves your machine. The no-mistakes validation gate runs only its quick checks
+# (see .no-mistakes.yaml); the language tests run on the pull request.
 #
 # Usage:
 #   scripts/ci-local.sh              # FULL parity: all-port conformance + full Java
@@ -220,7 +220,7 @@
 # fall back on, so the full pre-release run (docs/RELEASING.md) must happen on a
 # machine with every toolchain. --strict-toolchains promotes every SKIP to a FAIL,
 # so use it wherever a skip would mean a real gap rather than an absent toolchain:
-# the pre-release run, and the no-mistakes gate's two commands (.no-mistakes.yaml).
+# the pre-release run, and the no-mistakes gate's lint command (.no-mistakes.yaml).
 #
 # Called by: hygiene.yml (--only leak-scan) · pr-ci.yml (the touched ports' lanes, with
 # --no-integration only for the lanes that have no docker half) · conformance.yml (--only gates /
@@ -511,8 +511,7 @@ gate_uv_lock_version() { scripts/check-uv-lock-version.sh; }
 
 # ── the lane selector decides what CI runs, so nothing may run it untested ────
 # That now covers three things: the port mapping the hosted workflows use, the lane
-# history that widens it, and scripts/ci-lane-map.txt as `--affected` reads it (what the
-# no-mistakes gate's Test step runs).
+# history that widens it, and scripts/ci-lane-map.txt as `--affected` reads it.
 # Both selector tests existed-but-unwired at some point: test-ci-affected-ports.sh was
 # referenced by no lane at all, so the mapping that decides which ports get tested was
 # itself the one thing nothing tested. That is the worst place in the tree for an unrun
@@ -1258,8 +1257,7 @@ gate_java_install() { ( cd server/java && mvn -q -DskipTests -Djacoco.skip=true 
 #     and on demand), and wherever MO_CI_MUTATION_SCOPE=full is set — conformance.yml does,
 #     so its tag (`v*`, the release gate), nightly and dispatch runs mutate everything.
 #   DIFF (gate_completeness_diff): only the listed files this change touches. This is
-#     the step in ts-fast / --quick / --only ts, and so in the no-mistakes gate's Test
-#     step (.no-mistakes.yaml). It used to run the full pass on every gate round, which
+#     the step in ts-fast / --quick / --only ts. It used to run the full pass on every gate round, which
 #     was most of that step's wall time and most of the machine's load.
 #
 # "Touches" = differs between the merge base with the base branch and the working tree.
