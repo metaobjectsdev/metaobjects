@@ -57,6 +57,25 @@ async function buildFitness(): Promise<{ page: (p: string) => string; files: str
 describe("explorer site over explorer-conformance/shop", () => {
   const shop = buildShop();
 
+  test("every page has the Menu button beside the rail it opens, and the theme decides light or dark by itself", () => {
+    for (const p of shop.pages) {
+      expect(shop.page(p)).toContain('<button id="menu" type="button" aria-controls="rail" aria-expanded="false">');
+      expect(shop.page(p)).toContain('<header class="top" id="rail">');
+    }
+    const css = shop.page("assets/explorer.css");
+    // Light unless the reader chooses dark: neither file asks the device.
+    expect(css + shop.page("assets/explorer.js")).not.toContain("prefers-color-scheme");
+    expect(css).toContain(':root[data-theme="dark"]');
+  });
+
+  test("the theme's typefaces are inside the stylesheet, with their licence", () => {
+    const css = shop.page("assets/explorer.css");
+    expect(css.match(/@font-face/g)).toHaveLength(3);
+    for (const url of css.match(/url\([^)]{0,40}/g) ?? []) expect(url).toStartWith("url(data:font/woff2;base64,");
+    expect(css).toContain("SIL OPEN FONT LICENSE Version 1.1");
+    for (const name of ["Bricolage Grotesque", "Hanken Grotesk", "Fira Code"]) expect(css).toMatch(new RegExp(`${name}: Copyright \\d{4}`));
+  });
+
   test("writes every screen, one page per object, prompt and requirement, and passes its own link check", () => {
     for (const p of [
       "index.html", "map.html", "matrix.html", "trace.html", "prompts.html", "api.html", "gaps.html",
