@@ -159,7 +159,16 @@ export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
     w.line(`const validated = ${entityName}UpdateSchema.parse(patch);`);
     w.line("// PATCH-5: an empty patch is a no-op — return the current row rather than let");
     w.line("// Drizzle throw on an empty SET clause.");
-    writeIf(w, "Object.keys(validated).length === 0", `return ${findByIdFn}(db, ${tenant.arg}${pkField});`);
+    // A built-in row is readable and not writable, so its read is by the write's condition.
+    const readWritable = () => {
+      w.line(`const [${singularVar}] = await db.select().from(${varName})${where}.limit(1);`);
+      w.line(`return ${singularVar} ?? null;`);
+    };
+    if (tenant.builtIns) {
+      w.block("if (Object.keys(validated).length === 0) {", readWritable);
+    } else {
+      writeIf(w, "Object.keys(validated).length === 0", `return ${findByIdFn}(db, ${tenant.arg}${pkField});`);
+    }
     tenant.checkUpdate(pkField);
     if (supportsReturning(ctx.dialect)) {
       w.line(`const [${singularVar}] = await db.update(${varName}).set(validated)${where}.returning();`);
@@ -168,9 +177,7 @@ export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
       w.line("// No RETURNING on this dialect: update, then read the row back (null when absent).");
       w.line(`await db.update(${varName}).set(validated)${where};`);
       if (tenant.builtIns) {
-        // A built-in row is readable and was not written, so the read back is by the write's condition.
-        w.line(`const [${singularVar}] = await db.select().from(${varName})${where}.limit(1);`);
-        w.line(`return ${singularVar} ?? null;`);
+        readWritable();
         return;
       }
       w.line(`return ${findByIdFn}(db, ${tenant.arg}${pkField});`);

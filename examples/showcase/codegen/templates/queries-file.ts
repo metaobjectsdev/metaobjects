@@ -268,7 +268,15 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
     w.block(`export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
       w.line(`const validated = ${entityName}UpdateSchema.parse(patch);`);
       w.line("// PATCH-5: an empty patch is a no-op — return the current (view) row.");
-      writeIf(w, "Object.keys(validated).length === 0", `return ${findByIdFnName(entityName)}(db, ${tenant.arg}${pkField});`);
+      const readWritable = () => {
+        w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(`${eq}(${viewVar}.${pkField}, ${pkField})`, viewVar, "write")}).limit(1);`);
+        w.line("return row ?? null;");
+      };
+      if (tenant.builtIns) {
+        w.block("if (Object.keys(validated).length === 0) {", readWritable);
+      } else {
+        writeIf(w, "Object.keys(validated).length === 0", `return ${findByIdFnName(entityName)}(db, ${tenant.arg}${pkField});`);
+      }
       tenant.checkUpdate(pkField);
       const where = `.where(${tenant.and(`${eq}(${tableVar}.${pkField}, ${pkField})`, tableVar, "write")})`;
       if (returning) {
@@ -277,8 +285,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
       } else {
         w.line(`await db.update(${tableVar}).set(validated)${where};`);
       }
-      w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(`${eq}(${viewVar}.${pkField}, ${pkField})`, viewVar, "write")}).limit(1);`);
-      w.line("return row ?? null;");
+      readWritable();
     });
   };
 

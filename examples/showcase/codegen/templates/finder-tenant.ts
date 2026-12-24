@@ -119,7 +119,8 @@ export function finderTenant(w: TsWriter, entity: MetaObject, ctx: RenderContext
         // The members an update leaves out keep their stored values, so the whole key is read first.
         w.block(`if (${written.map((f) => `validated.${f} !== undefined`).join(" || ")}) {`, () => {
           w.line(`const current = await ${findByIdFnName(entity.name)}(db, ${id}, ${key});`);
-          w.block("if (current === null) {", () => w.line("return null;"));
+          const unwritable = readsBuiltIns(model) ? ` || current.${model.ownerField} === null` : "";
+          w.block(`if (current === null${unwritable}) {`, () => w.line("return null;"));
           const members = ref.fields.map(([f], i) => {
             const patched = `validated.${f}${loose ? ` as ${typeOf(f)} | null` : ""}`;
             w.line(`const member${i} = ${written.includes(f) ? `validated.${f} === undefined ? current.${f} : ${patched}` : `current.${f}`};`);

@@ -1474,7 +1474,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       const create = creates ? createInputType(w, e, path, ctx) : "";
       const patch = writable ? w.useType(`${e.obj.name}Patch`, mods.contract) : "";
       const refuse = () => `(c) => ${w.use("methodNotAllowed", runtime)}(c, ${refusedResource(e)})`;
-      const writeWire = e.readView ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
+      const writeWire = e.readView && (creates || writable) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
       route(basePath, () => {
         w.block(`app.get(${base}, ${guard}(async (c) => {`, () => {
           w.line(`const result = await service.${o.list}(${parseQuery}(${rawQuery}(c.req.url)), await actorOf(c));`);
