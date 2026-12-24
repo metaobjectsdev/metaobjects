@@ -22,11 +22,15 @@
 // it, that the fetch which justifies saying so actually succeeded, and that the tag is
 // free there as well as locally. A single-repository fixture would pass all of that
 // without testing any of it.
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+
+// Most tests here build a git repository and run the script against it: a few dozen processes,
+// which a busy CI runner can take longer than bun's default 5 s to start.
+setDefaultTimeout(30_000);
 
 const REPO = resolve(import.meta.dirname, "..");
 const SCRIPT = readFileSync(resolve(REPO, "scripts/finish-release.mjs"), "utf8");

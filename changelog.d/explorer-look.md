@@ -3,7 +3,7 @@
   default whatever the device prefers; dark comes only from the toggle, which the browser remembers. Text
   is at least 12px (13px on a phone), and a printed page is always light and leaves the menu out. The
   three typefaces are embedded in `explorer.css` with their licence (SIL OFL 1.1), so a site still opens
-  offline; the file grows by about 200 KB. Generated-output change — regenerate to pick it up; three-way
+  offline; the file grows by about 115 KB. Generated-output change — regenerate to pick it up; three-way
   merge preserves hand edits.
 
   Upgrading: a project that ejected `docs-site` keeps its own copy and its present look, and need do
