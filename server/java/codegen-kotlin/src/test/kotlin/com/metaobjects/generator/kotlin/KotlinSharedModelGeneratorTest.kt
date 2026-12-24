@@ -56,4 +56,41 @@ class KotlinSharedModelGeneratorTest {
             out.toFile().deleteRecursively()
         }
     }
+
+    @Test fun `a model with requirements and no object is published`() {
+        val out = Files.createTempDirectory("kshared-out-")
+        try {
+            val source = out.resolve("meta.requirements.json")
+            Files.writeString(
+                source,
+                """
+            { "metadata.root": { "package": "acme::common", "children": [
+              { "requirement.functional": { "name": "Claim1", "@level": 4, "@status": "planned",
+                "@statement": "An order is confirmed by mail.", "@counterexample": "No mail is sent." } },
+              { "requirement.functional": { "name": "Claim2", "@level": 4, "@status": "planned",
+                "@statement": "An order can be cancelled.", "@counterexample": "It cannot." } } ] } }
+                """.trimIndent(),
+            )
+            val gen = GENERATOR_REGISTRY.getValue("shared-model").factory()
+            gen.setArgs(
+                mapOf(
+                    "outputDir" to out.toString(),
+                    "version" to "1.0.0",
+                    "name" to "acme-common",
+                    "include" to "acme::common::**",
+                    "files" to source.toString(),
+                    "requirements" to "true",
+                ),
+            )
+            val loader = MetaDataLoader(LoaderOptions.create(false, false, true), MetaDataLoader.SUBTYPE_MANUAL, "kshared")
+            loader.init()
+            gen.execute(loader)
+
+            val manifest = Files.readString(out.resolve("metaobjects.pkg.json"))
+            assertTrue("acme::common::Claim1" in manifest && "acme::common::Claim2" in manifest, manifest)
+            assertTrue(Files.exists(out.resolve("acme-common.metaobjects.json")))
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
 }

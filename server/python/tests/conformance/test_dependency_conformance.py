@@ -24,6 +24,8 @@ from metaobjects.config.neutral_config import read_neutral_config
 from metaobjects.config.source_resolver import resolve_collection_full
 from metaobjects.errors import ParseError
 from metaobjects.requirement_check import effective_package, requirement_fqn, scan_requirements
+from metaobjects.rules_check import check_rules
+from metaobjects.rules_settings import rules_settings_of
 from metaobjects.shared.base_types import TYPE_OBJECT
 
 _CORPUS_DIR = (
@@ -158,6 +160,17 @@ def test_dependency_conformance_case(case: dict, tmp_path: Path) -> None:
         )
         assert sorted({requirement_fqn(t.package, t.path) for t in identities}) == sorted(
             case["expectLedger"]
+        )
+
+    if "expectRules" in case:
+        # The rules arm (ADR-0066): the permission-name check judges only what the project
+        # owns, so a dependency's operation or derived command is never reported.
+        result = _load_collection_result(collection)
+        assert not result.errors, [f"{e.code}: {e.message}" for e in result.errors]
+        rules = check_rules(result.root, rules_settings_of(result.root))
+        got_rules = sorted((d.severity, d.code, d.path, d.message) for d in rules.diagnostics)
+        assert got_rules == sorted(
+            (d["severity"], d["code"], d["path"], d["message"]) for d in case["expectRules"]
         )
 
     if "expectLoadError" in case:

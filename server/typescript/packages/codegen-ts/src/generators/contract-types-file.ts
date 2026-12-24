@@ -52,6 +52,7 @@ export interface ContractTypesFileOpts {
 export function contractTypes(opts?: ContractTypesFileOpts): Generator {
   const generator: Generator = {
     name: "contract-types",
+    provides: { createBody: true },
     generate: (ctx: GenContext): EmittedFile[] => {
       const rc = ctx.renderContext;
       if (!rc) throw new Error("contract-types: renderContext is required (provided by runGen)");

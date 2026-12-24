@@ -311,6 +311,8 @@ each handler they register instead; an `HTTPException` is rethrown to your
 
 - `sort=<field>:asc|desc` — single sort key (multi-sort not in the
   default contract). Field must appear in `<Entity>SortAllowlist`.
+  C# lists sort on every scalar field unless the routes generator is set to
+  [`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on).
 - `sort=<field>` — the `:asc|desc` half is OPTIONAL, and when omitted the
   direction comes from that field's `@sortableDefaultOrder`, defaulting to
   `asc` for a field that declares none. An order the caller DOES supply always
@@ -788,7 +790,12 @@ Java and Kotlin fill it in the generated handler; TypeScript, C# and Python leav
 INSERT, so the column default that `meta migrate` writes applies. A value the body does supply is
 kept.
 
+An explicit `null` is a supplied value, not an omission. On a field that is not `@required` the create
+stores `NULL`, even when the field declares a `@default`, as a `PATCH` does; on a `@required` field it is
+`400 {"error":"validation"}`. A null `@autoSet` timestamp is ignored, and the server stamps it.
+
 `fixtures/api-contract-conformance/enum-default/` pins this for an enum in the generated lane of every port.
+A port that does not yet store the `null` is listed in that corpus's README.
 
 ## Read-only projections
 

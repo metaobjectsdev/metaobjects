@@ -52,6 +52,7 @@ import {
   VIEW_SUBTYPE_CHECKBOX,
   VIEW_SUBTYPE_RADIO,
   VIEW_SUBTYPE_IMAGE,
+  VIEW_SUBTYPE_NUMBER,
   VIEW_SUBTYPE_CURRENCY,
   VIEW_CURRENCY_ATTR_LOCALE,
   VIEW_TEXTAREA_ATTR_ROWS,
@@ -78,7 +79,14 @@ import {
 } from "@metaobjectsdev/codegen-ts/engine";
 import { humanize, valueObjectFor, numericInputControl } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import { tphDiscriminatorPin } from "@metaobjectsdev/codegen-ts/engine";
-import { hasInsertRefinements, insertRequiredPkFieldNames, insertSchemaFields } from "@metaobjectsdev/codegen-ts/templates/zod-validators";
+import {
+  crossFieldRefinement,
+  hasInsertRefinements,
+  insertRequiredPkFieldNames,
+  insertSchemaFields,
+  writeRefinementBody,
+  type RefinementBuild,
+} from "@metaobjectsdev/codegen-ts/templates/zod-validators";
 
 function primaryFieldNames(entity: MetaObject): Set<string> {
   const set = new Set<string>();
@@ -169,6 +177,16 @@ function registerArg(path: string, dynamic: boolean): string {
   return dynamic ? `\`${path}\`` : str(path);
 }
 
+/** Whether a scalar field's schema takes a JS number (a decimal takes text). */
+function submitsNumber(field: MetaField): boolean {
+  return numericInputControl(field.subType)?.htmlType === "number" && !field.resolvedIsArray();
+}
+
+/** The `register` options for a number input `useEntityForm` does not bind as one. */
+function numberOptions(w: TsWriter, isEdit: string): string {
+  return `{ setValueAs: ${w.use("numberValueAs", "@metaobjectsdev/react")}(${isEdit}) }`;
+}
+
 /** A stable, identifier-safe useFieldArray hook variable for a static path. */
 function arrayHookVar(path: string): string {
   return `${path.replace(/[^A-Za-z0-9]+/g, "_")}Array`;
@@ -231,9 +249,8 @@ function renderNestedField(
       (htmlType !== undefined ? ` type=${str(htmlType)}` : "") +
       (numeric?.step !== undefined ? ` step=${str(numeric.step)}` : "") +
       (numeric?.inputMode !== undefined ? ` inputMode=${str(numeric.inputMode)}` : "");
-    const registerOpts = (w: TsWriter): string => numeric?.htmlType === "number"
-      ? `, { setValueAs: ${w.use("numberValueAs", "@metaobjectsdev/react")}(false) }`
-      : "";
+    // A nested blank is dropped from the object: the blank normalizer reads top-level keys only.
+    const registerOpts = (w: TsWriter): string => submitsNumber(field) ? `, ${numberOptions(w, "false")}` : "";
     if (ui !== undefined) {
       return {
         write: (w) =>
@@ -362,19 +379,19 @@ function enumValues(field: MetaField): string[] {
 }
 
 /**
- * Fields whose control can submit `""` for "the user left it blank" (#223).
+ * Fields whose control can submit a blank for "the user left it blank" (#223).
  *
  * An HTML control has no way to distinguish "empty" from "not provided" — a blank text,
  * date or number input, an unselected `<option value="">`, and an empty textarea all
  * yield the empty string. For a nullable date/timestamp column that is not a value at
  * all (it fails the column's type), and for every other nullable column it makes a
- * `!= null` check read a blank field as SET.
+ * `!= null` check read a blank field as SET. A blank number or currency input yields
+ * `undefined` on create, which is still a KEY: spread over a caller's defaults it erases them.
  *
- * Excluded because they cannot produce `""`, and naming one anyway would be a claim about
+ * Excluded because they cannot produce a blank, and naming one anyway would be a claim about
  * a control that does not exist:
  *   - a checkbox — always a boolean, and `false` is a real answer, never "blank";
  *   - a `view.image` — Controller-managed, and its value is an opaque storage key;
- *   - a `field.currency` — a Controller-managed `<CurrencyInput>`, whose value is a number;
  *   - a nested `field.object` and any array field — rendered as a nested block or a
  *     `useFieldArray` list, so what they submit is an object or an array.
  * A `@required` field is excluded too: blank there is a validation error the schema
@@ -385,7 +402,7 @@ function enumValues(field: MetaField): string[] {
 function blankableOptionalFields(fields: readonly MetaField[]): string[] {
   return fields
     .filter((f) => f.attr(FIELD_ATTR_REQUIRED) !== true)
-    .filter((f) => f.subType !== FIELD_SUBTYPE_OBJECT && f.subType !== FIELD_SUBTYPE_CURRENCY && !f.resolvedIsArray())
+    .filter((f) => f.subType !== FIELD_SUBTYPE_OBJECT && !f.resolvedIsArray())
     .filter((f) => {
       // #356 + ADR-0039: the view declared for the FORM, resolving through extends.
       const kind = viewKindFor(f, viewForContext(f, VIEW_CONTEXT_FORM));
@@ -397,19 +414,6 @@ function blankableOptionalFields(fields: readonly MetaField[]): string[] {
 /** Names of the two symbols the blank-normalizer emits, kept out of the template string. */
 const BLANK_FIELDS_CONST = "BLANK_OPTIONAL_FIELDS";
 const BLANK_NORMALIZER = "normalizeBlankOptionals";
-
-/**
- * The never-rendered fields a create must still supply: the `@formExclude` and credential
- * fields `visibleFields` skips that the InsertSchema carries as REQUIRED. Their create resolver
- * omits them (a TPH discriminator is omitted on its own account and is not repeated here).
- */
-function serverStampedFieldNames(entity: MetaObject, discField: string | undefined): string[] {
-  const required = new Set(insertSchemaFields(entity).filter((f) => !f.optional).map((f) => f.name));
-  return flatSurfaceFields(entity)
-    // ADR-0039: resolving — a field may inherit @formExclude or its view via extends.
-    .filter((f) => (f.attr(FIELD_ATTR_FORM_EXCLUDE) === true || isCredentialField(f)) && f.name !== discField && required.has(f.name))
-    .map((f) => f.name);
-}
 
 /** Options of the form template. */
 export interface FormFileRenderOpts {
@@ -449,38 +453,35 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const fields = visibleFields(entity, assignedKeys, tphPin?.fieldName);
   // #227: the resolver must match the MODE. `defaultValues` is what distinguishes
   // edit from create everywhere else in this template, so it selects the schema too.
-  // InsertSchema's optionals are `.optional()` (absent ok, null REJECTED); an edit is
-  // seeded from a real row where every unset optional column is `null`, so validating
-  // an edit against InsertSchema fails on untouched fields and handleSubmit never
-  // fires — the save silently does nothing. UpdateSchema is `.optional().nullable()`,
-  // and is the semantically right pairing anyway: an edit submits a PATCH, so it
-  // validates against the PATCH schema (still enforcing min/max/enum on present keys,
-  // just not demanding required keys the PATCH isn't sending — FR-035 present-key).
+  // An edit submits a PATCH, so it validates against the PATCH schema: still enforcing
+  // min/max/enum on present keys, but not demanding required keys the PATCH isn't
+  // sending (FR-035 present-key).
   const omitTph = (schema: string) => tphPin !== undefined
     ? `${schema}.omit({ ${tphPin.fieldName}: true })`
     : schema;
-  // A refined (cross-field) schema cannot be `.omit()`ed; codegen exports the refined,
-  // discriminator-less `<Name>InsertBodySchema` for exactly this TPH case.
+  // A subtype's create leaves its discriminator out; a refined schema cannot be `.omit()`ed, so
+  // codegen exports that one as `<Entity>InsertBodySchema`. The form sends no explicit null, and
+  // its submit value goes to project code, so it reads the insert schema, not the one with nulls.
   const refinedTph = tphPin !== undefined && hasInsertRefinements(entity);
+  // A create is checked against the fields the form holds. A required field it does not show
+  // could never pass here, and its refusal would have no input to appear beside, so it leaves
+  // the form's check; the server's own check still asks for it.
+  const shown = new Set(fields.map((f) => f.name));
+  if (tphPin !== undefined) shown.add(tphPin.fieldName);
+  const notShown = insertSchemaFields(entity).filter((f) => !f.optional && !shown.has(f.name)).map((f) => f.name);
+  const shownRules = crossFieldRefinement(entity, shown);
+  const ownCreateSchema = hasInsertRefinements(entity)
+    && (notShown.length > 0 || shownRules.rules.length < crossFieldRefinement(entity).rules.length);
+  const fromBody = refinedTph && !ownCreateSchema;
+  const omitted = [...(tphPin !== undefined && !fromBody ? [tphPin.fieldName] : []), ...notShown];
   const entityRef = w.use(entityName, entityFileSpec);
-  const insertSchemaName = w.use(refinedTph ? `${entityName}InsertBodySchema` : `${entityName}InsertSchema`, entityFileSpec);
+  const insertSchemaName = w.use(fromBody ? `${entityName}InsertBodySchema` : `${entityName}InsertSchema`, entityFileSpec);
   // An append-only object has no edit mode: its form creates, and takes no `defaultValues`.
   const editable = !isAppendOnlyObject(entity);
   const rowType = w.useType(entityName, entityFileSpec, `${entityName}Row`);
-  // A `@formExclude` or credential (`view.password`) field is never rendered: the server stamps
-  // it (a tenant or owner scope column) or the application writes it (a hashed credential). When
-  // the InsertSchema REQUIRES it, validating a create against that schema demands a value no
-  // control can supply, and handleSubmit never fires. So the create resolver omits every such
-  // required field the schema carries. Something past the form supplies it (a server-side
-  // stamp, or the caller's own write path): the generated write routes ignore a `@formExclude`
-  // or credential key in a request body (docs/features/api-contract.md).
-  // Only a plain schema can be `.omit()`ed: a refined one keeps them, as before.
-  const stamped = hasInsertRefinements(entity) ? [] : serverStampedFieldNames(entity, tphPin?.fieldName);
-  const omitCreate = (schema: string) => {
-    const keys = [...(tphPin !== undefined ? [tphPin.fieldName] : []), ...stamped];
-    return keys.length === 0 ? schema : `${schema}.omit({ ${keys.map((k) => `${k}: true`).join(", ")} })`;
-  };
-  const insertSchema = refinedTph ? insertSchemaName : omitCreate(insertSchemaName);
+  const insertSchema = ownCreateSchema
+    ? CREATE_SCHEMA
+    : omitted.length === 0 ? insertSchemaName : `${insertSchemaName}${omitCall(omitted)}`;
   const formSchema = editable
     ? `props.defaultValues !== undefined ? ${omitTph(w.use(`${entityName}UpdateSchema`, entityFileSpec))} : ${insertSchema}`
     : insertSchema;
@@ -505,6 +506,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // all-required form is unchanged.
   const blankFields = blankableOptionalFields(fields);
   if (blankFields.length > 0) writeBlankNormalizer(w, blankFields);
+  if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omitted, shownRules);
 
   const isEdit = editable ? "props.defaultValues !== undefined" : "false";
   // Blanks are normalized BEFORE validation too. react-hook-form runs the resolver on the
@@ -561,6 +563,11 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     "Customize: this file is regenerated on every `forge gen`. If you need a",
     "custom layout, write your own component using useEntityForm + the",
     `${entityName} constants directly.`,
+    ...(notShown.length === 0 ? [] : [
+      "",
+      `Not shown here, but required to create a ${entityName}: ${notShown.join(", ")}.`,
+      "The server refuses a create without them, so add them in `onSubmit`.",
+    ]),
   );
   const reactElement = w.useType("ReactElement", "react");
   w.block(`export function ${entityName}Form(props: ${entityName}FormProps): ${reactElement} {`, () => {
@@ -604,6 +611,38 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   });
 }
 
+/** Name of the emitted create schema, for a form that cannot use the exported one. */
+const CREATE_SCHEMA = "CREATE_FORM_SCHEMA";
+
+function omitCall(names: readonly string[]): string {
+  return `.omit({ ${names.map((n) => `${n}: true`).join(", ")} })`;
+}
+
+/**
+ * The create schema of an entity with cross-field rules, over the shown fields only. A refined
+ * schema cannot be `.omit()`ed, so this rebuilds the object from its shape and applies the
+ * rules that read nothing but shown fields.
+ */
+function writeCreateSchema(w: TsWriter, insertSchema: string, omitted: readonly string[], rules: RefinementBuild): void {
+  const z = w.use("z", "zod");
+  w.blank();
+  w.doc(
+    "What a create is checked against here: the insert schema, less what this form does not",
+    "show. The server checks the whole of it.",
+  );
+  w.line("// Zod 3 wraps a refined object, Zod 4 does not; both hold the same shape.");
+  w.line(`const refinedInsert = ${insertSchema} as unknown as { innerType?: () => ${z}.ZodObject<any>; shape: ${z}.ZodRawShape };`);
+  const base = `${z}.object((refinedInsert.innerType?.() ?? refinedInsert).shape as ${z}.ZodRawShape)`
+    + (omitted.length > 0 ? omitCall(omitted) : "");
+  if (rules.rules.length === 0) {
+    w.line(`const ${CREATE_SCHEMA} = ${base};`);
+    return;
+  }
+  w.open(`const ${CREATE_SCHEMA} = ${base}.superRefine((row: Record<string, any>, ctx) => {`);
+  writeRefinementBody(w, rules);
+  w.close("});");
+}
+
 /** The module-level constant and function that normalize blank optional inputs (#223). */
 function writeBlankNormalizer(w: TsWriter, blankFields: readonly string[]): void {
   w.blank();
@@ -617,7 +656,7 @@ function writeBlankNormalizer(w: TsWriter, blankFields: readonly string[]): void
   w.block(`function ${BLANK_NORMALIZER}(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {`, () => {
     w.line("const out: Record<string, unknown> = { ...values };");
     w.block(`for (const key of ${BLANK_FIELDS_CONST}) {`, () => {
-      w.block(`if (out[key] !== "") {`, () => w.line("continue;"));
+      w.block(`if (out[key] !== "" && (isEdit || out[key] !== undefined)) {`, () => w.line("continue;"));
       w.open("if (isEdit) {");
       w.line("out[key] = null;");
       w.reopen("} else {");
@@ -668,11 +707,17 @@ function writeLabelAndError(w: TsWriter, entityRef: string, name: string, contro
 function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui: string | undefined, lockOnEdit: boolean, editable: boolean): void {
   const name = field.name;
   const lock = lockOnEdit && editable ? " disabled={props.defaultValues !== undefined}" : "";
-  const register = `{...form.register(${str(name)})}${lock}`;
+  const isEdit = editable ? "props.defaultValues !== undefined" : "false";
+  const registerCall = `{...form.register(${str(name)}${submitsNumber(field) ? `, ${numberOptions(w, isEdit)}` : ""})}`;
+  const register = `${registerCall}${lock}`;
   const ariaLabel = `aria-label={${entityRef}.${name}.label}`;
   // #356 + ADR-0039: the view declared for the FORM, resolving through extends.
   const view = viewForContext(field, VIEW_CONTEXT_FORM);
   const kind = viewKindFor(field, view);
+  // `form.input` already submits a number for a number or currency view; another view on a
+  // numeric field (view.text, say) has to ask for it.
+  const bound = kind === null || kind === VIEW_SUBTYPE_NUMBER || kind === VIEW_SUBTYPE_CURRENCY || !submitsNumber(field);
+  const rebind = bound ? "" : ` ${registerCall}`;
   // Enum member symbols are validated to /^[A-Za-z_][A-Za-z0-9_]*$/, so raw
   // interpolation into JSX attribute/text positions is safe (no escaping).
   writeLabelAndError(w, entityRef, name, () => {
@@ -682,7 +727,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
       return;
     }
     if (ui !== undefined && kind !== VIEW_SUBTYPE_IMAGE) {
-      writeCatalogControl(w, field, kind, view, ui, register, ariaLabel, name, lock);
+      writeCatalogControl(w, field, kind, view, ui, register, ariaLabel, name, rebind, lock);
       return;
     }
     if (kind === VIEW_SUBTYPE_DROPDOWN) {
@@ -719,7 +764,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
       }, ")} />");
       return;
     }
-    w.line(`<input className="metaobjects-field-input" {...form.input.${name}}${lock} />`);
+    w.line(`<input className="metaobjects-field-input" {...form.input.${name}}${rebind}${lock} />`);
   }, ui);
 }
 
@@ -776,6 +821,7 @@ function writeCatalogControl(
   register: string,
   ariaLabel: string,
   name: string,
+  rebind: string,
   lock: string,
 ): void {
   if (kind === VIEW_SUBTYPE_DROPDOWN) {
@@ -796,7 +842,7 @@ function writeCatalogControl(
     w.line(`<${ui}.RadioGroup ${register} ${ariaLabel} options=${optionsProp(field)} />`);
     return;
   }
-  w.line(`<${ui}.TextInput {...form.input.${name}}${lock} />`);
+  w.line(`<${ui}.TextInput {...form.input.${name}}${rebind}${lock} />`);
 }
 
 /**

@@ -2,7 +2,7 @@
 // Source metadata: Exercise (Exercise)
 // Extend in your own module (e.g. Exercise.extra.tsx) — nothing imports it for you.
 
-import { useEntityForm } from "@metaobjectsdev/react";
+import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { z } from "zod";
@@ -18,7 +18,7 @@ const BLANK_OPTIONAL_FIELDS = ["sets", "reps", "notes"] as const;
 function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = { ...values };
   for (const key of BLANK_OPTIONAL_FIELDS) {
-    if (out[key] !== "") {
+    if (out[key] !== "" && (isEdit || out[key] !== undefined)) {
       continue;
     }
     if (isEdit) {

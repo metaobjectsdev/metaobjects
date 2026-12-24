@@ -24,7 +24,10 @@
 //                `writeTable`, `writeRowTypes`, `writeValidators`, `writeConstants`,
 //                `writeAllowlists`, `writeFilter`, `writeTphUnion`, or `writeTableModule` to
 //                reorder or drop sections — then pass the subclass as `writer` below. Or edit
-//                `entity-file.ts` itself: it is yours once ejected.
+//                `entity-file.ts` itself: it is yours once ejected. A subclass that overrides
+//                `writeValidators`, `compose`, `writeTableModule` or `writeShape`, even one that
+//                calls `super`, is taken to write its own create schemas: a generated create then
+//                refuses an explicit null, as before 1.3.6.
 // owns:          the allowlist TYPES too. `<Entity>FilterAllowlist` / `<Entity>SortAllowlist`
 //                are typed by `FilterAllowlist` / `SortAllowlist`, which `meta eject entity`
 //                copies into `codegen/runtime/drizzle-fastify/filter-allowlist.ts`; the emitted
@@ -96,7 +99,9 @@ export const entityFile = function entityFile(opts?: EntityFileOpts): Generator 
 
   const generator: Generator = {
     name: "entity-file",
-    provides: { entityModule: true },
+    // A `writer` that replaces the validators section writes its own schemas, so it is not taken
+    // to declare the ones with nulls.
+    provides: { entityModule: true, createBody: EntityFileWriter.writesCreateBody(Writer) },
     generate: async (ctx: GenContext): Promise<EmittedFile[]> => {
       const files = await perEntityEmit(ctx);
       // FR-019: emit the shared-enums module once per run (null → no file).

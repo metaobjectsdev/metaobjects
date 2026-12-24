@@ -27,7 +27,7 @@ const LOG = "data/events.jsonl";
 
 function spawn(cmd: string, args: string[], root: string): { code: number; output: string } {
   const p = Bun.spawnSync([cmd, ...args], { cwd: root });
-  return { code: p.exitCode, output: `${p.stdout.toString()}${p.stderr.toString()}` };
+  return { code: p.exitCode ?? -1, output: `${p.stdout.toString()}${p.stderr.toString()}` };
 }
 const tsc = (root: string) => spawn(TSC_BIN, ["-p", join(root, "tsconfig.json")], root);
 const bun = (root: string, ...args: string[]) => spawn(process.execPath, args, root);

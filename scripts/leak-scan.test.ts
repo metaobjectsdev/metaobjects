@@ -6,7 +6,7 @@
 // no `/Users/<name>/` pattern while the local hook did.
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -217,6 +217,51 @@ describe("identity scan (author and committer vs the private denylist)", () => {
       const { dir, commit } = pushFixture();
       const head = commit({ ...good, GIT_AUTHOR_NAME: "Sam", GIT_AUTHOR_EMAIL: "sam@example.com" });
       expect(push(dir, `refs/heads/main ${head} refs/heads/main ${"1".repeat(40)}`).status).toBe(1);
+    });
+  });
+
+  describe("hosted run, with the list in a secret", () => {
+    /** A repository whose last commit has a listed author, with no local denylist configured. */
+    function hosted(list: string | undefined, range = "HEAD~1..HEAD") {
+      const dir = fixture();
+      for (const f of ["identity-scan.sh", "hosted-identity-scan.sh"]) cpSync(join(REPO, ".githooks", f), join(dir, ".githooks", f));
+      const scratch = mkdtempSync(join(tmp, "scratch-"));
+      const c = spawnSync("git", ["commit", "-q", "--allow-empty", "-m", "x"], { cwd: dir, env: { ...process.env, ...good, ...bad } });
+      expect(c.status).toBe(0);
+      const { PRIVATE_DENYLIST: _, ...env } = process.env;
+      const r = spawnSync("bash", [join(dir, ".githooks", "hosted-identity-scan.sh"), range], {
+        cwd: dir, encoding: "utf8", env: { ...env, TMPDIR: scratch, ...(list === undefined ? {} : { PRIVATE_DENYLIST: list }) },
+      });
+      expect(readdirSync(scratch)).toEqual([]);
+      return { status: r.status, out: `${r.stdout}${r.stderr}`.toLowerCase() };
+    }
+
+    test("a listed identity fails, and the log names no listed word", () => {
+      const r = hosted("# synthetic\r\nacmecorp\r\n");
+      expect(r.status).toBe(1);
+      expect(r.out).not.toContain("acmecorp");
+    });
+
+    test("identities that are not listed pass", () => {
+      expect(hosted("othercorp").status).toBe(0);
+      expect(hosted("acmecorp", "HEAD~1..HEAD~1").status).toBe(0);
+    });
+
+    test("with no secret (a fork) it passes and says the list was not available", () => {
+      for (const list of [undefined, ""]) {
+        const r = hosted(list);
+        expect(r.status).toBe(0);
+        expect(r.out).toContain("not available");
+      }
+    });
+
+    test("a list that could match nothing fails instead of passing unchecked", () => {
+      for (const list of ["# only a comment", "acmecorp(["]) {
+        const r = hosted(list);
+        expect(r.status).toBe(1);
+        expect(r.out).toContain("no usable entries");
+        expect(r.out).not.toContain("acmecorp");
+      }
     });
   });
 

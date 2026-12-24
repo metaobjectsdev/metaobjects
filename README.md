@@ -269,7 +269,7 @@ all six ports at their own stability labels:
    the generators your application needs: Zod, DTOs, a client, docs — anything the
    model describes. A generator is a name plus a function from the
    model to files, and `verify` gates it with nothing to register; `meta generator new
-   <name>` scaffolds a working one on TypeScript, and
+   <name>` scaffolds a working one on TypeScript and Python, and
    [Write your own generator](docs/recipes/write-your-own-generator.md) has every port's
    20-line shape plus worked examples to copy. The reference generators
    (Drizzle/Zod + Fastify for TS, Spring REST + DTO + repository for Java, `data class` +

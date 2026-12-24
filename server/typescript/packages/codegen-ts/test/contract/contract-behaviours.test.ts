@@ -113,7 +113,7 @@ describe("a read answers what the wire setting says", () => {
     for (const name of ["all-fields", "all-fields-wire-string-omit", "all-fields-wire-string-emit"]) {
       const tree = await contractTree(corpusCase(name));
       const amount = (jsonAt(tree, `${ALL_FIELDS}.create.schema.json`)["properties"] as Record<string, JsonDoc>)["amount"]!;
-      expect(amount["type"], name).toEqual(["string", "number"]);
+      expect(amount["type"], name).toEqual(["string", "number", "null"]);
     }
   });
 
@@ -234,12 +234,13 @@ describe("the three shapes", () => {
     expect(valid({ title: null })).toBe(false);
   });
 
-  test("a create leaves an optional field out, and does not take null for it", async () => {
+  test("a create leaves an optional field out or takes null for it, and refuses null for a required one", async () => {
     const valid = validatorOf(await contractTree(corpusCase("all-fields")), `${ALL_FIELDS}.create.schema.json`);
     const title = "A title";
     const status = "draft";
     expect(valid({ title, quantity: 1, status })).toBe(true);
-    expect(valid({ title, quantity: 1, status, email: null })).toBe(false);
+    expect(valid({ title, quantity: 1, status, email: null })).toBe(true);
+    expect(valid({ title: null, quantity: 1, status })).toBe(false);
     expect(valid({ quantity: 1, status })).toBe(false);
   });
 
@@ -389,6 +390,20 @@ describe("what a project's run changes", () => {
     const schemas = [...tree.keys()].filter((p) => p.endsWith(".json"));
     expect(schemas.length).toBeGreaterThan(0);
     for (const p of schemas) expect(p.endsWith(".strict.schema.json"), p).toBe(true);
+  });
+
+  test("maxIntegerEnumValues moves the widest integer range written as an enum", async () => {
+    const file = "schemas/acme/review/ReviewDraft.strict.schema.json";
+    const enumsAt = async (generator: Generator): Promise<Record<string, unknown>> => {
+      const tree = await emit(corpusCase("strict-small-integer"), [generator]);
+      const properties = jsonAt(tree, file)["properties"] as Record<string, JsonDoc>;
+      return Object.fromEntries(Object.entries(properties).filter(([, s]) => s["enum"] !== undefined).map(([n, s]) => [n, s["enum"]]));
+    };
+    for (const make of [jsonSchemaFile, refJsonSchemaFile]) {
+      expect(await enumsAt(make({ profile: "strict", maxIntegerEnumValues: 3 }))).toEqual({ effort: [-1, 0, 1, null] });
+      expect(await enumsAt(make({ profile: "strict", maxIntegerEnumValues: 0 }))).toEqual({});
+      expect(Object.keys(await enumsAt(make({ profile: "strict", maxIntegerEnumValues: 17 })))).toContain("pastTheLimit");
+    }
   });
 });
 

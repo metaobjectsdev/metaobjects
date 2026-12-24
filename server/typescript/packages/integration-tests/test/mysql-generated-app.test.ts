@@ -75,7 +75,7 @@ const DDL = `CREATE TABLE authors (
 // One MySQL container serves both layouts; each layout recreates the table it needs.
 let container: MysqlContainerHandle;
 beforeAll(async () => { container = await startMysql(); }, 240_000);
-afterAll(() => { container?.stop(); });
+afterAll(async () => { await container?.stop(); }, 60_000);
 
 for (const layout of OUTPUT_LAYOUTS) describe(`generated TypeScript tier on MySQL [${layout}]`, () => {
   let tmp = "";

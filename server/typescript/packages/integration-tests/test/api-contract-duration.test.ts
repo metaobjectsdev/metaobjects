@@ -45,7 +45,7 @@ const DURATION: GeneratedCorpusSpec = {
 
 let mysqlContainer: MysqlContainerHandle | undefined;
 beforeAll(async () => { mysqlContainer = await startMysql(); }, 240_000);
-afterAll(() => { mysqlContainer?.stop(); }, 60_000);
+afterAll(async () => { await mysqlContainer?.stop(); }, 60_000);
 
 async function withServer(engine: CorpusEngine, lane: Lane, fn: (baseUrl: string) => Promise<void>): Promise<void> {
   if (engine === "postgres") {

@@ -636,6 +636,18 @@ fn define_from_data(
                 .map(|(_, a, r)| (a.clone(), r.clone()))
                 .or_else(registered);
             if let Some((base_attrs, base_rules)) = base {
+                // A subtype that redeclares a base attribute claims it; against a base another
+                // provider registered, that is ERR_PROVIDER_ATTR_SHADOW, as in TypeScript and C#.
+                // Checked here, before folding, while the subtype's own attributes are known.
+                if let Some(reg) =
+                    registry.filter(|_| !lowered.iter().any(|(k, _, _)| *k == base_key))
+                {
+                    for a in own_attrs {
+                        if base_attrs.iter().any(|b| b.name == a.name) {
+                            reg.check_attr_ownership(&t.type_name, &t.sub_type, &a.name)?;
+                        }
+                    }
+                }
                 let mut have: HashSet<String> = attributes.iter().map(|a| a.name.clone()).collect();
                 for a in &base_attrs {
                     if have.insert(a.name.clone()) {

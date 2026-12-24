@@ -9,7 +9,7 @@
             { "source.rdb": { "@kind": "table", "@table": "products" } },
             { "field.long": { "name": "id" } },
             { "identity.primary": { "@fields": ["id"] } },
-            { "field.string": { "name": "tags", "isArray": true, "@sortable": true } }
+            { "field.string": { "name": "tags", "isArray": true, "@sortable": true, "@db.indexed": true } }
           ]
         }
       }

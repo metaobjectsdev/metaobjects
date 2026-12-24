@@ -2,7 +2,7 @@
 // Source metadata: Product (shop::commerce::Product)
 // Extend in your own module (e.g. Product.extra.tsx) — nothing imports it for you.
 
-import { useEntityForm } from "@metaobjectsdev/react";
+import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { Product, ProductInsertSchema, type Product as ProductRow, ProductUpdateSchema } from "./Product";

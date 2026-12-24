@@ -24,6 +24,11 @@ export const AuthorInsertSchema = z.object({
   bio: z.string().max(500).optional(),
 });
 
+/** What a create of Author accepts: AuthorInsertSchema, and an explicit null where the column may hold none. */
+export const AuthorInsertWithNullsSchema = AuthorInsertSchema.extend({
+  bio: AuthorInsertSchema.shape.bio.nullable(),
+});
+
 export const AuthorUpdateSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   email: z.string().min(1).max(320).regex(new RegExp("^(?:[^@]+@[^@]+)$")).optional(),

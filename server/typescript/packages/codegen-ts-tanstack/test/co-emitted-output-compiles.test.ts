@@ -18,12 +18,18 @@
 // typecheck here would measure the third-party stubs instead of the emit.
 // Any future generator whose filter admits an object its sibling tier refuses
 // fails here immediately, whatever the mechanism.
+//
+// The last test does typecheck: it holds code an application wrote against 1.3.5's output,
+// compiled against today's output with the real third-party and MetaObjects typings, so an
+// upgrade that stops an existing project compiling fails here.
 import { describe, test, expect } from "bun:test";
-import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { runGen, defineConfig } from "@metaobjectsdev/codegen-ts";
+import { runGen, defineConfig, type CrudVerb } from "@metaobjectsdev/codegen-ts";
 import { entityFile, queriesFile, routesFile, barrel } from "@metaobjectsdev/codegen-ts/generators";
 import { tanstackQuery, tanstackGrid, tanstackGridHook } from "../src/index.js";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
@@ -91,14 +97,14 @@ const META = JSON.stringify({
   },
 });
 
-async function generate(dir: string): Promise<string[]> {
+async function generate(dir: string, expose?: readonly CrudVerb[]): Promise<string[]> {
   const { root, errors } = await new MetaDataLoader().load([new InMemoryStringSource(META)]);
   expect(errors).toEqual([]);
   await runGen({
     config: defineConfig({
       outDir: dir, extStyle: "none", dbImport: DB_IMPORT, outputLayout: "flat" as const, dialect: "postgres",
       generators: [
-        entityFile(), queriesFile(), routesFile(),
+        entityFile(), queriesFile(), routesFile(expose !== undefined ? { expose } : {}),
         tanstackQuery(), tanstackGrid(), tanstackGridHook(), barrel(),
       ],
     }),
@@ -221,4 +227,75 @@ describe("co-emitted generated output", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("application code written for 1.3.5 still compiles against regenerated output", async () => {
+    const dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "co-emit-upgrade-"));
+    try {
+      // `delete` is not exposed: this application serves DELETE from a route of its own, at the
+      // path the generated hook calls.
+      await generate(dir, ["list", "get", "create", "update"]);
+      writeFileSync(join(dir, "app.tsx"), `
+import { EntityGrid } from "@metaobjectsdev/tanstack";
+import { authorDefaultColumns, authorDefaultGrid } from "./Author.columns";
+import { useAuthorDefaultGrid } from "./Author.grid";
+import { useCreateAuthor, useDeleteAuthor, useUpdateAuthor } from "./Author.hooks";
+
+const pages = (total: number, size: number): number => Math.ceil(total / size);
+
+/** The props of an <EntityGrid> released before rowCount could be undefined. */
+interface OlderGridProps { rowCount: number; isLoading?: boolean }
+
+export function Authors() {
+  const grid = useAuthorDefaultGrid();
+  const remove = useDeleteAuthor();
+  useCreateAuthor();
+  useUpdateAuthor();
+  const older: OlderGridProps = { rowCount: grid.rowCount, isLoading: grid.isLoading };
+  const last: number = grid.rowCount > 0 ? pages(grid.rowCount, 25) - 1 : 0;
+  return (
+    <div>
+      <button onClick={() => remove.mutate(older.rowCount)}>{grid.rowCount + last}</button>
+      <EntityGrid {...grid} columns={authorDefaultColumns} grid={authorDefaultGrid} />
+    </div>
+  );
+}
+`);
+      expect(typeErrors(dir, ["app.tsx", "Author.hooks.ts", "Author.grid.ts", "Author.columns.tsx"])).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
+
+const PACKAGES = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const CLIENT = resolve(PACKAGES, "../../../client/web/packages");
+
+/** The type errors in `files` and in every generated module they import; the packages' own
+ *  source is not this test's subject. */
+function typeErrors(dir: string, files: string[]): string[] {
+  const packageDir = (from: string, name: string) =>
+    dirname(createRequire(join(from, "package.json")).resolve(`${name}/package.json`));
+  const client = (name: string) => packageDir(join(CLIENT, "tanstack"), name);
+  const codegen = (name: string) => packageDir(join(PACKAGES, "codegen-ts"), name);
+  const program = ts.createProgram(files.map((f) => join(dir, f)), {
+    strict: true, noEmit: true, skipLibCheck: true, types: [],
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler, jsx: ts.JsxEmit.ReactJSX, baseUrl: dir,
+    paths: {
+      react: [client("@types/react")],
+      "react/jsx-runtime": [join(client("@types/react"), "jsx-runtime")],
+      "@tanstack/react-query": [client("@tanstack/react-query")],
+      "@tanstack/react-table": [client("@tanstack/react-table")],
+      zod: [codegen("zod")],
+      "drizzle-orm": [codegen("drizzle-orm")],
+      "drizzle-orm/*": [join(codegen("drizzle-orm"), "*")],
+      // Source, not dist: a stale build must not answer for the code under test.
+      "@metaobjectsdev/tanstack": [join(CLIENT, "tanstack/src/index.ts")],
+      "@metaobjectsdev/runtime-web": [join(CLIENT, "runtime-web/src/index.ts")],
+      "@metaobjectsdev/runtime-ts/drizzle-fastify": [join(PACKAGES, "runtime-ts/src/drizzle-fastify/index.ts")],
+    },
+  });
+  return ts.getPreEmitDiagnostics(program)
+    .filter((d) => d.file === undefined || d.file.fileName.startsWith(dir))
+    .map((d) => `${basename(d.file?.fileName ?? "")}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`);
+}

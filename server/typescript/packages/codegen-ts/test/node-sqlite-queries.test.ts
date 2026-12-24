@@ -38,6 +38,7 @@ const MODEL = JSON.stringify({
       id, key,
       { "field.string": { name: "name", "@required": true, ...list } },
       { "field.object": { name: "home", "@objectRef": "Address", "@storage": "flattened" } },
+      { "identity.secondary": { name: "nameKey", "@fields": "name" } },
     ] } },
     { "object.entity": { name: "Item", children: [
       { "source.rdb": { "@table": "items" } },
@@ -56,6 +57,7 @@ const MODEL = JSON.stringify({
       { "field.timestamp": { name: "seenAt", ...list } },
       { "field.timestamp": { name: "localAt", "@localTime": true, ...list } },
       { "field.duration": { name: "wait" } },
+      { "field.int": { name: "rank", "@default": 3 } },
       { "field.object": { name: "size", "@objectRef": "Dimensions", "@storage": "jsonb" } },
       { "field.object": { name: "parts", "@objectRef": "Dimensions", "@storage": "jsonb", isArray: true } },
       { "field.map": { name: "extras", "@valueType": "int" } },
@@ -77,6 +79,12 @@ const MODEL = JSON.stringify({
       { "field.int": { name: "sort", ...list } },
       { "field.int": { name: "limit", ...list } },
       { "field.string": { name: "offset", ...list } },
+      // A parameter may not take the name of the finder's own local, or a reserved word.
+      { "field.int": { name: "row" } },
+      { "field.enum": { name: "class", "@values": ["a", "b"] } },
+      { "identity.secondary": { name: "place", "@fields": ["row", "class"] } },
+      { "identity.secondary": { name: "samePlace", "@fields": ["row", "class"] } },
+      { "identity.secondary": { name: "live", "@fields": ["offset"], "@where": "sort > 0" } },
     ] } },
     { "object.entity": { name: "Parcel", children: [
       { "source.rdb": { "@table": "parcels", "@role": "primary" } },
@@ -87,21 +95,27 @@ const MODEL = JSON.stringify({
       { "field.string": { name: "storeName", ...list, children: [{ "origin.passthrough": { "@from": "Store.name", "@via": "Parcel.store" } }] } },
       { "identity.reference": { name: "storeRef", "@fields": "storeId", "@references": "Store" } },
       { "relationship.association": { name: "store", "@cardinality": "one", "@objectRef": "Store" } },
+      { "identity.secondary": { name: "refKey", "@fields": "ref" } },
     ] } },
     { "object.projection": { name: "StoreCard", children: [
       { "source.rdb": { "@kind": "view", "@view": "v_store_card" } },
       { "field.long": { name: "id", extends: "Store.id" } },
       { "field.string": { name: "name", extends: "Store.name", ...list } },
       { "identity.primary": { name: "pk", extends: "Store.pk" } },
+      { "identity.secondary": { name: "nameKey", extends: "Store.nameKey" } },
     ] } },
     { "object.entity": { name: "Payment", "@discriminator": "kind", children: [
       { "source.rdb": { "@table": "payments" } },
       id, key,
       { "field.enum": { name: "kind", "@values": ["Card", "Cash"], "@required": true, ...list } },
       { "field.int": { name: "cents", "@required": true, ...list } },
+      { "field.string": { name: "receipt" } },
+      { "identity.secondary": { name: "receiptKey", "@fields": "receipt" } },
     ] } },
     { "object.entity": { name: "CardPayment", extends: "Payment", "@discriminatorValue": "Card", children: [
       { "field.string": { name: "last4", "@required": true, ...list } },
+      { "field.string": { name: "token" } },
+      { "identity.secondary": { name: "tokenKey", "@fields": "token" } },
     ] } },
     { "object.entity": { name: "CashPayment", extends: "Payment", "@discriminatorValue": "Cash", children: [
       { "field.boolean": { name: "changeGiven" } },
@@ -181,11 +195,14 @@ await call("createItem", { name: "lamp", storeId: 1, weight: 0.1, price: "0.30" 
 await call("createItem", { name: "Desk'); DROP TABLE items;--", score: 7, views: 0 });
 await call("createItem", { name: null });
 await call("createItem", { name: "bad", score: null });
+await call("createItem", { name: "Emptied", rank: null, createdAt: null, updatedAt: null, size: null, tags: null });
+await call("createItem", { name: "bad", active: null });
 await call("createItem", { score: 1 });
 await call("createItem", { name: "bad", status: "gone" });
 await call("createItem", { name: "bad", level: "middle" });
 await call("createItem", { name: "bad", score: "three" });
 await call("createItem", { name: "bad", storeId: 99 });
+await call("insertPreservingItem", { name: "Stamped", createdAt: null });
 await call("insertPreservingItem", { name: "Old", createdAt: "2001-01-01T00:00:00Z", updatedAt: "2002-01-01T00:00:00Z" });
 await call("findItemById", 1);
 await call("findItemById", 404);
@@ -295,6 +312,23 @@ refused("an integer no number holds", () => S.findItemById(mine, 1));
 refused("a stored int no member has", () => { mine.exec("PRAGMA ignore_check_constraints = ON; UPDATE items SET level = 99 WHERE id = 3"); S.findItemById(mine, 3); });
 mine.exec("UPDATE items SET price = 1e21 WHERE id = 4");
 out.extra.bigDecimal = S.findItemById(mine, 4).price;
+// Keys, which the Drizzle module has no finder for.
+S.createCardPayment(mine, { cents: 7, last4: "1111", receipt: "R1", token: "T1" });
+S.createSlot(mine, { sort: 4, row: 5, class: "a" });
+S.createSlot(mine, { sort: 5, row: 5, class: "b" });
+S.createParcel(mine, { ref: "P9", storeId: 2 });
+out.extra.byKey = [
+  S.findStoreByName(mine, "South")?.id, S.findStoreByName(mine, "Nowhere"), S.findStoreCardByName(mine, "South")?.id,
+  S.findSlotByRowAndClass(mine, 5, "b")?.sort, S.findSlotByRowAndClass(mine, 5, "c' OR 1=1")?.sort,
+  S.findParcelByRef(mine, "P9")?.storeName,
+  S.findPaymentByReceipt(mine, "R1")?.last4, S.findCardPaymentByReceipt(mine, "R1")?.last4, S.findCashPaymentByReceipt(mine, "R1"),
+  S.findCardPaymentByToken(mine, "T1")?.last4,
+].map((v) => v ?? null);
+// Pages over equal sort values, joined, are the rows in key order, although an index holds them otherwise.
+mine.exec("CREATE INDEX slot_ties ON slots (\"limit\" ASC, id DESC)");
+for (let i = 0; i < 6; i += 1) S.createSlot(mine, { limit: 77, sort: 100 - i });
+const paged = (sort) => [0, 2, 4].flatMap((offset) => S.listSlots(mine, { and: [{ limit: 77 }], sort, limit: 2, offset })).map((r) => r.sort);
+out.extra.ties = [paged("limit:asc"), paged("limit:desc")];
 out.extra.itemsLeft = mine.prepare("SELECT count(*) AS n FROM items").get().n;
 console.log(JSON.stringify(out));
 `;
@@ -365,8 +399,22 @@ describe("node:sqlite queries match the generated Drizzle queries and routes", (
     report = JSON.parse(run.stdout) as Report;
   }, 60_000);
 
-  test("every query function exists under the same name", () => {
-    expect(report.functions.mine).toEqual(report.functions.theirs);
+  test("every query function exists under the same name, beside a finder for each unique key", () => {
+    const keyed = [
+      "findCardPaymentByReceipt", "findCardPaymentByToken", "findCashPaymentByReceipt", "findParcelByRef", "findPaymentByReceipt",
+      "findSlotByRowAndClass", "findStoreByName", "findStoreCardByName",
+    ];
+    expect(report.functions.mine.filter((f) => !report.functions.theirs.includes(f))).toEqual(keyed);
+    expect(report.functions.mine.filter((f) => !keyed.includes(f))).toEqual(report.functions.theirs);
+  });
+
+  test("a unique key finds its row, and a subtype's finder only its own", () => {
+    expect(report.extra["byKey"]).toEqual([2, null, 2, 5, null, "South", "1111", "1111", null, "1111"]);
+  });
+
+  test("rows with equal sort values come in key order across pages", () => {
+    const inserted = [100, 99, 98, 97, 96, 95];
+    expect(report.extra["ties"]).toEqual([inserted, inserted]);
   });
 
   test("each call returns what the Drizzle query returns, or is refused where it is", () => {
@@ -390,11 +438,11 @@ describe("node:sqlite queries match the generated Drizzle queries and routes", (
     for (const [name, status] of Object.entries(report.extra).filter(([, v]) => typeof v === "number" && v >= 200)) {
       expect([name, status]).toEqual([name, 400]);
     }
-    expect(report.extra["itemsLeft"]).toBe(5);
+    expect(report.extra["itemsLeft"]).toBe(8);
   });
 
   test("an offset needs no limit, and a subtype's create pins its discriminator", () => {
-    expect(report.extra["offsetAlone"]).toEqual([4, 5]);
+    expect(report.extra["offsetAlone"]).toEqual([4, 5, 6, 7, 8]);
     expect(report.extra["pinned"]).toBe("Cash");
   });
 
@@ -409,6 +457,16 @@ describe("node:sqlite queries match the generated Drizzle queries and routes", (
 describe("the emitted modules", () => {
   const files = (dir: string): string[] =>
     readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.startsWith(".metaobjects")).sort();
+
+  const diagnostics = (dir: string, of: readonly string[]): string[] => {
+    const program = ts.createProgram(of.map((f) => join(dir, f)), {
+      strict: true, noEmit: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true, noUnusedLocals: true,
+      noUnusedParameters: true, noPropertyAccessFromIndexSignature: true, verbatimModuleSyntax: true, isolatedModules: true,
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+      skipLibCheck: true, types: ["bun-types"],
+    });
+    return ts.getPreEmitDiagnostics(program).map((d) => `${d.file?.fileName.slice(dir.length)}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
+  };
 
   for (const layout of ["flat", "package"] as const) {
     test(`${layout} layout: import only the DatabaseSync type and compile under the strictest settings`, async () => {
@@ -427,17 +485,45 @@ describe("the emitted modules", () => {
         'export const named: SlotFilter = { limit: 5, sort: "sort:desc", and: [{ sort: { gt: 1 }, offset: "a", or: [{ limit: 20 }] }] };',
         "// @ts-expect-error a page is not taken in a branch, where the name is the field's",
         'export const paged: SlotFilter = { and: [{ sort: "sort:desc" }] };',
+        'import type { DatabaseSync } from "node:sqlite";',
+        `import { createItem, type ItemCreate } from "./${at}Item.sqlite";`,
+        "declare const db: DatabaseSync;",
+        "// A create type hands project code no null; the create function takes it, and takes null.",
+        "export const typed = (item: ItemCreate): unknown => createItem(db, item);",
+        'export const nulls = (): unknown => createItem(db, { name: "a", score: null, createdAt: null });',
+        "// @ts-expect-error the create type itself holds none",
+        'export const held: ItemCreate = { name: "a", score: null };',
+        "// @ts-expect-error a required field takes none anywhere",
+        "export const required = (): unknown => createItem(db, { name: null });",
         "",
       ].join("\n"));
-      const program = ts.createProgram(files(dir).map((f) => join(dir, f)), {
-        strict: true, noEmit: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true, noUnusedLocals: true,
-        noUnusedParameters: true, noPropertyAccessFromIndexSignature: true, verbatimModuleSyntax: true, isolatedModules: true,
-        target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
-        skipLibCheck: true, types: ["bun-types"],
-      });
-      expect(ts.getPreEmitDiagnostics(program).map((d) => `${d.file?.fileName.slice(dir.length)}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`)).toEqual([]);
-    });
+      expect(diagnostics(dir, files(dir))).toEqual([]);
+    }, 60_000);
   }
+
+  test("a unique key named like a reverse finder declares no second function", async () => {
+    const dir = scratch();
+    const model = JSON.stringify({
+      "metadata.root": { package: "acme::news", children: [
+        { "object.entity": { name: "Owner", children: [
+          { "source.rdb": { "@table": "owners" } },
+          { "field.string": { name: "code" } },
+          { "identity.primary": { name: "pk", "@fields": "code" } },
+        ] } },
+        { "object.entity": { name: "NewsSettings", children: [
+          { "source.rdb": { "@table": "news_settings" } },
+          id, key,
+          { "field.string": { name: "ownerCode" } },
+          { "field.string": { name: "ownerCodeIn" } },
+          { "identity.reference": { name: "ownerRef", "@fields": "ownerCode", "@references": "Owner" } },
+          { "identity.secondary": { name: "ownerKey", "@fields": "ownerCode" } },
+          { "identity.secondary": { name: "ownerInKey", "@fields": "ownerCodeIn" } },
+        ] } },
+      ] },
+    });
+    await generate(dir, await load(model), [nodeSqliteQueriesFile()]);
+    expect(diagnostics(dir, files(dir))).toEqual([]);
+  }, 60_000);
 
   test("the filter option narrows the objects, and none covered writes no support module", async () => {
     const dir = scratch();

@@ -1,6 +1,6 @@
 {
- "release": "1.3.4",
- "source": "metaobjects 1.3.4 from PyPI, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.3.6",
+ "source": "metaobjects 1.3.6 from PyPI, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "metaobjects": [
    "DirectorySource",
@@ -81,11 +81,18 @@
    "shipped_stack_id"
   ],
   "metaobjects.api_settings": [
+   "API_KEY_GUARD",
    "API_KEY_PAGINATION",
    "API_KEY_UNKNOWN_FIELDS",
    "ApiPagination",
    "ApiSettings",
+   "DEFAULT_MAX_PAGE_LIMIT",
+   "DEFAULT_PAGE_LIMIT",
+   "GUARD_MODES",
+   "GUARD_OPEN",
+   "GUARD_REQUIRED",
    "INIT_DEFAULT_LIMIT",
+   "INIT_GUARD",
    "INIT_MAX_LIMIT",
    "PAGINATION_KEY_DEFAULT_LIMIT",
    "PAGINATION_KEY_MAX_LIMIT",
@@ -155,6 +162,7 @@
    "TEMPLATE_SPEC_FILENAME",
    "UNKNOWN_ATTR_GEN_ADVICE",
    "VERSION_FLAGS",
+   "WARN_ROUTES_UNGUARDED",
    "gen_state_dir_for",
    "legacy_docs_message",
    "legacy_template_spec_message",
@@ -241,6 +249,15 @@
    "snake_case_option",
    "stable_name_of",
    "unsatisfied_requires"
+  ],
+  "metaobjects.codegen.generator_skeleton": [
+   "NAME_PATTERN",
+   "SCOPES",
+   "class_name_for",
+   "factory_name_for",
+   "is_kebab",
+   "module_stem",
+   "render_generator_skeleton"
   ],
   "metaobjects.codegen.generators": [],
   "metaobjects.codegen.generators.agent_docs_generator": [
@@ -360,6 +377,7 @@
    "DEFAULT_REPORT_MAX_ROWS",
    "EXPORT_RUNTIME_MODULE",
    "EXPORT_WRITER_MODULE",
+   "GUARD_RUNTIME_MODULE",
    "OWNED_RUNTIME",
    "REPORT_EXPORT_GENERATOR",
    "RUNTIME_MODULES",
@@ -367,9 +385,45 @@
    "RUNTIME_SUBPACKAGE",
    "ReverseFk",
    "RouterGenerator",
+   "SERVICE_GENERATOR",
    "render_router",
    "reverse_fks_for",
    "router_generator"
+  ],
+  "metaobjects.codegen.generators.security_tests_generator": [
+   "DEFAULT_API_PREFIX",
+   "DEFAULT_HARNESS_MODULE",
+   "GENERATOR_NAME",
+   "OUTPUT_FILENAME",
+   "SecurityTestsGenerator",
+   "security_tests_generator"
+  ],
+  "metaobjects.codegen.generators.service_generator": [
+   "OWNED_RUNTIME",
+   "RUNTIME_MODULES",
+   "RUNTIME_SOURCE_DIR",
+   "RUNTIME_SUBPACKAGE",
+   "ServiceGenerator",
+   "key_type",
+   "method_name",
+   "output_type",
+   "permissions_of",
+   "service_generator",
+   "service_module",
+   "use_object"
+  ],
+  "metaobjects.codegen.generators.service_routes_generator": [
+   "DEFAULT_API_PREFIX",
+   "OWNED_RUNTIME",
+   "RUNTIME_MODULES",
+   "RUNTIME_SOURCE_DIR",
+   "RUNTIME_SUBPACKAGE",
+   "ServiceRoutesGenerator",
+   "known_constant",
+   "path_param",
+   "route_path",
+   "routes_module",
+   "service_routes_generator"
   ],
   "metaobjects.codegen.generators.shared_model_generator": [
    "SharedModelError",
@@ -454,6 +508,18 @@
    "claimed_module_path",
    "module_scope_label"
   ],
+  "metaobjects.codegen.operation_walk": [
+   "Operation",
+   "OperationPackage",
+   "OperationWalkError",
+   "collection_path",
+   "covered",
+   "crud_permissions_by_package",
+   "model_operations",
+   "operation_permission",
+   "packages_of",
+   "path_variables"
+  ],
   "metaobjects.codegen.orphan_sweep": [
    "SweepResult",
    "in_sweep_scope",
@@ -530,6 +596,10 @@
    "walk_requirements",
    "witness_key_collisions",
    "witness_key_of"
+  ],
+  "metaobjects.codegen.route_surface": [
+   "RouteSurface",
+   "route_surface"
   ],
   "metaobjects.codegen.runner": [
    "GeneratedSyntaxError",
@@ -710,6 +780,14 @@
    "is_truthy_flag",
    "requested_format"
   ],
+  "metaobjects.codegen.runtime.service_runtime": [
+   "BodyContext",
+   "FORBIDDEN",
+   "NOT_FOUND",
+   "PermissionRequest",
+   "ServiceRefusal",
+   "UNAUTHENTICATED"
+  ],
   "metaobjects.codegen.runtime.shared_predicates": [
    "DURATION_WIRE_MODULE",
    "READ_ONLY_ROUTED_KINDS",
@@ -721,6 +799,13 @@
    "has_literal_default",
    "is_read_only_routed",
    "is_sql_expr_default"
+  ],
+  "metaobjects.codegen.security_tests_walk": [
+   "SURFACES",
+   "SecurityTestCase",
+   "SecurityTestPlan",
+   "SecurityTestRoute",
+   "security_tests_plan"
   ],
   "metaobjects.codegen.skip": [
    "ABSENT",
@@ -1089,6 +1174,7 @@
    "ops_for_subtype",
    "origin_filter_entity",
    "run_validations",
+   "strict_unknown_attr_errors",
    "validate_expr_node"
   ],
   "metaobjects.meta": [],

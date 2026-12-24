@@ -14,17 +14,24 @@
       "format": "int64"
     },
     "limitCents": {
-      "type": "integer",
+      "type": [
+        "integer",
+        "null"
+      ],
       "format": "int64"
     },
     "status": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "enum": [
         "draft",
         "submitted",
         "approved",
         "rejected",
-        "cancelled"
+        "cancelled",
+        null
       ]
     }
   },

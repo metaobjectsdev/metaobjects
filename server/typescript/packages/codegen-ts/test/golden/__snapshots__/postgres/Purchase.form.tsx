@@ -2,7 +2,7 @@
 // Source metadata: Purchase (Purchase)
 // Extend in your own module (e.g. Purchase.extra.tsx) — nothing imports it for you.
 
-import { useEntityForm } from "@metaobjectsdev/react";
+import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { Purchase, PurchaseInsertSchema, type Purchase as PurchaseRow, PurchaseUpdateSchema } from "./Purchase";

@@ -50,6 +50,7 @@ document for that corpus.
 | `report` | The api-contract `report/` model: served reports, and the rest of the model around them. |
 | `rules` | The api-contract `rules/` model: a declared command with transitions, a permission and a business error, and a public query. |
 | `secret-fields` | The api-contract `secret-fields/` model: a credential is not on the wire. |
+| `strict-small-integer` | The strict profile writes a `field.int` range of at most 16 values as an integer `enum`; a wider or open range, and a `field.long`, stay prose. |
 | `tph` | The api-contract `tph/` model: a polymorphic base and per-subtype routes. |
 | `tph-shared-marks` | Subtypes sharing a column that only one declaration marks as a credential or `@formExclude`. |
 | `write-through` | The api-contract `write-through/` model. |

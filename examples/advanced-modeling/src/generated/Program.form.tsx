@@ -9,7 +9,7 @@ import { Controller, type SubmitHandler, useFieldArray } from "react-hook-form";
 import { z } from "zod";
 import { Program, ProgramInsertSchema, type Program as ProgramRow, ProgramUpdateSchema } from "./Program";
 
-const BLANK_OPTIONAL_FIELDS = ["status", "summary"] as const;
+const BLANK_OPTIONAL_FIELDS = ["status", "summary", "priceCents"] as const;
 
 /**
  * Normalize blank optional inputs on the way out of the form (#223).
@@ -19,7 +19,7 @@ const BLANK_OPTIONAL_FIELDS = ["status", "summary"] as const;
 function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = { ...values };
   for (const key of BLANK_OPTIONAL_FIELDS) {
-    if (out[key] !== "") {
+    if (out[key] !== "" && (isEdit || out[key] !== undefined)) {
       continue;
     }
     if (isEdit) {

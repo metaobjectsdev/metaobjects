@@ -9,15 +9,11 @@ import com.metaobjects.generator.DocsSiteGenerator;
 import com.metaobjects.generator.Generator;
 import com.metaobjects.generator.GeneratorBase;
 import com.metaobjects.generator.ProjectClassLoaderAware;
-import com.metaobjects.generator.RunAware;
+import com.metaobjects.generator.GeneratorSuite;
 import com.metaobjects.generator.SharedModelGenerator;
-import com.metaobjects.generator.direct.MultiFileDirectGeneratorBase;
-import com.metaobjects.generator.spring.SpringRenderHelperGenerator;
-import com.metaobjects.generator.template.TemplateScopeGenerator;
 import com.metaobjects.loader.LoaderConfigurable;
 import com.metaobjects.loader.LoaderConfigurationConstants;
 import com.metaobjects.loader.LoaderOptions;
-import com.metaobjects.generator.EmitsPhysicalNameConstants;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.generator.util.HashManifest;
 import com.metaobjects.generator.util.OrphanSweep;
@@ -856,9 +852,7 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
      */
     protected Map<String, HashManifest.Provenance> committedFilesBeside(Path genStateDir, Path projectRoot,
                                                                         boolean narrowed) {
-        Map<String, HashManifest.Provenance> provenance = HashManifest.loadProvenance(genStateDir);
-        if (narrowed) return provenance;
-        Map<String, HashManifest.Owner> owners = HashManifest.loadOwners(genStateDir);
+        if (narrowed) return HashManifest.loadProvenance(genStateDir);
         Set<HashManifest.Owner> runOwners = new HashSet<>();
         List<Path> runDirs = new ArrayList<>();
         for (GeneratorParam g : getGenerators() != null ? getGenerators() : List.<GeneratorParam>of()) {
@@ -867,25 +861,8 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
             String dir = mergeAndOverwriteArgs(g).get(GeneratorBase.ARG_OUTPUTDIR);
             if (dir != null) runDirs.add(Path.of(dir).toAbsolutePath().normalize());
         }
-        Path root = projectRoot.toAbsolutePath().normalize();
-        Map<String, HashManifest.Provenance> out = new LinkedHashMap<>();
-        for (Map.Entry<String, HashManifest.Provenance> e : provenance.entrySet()) {
-            Path file = root.resolve(e.getKey()).normalize();
-            boolean inRunDir = runDirs.stream().anyMatch(file::startsWith);
-            if (!OrphanSweep.isCandidate(owners.get(e.getKey()), inRunDir, runOwners, this::configuredOwners)) {
-                out.put(e.getKey(), e.getValue());
-            }
-        }
-        return out;
-    }
-
-    /** The order a run executes {@code generators} in, as indices: declaration order, with every
-     *  generator that reads the run's output ({@link Generator#readsRunOutput}) after every other. */
-    static List<Integer> runOrder(List<Generator> generators) {
-        List<Integer> order = new ArrayList<>();
-        for (int i = 0; i < generators.size(); i++) if (!generators.get(i).readsRunOutput()) order.add(i);
-        for (int i = 0; i < generators.size(); i++) if (generators.get(i).readsRunOutput()) order.add(i);
-        return order;
+        return GeneratorSuite.committedFilesBeside(genStateDir, projectRoot, false, runOwners, runDirs,
+                this::configuredOwners);
     }
 
     /** What the manifest's {@code generatedBy} names {@code gen}, declared by {@code param} ({@code null}: undeclared). */
@@ -911,7 +888,7 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
                                               Map<GeneratorParam, Map<String, String>> argOverridesByGenerator) {
         List<Generator> generatorImpls = new ArrayList<>();
         // The args each generator will receive, in the same order — held back until the
-        // whole suite is built. See the EmitsPhysicalNameConstants pass below: a generator
+        // whole suite is built. See GeneratorSuite.wire below: a generator
         // cannot answer "will <Entity>Names exist alongside my output?" on its own, and this
         // method is the one place that knows the answer.
         List<Map<String, String>> argsByGenerator = new ArrayList<>();
@@ -957,23 +934,8 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
             }
         }
 
-        // NO MAGIC STRINGS — derive `useNames` from the SUITE, then hand every generator its
-        // args. A generator that references `<Entity>Names` in a run with no names
-        // generator emits code referencing a type nothing generated, so the substitution
-        // shipped as an opt-in defaulting OFF and stayed off in practice. This is the
-        // aggregation point that makes it safe to default from the run instead: the same
-        // decision TypeScript makes from its `emitsNames` generator marker and C# from
-        // GeneratorRegistry.IncludesNames. An explicit `<useNames>` in the pom still wins.
-        for ( int i = 0; i < generatorImpls.size(); i++ ) {
-            generatorImpls.get(i).setArgs(
-                EmitsPhysicalNameConstants.deriveUseNames( argsByGenerator.get(i), generatorImpls ) );
-        }
-        // A generator whose output depends on its siblings (the routes generator mounts a
-        // report's ?format branch only beside a report-export generator) is handed the suite.
-        List<Generator> run = Collections.unmodifiableList( generatorImpls );
-        for ( Generator impl : generatorImpls ) {
-            if ( impl instanceof RunAware ) ((RunAware) impl).setRun( run );
-        }
+        // Wire the suite: `useNames` derived from it, and every RunAware generator handed it.
+        GeneratorSuite.wire( generatorImpls, argsByGenerator );
 
         return generatorImpls;
     }
@@ -984,16 +946,11 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
      * resolves it against the shell's working directory, so {@code mvn -f <module>/pom.xml}
      * run from anywhere else read templates from, and wrote output to, the wrong place.
      */
-    static final Set<String> PATH_ARGS = Set.of(
-            GeneratorBase.ARG_OUTPUTDIR,
-            MultiFileDirectGeneratorBase.ARG_FINALOUTPUTDIR,
-            TemplateScopeGenerator.ARG_TEMPLATES_DIR,
-            // Kotlin's render helper reads the same key (KotlinRenderHelperGenerator.ARG_TEMPLATE_ROOT).
-            SpringRenderHelperGenerator.ARG_TEMPLATE_ROOT);
+    static final Set<String> PATH_ARGS = com.metaobjects.generator.cli.PathArgs.SINGLE;
 
     /** Generator args holding a comma-separated list of filesystem paths, resolved like {@link #PATH_ARGS}
      *  element by element (the shared-model generator's {@code files}). */
-    static final Set<String> PATH_LIST_ARGS = Set.of(SharedModelGenerator.ARG_FILES);
+    static final Set<String> PATH_LIST_ARGS = com.metaobjects.generator.cli.PathArgs.LISTS;
 
     public Map<String, String> mergeAndOverwriteArgs(GeneratorParam g) {
 
@@ -1206,38 +1163,10 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
 
         MetaDataLoader loader = configurable.getLoader();
 
-        // ADR-0058 — the project's physical-naming rules, set on the loaded root so every
-        // resolver downstream of this load (codegen, OMDB) reads the one setting.
-        loader.getRoot().setPhysicalNaming(resolvePhysicalNaming(srcDir));
-        // The project's config file is read once; each setting below is mapped from it.
-        java.util.Optional<com.metaobjects.config.NeutralConfig> projectConfig = resolveProjectConfig(srcDir);
-        // ADR-0019 Amendment 2 — the wire setting, from the same file, read by the generators.
-        loader.getRoot().setWireFormat(projectConfig
-                .map(com.metaobjects.config.NeutralConfig::getWireFormat)
-                .orElse(com.metaobjects.config.WireFormat.DEFAULT));
-        // The enum storage defaults (`enums`), from the same file, read by the table generators.
-        loader.getRoot().setEnumDefaults(projectConfig
-                .map(com.metaobjects.config.NeutralConfig::getEnumDefaults)
-                .orElse(com.metaobjects.config.EnumDefaults.DEFAULT));
-        // The `api` block (`api.pagination`, `api.unknownFields`), from the same file, read by the generators.
-        loader.getRoot().setApiSettings(projectConfig
-                .map(com.metaobjects.config.NeutralConfig::getApiSettings)
-                .orElse(com.metaobjects.config.ApiSettings.DEFAULT));
-        // Whether the project sets `tenancy` (ADR-0072): the data-access generators then refuse.
-        loader.getRoot().setTenancySet(projectConfig
-                .map(com.metaobjects.config.NeutralConfig::isTenancySet).orElse(false));
-        // Whether it lists `appendOnly` objects (ADR-0074): the same generators refuse.
-        loader.getRoot().setAppendOnlySet(projectConfig
-                .map(com.metaobjects.config.NeutralConfig::isAppendOnlySet).orElse(false));
-        // The `rules` block (`rules.permissions.names`), from the same file, read by the service generators.
-        loader.getRoot().setRulesSettings(projectConfig
-                .map(com.metaobjects.config.NeutralConfig::getRulesSettings)
-                .orElse(com.metaobjects.config.RulesSettings.DEFAULT));
-        // The `migrate` schema settings (foreignKeyIndexes, conventions, dialect), read by the
-        // table generators so a mapping declares the indexes `meta migrate` creates.
-        loader.getRoot().setMigrateSettings(projectConfig
-                .map(com.metaobjects.config.NeutralConfig::getMigrateSettings)
-                .orElse(com.metaobjects.config.MigrateSettings.DEFAULT));
+        // The project's config file, read once: physical naming (ADR-0058), the wire form
+        // (ADR-0019 Amendment 2), the enum defaults and the api/rules/migrate blocks, set on the
+        // loaded root so every resolver downstream of this load reads the one setting.
+        com.metaobjects.config.ProjectSettings.apply(loader.getRoot(), resolveProjectConfig(srcDir));
 
         getLog().info("MetaData Mojo > Create Loader: " + loader.toString());
 

@@ -30,7 +30,9 @@ but the semantics are one contract — call them **PATCH-1..7** (FR-035):
 - **PATCH-2 (tristate — absent ≠ null).** An explicit `null` sets the column NULL
   and is valid only on a non-`@required` field (else a validation error). An
   *omitted* field is left alone. This is JSON-Merge-Patch present-key semantics
-  with `null` meaning *set null*, not *delete*.
+  with `null` meaning *set null*, not *delete*. A create reads `null` the same way:
+  `null` stores NULL, and an omitted field takes its `@default`
+  ([api-contract.md](api-contract.md#defaults-on-create)).
 - **PATCH-3 (settable set).** Never settable: the primary key, the TPH
   discriminator, `@mutability: "readOnly"` fields, `@mutability: "writeOnce"` fields
   (settable on POST, frozen thereafter), `origin.*`-derived fields.
@@ -108,14 +110,23 @@ await updateAuthor(db, 42, { bio: "…" });   // writes ONE column; a renamed fi
 ```
 
 The create side is typed the same way: `create<Entity>(db, data: <Entity>Create)`, where
-`<Entity>Create` is `z.input<typeof <Entity>InsertSchema>` (and `insertPreserving<Entity>`
+`<Entity>Create` is `z.input` of `<Entity>InsertSchema` (and `insertPreserving<Entity>`
 takes `<Entity>CreatePreserving`; a TPH subtype's `create<Sub>` / `update<Sub>ById` take
 `<Sub>Create` / `Partial<<Sub>Create>`). A misspelt or missing field is a compile error at
 the call site, and the schema still validates at runtime, so a caller holding an untyped
 request body casts it (`body as AuthorCreate`) and relies on that parse. The generated
-queries module spells the parameter as `z.input<typeof <Entity>InsertSchema>` (the same
-type) rather than importing the alias, so a queries generator you ejected before the alias
+queries module spells the parameter as `z.input<typeof …>` of the schema the function parses
+with rather than importing the alias, so a queries generator you ejected before the alias
 existed keeps compiling against the current engine.
+
+That schema is `<Entity>InsertWithNullsSchema` where the entity has a field a create may set to
+null, and `<Entity>InsertSchema` where it has none. The first is the insert schema plus an
+explicit `null` for those fields, and the generated routes and service use it too. So
+`create<Entity>` takes every `<Entity>Create`, and also a null for those fields.
+`<Entity>InsertSchema`, `<Entity>Create` and the generated form never hold one, so the insert
+schema is the one to build your own schema on:
+`AuthorInsertSchema.shape.bio.unwrap()` is a required `bio`, which refuses a missing value and
+a null.
 
 **Kotlin** — the generated repository ships both a full `update(id, dto)` and a
 `patch` that takes the Exposed statement lambda, so a renamed/dropped column is a

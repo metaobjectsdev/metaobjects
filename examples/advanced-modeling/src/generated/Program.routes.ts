@@ -8,7 +8,7 @@ import { db } from "../db";
 import {
   Program,
   ProgramFilterAllowlist,
-  ProgramInsertSchema,
+  ProgramInsertWithNullsSchema,
   ProgramSortAllowlist,
   ProgramUpdateSchema,
   programs,
@@ -43,7 +43,7 @@ export async function programRoutes(fastify: FastifyInstance) {
       path: Program.$path,
       db,
       table: programs,
-      insertSchema: ProgramInsertSchema,
+      insertSchema: ProgramInsertWithNullsSchema,
       updateSchema: ProgramUpdateSchema,
       filterAllowlist: ProgramFilterAllowlist,
       sortAllowlist: ProgramSortAllowlist,

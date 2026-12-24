@@ -755,7 +755,7 @@ is held to `fixtures/verify-conformance/` with no ledgered case.
 
 | Port | Bare command (runs this check) | This check alone |
 |---|---|---|
-| TypeScript | `meta verify` | `meta verify --templates` |
+| TypeScript | `meta verify` (bodies under `prompts/`, or the `templates` directory in `metaobjects.config.ts`, or `--prompts <dir>`) | `meta verify --templates` |
 | Java | `mvn metaobjects:verify` (needs `-Dmeta.verify.templateRoot`) | `-Dmeta.verify.mode=templates` |
 | Kotlin | `mvn metaobjects:verify` (same Maven goal) | `-Dmeta.verify.mode=templates` |
 | C# | `dotnet meta verify` (needs a `prompts/` or `templates/` directory, else exits 2) | `dotnet meta verify --templates <root>` |
