@@ -684,8 +684,8 @@ it declaratively.
 
 `meta eject` takes generator names AND library names. A library ejects its core and db
 layers, plus any add-on layer the project opts into or the command names
-(`meta eject iam/signin-db`), into your first DECLARED source root (resolved through `sources`, never a hard-coded
-directory) as `meta.<library>.<file>.yaml`, each stamped with a provenance header, and
+(`meta eject iam/signin-db`), into your first DECLARED source root (resolved through `sources`,
+never a hard-coded directory) as `meta.<library>.<file>.yaml`, each stamped with a provenance header, and
 never overwrites without `--force`. It does not edit your config.
 
 **One step remains, and the loader enforces it**: remove the library from `libraries`.
