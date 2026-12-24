@@ -91,6 +91,10 @@ projections):
 Query hooks return `UseQueryResult`; mutation hooks return `UseMutationResult` and
 invalidate the entity's query keys so lists re-fetch after writes.
 
+The create, update and delete hooks follow `routesFile({ expose })`: an entity whose
+exposure is narrowed gets fewer than five hooks, and no mutation hook for a route it
+does not expose.
+
 ## Generated grid (`tanstackGrid()`) — **opt-in per entity**
 
 Grid artifacts are the one generator pair that is **not** emitted for every entity.
@@ -126,7 +130,8 @@ entity and you get several pairs.
 ### Rendering: pair it with `tanstackGridHook()`
 
 `<EntityGrid>` is **fully controlled** — beyond `columns`/`grid`/`data` it also
-requires `rowCount`, a `state` object, and three `onChange` callbacks. Wiring that
+requires `rowCount` (which accepts `undefined` while the total is still loading and
+then shows "Total unknown"), a `state` object, and three `onChange` callbacks. Wiring that
 by hand (sorting + pagination + column filters + the `withCount=1` query and its
 `buildFilterQs` serialization) is a page of boilerplate that the metadata already
 describes, so **`tanstackGridHook()` generates it**: add it to the config and each
