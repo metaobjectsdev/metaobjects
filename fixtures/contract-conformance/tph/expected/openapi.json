@@ -2206,7 +2206,10 @@
             "maxLength": 80
           },
           "issuedCurrency": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 3
           },
           "quantity": {
@@ -2324,13 +2327,17 @@
             "maxLength": 80
           },
           "issuedCurrency": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 3
           },
           "couponAmount": {
             "type": [
               "string",
-              "number"
+              "number",
+              "null"
             ],
             "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?$",
             "description": "A decimal, as a string in JSON-number grammar or a JSON number. Precision 10, scale 2."
@@ -2450,11 +2457,17 @@
             "maxLength": 80
           },
           "issuedCurrency": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 3
           },
           "approver": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 80
           }
         },

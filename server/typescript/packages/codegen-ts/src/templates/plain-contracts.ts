@@ -228,7 +228,7 @@ class PlainContractModule {
 
   private sentMembers(fields: readonly SchemaFieldShape[]): Member[] {
     return this.fieldsOf(fields).map(([f, s]) =>
-      this.pinned(f) ?? this.member(f, s.autoSet ? this.stamp() : this.value(f, "write"), s.optional));
+      this.pinned(f) ?? this.member(f, s.autoSet ? this.stamp() : this.value(f, "write"), s.optional, s.nullable));
   }
 
   private patchMembers(): Member[] {

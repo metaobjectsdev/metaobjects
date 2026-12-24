@@ -1,0 +1,12 @@
+name: sort-declared-field
+description: >
+  GET /api/authors?sort=name:asc: `name` is marked sortable, so a list that sorts only
+  on declared fields still serves it.
+requests:
+  - id: r1
+    method: GET
+    path: /api/authors?sort=name:asc
+    expect:
+      status: 200
+      body:
+        names: ["Ada Lovelace", "Alan Turing", "Donald Knuth", "Edsger Dijkstra", "Grace Hopper"]

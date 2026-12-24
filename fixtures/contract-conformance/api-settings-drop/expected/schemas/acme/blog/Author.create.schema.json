@@ -10,7 +10,10 @@
       "maxLength": 100
     },
     "bio": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "maxLength": 1000
     },
     "createdAt": {
@@ -19,7 +22,10 @@
       "description": "An instant. A value with no offset is read as UTC."
     },
     "issuedCurrency": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "maxLength": 3
     }
   },

@@ -457,6 +457,8 @@ The following conformance fixtures gate this feature's behavior across ports:
 - [`fixtures/conformance/error-attr-filter-legacy-string/`](../../fixtures/conformance/error-attr-filter-legacy-string/) — legacy string form rejected
 - [`fixtures/conformance/loader-filterable-on-indexed-no-warning/`](../../fixtures/conformance/loader-filterable-on-indexed-no-warning/) — indexed field + `@filterable` is silent
 - [`fixtures/conformance/warning-filterable-no-index/`](../../fixtures/conformance/warning-filterable-no-index/) — `@filterable` without an index emits a warning
+- [`fixtures/conformance/warning-sortable-no-index/`](../../fixtures/conformance/warning-sortable-no-index/) — so does `@sortable`
+- [`fixtures/conformance/warning-index-lookup-leading-field/`](../../fixtures/conformance/warning-index-lookup-leading-field/) — the first field of an `index.lookup` is silent, a later one is not
 - [`fixtures/conformance/layout-data-grid-basic/`](../../fixtures/conformance/layout-data-grid-basic/) — `layout.dataGrid` columns + sort
 - [`fixtures/conformance/layout-data-grid-multiple-named/`](../../fixtures/conformance/layout-data-grid-multiple-named/) — multiple named grids per entity
 - [`fixtures/conformance/error-data-grid-bad-sort-field/`](../../fixtures/conformance/error-data-grid-bad-sort-field/) — `@defaultSortField` must be a real field

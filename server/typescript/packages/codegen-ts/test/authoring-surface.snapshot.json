@@ -42,11 +42,13 @@
   ],
   "codegen-ts/src/naming.ts": [
     "CollectionNameOptions",
+    "TS_RESERVED_WORDS",
     "collectionPascal",
     "columnNameFromField",
     "createFnName",
     "deleteByIdFnName",
     "findByIdFnName",
+    "findByKeyFnName",
     "hookListNameSegment",
     "insertPreservingFnName",
     "listFnName",

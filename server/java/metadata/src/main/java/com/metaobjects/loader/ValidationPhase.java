@@ -4667,13 +4667,14 @@ public final class ValidationPhase {
     }
 
     // =========================================================================
-     // @filterable without backing index — warning pass
+    // @filterable / @sortable without backing index — warning pass
     //
     // Mirrors TS validation-passes.ts (filterable-without-index). For every
-    // field carrying @filterable: true that is NOT a member of any identity
-    // on its owning object (primary or secondary), emit a warning. Authors
-    // should either remove @filterable or add a backing index (a secondary
-    // identity / @db.indexed).
+    // field carrying @filterable: true or @sortable: true that is NOT a member
+    // of any identity on its owning object and does NOT lead an index.lookup,
+    // emit a warning. Authors should either remove the mark or add a backing
+    // index. @db.indexed silences the warning but creates no index, so the
+    // message does not suggest it.
     //
     // Warning text MUST match the cross-port string exactly so fixtures'
     // expected-warnings.json compare byte-equal.
@@ -4704,35 +4705,38 @@ public final class ValidationPhase {
             Object raw = identity.getMetaAttr(MetaIdentity.ATTR_FIELDS, true).getValue();
             collectIdentityFields(raw, indexed);
         }
+        // An index.lookup serves the field it starts with; a later one does not help a query
+        // that names it alone. Effective: an index may inherit @fields via extends.
+        for (com.metaobjects.index.Index index : obj.getChildren(com.metaobjects.index.Index.class, true)) {
+            if (!index.hasMetaAttr(MetaIdentity.ATTR_FIELDS, true)) continue;
+            java.util.Set<String> keyed = new java.util.LinkedHashSet<>();
+            collectIdentityFields(index.getMetaAttr(MetaIdentity.ATTR_FIELDS, true).getValue(), keyed);
+            keyed.stream().findFirst().ifPresent(indexed::add);
+        }
 
         for (MetaField field : fields) {
-            if (!field.hasMetaAttr(ATTR_FILTERABLE, true)) continue;
-            Object v = field.getMetaAttr(ATTR_FILTERABLE, true).getValue();
-            boolean filterable =
-                (v instanceof Boolean) ? (Boolean) v
-                : (v instanceof String) ? "true".equalsIgnoreCase((String) v)
-                : false;
-            if (!filterable) continue;
+            boolean filterable = isTrue(field, ATTR_FILTERABLE);
+            if (!filterable && !isTrue(field, MetaField.ATTR_SORTABLE)) continue;
+            String mark = filterable ? ATTR_FILTERABLE : MetaField.ATTR_SORTABLE;
             // @db.indexed: true is an explicit escape hatch — author asserts a
             // backing index exists (or will, when supported). Mirrors TS
             // validation-passes.ts:155.
-            if (field.hasMetaAttr(ATTR_DB_INDEXED, true)) {
-                Object iv = field.getMetaAttr(ATTR_DB_INDEXED, true).getValue();
-                boolean dbIndexed =
-                    (iv instanceof Boolean) ? (Boolean) iv
-                    : (iv instanceof String) ? "true".equalsIgnoreCase((String) iv)
-                    : false;
-                if (dbIndexed) continue;
-            }
+            if (isTrue(field, ATTR_DB_INDEXED)) continue;
             if (indexed.contains(field.getShortName())) continue;
             String objName = obj.getShortName() != null ? obj.getShortName() : obj.getName();
             loader.addWarning(
                 "[filterable-without-index] field \"" + objName + "." + field.getShortName()
-                    + "\" has @filterable: true but is not part of any identity."
-                    + " Filtering on this field will sequential-scan."
-                    + " Add @db.indexed: true to the field (when supported),"
-                    + " or remove @filterable: true.");
+                    + "\" has @" + mark + ": true but is not part of any identity and leads no index.lookup. "
+                    + (filterable ? "Filtering" : "Sorting") + " on this field will sequential-scan."
+                    + " Add an index.lookup whose first field is this one, or remove @" + mark + ": true.");
         }
+    }
+
+    /** Whether the field's effective boolean attribute is true. */
+    private static boolean isTrue(MetaField field, String attr) {
+        if (!field.hasMetaAttr(attr, true)) return false;
+        Object v = field.getMetaAttr(attr, true).getValue();
+        return v instanceof Boolean ? (Boolean) v : v instanceof String && "true".equalsIgnoreCase((String) v);
     }
 
     private static void collectIdentityFields(Object raw, java.util.Set<String> out) {

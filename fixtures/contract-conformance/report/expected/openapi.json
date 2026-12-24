@@ -6818,7 +6818,10 @@
         "type": "object",
         "properties": {
           "label": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 40
           },
           "amountCents": {
@@ -7325,11 +7328,17 @@
             "minLength": 1
           },
           "sku": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "categoryId": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           }
         },
@@ -7661,7 +7670,10 @@
             "format": "int64"
           },
           "refunded": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "required": [
@@ -7875,13 +7887,19 @@
         "type": "object",
         "properties": {
           "tags": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string"
             }
           },
           "attrs": {
-            "type": "object",
+            "type": [
+              "object",
+              "null"
+            ],
             "additionalProperties": {
               "type": "string"
             }

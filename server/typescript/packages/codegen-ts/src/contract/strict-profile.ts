@@ -2,13 +2,15 @@
 // intersection of what they take, not a variant per host: the root is an object, every property is
 // required and optional ones are `["T", "null"]`, every object closes with
 // `additionalProperties: false`, and there is no `$ref`, no recursion and no constraint keyword.
-// What a keyword said moves into `description`, where a model still reads it.
+// What a keyword said moves into `description`, where a model still reads it. The one bound the
+// subset can state is a small `field.int` range: it is written as the closed set of its values.
 //
 // The shape is the one a model would fill in: the object's create shape where it has one, else its
 // read shape. A strict document has no `$schema` or `$id`, because it is pasted into a request.
 
 import type { MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
-import { type ContractShape, type JsonSchema, withNull } from "./field-schema.js";
+import { FIELD_SUBTYPE_INT } from "@metaobjectsdev/metadata/constants";
+import { type ContractShape, type JsonSchema, scalarSchema, withNull } from "./field-schema.js";
 import { ContractEmitError, ERR_CONTRACT_STRICT_UNREPRESENTABLE } from "./contract-errors.js";
 import { objectSchema, shapesOf } from "./object-schema.js";
 import { tphPlan } from "../templates/tph-discriminator.js";
@@ -25,6 +27,15 @@ const KEYWORD_PROSE: readonly (readonly [string, string])[] = [
   ["maxItems", "Maximum items"],
 ];
 
+/** The largest `field.int` range written as an `enum`, unless the project sets another. */
+export const DEFAULT_MAX_INTEGER_ENUM_VALUES = 16;
+
+export interface StrictSchemaOptions {
+  /** A `field.int` whose declared range holds at most this many values is written as an `enum` of
+   *  them; a wider one keeps its bounds as prose. `0` writes no such enum. Default: 16. */
+  readonly maxIntegerEnumValues?: number;
+}
+
 /** Pointers handed out while building, back to the object and shape each one names. */
 type Pointers = Map<string, { target: MetaObject; shape: ContractShape }>;
 
@@ -32,6 +43,7 @@ interface Walk {
   readonly root: MetaRoot;
   readonly owner: MetaObject;
   readonly pointers: Pointers;
+  readonly maxIntegerEnumValues: number;
   /** The objects being inlined, outermost first: meeting one again is a cycle. */
   readonly stack: readonly MetaObject[];
   /** The property path from the owner, for the refusal to name. */
@@ -86,16 +98,32 @@ function strictOfObject(schema: JsonSchema, walk: Walk): JsonSchema {
   };
 }
 
-function strictOfScalar(schema: JsonSchema): JsonSchema {
+/** Every value a `field.int` with a declared minimum and maximum can hold, or undefined when there
+ *  are more than `limit` of them. A long and a currency are `int64`, and keep their prose. */
+function smallIntegerRange(schema: JsonSchema, limit: number): number[] | undefined {
+  const { format, minimum, maximum } = schema;
+  if (format !== scalarSchema(FIELD_SUBTYPE_INT).format) return undefined;
+  if (typeof minimum !== "number" || typeof maximum !== "number") return undefined;
+  const first = Math.ceil(minimum);
+  const count = Math.floor(maximum) - first + 1;
+  if (count < 1 || count > limit) return undefined;
+  return Array.from({ length: count }, (_, i) => first + i);
+}
+
+function strictOfScalar(schema: JsonSchema, walk: Walk): JsonSchema {
   const nullable = isNullable(schema);
   const type = soleType(schema);
   // `inet`'s anyOf is two formats on one string.
   const formats = Array.isArray(schema.anyOf) ? schema.anyOf.map((f) => (f as JsonSchema).format) : [];
-  const prose = proseOf(schema, formats.length > 0 ? [`Format: ${formats.join(" or ")}.`] : []);
+  const range = smallIntegerRange(schema, walk.maxIntegerEnumValues);
+  // The enum says what the bounds said, so they are not repeated as prose.
+  const { minimum: _min, maximum: _max, ...unbounded } = schema;
+  const prose = proseOf(range === undefined ? schema : unbounded, formats.length > 0 ? [`Format: ${formats.join(" or ")}.`] : []);
+  const values = range === undefined ? schema.enum : nullable ? [...range, null] : range;
   return {
     ...prose,
     type: nullable ? [type, "null"] : type,
-    ...(schema.enum !== undefined && { enum: schema.enum }),
+    ...(values !== undefined && { enum: values }),
   };
 }
 
@@ -133,7 +161,7 @@ function strictOf(schema: JsonSchema, walk: Walk): JsonSchema {
     };
   }
   if (type === undefined) throw unrepresentable(walk, "an open value has no type to state");
-  return strictOfScalar(schema);
+  return strictOfScalar(schema, walk);
 }
 
 function buildRaw(obj: MetaObject, shape: ContractShape, root: MetaRoot, pointers: Pointers): JsonSchema {
@@ -153,9 +181,16 @@ export function hasStrictSchema(obj: MetaObject, root: MetaRoot): boolean {
 }
 
 /** The object's strict schema. Throws when the strict subset cannot state it. */
-export function strictSchema(obj: MetaObject, root: MetaRoot): JsonSchema {
+export function strictSchema(obj: MetaObject, root: MetaRoot, options: StrictSchemaOptions = {}): JsonSchema {
   const shape: ContractShape = shapesOf(obj, root).includes("create") ? "create" : "read";
   const pointers: Pointers = new Map();
   const raw = buildRaw(obj, shape, root, pointers);
-  return strictOf({ title: obj.name, ...raw }, { root, owner: obj, pointers, stack: [obj], at: [] });
+  return strictOf({ title: obj.name, ...raw }, {
+    root,
+    owner: obj,
+    pointers,
+    maxIntegerEnumValues: options.maxIntegerEnumValues ?? DEFAULT_MAX_INTEGER_ENUM_VALUES,
+    stack: [obj],
+    at: [],
+  });
 }
