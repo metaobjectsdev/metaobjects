@@ -218,6 +218,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0          # the layout ratchet compares its allowlist with the merge base
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -266,6 +267,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0          # the layout ratchet compares its allowlist with the merge base
           persist-credentials: false
       - uses: astral-sh/setup-uv@v3
         with:
@@ -308,6 +310,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0          # the layout ratchet compares its allowlist with the merge base
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
@@ -340,6 +343,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0          # the layout ratchet compares its allowlist with the merge base
           persist-credentials: false
       - name: Install the pinned toolchain
         # The hosted image carries rustup; this reads server/rust/rust-toolchain.toml.
