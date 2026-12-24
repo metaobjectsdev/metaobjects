@@ -1,6 +1,17 @@
 # A JSON column — the rest of the ladder
 
-> Part of the `metaobjects-authoring` skill. The skill carries the ladder itself ("A JSON column"). Read this for the objections that are not reasons to take the bag, per-port coverage, `field.map` runtime support, version caveats, and migrating a bag to a native array.
+> Part of the `metaobjects-authoring` skill. The skill carries the ladder itself ("A JSON column"). Read this for a worked line per rung, the objections that are not reasons to take the bag, per-port coverage, `field.map` runtime support, version caveats, and migrating a bag to a native array.
+
+One line per rung, each with the writer's type it came from:
+
+```json
+{ "field.string": { "name": "relatedMemoryIds", "isArray": true } }                                // writer: list[str]
+{ "field.double": { "name": "vectorScores", "isArray": true } }                                    // writer: list[float]
+{ "field.object": { "name": "profile", "@objectRef": "InstructorProfile", "@storage": "jsonb" } }  // writer: a dataclass
+{ "field.map":    { "name": "preferences", "@objectRef": "Preference" } }                          // writer: dict[str, Preference]
+{ "field.map":    { "name": "sitePages", "@valueType": "string" } }                                // writer: Record<string, string>
+{ "field.string": { "name": "rawResponse", "@dbColumnType": "jsonb" } }                            // writer: dict[str, Any], nothing pinned
+```
 
 Two things that read as reasons to take the bag, and are not:
 

@@ -23,6 +23,7 @@ crosses to Node; per-port `gen`/codegen stays native to the language.
 - Projection views (generated view DDL)
 - DDL-ownership escape valves (`@sql` / `@unmanaged`) — #208
 - Adopting an existing database (non-destructive)
+- Ratchet lints for what `verify` cannot see
 - Not yet shipped
 
 ## Install (Node, dev-only)
@@ -304,6 +305,34 @@ schema without a rewrite:
   `ON DELETE`/`ON UPDATE` behavior when the model declares no `relationship.*` for
   that FK (a relationship's explicit action or subtype default otherwise supplies
   it, whichever side of the FK declares the relationship).
+
+## Ratchet lints for what `verify` cannot see
+
+`verify` compares artifacts with the metadata, so it passes a model that is consistently
+wrong, such as a UUID column modeled as `field.string` with `@dbColumnType: uuid`. For a rule
+like that, add a project-local CI lint over the metadata sources. A grep is enough:
+
+```
+# fail the build if any field.string carries @dbColumnType: uuid.
+# Illustrative: tune the matcher to your source format (canonical JSON or sigil-free YAML).
+! grep -rEzl '"field\.string"[^}]*"@dbColumnType"[^}]*"uuid"' metaobjects/
+```
+
+Make it a ratchet: it stays red until the last offending field is `field.uuid`, so it is both
+the migration's completion check and a permanent guard against the smell coming back.
+
+The other rule worth a ratchet is **no physical name as a literal**. Nothing in `verify`
+reads the code you wrote: `--codegen` compares generated files with a fresh generation and
+`--db` compares the database with the metadata. Build the alternation from the metadata's own
+`@table` / `@view` / `@column` values and fail on any hit outside generated output:
+
+```
+# fail the build if a declared physical name is spelled in hand-written source.
+# Illustrative: generate the alternation from your metadata. A typed ORM handle never matches.
+! grep -rEn '"(orders|created_at|purpose_code)"' src/ --exclude-dir=generated
+```
+
+The fix for a hit is the `<Entity>Names` constant (`metaobjects-runtime-ui`).
 
 ## Not yet shipped
 

@@ -111,43 +111,7 @@ payload goes on the sourceless projection. Projections in general are covered by
 Declaring the shape is what makes payload bloat visible: adding a field to the prompt is a
 diff on the declared shape.
 
-```json
-{
-  "metadata.root": {
-    "package": "acme::blog",
-    "children": [
-      {
-        "object.value": {
-          "name": "WelcomePayload",
-          "children": [
-            { "field.string": { "name": "displayName" } },
-            { "field.long": { "name": "postCount" } },
-            { "field.object": { "name": "posts", "@objectRef": "PostSummary",
-              "isArray": true } }
-          ]
-        }
-      },
-      {
-        "object.value": {
-          "name": "PostSummary",
-          "children": [
-            { "field.string": { "name": "title" } }
-          ]
-        }
-      },
-      {
-        "template.prompt": {
-          "name": "WelcomePrompt",
-          "@payloadRef": "WelcomePayload",
-          "@textRef": "lobby/welcome",
-          "@format": "xml",
-          "@maxTokens": 500
-        }
-      }
-    ]
-  }
-}
-```
+A complete payload and prompt declaration is in your language's reference.
 
 ## Prompt text is external and provider-resolved
 

@@ -75,6 +75,10 @@ The fetcher receives `path` with the provider's `baseUrl` already prepended, att
 auth per your policy, parses JSON, and **throws on non-2xx** — the hooks depend on
 the throw for error state.
 
+The base URL is a deployment fact (a separate API host, a dev proxy, a preview
+environment), so it is supplied at runtime and not generated from the server's
+`apiPrefix`. The default `""` is right only when the server mounts at the root.
+
 ## Generated hooks (`tanstackQuery()`)
 
 Emits `<Entity>.hooks.ts` — 5 hooks for a writable entity (2 for read-only
