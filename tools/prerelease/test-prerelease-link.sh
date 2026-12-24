@@ -18,6 +18,9 @@
 #     "repinned ... in <file>" only for a pom whose own text actually changed — not a module
 #     pom that is pinned entirely through its parent's ${metaobjects.version} property, nor for a
 #     literal-pinned pom that a second `link` at the same version leaves unchanged.
+# O1  admin-css, admin-react and admin-tokens have their own version line, so `link` never pins
+#     them to the candidate or sends them to the private registry, and `unlink` puts back what
+#     the project had.
 # P4  a polyglot repository with one project per port and no root project files: every Maven
 #     and Python project is linked and repinned, and the .NET local tool manifest too.
 set -euo pipefail
@@ -566,6 +569,77 @@ check "link leaves a tracked detector copy unmodified" 'git -C "$detp" diff --qu
 unlink_noto "$detp"
 check "unlink leaves the tracked detector copy unmodified" 'git -C "$detp" diff --quiet -- tools/prerelease/detect-prerelease-pins.sh'
 check "unlink leaves the project clean" '[ -z "$(git -C "$detp" status --porcelain --untracked-files=all)" ]'
+
+# ── O1: the packages with their own version line stay on the public registry ────────────
+# admin-css, admin-react and admin-tokens are released on their own, so no candidate holds
+# them. `.npmrc` redirects the whole scope, so each one a project uses, and each one those
+# depend on, must name its public tarball instead.
+own="$WORK/ownline"
+pub="http://127.0.0.1:$PORT/public"
+mkdir -p "$own/apps/web" "$own/nested" "$WORK/registry/public/@metaobjectsdev/"{admin-css,admin-react,admin-tokens}
+echo '{ "dependencies": { "@metaobjectsdev/admin-tokens": "^0.2.0" } }' > "$WORK/registry/public/@metaobjectsdev/admin-css/0.2.0"
+echo '{ "dependencies": { "@metaobjectsdev/admin-css": "^0.2.0", "react": "^19.0.0" } }' > "$WORK/registry/public/@metaobjectsdev/admin-react/0.2.0"
+echo '{}' > "$WORK/registry/public/@metaobjectsdev/admin-tokens/0.2.0"
+git init -q "$own"
+cat > "$own/package.json" <<'JSON'
+{
+	"name": "root",
+	"workspaces": ["apps/*"],
+	"dependencies": { "@metaobjectsdev/admin-css": "^0.2.0", "@metaobjectsdev/metadata": "~1.2.0" },
+	"overrides": { "left-pad": "1.3.0" }
+}
+JSON
+cat > "$own/apps/web/package.json" <<'JSON'
+{ "name": "web", "dependencies": { "@metaobjectsdev/admin-react": "0.2.0", "@metaobjectsdev/react": "1.2.0" } }
+JSON
+# An install root of its own that uses none of them.
+echo '{ "name": "nested", "dependencies": { "@metaobjectsdev/metadata": "1.2.0" } }' > "$own/nested/package.json"
+echo '{}' > "$own/nested/package-lock.json"
+git -C "$own" add -A && git -C "$own" commit -q -m init
+json() { node -e 'const p=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); console.log(eval("p."+process.argv[2]) ?? "")' "$1" "$2"; }
+url_of() { echo "$pub/@metaobjectsdev/$1/-/$1-0.2.0.tgz"; }
+
+export MO_PUBLIC_NPM="$pub"
+link "$own" || fail "link failed on the own-line project: $(tail -5 "$WORK/out")"
+check "link still pins the candidate packages" '[ "$(json "$own/package.json" "dependencies[\"@metaobjectsdev/metadata\"]")" = 1.1.0-rc.9 ] && [ "$(json "$own/apps/web/package.json" "dependencies[\"@metaobjectsdev/react\"]")" = 1.1.0-rc.9 ]'
+check "link points a direct admin dependency at its public tarball" '[ "$(json "$own/package.json" "dependencies[\"@metaobjectsdev/admin-css\"]")" = "$(url_of admin-css)" ]'
+check "link leaves a workspace member's admin version alone" '[ "$(json "$own/apps/web/package.json" "dependencies[\"@metaobjectsdev/admin-react\"]")" = 0.2.0 ]'
+for pkg in admin-css admin-react admin-tokens; do
+  check "the install root overrides $pkg with its public tarball" '[ "$(json "$own/package.json" "overrides[\"@metaobjectsdev/$pkg\"]")" = "$(url_of "$pkg")" ]'
+done
+check "the project's own override is kept" '[ "$(json "$own/package.json" "overrides[\"left-pad\"]")" = 1.3.0 ]'
+check "an install root without these packages gets no override" '! grep -q overrides "$own/nested/package.json"'
+check "no manifest pins an admin package to the candidate" '! grep -rqE "admin-(css|react|tokens)\": \"1\.1\.0" "$own" --include=package.json'
+
+cp "$own/package.json" "$WORK/own-linked.json"
+link "$own" || fail "second link failed on the own-line project: $(tail -5 "$WORK/out")"
+check "a second link changes nothing" 'cmp -s "$WORK/own-linked.json" "$own/package.json"'
+unlink_noto "$own"
+check "unlink with no --to restores the manifests byte for byte" 'git -C "$own" diff --quiet'
+
+link "$own" || fail "third link failed on the own-line project: $(tail -5 "$WORK/out")"
+unlink_project "$own"
+git -C "$own" diff -U0 | grep '^[+-][^+-]' > "$WORK/own-diff" || true
+check "unlink --to moves only the packages of a release" '[ "$(grep -c "^+" "$WORK/own-diff")" = 3 ] && ! grep -q "$pub" "$WORK/own-diff" && [ "$(json "$own/package.json" "dependencies[\"@metaobjectsdev/admin-css\"]")" = "^0.2.0" ]'
+git -C "$own" checkout -q -- .
+
+# With no usable record (the manifest was edited after link), --to still takes the URLs out.
+link "$own" || fail "fourth link failed on the own-line project: $(tail -5 "$WORK/out")"
+sed -i 's/"name": "root"/"name": "renamed"/' "$own/package.json"
+unlink_project "$own"
+check "unlink --to takes the tarball URLs out of an edited manifest" '! grep -q "$pub" "$own/package.json" && [ "$(json "$own/package.json" "dependencies[\"@metaobjectsdev/admin-css\"]")" = 0.2.0 ]'
+check "and keeps the edit and the project's own override" '[ "$(json "$own/package.json" name)" = renamed ] && [ "$(json "$own/package.json" "overrides[\"left-pad\"]")" = 1.3.0 ]'
+git -C "$own" checkout -q -- .
+
+# The overrides object `link` added itself goes away whole.
+sed -i '/"overrides"/d; s/"~1.2.0" },/"~1.2.0" }/' "$own/package.json"
+git -C "$own" commit -qam "no overrides"
+link "$own" || fail "fifth link failed on the own-line project: $(tail -5 "$WORK/out")"
+check "link adds an overrides object where there was none" '[ "$(json "$own/package.json" "overrides[\"@metaobjectsdev/admin-tokens\"]")" = "$(url_of admin-tokens)" ]'
+sed -i 's/"name": "root"/"name": "renamed"/' "$own/package.json"
+unlink_project "$own"
+check "unlink --to removes the overrides object link added" '! grep -q overrides "$own/package.json" && [ "$(json "$own/package.json" name)" = renamed ]'
+unset MO_PUBLIC_NPM
 
 # ── registry probes: only 401/403 is an auth failure; 30s default max-time ────
 PROBE_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
