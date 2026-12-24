@@ -320,7 +320,7 @@ export default defineConfig({
 
 Every `meta` command that loads metadata reads the list: `gen` (with the docs
 generators and the docs site), `verify`, `migrate`, `fmt`, `types`, `export`,
-`deps`, `upgrade` and `prompt-snapshot`. A config that fails to load is reported
+`metadata-snapshot`, `deps`, `upgrade` and `prompt-snapshot`. A config that fails to load is reported
 as its own error, never as an unknown subtype. If another port's tools load the
 same metadata, that port needs its own copy of the provider. At the SDK level
 the same list is accepted directly:

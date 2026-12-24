@@ -27,8 +27,8 @@ which is documentation content, not a resolution path.
 }
 ```
 
-`meta gen` (documentation included), `meta migrate`, `meta verify` and `meta export` all read
-exactly that set. A `path` is read **in place and never installed** or copied.
+`meta gen` (documentation included), `meta migrate`, `meta verify`, `meta export` and
+`meta metadata-snapshot` all read exactly that set. A `path` is read **in place and never installed** or copied.
 
 **Nothing breaks if you do nothing.** `meta init` has always scaffolded
 `"sources": []`, so every existing project takes the default and resolves the same
@@ -338,10 +338,10 @@ For a package tree, you want `acme::**`.
 | `meta gen` | **Yes** — an object is generated only when its FQN is in scope |
 | `meta verify --codegen` | **Yes** — it regenerates under the same scope, so a scoped `gen` cannot be reported as drift |
 | The documentation generators, under `meta gen` | No — the model pages, the api reference, the agent pages and the site document the whole loaded model |
-| `meta export` | No |
+| `meta export`, `meta metadata-snapshot` | No |
 | `meta migrate`, `meta verify --db` | No — those take [`migrate.scope`](#migratescope--who-owns-which-tables) instead |
 
-The documentation generators and `export` are **inspection surfaces over the loaded
+The documentation generators, `export` and `metadata-snapshot` are **inspection surfaces over the loaded
 collection**, not code emitters. Scoping them would make the tools you reach for to answer "what is
 actually in this model?" answer a narrower question than the one you asked.
 

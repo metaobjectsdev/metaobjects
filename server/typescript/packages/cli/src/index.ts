@@ -48,6 +48,7 @@ COMMANDS:
   deps list             One line per locked dependency: name, version, hash, node/package summary
   types [query]         Search the metadata vocabulary (types, subtypes, @attrs) by name or description
   export                Flatten loaded metadata to one canonical JSON artifact
+  metadata-snapshot     Write the model, its vocabulary and build facts to one file a server can read
   fmt [<file>...]       Rewrite metadata files into canonical form; --check lists drift, exits non-zero
   verify                Drift gate — subverbs: --templates / --db / --codegen / --deps (bare = --codegen --templates)
   validate <Object> [<file>]
@@ -99,6 +100,13 @@ GEN FLAGS:
 
 EXPORT FLAGS:
   --out <file>          Write output to a file (default: stdout)
+
+METADATA-SNAPSHOT FLAGS:
+  --out <file>          Write output to a file (default: stdout)
+  --application <name>  Which application this is (default: the project's declared system)
+  --organization <name> Who runs it (default: that system's owner)
+  --checks <file>       Add a saved \`meta verify --format json\` result
+  (run \`meta metadata-snapshot --help\` for the build flags)
 
 FMT FLAGS:
   [<file>...]           Optional explicit file(s) to format — must be members of this
@@ -543,6 +551,34 @@ FLAGS:
                         are merged either way). The input the explorer builder reads.
   --help, -h            Print this help
 `,
+  "metadata-snapshot": `meta metadata-snapshot — write the project's metadata snapshot
+
+USAGE:
+  meta metadata-snapshot [flags]
+
+Writes one JSON file for a server that reads snapshots: who sent it, the model, the
+definition of every type this build knows (your own providers' types included), and facts
+about the build. It sends nothing. A model with errors is not written. No value from an
+environment's settings is in the file. The format: docs/features/metadata-snapshot-format.md
+
+FLAGS:
+  --out <file>          Write output to a file (default: stdout)
+  --application <name>  Which application this is. Default: the one system this project
+                        declares. Required when it declares none, or more than one.
+  --organization <name> Who runs the application. Default: the organization that owns that
+                        system. Required when the model does not say.
+                        For both names, the command line wins over the model.
+  --checks <file>       Add a saved result of \`meta verify --format json\`. This command does
+                        not run verify. Texts in it that can quote a setting, a host name or
+                        stored data are withheld; every check's result is kept.
+  --build <id>          Your own identifier for the build (a version, a number or a commit)
+  --commit <sha>        The commit the build was made from
+  --build-version <v>   The application's version
+  --built-at <time>     When it was built, in UTC (2026-12-23T09:00:00Z)
+  --help, -h            Print this help
+
+The dependencies in .metaobjects/deps.lock.json are added when that file exists.
+`,
   validate: `meta validate — check a JSON document against an object of the model (preview)
 
 USAGE:
@@ -867,6 +903,10 @@ export async function run(argv: string[]): Promise<number> {
     case "export": {
       const { exportCommand } = await import("./commands/export.js");
       return exportCommand(rest, cwd);
+    }
+    case "metadata-snapshot": {
+      const { metadataSnapshotCommand } = await import("./commands/metadata-snapshot.js");
+      return metadataSnapshotCommand(rest, cwd);
     }
     case "fmt": {
       const { fmtCommand } = await import("./commands/fmt.js");
