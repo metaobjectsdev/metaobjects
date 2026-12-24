@@ -1,0 +1,33 @@
+# library/audit/db.yaml — the DB PERSISTENCE layer for metaobjects::audit.
+#
+# Opted into as `"audit/db"`, which IMPLIES `"audit"`: this file is nothing but
+# `overlay: true` redeclarations, and an overlay whose target was never declared is
+# ERR_OVERLAY_NO_TARGET.
+#
+# It carries where the rows go and which lookups are worth an index: one record's history,
+# one organisation's trail in time order, and what one actor did. The fields those indexes
+# cover are the ones a caller may filter by, so `filterable` is declared here beside them;
+# `db.indexed` says so to the loader, which looks for a key and does not read an index.
+metadata:
+  package: metaobjects::audit
+  children:
+    - object.entity:
+        name: AuditEntry
+        overlay: true
+        children:
+          - source.rdb: { table: audit_entry, role: primary }
+          - field.timestamp: { name: occurredAt, filterable: true, db.indexed: true }
+          - field.string: { name: actorId, filterable: true, db.indexed: true }
+          - field.uuid: { name: organisationId, filterable: true, db.indexed: true }
+          - field.string: { name: objectName, filterable: true, db.indexed: true }
+          - field.string: { name: recordKey, filterable: true, db.indexed: true }
+          - index.lookup: { name: ixAuditEntryRecord, fields: [objectName, recordKey, occurredAt] }
+          - index.lookup: { name: ixAuditEntryOrganisation, fields: [organisationId, occurredAt] }
+          - index.lookup: { name: ixAuditEntryActor, fields: [actorId, occurredAt] }
+          - index.lookup: { name: ixAuditEntryOccurredAt, fields: [occurredAt] }
+
+    - object.projection:
+        name: AuditRecord
+        overlay: true
+        children:
+          - source.rdb: { kind: view, view: audit_record, role: primary }

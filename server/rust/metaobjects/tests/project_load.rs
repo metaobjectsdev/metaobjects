@@ -129,7 +129,7 @@ fn the_shipped_libraries_load_clean_from_their_embedded_yaml() {
     let s = Scratch::new();
     s.write(
         ".metaobjects/config.json",
-        &json!({ "schema_version": 1, "libraries": ["iam", "iam/db", "iam/signin", "iam/signin-db", "ai", "ai/db"] }).to_string(),
+        &json!({ "schema_version": 1, "libraries": ["iam", "iam/db", "iam/signin", "iam/signin-db", "ai", "ai/db", "audit", "audit/db"] }).to_string(),
     );
     s.write("metaobjects/meta.users.yaml", USERS_YAML);
     let result = load(&s);
@@ -272,6 +272,56 @@ fn iam_sign_in_layers_add_six_records_that_hold_only_a_token_hash() {
                 .filter(|m| m.starts_with("token"))
                 .collect();
             assert_eq!(token_fields, ["tokenHash", "tokenPrefix"], "{name}");
+        }
+    }
+}
+
+/// `audit` alone says nothing about storage; `audit/db` adds one table and the read-only view
+/// over it. Neither references another library.
+#[test]
+fn audit_is_one_table_and_the_view_people_read_it_through() {
+    for (layer, sources) in [("audit", 0), ("audit/db", 1)] {
+        let result = load_iam_layer(layer, "purchasing.approve");
+        assert!(result.errors.is_empty(), "{layer}: {:?}", result.errors);
+        let tree = &result.tree;
+        let objects: Vec<_> = tree
+            .children(result.root)
+            .iter()
+            .copied()
+            .filter(|&c| tree.node(c).type_name == "object")
+            .collect();
+        let names: Vec<&str> = objects
+            .iter()
+            .map(|&o| tree.node(o).name.as_str())
+            .collect();
+        assert_eq!(names, ["AuditEntry", "AuditRecord"]);
+        for object in objects {
+            let named = |type_name: &str| -> Vec<&str> {
+                tree.children(object)
+                    .iter()
+                    .filter(|&&m| tree.node(m).type_name == type_name)
+                    .map(|&m| tree.node(m).name.as_str())
+                    .collect()
+            };
+            assert_eq!(
+                named("field"),
+                [
+                    "id",
+                    "occurredAt",
+                    "actorKind",
+                    "actorId",
+                    "organisationId",
+                    "objectName",
+                    "recordKey",
+                    "action",
+                    "operation",
+                    "valuesBefore",
+                    "valuesAfter",
+                    "reason"
+                ]
+            );
+            assert_eq!(named("source").len(), sources, "{layer}");
+            assert_eq!(named("identity"), ["pk"]);
         }
     }
 }

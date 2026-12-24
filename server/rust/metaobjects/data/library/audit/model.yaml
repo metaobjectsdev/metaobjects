@@ -1,0 +1,56 @@
+# library/audit/model.yaml — the CORE layer: who changed what.
+#
+# Adopters opt in via `libraries: ["audit"]` in .metaobjects/config.json.
+#
+# This layer declares NO `source.rdb`, so it is inert (#248): `libraries: ["audit"]` adds
+# ZERO tables and ZERO generated code, and the design is present and resolvable. The table
+# and the view arrive with `"audit/db"`.
+#
+# Two objects, on purpose:
+#   - AuditEntry is the table. The generated write hook (`audit-events`, TypeScript) inserts
+#     into it and nothing generated changes it. The project lists it under `appendOnly` in
+#     .metaobjects/config.json; a library never writes project settings.
+#   - AuditRecord is how people read it: a read-only projection, so its routes answer 405 to
+#     every write. Serve this one, and leave AuditEntry out of the service with its `filter`.
+#
+# Works without the `iam` library: `actorId` and `organisationId` are plain values with no
+# reference, because this library cannot know which entity holds a project's people. With
+# `iam` they are the ids of `metaobjects::iam::User` and `metaobjects::iam::Organisation`.
+metadata:
+  package: metaobjects::audit
+  children:
+    - object.entity:
+        name: AuditEntry
+        description: One change to one record. Rows are only ever added.
+        children:
+          - field.uuid:      { name: id, required: true }
+          - field.timestamp: { name: occurredAt, required: true, description: "When the change was made." }
+          - field.string:    { name: actorKind, required: true, maxLength: 40, description: "What kind of actor made the change, in the application's own words, for example user, service or system." }
+          - field.string:    { name: actorId, maxLength: 200, description: "The id of the actor who made the change; absent when nobody was signed in." }
+          - field.uuid:      { name: organisationId, description: "The organisation the change was made in; absent when the application has none." }
+          - field.string:    { name: objectName, maxLength: 200, description: "The full name of the changed object, for example acme::purchasing::PurchaseOrder; absent for a command that acts on no object." }
+          - field.string:    { name: recordKey, maxLength: 200, description: "The key of the changed row, as text; absent for a command that acts on no single row." }
+          - field.enum:      { name: action, required: true, values: [create, update, delete, transition, command], description: "What was done. A transition moved a lifecycle; a command is a declared operation that ran and made no move." }
+          - field.string:    { name: operation, maxLength: 200, description: "The operation that made a transition or ran as a command; absent for a create, an update and a delete." }
+          - field.string:    { name: valuesBefore, dbColumnType: jsonb, description: "The changed fields as they were, by name; absent for a create and a command. Never holds a field the model keeps out of its responses." }
+          - field.string:    { name: valuesAfter, dbColumnType: jsonb, description: "The changed fields as they became, by name; absent for a delete and a command. Never holds a field the model keeps out of its responses." }
+          - field.string:    { name: reason, maxLength: 2000, description: "Why the change was made, when the application gave a reason." }
+          - identity.primary: { name: pk, fields: [id], generation: uuid }
+
+    - object.projection:
+        name: AuditRecord
+        description: An audit entry as people read it. Read only, and it carries the organisation, so tenant scoping keeps each organisation's rows apart.
+        children:
+          - field.uuid:      { name: id, extends: AuditEntry.id }
+          - field.timestamp: { name: occurredAt, extends: AuditEntry.occurredAt }
+          - field.string:    { name: actorKind, extends: AuditEntry.actorKind }
+          - field.string:    { name: actorId, extends: AuditEntry.actorId }
+          - field.uuid:      { name: organisationId, extends: AuditEntry.organisationId }
+          - field.string:    { name: objectName, extends: AuditEntry.objectName }
+          - field.string:    { name: recordKey, extends: AuditEntry.recordKey }
+          - field.enum:      { name: action, extends: AuditEntry.action }
+          - field.string:    { name: operation, extends: AuditEntry.operation }
+          - field.string:    { name: valuesBefore, extends: AuditEntry.valuesBefore }
+          - field.string:    { name: valuesAfter, extends: AuditEntry.valuesAfter }
+          - field.string:    { name: reason, extends: AuditEntry.reason }
+          - identity.primary: { name: pk, extends: AuditEntry.pk }

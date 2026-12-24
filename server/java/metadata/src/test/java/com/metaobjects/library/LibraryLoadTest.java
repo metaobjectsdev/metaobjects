@@ -202,6 +202,28 @@ public class LibraryLoadTest {
         }
     }
 
+    /** {@code audit} alone says nothing about storage; {@code audit/db} adds one table and the
+     *  read-only view over it. Neither references another library. */
+    @Test
+    public void auditIsOneTableAndTheViewPeopleReadItThrough() throws IOException {
+        for (String layer : Arrays.asList("audit", "audit/db")) {
+            MetaDataLoader loader = loadIam("purchasing.approve", layer);
+            assertTrue("no load errors expected: " + loader.getErrors(), loader.getErrors().isEmpty());
+            List<String> objects = new java.util.ArrayList<>();
+            for (MetaObject object : loader.getChildren(MetaObject.class)) {
+                objects.add(object.getShortName());
+                List<String> fields = new java.util.ArrayList<>();
+                object.getMetaFields().forEach(field -> fields.add(field.getShortName()));
+                assertEquals(Arrays.asList("id", "occurredAt", "actorKind", "actorId", "organisationId", "objectName",
+                    "recordKey", "action", "operation", "valuesBefore", "valuesAfter", "reason"), fields);
+                long sources = object.getChildren().stream().filter(c -> "source".equals(c.getType())).count();
+                assertEquals(layer, layer.endsWith("/db") ? 1 : 0, sources);
+                assertTrue(object.getChildren().stream().noneMatch(c -> "reference".equals(c.getSubType())));
+            }
+            assertEquals(Arrays.asList("AuditEntry", "AuditRecord"), objects);
+        }
+    }
+
     /** Each object's child names, by the object's short name. */
     private static Map<String, List<String>> members(MetaDataLoader loader) {
         assertTrue("no load errors expected: " + loader.getErrors(), loader.getErrors().isEmpty());

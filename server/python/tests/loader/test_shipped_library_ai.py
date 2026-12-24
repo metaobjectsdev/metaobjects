@@ -506,3 +506,26 @@ class TestIamOrganisations:
         }
         for name in ("ApiToken", "Invitation", "Session"):
             assert [m for m in after[name] if m.startswith("token")] == ["tokenHash", "tokenPrefix"]
+
+
+@pytest.mark.parametrize(("layer", "sources"), [("audit", 0), ("audit/db", 1)])
+def test_audit_is_one_table_and_the_view_people_read_it_through(
+    tmp_path: Path, layer: str, sources: int
+) -> None:
+    """``audit`` alone says nothing about storage; ``audit/db`` adds one table and the
+    read-only view over it. Neither references another library."""
+    (tmp_path / "meta.app.yaml").write_text(
+        "metadata:\n  package: acme::app\n  children: []\n", encoding="utf-8"
+    )
+    result = load_directory(tmp_path, libraries=[layer])
+    assert not result.errors
+    assert result.root is not None
+    objects = [o for o in result.root.children() if isinstance(o, MetaObject)]
+    assert [o.name for o in objects] == ["AuditEntry", "AuditRecord"]
+    for obj in objects:
+        assert [c.name for c in obj.children() if c.type == "field"] == [
+            "id", "occurredAt", "actorKind", "actorId", "organisationId", "objectName",
+            "recordKey", "action", "operation", "valuesBefore", "valuesAfter", "reason",
+        ]
+        assert len([c for c in obj.children() if c.type == "source"]) == sources
+        assert not [c for c in obj.children() if c.sub_type == "reference"]

@@ -661,6 +661,8 @@ fn the_shipped_tokens_and_manifests_are_embedded() {
         [
             "ai",
             "ai/db",
+            "audit",
+            "audit/db",
             "iam",
             "iam/db",
             "iam/signin",
@@ -737,10 +739,9 @@ fn an_unknown_library_in_a_config_is_refused_with_the_available_tokens() {
     let e = resolve_collection(&s.0, Some(&s.0), &NamingRegistry::builtin()).unwrap_err();
     assert_eq!(e.code, ERR_UNKNOWN_LIBRARY);
     assert!(e.message.contains("\"iam/database\""));
-    assert!(
-        e.message
-            .contains("[\"ai\",\"ai/db\",\"iam\",\"iam/db\",\"iam/signin\",\"iam/signin-db\"]")
-    );
+    assert!(e.message.contains(
+        "[\"ai\",\"ai/db\",\"audit\",\"audit/db\",\"iam\",\"iam/db\",\"iam/signin\",\"iam/signin-db\"]"
+    ));
 }
 
 #[test]
