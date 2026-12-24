@@ -252,6 +252,19 @@ describe.each(zods)("a create form is checked against the fields it shows (%s)",
       .toEqual({ submitted: { title: "Hi", reason: "x" }, errors: [] });
   });
 
+  test("a rule over a read-only field stays out of the create check, shown or not", async () => {
+    const load = await generated([entity("Flag", [
+      ...PK, TITLE,
+      { "field.string": { name: "lockedBy", "@mutability": "readOnly" } },
+      { "field.string": { name: "reason" } },
+      { "field.string": { name: "ticket", "@formExclude": true } },
+      { "validator.requiredWhen": { name: "locked", "@field": "lockedBy", "@when": "reason", "@equals": "x" } },
+      { "validator.requiredWhen": { name: "why", "@field": "ticket", "@when": "reason", "@equals": "x" } },
+    ])], zod);
+    expect(await submit(load, "Flag", { title: "Hi", reason: "x" }))
+      .toEqual({ submitted: { title: "Hi", reason: "x" }, errors: [] });
+  });
+
   test("a TPH subtype's form follows the same rule, with and without cross-field rules", async () => {
     for (const rules of [[], [lte("order", "low", "high")]]) {
       const load = await generated([

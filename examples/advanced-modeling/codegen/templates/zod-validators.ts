@@ -428,14 +428,15 @@ export interface RefinementBuild { rules: Rule[]; helpers: Set<RefinementHelper>
  */
 export function crossFieldRefinement(
   obj: MetaObject,
-  inSchema: ReadonlySet<string> = insertSchemaFieldNameSet(obj),
+  inSchema?: ReadonlySet<string>,
 ): RefinementBuild {
   const byName = new Map(flatSurfaceFields(obj).map((f) => [f.name, f] as const));
+  const carried = insertSchemaFieldNameSet(obj);
   // A reference must name a field that exists AND is in the insert schema; otherwise skip
   // the validator (migrate skips on a missing field; a readOnly/derived/auto-PK field is
   // never in the body, so enforcing on it would reject every create).
   const ref = (name: unknown): MetaField | undefined => {
-    if (typeof name !== "string" || !inSchema.has(name)) return undefined;
+    if (typeof name !== "string" || !carried.has(name) || inSchema?.has(name) === false) return undefined;
     return byName.get(name);
   };
   // A TPH subtype's discriminator is pinned to one literal, so the rule reads that literal:
