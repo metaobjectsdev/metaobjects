@@ -4,6 +4,11 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **`deploy.sh` can send the metadata snapshot.** When the settings have a `snapshotServer`, the last step
+  sends the [metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
+  to it once the deployment has succeeded. Whatever goes wrong there is a warning, and the script still
+  succeeds. Without the setting no file changes.
+
 - **New: `source` per app (plan row W2).** `"upload"` sends the app's build directory with `railway up`
   from `deploy.sh` at every run, and declares the service with no source, as Railway records an uploaded
   one; `"repo"` keeps the GitHub autodeploy. An upload with a `githubRepo`, `repo` without one, or a

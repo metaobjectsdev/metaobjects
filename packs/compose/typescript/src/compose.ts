@@ -12,6 +12,7 @@
 // other kind, and a product it does not start, is left to the apps' variables and listed in
 // `unexpressed.md`, as is everything a single site cannot hold: copies on other targets, zones,
 // schedules and the address of an API run elsewhere.
+import { posix } from "node:path";
 import {
   APP_ATTR_SCHEDULE,
   APP_SUBTYPE_CLIENT,
@@ -51,6 +52,7 @@ import {
   roleName,
   roleOf,
   roleSecretKey,
+  snapshotStep,
   stringAttr,
   type AppOnTarget,
   type EstateTargets,
@@ -62,6 +64,7 @@ import {
   type ProvisioningScript,
   type Purpose,
   type ResourceOnTarget,
+  type SnapshotStep,
 } from "@metaobjectsdev/pack-delivery";
 import {
   resolveAdoptedStore,
@@ -685,7 +688,7 @@ function provisionSh(p: Project, root: MetaRoot, scripts: ReadonlyMap<string, Pr
 const longRunning = (p: Project): string[] =>
   [...p.resources.filter(started), ...p.apps.filter((a) => served(a) && a.node.subType !== APP_SUBTYPE_JOB)].map((x) => x.service).sort(cmp);
 
-function deploySh(p: Project, hasProvision: boolean): string {
+function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefined, project: string): string {
   // Compose reports a failure when it is asked to start nothing, and when a container it waits for
   // finishes, even with 0: so everything is started first, and only these are waited for.
   const services = longRunning(p);
@@ -695,6 +698,7 @@ function deploySh(p: Project, hasProvision: boolean): string {
     starts
       ? "docker compose up: starts the apps, waits until each service runs, and stops with its exit status when one does not"
       : "nothing else: no service here runs until a job is run (`docker compose run --rm <job>`)",
+    ...(send === undefined ? [] : [send.summary]),
   ];
   return `${[
     "#!/usr/bin/env bash",
@@ -704,7 +708,7 @@ function deploySh(p: Project, hasProvision: boolean): string {
     ...steps.map((s, i) => `#   ${i + 1}. ${s}${i < steps.length - 1 ? "," : "."}`),
     "# Every variable README.md lists must be set. Each step also runs by hand.",
     "#",
-    "# Needs: docker and git.",
+    `# Needs: docker and git${send === undefined ? "" : `; ${send.needs}`}.`,
     "set -euo pipefail",
     'cd "$(dirname "$0")"',
     "",
@@ -715,10 +719,18 @@ function deploySh(p: Project, hasProvision: boolean): string {
     "RELEASE_REPOSITORY=$(git remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\\1#' || true)",
     `export ${CHECKOUT_VARIABLES.join(" ")}`,
     "",
+    ...(send === undefined ? [] : [...send.definition, ""]),
     ...(hasProvision ? ["bash provision.sh"] : []),
     ...(starts
       ? ["docker compose up -d", "# Only the services that keep running are waited for: one that finishes by itself is no failure.", `docker compose up -d --no-deps --wait ${services.map(shellWord).join(" ")}`]
       : [`echo ${shellWord(`${p.name}: no service to start`)}`]),
+    ...(send?.calls({
+      root: shellWord(posix.join(posix.relative(p.dir, "."), project)),
+      deployed: [p.system],
+      environment: p.environment,
+      commit: '"$RELEASE_COMMIT"',
+      version: '"$RELEASE_VERSION"',
+    }) ?? []),
   ].join("\n")}\n`;
 }
 
@@ -733,7 +745,7 @@ function storeText(s: ResolvedStore | undefined, missing: string): string {
   return `store ${s.name} (${[product, ...details].join(", ")})`;
 }
 
-function readme(p: Project, settings: Settings, hasProvision: boolean): string {
+function readme(p: Project, settings: Settings, hasProvision: boolean, send: SnapshotStep | undefined): string {
   const target = resolveTarget(settings, p.target);
   const host = target.target.host;
   const generated = resolveGeneratedStore(settings, p.target);
@@ -761,7 +773,7 @@ function readme(p: Project, settings: Settings, hasProvision: boolean): string {
     lines.push(`   Store ${s.name} is a file: from the project root, \`set -a; . ${s.store.path ?? "<path>"}; set +a\` loads it.`);
   }
   lines.push(
-    `2. \`bash deploy.sh\`, from a git checkout: ${hasProvision ? "runs `provision.sh`, then starts the apps" : "starts the apps"} and waits until each runs, telling each which commit is deployed.`,
+    `2. \`bash deploy.sh\`, from a git checkout: ${hasProvision ? "runs `provision.sh`, then starts the apps" : "starts the apps"} and waits until each runs, telling each which commit is deployed${send === undefined ? "" : `. Then it ${send.summary}; that needs ${send.neededTools}`}.`,
     "",
     ...(hasProvision
       ? [
@@ -887,11 +899,12 @@ function unexpressedMd(platform: string, ps: readonly Project[]): string {
  * (two services sharing a name, two projects sharing a directory, one variable given two values),
  * and whatever the names contract and the provisioning scripts throw.
  */
-export function composeTree(root: MetaRoot, settings: Settings): ComposeFile[] {
+export function composeTree(root: MetaRoot, settings: Settings, project = "."): ComposeFile[] {
   const estate = estateTargets(root, settings);
   const contract = namesContract(root);
   const ps = projects(settings, estate, contract);
   if (ps.length === 0) return [];
+  const send = snapshotStep(settings);
   const scripts = new Map(provisioningSql(root, contract).map((s) => [s.resource, s] as const));
   const files: ComposeFile[] = [];
   for (const p of ps) {
@@ -905,9 +918,9 @@ export function composeTree(root: MetaRoot, settings: Settings): ComposeFile[] {
         if (s !== undefined) files.push({ path: `${p.dir}/provision/${s.database}.sql`, content: s.sql });
       }
     }
-    files.push({ path: `${p.dir}/deploy.sh`, content: deploySh(p, sh !== undefined) });
+    files.push({ path: `${p.dir}/deploy.sh`, content: deploySh(p, sh !== undefined, send, project) });
     collectFacts(p, settings, estate.resources);
-    files.push({ path: `${p.dir}/README.md`, content: readme(p, settings, sh !== undefined) });
+    files.push({ path: `${p.dir}/README.md`, content: readme(p, settings, sh !== undefined, send) });
   }
   const clashes = [...new Set(ps.flatMap((p) => p.clashes))];
   if (clashes.length > 0) throw new ComposeError(clashes);

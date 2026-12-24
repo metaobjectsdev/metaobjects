@@ -4,6 +4,11 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **`deploy.sh` can send the metadata snapshot.** When the settings have a `snapshotServer`, the last step
+  sends the [metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
+  to it once the deployment has succeeded. Whatever goes wrong there is a warning, and the script still
+  succeeds. It sends only when the checkout is the deployed commit and has no changes. Without the setting no file changes.
+
 - **Resources on the host (plan row HS3).** A resource kept on a systemd target gets a directory of its
   own beside the apps, with a `provision.sh` that creates what is missing and changes nothing when run
   again. A `resource.rdb` with product `postgres` is a database added to the PostgreSQL cluster already

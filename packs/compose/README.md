@@ -91,6 +91,10 @@ step's exit status. A service you add that finishes by itself is started and not
 no health check here, so one that starts and then keeps crashing is not noticed. A project with nothing
 but jobs has nothing to start, and the script says so. Both steps still run by hand.
 
+When the settings name a `snapshotServer`, `deploy.sh` ends by sending the
+[metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
+to it. A failure there is a warning and never a failed deployment.
+
 ### Which release is running
 
 Each app's environment says which release it is, under the names the other deploy packs use:
@@ -162,7 +166,7 @@ a volume, images with a repository, a job, PostgreSQL 16), the latter also with 
 environment (`meta.trial.yaml`); each provisioning script equal to the
 delivery pack's; `docker compose config` on every `compose.yaml` and `compose.test.yaml`, with its variables set and with
 one missing; ShellCheck on every `deploy.sh` and `provision.sh`; `deploy.sh` run with a stand-in
-`docker`. `MO_COMPOSE_LIVE=1` also runs the harbour project
+`docker`, also with a snapshot server that answers and one that is down. `MO_COMPOSE_LIVE=1` also runs the harbour project
 on Docker (the database on tmpfs, removed afterwards): `provision.sh` twice, then each login and
 cache user with its password, a cache restart, a volume whose data outlives the app's container, and `deploy.sh`: an app with no health check and a
 container that finishes by itself both count as deployed, and one that fails to start fails the script.

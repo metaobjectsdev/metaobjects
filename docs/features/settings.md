@@ -54,6 +54,7 @@ and nothing changes for it.
 | `placement` | Which target a location means: a list of rules, each a `target` and any of `location`, `purpose`, `environment` and `system`. The narrowest matching rule wins | |
 | `secrets` | The `stores`; which one keeps generated credentials for each platform (`generated`) or for one target (`targets`); which keeps adopted keys (`adopted`); which a developer's tools use when no environment is named (`default`) | |
 | `credentials` | Where a declared credential's key is kept: its name in the store (`key`) and the store (`store`). Absent, the name is derived (`<SYSTEM>_<CREDENTIAL>`) and the store is the one for adopted keys. Never a value | `pkg::System.credential` |
+| `snapshotServer` | The server a generated deploy script [sends the metadata snapshot to](metadata-snapshot-format.md#sending-it-from-a-deploy-script) once the deployment has succeeded: its `address`, the name of the `key` its token is kept under, and the `store` that keeps the key (absent, `secrets.default`). Never the token. Absent, nothing is sent | |
 
 A resource's block may hold more than `product` and `version`: a pack reads the keys it needs from
 the same layers, such as the systemd pack's cluster `port` and `admin` and its backup schedule (see
@@ -131,6 +132,8 @@ if (settings) {
 ```
 
 `resolveDefaultStore(settings)` returns the store `secrets.default` names, or undefined.
+`resolveSnapshotStore(settings)` returns the one that keeps the snapshot server's token:
+`snapshotServer.store`, else `secrets.default`.
 
 The resolver is told the target by name. Which target a location means is decided by the
 `placement` rules; the delivery pack's settings rules check that every location has exactly one
@@ -173,7 +176,7 @@ an Infisical environment slug and is not checked against the model's environment
 | `ERR_SETTINGS_EXTENDS_NOT_FOUND` | `extends` names a file or package that cannot be found |
 | `ERR_SETTINGS_EXTENDS_CYCLE` | Settings files extend each other in a cycle |
 | `ERR_SETTINGS_UNKNOWN_PLATFORM` | A target, a `resourceDefaults` key or a `secrets.generated` key names a platform `platforms` does not declare |
-| `ERR_SETTINGS_UNKNOWN_STORE` | `secrets.generated`, `secrets.targets`, `secrets.adopted`, an environment's `secrets.adopted` or `secrets.default` names a store `secrets.stores` does not declare (an exact name: case counts) |
+| `ERR_SETTINGS_UNKNOWN_STORE` | `secrets.generated`, `secrets.targets`, `secrets.adopted`, an environment's `secrets.adopted`, `secrets.default` or `snapshotServer.store` names a store `secrets.stores` does not declare (an exact name: case counts) |
 | `ERR_SETTINGS_UNKNOWN_TARGET` | `secrets.targets` or a `placement` rule names, or a resolver is asked for, a target `targets` does not declare |
 
 These are settings errors, raised by the TypeScript reader, and not loader codes. `meta verify`

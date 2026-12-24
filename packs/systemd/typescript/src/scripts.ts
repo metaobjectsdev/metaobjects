@@ -6,6 +6,10 @@ import { BACKUP_SCRIPT, ENV_FILE, HOST_LOCAL, MIGRATE_ENV_FILE, RELEASE_DIR, REL
 
 export const ROLLBACK_NOTE = "A rollback swaps code only: the database schema stays as the migration left it.";
 
+/** Where a last step goes in `DEPLOY_SH`: its definition before the first, its call after the second. */
+export const DEPLOY_MAIN = "main() {\n";
+export const DEPLOY_LAST = '  on_host bash -s -- activate "$commit" "$staging" < "$here/host.sh"\n';
+
 export const DEPLOY_SH = String.raw`
 set -euo pipefail
 

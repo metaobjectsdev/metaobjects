@@ -179,6 +179,19 @@ function settingsSchema(complete: boolean) {
        * keys. Never a value: a credential's value lives only in its store.
        */
       credentials: z.record(Name, z.object({ key: Name.optional(), store: Name.optional() }).strict()).optional(),
+      /**
+       * The server the last step of a generated deploy script sends the metadata snapshot to: its
+       * address, and the key its token is kept under. Absent, nothing is sent. Never the token.
+       */
+      snapshotServer: z
+        .object({
+          address: req(Name),
+          key: req(Name),
+          /** The store that keeps the key, when it is not `secrets.default`. */
+          store: Name.optional(),
+        })
+        .strict()
+        .optional(),
       /** Read by the file-transport change, not by this module. Accepted so a complete file loads. */
       fileTransports: z.record(Name, z.unknown()).optional(),
     })
@@ -380,6 +393,7 @@ function checkNames(data: SettingsFile, file: string): void {
     ...(secrets.adopted === undefined ? [] : [["secrets.adopted", secrets.adopted] as [string, string]]),
     ...(secrets.default === undefined ? [] : [["secrets.default", secrets.default] as [string, string]]),
     ...Object.entries(data.credentials ?? {}).flatMap(([c, k]): [string, string][] => (k.store === undefined ? [] : [[`credentials.${c}.store`, k.store]])),
+    ...(data.snapshotServer?.store === undefined ? [] : [["snapshotServer.store", data.snapshotServer.store] as [string, string]]),
   );
   for (const [where, store] of named) {
     if (own(stores, store) === undefined) {
@@ -596,6 +610,17 @@ export function resolveCredentialStore(settings: Settings, credential: string, e
   const name = own(settings.data.credentials, credential)?.store;
   if (name === undefined) return resolveAdoptedStore(settings, environment);
   const chosenBy = ["credentials", credential, "store"];
+  return { name, store: settings.data.secrets!.stores[name]!, chosenBy, file: settings.originOf(chosenBy) };
+}
+
+/**
+ * The store that keeps the snapshot server's token: the one `snapshotServer.store` names, else
+ * `secrets.default` ({@link resolveDefaultStore}). Undefined when the settings name neither.
+ */
+export function resolveSnapshotStore(settings: Settings): ResolvedStore | undefined {
+  const name = settings.data.snapshotServer?.store;
+  if (name === undefined) return resolveDefaultStore(settings);
+  const chosenBy = ["snapshotServer", "store"];
   return { name, store: settings.data.secrets!.stores[name]!, chosenBy, file: settings.originOf(chosenBy) };
 }
 

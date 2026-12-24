@@ -135,6 +135,12 @@ deployment's `--message`: naming them in the file would change it at every commi
 is told all seven at build time (`deploy.sh` exports them for the build) and records the commit on the
 deployment (`--commit-hash`); a Pages Function does not see them at runtime.
 
+## Sending the metadata snapshot
+
+When the settings name a `snapshotServer`, `deploy.sh` ends by sending the
+[metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
+to it. A failure there is a warning and never a failed deployment.
+
 ## Not expressed
 
 `unexpressed.md` gives each of these with the manual step: a rate limiting binding, whose limit and
@@ -176,6 +182,6 @@ project with a custom domain in production and a host name on its preview branch
 Worker with R2, a queue it both publishes and consumes, a cron job and an API credential, and two
 Pages projects). It validates each `wrangler.jsonc` against Wrangler 4.168.0's schema, runs `bash -n`
 and ShellCheck on every script, runs the scripts against stand-ins for `npx`, `keys-axi`, `npm` and
-`curl`, checks that waypost's `names.json` is byte-identical under its Cloudflare and Compose settings,
+`curl` (also with a snapshot server that answers and one that is down), checks that waypost's `names.json` is byte-identical under its Cloudflare and Compose settings,
 and that each retired type is refused with its replacement named. Nothing in the tests reaches
 Cloudflare.

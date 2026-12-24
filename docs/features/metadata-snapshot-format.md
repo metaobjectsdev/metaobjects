@@ -10,7 +10,8 @@ providers.
 
 This is not the [database schema snapshot](schema-snapshot-format.md), which describes tables.
 
-`meta metadata-snapshot` [writes the file](#writing-a-snapshot). No `meta` command sends it.
+`meta metadata-snapshot` [writes the file](#writing-a-snapshot). No `meta` command sends it: a
+generated deploy script or [one `curl` command](#sending-a-snapshot) does.
 
 ## The four parts
 
@@ -181,6 +182,74 @@ a line that says so, and prints how many: the `message` of a `modelRules` row, t
 `errors` row, each `help` line that quotes such an `error`, each of `schemaDrift.findings`, and the
 `reason` of a `uuidValues` row. It empties the `samples` of a `uuidValues` row, which are stored data.
 Every result, code, path and count stays.
+
+## Sending a snapshot
+
+A server that reads snapshots receives one like this:
+
+- **One HTTPS `POST`** of the JSON file, unchanged, to the address the server gives you.
+- **Two headers:** `Content-Type: application/json` and `Authorization: Bearer <token>`.
+- **Any 2xx answer is success.** The body of the answer is not read, and a redirect is not followed.
+
+The same snapshot may arrive more than once, because a sender tries again when it gets no answer.
+Compare `header.modelHash` to see whether the model changed.
+
+### From a pipeline without a deploy pack
+
+Run these as the last step, from the project's directory, once the deployment has succeeded.
+`SNAPSHOT_TOKEN` is the token, from your pipeline's secret store. A project that declares more than one
+system runs them once for each, with `--application <name>`:
+
+```bash
+meta metadata-snapshot --environment Production --commit "$(git rev-parse HEAD)" \
+  --build-version "$(git describe --tags --always)" --out snapshot.json &&
+printf 'header = "Authorization: Bearer %s"\n' "$SNAPSHOT_TOKEN" |
+  curl --config - --silent --show-error --fail --max-time 10 --retry 2 --retry-connrefused \
+    --header "Content-Type: application/json" --data-binary @snapshot.json \
+    --output /dev/null https://snapshots.example.com/in ||
+echo "warning: the metadata snapshot was not sent" >&2
+```
+
+The token goes to `curl` on its input, so it is not in the process list. The last line makes the step
+succeed when the server is down: a snapshot that was not sent is no reason to fail a deployment.
+`--retry` also tries again on a 408 and a 429.
+
+### Sending it from a deploy script
+
+The compose, systemd, railway and cloudflare packs each write a `deploy.sh`. When
+[`.metaobjects/settings.json`](settings.md) names a server, sending the snapshot is the last step of
+each one. Without the block the scripts have no such step.
+
+```json
+"snapshotServer": {
+  "address": "https://snapshots.example.com/in",
+  "key": "SNAPSHOT_TOKEN",
+  "store": "releases"
+}
+```
+
+`key` is the **name** the token is kept under, never the token. `store` is one of `secrets.stores`;
+absent, it is `secrets.default`. The scripts read the token with `keys-axi`, so the store's `product`
+is `infisical` and it has a `project`. The address must be `https`; `http` is accepted for a loopback
+host only (`localhost`, `127.x.x.x`, `[::1]`). It is written in the script and printed, so put no
+secret in it. Generation refuses settings that break one of these rules.
+
+The machine that runs `deploy.sh` needs the project's checkout, `meta` (the project's own in
+`node_modules`, else the one on the path), `keys-axi` and `curl`.
+
+**What is sent.** One snapshot for each system the script deployed, with the environment, the commit
+and the version of the deployment. The systemd pack writes a script for each app, so a system with
+three apps is sent three times. That script can also deploy an older commit: it sends only when the
+checkout is the deployed commit and has no changes, since the model is read from the checkout.
+
+**Limits.** One try takes at most 10 seconds. A connection failure, a time limit and a 5xx answer are
+tried twice more, after 1 and 2 seconds; any other answer is not tried again. Writing the file may take
+60 seconds, and reading the token and sending together 60 more, where the `timeout` command is
+installed (it is on Linux; macOS does not have it).
+
+**When it fails.** The script prints one warning on standard error that says what was not sent and why,
+and still exits 0: a server that is down never fails a deployment. A deployment that fails keeps its
+own exit status, and nothing is sent.
 
 ## Reading a snapshot (TypeScript)
 

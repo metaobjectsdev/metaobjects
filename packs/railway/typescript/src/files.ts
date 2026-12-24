@@ -7,8 +7,10 @@
  * stops. A secret's value only ever passes through a pipe, or through the environment `keys-axi
  * run` gives a command: no script prints one, writes one to a file or puts one on a command line.
  */
+import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import { type MetaRoot } from "@metaobjectsdev/metadata";
+import { snapshotStep, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
 import type { Settings } from "@metaobjectsdev/sdk";
 import {
   FILE_DEPLOY,
@@ -353,7 +355,7 @@ function doctorSh(project: Project, dir: string): string {
 /** Railway's own default wait for a health check, when the process declares none. */
 const HEALTH_SECONDS = 300;
 
-function deploySh(project: Project, dir: string): string {
+function deploySh(project: Project, dir: string, send: SnapshotStep | undefined, projectDir: string): string {
   const s: Script = { project, file: FILE_DEPLOY, dir, args: "<environment> [--first] [--yes] [--redeploy]" };
   const sync = copies(project);
   const vault = readsVault(project);
@@ -364,7 +366,8 @@ function deploySh(project: Project, dir: string): string {
     `plans and applies \`${FILE_RAILWAY_TS}\` (\`railway config plan\`, then \`apply\`),`,
     ...(upload ? ["uploads each service whose source is an upload (`railway up`), and waits for its health path,"] : []),
     `with --redeploy, deploys each ${upload ? "other " : ""}service again and waits for its health path,`,
-    `runs ${FILE_DOCTOR}.`,
+    `runs ${FILE_DOCTOR}${send === undefined ? "." : ","}`,
+    ...(send === undefined ? [] : [`${send.summary}.`]),
   ];
   const first = [...(provision ? [`sets up the databases (${FILE_PROVISION} --passwords)`] : []), ...(sync ? ["copies the keys"] : []), "deploys each service again"];
   return text([
@@ -380,7 +383,7 @@ function deploySh(project: Project, dir: string): string {
         "prompt (never a destructive change: Railway refuses one without --confirm-destructive).",
         ...(upload ? ["A service whose source is an upload is deployed by this script alone, at every run."] : []),
         "",
-        `Needs: railway (logged in), ${vault ? "keys-axi, " : ""}${upload ? "git, " : ""}jq, npm, curl.`,
+        `Needs: railway (logged in), ${vault ? "keys-axi, " : ""}${upload ? "git, " : ""}jq, npm, curl${send === undefined ? "" : `; ${send.needs}`}.`,
       ],
       "set -euo pipefail",
     ),
@@ -423,6 +426,7 @@ function deploySh(project: Project, dir: string): string {
     "  railway config apply $YES",
     "}",
     "",
+    ...(send === undefined ? [] : [...send.definition, ""]),
     ...perEnvironment(s, (env) => {
       const at = sh(env.name);
       const body = [...(sync ? [`[ "$FIRST" = 1 ] || bash ${FILE_SYNC_SECRETS} ${at}`] : []), `settle ${at}`];
@@ -445,6 +449,15 @@ function deploySh(project: Project, dir: string): string {
         body.push("fi");
       }
       body.push(`bash ${FILE_DOCTOR} ${at}`);
+      body.push(
+        ...(send?.calls({
+          root: sh(posix.join(posix.relative(dir, "."), projectDir)),
+          deployed: [...env.services, ...env.databases].map((x) => x.node),
+          environment: env.node,
+          commit: '"$(git rev-parse HEAD 2>/dev/null || true)"',
+          version: '"$(git describe --tags --always --dirty 2>/dev/null || true)"',
+        }) ?? []),
+      );
       return body;
     }),
   ]);
@@ -459,7 +472,7 @@ function sourceText(s: Service): string {
   return `${md(s.source.repo)}${s.source.branch === undefined ? "" : `, branch ${md(s.source.branch)}`}`;
 }
 
-function skillMd(project: Project, dir: string): string {
+function skillMd(project: Project, dir: string, send: SnapshotStep | undefined): string {
   const names = [...new Set(services(project).map((s) => s.name))].sort();
   const envs = project.environments.map((e) => e.name);
   const sync = copies(project);
@@ -492,6 +505,7 @@ function skillMd(project: Project, dir: string): string {
     ...(provision ? ["- An SSH key registered with Railway (`railway ssh keys`): the databases are set up through `railway ssh`."] : []),
     ...(readsVault(project) ? ["- A `keys-axi` identity that may read the keys (`keys-axi` with no arguments shows it)."] : []),
     "- `jq`, `npm` and `curl` on the path.",
+    ...(send === undefined ? [] : [`- For its last step, ${FILE_DEPLOY} ${send.summary}: ${send.neededTools}.`]),
     "- If the project has services or databases already: an apply takes over every one of the same name, and",
     "  deletes each variable of it the file does not name. Read the plan first. A variable set by hand in",
     `  Railway goes under \`environments.<Env>.variables\` in \`${SETTINGS_INPUT}\`.`,
@@ -541,14 +555,15 @@ function unexpressedMd(platform: string, projects: readonly Project[]): string {
  * schedule and name Railway would refuse, and whatever the names contract and the provisioning
  * scripts throw.
  */
-export function railwayTree(root: MetaRoot, settings: Settings, prefix = ""): RailwayFile[] {
+export function railwayTree(root: MetaRoot, settings: Settings, prefix = "", project = "."): RailwayFile[] {
   const projects = railwayProjects(root, settings);
+  const send = projects.length === 0 ? undefined : snapshotStep(settings);
   const files: RailwayFile[] = [];
   for (const p of projects) {
     const dir = `${prefix}deploy/${p.platform}/${p.slug}`;
     const add = (file: string, content: string): void => void files.push({ path: `${dir}/${file}`, content });
     add(FILE_RAILWAY_TS, renderRailwayTs(p, header(p, FILE_RAILWAY_TS, "//")));
-    add(FILE_DEPLOY, deploySh(p, dir));
+    add(FILE_DEPLOY, deploySh(p, dir, send, project));
     add(FILE_DOCTOR, doctorSh(p, dir));
     if (copies(p)) add(FILE_SYNC_SECRETS, syncSecretsSh(p, dir));
     if (provisions(p)) {
@@ -556,7 +571,7 @@ export function railwayTree(root: MetaRoot, settings: Settings, prefix = ""): Ra
       const scripts = new Map(p.environments.flatMap((e) => e.databases.flatMap((d) => (d.script === undefined ? [] : [[d.script.database, d.script.sql] as const]))));
       for (const [database, sql] of scripts) add(`provision/${database}.sql`, sql);
     }
-    files.push({ path: `.claude/skills/${skillName(p)}/SKILL.md`, content: skillMd(p, dir) });
+    files.push({ path: `.claude/skills/${skillName(p)}/SKILL.md`, content: skillMd(p, dir, send) });
   }
   for (const platform of [...new Set(projects.map((p) => p.platform))]) {
     files.push({ path: `${prefix}deploy/${platform}/${FILE_UNEXPRESSED}`, content: unexpressedMd(platform, projects.filter((p) => p.platform === platform)) });

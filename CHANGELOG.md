@@ -10,6 +10,14 @@ here.**
 
 ## [Unreleased]
 
+- **sdk: a `snapshotServer` block in `.metaobjects/settings.json`.** It names the server the generated
+  deploy scripts send the metadata snapshot to: its `address`, the name of the `key` its token is kept
+  under, and optionally the `store` that keeps the key. `resolveSnapshotStore(settings)` returns that
+  store. Settings without the block mean what they did.
+- **docs: how a snapshot is sent.** The format page now states what a server that reads snapshots
+  receives (one HTTPS `POST` of the file with a bearer token, any 2xx is success), with the plain
+  command for a pipeline ([Sending a snapshot](docs/features/metadata-snapshot-format.md#sending-a-snapshot)).
+
 ## [1.3.5] — 2026-12-22
 
 _npm `1.3.5` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.5`, NuGet `1.3.5`, Maven Central `8.3.5` and crates.io `1.3.5`._

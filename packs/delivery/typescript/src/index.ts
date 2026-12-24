@@ -127,6 +127,15 @@ export {
   type ProvisioningProblem,
   type ProvisioningScript,
 } from "./provisioning.js";
+export {
+  SNAPSHOT_RETRIES,
+  SNAPSHOT_SEND_SECONDS,
+  SnapshotServerError,
+  projectDirFrom,
+  snapshotStep,
+  type SnapshotCall,
+  type SnapshotStep,
+} from "./snapshot-step.js";
 export { PRODUCTS, productFacts, type ProductCapability, type ProductFacts } from "./products.js";
 
 export const DELIVERY_DEFINITION = definition as ProviderDefinition;
