@@ -539,7 +539,12 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const filtered = scope
     ? afterEntityFilter.filter((o) => scope(o.resolutionKey()))
     : afterEntityFilter;
-  if (filtered.length === 0) {
+  // A model with no object at all can still hold what some generator publishes: requirements,
+  // for one, through sharedModelFile(). That run carries on with no entities, and says "no
+  // entities" only if nothing was generated (below the generator loop). A model whose objects
+  // the filter or the scope left out stops here, and so does an empty one.
+  const withoutObjects = allObjects.length === 0 && entityFilter === undefined && root.children().length > 0;
+  if (filtered.length === 0 && !withoutObjects) {
     // Name the REAL cause. When `scope` is absent, this is byte-identical to
     // the pre-scope two-way branch (kept as its own arm, rather than folded
     // into the scope-aware logic below, so an unscoped project's warning text
@@ -587,7 +592,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const selectedKeys = new Set([...filtered, ...generatable].map((o) => o.resolutionKey()));
   const isSelected = (o: MetaObject): boolean => selectedKeys.has(o.resolutionKey());
   const wholeModel = scope ? allObjects.filter((o) => scope(o.resolutionKey())) : allObjects;
-  if (generatable.length === 0) {
+  if (generatable.length === 0 && !withoutObjects) {
     warnings.push(
       "No entities to generate — every selected object is an object.report that is not " +
         "served (it is abstract, or its read source is not a `source.rdb @kind: view`), " +
@@ -610,7 +615,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   }
   // The entities this run writes per-entity output for: all of them, or the ones named.
   const selectedEntities = entityNarrowed ? safeEntities.filter(isSelected) : safeEntities;
-  if (selectedEntities.length === 0) {
+  if (selectedEntities.length === 0 && !withoutObjects) {
     return { files: [], warnings, conflicts: [] };
   }
 
@@ -1194,6 +1199,13 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
         ...(file.sourceNode !== undefined && { sourceNode: file.sourceNode }),
       });
     }
+  }
+
+  // Nothing in a model without objects was for any wired generator: the answer an empty model
+  // gets, and no write phase, so what an earlier run wrote is left alone as it is for one.
+  if (withoutObjects && emitted.length === 0) {
+    warnings.push("No entities to generate — root has no object children.");
+    return { files: [], warnings, conflicts: [] };
   }
 
   // One line for every wired generator that matched nothing — see the note at the

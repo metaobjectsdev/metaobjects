@@ -253,19 +253,17 @@ def run_gen(
     if select is not None:
         objs = [o for o in objs if select(o.resolution_key())]
 
-    if not objs:
-        if not model_has_objects:
-            reason = "root has no object children"
-        elif entity_filter is not None:
+    # A model with no objects at all still has something for a generator that reads the whole
+    # model (api-docs writes its index pages, shared-model publishes requirements), so that run
+    # goes on, and says "no entities" below only if nothing was generated. A selection that
+    # matched nothing stops here.
+    if not objs and model_has_objects:
+        if entity_filter is not None:
             reason = "no object children match the provided entity_filter"
         elif select is not None:
             reason = "no object children survived the collection's scope"
         result.warnings.append(f"No entities to generate — {reason}.")
-        # A model with no objects at all still has something for a generator that documents
-        # the whole model (api-docs writes its index pages), so that run goes on; a selection
-        # that matched nothing stops here, as before.
-        if model_has_objects:
-            return result
+        return result
 
     # FR-044: a served report (Table A) is generated from its read model, which the
     # read-only generators emit as a keyless object. Every other report generates nothing:
@@ -285,7 +283,7 @@ def run_gen(
     def is_selected(o: MetaObject) -> bool:
         return o.resolution_key() in selected_keys
 
-    if not selected_objs and not result.warnings:
+    if not selected_objs and model_has_objects:
         result.warnings.append(
             "No entities to generate — every selected object is an object.report with no "
             "view source, which has no generated output (FR-044)."
@@ -352,6 +350,8 @@ def run_gen(
             emitted[full] = (f.content, gen.name)
             if f.source_node is not None:
                 sources[full] = f.source_node
+    if not model_has_objects and not emitted:
+        result.warnings.append("No entities to generate — root has no object children.")
     # Every emitted Python module must compile before anything is written or compared: a
     # generator (most often an owned subclass on an older hook contract) that hands back
     # malformed source would otherwise be written by `gen` and reported "in sync" by

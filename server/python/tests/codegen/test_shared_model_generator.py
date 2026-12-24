@@ -123,3 +123,38 @@ def test_a_changed_pyproject_version_is_a_changed_input(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "1.0.1"\n', encoding="utf-8")
     assert _gen(tmp_path) == 0
     assert json.loads((out / "metaobjects.pkg.json").read_text())["version"] == "1.0.1"
+
+
+def _requirement(name: str, statement: str) -> dict[str, object]:
+    return {"requirement.functional": {
+        "name": name, "@level": 4, "@status": "planned",
+        "@statement": statement, "@counterexample": f"Not: {statement}",
+    }}
+
+
+def test_a_model_with_requirements_and_no_object_publishes_them(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = _project(
+        tmp_path, "name: acme-common\ninclude: [acme::common::**]\nversion: 1.0.0\nrequirements: true\n"
+    )
+    for shipped in (tmp_path / "metaobjects").iterdir():
+        shipped.unlink()
+
+    def write(*statements: str) -> None:
+        children = [_requirement(f"Claim{i}", s) for i, s in enumerate(statements, start=1)]
+        (tmp_path / "metaobjects" / "meta.requirements.json").write_text(
+            json.dumps({"metadata.root": {"package": "acme::common", "children": children}}), encoding="utf-8"
+        )
+
+    verify = ["verify", "--codegen", "--config", str(tmp_path / "metaobjects.config.yaml")]
+    write("An order is confirmed by mail.", "An order can be cancelled.")
+    assert _gen(tmp_path) == 0
+    assert "No entities to generate" not in "".join(capsys.readouterr())
+    assert sorted(p.name for p in out.iterdir()) == ["acme-common.metaobjects.json", "metaobjects.pkg.json"]
+    manifest = json.loads((out / "metaobjects.pkg.json").read_text())
+    assert manifest["nodes"] == ["acme::common::Claim1", "acme::common::Claim2"]
+    assert main(verify) == 0
+
+    write("An order is confirmed by mail.", "An order can be cancelled within a day.")
+    assert main(verify) != 0
