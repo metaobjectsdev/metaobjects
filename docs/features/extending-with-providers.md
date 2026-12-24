@@ -320,8 +320,8 @@ export default defineConfig({ generators: [/* ... */], providers: [vocabulary] }
 ```
 
 **Loaded by:** `meta gen` (including the docs generators and the docs site), `meta verify`
-(every mode), `meta migrate`, `meta fmt`, `meta types`, `meta export`, `meta deps`,
-`meta upgrade` and `meta prompt-snapshot`. A config that fails to load is reported as its own
+(every mode), `meta migrate`, `meta fmt`, `meta types`, `meta export`,
+`meta metadata-snapshot`, `meta deps`, `meta upgrade` and `meta prompt-snapshot`. A config that fails to load is reported as its own
 error, never misreported as an unknown subtype. Programmatic loads pass the list:
 `loadMemory(root, { providers: [vocabulary] })` composes the default core set plus yours;
 `replaceDefaults: true` composes yours alone (rare).

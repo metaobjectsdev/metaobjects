@@ -26,6 +26,7 @@ COMMANDS:
   deps list             One line per locked dependency: name, version, hash, node/package summary
   types [query]         Search the metadata vocabulary (types, subtypes, @attrs) by name or description
   export                Flatten loaded metadata to one canonical JSON artifact
+  metadata-snapshot     Write the model, its vocabulary and build facts to one file a server can read
   fmt [<file>...]       Rewrite metadata files into canonical form; --check lists drift, exits non-zero
   verify                Drift gate — subverbs: --templates / --db / --codegen / --deps (bare = --codegen --templates)
   validate <Object> [<file>]
@@ -77,6 +78,13 @@ GEN FLAGS:
 
 EXPORT FLAGS:
   --out <file>          Write output to a file (default: stdout)
+
+METADATA-SNAPSHOT FLAGS:
+  --out <file>          Write output to a file (default: stdout)
+  --application <name>  Which application this is (default: the project's declared system)
+  --organization <name> Who runs it (default: that system's owner)
+  --checks <file>       Add a saved \`meta verify --format json\` result
+  (run \`meta metadata-snapshot --help\` for the build flags)
 
 FMT FLAGS:
   [<file>...]           Optional explicit file(s) to format — must be members of this

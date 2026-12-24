@@ -207,6 +207,18 @@ Flags:
 
 The JSON document is described in [schema-snapshot-format.md](../../../../docs/features/schema-snapshot-format.md).
 
+### `meta metadata-snapshot`
+
+Writes the project's metadata snapshot: one JSON file with the model, the definition of every type this build knows (your own providers' types included) and facts about the build, for a server that reads snapshots. It sends nothing, does not run `meta verify`, and writes no value from an environment's settings.
+
+Flags:
+- `--out <file>` — write to a file instead of stdout
+- `--application <name>`, `--organization <name>` — default: the system the project declares, and the organization that owns it. The command line wins; a name neither gives is an error
+- `--checks <file>` — add a saved `meta verify --format json` result
+- `--build <id>`, `--commit <sha>`, `--build-version <v>`, `--built-at <time>` — the build's facts
+
+The file is described in [metadata-snapshot-format.md](../../../../docs/features/metadata-snapshot-format.md).
+
 ## Configuration
 
 Two config files, by design:
@@ -331,7 +343,7 @@ Precedence for `meta migrate`: CLI flag > env var (`DATABASE_URL` only) > `.meta
 ### Metadata sources (`sources`)
 
 `sources` is the single authority on **where metadata lives**. Every read command
-(`gen`, `migrate`, `verify`, `export`) resolves it. When the key is absent or
+(`gen`, `migrate`, `verify`, `export`, `metadata-snapshot`) resolves it. When the key is absent or
 empty — which is what `meta init` scaffolds — it takes its default value, the
 `metaobjects/` directory beside the config, so existing projects are unaffected.
 
@@ -376,8 +388,8 @@ means everything; `exclude` applies after `include`; matching is case-sensitive.
 applies to `meta gen` and to `meta verify --codegen` (which regenerates under the
 same scope, so a scoped `gen` is not reported as drift). The documentation generators are
 not scoped: the model pages, the api reference, the agent pages and the site document the
-whole loaded collection, whatever `scope` says. `meta export` is deliberately **not** scoped — it
-inspects the loaded collection. `meta gen
+whole loaded collection, whatever `scope` says. `meta export` and
+`meta metadata-snapshot` are deliberately **not** scoped — they write the whole loaded collection. `meta gen
 <Entity>` arguments intersect with `scope`; both must pass.
 
 The TypeScript-only per-generator `filter` function is unchanged and remains the

@@ -251,6 +251,66 @@ export function parseExportArgs(argv: string[]): ExportFlags {
 }
 
 // ---------------------------------------------------------------------------
+// metadata-snapshot flags
+// ---------------------------------------------------------------------------
+
+export interface MetadataSnapshotFlags {
+  out: string | undefined;
+  application: string | undefined;
+  organization: string | undefined;
+  /** A file holding what `meta verify --format json` printed. */
+  checks: string | undefined;
+  /** `header.build`: the sender's own identifier for the build. */
+  build: string | undefined;
+  commit: string | undefined;
+  buildVersion: string | undefined;
+  builtAt: string | undefined;
+}
+
+/** The flag table `parseMetadataSnapshotArgs` parses. Exported so the help text can be gated against it. */
+export const METADATA_SNAPSHOT_OPTIONS = {
+  out: { type: "string" },
+  application: { type: "string" },
+  organization: { type: "string" },
+  checks: { type: "string" },
+  build: { type: "string" },
+  commit: { type: "string" },
+  "build-version": { type: "string" },
+  "built-at": { type: "string" },
+} as const;
+
+/** The format's timestamp: UTC, ending in Z. */
+const UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+
+export function parseMetadataSnapshotArgs(argv: string[]): MetadataSnapshotFlags {
+  const { values } = parseCommandArgs("metadata-snapshot", {
+    args: argv,
+    options: METADATA_SNAPSHOT_OPTIONS,
+    strict: true,
+    allowPositionals: false,
+  });
+  // An empty value is most often an unset shell variable. Falling back to the model, or
+  // leaving the fact out, would hide that.
+  for (const [flag, value] of Object.entries(values)) {
+    if (typeof value === "string" && value.trim() === "") throw new Error(`--${flag} needs a value; it was empty`);
+  }
+  const builtAt = values["built-at"];
+  if (builtAt !== undefined && (!UTC_TIMESTAMP.test(builtAt) || Number.isNaN(Date.parse(builtAt)))) {
+    throw new Error(`invalid --built-at '${builtAt}'; expected a UTC time such as 2026-12-23T09:00:00Z`);
+  }
+  return {
+    out: values.out,
+    application: values.application,
+    organization: values.organization,
+    checks: values.checks,
+    build: values.build,
+    commit: values.commit,
+    buildVersion: values["build-version"],
+    builtAt,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // schema flags (1.3.0 T3)
 // ---------------------------------------------------------------------------
 

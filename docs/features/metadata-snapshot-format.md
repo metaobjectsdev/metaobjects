@@ -10,7 +10,7 @@ providers.
 
 This is not the [database schema snapshot](schema-snapshot-format.md), which describes tables.
 
-No `meta` command writes or sends this file yet. This page says what the file must contain.
+`meta metadata-snapshot` [writes the file](#writing-a-snapshot). No `meta` command sends it.
 
 ## The four parts
 
@@ -101,6 +101,47 @@ of one build or one deployment, it is a fact.
 The schema cannot check this for you in two places. Text you write in metadata, such as a
 `@default` or a description, is part of the model and travels with it, so never write a secret
 there. And a block of your own holds whatever you put in it: the same three rules apply.
+
+## Writing a snapshot
+
+```bash
+meta metadata-snapshot --out snapshot.json
+```
+
+The command loads the project as `meta export` does, with the providers `metaobjects.config.ts`
+lists, and refuses a model that has errors. It loads in strict mode, because the reader does: an
+attribute no provider declares is an error here, where `meta export` accepts it. Without `--out` the
+file goes to standard output. It sends nothing.
+
+| Flag | What it sets |
+|---|---|
+| `--application <name>` | `header.application`. Default: the name of the one system the project itself declares |
+| `--organization <name>` | `header.organization`. Default: the organization that owns that system. An owner nested in an organization gives the outermost one |
+| `--build <id>` | `header.build` |
+| `--commit <sha>`, `--build-version <v>`, `--built-at <time>` | `commit`, `version` and `builtAt` in the `build` block |
+| `--checks <file>` | The `checks` block, from a saved result of `meta verify --format json` |
+
+For both names the command line wins over the model. When the model does not give a name, or gives
+more than one, the command fails and names the flag to pass.
+
+Two blocks need no flag: `build` always holds the version of the command in `tools`, and
+`dependencies` is there when the project has a `.metaobjects/deps.lock.json`. The command writes no
+`header.environment`, `runtime` or `nodes`: it reads a repository, not a deployment.
+
+**The checks are yours to run.** The command never runs `meta verify`, and does not know whether the
+saved result is of the same model:
+
+```bash
+meta verify --format json > checks.json
+meta metadata-snapshot --checks checks.json --out snapshot.json
+```
+
+**No setting value is in the file.** The command does not read `.metaobjects/settings.json`. The
+output of `meta verify` can quote one, so the command replaces these texts of a `--checks` file with
+a line that says so, and prints how many: the `message` of a `modelRules` row, the `error` of an
+`errors` row, each `help` line that quotes such an `error`, each of `schemaDrift.findings`, and the
+`reason` of a `uuidValues` row. It empties the `samples` of a `uuidValues` row, which are stored data.
+Every result, code, path and count stays.
 
 ## Reading a snapshot (TypeScript)
 
