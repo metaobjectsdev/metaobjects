@@ -2,11 +2,12 @@ using MetaObjects.Meta;
 
 namespace MetaObjects.Codegen;
 
-/// <summary>ADR-0072 section 6: a project that sets <c>tenancy</c> gets no unscoped data access from this port.</summary>
+/// <summary>What this port refuses rather than generate wrongly: unscoped data access in a project that sets
+/// <c>tenancy</c> (ADR-0072 section 6), and updates and deletes in one that lists <c>appendOnly</c> objects (ADR-0074).</summary>
 internal static class TenancyRefusal
 {
     /// The generators whose output reads or writes rows. The others (entities, names, prompts, docs)
-    /// keep running, because nothing they emit can cross a tenant. Matched by name, so an owned copy
+    /// keep running, because nothing they emit reads or writes a row. Matched by name, so an owned copy
     /// of one of them is refused too.
     private static readonly HashSet<string> DataAccessGenerators = new(StringComparer.Ordinal)
     {
@@ -15,9 +16,16 @@ internal static class TenancyRefusal
 
     internal static void RefuseDataAccess(MetaRoot root, IReadOnlyList<IGenerator> generators)
     {
-        if (!root.TenancySet) return;
+        if (!root.TenancySet && !root.AppendOnlySet) return;
         var named = generators.Select(g => g.Name).Where(DataAccessGenerators.Contains).ToList();
         if (named.Count == 0) return;
+        if (!root.TenancySet)
+        {
+            throw new InvalidOperationException(
+                "`appendOnly` lists objects in .metaobjects/config.json, and the C# port does not leave the update and " +
+                $"delete of a listed object out yet, so it refuses to run: {string.Join(", ", named)}. Generate data " +
+                "access with the TypeScript port, or take these generators out of the run.");
+        }
         throw new InvalidOperationException(
             "`tenancy` is set in .metaobjects/config.json, and the C# port does not scope generated data access " +
             $"to a tenant yet, so it refuses to run: {string.Join(", ", named)}. Generate data access with the " +

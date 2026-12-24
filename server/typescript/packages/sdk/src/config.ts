@@ -42,6 +42,7 @@ import {
   TENANCY_KEY_SHARED,
   TENANCY_KEY_SHARED_DEFAULTS,
   TENANCY_KEY_TENANT,
+  CONFIG_KEY_APPEND_ONLY,
   type TenancySettings,
   type ApiPagination,
   type UnknownFieldsMode,
@@ -219,6 +220,8 @@ function objectName(key: string) {
   const error = `"tenancy.${key}" must name objects by their full name, such as "acme::orders::Order"`;
   return z.string({ error }).min(1, { error });
 }
+
+const APPEND_ONLY_NAME = `"${CONFIG_KEY_APPEND_ONLY}" must name objects by their full name, such as "acme::orders::Order"`;
 
 export const ConfigSchema = z.object({
   schema_version: z.literal(1),
@@ -445,6 +448,16 @@ export const ConfigSchema = z.object({
     })
     .optional(),
   /**
+   * Objects whose rows are only ever added (ADR-0074, preview): the TypeScript generators emit no
+   * update and no delete for them. Absent or empty, no generated output changes. Read by every
+   * port's config reader: a port that does not honour it refuses to generate a listed object.
+   */
+  appendOnly: z
+    .array(z.string({ error: APPEND_ONLY_NAME }).min(1, { error: APPEND_ONLY_NAME }), {
+      error: `"${CONFIG_KEY_APPEND_ONLY}" must be a list of objects' full names`,
+    })
+    .optional(),
+  /**
    * How a string-stored `field.enum` is stored. `maxLength` is the column length (VARCHAR(n))
    * of an enum that declares no `@maxLength` of its own; every member must fit. Absent means
    * no default: such an enum is an unbounded text column, as before. An `@intValueMap` enum is
@@ -532,6 +545,11 @@ export function tenancyFromConfig(cfg: Pick<Config, "tenancy">): TenancySettings
   const t = cfg.tenancy;
   if (t === undefined) return undefined;
   return { tenant: t.tenant, shared: t.shared ?? [], ownedBy: t.ownedBy ?? {}, sharedDefaults: t.sharedDefaults ?? [] };
+}
+
+/** The append-only objects a config lists (`appendOnly`, ADR-0074); undefined when it lists none. */
+export function appendOnlyFromConfig(cfg: Pick<Config, "appendOnly">): readonly string[] | undefined {
+  return cfg.appendOnly === undefined || cfg.appendOnly.length === 0 ? undefined : cfg.appendOnly;
 }
 
 /** The keys a config declares global across tenants (`verify.tenancy.globalKeys`); none when absent. */

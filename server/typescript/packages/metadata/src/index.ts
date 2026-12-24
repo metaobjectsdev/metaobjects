@@ -541,6 +541,9 @@ export {
 } from "./tenancy.js";
 export type { TenancySettings, TenantClass, TenantClassification, TenantScopedClass } from "./tenancy.js";
 
+// Append-only objects (ADR-0074, preview): the `appendOnly` list of .metaobjects/config.json.
+export { CONFIG_KEY_APPEND_ONLY, AppendOnlyError, appendOnlyOf, isAppendOnly } from "./append-only.js";
+
 // Wire format (ADR-0019 Amendment 2): the `wire` block of .metaobjects/config.json.
 export {
   WIRE_DECIMALS, WIRE_NULL_MEMBERS, WIRE_DURATIONS, WIRE_KEY_DECIMALS, WIRE_KEY_NULL_MEMBERS, WIRE_KEY_DURATIONS,

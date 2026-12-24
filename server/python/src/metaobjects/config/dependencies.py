@@ -717,6 +717,9 @@ class Collection:
     #: ADR-0072 — whether this project sets `tenancy`, attached beside `api`.
     tenancy_set: bool = False
 
+    #: ADR-0074 — whether this project lists `appendOnly` objects, attached beside `api`.
+    append_only_set: bool = False
+
     #: FR-023 — the declared `requirements.inherit` patterns, for `in_ledger`.
     requirements_inherit: tuple[str, ...] = ()
 

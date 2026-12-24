@@ -542,6 +542,8 @@ app.dependency_overrides[item_router.get_repository] = lambda: item_repo
   (`tests/integration/test_api_contract_guarded.py`).
 - With `tenancy` set in `.metaobjects/config.json`, every generator that writes routes or services refuses to run: this port
   does not scope generated data access to a tenant yet ([tenant scoping](../features/tenancy.md#other-languages)).
+- With `appendOnly` naming any object in the same file, the same generators refuse: this port does not leave the
+  update and delete of a listed object out yet ([append-only objects](../features/audit.md#append-only-objects)).
 
 ### Decimals and null members on the wire
 

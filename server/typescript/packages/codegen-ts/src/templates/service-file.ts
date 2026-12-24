@@ -1008,10 +1008,11 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
     );
     w.block(`export interface ${stem}Hooks<A> {`, () => {
       for (const e of pkg.entities) {
-        if (!e.verbs.includes("update")) continue;
+        const updates = e.verbs.includes("update");
+        if (!updates && !e.appendOnly) continue;
+        if (!updates && !e.verbs.includes("create")) continue;
         const mods = modulesOf(path, e.obj, ctx);
         const row = w.useType(e.obj.name, mods.contract);
-        const patch = w.useType(`${e.obj.name}Patch`, mods.contract);
         const o = e.operations;
         const P = (f: string) => toPascalCase(f);
         if (e.verbs.includes("create")) {
@@ -1019,6 +1020,8 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
           w.line(`before${P(o.create)}?(input: ${create}, ctx: ${hookContext}): ${create} | void | Promise<${create} | void>;`);
           w.line(`after${P(o.create)}?(row: ${row}, ctx: ${hookContext}): void | Promise<void>;`);
         }
+        if (!updates) continue;
+        const patch = w.useType(`${e.obj.name}Patch`, mods.contract);
         w.line(`before${P(o.update)}?(patch: ${patch}, current: ${row}, ctx: ${hookContext}): ${patch} | void | Promise<${patch} | void>;`);
         w.line(`after${P(o.update)}?(row: ${row}, previous: ${row}, ctx: ${hookContext}): void | Promise<void>;`);
         w.line(`before${P(o.delete)}?(current: ${row}, ctx: ${hookContext}): void | Promise<void>;`);
@@ -1227,17 +1230,26 @@ function transportRoutes(pkg: ServicePackage): MountedRoute[] {
   return mounted;
 }
 
-/** What a 405 names an entity whose writes tenancy takes away: the tenant itself, or a shared object. */
-function refusedResource(e: ServiceEntity): string {
-  return str(e.tenant === undefined ? "shared object" : "tenant");
+/** A create a project setting refuses, or a write of an existing row (update, delete, transition). */
+type RefusedWrite = "create" | "change";
+
+/** Why `write` of an entity answers 405: what the body names it, the handler's suffix, the comment above. */
+function refusalOf(e: ServiceEntity, write: RefusedWrite): { resource: string; suffix: string; note: string } {
+  // A shared object has no create either, so a missing create is never `appendOnly`'s doing.
+  if (write === "change" && e.appendOnly && !e.refusedVerbs.includes("create")) return APPEND_ONLY_REFUSAL;
+  if (e.tenant === undefined) {
+    return { resource: str("shared object"), suffix: "ReadOnly", note: "// Shared by every tenant (tenancy.shared): every write answers 405." };
+  }
+  // Only the create is taken from a tenant; its update is refused when the project lists it too.
+  if (write === "change") return APPEND_ONLY_REFUSAL;
+  return { resource: str("tenant"), suffix: "NotCreated", note: "// A tenant is created by a declared operation, not here." };
 }
 
-/** The comment above an entity's 405 routes. */
-function refusedNote(e: ServiceEntity): string {
-  return e.tenant === undefined
-    ? "// Shared by every tenant (tenancy.shared): every write answers 405."
-    : "// A tenant is created by a declared operation, not here.";
-}
+const APPEND_ONLY_REFUSAL = {
+  resource: str("append-only object"),
+  suffix: "AppendOnly",
+  note: "// Rows are only ever added (appendOnly): a change or a delete answers 405.",
+} as const;
 
 /** True when the transport cannot run without an actor: every route is guarded, or some need a tenant. */
 function actorRequired(pkg: ServicePackage): boolean {
@@ -1334,15 +1346,31 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
           );
         }, "});");
         w.line(`${app}.get<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.get}(req.params.id, await actorOf(req)), 200, ${toWire}));`);
-        const writeWire = e.readView && e.verbs.includes("update") ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
-        const refused = `${lowerFirst(e.obj.name)}${e.tenant === undefined ? "ReadOnly" : "NotCreated"}`;
-        if (e.refusedVerbs.length > 0 || e.refusedTransitions.length > 0) {
-          const notAllowed = w.use("methodNotAllowed", runtime);
-          w.line(refusedNote(e));
-          w.line(`const ${refused} = async (req: ${fastifyRequest}, reply: ${w.useType("FastifyReply", "fastify")}) => reply.code(405).send(${notAllowed}(req.method, ${refusedResource(e)}));`);
-          if (e.refusedVerbs.includes("create")) w.line(`${app}.post(${base}, ro, ${refused});`);
-          if (e.refusedVerbs.includes("update")) for (const verb of ["patch", "put", "delete"]) w.line(`${app}.${verb}(${item}, ro, ${refused});`);
-          for (const t of e.refusedTransitions) w.line(`${app}.post(${str(`${e.path}/:id/${t}`)}, ro, ${refused});`);
+        const writeWire = e.readView && (e.verbs.includes("create") || e.verbs.includes("update")) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
+        const declared = new Set<string>();
+        /** The 405 handler for `write`, declared once per reason. */
+        const refused = (write: RefusedWrite): string => {
+          const { resource, suffix, note } = refusalOf(e, write);
+          const name = `${lowerFirst(e.obj.name)}${suffix}`;
+          if (!declared.has(name)) {
+            declared.add(name);
+            const notAllowed = w.use("methodNotAllowed", runtime);
+            w.line(note);
+            w.line(`const ${name} = async (req: ${fastifyRequest}, reply: ${w.useType("FastifyReply", "fastify")}) => reply.code(405).send(${notAllowed}(req.method, ${resource}));`);
+          }
+          return name;
+        };
+        if (e.refusedVerbs.includes("create")) {
+          const handler = refused("create");
+          w.line(`${app}.post(${base}, ro, ${handler});`);
+        }
+        if (e.refusedVerbs.includes("update")) {
+          const handler = refused("change");
+          for (const verb of ["patch", "put", "delete"]) w.line(`${app}.${verb}(${item}, ro, ${handler});`);
+        }
+        for (const t of e.refusedTransitions) {
+          const handler = refused("change");
+          w.line(`${app}.post(${str(`${e.path}/:id/${t}`)}, ro, ${handler});`);
         }
         if (e.verbs.includes("create")) {
           const create = createInputType(w, e, path, ctx);
@@ -1473,7 +1501,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       const mods = modulesOf(path, e.obj, ctx);
       const create = creates ? createInputType(w, e, path, ctx) : "";
       const patch = writable ? w.useType(`${e.obj.name}Patch`, mods.contract) : "";
-      const refuse = () => `(c) => ${w.use("methodNotAllowed", runtime)}(c, ${refusedResource(e)})`;
+      const refuse = (write: RefusedWrite) => `(c) => ${w.use("methodNotAllowed", runtime)}(c, ${refusalOf(e, write).resource})`;
       const writeWire = e.readView && (creates || writable) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
       route(basePath, () => {
         w.block(`app.get(${base}, ${guard}(async (c) => {`, () => {
@@ -1483,8 +1511,8 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
           );
         }, "}));");
         if (e.refusedVerbs.includes("create")) {
-          w.line(refusedNote(e));
-          w.line(`app.post(${base}, ${refuse()});`);
+          w.line(refusalOf(e, "create").note);
+          w.line(`app.post(${base}, ${refuse("create")});`);
         }
         if (!creates) return;
         w.block(`app.post(${base}, ${guard}(async (c) => {`, () => {
@@ -1495,7 +1523,12 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       });
       route(itemPath, () => {
         w.line(`app.get(${item}, ${guard}(async (c) => ${send}(c, await service.${o.get}(${id}, await actorOf(c)), 200, ${toWire})));`);
-        if (e.refusedVerbs.includes("update")) for (const verb of ["patch", "put", "delete"]) w.line(`app.${verb}(${item}, ${refuse()});`);
+        if (e.refusedVerbs.includes("update")) {
+          const { note } = refusalOf(e, "change");
+          // A shared object's reason stands above its first refused route, the create.
+          if (!e.refusedVerbs.includes("create") || note !== refusalOf(e, "create").note) w.line(note);
+          for (const verb of ["patch", "put", "delete"]) w.line(`app.${verb}(${item}, ${refuse("change")});`);
+        }
         if (!writable) return;
         w.line("// The update is reachable by PATCH and by PUT, as in every port.");
         for (const verb of ["patch", "put"]) {
@@ -1509,7 +1542,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       });
       for (const t of e.refusedTransitions) {
         const path = `${itemPath}/${t}`;
-        route(path, () => w.line(`app.post(${at(path)}, ${refuse()});`));
+        route(path, () => w.line(`app.post(${at(path)}, ${refuse("change")});`));
       }
       for (const c of e.commands) {
         const path = `${itemPath}/${c.transition.name}`;

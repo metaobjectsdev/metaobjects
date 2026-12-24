@@ -133,7 +133,7 @@ import {
   variableNameFromEntity,
 } from "../naming.js";
 import { getPkInfo } from "../pk-resolver.js";
-import { refusedByTenancy } from "../service-tenancy.js";
+import { isAppendOnlyObject, refusedVerb } from "../append-only.js";
 import { responseShape } from "../templates/find-inbound.js";
 import { isTphSubtype } from "../tph.js";
 import { isTphDiscriminatorBase } from "../templates/tph-discriminator.js";
@@ -619,26 +619,28 @@ function dataAccessSymbols(
       usage: `Validate (via ${name}InsertSchema) and insert a new ${name}.`,
       fields: createShape,
     },
-    {
-      name: update,
-      kind: "data-access",
-      importPath: mod,
-      signature: `${update}(db: Db, ${pk}: ${pkType}, patch: ${name}Patch): Promise<${name} | null>`,
-      params: [`db: Db`, `${pk}: ${pkType}`, `patch: ${name}Patch`],
-      returns: `Promise<${name} | null>`,
-      throws: `ZodError when the patch fails ${name}UpdateSchema validation.`,
-      usage: `Partially update a ${name} by primary key — writes only the assigned fields; null when not found. A renamed/dropped field is a compile error.`,
-      fields: updateShape,
-    },
-    {
-      name: del,
-      kind: "data-access",
-      importPath: mod,
-      signature: `${del}(db: Db, ${pk}: ${pkType}): Promise<boolean>`,
-      params: [`db: Db`, `${pk}: ${pkType}`],
-      returns: `Promise<boolean>`,
-      usage: `Delete a ${name} by primary key; true when a row was removed.`,
-    },
+    ...(isAppendOnlyObject(obj) ? [] : [
+      {
+        name: update,
+        kind: "data-access",
+        importPath: mod,
+        signature: `${update}(db: Db, ${pk}: ${pkType}, patch: ${name}Patch): Promise<${name} | null>`,
+        params: [`db: Db`, `${pk}: ${pkType}`, `patch: ${name}Patch`],
+        returns: `Promise<${name} | null>`,
+        throws: `ZodError when the patch fails ${name}UpdateSchema validation.`,
+        usage: `Partially update a ${name} by primary key — writes only the assigned fields; null when not found. A renamed/dropped field is a compile error.`,
+        fields: updateShape,
+      },
+      {
+        name: del,
+        kind: "data-access",
+        importPath: mod,
+        signature: `${del}(db: Db, ${pk}: ${pkType}): Promise<boolean>`,
+        params: [`db: Db`, `${pk}: ${pkType}`],
+        returns: `Promise<boolean>`,
+        usage: `Delete a ${name} by primary key; true when a row was removed.`,
+      },
+    ] satisfies ApiSymbol[]),
   ];
 }
 
@@ -660,15 +662,17 @@ function validationSymbols(obj: MetaObject, entityMod: string): ApiSymbol[] {
       usage: `Zod schema validating the body of a create<${name}> / POST request (auto-generated PKs excluded).`,
       fields: createFieldShapes(obj),
     },
-    {
-      name: `${name}UpdateSchema`,
-      kind: "validation",
-      importPath: entityMod,
-      signature: `${name}UpdateSchema: ZodType`,
-      returns: `ZodType`,
-      usage: `Zod schema validating the body of an update / PATCH request (all fields optional).`,
-      fields: updateFieldShapes(obj),
-    },
+    ...(isAppendOnlyObject(obj) ? [] : [
+      {
+        name: `${name}UpdateSchema`,
+        kind: "validation",
+        importPath: entityMod,
+        signature: `${name}UpdateSchema: ZodType`,
+        returns: `ZodType`,
+        usage: `Zod schema validating the body of an update / PATCH request (all fields optional).`,
+        fields: updateFieldShapes(obj),
+      },
+    ] satisfies ApiSymbol[]),
   ];
 }
 
@@ -763,8 +767,8 @@ function mountedVerbs(
 ): ReadonlySet<CrudVerb> {
   if (isReadOnlySurface(obj)) return new Set<CrudVerb>(["list", "get"]);
   const fixed = tphBase ? TPH_POLYMORPHIC_VERBS : CRUD_VERBS;
-  // A verb `tenancy` takes away answers 405 (ADR-0072), so the page does not list it.
-  return new Set<CrudVerb>(intersectExpose(fixed, resolveExpose(obj, expose)).filter((v) => !refusedByTenancy(obj, obj.root() as MetaRoot, v)));
+  // A verb `tenancy` or `appendOnly` takes away answers 405 (ADR-0072, ADR-0074), so the page does not list it.
+  return new Set<CrudVerb>(intersectExpose(fixed, resolveExpose(obj, expose)).filter((v) => !refusedVerb(obj, obj.root() as MetaRoot, v)));
 }
 
 /** Build a REST endpoint symbol factory bound to one route surface (kind +

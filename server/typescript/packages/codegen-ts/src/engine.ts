@@ -52,6 +52,7 @@ export * from "./rules-walk.js";
 export * from "./security-tests-walk.js";
 export * from "./contract-walk.js";
 export * from "./service-tenancy.js";
+export * from "./append-only.js";
 export * from "./service-walk.js";
 export * from "./source-detect.js";
 export * from "./templates/entity-ui-descriptor.js";

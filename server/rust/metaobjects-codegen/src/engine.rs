@@ -39,8 +39,8 @@ use crate::fingerprint::{
     hash_tree_except,
 };
 use crate::generator::{
-    ERR_GEN_STRINGIFIED_OBJECT, ERR_OUT_DIR, ERR_PATH_COLLISION, ERR_TENANCY_UNSUPPORTED,
-    EmittedFile, GenContext, GenError, Generator,
+    ERR_APPEND_ONLY_UNSUPPORTED, ERR_GEN_STRINGIFIED_OBJECT, ERR_OUT_DIR, ERR_PATH_COLLISION,
+    ERR_TENANCY_UNSUPPORTED, EmittedFile, GenContext, GenError, Generator,
 };
 use crate::generator_list;
 use crate::hashes::{HASHES_DIR, HashManifest, content_hash};
@@ -796,12 +796,14 @@ struct Rendered {
 }
 
 /// The generators whose output reads or writes rows. The others (types, names, the client, prompts,
-/// docs) keep running, because nothing they emit can cross a tenant.
+/// docs) keep running, because nothing they emit reads or writes a row.
 const DATA_ACCESS_GENERATORS: &[&str] = &["repository", "service", "service-routes"];
 
 /// ADR-0072 section 6: a project that sets `tenancy` gets no unscoped data access from this port.
-fn refuse_unscoped_data_access(p: &Prepared<'_>) -> Result<(), RunError> {
-    if !p.loaded.collection.config.tenancy_set {
+/// ADR-0074: one that lists `appendOnly` objects gets no update or delete it asked to leave out.
+fn refuse_data_access(p: &Prepared<'_>) -> Result<(), RunError> {
+    let config = &p.loaded.collection.config;
+    if !config.tenancy_set && !config.append_only_set {
         return Ok(());
     }
     let named: Vec<&str> = p
@@ -812,6 +814,17 @@ fn refuse_unscoped_data_access(p: &Prepared<'_>) -> Result<(), RunError> {
         .collect();
     if named.is_empty() {
         return Ok(());
+    }
+    if !config.tenancy_set {
+        return Err(RunError::Generator(GenError::new(
+            ERR_APPEND_ONLY_UNSUPPORTED,
+            format!(
+                "`appendOnly` lists objects in .metaobjects/config.json, and the Rust port does not leave \
+                 the update and delete of a listed object out yet, so it refuses to run: {}. Generate data \
+                 access with the TypeScript port, or take these generators out of the run.",
+                named.join(", ")
+            ),
+        )));
     }
     Err(RunError::Generator(GenError::new(
         ERR_TENANCY_UNSUPPORTED,
@@ -829,7 +842,7 @@ fn refuse_unscoped_data_access(p: &Prepared<'_>) -> Result<(), RunError> {
 /// emitted plus what the manifest records outside this run.
 fn render(p: &mut Prepared<'_>, opts: &RunOptions) -> Result<Vec<Rendered>, RunError> {
     let start = Instant::now();
-    refuse_unscoped_data_access(p)?;
+    refuse_data_access(p)?;
     let mut ctx = GenContext {
         tree: &p.loaded.result.tree,
         root: p.loaded.result.root,

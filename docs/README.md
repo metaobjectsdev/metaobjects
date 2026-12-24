@@ -51,6 +51,7 @@ docs/
 │   ├── metadata-sources.md          # where metadata comes from: sources, scope, discovery
 │   ├── metadata-dependencies.md     # building on a metadata model published elsewhere (FR-023)
 │   ├── tenancy.md                   # keeping each customer's rows apart: the `tenancy` setting (TypeScript, ADR-0072)
+│   ├── audit.md                     # who changed what: the `audit` library, its generator and the `appendOnly` setting (preview)
 │   ├── settings.md                  # .metaobjects/settings.json: platform, product, size and secret store, layered (TypeScript, ADR-0070)
 │   ├── libraries.md                 # reusable declared design you opt into, a layer at a time (FR-043)
 │   ├── reporting.md                 # dimensions, measures, segments, reports: vocabulary and load rules (FR-044)
@@ -91,6 +92,7 @@ this tree is documentation, not the source of truth.
 | Build on a metadata model another repository publishes (`dependencies`, `meta deps sync`, overlay/extend across the boundary) | [`features/metadata-dependencies.md`](features/metadata-dependencies.md) |
 | Adopt a design MetaObjects already ships — users/groups/roles, an LLM trace envelope — instead of authoring it (`libraries`, `meta eject <library>`) | [`features/libraries.md`](features/libraries.md) |
 | Serve several customers from one database and keep their rows apart (the `tenancy` setting, TypeScript) | [`features/tenancy.md`](features/tenancy.md) |
+| Record who changed what, with the values before and after (the `audit` library, preview) | [`features/audit.md`](features/audit.md) |
 | Record what the system is supposed to do, and stop agents reviving retired features | [`features/requirements.md`](features/requirements.md) |
 | Declare what the application does: named commands and queries, who may run them, and the allowed moves of a status field (`api.operational`, `operation.*`, `transition.action`; load-time checked, with a rules gate in `verify`) | [`features/business-rules.md`](features/business-rules.md) |
 | Declare what a dashboard groups by and counts (`dimension`, `measure`, `segment`, `object.report`; load-time checked; a view-backed report becomes a SQL view served by a generated read-only list route and a TypeScript list hook) | [`features/reporting.md`](features/reporting.md) |

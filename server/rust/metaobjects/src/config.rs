@@ -41,6 +41,7 @@ pub const CONFIG_TOP_LEVEL_KEYS: &[&str] = &[
     "wire",
     "api",
     "tenancy",
+    "appendOnly",
     "enums",
     "rules",
     "csharp",
@@ -340,6 +341,9 @@ pub struct Config {
     /// to a tenant yet, so it reads only that the key is there, and the generators that read and
     /// write rows refuse; the block itself is the TypeScript port's to validate.
     pub tenancy_set: bool,
+    /// Whether `appendOnly` lists an object (ADR-0074). This port does not leave a listed object's
+    /// update and delete out yet, so the same generators refuse; anything but an empty list counts.
+    pub append_only_set: bool,
     pub enums: Option<EnumDefaults>,
     /// `rules.*` and `verify.lifecycle.*`, each absent key at its default.
     pub rules: RulesSettings,
@@ -365,6 +369,7 @@ impl Default for Config {
             wire: None,
             api: None,
             tenancy_set: false,
+            append_only_set: false,
             enums: None,
             rules: RulesSettings::default(),
             csharp: None,
@@ -1331,6 +1336,9 @@ pub fn parse_config(
                 cfg.api = parse_api(v, &mut issues);
             }
             cfg.tenancy_set = o.contains_key("tenancy");
+            cfg.append_only_set = o
+                .get("appendOnly")
+                .is_some_and(|v| v.as_array().is_none_or(|names| !names.is_empty()));
             if let Some(v) = o.get("enums") {
                 cfg.enums = parse_enums(v, &mut issues);
             }

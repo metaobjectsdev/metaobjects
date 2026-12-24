@@ -20,6 +20,7 @@ import {
   type MetaObject,
 } from "@metaobjectsdev/metadata";
 import { hasItemRoute } from "../api-surface.js";
+import { isAppendOnlyObject } from "../append-only.js";
 import { isRequired, mapColumnType } from "../column-mapper.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER, sidecarComment } from "../constants.js";
 import { effectivePackage } from "../docs-paths.js";
@@ -149,14 +150,16 @@ function writeEntityFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void
       returnRow(`${w.use("insertRow", s)}(db, TABLE, data, true)`);
     });
   }
-  w.blank();
-  w.block(`export function ${updateFnName(obj.name)}(db: ${db}, ${pk}: ${pkType}, patch: ${obj.name}Patch): ${obj.name} | null {`, () => {
-    writeUpdateBody(w, "TABLE", `${w.use("whereField", s)}(${throughView ? "TABLE_COLUMNS" : "COLUMNS"}, ${str(pk)}, ${pk})`, `${findByIdFnName(obj.name)}(db, ${pk})`, s, returnRow);
-  });
-  w.blank();
-  w.block(`export function ${deleteByIdFnName(obj.name)}(db: ${db}, ${pk}: ${pkType}): boolean {`, () => {
-    w.line(`return ${w.use("deleteRow", s)}(db, TABLE, ${w.use("whereField", s)}(${throughView ? "TABLE_COLUMNS" : "COLUMNS"}, ${str(pk)}, ${pk}));`);
-  });
+  if (!isAppendOnlyObject(obj)) {
+    w.blank();
+    w.block(`export function ${updateFnName(obj.name)}(db: ${db}, ${pk}: ${pkType}, patch: ${obj.name}Patch): ${obj.name} | null {`, () => {
+      writeUpdateBody(w, "TABLE", `${w.use("whereField", s)}(${throughView ? "TABLE_COLUMNS" : "COLUMNS"}, ${str(pk)}, ${pk})`, `${findByIdFnName(obj.name)}(db, ${pk})`, s, returnRow);
+    });
+    w.blank();
+    w.block(`export function ${deleteByIdFnName(obj.name)}(db: ${db}, ${pk}: ${pkType}): boolean {`, () => {
+      w.line(`return ${w.use("deleteRow", s)}(db, TABLE, ${w.use("whereField", s)}(${throughView ? "TABLE_COLUMNS" : "COLUMNS"}, ${str(pk)}, ${pk}));`);
+    });
+  }
   writeReverseFinders(w, surface, ctx);
 }
 
@@ -269,6 +272,7 @@ function writeSubtypeFns(
   w.block(`export function create${name}(db: ${db}, data: ${name}Create): ${name} {`, () => {
     w.line(`return ${surface.decode(`${w.use("insertRow", s)}(db, ${of.table}, { ...data, ${of.disc}: ${str(of.value)} })`)};`);
   });
+  if (isAppendOnlyObject(surface.obj)) return;
   w.blank();
   w.block(`export function update${name}ById(db: ${db}, ${pk}: ${pkType}, patch: ${name}Patch): ${name} | null {`, () => {
     writeUpdateBody(w, of.table, where, `find${name}ById(db, ${pk})`, s, (row) => w.line(`return ${surface.decode(row)};`));
@@ -497,6 +501,7 @@ function writeInputTypes(w: TsWriter, obj: MetaObject, columns: readonly Column[
       w.line(f.optional ? `${f.name}?: ${type(f.name)} | undefined;` : `${f.name}: ${type(f.name)};`);
     }
   });
+  if (isAppendOnlyObject(obj)) return;
   w.blank();
   w.line("/** What an update may change; an omitted field is left as it is. */");
   w.block(`export interface ${obj.name}Patch {`, () => {

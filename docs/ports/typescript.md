@@ -560,6 +560,12 @@ the default with no block, are in [api-contract](../features/api-contract.md) ([
 tenant in every read and write, and makes `routesFile()` and `routesFileHono()` refuse a tenant's
 objects, because they issue queries of their own. See [tenant scoping](../features/tenancy.md).
 
+### Rows that are only ever added
+
+`appendOnly` in the same file (preview) lists objects whose rows are never changed: every generator
+that writes data access leaves out their update, delete and transitions, and `routesFile()` and
+`routesFileHono()` refuse them. See [append-only objects](../features/audit.md#append-only-objects).
+
 ### Decimals and null members on the wire
 
 What the generated routes write is the project setting `wire` in `.metaobjects/config.json`

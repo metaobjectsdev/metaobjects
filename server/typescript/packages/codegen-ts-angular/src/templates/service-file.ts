@@ -10,6 +10,8 @@
 //   create(dto)           → POST /api/<entity>
 //   update(id, patch)     → PATCH /api/<entity>/:id
 //   delete(id)            → DELETE /api/<entity>/:id
+//
+// An object the project lists as append-only has no update and no delete.
 
 import { TsWriter } from "@metaobjectsdev/codegen-ts";
 import type { MetaObject } from "@metaobjectsdev/metadata";
@@ -20,6 +22,7 @@ import {
   entityModuleSpecifier,
   effectivePackage,
 } from "@metaobjectsdev/codegen-ts";
+import { isAppendOnlyObject } from "@metaobjectsdev/codegen-ts/engine";
 
 /** The Angular service for `entity`, as a file. */
 export function renderServiceFile(entity: MetaObject, ctx: RenderContext): string {
@@ -105,6 +108,7 @@ export function writeServiceFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       });
     };
     write(`create(dto: Partial<${row}>): Promise<${row}> {`, path, "POST", "dto");
+    if (isAppendOnlyObject(entity)) return;
     write(`update(id: number | string, patch: Partial<${row}>): Promise<${row}> {`, `${path}/\${id}`, "PATCH", "patch");
     w.blank();
     w.block("delete(id: number | string): Promise<void> {", () => {

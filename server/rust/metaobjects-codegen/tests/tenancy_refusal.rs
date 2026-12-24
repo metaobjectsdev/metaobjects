@@ -1,12 +1,12 @@
 //! ADR-0072 section 6: this port refuses to generate data access when the project sets
-//! `tenancy`, and writes nothing.
+//! `tenancy`, and ADR-0074 when it lists `appendOnly` objects. It writes nothing.
 
 mod common;
 
 use std::path::PathBuf;
 
 use common::{Scratch, shop_files};
-use metaobjects_codegen::generator::ERR_TENANCY_UNSUPPORTED;
+use metaobjects_codegen::generator::{ERR_APPEND_ONLY_UNSUPPORTED, ERR_TENANCY_UNSUPPORTED};
 use metaobjects_codegen::{
     EmittedFile, GenContext, GenError, Generator, RunError, RunOptions, run,
 };
@@ -30,12 +30,19 @@ impl Generator for Named {
     }
 }
 
+const TENANCY: &str = r#"{"schema_version": 1, "tenancy": {"tenant": "acme::shop::Shop"}, "verify": {"tenancy": {"globalKeys": []}}}"#;
+
 fn gen_with(tag: &str, names: &[&'static str]) -> (Scratch, Result<(), RunError>) {
+    gen_configured(tag, TENANCY, names)
+}
+
+fn gen_configured(
+    tag: &str,
+    config: &'static str,
+    names: &[&'static str],
+) -> (Scratch, Result<(), RunError>) {
     let mut files = shop_files();
-    files.push((
-        ".metaobjects/config.json",
-        r#"{"schema_version": 1, "tenancy": {"tenant": "acme::shop::Shop"}, "verify": {"tenancy": {"globalKeys": []}}}"#,
-    ));
+    files.push((".metaobjects/config.json", config));
     let p = Scratch::project(tag, &files);
     // The service generators are opt-in: they run only when the project lists them.
     p.write(
@@ -75,6 +82,22 @@ fn a_data_access_generator_is_refused_and_writes_nothing() {
         }
         assert!(!p.exists("generated"));
     }
+}
+
+#[test]
+fn an_append_only_list_refuses_data_access_and_an_empty_one_does_not() {
+    let names = ["entity", "rules-names", "contract-types", "repository"];
+    let listed = r#"{"schema_version": 1, "appendOnly": ["acme::shop::Shop"]}"#;
+    let (p, result) = gen_configured("append-only", listed, &names);
+    match result {
+        Err(RunError::Generator(e)) => assert_eq!(e.code, ERR_APPEND_ONLY_UNSUPPORTED),
+        other => panic!("expected ERR_APPEND_ONLY_UNSUPPORTED, got {other:?}"),
+    }
+    assert!(!p.exists("generated"));
+    let empty = r#"{"schema_version": 1, "appendOnly": []}"#;
+    let (p, result) = gen_configured("append-only-empty", empty, &names);
+    result.unwrap();
+    assert!(p.exists("generated/repository.txt"));
 }
 
 #[test]
