@@ -1,0 +1,26 @@
+name: defaults-traversal
+description: >
+  A traversal to a shared-defaults object holds built-in targets and the caller's own. The
+  seed links the caller's member to another tenant's role: it does not show.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/members/1/extraRoles"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { namesUnordered: ["editor", "triager"] }
+  - id: r2
+    method: GET
+    path: "/api/members/2/extraRoles"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { empty: true }
+  - id: r3
+    method: GET
+    path: "/api/members/1/extraRoles"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { empty: true }

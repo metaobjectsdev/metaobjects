@@ -33,6 +33,7 @@ import { getPkFields, getPkInfo, pkInfoOf, subTypeToTsType } from "../pk-resolve
 import { projectionViewName } from "../projection/extract-view-spec.js";
 import { isProjection, isWriteThrough } from "../projection/projection-detector.js";
 import type { RenderContext } from "../render-context.js";
+import { refuseTenantScoped } from "../service-tenancy.js";
 import { isReport } from "../source-detect.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 import { filterAllowlistRules, sortAllowlistRules } from "./filter-allowlist.js";
@@ -80,6 +81,7 @@ export function renderNodeSqliteQueriesFile(obj: MetaObject, ctx: RenderContext)
 
 /** Write {@link renderNodeSqliteQueriesFile}'s module into `w`. */
 export function writeNodeSqliteQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void {
+  refuseTenantScoped("node-sqlite-queries", obj, ctx.loadedRoot, "Use queriesFile(), whose functions take the tenant, or leave the object out with this generator's `filter`.");
   if (isTphDiscriminatorBase(obj, ctx.loadedRoot)) {
     writeTphFile(w, obj, ctx);
   } else if (isProjection(obj)) {

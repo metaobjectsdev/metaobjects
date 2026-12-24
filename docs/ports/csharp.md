@@ -960,6 +960,8 @@ generation naming `service` otherwise):
 - Gated by the api-contract `guarded/` sub-corpus in the generated lane
   (`MetaObjects.IntegrationTests/Api/ApiContractGuardedConformanceTest.cs`) and the Roslyn compile
   gate (`MetaObjects.Codegen.Tests/GuardedRoutesCompileTests.cs`).
+- With `tenancy` set in `.metaobjects/config.json`, every generator that writes data access refuses to run: this port
+  does not scope generated data access to a tenant yet ([tenant scoping](../features/tenancy.md#other-languages)).
 
 The routes resolve `NotesService<TActor>` (and `I<Stem>Policy<TActor>` for guarded CRUD) from the
 request's services, so they are registered like any other service (singleton, scoped, or transient),

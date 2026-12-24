@@ -31,6 +31,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collection;
 import java.util.List;
+import com.metaobjects.generator.util.TenancyRefusal;
 import com.metaobjects.generator.util.GeneratedFileWriter;
 
 /**
@@ -86,6 +87,7 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
 
     @Override
     public void execute(MetaDataLoader loader) {
+        TenancyRefusal.refuseDataAccess(this, loader);
         parseArgs();
         runtimePackage = getArg(ARG_RUNTIME_PACKAGE, RUNTIME_PACKAGE);
         this.loader = loader;

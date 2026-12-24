@@ -70,6 +70,10 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
   w.line("//   3. Every guarded route accepts an actor holding its exact permission (status not 401/403).");
   w.line(`//   4. Every paginated list route refuses limit=${plan.maxLimit + 1} with 400 limit_too_large.`);
   w.line("//   5. Every route the framework serves is declared in the model or listed in harness.allow.");
+  const crossTenant = plan.routes.some((r) => r.crossTenant === true);
+  if (crossTenant) {
+    w.line("//   6. Another tenant's row, asked for by its id, answers 404 (ADR-0072).");
+  }
   if (!plan.guarded) {
     w.line("//");
     w.line('// Note: api.guard is not "required" in .metaobjects/config.json, so derived CRUD routes');
@@ -79,7 +83,12 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
   w.line("//");
   w.line("// What a green run does NOT prove: that your policy logic is right, or row ownership.");
   w.line(`// Adopter-owned harness (never written by this generator): ${opts.harnessImport}`);
-  w.line("//   export const harness: SecurityHarness = { createApp, as, allow };");
+  if (crossTenant) {
+    w.line("//   export const harness: SecurityHarness = { createApp, as, otherTenant, allow };");
+    w.line("// `as` signs in an actor of one tenant; `otherTenant` names a real row of a second one.");
+  } else {
+    w.line("//   export const harness: SecurityHarness = { createApp, as, allow };");
+  }
   w.line(RUNNER_IMPORT[opts.framework]);
   w.line(`import { harness } from ${str(opts.harnessImport)};`);
   w.blank();
@@ -110,6 +119,12 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
   w.block("export interface SecurityHarness {", () => {
     w.line("createApp(): SecurityTestApp | Promise<SecurityTestApp>;");
     w.line("as(grants: readonly string[] | null): Record<string, string> | Promise<Record<string, string>>;");
+    if (crossTenant) {
+      w.block("readonly otherTenant: {", () => {
+        w.line("as(grants: readonly string[]): Record<string, string> | Promise<Record<string, string>>;");
+        w.line("rowId(entity: string): string | Promise<string>;");
+      }, "};");
+    }
     w.line("readonly allow?: readonly (string | SecurityTestRoute)[] | undefined;");
     w.line("sampleId?(entity: string, param: string, method: string): string;");
   });
@@ -196,6 +211,24 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
           w.line(`const res = await app.request(${requestExpr(r, `await securityHarness.as([${str(perm)}])`)});`);
           w.line("expect(res.status).not.toBe(401);");
           w.line("expect(res.status).not.toBe(403);");
+        }, "});");
+      }
+
+      if (r.crossTenant === true) {
+        const grants = r.permission !== null ? `[${str(r.permission)}]` : "[]";
+        const body = r.sampleBody !== undefined ? `, body: ${JSON.stringify(r.sampleBody)}` : "";
+        const request = (headers: string) => `await app.request({ method: ${str(r.method)}, path, headers: await ${headers}${body} })`;
+        w.blank();
+        w.block(`test(${str(`${r.method} ${r.path} — another tenant's row -> 404`)}, async () => {`, () => {
+          w.line(`const id = await securityHarness.otherTenant.rowId(${str(r.entityName ?? "")});`);
+          w.line(`const path = ${str(r.path)}.replace("{id}", encodeURIComponent(id));`);
+          w.line(`const res = ${request(`securityHarness.as(${grants})`)};`);
+          w.line("expect(res.status).toBe(404);");
+          if (r.method === "GET") {
+            w.line("// The row is real: its own tenant reads it.");
+            w.line(`const own = ${request(`securityHarness.otherTenant.as(${grants})`)};`);
+            w.line("expect(own.status).toBe(200);");
+          }
         }, "});");
       }
 

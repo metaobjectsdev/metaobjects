@@ -1,0 +1,60 @@
+name: reference-on-write
+description: >
+  A reference to an owned object must name a row of the caller's tenant. Another tenant's id
+  answers exactly what an id that does not exist answers, on create and on update.
+requests:
+  - id: r1
+    method: POST
+    path: "/api/tasks"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { projectId: 3, title: "Peek" }
+    expect:
+      status: 409
+      body: { equals: { error: "constraint_violation", constraint: "foreign_key" } }
+  - id: r2
+    method: POST
+    path: "/api/tasks"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { projectId: 99, title: "Peek" }
+    expect:
+      status: 409
+      body: { equals: { error: "constraint_violation", constraint: "foreign_key" } }
+  - id: r3
+    method: PATCH
+    path: "/api/tasks/1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { projectId: 3 }
+    expect:
+      status: 409
+      body: { equals: { error: "constraint_violation", constraint: "foreign_key" } }
+  - id: r4
+    method: PATCH
+    path: "/api/tasks/1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { projectId: 99 }
+    expect:
+      status: 409
+      body: { equals: { error: "constraint_violation", constraint: "foreign_key" } }
+  - id: r5
+    method: GET
+    path: "/api/tasks?sort=id:asc"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { ids: [1] }
+  - id: r6
+    method: PATCH
+    path: "/api/tasks/1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { projectId: 2 }
+    expect:
+      status: 200
+      body: { row: { id: 1, projectId: 2 } }
+  - id: r7
+    method: POST
+    path: "/api/tasks"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { projectId: 1, title: "Build" }
+    expect:
+      status: 201
+      body: { row: { orgId: 1, projectId: 1 } }

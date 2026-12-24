@@ -161,6 +161,11 @@ Rules of the contract:
   `verify` advises once. It never fails a build. Set `"api": { "guard": "required" }` (permission point per
   verb) or `"api": { "guard": "open" }` (explicit open routes). See
   [api-contract](api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1).
+- **`WARN_TENANT_SEQUENCE_KEY`, `WARN_TENANT_GLOBAL_KEY` and `WARN_TENANT_GLOBAL_KEY_UNKNOWN`
+  (TypeScript).** Only when `.metaobjects/config.json` sets `tenancy`. They report a tenant's rows
+  with a sequence for a primary key, an `identity.secondary` on them that is unique across all
+  tenants, and an entry of `verify.tenancy.globalKeys` that names no key. They never fail a build.
+  See [tenant scoping](tenancy.md#meta-verify-advice).
 - **`WARN_HIDDEN_FIELD_WRITABLE` (TypeScript).** When a field on a concrete writable entity
   declares `view.hidden` for forms (`view.hidden` is registered for TypeScript only) and the
   generated API still accepts it on write (not excluded by `@formExclude: true`,

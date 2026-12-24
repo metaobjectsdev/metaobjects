@@ -35,6 +35,7 @@ import {
   packageOf,
   pathsToJoins,
   projectionViewName,
+  sourceColumnNameFor,
   shortAliasFor,
   walkViaPath,
   type ExtractContext,
@@ -237,6 +238,11 @@ export function extractReportSpec(report: MetaObject, root: MetaRoot, ctx: Extra
   const dimensionRefs = new Map<string, string>();
   const columns = shape.fields.map((f): ReportColumn => {
     const dbColAlias = columnNameFromField(f.name, ctx.columnNamingStrategy);
+    if (f.tenantOwner === "added" && f.typeSource !== undefined) {
+      // The tenant's own column of the row entity (ADR-0072): @from, or the entity @spine ends at.
+      const alias = spinePath === undefined ? baseAlias : aliasAtEndOf(spinePath, joins);
+      return { kind: "dimension", fieldName: f.name, dbColAlias, ref: `${alias}.${sourceColumnNameFor(f.typeSource, ctx)}` };
+    }
     if (f.role === "dimension") {
       const dim = f.dimension;
       // Resolved by reportShape's rule; a member of a flattened value object reads its own column.

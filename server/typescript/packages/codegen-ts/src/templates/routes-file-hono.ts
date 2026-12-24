@@ -42,6 +42,7 @@ import {
 import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers } from "../routes-expose.js";
 import { effectivePackage } from "../docs-paths.js";
 import { httpRuntimeSpecifier } from "../owned-runtime.js";
+import { refuseFlatRoutes } from "../service-tenancy.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 
 export function renderRoutesFileHono(
@@ -70,6 +71,7 @@ export function writeRoutesFileHono(
   expose?: readonly CrudVerb[],
   reportMaxRows?: number,
 ): void {
+  refuseFlatRoutes("routes-file-hono", entity, ctx.loadedRoot, "serviceFile() and serviceRoutesHonoFile()");
   const entityName = entity.name;
   const handlerName = `register${entityName}Routes`;
   const entityPkg = effectivePackage(entity);

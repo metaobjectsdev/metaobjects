@@ -575,6 +575,7 @@ static int RunVerify(string[] rest)
         // ADR-0066 — the business-rules settings, for the rules gate.
         Rules = resolvedMeta.Rules ?? MetaObjects.Config.RulesSettings.Default,
         Api = resolvedMeta.Api ?? MetaObjects.Meta.ApiSettings.Default,
+        TenancySet = resolvedMeta.TenancySet,
         TemplatesRoot = templatesRoot,
         OutDir = outDir,
         Namespace = ns,

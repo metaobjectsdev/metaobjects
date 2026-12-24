@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collection;
 import java.util.Comparator;
+import com.metaobjects.generator.util.TenancyRefusal;
 import com.metaobjects.generator.util.GeneratedFileWriter;
 
 /**
@@ -129,6 +130,7 @@ public class LlmTraceHelperGenerator extends MultiFileDirectGeneratorBase<MetaOb
 
     @Override
     public void execute(MetaDataLoader loader) {
+        TenancyRefusal.refuseDataAccess(this, loader);
         parseArgs();
         Path outRoot = Paths.get(outDir.getAbsolutePath());
 

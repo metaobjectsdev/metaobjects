@@ -169,7 +169,7 @@ function ownerOf(ref: string): string {
  * PurchaseRequest.id` names PurchaseRequest even when PurchaseRequest inherits `id` from
  * an abstract base, which is where the resolved super node physically lives.
  */
-function extendedMember(f: MetaData): { owner: MetaData; member: string } | undefined {
+export function extendedMember(f: MetaData): { owner: MetaData; member: string } | undefined {
   const ref = f.superRef;
   const sup = f.superResolved;
   if (ref === undefined || sup === undefined) return undefined;

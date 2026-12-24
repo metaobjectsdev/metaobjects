@@ -1,0 +1,39 @@
+name: owned-list
+description: >
+  A list holds the caller's rows only, whatever the caller filters, sorts or pages by.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/projects?sort=id:asc"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { ids: [1, 2] }
+  - id: r2
+    method: GET
+    path: "/api/projects?sort=id:asc"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { ids: [3, 4] }
+  - id: r3
+    method: GET
+    path: "/api/projects?filter[category][eq]=web&sort=id:asc"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { ids: [1] }
+  - id: r4
+    method: GET
+    path: "/api/projects?filter[category][eq]=kiosk"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { empty: true }
+  - id: r5
+    method: GET
+    path: "/api/projects?limit=1&offset=2"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { empty: true }

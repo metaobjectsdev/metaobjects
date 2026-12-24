@@ -1,0 +1,739 @@
+{
+  "metadata.root": {
+    "package": "acme::desk",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Org",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "orgs"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true,
+                "@maxLength": 80,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Region",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "regions"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true,
+                "@maxLength": 40,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Project",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "projects"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "orgId",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true,
+                "@maxLength": 80,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "category",
+                "@required": true,
+                "@maxLength": 40,
+                "@filterable": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "budgetCents",
+                "@required": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "regionId"
+              }
+            },
+            {
+              "field.enum": {
+                "name": "status",
+                "@values": [
+                  "open",
+                  "closed"
+                ],
+                "@default": "open",
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "close",
+                      "@from": [
+                        "open"
+                      ],
+                      "@to": "closed"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkRegion",
+                "@fields": "regionId",
+                "@references": "Region"
+              }
+            },
+            {
+              "relationship.association": {
+                "name": "labels",
+                "@cardinality": "many",
+                "@objectRef": "Label",
+                "@through": "ProjectLabel"
+              }
+            },
+            {
+              "dimension.attribute": {
+                "name": "category",
+                "@of": "Project.category"
+              }
+            },
+            {
+              "measure.aggregate": {
+                "name": "projects",
+                "@agg": "count",
+                "@of": "Project.id"
+              }
+            },
+            {
+              "measure.aggregate": {
+                "name": "totalBudgetCents",
+                "@agg": "sum",
+                "@of": "Project.budgetCents"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkOrg",
+                "@fields": "orgId",
+                "@references": "Org"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Task",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "tasks"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "orgId",
+                "@required": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "projectId",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "title",
+                "@required": true,
+                "@maxLength": 80
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkProject",
+                "@fields": "projectId",
+                "@references": "Project"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkOrg",
+                "@fields": "orgId",
+                "@references": "Org"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Label",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "labels"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "orgId",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true,
+                "@maxLength": 40,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkOrg",
+                "@fields": "orgId",
+                "@references": "Org"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "ProjectLabel",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "project_labels"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "orgId",
+                "@required": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "projectId",
+                "@required": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "labelId",
+                "@required": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkProject",
+                "@fields": "projectId",
+                "@references": "Project"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkLabel",
+                "@fields": "labelId",
+                "@references": "Label"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Role",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "roles"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "orgId"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true,
+                "@maxLength": 40,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkOrg",
+                "@fields": "orgId",
+                "@references": "Org"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Member",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "members"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "orgId",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true,
+                "@maxLength": 80,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "roleId",
+                "@required": true
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkRole",
+                "@fields": "roleId",
+                "@references": "Role"
+              }
+            },
+            {
+              "relationship.association": {
+                "name": "extraRoles",
+                "@cardinality": "many",
+                "@objectRef": "Role",
+                "@through": "MemberRole"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkOrg",
+                "@fields": "orgId",
+                "@references": "Org"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "MemberRole",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "member_roles"
+              }
+            },
+            {
+              "field.long": {
+                "name": "orgId",
+                "@required": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "memberId",
+                "@required": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "roleId",
+                "@required": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "memberId",
+                  "roleId"
+                ]
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkMember",
+                "@fields": "memberId",
+                "@references": "Member"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkRole",
+                "@fields": "roleId",
+                "@references": "Role"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Document",
+          "@discriminator": "kind",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "documents"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@sortable": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "orgId",
+                "@required": true
+              }
+            },
+            {
+              "field.enum": {
+                "name": "kind",
+                "@values": [
+                  "Invoice",
+                  "Memo"
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "title",
+                "@required": true,
+                "@maxLength": 80
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkOrg",
+                "@fields": "orgId",
+                "@references": "Org"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Invoice",
+          "extends": "Document",
+          "@discriminatorValue": "Invoice",
+          "children": [
+            {
+              "field.long": {
+                "name": "amountCents",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Memo",
+          "extends": "Document",
+          "@discriminatorValue": "Memo",
+          "children": [
+            {
+              "field.string": {
+                "name": "body",
+                "@required": true,
+                "@maxLength": 200
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "ProjectSummary",
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "view",
+                "@view": "v_project_summary"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "extends": "Project.id"
+              }
+            },
+            {
+              "field.long": {
+                "name": "orgId",
+                "extends": "Project.orgId"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "extends": "Project.name"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "extends": "Project.pk"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.report": {
+          "name": "CategoryTotals",
+          "@from": "Project",
+          "@dimensions": [
+            "category"
+          ],
+          "@measures": [
+            "projects",
+            "totalBudgetCents"
+          ],
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "view",
+                "@view": "v_category_totals"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RenameInput",
+          "children": [
+            {
+              "field.long": {
+                "name": "projectId",
+                "extends": "Project.id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true,
+                "@maxLength": 80
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ProjectCount",
+          "children": [
+            {
+              "field.long": {
+                "name": "count"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "Desk",
+          "children": [
+            {
+              "operation.command": {
+                "name": "renameProject",
+                "@inputRef": "RenameInput",
+                "@outputRef": "Project",
+                "@permission": "projects.rename",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "PUT",
+                      "@path": "/projects/{id}/name"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.query": {
+                "name": "projectCount",
+                "@objectRef": "Project",
+                "@outputRef": "ProjectCount",
+                "@public": true
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

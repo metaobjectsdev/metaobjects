@@ -46,6 +46,10 @@ const LEDGER: &[(&str, &str)] = &[
         "operations",
         "the corpus's hand-written bodies and policy in the probe (declared operations are served under `rules`)",
     ),
+    (
+        "tenant",
+        "tenant scoping: the port refuses to generate data access while `tenancy` is set",
+    ),
 ];
 
 fn corpus_dir() -> PathBuf {

@@ -33,6 +33,8 @@ class MetaRoot(MetaData):
         self.rules_settings: RulesSettings = DEFAULT_RULES_SETTINGS
         # The project `api` setting (page size, unknown-field rule), attached the same way; read with `api_of()`.
         self.api: ApiSettings = ApiSettings()
+        # ADR-0072 — whether the project sets `tenancy`, attached the same way.
+        self.tenancy_set: bool = False
         # The resolution keys of the top-level nodes only REFERENCE sources declare
         # (`{"path": ..., "reference": true}` in `.metaobjects/config.json`). They load and
         # resolve like any other node; no generator emits them, because another run owns them.

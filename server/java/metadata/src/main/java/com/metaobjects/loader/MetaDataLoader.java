@@ -767,6 +767,8 @@ public class MetaDataLoader implements LoaderConfigurable {
             loader.getRoot().setApiSettings(com.metaobjects.config.SourceResolver
                 .discoverApiSettings(List.of(directory.toAbsolutePath().toUri()))
                 .orElse(com.metaobjects.config.ApiSettings.DEFAULT));
+            loader.getRoot().setTenancySet(com.metaobjects.config.SourceResolver
+                .discoverTenancySet(List.of(directory.toAbsolutePath().toUri())));
             loader.getRoot().setRulesSettings(com.metaobjects.config.SourceResolver
                 .discoverRulesSettings(List.of(directory.toAbsolutePath().toUri()))
                 .orElse(com.metaobjects.config.RulesSettings.DEFAULT));
@@ -882,6 +884,7 @@ public class MetaDataLoader implements LoaderConfigurable {
                 .discoverEnumDefaults(uris).orElse(com.metaobjects.config.EnumDefaults.DEFAULT));
             loader.getRoot().setApiSettings(com.metaobjects.config.SourceResolver
                 .discoverApiSettings(uris).orElse(com.metaobjects.config.ApiSettings.DEFAULT));
+            loader.getRoot().setTenancySet(com.metaobjects.config.SourceResolver.discoverTenancySet(uris));
             loader.getRoot().setRulesSettings(com.metaobjects.config.SourceResolver
                 .discoverRulesSettings(uris).orElse(com.metaobjects.config.RulesSettings.DEFAULT));
             loader.getRoot().setMigrateSettings(com.metaobjects.config.SourceResolver

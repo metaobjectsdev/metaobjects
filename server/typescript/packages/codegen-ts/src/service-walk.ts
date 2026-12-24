@@ -75,6 +75,7 @@ import {
   type MetaRoot,
   type MetaObject,
   type RulesSettings,
+  type TenantScopedClass,
 } from "@metaobjectsdev/metadata";
 import { restPath } from "./templates/entity-ui-descriptor.js";
 import { packageToPath } from "./import-path.js";
@@ -93,6 +94,7 @@ import { itemRouteField, servesReadApi } from "./api-surface.js";
 import { tphPlan } from "./templates/tph-discriminator.js";
 import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
 import { pkInfoOf } from "./pk-resolver.js";
+import { isSharedObject, refusedByTenancy, stampsTenant, tenantModelOf, tenantOfModel, tenantScopedClassOf, type TenantModel } from "./service-tenancy.js";
 import { listFnName, toCamelCase, toPascalCase, toSnakeCase } from "./naming.js";
 
 /** The folder a package's service files go in, under the package's directory in either layout. */
@@ -160,6 +162,9 @@ export interface ServiceRelation {
   readonly symmetric: boolean;
   /** The derived CRUD permission this traversal asks under `api.guard: required`: the target entity's `list`. */
   readonly permission: string;
+  /** The tenant term the junction's rows and the target rows carry (ADR-0072), when they have a tenant. */
+  readonly junctionTenant: TenantScopedClass | undefined;
+  readonly targetTenant: TenantScopedClass | undefined;
 }
 
 /** One entity's service operations. */
@@ -191,6 +196,15 @@ export interface ServiceEntity {
   readonly lifecycles: readonly ServiceLifecycle[];
   /** The commands its transitions derive, in lifecycle order. */
   readonly commands: readonly ServiceTransitionCommand[];
+  /** Its tenant class and the references its writes check (ADR-0072); undefined when no row has a tenant. */
+  readonly tenant: TenantModel | undefined;
+  /**
+   * The write verbs tenancy takes away: every one on a shared object, the create on the tenant
+   * itself. The transport answers them `405 method_not_allowed`, as it does a projection's.
+   */
+  readonly refusedVerbs: readonly DerivedOperation[];
+  /** The transitions of a shared object: each is a write, so its route answers 405 too. */
+  readonly refusedTransitions: readonly string[];
 }
 
 /** A declared `operation.command` or `operation.query` (ADR-0066 §1). */
@@ -221,6 +235,12 @@ export interface ServiceOperation {
   readonly path: string;
 }
 
+/** True when a declared operation's target has rows of a tenant, so it cannot run without one. */
+export function operationNeedsTenant(op: ServiceOperation): boolean {
+  const tenant = op.target?.tenant;
+  return tenant !== undefined && (op.keyed || stampsTenant(tenant));
+}
+
 /** One metadata package's service module. */
 export interface ServicePackage {
   readonly package: string;
@@ -233,6 +253,11 @@ export interface ServicePackage {
   readonly settings: RulesSettings;
   /** True under `api.guard: required` (ADR-0066 Amendment 1): derived CRUD and traversals ask the policy. */
   readonly guarded: boolean;
+  /**
+   * The type of the tenant's id, when the package needs one (`ServiceDeps.tenantOf`, ADR-0072): it
+   * has an object whose rows carry a tenant, or a declared operation, whose body receives it.
+   */
+  readonly tenantId: "number" | "string" | undefined;
   /**
    * False when the store cannot hold a transaction across application code (Cloudflare D1): the
    * service generator's `interactiveTransactions` option, not the model's. Absent: true.
@@ -286,6 +311,8 @@ function relationsOf(obj: MetaObject, relationMap: RelationMap, root: MetaRoot):
     const plan = declaresTphDiscriminator(e.target) ? tphPlan(e.target, root) : null;
     const pin = tphDiscriminatorPin(e.target);
     out.push({
+      junctionTenant: tenantScopedClassOf(e.junction, root),
+      targetTenant: tenantScopedClassOf(e.target, root),
       fn: `${toCamelCase(e.name)}Of${obj.name}`,
       name: e.name,
       junction: e.junction,
@@ -318,6 +345,23 @@ export function serviceOperationNames(obj: MetaObject): Readonly<Record<DerivedO
     create: `create${obj.name}`,
     update: `update${obj.name}`,
     delete: `delete${obj.name}`,
+  };
+}
+
+/**
+ * What the project's `tenancy` asks of `obj`'s operations. A shared object is read by every tenant
+ * and written by none, so its writes are refused; a tenant is created by a declared operation.
+ */
+function tenancyShape(obj: MetaObject, root: MetaRoot, verbs: readonly DerivedOperation[], commands: readonly ServiceTransitionCommand[]) {
+  const tenant = tenantModelOf(obj, root);
+  const shared = isSharedObject(obj, root);
+  const taken = (v: DerivedOperation) => refusedByTenancy(obj, root, v);
+  return {
+    tenant,
+    verbs: verbs.filter((v) => !taken(v)),
+    refusedVerbs: verbs.filter(taken),
+    commands: shared ? [] : commands,
+    refusedTransitions: shared ? commands.map((c) => c.transition.name) : [],
   };
 }
 
@@ -421,6 +465,8 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
   };
   const covered = new Map<MetaData, ServiceEntity>();
   const relationMap = buildRelationMap(root);
+  const tenantKey = tenantOfModel(root)?.keyField;
+  const tenantId = tenantKey === undefined ? undefined : NUMBER_SUBTYPES.has(tenantKey.subType) ? "number" : "string";
   // A served report is read through its read model (its derived fields as real fields), the
   // object every other generator is handed; a report that is not served has no API.
   for (const obj of generatableObjects(root.children().filter(isMetaObject), root)) {
@@ -428,7 +474,7 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
     const shape = shapeOf(obj, root);
     const rules = shape.kind === "entity" ? entityRules(obj, claimed, settings) : { lifecycles: [], commands: [] };
     const keyField = shape.kind === "entity" ? serviceKeyField(obj)! : (itemRouteField(obj) ?? "id");
-    const e: ServiceEntity = { obj, keyField, operations: serviceOperationNames(obj), ...shape, relations: relationsOf(obj, relationMap, root), ...rules };
+    const e: ServiceEntity = { obj, keyField, operations: serviceOperationNames(obj), ...shape, relations: relationsOf(obj, relationMap, root), ...rules, ...tenancyShape(obj, root, shape.verbs, rules.commands) };
     covered.set(obj, e);
     bucket(effectivePackage(obj) ?? "").entities.push(e);
   }
@@ -456,7 +502,10 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
       for (const c of e.commands) if (c.permission !== undefined) permissions.add(c.permission);
     }
     for (const o of operations) if (o.permission !== undefined) permissions.add(o.permission);
-    return { package: pkg, entities, operations, permissions: [...permissions].sort(), settings, guarded };
+    const needsTenant =
+      operations.length > 0 ||
+      entities.some((e) => e.tenant !== undefined || e.relations.some((r) => r.junctionTenant !== undefined || r.targetTenant !== undefined));
+    return { package: pkg, entities, operations, permissions: [...permissions].sort(), settings, guarded, tenantId: needsTenant ? tenantId : undefined };
   });
 }
 

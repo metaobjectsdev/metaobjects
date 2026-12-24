@@ -39,8 +39,8 @@ use crate::fingerprint::{
     hash_tree_except,
 };
 use crate::generator::{
-    ERR_GEN_STRINGIFIED_OBJECT, ERR_OUT_DIR, ERR_PATH_COLLISION, EmittedFile, GenContext, GenError,
-    Generator,
+    ERR_GEN_STRINGIFIED_OBJECT, ERR_OUT_DIR, ERR_PATH_COLLISION, ERR_TENANCY_UNSUPPORTED,
+    EmittedFile, GenContext, GenError, Generator,
 };
 use crate::generator_list;
 use crate::hashes::{HASHES_DIR, HashManifest, content_hash};
@@ -795,11 +795,41 @@ struct Rendered {
     generated_by: String,
 }
 
+/// The generators whose output reads or writes rows. The others (types, names, the client, prompts,
+/// docs) keep running, because nothing they emit can cross a tenant.
+const DATA_ACCESS_GENERATORS: &[&str] = &["repository", "service", "service-routes"];
+
+/// ADR-0072 section 6: a project that sets `tenancy` gets no unscoped data access from this port.
+fn refuse_unscoped_data_access(p: &Prepared<'_>) -> Result<(), RunError> {
+    if !p.loaded.collection.config.tenancy_set {
+        return Ok(());
+    }
+    let named: Vec<&str> = p
+        .selected
+        .iter()
+        .map(|g| g.name())
+        .filter(|n| DATA_ACCESS_GENERATORS.contains(n))
+        .collect();
+    if named.is_empty() {
+        return Ok(());
+    }
+    Err(RunError::Generator(GenError::new(
+        ERR_TENANCY_UNSUPPORTED,
+        format!(
+            "`tenancy` is set in .metaobjects/config.json, and the Rust port does not scope generated \
+             data access to a tenant yet, so it refuses to run: {}. Generate data access with the \
+             TypeScript port, or take these generators out of the run.",
+            named.join(", ")
+        ),
+    )))
+}
+
 /// Run the selected generators in memory. Two files claiming one path is an error. A
 /// generator that reads the run's output runs after every other, and sees what they
 /// emitted plus what the manifest records outside this run.
 fn render(p: &mut Prepared<'_>, opts: &RunOptions) -> Result<Vec<Rendered>, RunError> {
     let start = Instant::now();
+    refuse_unscoped_data_access(p)?;
     let mut ctx = GenContext {
         tree: &p.loaded.result.tree,
         root: p.loaded.result.root,

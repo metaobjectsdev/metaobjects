@@ -38,6 +38,11 @@ import {
   API_KEY_GUARD,
   API_GUARD_MODES,
   type ApiGuardMode,
+  TENANCY_KEY_OWNED_BY,
+  TENANCY_KEY_SHARED,
+  TENANCY_KEY_SHARED_DEFAULTS,
+  TENANCY_KEY_TENANT,
+  type TenancySettings,
   type ApiPagination,
   type UnknownFieldsMode,
 } from "@metaobjectsdev/metadata";
@@ -209,6 +214,12 @@ function pageSizeNumber(key: string) {
   return z.number({ error }).int({ error }).positive({ error }).max(PAGE_SIZE_MAX, { error });
 }
 
+/** An object's full name in the `tenancy` block (`acme::orders::Order`), refused by its key. */
+function objectName(key: string) {
+  const error = `"tenancy.${key}" must name objects by their full name, such as "acme::orders::Order"`;
+  return z.string({ error }).min(1, { error });
+}
+
 export const ConfigSchema = z.object({
   schema_version: z.literal(1),
   pending_in_git: z.boolean().default(true),
@@ -265,6 +276,9 @@ export const ConfigSchema = z.object({
    * `requirements.missing`: `warn` (default) lets the requirement gate advise a project that
    * declares writable entities and no requirement of its own; `off` silences it. Never fails a
    * build; read by every port's config reader.
+   * `tenancy.globalKeys`: the `identity.secondary` keys of a tenant's objects that are unique
+   * across all tenants on purpose, as `acme::User.byEmail` (ADR-0072). Each silences one advisory,
+   * and an entry that names no key is reported. Only the TypeScript `meta verify` acts on it.
    */
   verify: z
     .strictObject({
@@ -277,9 +291,12 @@ export const ConfigSchema = z.object({
       requirements: z.strictObject({
         missing: z.enum(VERIFY_REQUIREMENTS_MISSING).optional(),
       }).optional(),
+      tenancy: z.strictObject({
+        globalKeys: z.array(z.string().min(1)).optional(),
+      }).optional(),
     }, {
       error: (iss) => iss.code === "unrecognized_keys"
-        ? `"verify" has an unknown key "${iss.keys[0]}" (expected "handEdits", "lifecycle" or "requirements")`
+        ? `"verify" has an unknown key "${iss.keys[0]}" (expected "handEdits", "lifecycle", "requirements" or "tenancy")`
         : iss.code === "invalid_type" ? `"verify" must be an object` : undefined,
     })
     .optional(),
@@ -405,6 +422,29 @@ export const ConfigSchema = z.object({
     })
     .optional(),
   /**
+   * Tenant scoping (ADR-0072). `tenant` is the entity that separates one customer from another;
+   * which field of an object holds its tenant is derived from the object's `identity.reference`.
+   * `shared` lists the objects every tenant reads and none writes, `sharedDefaults` the objects
+   * holding built-in rows beside one tenant's own, and `ownedBy` names the owning field where an
+   * object references the tenant more than once. Absent, no generated output changes. Read by
+   * every port's config reader: a port that does not generate tenant scoping refuses to generate
+   * data access while it is set.
+   */
+  tenancy: z
+    .strictObject({
+      tenant: objectName(TENANCY_KEY_TENANT),
+      shared: z.array(objectName(TENANCY_KEY_SHARED)).optional(),
+      ownedBy: z.record(z.string().min(1), z.string({
+        error: `"tenancy.${TENANCY_KEY_OWNED_BY}" must map an object's full name to a field name`,
+      }).min(1)).optional(),
+      sharedDefaults: z.array(objectName(TENANCY_KEY_SHARED_DEFAULTS)).optional(),
+    }, {
+      error: (iss) => iss.code === "unrecognized_keys"
+        ? `"tenancy" has an unknown key "${iss.keys[0]}" (expected "${TENANCY_KEY_TENANT}", "${TENANCY_KEY_SHARED}", "${TENANCY_KEY_OWNED_BY}" or "${TENANCY_KEY_SHARED_DEFAULTS}")`
+        : iss.code === "invalid_type" ? `"tenancy" must be an object` : undefined,
+    })
+    .optional(),
+  /**
    * How a string-stored `field.enum` is stored. `maxLength` is the column length (VARCHAR(n))
    * of an enum that declares no `@maxLength` of its own; every member must fit. Absent means
    * no default: such an enum is an unbounded text column, as before. An `@intValueMap` enum is
@@ -485,6 +525,18 @@ export function apiUnknownFieldsFromConfig(cfg: Pick<Config, "api">): UnknownFie
 /** The route-guard mode a config declares (`api.guard`); undefined when absent. */
 export function apiGuardFromConfig(cfg: Pick<Config, "api">): ApiGuardMode | undefined {
   return cfg.api?.guard;
+}
+
+/** The tenant scoping a config declares (`tenancy`, ADR-0072); undefined when absent. */
+export function tenancyFromConfig(cfg: Pick<Config, "tenancy">): TenancySettings | undefined {
+  const t = cfg.tenancy;
+  if (t === undefined) return undefined;
+  return { tenant: t.tenant, shared: t.shared ?? [], ownedBy: t.ownedBy ?? {}, sharedDefaults: t.sharedDefaults ?? [] };
+}
+
+/** The keys a config declares global across tenants (`verify.tenancy.globalKeys`); none when absent. */
+export function tenancyGlobalKeysFromConfig(cfg: Pick<Config, "verify">): readonly string[] {
+  return cfg.verify?.tenancy?.globalKeys ?? [];
 }
 
 /** The enum storage defaults a config declares (`enums`); none when absent. */

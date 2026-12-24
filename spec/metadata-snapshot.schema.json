@@ -104,6 +104,7 @@
         "environments": { "$ref": "#/$defs/environmentsBlock" },
         "dependencies": { "$ref": "#/$defs/dependenciesBlock" },
         "checks": { "$ref": "#/$defs/checksBlock" },
+        "tenancy": { "$ref": "#/$defs/tenancyBlock" },
         "nodes": { "$ref": "#/$defs/nodesBlock" }
       },
       "additionalProperties": { "$ref": "#/$defs/block" }
@@ -250,6 +251,26 @@
         "gate": { "$ref": "#/$defs/name" },
         "ran": { "type": "boolean" },
         "ok": { "type": "boolean" }
+      }
+    },
+    "tenancyBlock": {
+      "$ref": "#/$defs/block",
+      "if": { "$ref": "#/$defs/isVersion1" },
+      "then": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "The project's tenant scoping: the tenancy setting of .metaobjects/config.json, with an absent list written as empty (ADR-0072). Objects are named by full name.",
+            "type": "object",
+            "required": ["tenant", "shared", "ownedBy", "sharedDefaults"],
+            "properties": {
+              "tenant": { "description": "The entity that separates one customer from another.", "$ref": "#/$defs/name" },
+              "shared": { "description": "Objects every tenant reads and none writes.", "type": "array", "items": { "$ref": "#/$defs/name" } },
+              "ownedBy": { "description": "The owning field of an object whose references do not settle it.", "type": "object", "additionalProperties": { "$ref": "#/$defs/name" } },
+              "sharedDefaults": { "description": "Objects that hold built-in rows beside one tenant's own.", "type": "array", "items": { "$ref": "#/$defs/name" } }
+            }
+          }
+        }
       }
     },
     "nodesBlock": {

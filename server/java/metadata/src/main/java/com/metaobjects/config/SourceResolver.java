@@ -274,6 +274,11 @@ public final class SourceResolver {
         return discoverConfig(uris).map(NeutralConfig::getApiSettings);
     }
 
+    /** Whether the {@code .metaobjects/config.json} the same walk finds sets {@code tenancy} (ADR-0072). */
+    public static boolean discoverTenancySet(List<java.net.URI> uris) {
+        return discoverConfig(uris).map(NeutralConfig::isTenancySet).orElse(false);
+    }
+
     /** The enum storage defaults of the {@code .metaobjects/config.json} the same walk finds, if any. */
     public static java.util.Optional<EnumDefaults> discoverEnumDefaults(List<java.net.URI> uris) {
         return discoverConfig(uris).map(NeutralConfig::getEnumDefaults);

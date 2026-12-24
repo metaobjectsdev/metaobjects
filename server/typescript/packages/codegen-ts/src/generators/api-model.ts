@@ -133,6 +133,7 @@ import {
   variableNameFromEntity,
 } from "../naming.js";
 import { getPkInfo } from "../pk-resolver.js";
+import { refusedByTenancy } from "../service-tenancy.js";
 import { responseShape } from "../templates/find-inbound.js";
 import { isTphSubtype } from "../tph.js";
 import { isTphDiscriminatorBase } from "../templates/tph-discriminator.js";
@@ -762,7 +763,8 @@ function mountedVerbs(
 ): ReadonlySet<CrudVerb> {
   if (isReadOnlySurface(obj)) return new Set<CrudVerb>(["list", "get"]);
   const fixed = tphBase ? TPH_POLYMORPHIC_VERBS : CRUD_VERBS;
-  return new Set<CrudVerb>(intersectExpose(fixed, resolveExpose(obj, expose)));
+  // A verb `tenancy` takes away answers 405 (ADR-0072), so the page does not list it.
+  return new Set<CrudVerb>(intersectExpose(fixed, resolveExpose(obj, expose)).filter((v) => !refusedByTenancy(obj, obj.root() as MetaRoot, v)));
 }
 
 /** Build a REST endpoint symbol factory bound to one route surface (kind +

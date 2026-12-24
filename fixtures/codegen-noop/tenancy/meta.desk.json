@@ -1,0 +1,184 @@
+{
+  "metadata.root": {
+    "package": "acme::desk",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Org",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "orgs"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true,
+                "@maxLength": 80,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Region",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "regions"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true,
+                "@maxLength": 80,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Role",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "roles"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "orgId"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true,
+                "@maxLength": 80,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "org",
+                "@fields": "orgId",
+                "@references": "Org"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Project",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "projects"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "orgId",
+                "@required": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "regionId"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true,
+                "@maxLength": 80,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "org",
+                "@fields": "orgId",
+                "@references": "Org"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "region",
+                "@fields": "regionId",
+                "@references": "Region"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -99,6 +99,15 @@ Each is `{ "error": "<code>" }`. The rules are [business-rules.md](business-rule
 `rules/` sub-corpus pins the answers, generated lane, TypeScript only until each port's 1.3.0
 service work.
 
+#### A tenant's rows: `tenancy` (ADR-0072)
+
+Under `tenancy` in `.metaobjects/config.json`, the generated TypeScript service keeps every read and
+write to the signed-in actor's tenant. Another tenant's row answers `404 { "error": "not_found" }`, a
+request with no actor `401 { "error": "unauthenticated" }`, and an actor with no tenant
+`403 { "error": "forbidden" }`. URLs do not change. The other ports refuse to generate data access
+while it is set. The setting, and every answer, is [tenancy.md](tenancy.md); the shared scenarios are
+[`fixtures/api-contract-conformance/tenant/`](../../fixtures/api-contract-conformance/tenant/).
+
 #### Guarded CRUD routes: `api.guard` (ADR-0066 Amendment 1)
 
 Under `"api": { "guard": "required" }` in `.metaobjects/config.json`, every derived CRUD route

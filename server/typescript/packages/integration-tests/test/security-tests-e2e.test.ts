@@ -26,6 +26,7 @@ import {
   serviceRoutesFile,
   serviceRoutesHonoFile,
 } from "@metaobjectsdev/codegen-ts/generators";
+import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
 import { applyNearestNaming, loadMetadataFile } from "../src/load-metadata.ts";
 
 setDefaultTimeout(120_000);
@@ -78,6 +79,106 @@ CREATE TABLE IF NOT EXISTS "shipments" (
 INSERT INTO "shipments" ("id", "trackingNumber", "destination", "status")
   VALUES (1, 'TRK-1', 'Berlin', 'draft');
 `;
+
+const TENANT_SQLITE_DDL = `
+CREATE TABLE IF NOT EXISTS "orgs" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS "notes" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "org_id" INTEGER NOT NULL,
+  "title" TEXT NOT NULL
+);
+INSERT INTO "orgs" ("id", "name") VALUES (1, 'Acme'), (2, 'Globex');
+INSERT INTO "notes" ("id", "org_id", "title") VALUES (1, 1, 'Ours'), (2, 2, 'Theirs');
+`;
+
+/** Two objects under `tenancy`: the tenant itself and one owned entity. */
+async function loadTenantNotes() {
+  const pk = { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } };
+  const res = await new MetaDataLoader().load([
+    new InMemoryStringSource(
+      JSON.stringify({
+        "metadata.root": {
+          package: "acme::notes",
+          children: [
+            {
+              "object.entity": {
+                name: "Org",
+                children: [
+                  { "source.rdb": { "@table": "orgs" } },
+                  { "field.long": { name: "id" } },
+                  { "field.string": { name: "name", "@required": true } },
+                  pk,
+                ],
+              },
+            },
+            {
+              "object.entity": {
+                name: "Note",
+                children: [
+                  { "source.rdb": { "@table": "notes" } },
+                  { "field.long": { name: "id" } },
+                  { "field.long": { name: "orgId", "@required": true } },
+                  { "field.string": { name: "title", "@required": true } },
+                  pk,
+                  { "identity.reference": { name: "fkOrg", "@fields": "orgId", "@references": "Org" } },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+      { id: "meta.json", format: "json" },
+    ),
+  ]);
+  expect(res.errors).toEqual([]);
+  res.root.apiGuard = "required";
+  res.root.tenancy = { tenant: "acme::notes::Org", shared: [], ownedBy: {}, sharedDefaults: [] };
+  return res.root;
+}
+
+function tenantHarness(leak: boolean): string {
+  return `
+import { Hono, type Context } from "hono";
+import { db } from "../db";
+import { createNotesService } from "../acme/notes/service/index";
+import { notesServiceHonoRoutes } from "../acme/notes/transport/hono";
+
+interface Actor { readonly grants: readonly string[]; readonly tenant: number; }
+const getActor = (c: Context): Actor | undefined => {
+  const name = c.req.header("x-actor");
+  if (name === undefined) return undefined;
+  const raw = c.req.header("x-grants") ?? "";
+  return { grants: raw.split(","), tenant: Number(c.req.header("x-tenant")) };
+};
+const service = createNotesService<Actor>({
+  db,
+  policy: { allows: (p, actor) => actor?.grants.includes(p) ?? false },
+  tenantOf: (actor) => ${leak ? "2" : "actor.tenant"},
+});
+const as = (tenant: number) => (grants: readonly string[] | null): Record<string, string> =>
+  grants === null ? {} : { "x-actor": "tester", "x-grants": grants.join(","), "x-tenant": String(tenant) };
+
+export const harness = {
+  async createApp() {
+    const app = new Hono();
+    notesServiceHonoRoutes(app, { service, getActor });
+    return {
+      async request({ method, path, headers, body }: { method: string; path: string; headers?: Record<string, string>; body?: unknown }) {
+        const res = await app.request(path, {
+          method,
+          headers: { "content-type": "application/json", ...headers },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        });
+        return { status: res.status, json: () => res.json() };
+      },
+      routes: () => app.routes.map((r) => ({ method: r.method, path: r.path })),
+    };
+  },
+  as: as(1),
+  otherTenant: { as: as(2), rowId: () => "2" },
+};
+`;
+}
 
 function makeTmpDir(prefix: string): string {
   mkdirSync(GEN_TMP_ROOT, { recursive: true });
@@ -409,6 +510,41 @@ export const harness = {
       }
     }
   });
+
+  // ADR-0072: under `tenancy` the suite asks for another tenant's row. It must be able to fail, so
+  // the second run signs every actor in to the other tenant, which is what a scoping defect looks like.
+  for (const leak of [false, true]) {
+    test(`the cross-tenant case is ${leak ? "red when another tenant's row is served" : "green on a scoped service"}`, async () => {
+      const dir = makeTmpDir("sec-e2e-tenant-");
+      try {
+        const root = await loadTenantNotes();
+        await runGen({
+          config: defineConfig({
+            outDir: dir,
+            extStyle: "none",
+            outputLayout: "flat",
+            dialect: "sqlite",
+            dbImport: "./db",
+            apiPrefix: "/api",
+            generators: [entityFile(), contractTypes(), serviceFile(), serviceRoutesHonoFile(), securityTests({ framework: "bun" })],
+          }),
+          metadata: root,
+          projectRoot: dir,
+        });
+        writeSqliteDb(dir, TENANT_SQLITE_DDL);
+        writeFileSync(join(dir, "security", "security.harness.ts"), tenantHarness(leak), "utf8");
+        const res = runBunTest(join(dir, "security", "security.test.ts"));
+        if (!leak) {
+          expect(res.exitCode, res.output).toBe(0);
+        } else {
+          expect(res.exitCode).not.toBe(0);
+          expect(res.output).toMatch(/\(fail\).*GET \/api\/notes\/\{id\} — another tenant's row -> 404/);
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
 
   test("generated security suite runs green on declared operations (@public, @permission, @inputRef) and lifecycles", async () => {
     const dir = makeTmpDir("sec-e2e-ops-");

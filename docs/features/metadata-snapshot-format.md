@@ -80,6 +80,7 @@ are part of the format. All are optional, and so is every key marked "may have":
 | `environments` | Every environment the project declares, by its full name, deployed to or not: each may have `purpose`, `lifespan`, `owner` |
 | `dependencies` | The project's `.metaobjects/deps.lock.json`, unchanged |
 | `checks` | What `meta verify --format json` printed. A check with `"ran": false` was not run, which is not a pass |
+| `tenancy` | The project's [tenant scoping](tenancy.md): `tenant`, `shared`, `ownedBy` and `sharedDefaults`. Absent when the project sets none |
 | `nodes` | Facts about single nodes, by [node id](docs-view.md): may have `address` and `generatedFiles` |
 
 **What an environment says.** These keys come from the `environment.stage` the project declares, and
@@ -139,10 +140,10 @@ file goes to standard output. It sends nothing.
 For the application and the organization the command line wins over the model. When the model does not give a name, or gives
 more than one, the command fails and names the flag to pass.
 
-Three blocks need no flag: `build` always holds the version of the command in `tools`,
-`dependencies` is there when the project has a `.metaobjects/deps.lock.json`, and `environments` is
-there when the project declares any. The command writes no `nodes`, and no `region`, `publicAddress`
-or `deployPack`: it reads a repository, not a deployment.
+Four blocks need no flag: `build` always holds the version of the command in `tools`,
+`dependencies` is there when the project has a `.metaobjects/deps.lock.json`, `environments` when the
+project declares any, and `tenancy` when `.metaobjects/config.json` sets it. The command writes no
+`nodes`, and no `region`, `publicAddress` or `deployPack`: it reads a repository, not a deployment.
 
 ### Naming the environment
 

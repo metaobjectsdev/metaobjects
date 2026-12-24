@@ -554,6 +554,12 @@ the default with no block, are in [api-contract](../features/api-contract.md) ([
 [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)); the per-port defaults are in
 [What differs by language](../features/language-differences.md).
 
+### Keeping each tenant's rows apart
+
+`tenancy` in the same file makes `serviceFile()` and `queriesFile()` carry the signed-in actor's
+tenant in every read and write, and makes `routesFile()` and `routesFileHono()` refuse a tenant's
+objects, because they issue queries of their own. See [tenant scoping](../features/tenancy.md).
+
 ### Decimals and null members on the wire
 
 What the generated routes write is the project setting `wire` in `.metaobjects/config.json`

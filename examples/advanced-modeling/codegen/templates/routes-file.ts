@@ -49,6 +49,7 @@ import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers, intersectExpose,
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
 import { tphDiscriminatorPin, tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
 import { httpRuntimeSpecifier } from "@metaobjectsdev/codegen-ts/engine";
+import { refuseFlatRoutes } from "@metaobjectsdev/codegen-ts/engine";
 import { str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 
 type M2mEntry = RelationEntry & { junctionEntity: string; junction: MetaObject };
@@ -76,6 +77,7 @@ export function writeRoutesFile(
   expose?: readonly CrudVerb[],
   reportMaxRows?: number,
 ): void {
+  refuseFlatRoutes("routes-file", entity, ctx.loadedRoot, "serviceFile() and serviceRoutesFile()");
   // FR-017 Tier 2 — a TPH discriminator base mounts polymorphic list/get at the
   // base path plus a full per-subtype CRUD route set scoped to each
   // discriminator value. (Subtype entities are filtered out of the routes

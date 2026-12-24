@@ -56,6 +56,7 @@ import com.metaobjects.generator.util.CrudPermissions
 import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.util.OperationWalk
 import com.metaobjects.generator.util.RestSurfaceGate
+import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.GeneratedFileWriter
 
 /**
@@ -349,6 +350,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     override fun getFilterClass(): Class<MetaObject> = MetaObject::class.java
 
     override fun execute(loader: MetaDataLoader) {
+        TenancyRefusal.refuseDataAccess(this, loader)
         parseArgs()
         apiSettings = loader.root.apiSettings
         val outRoot = Paths.get(outDir.absolutePath)

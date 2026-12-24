@@ -85,6 +85,7 @@ public static class CodegenRunner
         GenConfig config, MetaRoot root, IReadOnlyList<IGenerator> generators, Func<IGenerator, string> outRoot,
         IDictionary<string, string>? capture = null, CaptureKeys? captureKeys = null)
     {
+        TenancyRefusal.RefuseDataAccess(root, generators);
         config = PackageBindingResolver.WithDerivedHome(config, root);
         var warnings = new List<string>();
         // The files this run generates, keyed as the manifest keys them: what a generator reading the

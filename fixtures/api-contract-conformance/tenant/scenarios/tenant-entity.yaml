@@ -1,0 +1,71 @@
+name: tenant-entity
+description: >
+  The tenant entity is keyed by its own id: a caller reads, changes and lists its own tenant's
+  row and no other. Creating a tenant is not a derived route.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/orgs?withCount=1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { envelope: true, rowsLength: 1, total: 1 }
+  - id: r2
+    method: GET
+    path: "/api/orgs"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { ids: [1] }
+  - id: r3
+    method: GET
+    path: "/api/orgs/1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { row: { name: "Acme" } }
+  - id: r4
+    method: GET
+    path: "/api/orgs/2"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r5
+    method: PATCH
+    path: "/api/orgs/2"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "Mine" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r6
+    method: DELETE
+    path: "/api/orgs/2"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r7
+    method: GET
+    path: "/api/orgs/2"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { row: { name: "Globex" } }
+  - id: r8
+    method: PATCH
+    path: "/api/orgs/1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "Acme Two" }
+    expect:
+      status: 200
+      body: { row: { id: 1, name: "Acme Two" } }
+  - id: r9
+    method: POST
+    path: "/api/orgs"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "Initech" }
+    expect:
+      status: 405
+      body: { error: "method_not_allowed" }

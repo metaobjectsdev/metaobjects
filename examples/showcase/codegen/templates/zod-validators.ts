@@ -27,7 +27,7 @@ import {
   FIELD_ATTR_STRING_FORMAT, FIELD_ATTR_LENIENT, FIELD_ATTR_LOCAL_TIME, STRING_FORMAT_EMAIL, STRING_FORMAT_HOSTNAME,
   FIELD_ATTR_REQUIRED, FIELD_ATTR_MAX_LENGTH, FIELD_ATTR_DEFAULT,
   FIELD_ATTR_AUTO_SET, FIELD_ATTR_OBJECT_REF, FIELD_ATTR_VALUE_TYPE,
-  isReadOnlyMutability, isWriteOnceMutability,
+  isReadOnlyMutability, isWriteOnceMutability, tenantOwnerFieldOf,
   FIELD_ATTR_DB_COLUMN_TYPE, DB_COLUMN_TYPE_JSONB,
   AUTO_SET_ON_CREATE, AUTO_SET_ON_UPDATE,
   VALIDATOR_ATTR_MAX, VALIDATOR_ATTR_MIN, VALIDATOR_ATTR_PATTERN,
@@ -344,10 +344,11 @@ function crossComparable(left: MetaField, right: MetaField, opName: string): boo
 /** Names of the fields the INSERT-shaped schemas carry (same skip rules as the emitters). */
 function insertSchemaFieldNameSet(obj: MetaObject): Set<string> {
   const autoGen = autoGenPkFieldNames(obj);
+  const tenantOwner = tenantOwnerFieldOf(obj);
   const out = new Set<string>();
   for (const f of flatSurfaceFields(obj)) {
     if (autoGen.has(f.name)) continue;
-    if (isReadOnlyMutability(f) || f.isDerived()) continue;
+    if (isReadOnlyMutability(f) || f.isDerived() || f.name === tenantOwner) continue;
     out.add(f.name);
   }
   return out;
@@ -694,6 +695,8 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
   const assignedPkFields = assignedPkFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
 
+  // ADR-0072: the server stamps the owner of a tenant's row, so no input shape carries it.
+  const tenantOwner = tenantOwnerFieldOf(obj);
   const insertFieldLines: Frag[] = [];
   for (const child of flatSurfaceFields(obj)) {
     if (autoGenPkFields.has(child.name)) continue;
@@ -703,7 +706,7 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
     // the whole point of the mode: settable on create, frozen after.)
     // #213 — a derived (origin-bearing) field is read-only (FR-024 §7 / ADR-0028):
     // excluded from the Insert/Update/preserving schemas, exactly like readOnly.
-    if (isReadOnlyMutability(child) || child.isDerived()) continue;
+    if (isReadOnlyMutability(child) || child.isDerived() || child.name === tenantOwner) continue;
 
     // FR-017 Tier 1: TPH subtype pins its discriminator field to z.literal(...).
     if (tphPin !== undefined && child.name === tphPin.fieldName) {
@@ -775,13 +778,15 @@ export function insertSchemaFields(obj: MetaObject): SchemaFieldShape[] {
   const autoGenPkFields = autoGenPkFieldNames(obj);
   const assignedPkFields = assignedPkFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
+  // ADR-0072: the server stamps the owner of a tenant's row, so no input shape carries it.
+  const tenantOwner = tenantOwnerFieldOf(obj);
   const out: SchemaFieldShape[] = [];
   for (const child of flatSurfaceFields(obj)) {
     if (autoGenPkFields.has(child.name)) continue;
     // #213 — a derived (origin-bearing) field is read-only (FR-024 §7 / ADR-0028):
     // excluded from the Insert/Update/preserving schemas, exactly like readOnly.
     // "writeOnce" stays IN the create shape — it is settable exactly once.
-    if (isReadOnlyMutability(child) || child.isDerived()) continue;
+    if (isReadOnlyMutability(child) || child.isDerived() || child.name === tenantOwner) continue;
     if (tphPin !== undefined && child.name === tphPin.fieldName) {
       out.push({ name: child.name, optional: false, pinnedLiteral: tphPin.value });
       continue;
@@ -813,12 +818,14 @@ export function updateSchemaFields(obj: MetaObject): SchemaFieldShape[] {
   const autoGenPkFields = autoGenPkFieldNames(obj);
   const pkFields = primaryKeyFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
+  // ADR-0072: the server stamps the owner of a tenant's row, so no input shape carries it.
+  const tenantOwner = tenantOwnerFieldOf(obj);
   const out: SchemaFieldShape[] = [];
   for (const child of flatSurfaceFields(obj)) {
     if (autoGenPkFields.has(child.name)) continue;
     // #213 — a derived (origin-bearing) field is read-only (FR-024 §7 / ADR-0028):
     // excluded from the Insert/Update/preserving schemas, exactly like readOnly.
-    if (isReadOnlyMutability(child) || child.isDerived()) continue;
+    if (isReadOnlyMutability(child) || child.isDerived() || child.name === tenantOwner) continue;
     // FR-037 R1 — "writeOnce" leaves the UPDATE shape, and only the update shape.
     // Omitted, not rejected: a key absent from the settable set is STRIPPED on this
     // path today (D1), and the generated edit form submits EVERY registered field
@@ -872,6 +879,8 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
   // transform). Only emitted when the entity declares @autoSet fields.
   const preservingFieldLines: Frag[] = [];
   const emitPreserving = hasAutoSetFields(obj);
+  // ADR-0072: the server stamps the owner of a tenant's row, so no input shape carries it.
+  const tenantOwner = tenantOwnerFieldOf(obj);
   for (const child of flatSurfaceFields(obj)) {
     if (autoGenPkFields.has(child.name)) continue;
     // FR-037 R1: an @mutability:"readOnly" field appears in neither InsertSchema
@@ -880,7 +889,7 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
     // contract at the boundary with a 400 response).
     // #213 — a derived (origin-bearing) field is read-only (FR-024 §7 / ADR-0028):
     // excluded from the Insert/Update/preserving schemas, exactly like readOnly.
-    if (isReadOnlyMutability(child) || child.isDerived()) continue;
+    if (isReadOnlyMutability(child) || child.isDerived() || child.name === tenantOwner) continue;
 
     // FR-017 Tier 1: TPH subtype pins its discriminator field to z.literal(...).
     // The discriminator is implicit on subtype rows (controlled by URL / insert

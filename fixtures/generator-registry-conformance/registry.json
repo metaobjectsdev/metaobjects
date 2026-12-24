@@ -480,6 +480,7 @@
           "codegen-ts/src/routes-expose.ts",
           "codegen-ts/src/rules-walk.ts",
           "codegen-ts/src/security-tests-walk.ts",
+          "codegen-ts/src/service-tenancy.ts",
           "codegen-ts/src/service-walk.ts",
           "codegen-ts/src/source-detect.ts",
           "codegen-ts/src/templates/entity-ui-descriptor.ts",
@@ -578,6 +579,7 @@
           "com.metaobjects.generator.util.OperationWalk",
           "com.metaobjects.generator.util.RestSurfaceGate",
           "com.metaobjects.generator.util.SecurityTestsWalk",
+          "com.metaobjects.generator.util.TenancyRefusal",
           "com.metaobjects.generator.writer.CodeWriter",
           "com.metaobjects.generator.writer.JavaWriter",
           "com.metaobjects.generator.writer.WriterException",
@@ -622,6 +624,7 @@
           "com.metaobjects.generator.util.OperationWalk",
           "com.metaobjects.generator.util.RestSurfaceGate",
           "com.metaobjects.generator.util.SecurityTestsWalk",
+          "com.metaobjects.generator.util.TenancyRefusal",
           "com.metaobjects.generator.writer.CodeWriter",
           "com.metaobjects.generator.writer.Group",
           "com.metaobjects.generator.writer.WriterOptions"

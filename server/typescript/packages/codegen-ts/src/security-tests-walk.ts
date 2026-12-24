@@ -10,6 +10,10 @@
 //   3. `granted`          — actor holding exactly the route's permission -> status not in (401, 403)
 //   4. `limit_too_large`  — paginated list with `limit = maxLimit + 1` -> 400 `limit_too_large`
 //   5. `route_inventory`  — every route the framework serves is in `routes` or the harness allowlist
+//
+// Under `tenancy` (ADR-0072) one more, per object whose rows belong to a tenant. It needs a real row
+// of another tenant, which the harness names:
+//   6. `cross_tenant`     — another tenant's row, by id, with the route's permission -> 404
 
 import {
   API_GUARD_REQUIRED,
@@ -50,7 +54,8 @@ import { enumValues } from "./enum-meta.js";
 import { isProjection } from "./projection/projection-detector.js";
 import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
 import { CRUD_VERBS, type CrudVerb, type ExposeOption, intersectExpose, resolveExpose, TPH_POLYMORPHIC_VERBS } from "./routes-expose.js";
-import { serviceModelOf, type ServiceOperation } from "./service-walk.js";
+import { serviceModelOf, type ServiceEntity, type ServiceOperation } from "./service-walk.js";
+import { refusedByTenancy, tenantScopedClassOf } from "./service-tenancy.js";
 import { generatableObjects, isReport } from "./source-detect.js";
 import { pkInfoOf } from "./pk-resolver.js";
 import { tphPlan } from "./templates/tph-discriminator.js";
@@ -63,6 +68,7 @@ export type SecurityTestCaseKind =
   | "forbidden"
   | "granted"
   | "limit_too_large"
+  | "cross_tenant"
   | "route_inventory";
 
 export const SECURITY_TEST_SURFACES = ["all", "routes", "routes-hono", "service"] as const;
@@ -91,6 +97,8 @@ export interface SecurityTestRouteEntry {
   readonly paginated: boolean;
   /** True for explicit 405 refusal routes mounted on read-only projections and reports. */
   readonly readOnlyRefusal?: true;
+  /** True on the one item route per object that must hide another tenant's row (ADR-0072). */
+  readonly crossTenant?: true;
   /** Owning entity/object name for `harness.sampleId(entity, param)` lookups (renderer hint). */
   readonly entityName?: string;
   /** Default sample values for `{param}` path segments (renderer hint). */
@@ -109,8 +117,8 @@ export interface SecurityTestCase {
   readonly path: string | null;
   readonly case: SecurityTestCaseKind;
   /**
-   * Permission the test passes to `harness.as([permission])` (`granted`, and `limit_too_large`
-   * when the list route is guarded); `null` otherwise.
+   * Permission the test passes to `harness.as([permission])` (`granted`, and `limit_too_large` and
+   * `cross_tenant` when the route is guarded); `null` otherwise.
    */
   readonly permission: string | null;
   /** Present only on `limit_too_large`: `maxLimit + 1`. */
@@ -294,8 +302,12 @@ function addM2mRoutes(
   }
 }
 
+/** The verbs and shape {@link addCrudRoutesForObject} mounts, after the object and its path. */
+type CrudRouteShape = [verbs: ReadonlySet<CrudVerb>, guarded: boolean, readOnly: boolean, report: boolean, keyed: boolean];
+
 function addCrudRoutesForObject(
   out: SecurityTestRouteEntry[],
+  root: MetaRoot,
   obj: MetaObject,
   basePath: string,
   verbs: ReadonlySet<CrudVerb>,
@@ -306,7 +318,10 @@ function addCrudRoutesForObject(
 ): void {
   const sampleId = sampleIdForSubtype(keySubtypeOf(obj));
   const itemPath = `${basePath}/{id}`;
-  const perm = (v: CrudVerb): string | null => (guarded ? crudPermission(obj, v) : null);
+  // Under `tenancy` a shared object's writes and the tenant's own create answer 405 (ADR-0072).
+  const refused = (v: CrudVerb): boolean => refusedByTenancy(obj, root, v);
+  const perm = (v: CrudVerb): string | null => (guarded && !refused(v) ? crudPermission(obj, v) : null);
+  const refusal = (v: CrudVerb) => (refused(v) ? { readOnlyRefusal: true as const } : {});
 
   if (readOnly) {
     out.push({
@@ -363,6 +378,7 @@ function addCrudRoutesForObject(
       path: basePath,
       permission: perm("create"),
       paginated: false,
+      ...refusal("create"),
       entityName: obj.name,
       sampleBody: {},
     });
@@ -384,6 +400,7 @@ function addCrudRoutesForObject(
         path: itemPath,
         permission: perm("update"),
         paginated: false,
+        ...refusal("update"),
         entityName: obj.name,
         sampleParams: { id: sampleId },
         sampleBody: {},
@@ -396,11 +413,36 @@ function addCrudRoutesForObject(
       path: itemPath,
       permission: perm("delete"),
       paginated: false,
+      ...refusal("delete"),
       entityName: obj.name,
       // Use a non-colliding sample id so DELETE does not destroy seeded row `1` before keyed operations run.
       sampleParams: { id: sampleIdForSubtype(keySubtypeOf(obj), true) },
     });
   }
+}
+
+/** A lifecycle's derived commands; on a shared object each is a write, so it answers 405 (ADR-0072). */
+function addTransitionRoutes(out: SecurityTestRouteEntry[], e: ServiceEntity, basePath: string, sampleId: string): void {
+  const route = (name: string) => ({
+    method: "POST" as const,
+    path: `${basePath}/{id}/${name}`,
+    paginated: false,
+    entityName: e.obj.name,
+    sampleParams: { id: sampleId },
+    sampleBody: {},
+  });
+  for (const c of e.commands) out.push({ ...route(c.transition.name), permission: c.permission ?? null });
+  for (const name of e.refusedTransitions) out.push({ ...route(name), permission: null, readOnlyRefusal: true });
+}
+
+/** Mark the first served item route of each object whose rows belong to a tenant (ADR-0072). */
+function markCrossTenant(routes: SecurityTestRouteEntry[], itemPaths: ReadonlySet<string>): SecurityTestRouteEntry[] {
+  const marked = new Set<string>();
+  return routes.map((r) => {
+    if (r.readOnlyRefusal === true || !itemPaths.has(r.path) || marked.has(r.path)) return r;
+    marked.add(r.path);
+    return { ...r, crossTenant: true };
+  });
 }
 
 function addDeclaredOperationRoute(
@@ -470,6 +512,11 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
     (opts.filter === undefined || opts.filter(o)) && (opts.mounted === undefined || opts.mounted(o));
 
   const rawRoutes: SecurityTestRouteEntry[] = [];
+  const tenantItemPaths = new Set<string>();
+  const addCrud = (obj: MetaObject, basePath: string, ...rest: CrudRouteShape): void => {
+    if (tenantScopedClassOf(obj, root) !== undefined) tenantItemPaths.add(`${basePath}/{id}`);
+    addCrudRoutesForObject(rawRoutes, root, obj, basePath, ...rest);
+  };
 
   if (surface === "service") {
     for (const pkg of serviceModelOf(root, { matches: matchesObj })) {
@@ -478,8 +525,8 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
         const readOnly = e.kind !== "entity";
         const report = e.kind === "report";
         const keyed = e.verbs.includes("get");
-        const verbs = readOnly ? new Set<CrudVerb>(e.verbs) : verbsOf(e.verbs, e.obj, opts.expose);
-        addCrudRoutesForObject(rawRoutes, e.obj, basePath, verbs, guarded, readOnly, report, keyed);
+        const verbs = readOnly ? new Set<CrudVerb>(e.verbs) : verbsOf([...e.verbs, ...e.refusedVerbs], e.obj, opts.expose);
+        addCrud(e.obj, basePath, verbs, guarded, readOnly, report, keyed);
         const sampleId = sampleIdForSubtype(keySubtypeOf(e.obj, e.keyField));
         for (const r of e.relations) {
           rawRoutes.push({
@@ -491,17 +538,7 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
             sampleParams: { id: sampleId },
           });
         }
-        for (const c of e.commands) {
-          rawRoutes.push({
-            method: "POST",
-            path: `${basePath}/{id}/${c.transition.name}`,
-            permission: c.permission ?? null,
-            paginated: false,
-            entityName: e.obj.name,
-            sampleParams: { id: sampleId },
-            sampleBody: {},
-          });
-        }
+        addTransitionRoutes(rawRoutes, e, basePath, sampleId);
       }
       for (const op of pkg.operations) {
         addDeclaredOperationRoute(rawRoutes, op, prefix);
@@ -516,8 +553,7 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
       const basePath = servedPath(obj, prefix);
       const report = isReport(obj);
       if (isProjection(obj)) {
-        addCrudRoutesForObject(
-          rawRoutes,
+        addCrud(
           obj,
           basePath,
           new Set<CrudVerb>(hasItemRoute(obj) ? ["list", "get"] : ["list"]),
@@ -531,8 +567,7 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
 
       if (surface === "routes-hono") {
         // Flat Hono (`routesFileHono`) mounts full CRUD on non-subtype entities and skips TPH subtypes & M:N.
-        addCrudRoutesForObject(
-          rawRoutes,
+        addCrud(
           obj,
           basePath,
           verbsOf(CRUD_VERBS, obj, opts.expose),
@@ -546,14 +581,13 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
 
       const plan = tphPlan(obj, root);
       const baseVerbs = verbsOf(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj, opts.expose);
-      addCrudRoutesForObject(rawRoutes, obj, basePath, baseVerbs, guarded, false, false, true);
+      addCrud(obj, basePath, baseVerbs, guarded, false, false, true);
       addM2mRoutes(rawRoutes, obj, basePath, relationMap, guarded);
 
       if (plan !== null) {
         for (const { entity, routeSegment } of plan.subtypes) {
           const subPath = `${basePath}/${routeSegment}`;
-          addCrudRoutesForObject(
-            rawRoutes,
+          addCrud(
             entity,
             subPath,
             verbsOf(CRUD_VERBS, obj, opts.expose),
@@ -573,17 +607,7 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
         for (const e of pkg.entities) {
           const basePath = withPrefix(prefix, e.path);
           const sampleId = sampleIdForSubtype(keySubtypeOf(e.obj, e.keyField));
-          for (const c of e.commands) {
-            rawRoutes.push({
-              method: "POST",
-              path: `${basePath}/{id}/${c.transition.name}`,
-              permission: c.permission ?? null,
-              paginated: false,
-              entityName: e.obj.name,
-              sampleParams: { id: sampleId },
-              sampleBody: {},
-            });
-          }
+          addTransitionRoutes(rawRoutes, e, basePath, sampleId);
         }
         for (const op of pkg.operations) {
           addDeclaredOperationRoute(rawRoutes, op, prefix);
@@ -592,7 +616,7 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
     }
   }
 
-  const routes = deduplicateAndSort(rawRoutes);
+  const routes = markCrossTenant(deduplicateAndSort(rawRoutes), tenantItemPaths);
   const cases: SecurityTestCase[] = [];
   for (const r of routes) {
     if (r.permission !== null) {
@@ -601,6 +625,9 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
         { method: r.method, path: r.path, case: "forbidden", permission: null },
         { method: r.method, path: r.path, case: "granted", permission: r.permission },
       );
+    }
+    if (r.crossTenant === true) {
+      cases.push({ method: r.method, path: r.path, case: "cross_tenant", permission: r.permission });
     }
     if (r.paginated) {
       cases.push({

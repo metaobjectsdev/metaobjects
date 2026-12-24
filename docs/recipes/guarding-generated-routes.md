@@ -58,6 +58,9 @@ Order matters: `app.use` must be registered **before** the routes it should guar
 
 ## Keep owner-scoped entities off the stock routes
 
+This section is about rows that belong to one **person**. When rows belong to one **customer** of
+yours, set [`tenancy`](../features/tenancy.md) and the generated service scopes them for you.
+
 A mount hook answers "is this caller authenticated?". It cannot answer "may this caller see
 **this row**". `expose` does not answer it either: `list` and `get` are the verbs that return
 other users' rows. For an entity holding per-user rows, mount no derived CRUD at all, and serve

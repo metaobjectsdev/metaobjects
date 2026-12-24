@@ -92,6 +92,7 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
         ? { environments: { version: BLOCK_VERSION, data: Object.fromEntries(environments) } }
         : {}),
       ...(dependencies !== undefined ? { dependencies } : {}),
+      ...(loaded.collection.tenancy !== undefined ? { tenancy: { version: BLOCK_VERSION, data: { ...loaded.collection.tenancy } } } : {}),
       ...(checks !== undefined ? { checks: { version: BLOCK_VERSION, data: checks.data } } : {}),
     },
   };

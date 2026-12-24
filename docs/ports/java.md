@@ -557,6 +557,8 @@ Under `api.guard: required` (ADR-0066 Amendment 1):
 - Existing projects without `api.guard` keep open routes and receive the non-failing
   `WARN_ROUTES_UNGUARDED` advisory from `mvn metaobjects:verify`; explicit `"api": { "guard": "open" }`
   silences it. Gated by `fixtures/api-contract-conformance/guarded/` in the generated lane.
+- With `tenancy` set in `.metaobjects/config.json`, every generator that writes data access refuses to run: this port
+  does not scope generated data access to a tenant yet ([tenant scoping](../features/tenancy.md#other-languages)).
 
 **What is not there yet.** The JVM ports have no service layer: no row loaded under a lock, no
 state check, no guarded update. So a keyed body gets the key (`ctx.key()`) and reads its own

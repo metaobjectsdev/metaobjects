@@ -36,6 +36,7 @@ import {
   WIRE_DECIMALS_STRING,
   WIRE_NULL_MEMBERS_NATIVE,
   refTarget,
+  tenantOwnerFieldOf,
   wireFormatOf,
   apiPaginationOf,
   apiUnknownFieldsOf,
@@ -165,6 +166,8 @@ export function decimalFieldNames(entity: MetaObject): readonly string[] {
  * through its own code.
  */
 export function isCredentialField(field: MetaField): boolean {
+  // A report's derived tenant column (ADR-0072) is no secret, and no route answers it either.
+  if (field.hiddenFromResponse) return true;
   // ADR-0039: resolving. A view may be inherited via extends.
   return field.views().some((v) => v.subType === VIEW_SUBTYPE_PASSWORD);
 }
@@ -263,7 +266,16 @@ export function valueObjectShapes(entity: MetaObject): Record<string, ValueObjec
  * so it is dropped on this subtype's routes rather than refused.
  */
 export function knownFieldNames(hierarchy: readonly MetaObject[]): string[] {
-  return [...new Set(hierarchy.flatMap((o) => flatSurfaceFields(o).map((f) => f.name)))];
+  // The owner of a tenant's row (ADR-0072) is the server's to fill, so a body carrying it is
+  // answered as one carrying any undeclared key.
+  return [
+    ...new Set(
+      hierarchy.flatMap((o) => {
+        const owner = tenantOwnerFieldOf(o);
+        return flatSurfaceFields(o).map((f) => f.name).filter((n) => n !== owner);
+      }),
+    ),
+  ];
 }
 
 /**

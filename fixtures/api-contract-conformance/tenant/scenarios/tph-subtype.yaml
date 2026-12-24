@@ -1,0 +1,63 @@
+name: tph-subtype
+description: >
+  A subtype's routes carry the tenant beside the discriminator: neither another tenant's row
+  nor another subtype's is found.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/documents/invoice?sort=id:asc"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { ids: [1] }
+  - id: r2
+    method: GET
+    path: "/api/documents/invoice/3"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r3
+    method: GET
+    path: "/api/documents/invoice/2"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r4
+    method: PATCH
+    path: "/api/documents/invoice/3"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { title: "Mine" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r5
+    method: DELETE
+    path: "/api/documents/invoice/3"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r6
+    method: GET
+    path: "/api/documents/invoice/3"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { row: { title: "Travel" } }
+  - id: r7
+    method: POST
+    path: "/api/documents/invoice"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { title: "Paper", amountCents: 5, orgId: 2 }
+    expect:
+      status: 201
+      body: { row: { orgId: 1, title: "Paper" } }
+  - id: r8
+    method: GET
+    path: "/api/documents/invoice?sort=id:asc"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { ids: [3] }

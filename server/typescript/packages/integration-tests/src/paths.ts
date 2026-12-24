@@ -69,6 +69,11 @@ export const API_CONTRACT_OPERATIONS_SCENARIOS_DIR = resolve(API_CONTRACT_OPERAT
 export const API_CONTRACT_GUARDED_DIR = resolve(API_CONTRACT_DIR, "guarded");
 export const API_CONTRACT_GUARDED_SCENARIOS_DIR = resolve(API_CONTRACT_GUARDED_DIR, "scenarios");
 
+// fixtures/api-contract-conformance/tenant/ — ADR-0072 tenant scoping (GENERATED service lanes only:
+// the flat routes refuse an owned object).
+export const API_CONTRACT_TENANT_DIR = resolve(API_CONTRACT_DIR, "tenant");
+export const API_CONTRACT_TENANT_SCENARIOS_DIR = resolve(API_CONTRACT_TENANT_DIR, "scenarios");
+
 // `api` settings subcorpus (GENERATED lane only): `api.pagination` and `api.unknownFields: drop`.
 export const API_CONTRACT_API_SETTINGS_DIR = resolve(API_CONTRACT_DIR, "api-settings");
 export const API_CONTRACT_API_SETTINGS_SCENARIOS_DIR = resolve(API_CONTRACT_API_SETTINGS_DIR, "scenarios");
