@@ -8,7 +8,8 @@ Guard the mount with your
 framework's own composition — no edit to the generated file is needed — and for any rule
 beyond "is the caller signed in" (including row ownership), declare an `operation.command` or
 `operation.query` with `@permission`, served by `service` and `service-routes` (or
-`service-routes-hono`).
+`service-routes-hono`). Over the `iam` library, `iamPolicyFile()` writes the `policy` itself:
+see [the generated policy](../features/libraries.md#iam-the-generated-policy).
 
 This is the same recipe the generated routes file prints in its handler's JSDoc. The snippets
 below are exercised against the real mount helpers and service runtime by

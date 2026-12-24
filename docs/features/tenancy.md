@@ -159,7 +159,8 @@ reference to the tenant is optional, and a row whose owner is null is built in.
 - Another object may reference a built-in row or a row of the same tenant.
 
 Reading a tenant's roles is one thing and enforcing them is another: your `policy` decides what a
-role allows.
+role allows. Over the `iam` library, [`iamPolicyFile()`](libraries.md#iam-the-generated-policy)
+writes that policy.
 
 ## Writing shared and built-in rows
 

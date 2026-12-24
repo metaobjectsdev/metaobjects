@@ -44,6 +44,7 @@ export const ENGINE_MODULES: readonly string[] = [
   "codegen-ts/src/generator.ts",
   "codegen-ts/src/generators/agent-schema-input.ts",
   "codegen-ts/src/generators/api-label.ts",
+  "codegen-ts/src/iam-policy-walk.ts",
   "codegen-ts/src/import-path.ts",
   "codegen-ts/src/instance-artifacts.ts",
   "codegen-ts/src/metaobjects-config.ts",
