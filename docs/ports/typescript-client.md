@@ -216,7 +216,7 @@ export function AuthorForm({ onSubmit }: { onSubmit: (v: AuthorInsert) => void }
 `useEntityForm` returns the full React Hook Form `UseFormReturn<T>` surface
 plus `.input` — so `handleSubmit`, `formState`, `setValue`, etc. are all
 available. Validation runs through `zodResolver` against the generated
-`AuthorInsertSchema`.
+`AuthorInsertSchema`. On edit the form switches to `AuthorUpdateSchema`.
 
 ## Generated TanStack hooks + grids
 

@@ -383,8 +383,9 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const omitTph = (schema: string) => tphPin !== undefined
     ? `${schema}.omit({ ${tphPin.fieldName}: true })`
     : schema;
-  // A refined (cross-field) schema cannot be `.omit()`ed; codegen exports the refined,
-  // discriminator-less `<Name>InsertBodySchema` for exactly this TPH case.
+  // A subtype's create leaves its discriminator out; a refined schema cannot be `.omit()`ed, so
+  // codegen exports that one as `<Entity>InsertBodySchema`. The form sends no explicit null, and
+  // its submit value goes to project code, so it reads the insert schema, not the one with nulls.
   const refinedTph = tphPin !== undefined && hasInsertRefinements(entity);
   // A create is checked against the fields the form holds. A required field it does not show
   // could never pass here, and its refusal would have no input to appear beside, so it leaves
@@ -395,14 +396,15 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const shownRules = crossFieldRefinement(entity, shown);
   const ownCreateSchema = hasInsertRefinements(entity)
     && (notShown.length > 0 || shownRules.rules.length < crossFieldRefinement(entity).rules.length);
-  const omitted = [...(tphPin !== undefined ? [tphPin.fieldName] : []), ...notShown];
+  const fromBody = refinedTph && !ownCreateSchema;
+  const omitted = [...(tphPin !== undefined && !fromBody ? [tphPin.fieldName] : []), ...notShown];
   const entityRef = w.use(entityName, entityFileSpec);
-  const insertSchemaName = w.use(refinedTph && !ownCreateSchema ? `${entityName}InsertBodySchema` : `${entityName}InsertSchema`, entityFileSpec);
+  const insertSchemaName = w.use(fromBody ? `${entityName}InsertBodySchema` : `${entityName}InsertSchema`, entityFileSpec);
   const updateSchemaName = w.use(`${entityName}UpdateSchema`, entityFileSpec);
   const rowType = w.useType(entityName, entityFileSpec, `${entityName}Row`);
   const insertSchema = ownCreateSchema
     ? CREATE_SCHEMA
-    : refinedTph || omitted.length === 0 ? insertSchemaName : `${insertSchemaName}${omitCall(omitted)}`;
+    : omitted.length === 0 ? insertSchemaName : `${insertSchemaName}${omitCall(omitted)}`;
   const updateSchema = omitTph(updateSchemaName);
   const formSchema = `props.defaultValues !== undefined ? ${updateSchema} : ${insertSchema}`;
 

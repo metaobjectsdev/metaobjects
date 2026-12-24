@@ -10,7 +10,7 @@ const gen = (extra: Partial<Generator>): Generator => ({ name: "my-own", generat
 describe("providesOf", () => {
   test("a generator that declares nothing provides nothing", () => {
     expect(providesOf(gen({}))).toEqual({
-      entityModule: false, queries: false, names: false, reportExport: false, uiTier: false,
+      entityModule: false, createBody: false, queries: false, names: false, reportExport: false, uiTier: false,
     });
   });
 
@@ -29,7 +29,7 @@ describe("providesOf", () => {
       emitsHonoRoutes: true, mountsRoutes: { expose: ["list"] },
     } as Generator;
     expect(providesOf(legacy)).toEqual({
-      entityModule: false, queries: false, names: false, reportExport: false, uiTier: false,
+      entityModule: false, createBody: false, queries: false, names: false, reportExport: false, uiTier: false,
     });
     expect(removedGeneratorMarkers(legacy).sort()).toEqual(Object.keys(REMOVED_GENERATOR_MARKERS).sort());
     expect(removedGeneratorMarkers(gen({ provides: { queries: true } }))).toEqual([]);

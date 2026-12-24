@@ -19,8 +19,14 @@ export const CustomerTierEnum = z.enum(["standard", "gold", "platinum"]);
 
 export const CustomerInsertSchema = z.object({
   name: z.string().min(1).max(120),
-  email: z.string().max(320).regex(new RegExp("^(?:[^@\\s]+@[^@\\s]+)$")).optional().nullable(),
+  email: z.string().max(320).regex(new RegExp("^(?:[^@\\s]+@[^@\\s]+)$")).optional(),
   tier: z.enum(["standard", "gold", "platinum"]).optional(),
   active: z.boolean().optional(),
-  billingAddress: AddressInsertSchema.optional().nullable(),
+  billingAddress: AddressInsertSchema.optional(),
+});
+
+/** What a create of Customer accepts: CustomerInsertSchema, and an explicit null where the column may hold none. */
+export const CustomerInsertWithNullsSchema = CustomerInsertSchema.extend({
+  email: CustomerInsertSchema.shape.email.nullable(),
+  billingAddress: CustomerInsertSchema.shape.billingAddress.nullable(),
 });

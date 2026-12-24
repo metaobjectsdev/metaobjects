@@ -43,7 +43,7 @@ import { NODE_SQLITE_SUPPORT_MODULE } from "./node-sqlite-support.js";
 import { reverseFksFor } from "./queries.js";
 import { collectTphSubtypeFields, isTphDiscriminatorBase, tphConcreteSubtypes } from "./tph-discriminator.js";
 import {
-  hasAutoSetFields, insertSchemaFields, isTphReadNullTolerant, primaryIdentityFieldNames, updateSchemaFields,
+  createTakesNull, hasAutoSetFields, insertSchemaFields, isTphReadNullTolerant, primaryIdentityFieldNames, updateSchemaFields,
   type SchemaFieldShape,
 } from "./zod-validators.js";
 
@@ -142,13 +142,13 @@ function writeEntityFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void
   };
 
   w.blank();
-  w.block(`export function ${createFnName(obj.name)}(db: ${db}, data: ${obj.name}Create): ${obj.name} {`, () => {
+  w.block(`export function ${createFnName(obj.name)}(db: ${db}, data: ${createInputName(obj)}): ${obj.name} {`, () => {
     returnRow(`${w.use("insertRow", s)}(db, TABLE, data)`);
   });
   if (hasAutoSetFields(obj)) {
     w.blank();
     w.line("/** A create that keeps the automatic timestamps `data` carries, for an import or a restore. */");
-    w.block(`export function ${insertPreservingFnName(obj.name)}(db: ${db}, data: ${obj.name}Create): ${obj.name} {`, () => {
+    w.block(`export function ${insertPreservingFnName(obj.name)}(db: ${db}, data: ${createInputName(obj)}): ${obj.name} {`, () => {
       returnRow(`${w.use("insertRow", s)}(db, TABLE, data, true)`);
     });
   }
@@ -272,7 +272,7 @@ function writeSubtypeFns(
   writeFindById(w, `find${name}ById`, surface, ctx, base);
   writeFindByKeys(w, surface, ctx, base);
   w.blank();
-  w.block(`export function create${name}(db: ${db}, data: ${name}Create): ${name} {`, () => {
+  w.block(`export function create${name}(db: ${db}, data: ${createInputName(surface.obj)}): ${name} {`, () => {
     w.line(`return ${surface.decode(`${w.use("insertRow", s)}(db, ${of.table}, { ...data, ${of.disc}: ${str(of.value)} })`)};`);
   });
   w.blank();
@@ -528,6 +528,11 @@ function writeReadType(
   });
 }
 
+/** The type a create function of `obj` takes. */
+function createInputName(obj: MetaObject): string {
+  return `${obj.name}Create${createTakesNull(obj) ? "WithNulls" : ""}`;
+}
+
 function writeInputTypes(w: TsWriter, obj: MetaObject, columns: readonly Column[], ctx: RenderContext): void {
   const byKey = new Map(columns.map((c) => [c.key, c.field]));
   // A decimal is text, so it stays exact; a number is taken too, as the column's own NUMERIC does.
@@ -537,13 +542,19 @@ function writeInputTypes(w: TsWriter, obj: MetaObject, columns: readonly Column[
     return field.subType === FIELD_SUBTYPE_DECIMAL && !field.resolvedIsArray() ? `${declared} | number` : declared;
   };
   w.blank();
-  w.line(`/** What a create takes. An omitted field keeps its column default, and null stores no value${hasAutoSetFields(obj) ? "; the automatic timestamps are stamped" : ""}. */`);
+  w.line(`/** What a create takes. An omitted field keeps its column default${hasAutoSetFields(obj) ? "; the automatic timestamps are stamped" : ""}. */`);
   w.block(`export interface ${obj.name}Create {`, () => {
     for (const f of insertSchemaFields(obj)) {
       if (f.pinnedLiteral !== undefined) continue;
-      w.line(f.optional ? `${f.name}?: ${type(f.name)}${f.nullable === true ? " | null" : ""} | undefined;` : `${f.name}: ${type(f.name)};`);
+      w.line(f.optional ? `${f.name}?: ${type(f.name)} | undefined;` : `${f.name}: ${type(f.name)};`);
     }
   });
+  if (createTakesNull(obj)) {
+    const keys = insertSchemaFields(obj).filter((f) => f.nullable === true).map((f) => str(f.name)).join(" | ");
+    w.blank();
+    w.line(`/** What the create functions accept: ${obj.name}Create, and an explicit null, which stores no value. */`);
+    w.line(`export type ${createInputName(obj)} = { [K in keyof ${obj.name}Create]: ${obj.name}Create[K] | (K extends ${keys} ? null : never) };`);
+  }
   w.blank();
   w.line("/** What an update may change; an omitted field is left as it is. */");
   w.block(`export interface ${obj.name}Patch {`, () => {

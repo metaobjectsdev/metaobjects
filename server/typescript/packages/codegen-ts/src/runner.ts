@@ -756,6 +756,13 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
 
   const entityGens = config.generators.filter((g) => providesOf(g).entityModule === true);
   const entityGen = entityGens[0];
+  // Which modules declare `<Entity>InsertWithNullsSchema`. An owned entity or contract generator from
+  // before it existed declares nothing, and what imports from its modules keeps `InsertSchema`.
+  const entityCreateBody = entityGens.length > 0 && entityGens.every((g) => providesOf(g).createBody === true);
+  const contractCreateBody = config.generators.some((g) => {
+    const p = providesOf(g);
+    return p.createBody === true && p.entityModule !== true;
+  });
   // The entity modules this run writes, as the union of the entity-module generators' filters.
   const entityModuleCovers = (e: MetaObject): boolean => entityGens.some((g) => g.filter?.(e) ?? true);
   // A generator whose output imports the entity module (the queries and the CRUD routes) covers
@@ -1074,6 +1081,8 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       relationMap,
       selfTarget,
       entityModuleTarget,
+      entityCreateBody,
+      contractCreateBody,
       ...(config.providedEnumModule !== undefined && { providedEnumModule: config.providedEnumModule }),
       ...(opts.schemaSettings !== undefined && { schemaSettings: opts.schemaSettings }),
     });

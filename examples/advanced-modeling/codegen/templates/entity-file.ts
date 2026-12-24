@@ -78,6 +78,15 @@ export type EntityFileWriterClass = new (entity: MetaObject, ctx: RenderContext,
  * The methods are not a stability contract (spec/code-writer.md).
  */
 export class EntityFileWriter extends TsWriter {
+  /**
+   * Whether `Writer`'s modules declare the create schemas that take null, read before any module is
+   * written. Only the packaged validators section counts: a subclass that overrides
+   * `writeValidators` is taken to declare none, even one that calls `super`, so its creates refuse null.
+   */
+  static writesCreateBody(Writer: EntityFileWriterClass): boolean {
+    return (Writer.prototype as EntityFileWriter).writeValidators === EntityFileWriter.prototype.writeValidators;
+  }
+
   /** Whether this target binds a server runtime at all (`ctx.selfTarget.runtime`). */
   protected readonly runtime: boolean;
   /** Whether the Fastify-flavored filter and sort allowlists are written. */

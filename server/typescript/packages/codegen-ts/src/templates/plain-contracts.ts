@@ -83,6 +83,7 @@ import {
   crossFieldRefinement,
   fieldBounds,
   fieldWillBeOptional,
+  createTakesNull,
   insertSchemaFields,
   isTphReadNullTolerant,
   primaryIdentityFieldNames,
@@ -128,6 +129,11 @@ function options(entries: Record<string, string | number | undefined>): string {
   return set.length === 0 ? "" : `{ ${set.map(([k, v]) => `${k}: ${typeof v === "string" ? str(v) : v}`).join(", ")} }`;
 }
 
+/** The create shape that also takes an explicit null. */
+function createWithNullsName(obj: MetaObject): string {
+  return `${entityTypeNames(obj).create}WithNulls`;
+}
+
 /** Writes one object's module. */
 class PlainContractModule {
   private readonly w = new TsWriter();
@@ -158,6 +164,9 @@ class PlainContractModule {
     if (subtypes.length > 0) {
       this.union(obj.name, subtypes, (s) => s.name);
       if (sends) this.union(create, subtypes, (s) => entityTypeNames(s).create);
+      if (sends && subtypes.some(createTakesNull)) {
+        this.union(createWithNullsName(obj), subtypes, (s) => createTakesNull(s) ? createWithNullsName(s) : entityTypeNames(s).create);
+      }
       return this.w.toString();
     }
     const inserted = insertSchemaFields(obj);
@@ -175,6 +184,14 @@ class PlainContractModule {
     if (sends) {
       shapes.push(
         { name: create, members: this.sentMembers(inserted), crossField: true, doc: `What a caller sends to create ${obj.name}.` },
+        ...(createTakesNull(obj)
+          ? [{
+              name: createWithNullsName(obj),
+              members: this.sentMembers(inserted, true),
+              crossField: true,
+              doc: `What a create of ${obj.name} accepts: ${create}, and an explicit null where the column may hold none.`,
+            }]
+          : []),
         {
           name: patch,
           members: this.patchMembers(),
@@ -226,9 +243,9 @@ class PlainContractModule {
     return this.member(field, value, nullMembers !== WIRE_NULL_MEMBERS_EMIT, nullMembers !== WIRE_NULL_MEMBERS_OMIT);
   }
 
-  private sentMembers(fields: readonly SchemaFieldShape[]): Member[] {
+  private sentMembers(fields: readonly SchemaFieldShape[], withNulls = false): Member[] {
     return this.fieldsOf(fields).map(([f, s]) =>
-      this.pinned(f) ?? this.member(f, s.autoSet ? this.stamp() : this.value(f, "write"), s.optional, s.nullable));
+      this.pinned(f) ?? this.member(f, s.autoSet ? this.stamp() : this.value(f, "write"), s.optional, withNulls && s.nullable));
   }
 
   private patchMembers(): Member[] {

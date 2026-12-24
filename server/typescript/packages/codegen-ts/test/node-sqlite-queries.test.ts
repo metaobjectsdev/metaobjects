@@ -485,6 +485,16 @@ describe("the emitted modules", () => {
         'export const named: SlotFilter = { limit: 5, sort: "sort:desc", and: [{ sort: { gt: 1 }, offset: "a", or: [{ limit: 20 }] }] };',
         "// @ts-expect-error a page is not taken in a branch, where the name is the field's",
         'export const paged: SlotFilter = { and: [{ sort: "sort:desc" }] };',
+        'import type { DatabaseSync } from "node:sqlite";',
+        `import { createItem, type ItemCreate } from "./${at}Item.sqlite";`,
+        "declare const db: DatabaseSync;",
+        "// A create type hands project code no null; the create function takes it, and takes null.",
+        "export const typed = (item: ItemCreate): unknown => createItem(db, item);",
+        'export const nulls = (): unknown => createItem(db, { name: "a", score: null, createdAt: null });',
+        "// @ts-expect-error the create type itself holds none",
+        'export const held: ItemCreate = { name: "a", score: null };',
+        "// @ts-expect-error a required field takes none anywhere",
+        "export const required = (): unknown => createItem(db, { name: null });",
         "",
       ].join("\n"));
       expect(diagnostics(dir, files(dir))).toEqual([]);

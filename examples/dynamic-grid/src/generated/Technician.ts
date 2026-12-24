@@ -57,5 +57,10 @@ export const TechnicianInsertSchema = z.object({
   name: z.string().min(1).max(120),
   level: z.enum(["apprentice", "journeyman", "master"]),
   hourlyRate: z.union([z.string(), z.number()]).transform((v, ctx) => decimalWrite(v, ctx, 8, 2)),
-  hiredOn: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)$/, "must be an ISO date (YYYY-MM-DD)").optional().nullable(),
+  hiredOn: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)$/, "must be an ISO date (YYYY-MM-DD)").optional(),
+});
+
+/** What a create of Technician accepts: TechnicianInsertSchema, and an explicit null where the column may hold none. */
+export const TechnicianInsertWithNullsSchema = TechnicianInsertSchema.extend({
+  hiredOn: TechnicianInsertSchema.shape.hiredOn.nullable(),
 });

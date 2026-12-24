@@ -44,10 +44,15 @@ function utcIsoTimestamp(v: string): string {
 export const ProgramInsertSchema = z.object({
   slug: z.string().min(1).max(100),
   title: z.string().min(1).max(200),
-  description: z.string().optional().nullable(),
+  description: z.string().optional(),
   priceCents: z.number().int(),
   isPublished: z.boolean().optional(),
   createdAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
+});
+
+/** What a create of Program accepts: ProgramInsertSchema, and an explicit null where the column may hold none. */
+export const ProgramInsertWithNullsSchema = ProgramInsertSchema.extend({
+  description: ProgramInsertSchema.shape.description.nullable(),
 });
 
 export const ProgramUpdateSchema = z.object({
