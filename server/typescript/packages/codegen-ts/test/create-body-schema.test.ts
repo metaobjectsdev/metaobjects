@@ -1,4 +1,4 @@
-// `<Entity>InsertSchema` is what a project builds on; `<Entity>InsertBodySchema` is what the
+// `<Entity>InsertSchema` is what a project builds on; `<Entity>InsertWithNullsSchema` is what the
 // generated create parses with, and the only one of the two that takes an explicit null.
 //
 // Oracle: `.unwrap()` on an optional field yields the field's own rule, which refuses both a
@@ -108,9 +108,9 @@ describe("<Entity>InsertSchema, the schema a project builds on", () => {
   });
 });
 
-describe("<Entity>InsertBodySchema, what a generated create parses with", () => {
+describe("<Entity>InsertWithNullsSchema, what a generated create parses with", () => {
   test("takes null for a field that may hold none, and keeps every other rule", async () => {
-    const { TicketInsertBodySchema: body, TicketInsertPreservingBodySchema: preserving } = await schemas("Ticket");
+    const { TicketInsertWithNullsSchema: body, TicketInsertPreservingWithNullsSchema: preserving } = await schemas("Ticket");
     const parsed = body.parse({ title: "t", note: null, priority: null, createdAt: null });
     expect(parsed).toMatchObject({ title: "t", note: null, priority: null });
     expect(typeof parsed.createdAt).toBe("string");
@@ -122,7 +122,7 @@ describe("<Entity>InsertBodySchema, what a generated create parses with", () => 
 
   test("keeps the cross-field rules", async () => {
     const mod = await schemas("Claim");
-    for (const schema of [mod.ClaimInsertBodySchema, mod.ClaimInsertPreservingBodySchema]) {
+    for (const schema of [mod.ClaimInsertWithNullsSchema, mod.ClaimInsertPreservingWithNullsSchema]) {
       expect(schema.safeParse({ kind: "GAIN", note: null }).success).toBe(true);
       expect(schema.safeParse({ kind: "LOSS", note: null }).success).toBe(false);
       expect(schema.safeParse({ kind: "LOSS", note: "n" }).success).toBe(true);
@@ -131,16 +131,24 @@ describe("<Entity>InsertBodySchema, what a generated create parses with", () => 
 
   test("a subtype's leaves its discriminator out, and its base keeps it", async () => {
     const birth = await schemas("BirthEvent");
-    expect(birth.BirthEventInsertBodySchema.parse({ note: null })).toEqual({ note: null });
-    expect(birth.BirthEventInsertBodyBaseSchema.safeParse({ type: "Death", note: null }).success).toBe(false);
+    expect(birth.BirthEventInsertWithNullsSchema.parse({ note: null })).toEqual({ note: null });
+    expect(birth.BirthEventInsertWithNullsBaseSchema.safeParse({ type: "Death", note: null }).success).toBe(false);
     expect(birth.BirthEventInsertSchema.safeParse({ type: "Birth", note: null }).success).toBe(false);
+    expect("BirthEventInsertBodySchema" in birth).toBe(false);
     const death = await schemas("DeathEvent");
-    expect(death.DeathEventInsertBodySchema.safeParse({ kind: null, cause: null }).success).toBe(true);
-    expect(death.DeathEventInsertBodySchema.safeParse({ kind: "WAR", cause: null }).success).toBe(false);
+    expect(death.DeathEventInsertWithNullsSchema.safeParse({ kind: null, cause: null }).success).toBe(true);
+    expect(death.DeathEventInsertWithNullsSchema.safeParse({ kind: "WAR", cause: null }).success).toBe(false);
+  });
+
+  test("leaves the body schema a refined subtype already had as it was: no null", async () => {
+    const { DeathEventInsertBodySchema: body } = await schemas("DeathEvent");
+    expect(body.safeParse({ cause: "c" }).success).toBe(true);
+    expect(body.safeParse({ kind: "WAR" }).success).toBe(false);
+    expect(body.safeParse({ cause: null }).success).toBe(false);
   });
 
   test("is not written for an entity with no such field", async () => {
-    expect(Object.keys(await schemas("Tag")).filter((k) => k.includes("Body"))).toEqual([]);
+    expect(Object.keys(await schemas("Tag")).filter((k) => k.includes("WithNulls"))).toEqual([]);
   });
 });
 
@@ -160,17 +168,17 @@ describe("which schema the generated create uses", () => {
   }
 
   for (const [name, routes] of [["Fastify", routesFile], ["Hono", routesFileHono]] as const) {
-    test(`the body schema, in the queries and the ${name} routes`, async () => {
+    test(`the schema with nulls, in the queries and the ${name} routes`, async () => {
       const out = await consumers(entityFile({ allowlists: true }), routes());
-      expect(out).toContain("insertSchema: TicketInsertBodySchema");
-      expect(out).toContain("TicketInsertBodySchema.parse(data)");
-      expect(out).toContain("TicketInsertPreservingBodySchema.parse(data)");
+      expect(out).toContain("insertSchema: TicketInsertWithNullsSchema");
+      expect(out).toContain("TicketInsertWithNullsSchema.parse(data)");
+      expect(out).toContain("TicketInsertPreservingWithNullsSchema.parse(data)");
       expect(out).not.toMatch(/\bTicketInsertSchema\b/);
       expect(out).toMatch(/\bTagInsertSchema\b/);
     });
   }
 
-  // An owned entity generator from an earlier release writes no body schema and declares none;
+  // An owned entity generator from an earlier release writes no such schema and declares none;
   // importing one from its module would not compile.
   const older = (): Generator => {
     const { provides: _, ...rest } = entityFile({ allowlists: true });
@@ -195,22 +203,21 @@ describe("which schema the generated create uses", () => {
   }
 
   test("the API reference names the schema the run's entity modules export", async () => {
-    expect(await apiPages(entityFile({ allowlists: true }))).toContain("TicketInsertBodySchema");
+    expect(await apiPages(entityFile({ allowlists: true }))).toContain("TicketInsertWithNullsSchema");
     const pages = await apiPages(older());
     expect(pages).toContain("TicketInsertSchema");
-    expect(pages.replaceAll("DeathEventInsertBodySchema", "")).not.toContain("InsertBodySchema");
+    expect(pages).not.toContain("WithNulls");
   });
 
   for (const [name, make] of [
-    ["an owned copy that declares no body schema", older],
+    ["an owned copy that declares no schema with nulls", older],
     ["a writer with its own validators section", () => entityFile({ allowlists: true, writer: OwnValidators })],
   ] as const) {
     test(`the insert schema, with ${name}`, async () => {
       const out = await consumers(make(), routesFile());
       expect(out).toContain("insertSchema: TicketInsertSchema");
       expect(out).toContain("TicketInsertSchema.parse(data)");
-      // The refined subtype's body schema is not new: every copy writes it.
-      expect(out.replaceAll("DeathEventInsertBodySchema", "")).not.toMatch(/Insert(Preserving)?Body/);
+      expect(out).not.toContain("WithNulls");
     });
   }
 });

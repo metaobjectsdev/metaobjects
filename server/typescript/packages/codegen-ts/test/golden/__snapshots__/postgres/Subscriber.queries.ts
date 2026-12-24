@@ -7,7 +7,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import {
   type Subscriber,
-  SubscriberInsertBodySchema,
+  SubscriberInsertWithNullsSchema,
   type SubscriberPatch,
   SubscriberUpdateSchema,
   subscribers,
@@ -31,8 +31,8 @@ export async function listSubscribers(db: Db, opts?: { limit?: number; offset?: 
   return q;
 }
 
-export async function createSubscriber(db: Db, data: z.input<typeof SubscriberInsertBodySchema>): Promise<Subscriber> {
-  const validated = SubscriberInsertBodySchema.parse(data);
+export async function createSubscriber(db: Db, data: z.input<typeof SubscriberInsertWithNullsSchema>): Promise<Subscriber> {
+  const validated = SubscriberInsertWithNullsSchema.parse(data);
   const [subscriber] = await db.insert(subscribers).values(validated).returning();
   return subscriber!;
 }

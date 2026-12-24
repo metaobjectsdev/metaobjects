@@ -289,7 +289,7 @@ export interface GeneratorProvides {
    *  and the api reference documents the model only when something provides it. */
   readonly entityModule?: boolean;
   /** Beside each entity's (or, in the contract modules, each contract's) insert schema, the
-   *  `<Entity>InsertBodySchema` a create is parsed with where a field takes an explicit null.
+   *  `<Entity>InsertWithNullsSchema` a create is parsed with where a field takes an explicit null.
    *  The queries, routes, service and form generators import it only when it is declared here,
    *  and `<Entity>InsertSchema` otherwise. */
   readonly createBody?: boolean;

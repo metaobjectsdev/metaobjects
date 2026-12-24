@@ -6,7 +6,7 @@ import { useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { z } from "zod";
-import { Workout, WorkoutInsertBodySchema, type Workout as WorkoutRow, WorkoutUpdateSchema } from "./Workout";
+import { Workout, WorkoutInsertSchema, type Workout as WorkoutRow, WorkoutUpdateSchema } from "./Workout";
 
 const BLANK_OPTIONAL_FIELDS = ["durationMinutes"] as const;
 
@@ -52,7 +52,7 @@ export function WorkoutForm(props: WorkoutFormProps): ReactElement {
     Workout,
     z.preprocess(
       (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
-      props.defaultValues !== undefined ? WorkoutUpdateSchema : WorkoutInsertBodySchema,
+      props.defaultValues !== undefined ? WorkoutUpdateSchema : WorkoutInsertSchema,
     ),
     props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
   );

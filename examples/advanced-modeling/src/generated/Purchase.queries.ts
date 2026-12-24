@@ -7,7 +7,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import {
   type Purchase,
-  PurchaseInsertBodySchema,
+  PurchaseInsertWithNullsSchema,
   type PurchasePatch,
   PurchaseUpdateSchema,
   purchases,
@@ -31,8 +31,8 @@ export async function listPurchases(db: Db, opts?: { limit?: number; offset?: nu
   return q;
 }
 
-export async function createPurchase(db: Db, data: z.input<typeof PurchaseInsertBodySchema>): Promise<Purchase> {
-  const validated = PurchaseInsertBodySchema.parse(data);
+export async function createPurchase(db: Db, data: z.input<typeof PurchaseInsertWithNullsSchema>): Promise<Purchase> {
+  const validated = PurchaseInsertWithNullsSchema.parse(data);
   const [purchase] = await db.insert(purchases).values(validated).returning();
   return purchase!;
 }

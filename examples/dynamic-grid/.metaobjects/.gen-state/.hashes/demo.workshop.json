@@ -6,7 +6,7 @@
   },
   "src/generated/Customer.names.ts": "36e5d536e6a348f04aa2d9d280569dcb3df1d6d92d9bbd77add506cdf8aa0fd9",
   "src/generated/Customer.ts": {
-    "hash": "443ef69cd82362cf770d1581d66d2b028a8f269bd0f5276b5402bb29f8b07d0e",
+    "hash": "b84147c6dd9af40bd0d09e48b26e0ab9ed62febc3bd45b6a4a0ec601d1cf1775",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::Customer"
   },
@@ -18,13 +18,13 @@
   },
   "src/generated/Technician.names.ts": "fb78b3b23b5bab64ee58a9c17f02988f0d2fdc5c8b747771ae920d3a30ecdbad",
   "src/generated/Technician.ts": {
-    "hash": "3740f87721d85194adcccedb5cad444bf23f05c92c52cd9262f36a313426d1fb",
+    "hash": "049ef1b65d5844bd75ff9ff508f988d49962a461341c79f1ca0da557cbfa31e3",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::Technician"
   },
   "src/generated/WorkOrder.names.ts": "6ec71558ea66417549f0a69cf91acd7011a61b420cee03244dc43fc337b021fd",
   "src/generated/WorkOrder.ts": {
-    "hash": "ed33ba799c23afb61b67baad27806fed4f4bb55121947d206e92ab338baf4aec",
+    "hash": "8fc74f6dde6a9599f1648594c487ed9e70f3a37853ac86588fb1c5ece1bd2a42",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::WorkOrder"
   },

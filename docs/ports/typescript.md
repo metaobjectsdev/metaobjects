@@ -599,7 +599,7 @@ need not rebuild them from the entity name.
 | `<Entity>` | the Drizzle table, `InferSelectModel` | a row read back from the database: what `find<Entity>ById` and `create<Entity>` return |
 | `<Entity>Insert` | the Drizzle table, `InferInsertModel` | a row as the database accepts it, before validation |
 | `<Entity>Update` | `Partial<<Entity>Insert>` | the same, every column optional |
-| `<Entity>Create` | `z.input` of `<Entity>InsertBodySchema`, or of `<Entity>InsertSchema` when no field of the entity takes an explicit null | **the argument of `create<Entity>`**, and what a client posts |
+| `<Entity>Create` | `z.input` of `<Entity>InsertSchema` | **the argument of `create<Entity>`**, and what a client posts. Both also take an explicit null for a field that is not required, which this type leaves out (`<Entity>InsertWithNullsSchema` has it) |
 | `<Entity>Patch` | `z.input` of `<Entity>UpdateSchema` | **the argument of `update<Entity>`**, and what a client patches |
 | `<Entity>Filter` | the `@filterable` and `@sortable` fields | the `filter`, `sort`, `limit` and `offset` options of `list<Entity>` and the generated hooks |
 
@@ -925,7 +925,7 @@ Generated `Author.routes.hono.ts`:
 import {
   Author,
   authors,
-  AuthorInsertBodySchema,
+  AuthorInsertWithNullsSchema,
   AuthorUpdateSchema,
   AuthorFilterAllowlist,
   AuthorSortAllowlist,
@@ -942,7 +942,7 @@ export function registerAuthorRoutes(
     path: `/api${Author.$path}`,
     db: deps.db,
     table: authors,
-    insertSchema: AuthorInsertBodySchema,
+    insertSchema: AuthorInsertWithNullsSchema,
     updateSchema: AuthorUpdateSchema,
     filterAllowlist: AuthorFilterAllowlist,
     sortAllowlist: AuthorSortAllowlist,

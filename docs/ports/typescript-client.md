@@ -199,10 +199,10 @@ Generated `Author.form.tsx` (consumer's view):
 ```tsx
 // generated/acme/blog/Author.form.tsx (excerpt)
 import { useEntityForm } from "@metaobjectsdev/react";
-import { Author, AuthorInsertBodySchema } from "./Author";
+import { Author, AuthorInsertSchema } from "./Author";
 
 export function AuthorForm({ onSubmit }: { onSubmit: (v: AuthorInsert) => void }) {
-  const form = useEntityForm(Author, AuthorInsertBodySchema);
+  const form = useEntityForm(Author, AuthorInsertSchema);
   return (
     <form onSubmit={form.handleSubmit(onSubmit)}>
       <input {...form.input.name} />
@@ -216,8 +216,7 @@ export function AuthorForm({ onSubmit }: { onSubmit: (v: AuthorInsert) => void }
 `useEntityForm` returns the full React Hook Form `UseFormReturn<T>` surface
 plus `.input` — so `handleSubmit`, `formState`, `setValue`, etc. are all
 available. Validation runs through `zodResolver` against the generated
-`AuthorInsertBodySchema` (the insert schema plus an explicit `null` for each field that takes one;
-`AuthorInsertSchema` when no field does). On edit the form switches to `AuthorUpdateSchema`.
+`AuthorInsertSchema`. On edit the form switches to `AuthorUpdateSchema`.
 
 ## Generated TanStack hooks + grids
 

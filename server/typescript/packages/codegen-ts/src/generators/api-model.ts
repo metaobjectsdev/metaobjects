@@ -15,7 +15,7 @@
 //                        (templates/queries.ts — exact spellings via naming.ts)
 //       - rest         : the 5 CRUD endpoints the routes generator mounts at the
 //                        entity's $path (read-only set for projections)
-//       - validation   : <Name>InsertSchema / <Name>InsertBodySchema (where a create
+//       - validation   : <Name>InsertSchema / <Name>InsertWithNullsSchema (where a create
 //                        takes null) / <Name>UpdateSchema (zod-validators)
 //   • template.output:
 //       - extractor    : extract<Name> / extractLenient<Name> (templates/extractor.ts)
@@ -314,7 +314,7 @@ export interface ApiModelContext {
   /** Does the run write this object's entity module? The query helpers import it, so an object
    *  the run leaves out gets none documented. Absent ⇒ every object is covered. */
   entityModuleCovers?: (entity: MetaObject) => boolean;
-  /** Whether the run's entity modules declare `<Name>InsertBodySchema`
+  /** Whether the run's entity modules declare `<Name>InsertWithNullsSchema`
    *  ({@link RenderContext.entityCreateBody}). Default true. */
   entityCreateBody?: boolean;
 }
@@ -651,12 +651,12 @@ function dataAccessSymbols(
 
 /** The schema a create of `obj` is validated with, as the zod-validators section names it. */
 function createSchemaName(obj: MetaObject, ctx: RenderContext): string {
-  return `${obj.name}${ctx.entityCreateBody !== false && createTakesNull(obj) ? "InsertBodySchema" : "InsertSchema"}`;
+  return `${obj.name}${ctx.entityCreateBody !== false && createTakesNull(obj) ? "InsertWithNullsSchema" : "InsertSchema"}`;
 }
 
 /** The zod schemas the validator generator emits per entity. The route +
  *  queries generators import these exact names (<Name>InsertSchema or
- *  <Name>InsertBodySchema, and <Name>UpdateSchema), so the spelling is verified
+ *  <Name>InsertWithNullsSchema, and <Name>UpdateSchema), so the spelling is verified
  *  against their usage. */
 function validationSymbols(obj: MetaObject, entityMod: string, ctx: RenderContext): ApiSymbol[] {
   const name = obj.name;

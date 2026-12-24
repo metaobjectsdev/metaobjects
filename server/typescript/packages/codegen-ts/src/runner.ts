@@ -756,7 +756,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
 
   const entityGens = config.generators.filter((g) => providesOf(g).entityModule === true);
   const entityGen = entityGens[0];
-  // Which modules declare `<Entity>InsertBodySchema`. An owned entity or contract generator from
+  // Which modules declare `<Entity>InsertWithNullsSchema`. An owned entity or contract generator from
   // before it existed declares nothing, and what imports from its modules keeps `InsertSchema`.
   const entityCreateBody = entityGens.length > 0 && entityGens.every((g) => providesOf(g).createBody === true);
   const contractCreateBody = config.generators.some((g) => {

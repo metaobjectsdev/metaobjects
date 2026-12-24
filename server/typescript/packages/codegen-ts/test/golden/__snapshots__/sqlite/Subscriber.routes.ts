@@ -8,7 +8,7 @@ import { db } from "~/server/db";
 import {
   Subscriber,
   SubscriberFilterAllowlist,
-  SubscriberInsertBodySchema,
+  SubscriberInsertWithNullsSchema,
   SubscriberSortAllowlist,
   SubscriberUpdateSchema,
   subscribers,
@@ -42,7 +42,7 @@ export async function subscriberRoutes(fastify: FastifyInstance) {
     path: Subscriber.$path,
     db,
     table: subscribers,
-    insertSchema: SubscriberInsertBodySchema,
+    insertSchema: SubscriberInsertWithNullsSchema,
     updateSchema: SubscriberUpdateSchema,
     filterAllowlist: SubscriberFilterAllowlist,
     sortAllowlist: SubscriberSortAllowlist,

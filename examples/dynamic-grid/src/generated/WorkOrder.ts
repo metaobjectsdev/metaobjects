@@ -70,10 +70,8 @@ export const WorkOrderInsertSchema = z.object({
   notes: z.string().max(2000).optional(),
 });
 
-/**
- * The body a create of WorkOrder accepts: WorkOrderInsertSchema, and an explicit null where the column may hold none.
- */
-export const WorkOrderInsertBodySchema = WorkOrderInsertSchema.extend({
+/** What a create of WorkOrder accepts: WorkOrderInsertSchema, and an explicit null where the column may hold none. */
+export const WorkOrderInsertWithNullsSchema = WorkOrderInsertSchema.extend({
   technicianId: WorkOrderInsertSchema.shape.technicianId.nullable(),
   estimatedHours: WorkOrderInsertSchema.shape.estimatedHours.nullable(),
   dueOn: WorkOrderInsertSchema.shape.dueOn.nullable(),

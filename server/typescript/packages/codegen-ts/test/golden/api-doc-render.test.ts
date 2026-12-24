@@ -151,7 +151,7 @@ import { listProducts } from "./Product.queries"
 
 ### \`createProduct(db: Db, data: ProductCreate): Promise<Product>\`
 
-Validate (via ProductInsertBodySchema) and insert a new Product.
+Validate (via ProductInsertWithNullsSchema) and insert a new Product.
 
 \`\`\`ts
 import { createProduct } from "./Product.queries"
@@ -163,7 +163,7 @@ Request body (data):
 |---|---|---|---|
 | \`name\` | \`string\` |  |  |
 
-Throws: ZodError when data fails ProductInsertBodySchema validation.
+Throws: ZodError when data fails ProductInsertWithNullsSchema validation.
 
 ### \`updateProduct(db: Db, id: number, patch: ProductPatch): Promise<Product | null>\`
 
@@ -227,7 +227,7 @@ Mount: \`await productRoutes(fastify)\`
 
 ### \`POST /products\`
 
-Create a Product (body validated by ProductInsertBodySchema).
+Create a Product (body validated by ProductInsertWithNullsSchema).
 
 \`\`\`ts
 import { productRoutes } from "./Product.routes"
@@ -299,12 +299,12 @@ Accepted fields:
 |---|---|---|---|
 | \`name\` | \`string\` |  |  |
 
-### \`ProductInsertBodySchema: ZodType\`
+### \`ProductInsertWithNullsSchema: ZodType\`
 
 Zod schema validating the body of a create<Product> / POST request: ProductInsertSchema, and an explicit null where the column may hold none.
 
 \`\`\`ts
-import { ProductInsertBodySchema } from "./Product"
+import { ProductInsertWithNullsSchema } from "./Product"
 \`\`\`
 
 Accepted fields:
@@ -346,7 +346,7 @@ describe("renderEntityApiPage — human per-unit page", () => {
     expect(out).toContain(`import { productRoutes } from "./Product.routes"`);
     expect(out).toContain("Mount: `await productRoutes(fastify)`");
     // Computed-but-previously-dropped throws now surfaces on the human page.
-    expect(out).toContain("Throws: ZodError when data fails ProductInsertBodySchema validation.");
+    expect(out).toContain("Throws: ZodError when data fails ProductInsertWithNullsSchema validation.");
   });
 
   test("sections appear in canonical order (Model → … → Validation)", async () => {
@@ -474,23 +474,23 @@ Generated API reference for this project; call these exactly as written. Imports
 
 ## Product
 
-\`import { Product, ProductInsertSchema, ProductInsertBodySchema, ProductUpdateSchema } from "./Product"\`
+\`import { Product, ProductInsertSchema, ProductInsertWithNullsSchema, ProductUpdateSchema } from "./Product"\`
 - \`interface Product { id: number; name?: string }\` — The typed shape of a Product row, generated from its metadata.
 - \`ProductInsertSchema: ZodType<{ name?: string }>\` — Zod schema to build your own create rules on (auto-generated PKs excluded). Takes no null.
-- \`ProductInsertBodySchema: ZodType<{ name?: string }>\` — Zod schema validating the body of a create<Product> / POST request: ProductInsertSchema, and an explicit null where the column may hold none.
+- \`ProductInsertWithNullsSchema: ZodType<{ name?: string }>\` — Zod schema validating the body of a create<Product> / POST request: ProductInsertSchema, and an explicit null where the column may hold none.
 - \`ProductUpdateSchema: ZodType<{ name?: string }>\` — Zod schema validating the body of an update / PATCH request (all fields optional).
 
 \`import { findProductById, listProducts, createProduct, updateProduct, deleteProductById } from "./Product.queries"\`
 - \`findProductById(db: Db, id: number): Promise<Product | null>\` — Fetch a single Product by its primary key; null when not found.
 - \`listProducts(db: Db, opts?: { limit?: number; offset?: number }): Promise<Product[]>\` — List Product rows with optional limit/offset paging.
-- \`createProduct(db: Db, data: { name?: string }): Promise<Product>\` — Validate (via ProductInsertBodySchema) and insert a new Product. [throws: ZodError when data fails ProductInsertBodySchema validation.]
+- \`createProduct(db: Db, data: { name?: string }): Promise<Product>\` — Validate (via ProductInsertWithNullsSchema) and insert a new Product. [throws: ZodError when data fails ProductInsertWithNullsSchema validation.]
 - \`updateProduct(db: Db, id: number, patch: { name?: string }): Promise<Product | null>\` — Partially update a Product by primary key — writes only the assigned fields; null when not found. A renamed/dropped field is a compile error. [throws: ZodError when the patch fails ProductUpdateSchema validation.]
 - \`deleteProductById(db: Db, id: number): Promise<boolean>\` — Delete a Product by primary key; true when a row was removed.
 
 \`import { productRoutes } from "./Product.routes"\`
 - \`GET /products -> { id: number; name?: string }\` — List Product (supports filter/sort/paging query params).
 - \`GET /products/:id -> { id: number; name?: string }\` — Fetch a single Product by id (404 when not found).
-- \`POST /products body: { name?: string }\` — Create a Product (body validated by ProductInsertBodySchema).
+- \`POST /products body: { name?: string }\` — Create a Product (body validated by ProductInsertWithNullsSchema).
 - \`PATCH /products/:id body: { name?: string }\` — Partially update a Product by id (body validated by ProductUpdateSchema).
 - \`PUT /products/:id body: { name?: string }\` — PUT alias of PATCH — the same handler and partial body (validated by ProductUpdateSchema).
 - \`DELETE /products/:id\` — Delete a Product by id.
@@ -606,7 +606,7 @@ describe("renderAgentApi — condensed agent/LLM form", () => {
   test("throws is surfaced as a compact [throws: …] marker", async () => {
     const { model } = await loadModel();
     const out = renderAgentApi(model, provider);
-    expect(out).toContain("[throws: ZodError when data fails ProductInsertBodySchema validation.]");
+    expect(out).toContain("[throws: ZodError when data fails ProductInsertWithNullsSchema validation.]");
   });
 
   test("condensation guarantee: agent form stays under the per-symbol byte budget", async () => {

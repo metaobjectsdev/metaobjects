@@ -1,6 +1,6 @@
 // Zod validators template — emits InsertSchema (for create) and UpdateSchema (for update).
 // Auto-generated PKs are EXCLUDED from InsertSchema (caller doesn't provide them).
-// InsertBodySchema is the insert schema plus an explicit null for the fields a create may clear;
+// InsertWithNullsSchema is the insert schema plus an explicit null for the fields a create may clear;
 // it is what the generated create paths parse with, and exists only where a field takes null.
 // @autoSet fields: INSERT → .optional().transform(() => new Date().toISOString())
 //                 UPDATE → onCreate fields omitted entirely; onUpdate gets same transform
@@ -673,7 +673,7 @@ function writeRefinedAlias(w: TsWriter, name: string, base: string, obj: MetaObj
  * Emit ONLY the `<Name>InsertSchema`. Used by the value-object file emitter
  * for metaobjects with no writable source.rdb — those have no PATCH/update
  * semantics, so emitting an UpdateSchema would be misleading — and for a stored
- * entity in a contract-only target, which also gets the create body schema the full
+ * entity in a contract-only target, which also gets the with-nulls schema the full
  * file has.
  *
  * The schema name is kept as `<Name>InsertSchema` even for pure value objects
@@ -752,19 +752,20 @@ function autoSetStampExpr(ctx: RenderContext | undefined, orNull = ""): string {
 }
 
 /**
- * Write `<Name>InsertSchema` and, where they differ from it, the schemas a create is parsed with.
+ * Write `<Name>InsertSchema` and, where a create takes more than it, the schema a create is parsed with.
  *
  * `<Name>InsertSchema` never takes null: a project builds on it (`.shape.x.unwrap()` makes a field
  * required), and a null wrapper outside the optional one would change what that yields. The null
- * lives in `<Name>InsertBodySchema`, which extends the insert schema's object with only the fields
- * that take null, so every other rule is written once:
+ * lives in `<Name>InsertWithNullsSchema`, which extends the insert schema's object with only the
+ * fields that take null, so every other rule is written once:
  *
  *   • no field takes null: `<Name>InsertSchema` alone;
  *   • cross-field rules: Zod will not `.extend()`, `.omit()` or `.partial()` a refined object, so
  *     the unrefined shape is `<Name>InsertBaseSchema` and each schema refines it;
- *   • a TPH subtype: the body omits the pinned discriminator, which the route's path names, and
- *     `<Name>InsertBodyBaseSchema` is the unrefined, null-taking shape that still has it (the
- *     subtype's create and update functions). A refined subtype has a body schema either way.
+ *   • a TPH subtype: the route's path names the discriminator, so the schema with nulls omits it,
+ *     and `<Name>InsertWithNullsBaseSchema` is the unrefined shape that still has it (the subtype's
+ *     create and update functions). A refined subtype also exports `<Name>InsertBodySchema`, its
+ *     insert schema without the discriminator, which takes no null either.
  */
 function writeInsertSchemas(
   w: TsWriter,
@@ -778,7 +779,7 @@ function writeInsertSchemas(
   const tphPin = tphDiscriminatorPin(obj);
   const refined = hasInsertRefinements(obj);
   const insert = `${objName}InsertSchema`;
-  const body = `${objName}InsertBodySchema`;
+  const withNulls = `${objName}InsertWithNullsSchema`;
   let shape = insert;
   if (refined && (tphPin !== undefined || nullFields.length > 0)) {
     shape = `${objName}InsertBaseSchema`;
@@ -791,31 +792,31 @@ function writeInsertSchemas(
     writeInsertObject(w, `export const ${insert} = ${z}.object(`, fieldLines, obj);
   }
 
+  const omitPin = tphPin === undefined ? "" : `.omit({ ${tphPin.fieldName}: true })`;
+  if (refined && tphPin !== undefined) {
+    w.blank();
+    w.doc(`${insert} without the pinned \`${tphPin.fieldName}\` — the body a per-subtype route accepts.`);
+    writeRefinedAlias(w, `${objName}InsertBodySchema`, `${shape}${omitPin}`, obj);
+  }
+  if (nullFields.length === 0) return;
+
   const nullLines = nullFields.map((f) =>
     f.attr(FIELD_ATTR_AUTO_SET) === undefined
       ? frag(f.name, `: ${shape}.shape.${f.name}.nullable()`)
       : frag(f.name, ": ", autoSetStampExpr(ctx, ".nullable()")));
-  if (tphPin === undefined) {
-    if (nullLines.length === 0) return;
-    w.blank();
-    w.doc(`The body a create of ${objName} accepts: ${insert}, and an explicit null where the column may hold none.`);
-    writeInsertObject(w, `export const ${body} = ${shape}.extend(`, nullLines, obj);
-    return;
-  }
-  if (nullLines.length > 0) {
-    const bodyBase = `${objName}InsertBodyBaseSchema`;
-    w.blank();
-    w.doc(`${shape}, and an explicit null where the column may hold none.`);
-    writeZodObject(w, [`export const ${bodyBase} = ${shape}.extend(`], nullLines, "});");
-    shape = bodyBase;
-  } else if (!refined) {
-    return;
-  }
-  const withoutPin = `${shape}.omit({ ${tphPin.fieldName}: true })`;
   w.blank();
-  w.doc(`${nullLines.length > 0 ? shape : insert} without the pinned \`${tphPin.fieldName}\` — the body a per-subtype route accepts.`);
-  if (refined) writeRefinedAlias(w, body, withoutPin, obj);
-  else w.line(`export const ${body} = ${withoutPin};`);
+  if (tphPin === undefined) {
+    w.doc(`What a create of ${objName} accepts: ${insert}, and an explicit null where the column may hold none.`);
+    writeInsertObject(w, `export const ${withNulls} = ${shape}.extend(`, nullLines, obj);
+    return;
+  }
+  const withNullsBase = `${objName}InsertWithNullsBaseSchema`;
+  w.doc(`${shape}, and an explicit null where the column may hold none.`);
+  writeZodObject(w, [`export const ${withNullsBase} = ${shape}.extend(`], nullLines, "});");
+  w.blank();
+  w.doc(`What a create of ${objName} accepts: ${withNullsBase} without the pinned \`${tphPin.fieldName}\`.`);
+  if (refined) writeRefinedAlias(w, withNulls, `${withNullsBase}${omitPin}`, obj);
+  else w.line(`export const ${withNulls} = ${withNullsBase}${omitPin};`);
 }
 
 /** One documented field in an Insert/Update schema's accepted shape. */
@@ -859,7 +860,7 @@ function takesNullOnCreate(obj: MetaObject, field: MetaField, pkFields: Readonly
  *   • every other field's optionality is `fieldWillBeOptional` (not required, or
  *     carries a @default);
  *   • a stored object's field that is not required also takes an explicit null
- *     (`nullable`), which `<Name>InsertBodySchema` adds and `<Name>InsertSchema` does not have.
+ *     (`nullable`), which `<Name>InsertWithNullsSchema` adds and `<Name>InsertSchema` does not have.
  */
 export function insertSchemaFields(obj: MetaObject): SchemaFieldShape[] {
   const autoGenPkFields = autoGenPkFieldNames(obj);
@@ -892,23 +893,23 @@ export function insertSchemaFields(obj: MetaObject): SchemaFieldShape[] {
 }
 
 /** Whether a create of `obj` takes an explicit null for some field, so its module declares
- *  `<Name>InsertBodySchema` for it (see {@link writeInsertSchemas}). */
+ *  `<Name>InsertWithNullsSchema` for it (see {@link writeInsertSchemas}). */
 export function createTakesNull(obj: MetaObject): boolean {
   return insertSchemaFields(obj).some((f) => f.nullable === true);
 }
 
 /**
- * The schema a generated create parses its body with, as an expression: `<Name>InsertBodySchema`
+ * The schema a generated create parses its body with, as an expression: `<Name>InsertWithNullsSchema`
  * where the entity's module has one, else `<Name>InsertSchema`, without the pinned discriminator
- * for a TPH subtype. `use` imports a name from that module. `emitted: false` says the module comes
- * from a generator that writes no null-taking body (`RenderContext.entityCreateBody`).
+ * for a TPH subtype. `use` imports a name from that module. `withNulls: false` says the module comes
+ * from a generator that writes no null-taking schema (`RenderContext.entityCreateBody`).
  */
-export function createBodySchema(obj: MetaObject, use: (name: string) => string, emitted = true): string {
+export function createBodySchema(obj: MetaObject, use: (name: string) => string, withNulls = true): string {
+  if (withNulls && createTakesNull(obj)) return use(`${obj.name}InsertWithNullsSchema`);
   const tphPin = tphDiscriminatorPin(obj);
-  const hasBody = (emitted && createTakesNull(obj)) || (tphPin !== undefined && hasInsertRefinements(obj));
-  if (hasBody) return use(`${obj.name}InsertBodySchema`);
-  const insert = use(`${obj.name}InsertSchema`);
-  return tphPin === undefined ? insert : `${insert}.omit({ ${tphPin.fieldName}: true })`;
+  if (tphPin === undefined) return use(`${obj.name}InsertSchema`);
+  if (hasInsertRefinements(obj)) return use(`${obj.name}InsertBodySchema`);
+  return `${use(`${obj.name}InsertSchema`)}.omit({ ${tphPin.fieldName}: true })`;
 }
 
 /**
@@ -1071,16 +1072,12 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
   writeZodObject(w, [`export const ${updateSchemaName} = ${z}.object(`], updateFieldLines, "});");
 
   w.blank();
-  // Of the null-taking body where there is one; a TPH subtype's create names its discriminator.
-  const createSchemaName = nullFields.length === 0
-    ? insertSchemaName
-    : `${objName}${tphPin === undefined ? "InsertBodySchema" : "InsertBodyBaseSchema"}`;
   w.doc(
-    `Typed create shape for ${objName}: the ${nullFields.length === 0 ? "insert" : "create body"} schema's INPUT (pre-transform) type. A`,
+    `Typed create shape for ${objName}: the insert schema's INPUT (pre-transform) type. A`,
     `renamed/dropped/misspelt field is a compile error at every \`create${objName}\` call site;`,
     "the schema still validates at runtime.",
   );
-  w.line(`export type ${createName} = ${z}.input<typeof ${createSchemaName}>;`);
+  w.line(`export type ${createName} = ${z}.input<typeof ${insertSchemaName}>;`);
 
   w.blank();
   w.doc(
@@ -1098,18 +1095,18 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
       `${insertSchemaName}, but the @autoSet timestamp columns are written VERBATIM`,
       "(no create-time now() stamp) so the caller's original values are preserved.",
     );
-    const preserving = writePreservingSchemas(w, obj, objName, preservingFieldLines, nullFields);
+    writePreservingSchemas(w, obj, objName, preservingFieldLines, nullFields);
     w.blank();
-    w.doc(`Typed input of \`insertPreserving${objName}\` — ${preserving}'s pre-transform shape.`);
-    w.line(`export type ${objName}CreatePreserving = ${z}.input<typeof ${preserving}>;`);
+    w.doc(`Typed input of \`insertPreserving${objName}\` — ${objName}InsertPreservingSchema's pre-transform shape.`);
+    w.line(`export type ${objName}CreatePreserving = ${z}.input<typeof ${objName}InsertPreservingSchema>;`);
   }
 }
 
 /**
  * Write `<Name>InsertPreservingSchema` and, when a field takes null, the
- * `<Name>InsertPreservingBodySchema` that `insertPreserving<Name>` parses with, built as
+ * `<Name>InsertPreservingWithNullsSchema` that `insertPreserving<Name>` parses with, built as
  * {@link writeInsertSchemas} builds a create's. A null @autoSet column counts as left out, as a
- * create's stamp has it. Returns the name of the schema the function parses with.
+ * create's stamp has it.
  */
 function writePreservingSchemas(
   w: TsWriter,
@@ -1117,12 +1114,12 @@ function writePreservingSchemas(
   objName: string,
   fieldLines: readonly Frag[],
   nullFields: readonly MetaField[],
-): string {
+): void {
   const z = w.use("z", "zod");
   const preserving = `${objName}InsertPreservingSchema`;
   if (nullFields.length === 0) {
     writeInsertObject(w, `export const ${preserving} = ${z}.object(`, fieldLines, obj);
-    return preserving;
+    return;
   }
   let shape = preserving;
   if (hasInsertRefinements(obj)) {
@@ -1133,13 +1130,12 @@ function writePreservingSchemas(
   } else {
     writeInsertObject(w, `export const ${preserving} = ${z}.object(`, fieldLines, obj);
   }
-  const body = `${objName}InsertPreservingBodySchema`;
+  const withNulls = `${objName}InsertPreservingWithNullsSchema`;
   w.blank();
   w.doc(`What \`insertPreserving${objName}\` accepts: ${preserving}, and an explicit null where the column may hold none.`);
-  writeInsertObject(w, `export const ${body} = ${shape}.extend(`, nullFields.map((f) =>
+  writeInsertObject(w, `export const ${withNulls} = ${shape}.extend(`, nullFields.map((f) =>
     frag(f.name, `: ${shape}.shape.${f.name}.nullable()`,
       f.attr(FIELD_ATTR_AUTO_SET) === undefined ? "" : ".transform((value) => value ?? undefined)")), obj);
-  return body;
 }
 
 /**

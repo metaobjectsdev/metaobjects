@@ -49,10 +49,8 @@ export const SubscriberInsertSchema = z.object({
   createdAt: z.string().optional().transform(() => new Date().toISOString()),
 });
 
-/**
- * The body a create of Subscriber accepts: SubscriberInsertSchema, and an explicit null where the column may hold none.
- */
-export const SubscriberInsertBodySchema = SubscriberInsertSchema.extend({
+/** What a create of Subscriber accepts: SubscriberInsertSchema, and an explicit null where the column may hold none. */
+export const SubscriberInsertWithNullsSchema = SubscriberInsertSchema.extend({
   name: SubscriberInsertSchema.shape.name.nullable(),
   createdAt: z.string().optional().nullable().transform(() => new Date().toISOString()),
 });
@@ -64,11 +62,11 @@ export const SubscriberUpdateSchema = z.object({
 });
 
 /**
- * Typed create shape for Subscriber: the create body schema's INPUT (pre-transform) type. A
+ * Typed create shape for Subscriber: the insert schema's INPUT (pre-transform) type. A
  * renamed/dropped/misspelt field is a compile error at every `createSubscriber` call site;
  * the schema still validates at runtime.
  */
-export type SubscriberCreate = z.input<typeof SubscriberInsertBodySchema>;
+export type SubscriberCreate = z.input<typeof SubscriberInsertSchema>;
 
 /**
  * Typed patch shape for Subscriber: every settable field, optional (FR-035 PATCH). A
@@ -91,13 +89,13 @@ export const SubscriberInsertPreservingSchema = z.object({
 /**
  * What `insertPreservingSubscriber` accepts: SubscriberInsertPreservingSchema, and an explicit null where the column may hold none.
  */
-export const SubscriberInsertPreservingBodySchema = SubscriberInsertPreservingSchema.extend({
+export const SubscriberInsertPreservingWithNullsSchema = SubscriberInsertPreservingSchema.extend({
   name: SubscriberInsertPreservingSchema.shape.name.nullable(),
   createdAt: SubscriberInsertPreservingSchema.shape.createdAt.nullable().transform((value) => value ?? undefined),
 });
 
-/** Typed input of `insertPreservingSubscriber` — SubscriberInsertPreservingBodySchema's pre-transform shape. */
-export type SubscriberCreatePreserving = z.input<typeof SubscriberInsertPreservingBodySchema>;
+/** Typed input of `insertPreservingSubscriber` — SubscriberInsertPreservingSchema's pre-transform shape. */
+export type SubscriberCreatePreserving = z.input<typeof SubscriberInsertPreservingSchema>;
 
 /**
  * Metadata constants for Subscriber.

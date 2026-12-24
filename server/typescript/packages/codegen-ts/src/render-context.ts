@@ -134,8 +134,8 @@ export interface RenderContext {
    *  byte-identical to a project that wires none. */
   includeReportExport: boolean;
   /**
-   * Whether the run's entity modules declare the create body schemas (`<Entity>InsertBodySchema`,
-   * the insert schema plus an explicit null). `false` when the entity generator is an owned copy
+   * Whether the run's entity modules declare the create schemas with nulls
+   * (`<Entity>InsertWithNullsSchema`, the insert schema plus an explicit null). `false` when the entity generator is an owned copy
    * that writes none: what parses a create then uses `<Entity>InsertSchema`, which every copy
    * has. Absent (a context built without the runner) means they are declared.
    */

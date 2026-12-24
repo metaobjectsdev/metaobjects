@@ -405,8 +405,10 @@ wire error bodies are not written.
 How a value object's optional member reads when it has no value follows the project's
 [`wire.nullMembers`](api-contract.md#the-wire-setting), as the JSON Schema output does: absent with
 `omit`, always there and nullable with `emit`, and absent or `null` by default. `<Name>Create` does not
-follow the setting; it accepts what a create accepts: an absent member, and, for an entity stored in
-a table, `null` for a member that is not required.
+follow the setting; it accepts what the Zod `<Name>InsertSchema` accepts, which is an absent member
+and never a `null` one. An entity stored in a table with a member that is not required also gets
+`<Entity>CreateWithNulls` and `parse<Entity>CreateWithNulls`, which take `null` for those members, as a
+create does.
 
 `meta init --with-plain-contracts` scaffolds a project of this kind: `plainContracts()` writing to
 `src/contracts` in a target with `runtime: false`, the MetaObjects packages in `devDependencies` only,

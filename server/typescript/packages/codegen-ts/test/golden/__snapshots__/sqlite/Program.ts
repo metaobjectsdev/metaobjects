@@ -50,8 +50,8 @@ export const ProgramInsertSchema = z.object({
   createdAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
 });
 
-/** The body a create of Program accepts: ProgramInsertSchema, and an explicit null where the column may hold none. */
-export const ProgramInsertBodySchema = ProgramInsertSchema.extend({
+/** What a create of Program accepts: ProgramInsertSchema, and an explicit null where the column may hold none. */
+export const ProgramInsertWithNullsSchema = ProgramInsertSchema.extend({
   description: ProgramInsertSchema.shape.description.nullable(),
 });
 
@@ -65,11 +65,11 @@ export const ProgramUpdateSchema = z.object({
 });
 
 /**
- * Typed create shape for Program: the create body schema's INPUT (pre-transform) type. A
+ * Typed create shape for Program: the insert schema's INPUT (pre-transform) type. A
  * renamed/dropped/misspelt field is a compile error at every `createProgram` call site;
  * the schema still validates at runtime.
  */
-export type ProgramCreate = z.input<typeof ProgramInsertBodySchema>;
+export type ProgramCreate = z.input<typeof ProgramInsertSchema>;
 
 /**
  * Typed patch shape for Program: every settable field, optional (FR-035 PATCH). A

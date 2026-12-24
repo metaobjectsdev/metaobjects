@@ -203,7 +203,7 @@ describe("renderRoutesFileHono — source-aware dispatch", () => {
     test("imports the create body schema and UpdateSchema", async () => {
       const { entity, ctx } = await loadVanillaFixture();
       const out = renderRoutesFileHono(entity, ctx);
-      expect(out).toContain("PostInsertBodySchema");
+      expect(out).toContain("PostInsertWithNullsSchema");
       expect(out).toContain("PostUpdateSchema");
     });
 

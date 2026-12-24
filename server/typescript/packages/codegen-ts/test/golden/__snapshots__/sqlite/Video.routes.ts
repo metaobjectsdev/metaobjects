@@ -8,7 +8,7 @@ import { db } from "~/server/db";
 import {
   Video,
   VideoFilterAllowlist,
-  VideoInsertBodySchema,
+  VideoInsertWithNullsSchema,
   VideoSortAllowlist,
   VideoUpdateSchema,
   videos,
@@ -42,7 +42,7 @@ export async function videoRoutes(fastify: FastifyInstance) {
     path: Video.$path,
     db,
     table: videos,
-    insertSchema: VideoInsertBodySchema,
+    insertSchema: VideoInsertWithNullsSchema,
     updateSchema: VideoUpdateSchema,
     filterAllowlist: VideoFilterAllowlist,
     sortAllowlist: VideoSortAllowlist,

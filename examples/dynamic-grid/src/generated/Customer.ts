@@ -25,8 +25,8 @@ export const CustomerInsertSchema = z.object({
   billingAddress: AddressInsertSchema.optional(),
 });
 
-/** The body a create of Customer accepts: CustomerInsertSchema, and an explicit null where the column may hold none. */
-export const CustomerInsertBodySchema = CustomerInsertSchema.extend({
+/** What a create of Customer accepts: CustomerInsertSchema, and an explicit null where the column may hold none. */
+export const CustomerInsertWithNullsSchema = CustomerInsertSchema.extend({
   email: CustomerInsertSchema.shape.email.nullable(),
   billingAddress: CustomerInsertSchema.shape.billingAddress.nullable(),
 });

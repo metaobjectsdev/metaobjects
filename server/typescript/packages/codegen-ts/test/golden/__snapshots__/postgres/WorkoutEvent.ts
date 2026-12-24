@@ -54,9 +54,9 @@ export const WorkoutEventInsertSchema = z.object({
 });
 
 /**
- * The body a create of WorkoutEvent accepts: WorkoutEventInsertSchema, and an explicit null where the column may hold none.
+ * What a create of WorkoutEvent accepts: WorkoutEventInsertSchema, and an explicit null where the column may hold none.
  */
-export const WorkoutEventInsertBodySchema = WorkoutEventInsertSchema.extend({
+export const WorkoutEventInsertWithNullsSchema = WorkoutEventInsertSchema.extend({
   durationMinutes: WorkoutEventInsertSchema.shape.durationMinutes.nullable(),
 });
 
@@ -68,11 +68,11 @@ export const WorkoutEventUpdateSchema = z.object({
 });
 
 /**
- * Typed create shape for WorkoutEvent: the create body schema's INPUT (pre-transform) type. A
+ * Typed create shape for WorkoutEvent: the insert schema's INPUT (pre-transform) type. A
  * renamed/dropped/misspelt field is a compile error at every `createWorkoutEvent` call site;
  * the schema still validates at runtime.
  */
-export type WorkoutEventCreate = z.input<typeof WorkoutEventInsertBodySchema>;
+export type WorkoutEventCreate = z.input<typeof WorkoutEventInsertSchema>;
 
 /**
  * Typed patch shape for WorkoutEvent: every settable field, optional (FR-035 PATCH). A

@@ -24,8 +24,8 @@ export const AuthorInsertSchema = z.object({
   bio: z.string().max(500).optional(),
 });
 
-/** The body a create of Author accepts: AuthorInsertSchema, and an explicit null where the column may hold none. */
-export const AuthorInsertBodySchema = AuthorInsertSchema.extend({
+/** What a create of Author accepts: AuthorInsertSchema, and an explicit null where the column may hold none. */
+export const AuthorInsertWithNullsSchema = AuthorInsertSchema.extend({
   bio: AuthorInsertSchema.shape.bio.nullable(),
 });
 
@@ -36,11 +36,11 @@ export const AuthorUpdateSchema = z.object({
 });
 
 /**
- * Typed create shape for Author: the create body schema's INPUT (pre-transform) type. A
+ * Typed create shape for Author: the insert schema's INPUT (pre-transform) type. A
  * renamed/dropped/misspelt field is a compile error at every `createAuthor` call site;
  * the schema still validates at runtime.
  */
-export type AuthorCreate = z.input<typeof AuthorInsertBodySchema>;
+export type AuthorCreate = z.input<typeof AuthorInsertSchema>;
 
 /**
  * Typed patch shape for Author: every settable field, optional (FR-035 PATCH). A

@@ -7,7 +7,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import {
   type Exercise,
-  ExerciseInsertBodySchema,
+  ExerciseInsertWithNullsSchema,
   type ExercisePatch,
   ExerciseUpdateSchema,
   exercises,
@@ -31,8 +31,8 @@ export async function listExercises(db: Db, opts?: { limit?: number; offset?: nu
   return q;
 }
 
-export async function createExercise(db: Db, data: z.input<typeof ExerciseInsertBodySchema>): Promise<Exercise> {
-  const validated = ExerciseInsertBodySchema.parse(data);
+export async function createExercise(db: Db, data: z.input<typeof ExerciseInsertWithNullsSchema>): Promise<Exercise> {
+  const validated = ExerciseInsertWithNullsSchema.parse(data);
   const [exercise] = await db.insert(exercises).values(validated).returning();
   return exercise!;
 }

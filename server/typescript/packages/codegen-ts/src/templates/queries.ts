@@ -97,16 +97,16 @@ function writeInsertThenReadBack(w: TsWriter, entity: MetaObject, ctx: RenderCon
 }
 
 /**
- * The schemas `create<Entity>` and `insertPreserving<Entity>` parse with: the null-taking body
+ * The schemas `create<Entity>` and `insertPreserving<Entity>` parse with: the null-taking
  * schemas where the entity's module declares them, else the insert schemas. Recorded as imports
  * here, because an owned queries file composing these writers imports only the insert schemas.
  */
 export function useCreateSchemas(w: TsWriter, entity: MetaObject, ctx: RenderContext): { create: string; preserving?: string } {
   const spec = entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(entity), entity.name, ctx.extStyle);
-  const body = ctx.entityCreateBody !== false && createTakesNull(entity) ? "Body" : "";
+  const nulls = ctx.entityCreateBody !== false && createTakesNull(entity) ? "WithNulls" : "";
   return {
-    create: w.use(`${entity.name}Insert${body}Schema`, spec),
-    ...(hasAutoSetFields(entity) && { preserving: w.use(`${entity.name}InsertPreserving${body}Schema`, spec) }),
+    create: w.use(`${entity.name}Insert${nulls}Schema`, spec),
+    ...(hasAutoSetFields(entity) && { preserving: w.use(`${entity.name}InsertPreserving${nulls}Schema`, spec) }),
   };
 }
 
@@ -114,8 +114,8 @@ export function useCreateSchemas(w: TsWriter, entity: MetaObject, ctx: RenderCon
 function writeInsertFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, fnName: string, schemaName: string): void {
   const varName = ctx.collectionName(entity.name);
   const entityName = entity.name;
-  // Typed with the insert schema's INPUT type (what the entity module exports as
-  // `<Entity>Create`) so a renamed/misspelt field is a compile error at the call site, as
+  // Typed with that schema's INPUT type (the entity module's `<Entity>Create`, and null where the
+  // create takes one) so a renamed/misspelt field is a compile error at the call site, as
   // `<Entity>Patch` is for update. The schema still parses at runtime (a caller holding
   // `unknown` casts). Spelled via the schema, not the alias — see useSchemaInputType.
   w.block(`export async function ${fnName}(db: Db, data: ${useSchemaInputType(w, schemaName)}): Promise<${entityName}> {`, () => {

@@ -7,7 +7,7 @@ import { ImageUpload } from "@metaobjectsdev/react/image-upload";
 import type { ReactElement } from "react";
 import { Controller, type SubmitHandler, useFieldArray } from "react-hook-form";
 import { z } from "zod";
-import { Program, ProgramInsertBodySchema, type Program as ProgramRow, ProgramUpdateSchema } from "./Program";
+import { Program, ProgramInsertSchema, type Program as ProgramRow, ProgramUpdateSchema } from "./Program";
 
 const BLANK_OPTIONAL_FIELDS = ["status", "summary", "priceCents"] as const;
 
@@ -68,7 +68,7 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
     Program,
     z.preprocess(
       (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
-      props.defaultValues !== undefined ? ProgramUpdateSchema : ProgramInsertBodySchema,
+      props.defaultValues !== undefined ? ProgramUpdateSchema : ProgramInsertSchema,
     ),
     props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
   );

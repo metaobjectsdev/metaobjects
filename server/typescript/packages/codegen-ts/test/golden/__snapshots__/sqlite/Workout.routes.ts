@@ -8,7 +8,7 @@ import { db } from "~/server/db";
 import {
   Workout,
   WorkoutFilterAllowlist,
-  WorkoutInsertBodySchema,
+  WorkoutInsertWithNullsSchema,
   WorkoutSortAllowlist,
   WorkoutUpdateSchema,
   workouts,
@@ -42,7 +42,7 @@ export async function workoutRoutes(fastify: FastifyInstance) {
     path: Workout.$path,
     db,
     table: workouts,
-    insertSchema: WorkoutInsertBodySchema,
+    insertSchema: WorkoutInsertWithNullsSchema,
     updateSchema: WorkoutUpdateSchema,
     filterAllowlist: WorkoutFilterAllowlist,
     sortAllowlist: WorkoutSortAllowlist,

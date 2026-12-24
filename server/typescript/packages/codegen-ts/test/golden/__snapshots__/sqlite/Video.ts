@@ -31,8 +31,8 @@ export const VideoInsertSchema = z.object({
   durationSeconds: z.number().int().optional(),
 });
 
-/** The body a create of Video accepts: VideoInsertSchema, and an explicit null where the column may hold none. */
-export const VideoInsertBodySchema = VideoInsertSchema.extend({
+/** What a create of Video accepts: VideoInsertSchema, and an explicit null where the column may hold none. */
+export const VideoInsertWithNullsSchema = VideoInsertSchema.extend({
   title: VideoInsertSchema.shape.title.nullable(),
   durationSeconds: VideoInsertSchema.shape.durationSeconds.nullable(),
 });
@@ -45,11 +45,11 @@ export const VideoUpdateSchema = z.object({
 });
 
 /**
- * Typed create shape for Video: the create body schema's INPUT (pre-transform) type. A
+ * Typed create shape for Video: the insert schema's INPUT (pre-transform) type. A
  * renamed/dropped/misspelt field is a compile error at every `createVideo` call site;
  * the schema still validates at runtime.
  */
-export type VideoCreate = z.input<typeof VideoInsertBodySchema>;
+export type VideoCreate = z.input<typeof VideoInsertSchema>;
 
 /**
  * Typed patch shape for Video: every settable field, optional (FR-035 PATCH). A

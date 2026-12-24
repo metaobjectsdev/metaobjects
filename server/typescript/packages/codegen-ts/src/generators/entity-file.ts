@@ -56,8 +56,8 @@ export const entityFile = function entityFile(opts?: EntityFileOpts): Generator 
 
   const generator: Generator = {
     name: "entity-file",
-    // A `writer` that replaces the validators section writes its own schemas, so it is not taken
-    // to declare the create body ones.
+    // A `writer` that overrides the validators section writes its own schemas, so it is not taken
+    // to declare the ones with nulls.
     provides: { entityModule: true, createBody: EntityFileWriter.writesCreateBody(Writer) },
     generate: async (ctx: GenContext): Promise<EmittedFile[]> => {
       const files = await perEntityEmit(ctx);

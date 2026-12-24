@@ -342,15 +342,15 @@ function writeTphSubtypeFns(
   const subType = w.useType(sub.name, subSpec);
   const subSchema = w.use(`${sub.name}Schema`, subSpec);
   // `subShape` is the unrefined create shape, discriminator included, with an explicit null for the
-  // fields that take one. A subtype with cross-field rules refines it: its body schema carries the
-  // rules and leaves the discriminator out, so a create checks that member beside it.
+  // fields that take one. A subtype with cross-field rules refines it: its schema with nulls carries
+  // the rules and leaves the discriminator out, so a create checks that member beside it.
   const refined = hasInsertRefinements(sub);
   const takesNull = ctx.entityCreateBody !== false && createTakesNull(sub);
-  const subShape = w.use(`${sub.name}${takesNull ? "InsertBodyBaseSchema" : refined ? "InsertBaseSchema" : "InsertSchema"}`, subSpec);
+  const subShape = w.use(`${sub.name}${takesNull ? "InsertWithNullsBaseSchema" : refined ? "InsertBaseSchema" : "InsertSchema"}`, subSpec);
   const subInsert = !refined
     ? subShape
     : takesNull
-      ? `${subShape}.pick({ ${discField}: true }).and(${w.use(`${sub.name}InsertBodySchema`, subSpec)})`
+      ? `${subShape}.pick({ ${discField}: true }).and(${w.use(`${sub.name}InsertWithNullsSchema`, subSpec)})`
       : w.use(`${sub.name}InsertSchema`, subSpec);
   // Typed write inputs (the subtype's insert-schema INPUT type): a misspelt field is a
   // compile error at the call site; the schema still parses at runtime. Spelled through

@@ -197,6 +197,19 @@ function createInputType(w: TsWriter, e: ServiceEntity, path: string, ctx: Rende
   return e.discriminator === undefined ? create : `Omit<${create}, ${str(e.discriminator.field)}>`;
 }
 
+/** What a create accepts: {@link createInputType}, and null where the contract's schema takes one. Hooks
+ *  are the project's code, so they keep the plain type. */
+function createBodyType(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderContext): string {
+  if (!createAcceptsNull(e.obj, ctx)) return createInputType(w, e, path, ctx);
+  const schema = w.useType(`${e.obj.name}InsertWithNullsSchema`, modulesOf(path, e.obj, ctx).contract);
+  return `${w.useType("z", "zod")}.input<typeof ${schema}>`;
+}
+
+/** Whether `obj`'s contract module declares a create schema that takes null. */
+function createAcceptsNull(obj: MetaObject, ctx: RenderContext): boolean {
+  return ctx.contractCreateBody !== false && createTakesNull(obj);
+}
+
 /** The scope expression of a single-table subtype's operations, or undefined. */
 function scopeExpr(w: TsWriter, e: ServiceEntity, table: string, runtime: string): string | undefined {
   if (e.discriminator === undefined) return undefined;
@@ -379,13 +392,13 @@ function renderOperation(
     w.blank();
     if (op === "create") {
       const insertRow = w.use("insertRow", runtime);
-      // The contract's body schema. A single-table subtype's omits the discriminator: the path names
+      // The contract's create schema. A single-table subtype's omits the discriminator: the path names
       // the subtype. A refined one's comes from the entity module when the contract writes no
       // null-taking body.
-      const contractBody = ctx.contractCreateBody !== false && createTakesNull(obj);
-      const schemaModule = !contractBody && disc !== undefined && hasInsertRefinements(obj) ? mods.entity : mods.contract;
-      const schema = createBodySchema(obj, (n) => w.use(n, schemaModule), contractBody);
-      const input = createInputType(w, e, path, ctx);
+      const takesNull = createAcceptsNull(obj, ctx);
+      const schemaModule = !takesNull && disc !== undefined && hasInsertRefinements(obj) ? mods.entity : mods.contract;
+      const schema = createBodySchema(obj, (n) => w.use(n, schemaModule), takesNull);
+      const input = createBodyType(w, e, path, ctx);
       w.doc(
         ...(tx
           ? [
@@ -401,7 +414,9 @@ function renderOperation(
           emitGuard("tx");
           if (tx) {
             w.line(`const ctx = ${w.use("handlerContext", runtime)}(tx, opts.actor);`);
-            w.line(`const given = (await deps.hooks?.before${toPascalCase(fn)}?.(input, ctx)) ?? input;`);
+            if (takesNull) w.line("// The hook sees the input before it is validated, so a null may still be in it.");
+            const hookInput = takesNull ? `input as ${createInputType(w, e, path, ctx)}` : "input";
+            w.line(`const given = (await deps.hooks?.before${toPascalCase(fn)}?.(${hookInput}, ctx)) ?? input;`);
           } else w.line("const given = input;");
           w.line(`const values: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
           if (disc !== undefined) w.line(`values[${str(disc.field)}] = ${str(disc.value)};`);
@@ -926,7 +941,7 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
         calls.push(`${o.get}: (id, opts) => ${o.get}(deps, id, opts),`);
       }
       if (e.verbs.includes("create")) {
-        const create = createInputType(w, e, path, ctx);
+        const create = createBodyType(w, e, path, ctx);
         const patch = w.useType(`${e.obj.name}Patch`, modulesOf(path, e.obj, ctx).contract);
         w.line(`${o.create}(input: ${create}, opts?: ${opOptions}): Promise<${opResult}<${row}>>;`);
         w.line(`${o.update}(id: number | string, patch: ${patch}, opts?: ${opOptions}): Promise<${opResult}<${row}>>;`);
@@ -1126,7 +1141,7 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
         w.line(`${app}.get<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.get}(req.params.id, await actorOf(req)), 200, ${toWire}));`);
         if (e.verbs.includes("create")) {
           const mods = modulesOf(path, e.obj, ctx);
-          const create = createInputType(w, e, path, ctx);
+          const create = createBodyType(w, e, path, ctx);
           const patch = w.useType(`${e.obj.name}Patch`, mods.contract);
           const writeWire = e.readView ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
           w.line(`${app}.post(${base}, ro, async (req, reply) => ${send}(reply, await service.${o.create}(req.body as ${create}, await actorOf(req)), 201, ${writeWire}));`);
@@ -1261,7 +1276,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       }
       const writable = e.verbs.includes("create");
       const mods = modulesOf(path, e.obj, ctx);
-      const create = writable ? createInputType(w, e, path, ctx) : "";
+      const create = writable ? createBodyType(w, e, path, ctx) : "";
       const patch = writable ? w.useType(`${e.obj.name}Patch`, mods.contract) : "";
       const writeWire = e.readView ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
       route(basePath, () => {

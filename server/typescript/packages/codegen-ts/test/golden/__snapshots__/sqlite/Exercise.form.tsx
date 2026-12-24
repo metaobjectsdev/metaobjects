@@ -6,7 +6,7 @@ import { useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { z } from "zod";
-import { Exercise, ExerciseInsertBodySchema, type Exercise as ExerciseRow, ExerciseUpdateSchema } from "./Exercise";
+import { Exercise, ExerciseInsertSchema, type Exercise as ExerciseRow, ExerciseUpdateSchema } from "./Exercise";
 
 const BLANK_OPTIONAL_FIELDS = ["sets", "reps", "notes"] as const;
 
@@ -52,7 +52,7 @@ export function ExerciseForm(props: ExerciseFormProps): ReactElement {
     Exercise,
     z.preprocess(
       (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
-      props.defaultValues !== undefined ? ExerciseUpdateSchema : ExerciseInsertBodySchema,
+      props.defaultValues !== undefined ? ExerciseUpdateSchema : ExerciseInsertSchema,
     ),
     props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
   );

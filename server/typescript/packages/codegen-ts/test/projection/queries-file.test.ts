@@ -141,7 +141,7 @@ describe("renderQueriesFile — source-aware dispatch", () => {
     test("still imports the create body schema and emits create/update", async () => {
       const { entity, ctx } = await loadVanillaFixture();
       const out = renderQueriesFile(entity, ctx);
-      expect(out).toContain("PostInsertBodySchema");
+      expect(out).toContain("PostInsertWithNullsSchema");
       expect(out).toContain("createPost");
       expect(out).toContain("updatePost");
     });

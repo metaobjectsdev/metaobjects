@@ -33,8 +33,8 @@ export const ExerciseInsertSchema = z.object({
   notes: z.string().optional(),
 });
 
-/** The body a create of Exercise accepts: ExerciseInsertSchema, and an explicit null where the column may hold none. */
-export const ExerciseInsertBodySchema = ExerciseInsertSchema.extend({
+/** What a create of Exercise accepts: ExerciseInsertSchema, and an explicit null where the column may hold none. */
+export const ExerciseInsertWithNullsSchema = ExerciseInsertSchema.extend({
   sets: ExerciseInsertSchema.shape.sets.nullable(),
   reps: ExerciseInsertSchema.shape.reps.nullable(),
   notes: ExerciseInsertSchema.shape.notes.nullable(),
@@ -49,11 +49,11 @@ export const ExerciseUpdateSchema = z.object({
 });
 
 /**
- * Typed create shape for Exercise: the create body schema's INPUT (pre-transform) type. A
+ * Typed create shape for Exercise: the insert schema's INPUT (pre-transform) type. A
  * renamed/dropped/misspelt field is a compile error at every `createExercise` call site;
  * the schema still validates at runtime.
  */
-export type ExerciseCreate = z.input<typeof ExerciseInsertBodySchema>;
+export type ExerciseCreate = z.input<typeof ExerciseInsertSchema>;
 
 /**
  * Typed patch shape for Exercise: every settable field, optional (FR-035 PATCH). A

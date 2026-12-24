@@ -6,7 +6,7 @@ import { useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { z } from "zod";
-import { Purchase, PurchaseInsertBodySchema, type Purchase as PurchaseRow, PurchaseUpdateSchema } from "./Purchase";
+import { Purchase, PurchaseInsertSchema, type Purchase as PurchaseRow, PurchaseUpdateSchema } from "./Purchase";
 
 const BLANK_OPTIONAL_FIELDS = ["amountCents", "status", "purchasedAt"] as const;
 
@@ -52,7 +52,7 @@ export function PurchaseForm(props: PurchaseFormProps): ReactElement {
     Purchase,
     z.preprocess(
       (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
-      props.defaultValues !== undefined ? PurchaseUpdateSchema : PurchaseInsertBodySchema,
+      props.defaultValues !== undefined ? PurchaseUpdateSchema : PurchaseInsertSchema,
     ),
     props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
   );
