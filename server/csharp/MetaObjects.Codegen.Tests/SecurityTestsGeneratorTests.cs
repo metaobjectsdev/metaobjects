@@ -40,7 +40,7 @@ public sealed class SecurityTestsGeneratorTests
                 byFileName[Path.GetFileName(dll)] = dll;
 
         return byFileName.Values
-            .Select(loc => (MetadataReference)MetadataReference.CreateFromFile(loc))
+            .Select(SharedReferences.FromFile)
             .ToList();
     }
 

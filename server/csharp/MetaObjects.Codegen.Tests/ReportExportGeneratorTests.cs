@@ -177,7 +177,7 @@ public class ReportExportGeneratorTests
         if (decimals == "string") root.WireFormat = new WireFormat(DecimalWireForm.String, NullMemberForm.Native);
         var writer = gen.Generate(Ctx(root)).Single(f => System.IO.Path.GetFileName(f.Path) == "ReportExportWriter.g.cs").Content;
         var tpa = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p));
+            .Select(SharedReferences.FromFile);
         var comp = CSharpCompilation.Create("export_writer_" + Guid.NewGuid().ToString("N"),
             [CSharpSyntaxTree.ParseText(writer), CSharpSyntaxTree.ParseText("using System.Linq;\n" + Harness)], tpa,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));

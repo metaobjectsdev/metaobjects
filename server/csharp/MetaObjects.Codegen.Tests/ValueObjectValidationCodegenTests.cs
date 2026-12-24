@@ -96,9 +96,7 @@ public class ValueObjectValidationCodegenTests
             .Concat(new NamesGenerator().Generate(ctx)).ToList();
         var trees = files.Select(f =>
             CSharpSyntaxTree.ParseText(f.Content, new CSharpParseOptions(LanguageVersion.CSharp12))).ToList();
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator).Where(p => p.Length > 0)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+        var refs = SharedReferences.TrustedPlatform();
         var comp = CSharpCompilation.Create("vocompile_" + Guid.NewGuid().ToString("N"),
             trees, refs, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 

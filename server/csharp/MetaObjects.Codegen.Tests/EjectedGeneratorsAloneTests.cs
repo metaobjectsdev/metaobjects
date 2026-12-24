@@ -176,9 +176,9 @@ public class EjectedGeneratorsAloneTests
     private static List<MetadataReference> References()
     {
         var refs = DbContextCompileTests.BuildReferences();
-        refs.Add(MetadataReference.CreateFromFile(typeof(IGenerator).Assembly.Location));
-        refs.Add(MetadataReference.CreateFromFile(typeof(MetaObject).Assembly.Location));
-        refs.Add(MetadataReference.CreateFromFile(typeof(MetaObjects.Render.FilesystemProvider).Assembly.Location));
+        refs.Add(SharedReferences.FromFile(typeof(IGenerator).Assembly.Location));
+        refs.Add(SharedReferences.FromFile(typeof(MetaObject).Assembly.Location));
+        refs.Add(SharedReferences.FromFile(typeof(MetaObjects.Render.FilesystemProvider).Assembly.Location));
         return refs;
     }
 

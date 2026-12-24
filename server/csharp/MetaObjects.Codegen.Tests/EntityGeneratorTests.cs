@@ -78,9 +78,7 @@ public class EntityGeneratorTests
         var trees = new[] { src, namesSrc }
             .Select(s => CSharpSyntaxTree.ParseText(s, new CSharpParseOptions(LanguageVersion.CSharp12)))
             .ToList();
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator).Where(p => p.Length > 0)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+        var refs = SharedReferences.TrustedPlatform();
         var comp = CSharpCompilation.Create("entitycompile_" + Guid.NewGuid().ToString("N"),
             trees, refs, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
@@ -376,9 +374,7 @@ public class EntityGeneratorTests
         var trees = new[] { src, namesSrc }
             .Select(s => CSharpSyntaxTree.ParseText(s, new CSharpParseOptions(LanguageVersion.CSharp12)))
             .ToList();
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator).Where(p => p.Length > 0)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+        var refs = SharedReferences.TrustedPlatform();
         var comp = CSharpCompilation.Create("enumcompile_" + Guid.NewGuid().ToString("N"),
             trees, refs, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
@@ -442,9 +438,7 @@ public class EntityGeneratorTests
         var namesFiles = new NamesGenerator().Generate(ctx).ToList();
         var trees = files.Concat(namesFiles)
             .Select(f => CSharpSyntaxTree.ParseText(f.Content, new CSharpParseOptions(LanguageVersion.CSharp12))).ToList();
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator).Where(p => p.Length > 0)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+        var refs = SharedReferences.TrustedPlatform();
         var comp = CSharpCompilation.Create("enumdedup_" + Guid.NewGuid().ToString("N"),
             trees, refs, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var errors = comp.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)

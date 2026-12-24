@@ -42,7 +42,7 @@ public class GuardedRoutesCompileTests
             byFileName[Path.GetFileName(dll)] = dll;
         byFileName[Path.GetFileName(typeof(Microsoft.AspNetCore.Builder.WebApplication).Assembly.Location)] =
             typeof(Microsoft.AspNetCore.Builder.WebApplication).Assembly.Location;
-        return byFileName.Values.Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+        return byFileName.Values.Select(SharedReferences.FromFile).ToList();
     }
 
     private static List<Diagnostic> Compile(IEnumerable<(string Path, string Content)> sources, IEnumerable<MetadataReference> refs)

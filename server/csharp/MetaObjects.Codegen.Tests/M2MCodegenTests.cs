@@ -188,7 +188,7 @@ public class M2MCodegenTests
         // junction entities (PostTag/Follow/Friendship) carry composite PKs.
         paths.Add(typeof(Microsoft.EntityFrameworkCore.PrimaryKeyAttribute).Assembly.Location);
         var refs = paths.Where(File.Exists)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+            .Select(SharedReferences.FromFile).ToList();
 
         var comp = CSharpCompilation.Create(
             "m2m_compile_" + Guid.NewGuid().ToString("N"), trees, refs,
