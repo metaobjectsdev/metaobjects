@@ -1071,7 +1071,7 @@ rust_cache_start() {
   case "$version" in
     0.[0-9].*|0.1[0-9].*) unset SCCACHE_BASEDIRS ;;
     *) SCCACHE_BASEDIRS="$(cd "$ROOT" && pwd -P)"; export SCCACHE_BASEDIRS
-       export SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS=CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH,METAOBJECTS_ENGINE_CRATE_DIRS ;;
+       export SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS=CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH,CARGO_BIN_EXE_cargo-meta,METAOBJECTS_ENGINE_CRATE_DIRS ;;
   esac
   if ! sccache --start-server </dev/null >/dev/null 2>&1; then
     echo "  Rust compile cache: off (the sccache server did not start)"; return 0

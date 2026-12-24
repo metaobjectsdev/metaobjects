@@ -52,7 +52,7 @@ check ""        "$(after "$with" 0.19.0 0 SCCACHE_BASEDIRS)"    "a version witho
 
 # A build script that hands its crate an absolute path must be in the verbatim list.
 listed=",$(after "$with" 0.23.0 0 SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS),"
-for v in CARGO_MANIFEST_DIR METAOBJECTS_ENGINE_CRATE_DIRS; do
+for v in CARGO_MANIFEST_DIR CARGO_BIN_EXE_cargo-meta METAOBJECTS_ENGINE_CRATE_DIRS; do
   case "$listed" in *",$v,"*) got=yes ;; *) got=no ;; esac
   check yes "$got" "$v is hashed with its path"
 done
