@@ -1,3 +1,4 @@
+using MetaObjects.Core.Relationship;
 using MetaObjects.Library;
 using MetaObjects.Loader;
 using MetaObjects.Meta;
@@ -87,6 +88,67 @@ public class LibraryLoadTests
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    private static LoadResult LoadIam(string permission)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "mo-library-load-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "app.json"), $$"""
+                { "metadata.root": { "package": "acme::purchasing", "children": [
+                  { "api.operational": { "name": "Purchasing", "children": [
+                    { "operation.command": { "name": "approve", "@permission": "{{permission}}" } }
+                  ] } }
+                ] } }
+                """);
+            return MetaDataLoader.FromDirectory(dir, new[] { "iam/db" });
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void IamDocumentsAPermissionKeyThatPermissionAccepts()
+    {
+        var result = LoadIam("purchasing.approve");
+        Assert.Empty(result.Errors);
+        var key = result.Root.FindObject("Permission")!.FindField("key")!;
+        Assert.Contains("such as `purchasing.approve`", key.Attr("description") as string);
+        // The colon form is refused, so the clean load above is not vacuous.
+        Assert.NotEmpty(LoadIam("purchasing:approve").Errors);
+    }
+
+    [Fact]
+    public void IamGroupAndRoleKeysBelongToAnOrganisation()
+    {
+        var root = LoadIam("purchasing.approve").Root;
+        string[] Keys(string name) => root.FindObject(name)!.SecondaryIdentities()
+            .Select(i => $"{i.Name}({string.Join(",", i.Fields)}) {i.Attr("where")}".Trim()).ToArray();
+
+        Assert.Equal(new[] { "uqGroupKey(organisationId,key)" }, Keys("Group"));
+        Assert.Equal(
+            new[] { "uqRoleKey(organisationId,key)", "uqBuiltInRoleKey(key) organisation_id IS NULL" },
+            Keys("Role"));
+    }
+
+    [Fact]
+    public void IamMembershipWithStatusAndSourceIsStillAJunction()
+    {
+        var root = LoadIam("purchasing.approve").Root;
+        var member = root.FindObject("GroupMember")!;
+        foreach (var (name, dflt) in new[] { ("status", "active"), ("source", "manual") })
+        {
+            var field = member.FindField(name)!;
+            Assert.Equal(true, field.Attr("required"));
+            Assert.Equal(dflt, field.Default);
+        }
+        var user = root.FindObject("User")!;
+        var groups = user.Relationships().Single(r => r.Name == "groups");
+        Assert.Equal(new M2MFields("userId", "groupId"), M2MDerivation.DeriveM2MFields(groups, user, root));
     }
 
     [Fact]

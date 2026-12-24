@@ -27,6 +27,7 @@ from metaobjects.library.library_sources import known_tokens
 from metaobjects.library.embedded_library import EMBEDDED_LIBRARY
 from metaobjects.runtime import LlmCallInput
 from metaobjects.meta.core.object.meta_object import MetaObject
+from metaobjects.meta.core.relationship.derive_m2m_fields import derive_m2m_fields
 from metaobjects.shared.base_types import TYPE_OBJECT
 
 ADOPTER_YAML = textwrap.dedent(
@@ -416,3 +417,68 @@ class TestTheExplicitDirectoryCliPathReadsTheNeutralConfig:
 
         assert root is None
         assert any("ERR_UNRESOLVED_SUPER" in e for e in errors)
+
+
+class TestIamOrganisations:
+    """``iam``: organisation-owned groups and roles, membership status and source, and
+    permission keys in the form ``@permission`` accepts."""
+
+    @staticmethod
+    def _load(tmp_path: Path, permission: str = "purchasing.approve") -> LoadResult:
+        (tmp_path / "meta.app.yaml").write_text(
+            textwrap.dedent(
+                f"""\
+                metadata:
+                  package: acme::purchasing
+                  children:
+                    - api.operational:
+                        name: Purchasing
+                        children:
+                          - operation.command: {{ name: approve, permission: "{permission}" }}
+                """
+            ),
+            encoding="utf-8",
+        )
+        return load_directory(tmp_path, libraries=["iam/db"])
+
+    def test_the_documented_permission_key_is_a_valid_permission(self, tmp_path: Path) -> None:
+        result = self._load(tmp_path)
+        assert not result.errors
+        permission = _entity(result, "Permission")
+        assert permission is not None
+        key = permission.find_field("key")
+        assert key is not None
+        assert "such as `purchasing.approve`" in str(key.get_meta_attr("description"))
+        # The colon form is refused, so the clean load above is not vacuous.
+        assert self._load(tmp_path, "purchasing:approve").errors
+
+    def test_group_and_role_keys_belong_to_an_organisation(self, tmp_path: Path) -> None:
+        result = self._load(tmp_path)
+
+        def keys(name: str) -> dict[str, tuple[list[str], object]]:
+            entity = _entity(result, name)
+            assert entity is not None
+            return {
+                c.name: (list(c.get_meta_attr("fields")), c.get_meta_attr("where"))
+                for c in entity.children()
+                if c.type == "identity" and c.sub_type == "secondary"
+            }
+
+        assert keys("Group") == {"uqGroupKey": (["organisationId", "key"], None)}
+        assert keys("Role") == {
+            "uqRoleKey": (["organisationId", "key"], None),
+            "uqBuiltInRoleKey": (["key"], "organisation_id IS NULL"),
+        }
+
+    def test_a_membership_with_status_and_source_is_still_a_junction(self, tmp_path: Path) -> None:
+        result = self._load(tmp_path)
+        member, user = _entity(result, "GroupMember"), _entity(result, "User")
+        assert member is not None and user is not None
+        for name, default in (("status", "active"), ("source", "manual")):
+            field = member.find_field(name)
+            assert field is not None
+            assert field.get_meta_attr("required") is True
+            assert field.get_meta_attr("default") == default
+        groups = next(c for c in user.children() if c.type == "relationship" and c.name == "groups")
+        derived = derive_m2m_fields(groups, user)
+        assert (derived.source_field, derived.target_field) == ("userId", "groupId")

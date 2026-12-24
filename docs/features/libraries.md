@@ -190,12 +190,63 @@ not wire: `cube-model` ships today, a dashboard generator does not exist yet.
 
 | library | what it is | stability |
 |---|---|---|
-| `iam` | Users, nestable typed groups, roles as permission bundles, grants global or scoped to a group. Nine entities; grants are two junctions rather than one with a nullable scope, because a NULL in a unique key is distinct from every other NULL in SQL. | `preview` |
+| `iam` | Users, nestable typed groups inside organisations, built-in and per-organisation roles as permission bundles, grants global or scoped to a group. Groups and roles can belong to an [organisation](#iam-organisations-memberships-and-permission-keys). Nine entities; grants are two junctions rather than one with a nullable scope, because a NULL in a unique key is distinct from every other NULL in SQL. | `preview` |
 | `ai` | The LLM-call trace envelope: what was asked, what came back, what it cost, how long it took. | `stable` |
 
 `preview` means the SHAPE may change within a MINOR; `stable` means additive-only. See
 [compatibility-policy.md](../compatibility-policy.md). Copy-and-own is the real answer
 to both: a later change to a library reaches only the adopters who chose to track it.
+
+## `iam`: organisations, memberships and permission keys
+
+**An organisation is a `Group` row that names itself.** Every group carries a required
+`organisationId`. A team names its organisation; the organisation's own row carries its own
+`id`. A group's key is unique within its organisation, so two customers can each have a
+`finance` group.
+
+```sql
+-- the organisation: organisation_id is its own id
+INSERT INTO iam_group (id, group_type_id, organisation_id, key, name)
+VALUES ('0190…a1', '<tenant type>', '0190…a1', 'acme', 'Acme');
+-- a team inside it
+INSERT INTO iam_group (id, group_type_id, organisation_id, key, name)
+VALUES ('0190…b2', '<team type>',   '0190…a1', 'finance', 'Finance');
+```
+
+Because the row names itself, your application chooses the organisation's `id` before the insert.
+A generated create route cannot do that, since it drops a client-sent generated key
+([api-contract.md](api-contract.md)): create organisations in your own code, and teams through
+either. An organisation's own key is unique only within itself, so if you look organisations up by
+key, for example from a subdomain, check that key yourself.
+
+**An application without tenants** creates one organisation row when it is set up and puts that id
+in every group. Keys are then unique across the application, as before, and every role leaves
+`organisationId` empty.
+
+**A role is built in or belongs to one organisation.** An empty `organisationId` means a built-in
+role that every organisation sees. The roles to offer an organisation are those with its id plus
+those with none. A role's key is unique among one organisation's roles, and an organisation may
+reuse a built-in role's key.
+
+Two built-in roles sharing a key is a separate case, because empty owners count as different values
+in a unique key. `iam/db` adds a partial unique key for it, `uqBuiltInRoleKey`, on Postgres, SQLite
+and D1. **MySQL has no partial indexes, so there the library cannot state the rule.** The generated
+Drizzle mapping widens that key to the whole table, and a schema created from it stops an
+organisation reusing any other role's key. On MySQL, run `meta eject iam`, delete `uqBuiltInRoleKey`
+from your copy, and check the key when you write a built-in role.
+
+**A membership has a status and a source.** `status` is `invited`, `active` or `suspended`;
+`source` is `manual`, `invitation`, `sign_in` or `provisioning`. They default to `active` and
+`manual`, so adding someone by hand still needs only the user and the group. `User.groups` returns
+every membership whatever its status, so a permission check must also require `status = 'active'`.
+
+**A permission key is a dotted name** such as `purchasing.approve`: letters, digits and underscores
+between dots. That is the form `@permission` accepts, so one text is both the row's `key` and the
+value on the operation it guards. A key with a colon or a hyphen is refused by `@permission`.
+
+The schema does not check that a parent group, or a role granted in a group, belongs to the same
+organisation. The library's ledger records that as an accepted gap (`organisationOwnership`) for
+your own code to close.
 
 ## Scope, stated plainly
 

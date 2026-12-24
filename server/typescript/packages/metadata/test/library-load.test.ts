@@ -9,7 +9,7 @@ import {
   libraryManifests,
   splitLayerToken,
 } from "../src/library/library-sources.js";
-import { MetaDataLoader } from "../src/index.js";
+import { deriveM2MFields, InMemoryStringSource, MetaDataLoader } from "../src/index.js";
 
 async function textOf(sources: readonly { read: () => Promise<string> }[]): Promise<string> {
   return (await Promise.all(sources.map((s) => s.read()))).join("\n");
@@ -173,5 +173,61 @@ describe("loader libraries option", () => {
     const result = await MetaDataLoader.fromDirectory(dir);
     rmSync(dir, { recursive: true, force: true });
     expect(result.errors.some((e) => (e as { code?: string }).code === "ERR_UNRESOLVED_SUPER")).toBe(true);
+  });
+});
+
+describe("iam: organisations, memberships and permission keys", () => {
+  // An operation guarded by the very key the library's own prose gives as its example.
+  const operation = (permission: string): string => [
+    "metadata:",
+    "  package: acme::purchasing",
+    "  children:",
+    "    - api.operational:",
+    "        name: Purchasing",
+    "        children:",
+    `          - operation.command: { name: approve, permission: "${permission}" }`,
+  ].join("\n");
+  const load = (permission: string) =>
+    new MetaDataLoader({ strict: true }).load([
+      ...librarySources(["iam/db"]),
+      new InMemoryStringSource(operation(permission), { id: "app.yaml", format: "yaml" }),
+    ]);
+
+  test("the permission key the library documents is a valid @permission", async () => {
+    const { root } = await load("placeholder");
+    const key = root.findObject("Permission")!.findField("key")!;
+    const example = /such as `([^`]+)`/.exec(String(key.attr("description")))?.[1];
+    expect(example).toBe("purchasing.approve");
+    expect((await load(example!)).errors).toEqual([]);
+    // The form the library used to document, so the pass above is not vacuous.
+    expect((await load("purchasing:approve")).errors.length).toBeGreaterThan(0);
+  });
+
+  test("group and role keys are unique within an organisation; built-in roles by a partial key", async () => {
+    const { root } = await load("purchasing.approve");
+    const keys = (name: string) => root.findObject(name)!.secondaryIdentities()
+      .map((i) => [i.name, i.fields, i.attr("where")]);
+    expect(root.findObject("Group")!.findField("organisationId")!.attr("required")).toBe(true);
+    expect(keys("Group")).toEqual([["uqGroupKey", ["organisationId", "key"], undefined]]);
+    expect(root.findObject("Role")!.findField("organisationId")!.attr("required")).toBeUndefined();
+    expect(keys("Role")).toEqual([
+      ["uqRoleKey", ["organisationId", "key"], undefined],
+      ["uqBuiltInRoleKey", ["key"], "organisation_id IS NULL"],
+    ]);
+  });
+
+  test("a membership with a status and a source is still a many-to-many junction", async () => {
+    const { root } = await load("purchasing.approve");
+    const member = root.findObject("GroupMember")!;
+    for (const [field, dflt, values] of [
+      ["status", "active", ["invited", "active", "suspended"]],
+      ["source", "manual", ["manual", "invitation", "sign_in", "provisioning"]],
+    ] as const) {
+      const f = member.findField(field)!;
+      expect([f.attr("required"), f.attr("default"), f.attr("values")]).toEqual([true, dflt, [...values]]);
+    }
+    const user = root.findObject("User")!;
+    const groups = user.relationships().find((r) => r.name === "groups")!;
+    expect(deriveM2MFields(groups, user, root)).toEqual({ sourceField: "userId", targetField: "groupId" });
   });
 });

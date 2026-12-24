@@ -69,39 +69,51 @@ metadata:
     - object.entity:
         name: Group
         extends: IamBase
-        description: A nestable collection of users, of a declared GroupType. Nesting is by parentId; acyclicity is an invariant the schema cannot express — see the acyclicGroupNesting requirement.
+        description: A nestable collection of users, of a declared GroupType, inside one organisation. An organisation is itself a Group row, one whose organisationId is its own id. Nesting is by parentId; acyclicity is an invariant the schema cannot express — see the acyclicGroupNesting requirement.
         children:
           - field.uuid:   { name: groupTypeId, required: true }
+          # Required, never nullable: a NULL in a unique key is distinct from every other
+          # NULL, so a nullable owner would let two top-level groups share a key. An
+          # organisation row therefore names ITSELF, which means the application assigns
+          # that row's id before the insert rather than leaving it to the database.
+          - field.uuid:   { name: organisationId, required: true, description: "The organisation this group belongs to. An organisation's own row names itself; a team names its organisation. An application without tenants keeps one organisation row and names it in every group." }
           - field.uuid:   { name: parentId }
           - field.string: { name: key, required: true, maxLength: 64 }
           # Not filterable for the same reason as User.status above.
           - field.string: { name: name, required: true, maxLength: 120 }
           - field.string: { name: description, maxLength: 500 }
           - identity.primary:   { name: pk, fields: [id], generation: uuid }
-          - identity.secondary: { name: uqGroupKey, fields: [key] }
+          - identity.secondary: { name: uqGroupKey, fields: [organisationId, key] }
           - identity.reference: { name: fkGroupType, fields: [groupTypeId], references: GroupType, onDelete: restrict }
+          - identity.reference: { name: fkOrganisation, fields: [organisationId], references: Group, onDelete: restrict }
           - identity.reference: { name: fkParent,    fields: [parentId],    references: Group,     onDelete: restrict }
 
     - object.entity:
         name: Role
         extends: IamBase
-        description: A reusable bundle of permissions. Code never compares a role NAME to a literal — it asks whether a user holds a permission, and the mapping is data.
+        description: A reusable bundle of permissions. Code never compares a role NAME to a literal — it asks whether a user holds a permission, and the mapping is data. A role with no organisationId is built in and offered to every organisation; one with an organisationId belongs to that organisation alone.
         children:
+          - field.uuid:   { name: organisationId, description: "The organisation that defined this role; absent means a built-in role every organisation sees." }
           - field.string: { name: key, required: true, maxLength: 64 }
           - field.string: { name: name, required: true, maxLength: 120 }
           - field.string: { name: description, maxLength: 500 }
           - field.uuid:   { name: groupTypeId, description: "When set, this role may be held only within groups of this type; absent means grantable anywhere." }
           - identity.primary:   { name: pk, fields: [id], generation: uuid }
-          - identity.secondary: { name: uqRoleKey, fields: [key] }
+          # Holds a key unique among ONE organisation's roles. It does not hold two built-in
+          # roles apart: their organisationId is NULL, and NULLs are distinct in a unique
+          # key. db.yaml adds the partial key that does (uqBuiltInRoleKey), because its
+          # predicate names a physical column and this layer names none.
+          - identity.secondary: { name: uqRoleKey, fields: [organisationId, key] }
+          - identity.reference: { name: fkOrganisation, fields: [organisationId], references: Group, onDelete: restrict }
           - identity.reference: { name: fkGroupType, fields: [groupTypeId], references: GroupType, onDelete: restrict }
           - relationship.association: { name: permissions, objectRef: Permission, cardinality: many, through: RolePermission }
 
     - object.entity:
         name: Permission
         extends: IamBase
-        description: "The assignable unit — a stable <resource>:<action> key the application checks against. An entity, not an enum, on ADR-0037's own reasoning: it has its own identity, its own lifecycle, and a junction with real foreign keys."
+        description: "The assignable unit — a stable dotted key (`purchasing.approve`) the application checks against, in the form `@permission` accepts. An entity, not an enum, on ADR-0037's own reasoning: it has its own identity, its own lifecycle, and a junction with real foreign keys."
         children:
-          - field.string: { name: key, required: true, maxLength: 128, description: "Stable <resource>:<action> key the application checks against." }
+          - field.string: { name: key, required: true, maxLength: 128, description: "Stable dotted key the application checks against, `<area>.<action>` such as `purchasing.approve`: letters, digits and underscores between dots, so the same text is a valid `@permission` value." }
           - field.string: { name: description, maxLength: 500 }
           - identity.primary:   { name: pk, fields: [id], generation: uuid }
           - identity.secondary: { name: uqPermissionKey, fields: [key] }
@@ -113,10 +125,12 @@ metadata:
 
     - object.entity:
         name: GroupMember
-        description: A user's membership of a group.
+        description: A user's membership of a group. The row alone is not access — status says whether the membership is in force, and source says how it arose. Both default, so a row naming only its two participants is an active membership added by hand.
         children:
           - field.uuid:      { name: userId,  required: true }
           - field.uuid:      { name: groupId, required: true }
+          - field.enum:      { name: status, required: true, values: [invited, active, suspended], default: active, description: "Whether the membership is in force. Only `active` counts towards a permission; ending a membership deletes the row." }
+          - field.enum:      { name: source, required: true, values: [manual, invitation, sign_in, provisioning], default: manual, description: "How the membership arose: added by hand, by an accepted or pending invitation, at sign-in, or by directory provisioning." }
           - field.timestamp: { name: joinedAt, autoSet: onCreate }
           - identity.primary:   { name: pk, fields: [userId, groupId], generation: assigned }
           - identity.reference: { name: fkUser,  fields: [userId],  references: User,  onDelete: cascade }
