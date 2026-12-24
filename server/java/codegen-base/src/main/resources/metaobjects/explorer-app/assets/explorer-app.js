@@ -22,7 +22,8 @@
 <link rel="stylesheet" href="{{{relRoot}}}assets/explorer.css">
 </head>
 <body data-root="{{{relRoot}}}" data-page="{{{pageKey}}}">
-<header class="top">
+<div class="menubar"><button id="menu" type="button" aria-controls="rail" aria-expanded="false"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4.5h14M2 9h14M2 13.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Menu</button><a class="menubar-brand" href="{{{relRoot}}}index.html">{{{siteTitle}}}</a></div>
+<header class="top" id="rail">
   <a class="brand" href="{{{relRoot}}}index.html">{{{siteTitle}}} <small>model explorer</small></a>
   <nav class="nav" aria-label="Sections">{{#nav}}<a href="{{{href}}}"{{#on}} class="on" aria-current="page"{{/on}}>{{{label}}}</a>{{/nav}}</nav>
   <div id="search" role="search"><input id="q" type="search" placeholder="Search the model (/)" autocomplete="off" aria-label="Search the model"><div id="results"></div></div>

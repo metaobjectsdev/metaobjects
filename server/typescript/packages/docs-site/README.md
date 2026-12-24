@@ -35,7 +35,8 @@ can check them), `assetBase` (see below) and `target`.
 
 ## Offline use: `assetBase`
 
-The explorer needs no network access: it ships its two third-party files, Cytoscape.js
+The explorer needs no network access: its three typefaces (SIL OFL 1.1) are embedded in
+`explorer.css`, and it ships its two third-party scripts, Cytoscape.js
 3.30.2 (MIT) as `assets/cytoscape.min.js`, and 3d-force-graph 1.77.0 (MIT, bundling three.js)
 as `assets/3d-force-graph.min.js`, which the map loads only when a reader switches it to 3D. A
 static explorer given an `assetBase` loads them from

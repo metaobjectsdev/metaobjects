@@ -1,4 +1,4 @@
-// The model explorer's scripts: search, the theme toggle, and the three graphs (the model map,
+// The model explorer's scripts: the menu drawer, search, the theme toggle, and the three graphs (the model map,
 // an object page's one-hop mini-map, the trace). They read window.MO_EXPLORER, which the
 // explorer app computes from the docs view (or, on a static export, assets/explorer-data.js
 // sets); nothing here derives a model fact.
@@ -24,7 +24,9 @@
   var css = function (v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); };
   var STATUS = ["live", "partial", "planned", "retired"];
   var GLYPH = { live: "●", partial: "◐", planned: "○", retired: "⊘" };
-  var PAL = ["#1971c2", "#e8590c", "#2b8a3e", "#ae3ec9", "#c2255c", "#0b7285", "#5c940d", "#f08c00"];
+  // One hue per feature. Each stands out (3:1) on both the light card and the dark one, so a
+  // feature keeps its colour when the theme changes; its name is written in the text colour.
+  var PAL = ["#4C7DCB", "#C4682E", "#3F9160", "#9B66CC", "#C9567F", "#2F8FA0", "#7F8432", "#A8771F"];
   var byId = {};
   D.nodes.forEach(function (n) { byId[n.id] = n; });
   var reqById = {};
@@ -32,16 +34,51 @@
   var href = function (rel) { return APP ? APP.href(rel) : ROOT + rel; };
   var redraw = [];
 
+  // The graphs draw their labels on a canvas, in the page's own typeface and never smaller than
+  // the page's smallest text.
+  var FONT = css("--body") || "sans-serif", LABEL = matchMedia("(max-width: 700px)").matches ? 13 : 12;
+  // A canvas does not redraw when a typeface arrives, so the first drawing waits for it.
+  var whenFont = function (f) {
+    var spec = LABEL + "px " + FONT, left = false;
+    if (!document.fonts || document.fonts.check(spec)) return f();
+    if (APP) APP.onLeave(function () { left = true; });
+    var go = function () { if (!left) f(); };
+    document.fonts.load(spec).then(go, go);
+  };
+
   // ── Theme ───────────────────────────────────────────────────────────────
   var themeBtn = $("#theme");
   if (themeBtn) themeBtn.onclick = function () {
-    var cur = document.documentElement.getAttribute("data-theme");
-    var dark = cur ? cur === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-    var next = dark ? "light" : "dark";
+    // Light unless the reader chose dark; the device's own setting is not consulted.
+    var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
     try { localStorage.setItem("mo-theme", next); } catch (e) { /* private window: the toggle still works for this page */ }
     redraw.forEach(function (f) { f(); });
   };
+
+  // ── The menu drawer ─────────────────────────────────────────────────────
+  // On a phone the rail is a drawer behind the Menu button; wider, the button is not shown and
+  // none of this has an effect.
+  var menuBtn = $("#menu"), rail = $("header.top");
+  var isMenuOpen = function () { return document.documentElement.classList.contains("menu-open"); };
+  var setMenu = function (open) {
+    document.documentElement.classList.toggle("menu-open", open);
+    if (menuBtn) menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  };
+  setMenu(false);
+  if (menuBtn && rail) {
+    menuBtn.onclick = function () {
+      setMenu(!isMenuOpen());
+      var first = isMenuOpen() && (rail.querySelector(".nav a.on") || rail.querySelector("a"));
+      if (first) first.focus();
+    };
+    var closeMenu = function () { if (isMenuOpen()) { setMenu(false); menuBtn.focus(); } };
+    rail.addEventListener("click", function (e) { if (e.target.closest("a")) closeMenu(); });
+    listen("click", function (e) { if (!rail.contains(e.target) && !menuBtn.contains(e.target)) closeMenu(); });
+    listen("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
+    // Tabbing out of the drawer closes it, so the focus is never on something it covers.
+    listen("focusin", function (e) { if (isMenuOpen() && !rail.contains(e.target) && !menuBtn.contains(e.target)) setMenu(false); });
+  }
 
   // ── Search ──────────────────────────────────────────────────────────────
   // The built-in index ships in explorer-data.js and works from file://. When the site has been
@@ -93,12 +130,17 @@
         sel = Math.max(0, Math.min(links.length - 1, sel + (e.key === "ArrowDown" ? 1 : -1)));
         links.forEach(function (a, i) { a.classList.toggle("sel", i === sel); });
       } else if (e.key === "Enter" && links.length) {
-        location.href = links[Math.max(0, sel)].href;
+        links[Math.max(0, sel)].click();
       } else if (e.key === "Escape") { res.style.display = "none"; q.blur(); }
     });
     listen("click", function (e) { if (!$("#search").contains(e.target)) res.style.display = "none"; });
     listen("keydown", function (e) {
-      if (e.key === "/" && document.activeElement !== q && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); }
+      if (e.key === "/" && document.activeElement !== q && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) {
+        e.preventDefault();
+        // On a phone the box is in the drawer.
+        if (menuBtn && menuBtn.getClientRects().length) setMenu(true);
+        q.focus();
+      }
     });
   }
 
@@ -125,16 +167,16 @@
   }
   function legend(mode) {
     var ring = D.hasClaims ? '<span class="chip v-unclaimed">red ring: unclaimed (gate)</span>' : "";
-    if (mode === "cap") return '<div class="legend">' + D.features.map(function (f, i) { return '<span class="chip" style="color:' + PAL[i % PAL.length] + '">● ' + esc(f.label) + "</span>"; }).join("") + '<span class="chip" style="color:' + css("--retired") + '">● qualities only</span><span class="chip">○ no claim</span>' + ring + "<span>Fill is the feature (L1) with the most claims on the node; size is fields plus claims.</span></div>";
+    if (mode === "cap") return '<div class="legend">' + D.features.map(function (f, i) { return '<span class="chip"><span style="color:' + PAL[i % PAL.length] + '">●</span> ' + esc(f.label) + "</span>"; }).join("") + '<span class="chip" style="color:var(--retired)">● qualities only</span><span class="chip">○ no claim</span>' + ring + "<span>Fill is the feature (L1) with the most claims on the node; size is fields plus claims.</span></div>";
     if (mode === "status") return '<div class="legend">' + STATUS.map(function (s) { return '<span class="chip s-' + s + '">' + GLYPH[s] + " " + s + "</span>"; }).join("") + '<span class="chip">○ no claim</span>' + ring + "<span>Fill is the best declared status among the requirements that claim the node.</span></div>";
-    if (mode === "api") return '<div class="legend"><span class="chip" style="color:' + css("--accent") + '">● mounted routes</span><span class="chip">○ none</span></div>';
-    if (mode === "claims") return '<div class="legend"><span class="chip" style="color:' + css("--live") + '">● more than 8 claims</span><span class="chip" style="color:' + css("--partial") + '">● 3 to 8</span><span class="chip" style="color:' + css("--planned") + '">● 1 or 2</span><span class="chip">○ none</span>' + ring + "</div>";
+    if (mode === "api") return '<div class="legend"><span class="chip" style="color:var(--accent)">● mounted routes</span><span class="chip">○ none</span></div>';
+    if (mode === "claims") return '<div class="legend"><span class="chip" style="color:var(--live)">● more than 8 claims</span><span class="chip" style="color:var(--partial)">● 3 to 8</span><span class="chip" style="color:var(--planned)">● 1 or 2</span><span class="chip">○ none</span>' + ring + "</div>";
     return '<div class="legend">' + ["entity", "value", "projection", "report", "prompt"].map(function (k) { return '<span class="chip k-' + k + '">● ' + k + "</span>"; }).join("") + "<span>Abstract bases are dashed and grey.</span></div>";
   }
   function shape(n) { return n.kind === "prompt" || n.kind === "template" ? "diamond" : n.kind === "value" ? "round-triangle" : n.kind === "projection" || n.kind === "report" ? "round-hexagon" : n.abstract ? "round-rectangle" : "ellipse"; }
   function baseStyle() {
     return [
-      { selector: "node", style: { "background-color": "data(col)", label: "data(label)", width: "data(size)", height: "data(size)", shape: "data(shape)", color: css("--ink"), "font-size": 10, "text-valign": "bottom", "text-margin-y": 3, "border-width": 1, "border-color": css("--line"), "text-wrap": "none" } },
+      { selector: "node", style: { "background-color": "data(col)", label: "data(label)", width: "data(size)", height: "data(size)", shape: "data(shape)", color: css("--ink"), "font-family": FONT, "font-size": LABEL, "text-valign": "bottom", "text-margin-y": 3, "border-width": 1, "border-color": css("--line"), "text-wrap": "none" } },
         { selector: "node[dashed = 1]", style: { "border-style": "dashed", "border-width": 2, "background-opacity": 0.4 } },
         { selector: "node[ring = 1]", style: { "border-width": 3, "border-color": css("--bad") } },
         { selector: "node[faded = 1]", style: { opacity: 0.18 } },
@@ -305,7 +347,7 @@
       if (g3d) g3d.d3ReheatSimulation();
     };
     redraw.push(function () { build(false); });
-    build(true);
+    whenFont(function () { build(true); });
   }
   function slicePanel(r, nodes) {
     return '<div class="crumbs">Slice</div><h3 style="margin-top:0"><span class="lvl">' + (r.level ? "L" + r.level : "—") + '</span><a href="' + esc(href(r.href)) + '">' + esc(r.label) + "</a> " + chip(r.status) + "</h3><div>" + esc(r.statement) + "</div>" +
@@ -348,17 +390,17 @@
       var c = graph({
         container: mini, elements: els, maxZoom: 1.3,
         style: [
-          { selector: "node", style: { "background-color": "data(col)", label: "data(label)", shape: "data(shape)", "font-size": 10, color: css("--ink"), "text-valign": "bottom", "text-margin-y": 2, width: 18, height: 18, "border-width": 1, "border-color": css("--line") } },
+          { selector: "node", style: { "background-color": "data(col)", label: "data(label)", shape: "data(shape)", "font-family": FONT, "font-size": LABEL, color: css("--ink"), "text-valign": "bottom", "text-margin-y": 2, width: 18, height: 18, "border-width": 1, "border-color": css("--line") } },
           { selector: "node[ring = 1]", style: { "border-width": 3, "border-color": css("--bad") } },
           { selector: "node[me = 1]", style: { width: 30, height: 30, "border-width": 3, "border-color": css("--accent") } },
-          { selector: "edge", style: { width: 1, label: "data(label)", "font-size": 8, color: css("--muted"), "line-color": css("--muted"), "target-arrow-shape": "triangle", "target-arrow-color": css("--muted"), "curve-style": "bezier", "text-rotation": "autorotate", "text-background-color": css("--panel"), "text-background-opacity": 1, "text-background-padding": 2 } },
+          { selector: "edge", style: { width: 1, label: "data(label)", "font-family": FONT, "font-size": LABEL, color: css("--muted"), "line-color": css("--muted"), "target-arrow-shape": "triangle", "target-arrow-color": css("--muted"), "curve-style": "bezier", "text-rotation": "autorotate", "text-background-color": css("--panel"), "text-background-opacity": 1, "text-background-padding": 2 } },
         ],
-        layout: { name: "concentric", concentric: function (n) { return n.data("me") ? 2 : 1; }, levelWidth: function () { return 1; }, startAngle: Math.PI, padding: 30, minNodeSpacing: 60 },
+        layout: { name: "concentric", concentric: function (n) { return n.data("me") ? 2 : 1; }, levelWidth: function () { return 1; }, startAngle: Math.PI, padding: 20, minNodeSpacing: 90 },
       });
       c.on("tap", "node", function (ev) { var n = byId[ev.target.id()]; if (n && n.id !== me) location.href = href(n.href); });
     };
     redraw.push(drawMini);
-    drawMini();
+    whenFont(drawMini);
   }
 
   // ── S8: the trace ───────────────────────────────────────────────────────
@@ -400,7 +442,7 @@
       var c = graph({
         container: tr, elements: els, wheelSensitivity: 0.3, maxZoom: 1.6,
         style: [
-          { selector: "node", style: { "background-color": "data(col)", label: "data(label)", shape: "data(shape)", "font-size": 11, color: css("--ink"), "text-halign": "right", "text-valign": "center", "text-margin-x": 6, width: 12, height: 12 } },
+          { selector: "node", style: { "background-color": "data(col)", label: "data(label)", shape: "data(shape)", "font-family": FONT, "font-size": LABEL, color: css("--ink"), "text-halign": "right", "text-valign": "center", "text-margin-x": 6, width: 12, height: 12 } },
           { selector: "node[ring = 1]", style: { "border-width": 2, "border-color": css("--bad") } },
           { selector: "edge", style: { width: 1, "line-color": "data(col)", opacity: 0.5, "curve-style": "unbundled-bezier" } },
           { selector: "edge[!col]", style: { "line-color": css("--muted") } },
@@ -414,7 +456,7 @@
       drawTrace();
     };
     redraw.push(drawTrace);
-    drawTrace();
+    whenFont(drawTrace);
   }
   }
   window.MO_THEME = run;
