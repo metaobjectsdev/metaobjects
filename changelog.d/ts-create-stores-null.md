@@ -16,6 +16,6 @@
   the plain contracts add `parse<Entity>CreateWithNulls`.
   An owned generator from an earlier release (`meta eject`) keeps working, and what it writes refuses null
   as in 1.3.5. If you own the entity generator, or give `entityFile()` a `writer` that overrides
-  `writeValidators`, even one that calls `super.writeValidators()`, the packaged generators beside it also
-  refuse null on a create, as in 1.3.5.
+  `writeValidators`, `compose`, `writeTableModule` or `writeShape`, even one that calls `super`, the
+  packaged generators beside it also refuse null on a create, as in 1.3.5.
   Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.

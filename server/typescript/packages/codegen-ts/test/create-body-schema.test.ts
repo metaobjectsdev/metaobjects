@@ -187,6 +187,25 @@ describe("which schema the generated create uses", () => {
   class OwnValidators extends EntityFileWriter {
     protected override writeValidators(): void { super.writeValidators(); }
   }
+  // These write a module without the packaged validators section, with an insert schema of
+  // their own: the only one a 1.3.5 consumer imported.
+  class OwnTableModule extends EntityFileWriter {
+    protected override writeTableModule(): void {
+      this.writeFileHeader();
+      this.line(`export const ${this.entity.name}InsertSchema = {};`);
+    }
+  }
+  class OwnCompose extends EntityFileWriter {
+    override compose(): this {
+      this.line(`export const ${this.entity.name}InsertSchema = {};`);
+      return this;
+    }
+  }
+  class OwnShape extends EntityFileWriter {
+    protected override writeShape(): void {
+      this.line(`export const ${this.entity.name}InsertSchema = {};`);
+    }
+  }
   async function apiPages(entity: Generator): Promise<string> {
     const dir = tmpDir();
     await runGen({
@@ -212,6 +231,9 @@ describe("which schema the generated create uses", () => {
   for (const [name, make] of [
     ["an owned copy that declares no schema with nulls", older],
     ["a writer with its own validators section", () => entityFile({ allowlists: true, writer: OwnValidators })],
+    ["a writer with its own table module", () => entityFile({ allowlists: true, writer: OwnTableModule })],
+    ["a writer that composes the module itself", () => entityFile({ allowlists: true, writer: OwnCompose })],
+    ["a writer with its own shape module", () => entityFile({ allowlists: true, writer: OwnShape })],
   ] as const) {
     test(`the insert schema, with ${name}`, async () => {
       const out = await consumers(make(), routesFile());
