@@ -115,6 +115,9 @@ export interface ResolvedGenConfig {
   includeRestRoutes?: boolean;
   /** Whether a service transport generator (`service-routes` or `service-routes-hono`) is active in the run. */
   includeServiceRoutes?: boolean;
+  /** Whether the `iam` policy generator (`iam-policy`) is active in the run; `security-tests` then
+   *  writes the policy's tests too. */
+  includeIamPolicy?: boolean;
   /** The `expose` option the run's routes generators were built with (`runRoutesExpose`), per
    *  routes surface, for the api reference to document only the verbs they mount. Absent documents all five. */
   routesExpose?: RoutesExpose;
@@ -178,7 +181,7 @@ export interface NamingStrategies {
   readonly collections?: Readonly<Record<string, NamingFunction>>;
 }
 
-export interface MetaobjectsGenConfig extends Omit<ResolvedGenConfig, "dbImport" | "dialect" | "extStyle" | "routesExpose" | "reportExportInRun" | "includeUiTierExplicit" | "includeServiceRoutes"> {
+export interface MetaobjectsGenConfig extends Omit<ResolvedGenConfig, "dbImport" | "dialect" | "extStyle" | "routesExpose" | "reportExportInRun" | "includeUiTierExplicit" | "includeServiceRoutes" | "includeIamPolicy"> {
   dbImport?: string;
   dialect?: Dialect;
   /** Import-specifier suffix in generated code. Defaults to `"js"` (`./x.js`), which is

@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import type { MetaObject } from "@metaobjectsdev/metadata";
 import type { EmittedFile, GenContext, Generator } from "../generator.js";
 import {
@@ -5,12 +6,14 @@ import {
   detectRequirementTestFramework,
   type RequirementTestFramework,
 } from "../requirement-walk.js";
+import { IAM_POLICY_TEST_FILE, iamPolicyModelOf } from "../iam-policy-walk.js";
 import type { ExposeOption } from "../routes-expose.js";
 import {
   assertSecurityTestSurface,
   securityTestPlan,
   type SecurityTestSurface,
 } from "../security-tests-walk.js";
+import { renderIamPolicyTest } from "../templates/iam-policy.js";
 import {
   DEFAULT_SECURITY_TESTS_PATH,
   defaultHarnessImport,
@@ -89,13 +92,22 @@ export function securityTests(opts: SecurityTestsOpts = {}): Generator {
         ...(mounted !== undefined && { mounted }),
         filter: (obj) => (ctx.select?.(obj.resolutionKey()) ?? true) && ctx.matches(obj),
       });
-      if (plan.routes.length === 0) return [];
       const framework = opts.framework ?? detectRequirementTestFramework(ctx.inputRoot ?? ctx.projectRoot);
       const harnessImport = opts.harnessImport ?? defaultHarnessImport(ctx.config.extStyle);
-      return [{
-        path: opts.path ?? DEFAULT_SECURITY_TESTS_PATH,
-        content: renderSecurityTests(plan, { framework, harnessImport }),
-      }];
+      const path = opts.path ?? DEFAULT_SECURITY_TESTS_PATH;
+      const files: EmittedFile[] = [];
+      if (plan.routes.length > 0) files.push({ path, content: renderSecurityTests(plan, { framework, harnessImport }) });
+      // The policy is asked by hand-written callers too, so its tests need no route in the plan.
+      const policy = ctx.config.includeIamPolicy === true ? iamPolicyModelOf(ctx.loadedRoot, ctx.entityModuleCovers) : undefined;
+      const rc = ctx.renderContext;
+      if (policy !== undefined && rc !== undefined) {
+        const testPath = posix.join(posix.dirname(path), IAM_POLICY_TEST_FILE);
+        files.push({
+          path: testPath,
+          content: renderIamPolicyTest(policy, rc, { framework, harnessImport, path: testPath, self: rc.selfTarget }),
+        });
+      }
+      return files;
     },
   };
   if (opts.filter !== undefined) generator.filter = opts.filter;
