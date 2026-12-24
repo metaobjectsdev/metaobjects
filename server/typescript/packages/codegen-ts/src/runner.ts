@@ -1,7 +1,7 @@
 import type { SchemaBuildSettings } from "@metaobjectsdev/migrate-ts";
 import { join, relative, resolve, isAbsolute, dirname, sep } from "node:path";
 import { warnMissingPromptGenerators } from "./prompt-generator-gate.js";
-import { runEmitsEntityModule, runEmitsHonoRoutes, runEmitsQueries, runEmitsRestRoutes, runEmitsUiTier, isServiceRoutes, runExposedVerbs, runRoutesExpose } from "./ui-tier-gate.js";
+import { runEmitsEntityModule, runEmitsHonoRoutes, runEmitsQueries, runEmitsRestRoutes, runEmitsUiTier, runRoutesExpose } from "./ui-tier-gate.js";
 import { warnRetiredCodegenAttrs } from "./retired-codegen-attrs.js";
 import { removeTree, removeTreeAtExit, scratchRoot, sweepDeadProcessDirs } from "./scratch-dir.js";
 import { randomUUID } from "node:crypto";
@@ -834,7 +834,9 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const includeEntityModule = config.includeEntityModule ?? runEmitsEntityModule(config.generators);
   const includeQueries = config.includeQueries ?? runEmitsQueries(config.generators);
   const includeRestRoutes = config.includeRestRoutes ?? runEmitsRestRoutes(config.generators);
-  const includeServiceRoutes = config.generators.some(isServiceRoutes);
+  const includeServiceRoutes = config.generators.some(
+    (g) => g.name === "service-routes" || g.name === "service-routes-hono",
+  );
 
   // Same auto-detection for the CLIENT UI tier. `agent/ui.md` describes forms, grids
   // and the endpoints their hooks call; whether any of that is emitted is a generator
@@ -847,9 +849,6 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   // The `expose` option each routes surface was built with, so the api reference lists only
   // the verbs the routes files mount. Run-scoped, read off the whole declared list.
   const routesExpose = runRoutesExpose(config.generators, entityGens.length > 0 ? entityModuleCovers : undefined);
-
-  // The same option read for the client hooks, which call the routes rather than document them.
-  const exposedVerbs = runExposedVerbs(config.generators);
 
   // Per-target scoping for the report-export generator: the routes import `./<Report>.export`
   // relative to themselves, so the module must land in the route file's own target.
@@ -1071,7 +1070,6 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       outputLayout: selfTarget.outputLayout,
       includeNames: namesTargets.has(selfTarget.name),
       includeReportExport: reportExportTargets.has(selfTarget.name),
-      ...(exposedVerbs !== undefined && { exposedVerbs }),
       pkMap,
       relationMap,
       selfTarget,

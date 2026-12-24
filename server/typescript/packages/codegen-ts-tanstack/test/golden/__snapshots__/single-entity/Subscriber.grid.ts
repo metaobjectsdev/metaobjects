@@ -41,7 +41,7 @@ export function useSubscriberDefaultGrid() {
 
   return {
     data: query.data?.rows ?? [],
-    rowCount: query.data?.total,
+    rowCount: query.data?.total ?? 0,
     state: { sorting, pagination, columnFilters },
     onSortingChange: setSorting,
     onPaginationChange: setPagination,
