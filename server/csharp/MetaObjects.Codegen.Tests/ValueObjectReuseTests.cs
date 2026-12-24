@@ -338,12 +338,10 @@ public sealed class ValueObjectReuseTests
     private static Assembly Compile(IEnumerable<string> sources)
     {
         var trees = sources.Select(s => CSharpSyntaxTree.ParseText(s, new CSharpParseOptions(LanguageVersion.CSharp12)));
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator).Where(p => p.Length > 0)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
-        refs.Add(MetadataReference.CreateFromFile(typeof(MetaObjects.Render.Extract.ExtractSchema).Assembly.Location));
-        refs.Add(MetadataReference.CreateFromFile(typeof(MetaObject).Assembly.Location));
-        refs.Add(MetadataReference.CreateFromFile(typeof(MetaObjects.Codegen.Runtime.ExtractObject).Assembly.Location));
+        var refs = SharedReferences.TrustedPlatform();
+        refs.Add(SharedReferences.FromFile(typeof(MetaObjects.Render.Extract.ExtractSchema).Assembly.Location));
+        refs.Add(SharedReferences.FromFile(typeof(MetaObject).Assembly.Location));
+        refs.Add(SharedReferences.FromFile(typeof(MetaObjects.Codegen.Runtime.ExtractObject).Assembly.Location));
         var comp = CSharpCompilation.Create("vo_reuse_" + Guid.NewGuid().ToString("N"), trees, refs,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var ms = new MemoryStream();

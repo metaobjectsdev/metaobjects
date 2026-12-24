@@ -137,9 +137,7 @@ public sealed class ValidationConformanceTests
                 CSharpSyntaxTree.ParseText(f.Content,
                     new CSharpParseOptions(LanguageVersion.CSharp12))).ToArray();
 
-            var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-                .Split(Path.PathSeparator).Where(p => p.Length > 0)
-                .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+            var refs = SharedReferences.TrustedPlatform();
 
             var comp = CSharpCompilation.Create(
                 "validationconformance_" + Guid.NewGuid().ToString("N"),

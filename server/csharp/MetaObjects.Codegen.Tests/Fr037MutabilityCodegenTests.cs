@@ -193,7 +193,7 @@ public class Fr037MutabilityCodegenTests
         paths.Add(typeof(Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions).Assembly.Location);
         var refs = paths
             .Where(File.Exists)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
+            .Select(SharedReferences.FromFile)
             .ToList();
 
         var compilation = CSharpCompilation.Create(

@@ -55,12 +55,10 @@ public sealed class GeneratorListEntryTests
 
     private static Assembly Compile(string source)
     {
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator).Where(p => p.Length > 0)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
-        refs.Add(MetadataReference.CreateFromFile(typeof(IGenerator).Assembly.Location));
-        refs.Add(MetadataReference.CreateFromFile(typeof(MetaObject).Assembly.Location));
-        refs.Add(MetadataReference.CreateFromFile(typeof(MetaObjects.Render.Extract.ExtractSchema).Assembly.Location));
+        var refs = SharedReferences.TrustedPlatform();
+        refs.Add(SharedReferences.FromFile(typeof(IGenerator).Assembly.Location));
+        refs.Add(SharedReferences.FromFile(typeof(MetaObject).Assembly.Location));
+        refs.Add(SharedReferences.FromFile(typeof(MetaObjects.Render.Extract.ExtractSchema).Assembly.Location));
 
         var comp = CSharpCompilation.Create(
             "generator_list_" + Guid.NewGuid().ToString("N"),

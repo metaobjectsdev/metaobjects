@@ -289,12 +289,10 @@ public sealed class OutputParserGeneratorTests
         var trees = sources
             .Select(src => CSharpSyntaxTree.ParseText(src, new CSharpParseOptions(LanguageVersion.CSharp12)))
             .ToArray();
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator).Where(p => p.Length > 0)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
-        refs.Add(MetadataReference.CreateFromFile(typeof(MetaObjects.Render.Extract.ExtractSchema).Assembly.Location));
-        refs.Add(MetadataReference.CreateFromFile(typeof(MetaObject).Assembly.Location));
-        refs.Add(MetadataReference.CreateFromFile(typeof(MetaObjects.Codegen.Runtime.ExtractObject).Assembly.Location));
+        var refs = SharedReferences.TrustedPlatform();
+        refs.Add(SharedReferences.FromFile(typeof(MetaObjects.Render.Extract.ExtractSchema).Assembly.Location));
+        refs.Add(SharedReferences.FromFile(typeof(MetaObject).Assembly.Location));
+        refs.Add(SharedReferences.FromFile(typeof(MetaObjects.Codegen.Runtime.ExtractObject).Assembly.Location));
         var comp = CSharpCompilation.Create("outparse_" + Guid.NewGuid().ToString("N"),
             trees, refs, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var ms = new MemoryStream();

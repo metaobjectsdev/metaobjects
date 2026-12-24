@@ -107,10 +107,7 @@ public class Fr019SharedEnumCodegenTests
                 f.Content,
                 new Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(Microsoft.CodeAnalysis.CSharp.LanguageVersion.CSharp12)))
             .ToList();
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator).Where(p => p.Length > 0)
-            .Select(p => (Microsoft.CodeAnalysis.MetadataReference)Microsoft.CodeAnalysis.MetadataReference.CreateFromFile(p))
-            .ToList();
+        var refs = SharedReferences.TrustedPlatform();
         var comp = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
             $"fr019{label}_" + Guid.NewGuid().ToString("N"),
             trees, refs,
