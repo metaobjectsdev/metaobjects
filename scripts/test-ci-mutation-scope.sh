@@ -34,10 +34,11 @@ bun() { printf 'src/a.ts\nsrc/b.ts\n'; } # the `mutate` list, normally read from
 # The caller's own settings and the invoking hook's repository must not leak in.
 unset MO_CI_MUTATION_SCOPE MO_CI_MUTATION_BASE GITHUB_BASE_REF GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=advice.detachedHead GIT_CONFIG_VALUE_0=false
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 
-tmp="$(mktemp -d "${DEV_SCRATCH:-${TMPDIR:-/tmp}}/mo-ci-mutation.XXXXXX")"
-tmp="$(cd "$tmp" && pwd -P)"
+tmp="$(mktemp -d "${DEV_SCRATCH:-${TMPDIR:-/tmp}}/mo-ci-mutation.XXXXXX")" || exit 1
+tmp="$(cd "$tmp" && pwd -P)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
 # scope <repo> — what the step does there: skip, full, or the files it mutates.
@@ -53,7 +54,8 @@ scope() {
   esac
 }
 
-# A project with two commits on main, and a gate worktree one commit ahead on a branch.
+# A project with two commits on main, and a detached gate worktree of a bare repo: its branch
+# is one commit ahead of main, and the worktree one commit ahead of the branch.
 git init -q -b main "$tmp/project"
 mkdir -p "$tmp/project/$MUTATION_PKG/src"
 ( cd "$tmp/project/$MUTATION_PKG" && echo 1 > src/a.ts && echo 1 > src/b.ts && echo 1 > stryker.conf.mjs \
@@ -61,9 +63,12 @@ mkdir -p "$tmp/project/$MUTATION_PKG/src"
 base="$(git -C "$tmp/project" rev-parse HEAD)"
 gate="$tmp/gate/.no-mistakes/worktrees/0123abcd/RUN1"
 mkdir -p "$(dirname "$gate")"
-git clone -q "$tmp/project" "$gate"
-( cd "$gate" && git checkout -q -b topic && git branch -q -D main \
-    && echo 2 > "$MUTATION_PKG/src/a.ts" && git commit -qam change )
+bare="$tmp/gate/.no-mistakes/repos/0123abcd.git"
+git clone -q --bare "$tmp/project" "$bare"
+git -C "$bare" branch -q -m main topic
+git -C "$bare" worktree add -q --detach "$gate" topic
+( cd "$gate" && echo 2 > "$MUTATION_PKG/src/a.ts" && git commit -qam change \
+    && git update-ref refs/heads/topic HEAD && git commit -q --allow-empty -m "gate fix" )
 
 # copy <dir> [<origin>] — clone the gate's worktree and check out the base, as the gate does.
 copy() {
@@ -94,15 +99,15 @@ check skip-comparison "$(scope "$cmp")" "the restored copy skips again"
 
 copy "$tmp/elsewhere/base"
 check full "$(scope "$tmp/elsewhere/base")" "the same clone in an ordinary folder goes full"
-cp -r "$gate" "$tmp/plain"
+git clone -q "$bare" "$tmp/plain"
 copy "$tmp/no-mistakes-test-base-43/base" "$tmp/plain"
 check full "$(scope "$tmp/no-mistakes-test-base-43/base")" "a comparison-named clone of an ordinary checkout goes full"
 
 shallow="$tmp/no-mistakes-test-base-44/base"
 mkdir -p "$(dirname "$shallow")"
-git clone -q --depth 1 "file://$gate" "$shallow"
+git clone -q --depth 1 --no-single-branch "file://$gate" "$shallow"
 git -C "$shallow" remote set-url origin "$gate"
-git -C "$shallow" checkout -q --detach
+git -C "$shallow" checkout -q --detach origin/topic
 check full "$(scope "$shallow")" "a shallow clone goes full"
 git clone -q "$gate" "$tmp/no-main"
 check full "$(scope "$tmp/no-main")" "a clone without origin/main goes full"

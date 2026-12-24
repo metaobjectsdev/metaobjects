@@ -18,7 +18,7 @@ check() { # check "<expected>" "<got>" "<what>"
   fi
 }
 
-tmp="$(mktemp -d "${DEV_SCRATCH:-${TMPDIR:-/tmp}}/mo-rust-dry-run.XXXXXX")"
+tmp="$(mktemp -d "${DEV_SCRATCH:-${TMPDIR:-/tmp}}/mo-rust-dry-run.XXXXXX")" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/meet"
 cat > "$tmp/bin/cargo" <<'STUB'

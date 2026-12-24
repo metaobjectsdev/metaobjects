@@ -1170,7 +1170,7 @@ mutation_base() { default_base; }
 #   - the checkout is <tmp>/no-mistakes-test-base-<n>/base
 #   - origin is a local path to one of the gate's worktrees (.../.no-mistakes/worktrees/<repo>/<run>)
 #   - it has neither origin/main nor any origin/release/*, and is not shallow
-#   - HEAD is detached, and is an ancestor of origin/HEAD (the branch under validation)
+#   - HEAD is detached, and is contained in an origin ref (the branch under validation)
 #   - no tracked file is modified
 is_base_comparison_copy() {
   local top origin
@@ -1181,7 +1181,7 @@ is_base_comparison_copy() {
   [ -z "$(git for-each-ref refs/remotes/origin/main refs/remotes/origin/release)" ] || return 1
   [ "$(git rev-parse --is-shallow-repository)" = "false" ] || return 1
   ! git symbolic-ref -q HEAD >/dev/null || return 1
-  git merge-base --is-ancestor HEAD refs/remotes/origin/HEAD 2>/dev/null || return 1
+  [ -n "$(git for-each-ref --contains HEAD refs/remotes/origin)" ] || return 1
   git diff --quiet HEAD --
 }
 gate_completeness_diff() {
