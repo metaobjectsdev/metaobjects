@@ -187,7 +187,10 @@ integration modules' surefire forks. `MO_CI_METRICS_DIR` records each conformanc
 memory; see [`scripts/bench-load/README.md`](scripts/bench-load/README.md#conformance-run-times-and-memory).
 
 It SKIPS (loudly, not silently) any port whose toolchain (bun/dotnet/uv/mvn) isn't
-installed. The `.githooks/pre-push` hook additionally runs the identity guard (the
+installed. [sccache](https://github.com/mozilla/sccache) is optional: when it is installed, the
+Rust lane keeps compiled crates in `~/.cache/metaobjects-ci/sccache` (at most 10 GB), so another
+checkout of the repository reuses them. Without it the lane says so and compiles everything, also
+under `--strict-toolchains`. The `.githooks/pre-push` hook additionally runs the identity guard (the
 author and committer of every outgoing commit against the private denylist; not skipped by
 `SKIP_TS_TYPECHECK=1`), the TS build+typecheck gate and a Java pom-version drift guard on
 every push (activate hooks once per clone: `git config core.hooksPath .githooks`).
