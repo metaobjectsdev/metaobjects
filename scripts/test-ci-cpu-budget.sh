@@ -28,7 +28,7 @@ done
 
 # This test runs inside ci-local.sh, which has already exported a share: start clean.
 unset MO_CI_CPUS MO_CI_JOBS MO_CI_PY_WORKERS MO_CI_TS_WORKERS MO_CI_JVM_FORKS NM_BUILD_JOBS GITHUB_ACTIONS \
-  CARGO_BUILD_JOBS RUST_TEST_THREADS DOTNET_PROCESSOR_COUNT MAVEN_OPTS
+  CARGO_BUILD_JOBS RUST_TEST_THREADS DOTNET_PROCESSOR_COUNT MAVEN_OPTS MAVEN_DEBUG_OPTS
 TMP="$(mktemp -d "${DEV_SCRATCH:-${TMPDIR:-/tmp}}/ci-cpu-budget.XXXXXX")" || exit 1
 trap 'rm -rf "${TMP:?}"' EXIT
 
@@ -97,9 +97,10 @@ check "7 7 7"    "$(split 8 3 3 MO_CI_JVM_FORKS=7 | field 4)"   "MO_CI_JVM_FORKS
 check "3 3 2"    "$(split 8 3 3 CARGO_BUILD_JOBS=8 | field 5)"  "the validation tool's CARGO_BUILD_JOBS=8 does not raise a share"
 check "1 1 1"    "$(split 8 3 3 RUST_TEST_THREADS=1 | field 6)" "a lower RUST_TEST_THREADS stands"
 check "2 2 2"    "$(split 8 3 3 DOTNET_PROCESSOR_COUNT=2 | field 7)" "a lower DOTNET_PROCESSOR_COUNT stands"
-maven() { ( export MAVEN_OPTS="$1"; cpu_remember; cpu_apply_share 3; echo "$MAVEN_OPTS" ); }
-check "-Xmx1g -XX:ActiveProcessorCount=3" "$(maven -Xmx1g)" "MAVEN_OPTS keeps what it had"
-check "-XX:ActiveProcessorCount=2 -XX:ActiveProcessorCount=2" "$(maven -XX:ActiveProcessorCount=2)" "a lower processor count in MAVEN_OPTS stands"
+maven() { ( export "$1"; cpu_remember; cpu_apply_share 3; echo "${MAVEN_OPTS:-} | $MAVEN_DEBUG_OPTS" ); }
+check "-Xmx1g | -XX:ActiveProcessorCount=3" "$(maven MAVEN_OPTS=-Xmx1g)" "MAVEN_OPTS is left alone"
+check " | -Xdebug -XX:ActiveProcessorCount=3" "$(maven MAVEN_DEBUG_OPTS=-Xdebug)" "MAVEN_DEBUG_OPTS keeps what it had"
+check "-XX:ActiveProcessorCount=2 | -XX:ActiveProcessorCount=2" "$(maven MAVEN_OPTS=-XX:ActiveProcessorCount=2)" "a lower processor count in MAVEN_OPTS stands"
 
 echo "── the whole script"
 mode() { ( [ $# -eq 0 ] || export "$@"; MO_CI_LIST_ONLY=1 scripts/ci-local.sh 2>&1 | sed -n 's/^metaobjects local CI  (mode: \(.*\))$/\1/p' ); }

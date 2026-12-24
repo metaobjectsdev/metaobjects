@@ -177,7 +177,9 @@
 #   CARGO_BUILD_JOBS, RUST_TEST_THREADS   Rust compile jobs and test threads
 #   DOTNET_PROCESSOR_COUNT   MSBuild nodes, compiler and test threads; a lower limit a
 #                      project sets for itself stands
-#   -XX:ActiveProcessorCount   Maven's JVM (through MAVEN_OPTS) and the reactor's test JVMs
+#   -XX:ActiveProcessorCount   Maven's JVM and the reactor's test JVMs. Maven gets it through
+#                      MAVEN_DEBUG_OPTS, which mvn appends to MAVEN_OPTS, because a ~/.mavenrc
+#                      that sets MAVEN_OPTS replaces the exported one
 # The three MO_CI_* counts and MO_CI_JOBS win over the share when you set them, even past the
 # limit. A value already set for the Rust, .NET or Maven settings is an upper bound: the lower
 # of it and the share applies. A share is never below 1, so MO_CI_JOBS above MO_CI_CPUS goes
@@ -284,8 +286,8 @@ cpu_lane_share() {
 cpu_remember() {
   CPU_SET_PY="${MO_CI_PY_WORKERS:-}"; CPU_SET_TS="${MO_CI_TS_WORKERS:-}"; CPU_SET_JVM="${MO_CI_JVM_FORKS:-}"
   CPU_MAX_CARGO="${CARGO_BUILD_JOBS:-}"; CPU_MAX_RUST_TEST="${RUST_TEST_THREADS:-}"
-  CPU_MAX_DOTNET="${DOTNET_PROCESSOR_COUNT:-}"; CPU_SET_MAVEN="${MAVEN_OPTS:-}"
-  CPU_MAX_JVM="$(printf '%s' "$CPU_SET_MAVEN" | sed -n 's/.*-XX:ActiveProcessorCount=\([0-9][0-9]*\).*/\1/p')"
+  CPU_MAX_DOTNET="${DOTNET_PROCESSOR_COUNT:-}"; CPU_SET_MAVEN="${MAVEN_DEBUG_OPTS:-}"
+  CPU_MAX_JVM="$(printf '%s' "${MAVEN_OPTS:-} $CPU_SET_MAVEN" | sed -n 's/.*-XX:ActiveProcessorCount=\([0-9][0-9]*\).*/\1/p')"
 }
 
 # cpu_cap <share> <upper bound, or anything that is not a positive integer for none>
@@ -302,7 +304,7 @@ cpu_apply_share() {
   RUST_TEST_THREADS="$(cpu_cap "$1" "$CPU_MAX_RUST_TEST")"; export RUST_TEST_THREADS
   DOTNET_PROCESSOR_COUNT="$(cpu_cap "$1" "$CPU_MAX_DOTNET")"; export DOTNET_PROCESSOR_COUNT
   CPU_JVM="$(cpu_cap "$1" "$CPU_MAX_JVM")"   # the last flag on a java command line wins
-  export MAVEN_OPTS="${CPU_SET_MAVEN:+$CPU_SET_MAVEN }-XX:ActiveProcessorCount=$CPU_JVM"
+  export MAVEN_DEBUG_OPTS="${CPU_SET_MAVEN:+$CPU_SET_MAVEN }-XX:ActiveProcessorCount=$CPU_JVM"
   CPU_STRYKER="$(cpu_min "$1" 6)"
 }
 
@@ -1238,7 +1240,7 @@ gate_conf_kotlin() {
 gate_java_reactor() {
   local jacoco="-Djacoco.skip=true"
   [ "${MO_CI_JACOCO:-0}" = "1" ] && jacoco=""
-  # MAVEN_OPTS does not reach the test JVMs surefire forks. With JaCoCo on, argLine is its own.
+  # Maven's own JVM options do not reach the test JVMs surefire forks. With JaCoCo on, argLine is its own.
   ( cd server/java && mvn -q clean verify $jacoco ${jacoco:+${CPU_JVM:+-DargLine=-XX:ActiveProcessorCount=$CPU_JVM}} )
 }
 # The full run's JVM integration modules live outside the reactor, so they — alone — need
