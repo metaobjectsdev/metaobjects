@@ -1,6 +1,7 @@
 // The sending step on its own: its real shell text at the end of a one-line deploy script, run
 // against a server on this machine, a closed port and stand-ins for `meta` and `keys-axi`.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -139,7 +140,7 @@ describe("what is missing on the machine that deploys", () => {
       const at = Bun.which(tool);
       if (at !== null && !missing.includes(tool)) symlinkSync(at, join(bin, tool));
     }
-    for (const [tool, text] of [["meta", 'while [ "$1" != --out ]; do shift; done; echo {} > "$2"'], ["keys-axi", 'while [ "$1" != -- ]; do shift; done; shift; SNAPSHOT_TOKEN="$STUB_TOKEN" exec "$@"']] as const) {
+    for (const [tool, text] of [["meta", 'while [ "$#" -gt 1 ] && [ "$1" != --out ]; do shift; done; echo {} > "$2"'], ["keys-axi", 'while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done; shift; SNAPSHOT_TOKEN="$STUB_TOKEN" exec "$@"']] as const) {
       if (!missing.includes(tool)) writeFileSync(join(bin, tool), logged(tool, text), { mode: 0o755 });
     }
     return { PATH: bin };
@@ -166,7 +167,7 @@ describe("what is missing on the machine that deploys", () => {
       const repo = checkout(new Map([["deploy.sh", await script(server.address)]]));
       const bin = join(repo.project, "node_modules/.bin");
       mkdirSync(bin, { recursive: true });
-      writeFileSync(join(bin, "meta"), logged("own-meta", 'while [ "$1" != --out ]; do shift; done; echo {} > "$2"'));
+      writeFileSync(join(bin, "meta"), logged("own-meta", 'while [ "$#" -gt 1 ] && [ "$1" != --out ]; do shift; done; echo {} > "$2"'));
       chmodSync(join(bin, "meta"), 0o755);
       const r = await repo.run("deploy.sh");
       expect(r.calls[0]).toStartWith("own-meta metadata-snapshot ");
@@ -242,6 +243,26 @@ describe("the settings", () => {
   ])("%s is refused", async (_name, json, said) => {
     const given = await settings(JSON.stringify(json));
     expect(() => snapshotStep(given)).toThrow(said);
+  });
+});
+
+describe("the scripts these tests run", () => {
+  // What a stand-in that never ends looks like: a busy loop, and one more under `timeout`, which
+  // moves it to a process group of its own.
+  const spin = 'while :; do :; done';
+  const own = (): string => spawnSync("pgrep", ["-f", scratchMark], { encoding: "utf8" }).stdout;
+  const scratchMark = "spin-mark-3f1c";
+
+  test("one that never ends is killed with everything it started", async () => {
+    const repo = checkout(new Map([["deploy.sh", `timeout 60 bash -c '${spin}' ${scratchMark} & bash -c '${spin}' ${scratchMark}\n`]]));
+    await expect(repo.run("deploy.sh", [], {}, 1)).rejects.toThrow("still ran after 1 seconds and was killed");
+    expect(own()).toBe("");
+  });
+
+  test("one that leaves a process behind fails its test, and the process is killed", async () => {
+    const repo = checkout(new Map([["deploy.sh", `bash -c '${spin}' ${scratchMark} >/dev/null 2>&1 &\n`]]));
+    await expect(repo.run("deploy.sh")).rejects.toThrow("left a process running");
+    expect(own()).toBe("");
   });
 });
 

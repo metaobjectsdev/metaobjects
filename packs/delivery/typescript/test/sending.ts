@@ -2,7 +2,7 @@
 // generated files in a git checkout, and stand-ins for the commands that would reach outside.
 // `curl` is the real one wherever it is asked for this machine. The four packs that write a
 // deploy script run the same checks over theirs.
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,7 +31,7 @@ const STAND_INS: Readonly<Record<string, string>> = {
     `[ -z "\${STUB_META_SLEEP:-}" ] || sleep "$STUB_META_SLEEP"
 if [ -n "\${STUB_META_ERROR:-}" ]; then echo "$STUB_META_ERROR" >&2; exit 1; fi
 echo "in $PWD" >> "$STUB_LOG"
-while [ "$1" != --out ]; do shift; done
+while [ "$#" -gt 1 ] && [ "$1" != --out ]; do shift; done
 echo '{"snapshot":true}' > "$2"`,
   ),
   // Gives every name asked for a value: the token's own, or the one the test sets.
@@ -40,8 +40,8 @@ echo '{"snapshot":true}' > "$2"`,
     `[ -z "\${STUB_KEYS_FAIL:-}" ] || { echo "no such identity"; exit 4; }
 [ "$1" = run ] || exit 0
 names=()
-while [ "$1" != -- ]; do
-  if [ "$1" = --only ]; then shift; while [ "$1" != -- ]; do names+=("$1"); shift; done; else shift; fi
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
+  if [ "$1" = --only ]; then shift; while [ "$#" -gt 0 ] && [ "$1" != -- ]; do names+=("$1"); shift; done; else shift; fi
 done
 shift
 for n in "\${names[@]}"; do
@@ -52,7 +52,33 @@ exec "$@"`,
   curl: logged("curl", `case "\${!#}" in http://127.0.0.1:*) exec ${REAL_CURL} "$@" ;; esac`),
 };
 
+/** How long one script may run, in seconds: less than any test that runs one is given. */
+const RUN_SECONDS = 25;
+setDefaultTimeout(30_000);
+
+// Each script runs in a session of its own. Killing its process group would miss what `timeout`
+// starts, which makes a group of its own; the session holds both.
+const sessions = new Set<number>();
+// A killed process that is only waiting to be reaped (state Z) is not running.
+const inSession = (sid: number): string[] => spawnSync("ps", ["-s", String(sid), "-o", "stat="], { encoding: "utf8" }).stdout.split("\n").filter((l) => l !== "" && !l.startsWith("Z"));
+
+/** Kills whatever a script left running, and returns how many processes that was. */
+export function endSession(sid: number): number {
+  const left = inSession(sid).length;
+  for (let i = 0; i < 100 && inSession(sid).length > 0; i++) {
+    spawnSync("pkill", ["-KILL", "-s", String(sid)]);
+    Bun.sleepSync(20);
+  }
+  if (inSession(sid).length > 0) throw new Error(`processes of session ${sid} outlive a kill`);
+  sessions.delete(sid);
+  return left;
+}
+
 const staged: string[] = [];
+// A test that timed out never came back from its script: end it before its folder goes.
+afterEach(() => {
+  for (const sid of [...sessions]) endSession(sid);
+});
 afterAll(() => {
   for (const dir of staged.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -70,7 +96,7 @@ export interface Checkout {
   readonly project: string;
   readonly commit: string;
   git(...args: string[]): string;
-  run(script: string, args?: readonly string[], env?: Readonly<Record<string, string>>): Promise<Result>;
+  run(script: string, args?: readonly string[], env?: Readonly<Record<string, string>>, seconds?: number): Promise<Result>;
 }
 
 /** The files committed in a checkout, with the stand-ins first on PATH. */
@@ -97,15 +123,21 @@ export function checkout(files: ReadonlyMap<string, string>, stubs: Readonly<Rec
     commit: git("rev-parse", "HEAD"),
     git,
     // Not spawnSync: the server that answers is in this process.
-    async run(script, args = [], env = {}) {
+    async run(script, args = [], env = {}, seconds = RUN_SECONDS) {
       rmSync(log, { force: true });
       const p = Bun.spawn(["bash", join(project, "out", script), ...args], {
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
+        detached: true,
         env: { PATH: `${bin}:${process.env["PATH"]}`, HOME: home, STUB_LOG: log, STUB_TOKEN: TOKEN, REPO: project, ...env },
       });
-      const [stdout, stderr, status] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+      sessions.add(p.pid);
+      let late = false;
+      const limit = setTimeout(() => ((late = true), endSession(p.pid)), seconds * 1000);
+      const [stdout, stderr, status] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]).finally(() => clearTimeout(limit));
+      if (late) throw new Error(`${script} still ran after ${seconds} seconds and was killed: ${stderr}`);
+      if (endSession(p.pid) > 0) throw new Error(`${script} ended and left a process running`);
       return { status, stdout, stderr, calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
     },
   };

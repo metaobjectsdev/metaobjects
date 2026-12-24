@@ -30,7 +30,7 @@ esac
 const KEYS_AXI = `#!/usr/bin/env bash
 printf 'keys-axi' >> "$LOG"; printf ' %s' "$@" | head -n 1 >> "$LOG"
 if [ "$1" = ls ]; then printf '%s' "$VAULT"; exit 0; fi
-while [ "$1" != -- ]; do [ "$1" = --only ] && name=$2; shift; done
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do [ "$1" = --only ] && name=$2; shift; done
 shift
 [ "$name" = "\${MISSING:-}" ] || export "$name=$SECRET"
 exec "$@"
