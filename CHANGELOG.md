@@ -12,7 +12,7 @@ here.**
 
 ## [1.3.6] — 2026-12-24
 
-_npm `1.3.6` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
+_npm `1.3.6` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.6`, NuGet `1.3.6`, Maven Central `8.3.6` and crates.io `1.3.6`._
 
 **A one-off exception to the patch rule.** The compatibility policy puts a new command or a new
 public API in a MINOR release, and it still does. By the owner's decision of 2026-12-23, this patch
