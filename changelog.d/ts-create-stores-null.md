@@ -15,5 +15,9 @@
   **The create type widens** to `T | null | undefined`: code that reads a member of `<Entity>Create` may
   need to handle null. Value objects and entities with no source are unchanged. If you own an entity
   generator from an earlier release, the packaged generators keep using its `<Entity>InsertSchema`, and
-  a create refuses null as before; run `meta eject` on it again to get the new schema.
+  a create refuses null as before. An owned queries, routes or form generator from an earlier release
+  also keeps parsing with `<Entity>InsertSchema`, so what it writes refuses null. With an owned queries
+  generator, `create<Entity>` no longer type-checks a value typed `<Entity>Create`, which now allows null.
+  To fix an owned copy, run `meta eject <name> --force`, which replaces your edits, or change the schema
+  name in the copy.
   Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.

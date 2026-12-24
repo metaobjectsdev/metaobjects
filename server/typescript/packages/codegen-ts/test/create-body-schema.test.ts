@@ -6,11 +6,12 @@
 // optional field instead, and a create body missing it was accepted.
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { InMemoryStringSource, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
 import type { Generator } from "../src/generator.js";
+import { apiDocsFile } from "../src/generators/api-docs-file.js";
 import { entityFile } from "../src/generators/entity-file.js";
 import { queriesFile } from "../src/generators/queries-file.js";
 import { routesFile } from "../src/generators/routes-file.js";
@@ -178,6 +179,28 @@ describe("which schema the generated create uses", () => {
   class OwnValidators extends EntityFileWriter {
     protected override writeValidators(): void { super.writeValidators(); }
   }
+  async function apiPages(entity: Generator): Promise<string> {
+    const dir = tmpDir();
+    await runGen({
+      metadata: await load(),
+      config: {
+        outDir: dir, extStyle: "none", dbImport: "./db", dialect: "postgres",
+        targets: { docs: { outDir: join(dir, "docs") } },
+        generators: [entity, queriesFile(), routesFile(), apiDocsFile()],
+      },
+      projectRoot: dir,
+    } as never);
+    return (readdirSync(dir, { recursive: true }) as string[])
+      .filter((f) => f.endsWith(".md")).map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
+  }
+
+  test("the API reference names the schema the run's entity modules export", async () => {
+    expect(await apiPages(entityFile({ allowlists: true }))).toContain("TicketInsertBodySchema");
+    const pages = await apiPages(older());
+    expect(pages).toContain("TicketInsertSchema");
+    expect(pages.replaceAll("DeathEventInsertBodySchema", "")).not.toContain("InsertBodySchema");
+  });
+
   for (const [name, make] of [
     ["an owned copy that declares no body schema", older],
     ["a writer with its own validators section", () => entityFile({ allowlists: true, writer: OwnValidators })],
