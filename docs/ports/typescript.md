@@ -599,7 +599,7 @@ need not rebuild them from the entity name.
 | `<Entity>` | the Drizzle table, `InferSelectModel` | a row read back from the database: what `find<Entity>ById` and `create<Entity>` return |
 | `<Entity>Insert` | the Drizzle table, `InferInsertModel` | a row as the database accepts it, before validation |
 | `<Entity>Update` | `Partial<<Entity>Insert>` | the same, every column optional |
-| `<Entity>Create` | `z.input` of `<Entity>InsertSchema` | **the argument of `create<Entity>`**, and what a client posts. Both also take an explicit null for a field that is not required, which this type leaves out (`<Entity>InsertWithNullsSchema` has it) |
+| `<Entity>Create` | `z.input` of `<Entity>InsertSchema` | a create's input with no null. **The argument of `create<Entity>`** is `z.input` of `<Entity>InsertWithNullsSchema`, which also takes an explicit null for a field that is not required, and so does what a client posts |
 | `<Entity>Patch` | `z.input` of `<Entity>UpdateSchema` | **the argument of `update<Entity>`**, and what a client patches |
 | `<Entity>Filter` | the `@filterable` and `@sortable` fields | the `filter`, `sort`, `limit` and `offset` options of `list<Entity>` and the generated hooks |
 
