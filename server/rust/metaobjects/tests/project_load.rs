@@ -211,10 +211,12 @@ fn iam_groups_roles_memberships_and_permission_keys_fit_an_organisation() {
     );
 
     let description = attr(["Permission", "key"], "description").unwrap();
-    assert!(description
-        .as_str()
-        .unwrap()
-        .contains("such as `purchasing.approve`"));
+    assert!(
+        description
+            .as_str()
+            .unwrap()
+            .contains("such as `purchasing.approve`")
+    );
     // The colon form is refused, so the clean load above is not vacuous.
     assert!(!load_iam("purchasing:approve").errors.is_empty());
 }
