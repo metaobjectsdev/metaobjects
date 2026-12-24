@@ -2077,6 +2077,7 @@ export async function verifyCommand(
         schemaSettings: codegenSchema,
         requirementLedger,
         inLedger: genCollection.inLedger,
+        imported: genCollection.imported,
       });
     } catch (err) {
       log.error(`verify --codegen: regeneration failed: ${describeError(err)}`);
@@ -2102,6 +2103,7 @@ export async function verifyCommand(
               schemaSettings: codegenSchema,
               requirementLedger,
               inLedger: genCollection.inLedger,
+              imported: genCollection.imported,
             });
           return probe.error === undefined && probe.clean;
         } finally {

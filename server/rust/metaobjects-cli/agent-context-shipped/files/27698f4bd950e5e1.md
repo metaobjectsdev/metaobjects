@@ -31,7 +31,8 @@ same machinery renders any text artifact: emails, exports, docs, `llms.txt`.
 
 ## Reference files — open the one for your server language
 
-Only the files for the server languages in this project's stack are installed.
+Only the files for the server languages in this project's stack are installed, plus the payload
+example, which every stack gets.
 
 | File | Open it when |
 |---|---|
@@ -40,6 +41,7 @@ Only the files for the server languages in this project's stack are installed.
 | `references/kotlin.md` | the project's server language is Kotlin |
 | `references/csharp.md` | the project's server language is C# |
 | `references/python.md` | the project's server language is Python |
+| `references/payload-example.md` | you want a complete payload and prompt declaration (every stack) |
 
 ## Touching a hand-built prompt? Migrate it, don't extend it
 
@@ -111,7 +113,7 @@ payload goes on the sourceless projection. Projections in general are covered by
 Declaring the shape is what makes payload bloat visible: adding a field to the prompt is a
 diff on the declared shape.
 
-A complete payload and prompt declaration is in your language's reference.
+A complete payload and prompt declaration is in `references/payload-example.md`.
 
 ## Prompt text is external and provider-resolved
 

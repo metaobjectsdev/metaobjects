@@ -68,8 +68,8 @@ export function openApiFile(options: OpenApiFileOptions = {}): Generator {
   const generator: Generator = {
     name: GENERATOR_NAME,
     generate: (ctx) => {
-      // A model with no object has no API to describe.
-      if (ctx.loadedRoot.objects().length === 0) return [];
+      // A run with no object in scope has no API to describe.
+      if (ctx.entities.length === 0) return [];
       const declared = ctx.config.routesExpose;
       const surface = expose ?? declared?.rest ?? declared?.restHono;
       const mounted = declared?.restMounted ?? declared?.restHonoMounted;

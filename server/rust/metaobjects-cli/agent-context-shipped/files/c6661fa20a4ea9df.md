@@ -16,7 +16,6 @@ provider/LLM-call layer — you compose the call yourself.
 - Recommended LLM caller (bring-your-own)
 - Drift gate
 - See which fields a template consumes
-- Example: a payload and its prompt
 
 ## Wire the generator
 
@@ -242,45 +241,3 @@ each `{{var}}` against the render `verify()` engine, so a template can't name a 
 `verify()` would reject. (The per-object Markdown pages `docsFile()` wrote were removed in
 1.3.0. `apiDocsFile()` writes the SDK/API surface, by default under `api/` of the `docs`
 target; both are ordinary entries in `generators`, there is no separate docs command.)
-
-## Example: a payload and its prompt
-
-The same metadata in every language:
-
-```json
-{
-  "metadata.root": {
-    "package": "acme::blog",
-    "children": [
-      {
-        "object.value": {
-          "name": "WelcomePayload",
-          "children": [
-            { "field.string": { "name": "displayName" } },
-            { "field.long": { "name": "postCount" } },
-            { "field.object": { "name": "posts", "@objectRef": "PostSummary",
-              "isArray": true } }
-          ]
-        }
-      },
-      {
-        "object.value": {
-          "name": "PostSummary",
-          "children": [
-            { "field.string": { "name": "title" } }
-          ]
-        }
-      },
-      {
-        "template.prompt": {
-          "name": "WelcomePrompt",
-          "@payloadRef": "WelcomePayload",
-          "@textRef": "lobby/welcome",
-          "@format": "xml",
-          "@maxTokens": 500
-        }
-      }
-    ]
-  }
-}
-```

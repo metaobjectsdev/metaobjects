@@ -196,6 +196,7 @@ def run_gen(
     generators: list[Generator],
     entity_filter: list[str] | None = None,
     select: Callable[[str], bool] | None = None,
+    imported: Callable[[str], bool] | None = None,
     merge_strategy: str = "overwrite",
     in_ledger: Callable[[str], bool] | None = None,
     entity_scope: list[str] | None = None,
@@ -217,6 +218,10 @@ def run_gen(
     module, so far the only one) reads it off ``ctx.entities`` like any other
     generator — no separate wiring needed, since that list is already the
     post-``select`` set (parity with the TS ``codegen-ts`` runner's ``select``).
+
+    ``imported`` (normally ``Collection.imported``) — is this object a dependency's? Such
+    an object is not the project's own: a model holding only those still runs its
+    generators.
     """
     result = RunGenResult()
     if not isinstance(metadata, MetaRoot):
@@ -253,17 +258,27 @@ def run_gen(
     if select is not None:
         objs = [o for o in objs if select(o.resolution_key())]
 
-    # A model with no objects at all still has something for a generator that reads the whole
-    # model (api-docs writes its index pages, shared-model publishes requirements), so that run
-    # goes on, and says "no entities" below only if nothing was generated. A selection that
-    # matched nothing stops here.
-    if not objs and model_has_objects:
-        if entity_filter is not None:
+    # A model with no object of the project's own still has something for a generator that
+    # reads the whole model (api-docs writes its index pages, shared-model publishes
+    # requirements), so that run goes on, and says "no entities" below only if nothing was
+    # generated. A run whose own objects the filter or the selection left out stops here.
+    no_entities: str | None = None
+    if not objs:
+        if entity_filter is not None and model_has_objects:
             reason = "no object children match the provided entity_filter"
-        elif select is not None:
+        elif select is not None and model_has_objects:
             reason = "no object children survived the collection's scope"
-        result.warnings.append(f"No entities to generate — {reason}.")
-        return result
+        else:
+            reason = "root has no object children"
+        no_entities = f"No entities to generate — {reason}."
+        has_own = any(
+            o.resolution_key() not in reference_nodes
+            and (imported is None or not imported(o.resolution_key()))
+            for o in _objects(metadata)
+        )
+        if has_own or (entity_filter is not None and model_has_objects):
+            result.warnings.append(no_entities)
+            return result
 
     # FR-044: a served report (Table A) is generated from its read model, which the
     # read-only generators emit as a keyless object. Every other report generates nothing:
@@ -283,7 +298,7 @@ def run_gen(
     def is_selected(o: MetaObject) -> bool:
         return o.resolution_key() in selected_keys
 
-    if not selected_objs and model_has_objects:
+    if not selected_objs and objs:
         result.warnings.append(
             "No entities to generate — every selected object is an object.report with no "
             "view source, which has no generated output (FR-044)."
@@ -350,8 +365,8 @@ def run_gen(
             emitted[full] = (f.content, gen.name)
             if f.source_node is not None:
                 sources[full] = f.source_node
-    if not model_has_objects and not emitted:
-        result.warnings.append("No entities to generate — root has no object children.")
+    if no_entities is not None and not emitted:
+        result.warnings.append(no_entities)
     # Every emitted Python module must compile before anything is written or compared: a
     # generator (most often an owned subclass on an older hook contract) that hands back
     # malformed source would otherwise be written by `gen` and reported "in sync" by

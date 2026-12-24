@@ -132,28 +132,51 @@ def _requirement(name: str, statement: str) -> dict[str, object]:
     }}
 
 
-def test_a_model_with_requirements_and_no_object_publishes_them(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    out = _project(
-        tmp_path, "name: acme-common\ninclude: [acme::common::**]\nversion: 1.0.0\nrequirements: true\n"
+def _depend_on_an_entity(root: Path) -> None:
+    """A synced snapshot of a dependency holding an entity (fixtures/dependency-conformance)."""
+    source = _SOURCE.parents[1] / "dependency-conformance" / "artifacts" / "acme-common-v1.json"
+    artifact = source.read_bytes()
+    state = root / ".metaobjects"
+    (state / "deps" / "acme-common").mkdir(parents=True)
+    (state / "deps" / "acme-common" / "acme-common.metaobjects.json").write_bytes(artifact)
+    declared = {"name": "acme-common", "path": "../acme-common/metaobjects"}
+    (state / "config.json").write_text(
+        json.dumps({"schema_version": 1, "sources": [], "dependencies": [declared]}), encoding="utf-8"
     )
+    locked = {
+        "version": "1.0.0", "metamodelVersion": "1.0", "resolvedFrom": {"path": declared["path"]},
+        "artifact": "acme-common.metaobjects.json", "integrity": "sha256-" + hashlib.sha256(artifact).hexdigest(),
+        "packages": ["acme::common"],
+        "nodes": ["acme::common::Address", "acme::common::Audited", "acme::common::Customer"],
+    }
+    (state / "deps.lock.json").write_text(
+        json.dumps({"schema_version": 1, "dependencies": {"acme-common": locked}}), encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize("dependency", [False, True], ids=["alone", "beside-a-dependency"])
+def test_a_model_with_requirements_and_no_object_publishes_them(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], dependency: bool
+) -> None:
+    out = _project(tmp_path, "name: app-model\ninclude: [app::**]\nversion: 1.0.0\nrequirements: true\n")
     for shipped in (tmp_path / "metaobjects").iterdir():
         shipped.unlink()
+    if dependency:
+        _depend_on_an_entity(tmp_path)
 
     def write(*statements: str) -> None:
         children = [_requirement(f"Claim{i}", s) for i, s in enumerate(statements, start=1)]
         (tmp_path / "metaobjects" / "meta.requirements.json").write_text(
-            json.dumps({"metadata.root": {"package": "acme::common", "children": children}}), encoding="utf-8"
+            json.dumps({"metadata.root": {"package": "app", "children": children}}), encoding="utf-8"
         )
 
     verify = ["verify", "--codegen", "--config", str(tmp_path / "metaobjects.config.yaml")]
     write("An order is confirmed by mail.", "An order can be cancelled.")
     assert _gen(tmp_path) == 0
     assert "No entities to generate" not in "".join(capsys.readouterr())
-    assert sorted(p.name for p in out.iterdir()) == ["acme-common.metaobjects.json", "metaobjects.pkg.json"]
+    assert sorted(p.name for p in out.iterdir()) == ["app-model.metaobjects.json", "metaobjects.pkg.json"]
     manifest = json.loads((out / "metaobjects.pkg.json").read_text())
-    assert manifest["nodes"] == ["acme::common::Claim1", "acme::common::Claim2"]
+    assert manifest["nodes"] == ["app::Claim1", "app::Claim2"]
     assert main(verify) == 0
 
     write("An order is confirmed by mail.", "An order can be cancelled within a day.")

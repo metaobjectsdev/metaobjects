@@ -168,9 +168,18 @@ and a 5xx as retryable.
 ## The web client: one fetcher, one base URL
 
 Every generated hook, grid and form goes through one `EntityFetcher` you supply at the app root
-with its `baseUrl`. It attaches auth, parses the JSON and **throws on a non-2xx response**. The
-type, a working fetcher and the provider are in `references/tanstack.md`, "The `EntityFetcher`
-contract".
+with its `baseUrl`. It attaches auth, parses the JSON and **throws on a non-2xx response**.
+
+```tsx
+// EntityFetcher, from @metaobjectsdev/runtime-web:
+//   <T>(path: string, init?: RequestInit) => Promise<T>
+<EntityFetcherProvider fetcher={fetcher} baseUrl="/api">   {/* from @metaobjectsdev/tanstack */}
+  <App />
+</EntityFetcherProvider>
+```
+
+A working fetcher is in `references/tanstack.md`, "The `EntityFetcher` contract", which installs
+with the TanStack client.
 
 ## Grids are opt-in per entity
 

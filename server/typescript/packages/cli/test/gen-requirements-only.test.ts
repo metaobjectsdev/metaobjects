@@ -4,12 +4,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { MetaDataLoader } from "@metaobjectsdev/metadata";
+import { join, resolve } from "node:path";
+import { MetaDataLoader, METAMODEL_VERSION } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
 import { runGen, type Generator, type MetaobjectsGenConfig } from "@metaobjectsdev/codegen-ts";
 import { barrel, entityFile, queriesFile, routesFile, sharedModelFile } from "@metaobjectsdev/codegen-ts/generators";
+import { sha256Integrity } from "@metaobjectsdev/sdk";
 import { computeCodegenDrift } from "../src/lib/codegen-drift.js";
+import { run } from "../src/index.js";
 
 const NO_ENTITIES = "No entities to generate — root has no object children.";
 
@@ -94,5 +96,83 @@ describe("a model with requirements and no object", () => {
     const out = await gen(entityGenerators());
     expect(out.files).toEqual([]);
     expect(existsSync(join(root, "gen", "metaobjects.pkg.json"))).toBe(true);
+  });
+});
+
+// The config imports the packaged generators, so this project lives inside the workspace.
+const WORKSPACE_TMP = resolve(import.meta.dirname, "fixtures", "__tmp__");
+
+/** A synced snapshot of a dependency holding one entity. */
+const ARTIFACT = JSON.stringify({
+  "metadata.root": {
+    children: [{
+      "object.entity": {
+        name: "Customer",
+        package: "acme::common",
+        children: [
+          { "source.rdb": { "@table": "customers" } },
+          { "field.long": { name: "id" } },
+          { "identity.primary": { name: "pk", "@fields": ["id"] } },
+        ],
+      },
+    }],
+  },
+});
+
+describe("a project with requirements and no object of its own, beside a dependency's entity", () => {
+  function setup(): string {
+    mkdirSync(WORKSPACE_TMP, { recursive: true });
+    const project = mkdtempSync(join(WORKSPACE_TMP, "gen-requirements-dep-"));
+    const state = join(project, ".metaobjects");
+    mkdirSync(join(project, "metaobjects"));
+    mkdirSync(join(state, "deps", "acme-common"), { recursive: true });
+    writeFileSync(join(state, "deps", "acme-common", "acme-common.metaobjects.json"), ARTIFACT);
+    const from = { path: "../acme-common/metaobjects" };
+    writeFileSync(join(state, "config.json"), JSON.stringify({
+      schema_version: 1, sources: [], dependencies: [{ name: "acme-common", ...from }],
+    }));
+    writeFileSync(join(state, "deps.lock.json"), JSON.stringify({
+      schema_version: 1,
+      dependencies: {
+        "acme-common": {
+          version: "1.0.0", metamodelVersion: METAMODEL_VERSION, resolvedFrom: from,
+          artifact: "acme-common.metaobjects.json", integrity: sha256Integrity(ARTIFACT),
+          packages: ["acme::common"], nodes: ["acme::common::Customer"],
+        },
+      },
+    }));
+    writeFileSync(join(project, "metaobjects.config.ts"), `
+import { defineConfig } from "@metaobjectsdev/codegen-ts";
+import { barrel, entityFile, openApiFile, queriesFile, routesFile, sharedModelFile } from "@metaobjectsdev/codegen-ts/generators";
+export default defineConfig({
+  outDir: "gen", extStyle: "none", dialect: "sqlite", dbImport: "../db",
+  generators: [
+    entityFile(), queriesFile(), routesFile(), barrel(), openApiFile(),
+    sharedModelFile({ name: "app-model", include: ["app::**"], version: "1.0.0", requirements: true }),
+  ],
+});
+`);
+    return project;
+  }
+
+  const claim = (project: string, statement: string): void =>
+    writeFileSync(join(project, "metaobjects", "meta.requirements.json"), JSON.stringify({
+      "metadata.root": { package: "app", children: [requirement("Claim1", statement)] },
+    }));
+
+  test("meta gen publishes only the shared model, and verify --codegen checks it", async () => {
+    const project = setup();
+    try {
+      claim(project, "An order is confirmed by mail.");
+      expect(await run(["gen", "--cwd", project])).toBe(0);
+      expect(readdirSync(join(project, "gen")).sort()).toEqual(["app-model.metaobjects.json", "metaobjects.pkg.json"]);
+      expect(JSON.parse(readFileSync(join(project, "gen", "metaobjects.pkg.json"), "utf-8")).nodes)
+        .toEqual(["app::Claim1"]);
+      expect(await run(["verify", "--codegen", "--cwd", project])).toBe(0);
+      claim(project, "An order is confirmed by text message.");
+      expect(await run(["verify", "--codegen", "--cwd", project])).not.toBe(0);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
   });
 });

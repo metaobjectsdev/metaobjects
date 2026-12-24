@@ -17,7 +17,6 @@ naming convention, and the parser and the record can't silently drift.
 - Recommended LLM caller (bring-your-own)
 - Consumer dependency
 - Drift gate
-- Example: a payload and its prompt
 
 ## Wire the generator
 
@@ -149,45 +148,3 @@ only body is a `.jinja` / `.j2` / `.jinja2` file is refused here with
 `ERR_TEMPLATE_ENGINE_UNSUPPORTED` (by the filesystem provider, and as a drift line by
 `verify`), rather than reported as missing. Keep templates the C# port renders in
 Mustache.
-
-## Example: a payload and its prompt
-
-The same metadata in every language:
-
-```json
-{
-  "metadata.root": {
-    "package": "acme::blog",
-    "children": [
-      {
-        "object.value": {
-          "name": "WelcomePayload",
-          "children": [
-            { "field.string": { "name": "displayName" } },
-            { "field.long": { "name": "postCount" } },
-            { "field.object": { "name": "posts", "@objectRef": "PostSummary",
-              "isArray": true } }
-          ]
-        }
-      },
-      {
-        "object.value": {
-          "name": "PostSummary",
-          "children": [
-            { "field.string": { "name": "title" } }
-          ]
-        }
-      },
-      {
-        "template.prompt": {
-          "name": "WelcomePrompt",
-          "@payloadRef": "WelcomePayload",
-          "@textRef": "lobby/welcome",
-          "@format": "xml",
-          "@maxTokens": 500
-        }
-      }
-    ]
-  }
-}
-```

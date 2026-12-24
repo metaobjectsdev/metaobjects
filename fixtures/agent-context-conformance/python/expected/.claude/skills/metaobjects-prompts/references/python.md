@@ -19,7 +19,6 @@ silently drift.
 - Consumer dependency
 - Drift gate
 - Jinja templates
-- Example: a payload and its prompt
 
 ## Wire the generators
 
@@ -214,45 +213,3 @@ to `RenderRequest` / `verify` directly.
 - To render the same in TypeScript (nunjucks), stay inside the shared vocabulary in
   `fixtures/jinja-render-conformance/`: test a list with `| length`, avoid `{% with %}`,
   Python methods and printing whole lists or dicts.
-
-## Example: a payload and its prompt
-
-The same metadata in every language:
-
-```json
-{
-  "metadata.root": {
-    "package": "acme::blog",
-    "children": [
-      {
-        "object.value": {
-          "name": "WelcomePayload",
-          "children": [
-            { "field.string": { "name": "displayName" } },
-            { "field.long": { "name": "postCount" } },
-            { "field.object": { "name": "posts", "@objectRef": "PostSummary",
-              "isArray": true } }
-          ]
-        }
-      },
-      {
-        "object.value": {
-          "name": "PostSummary",
-          "children": [
-            { "field.string": { "name": "title" } }
-          ]
-        }
-      },
-      {
-        "template.prompt": {
-          "name": "WelcomePrompt",
-          "@payloadRef": "WelcomePayload",
-          "@textRef": "lobby/welcome",
-          "@format": "xml",
-          "@maxTokens": 500
-        }
-      }
-    ]
-  }
-}
-```
