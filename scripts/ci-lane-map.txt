@@ -2,16 +2,17 @@
 #
 # Read by scripts/ci-select-lanes.sh for two callers, which agree on every path except a
 # SHARED one:
-#   - `scripts/ci-local.sh --affected` (the no-mistakes gate's Test step, .no-mistakes.yaml)
+#   - `scripts/ci-local.sh --affected` (a run on your own machine; "local" below)
 #   - scripts/ci-affected-ports.sh     (pr-ci.yml and local-ci.yml's `detect` job)
-# A SHARED path can break any language. Validation answers it with one cheap lane, and the pull
+# A SHARED path can break any language. A local run answers it with one cheap lane, and the pull
 # request checks, which must pass before a merge, run every language. So a break caused by a
-# shared file shows up in the pull request checks instead of in validation.
+# shared file shows up in the pull request checks instead of in the local run. The no-mistakes
+# gate runs none of these lanes (.no-mistakes.yaml): it leaves the tests to the pull request.
 #
 # FORMAT: `<glob> | <lanes> | <why>`, one rule per line. `#` starts a comment.
 #   <glob>   a shell glob matched against the repo-relative path; `*` also crosses `/`.
 #   <lanes>  space-separated lane names, or one of three words:
-#              SHARED  validation: ts-fast only (build, typecheck and conformance);
+#              SHARED  local: ts-fast only (build, typecheck and conformance);
 #                      hosted workflows: every lane below
 #              ALL     every lane below, for both callers (no rule needs it today)
 #              NONE    no test lane (the `gates` lane still runs; see below)

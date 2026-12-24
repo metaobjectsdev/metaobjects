@@ -18,8 +18,8 @@ set -uo pipefail
 ALL="ts java python csharp rust"
 
 # The path -> lane rules are scripts/ci-lane-map.txt, read through ci-select-lanes.sh, so
-# the no-mistakes gate (`ci-local.sh --affected`) and the hosted workflows share ONE table.
-# They read its SHARED rows differently: the gate runs only ts-fast for one, and relies on
+# a local run (`ci-local.sh --affected`) and the hosted workflows share ONE table.
+# They read its SHARED rows differently: the local run does only ts-fast for one, and relies on
 # this script selecting every port, so narrowing SHARED here would leave a language untested.
 # This script keeps its job of answering in PORTS, the unit the workflows' `detect` jobs
 # pass on, by mapping each selected lane to its port.
