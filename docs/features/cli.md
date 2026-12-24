@@ -682,8 +682,9 @@ it declaratively.
 
 ### `meta eject <library>` — taking the metadata to own
 
-`meta eject` takes generator names AND library names. A library ejects every layer into
-your first DECLARED source root (resolved through `sources`, never a hard-coded
+`meta eject` takes generator names AND library names. A library ejects its core and db
+layers, plus any add-on layer the project opts into or the command names
+(`meta eject iam/signin-db`), into your first DECLARED source root (resolved through `sources`, never a hard-coded
 directory) as `meta.<library>.<file>.yaml`, each stamped with a provenance header, and
 never overwrites without `--force`. It does not edit your config.
 

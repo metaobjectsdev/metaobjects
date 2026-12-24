@@ -18,6 +18,9 @@ export interface LibraryLayer {
   /** Refs (path under `library/` minus `.yaml`) this layer contributes, in order. */
   readonly refs: readonly string[];
   readonly description?: string;
+  /** A capability beside the core design rather than part of it. `meta eject <library>`
+   *  copies such a layer only when it is named or already opted into. */
+  readonly addOn?: boolean;
 }
 
 /** A library's `library.json`, parsed. Only the fields this module reads are typed;

@@ -9,7 +9,10 @@ import {
   libraryManifests,
   splitLayerToken,
 } from "../src/library/library-sources.js";
-import { deriveM2MFields, InMemoryStringSource, MetaDataLoader } from "../src/index.js";
+import {
+  canonicalSerialize, deriveM2MFields, InMemoryStringSource, MetaDataLoader,
+  type MetaField, type MetaRoot,
+} from "../src/index.js";
 
 async function textOf(sources: readonly { read: () => Promise<string> }[]): Promise<string> {
   return (await Promise.all(sources.map((s) => s.read()))).join("\n");
@@ -98,6 +101,8 @@ describe("library manifests", () => {
     expect(tokens).toContain("ai/db");
     expect(tokens).toContain("iam");
     expect(tokens).toContain("iam/db");
+    expect(tokens).toContain("iam/signin");
+    expect(tokens).toContain("iam/signin-db");
     expect([...tokens].sort()).toEqual(tokens);
   });
 });
@@ -229,5 +234,126 @@ describe("iam: organisations, memberships and permission keys", () => {
     const user = root.findObject("User")!;
     const groups = user.relationships().find((r) => r.name === "groups")!;
     expect(deriveM2MFields(groups, user, root)).toEqual({ sourceField: "userId", targetField: "groupId" });
+  });
+});
+
+describe("iam: the sign-in records", () => {
+  const SIGN_IN = [
+    "ApiToken", "EmailDomain", "Invitation", "Session", "SignInConnection", "UserIdentity",
+  ];
+  const load = async (...tokens: string[]): Promise<MetaRoot> => {
+    const { root, errors } = await new MetaDataLoader({ strict: true }).load(librarySources(tokens));
+    expect(errors).toEqual([]);
+    return root;
+  };
+  const nodes = (root: MetaRoot): Map<string, string> =>
+    new Map(root.children().map((c) => [`${c.type}:${c.name}`, canonicalSerialize(c)]));
+  const sourced = (root: MetaRoot): string[] =>
+    root.objects().filter((o) => o.children().some((c) => c.type === "source")).map((o) => o.name).sort();
+
+  test("`iam` and `iam/db` still read exactly the files they read before", () => {
+    const ids = (token: string) => librarySources([token]).map((s) => s.id);
+    expect(ids("iam")).toHaveLength(2);
+    expect(ids("iam/db")).toHaveLength(3);
+    expect([...ids("iam"), ...ids("iam/db")].filter((id) => id.includes("signin"))).toEqual([]);
+  });
+
+  for (const [base, layer] of [["iam", "iam/signin"], ["iam/db", "iam/signin-db"]] as const) {
+    test(`\`${layer}\` adds the six records and their requirements to \`${base}\`, and changes nothing`, async () => {
+      const before = nodes(await load(base));
+      const after = nodes(await load(layer));
+      for (const [key, text] of before) expect(after.get(key), key).toBe(text);
+      const added = [...after.keys()].filter((k) => !before.has(k));
+      expect(added.filter((k) => k.startsWith("object:")).sort()).toEqual(SIGN_IN.map((n) => `object:${n}`));
+      expect(added.filter((k) => !/^(object|requirement):/.test(k))).toEqual([]);
+    });
+  }
+
+  test("only `iam/signin-db` says where the rows go", async () => {
+    expect(sourced(await load("iam/signin"))).toEqual([]);
+    const core = sourced(await load("iam/db"));
+    expect(sourced(await load("iam/signin-db"))).toEqual([...core, ...SIGN_IN].sort());
+  });
+
+  test("every record of an organisation references it as Role and Group do", async () => {
+    const root = await load("iam/signin");
+    for (const name of ["Invitation", "ApiToken", "SignInConnection", "EmailDomain"]) {
+      const entity = root.findObject(name)!;
+      expect(entity.findField("organisationId")!.attr("required"), name).toBe(true);
+      const fk = entity.children().find((c) => c.name === "fkOrganisation")!;
+      expect([fk.attr("fields"), fk.attr("references"), fk.attr("onDelete")], name)
+        .toEqual([["organisationId"], "metaobjects::iam::Group", "restrict"]);
+    }
+  });
+
+  // What holds the "no secret is stored readable" rule. Every field that could hold text and
+  // whose name or description speaks of a secret must be listed here, with wording that says
+  // why it is safe. A field added later that is not listed fails.
+  const SPEAKS_OF_A_SECRET =
+    /pass(word|phrase|code)|secret|credential|token|cookie|private.?key|(api|access|signing).?key|one.?time|otp|salt|assertion/i;
+  const HASH = /^Hash of the .*token\b.*never stored/;
+  const PREFIX = /^The first few characters of the token\b.*Not secret/;
+  const SAFE: Record<string, RegExp> = {
+    "Invitation.tokenHash": HASH, "Session.tokenHash": HASH, "ApiToken.tokenHash": HASH,
+    "Invitation.tokenPrefix": PREFIX, "Session.tokenPrefix": PREFIX, "ApiToken.tokenPrefix": PREFIX,
+    "ApiToken.name": /^What the token is for/,
+    "SignInConnection.clientSecretKeyName": /^The NAME of the key\b.*Never the secret itself/,
+    "SignInConnection.metadataUrl": /public signing keys/,
+    "EmailDomain.verificationRecord": /Public by design, so not secret/,
+  };
+  // Ids, times, numbers, flags and closed enums cannot hold a secret.
+  const HOLDS_TEXT = (f: MetaField): boolean =>
+    !["uuid", "timestamp", "date", "time", "boolean", "enum", "int", "long"].includes(f.subType);
+  const problems = (root: MetaRoot): string[] => root.objects().flatMap((o) =>
+    o.fields().filter(HOLDS_TEXT).flatMap((f) => {
+      const path = `${o.name}.${f.name}`;
+      const description = String(f.attr("description") ?? "");
+      if (SIGN_IN.includes(o.name) && description === "" && f.name !== "name") return [`${path}: no description`];
+      if (!SPEAKS_OF_A_SECRET.test(`${f.name} ${description}`)) return [];
+      return SAFE[path]?.test(description) ? [] : [`${path}: speaks of a secret`];
+    }));
+
+  test("no field holds a secret that can be read back, and `User` has no credential field", async () => {
+    const root = await load("iam/signin-db");
+    expect(problems(root)).toEqual([]);
+    // The list above is not stale either.
+    for (const path of Object.keys(SAFE)) {
+      const [entity, field] = path.split(".") as [string, string];
+      expect(root.findObject(entity)?.findField(field), path).toBeDefined();
+    }
+    const fields = (r: MetaRoot) => r.findObject("User")!.fields().map((f) => f.name);
+    expect(fields(root)).toEqual(fields(await load("iam")));
+    expect(fields(root).filter((n) => SPEAKS_OF_A_SECRET.test(n))).toEqual([]);
+  });
+
+  test("each token row holds a required, unique hash and no other form of the token", async () => {
+    const root = await load("iam/signin");
+    for (const name of ["Invitation", "Session", "ApiToken"]) {
+      const entity = root.findObject(name)!;
+      expect(entity.fields().map((f) => f.name).filter((n) => /token/i.test(n)), name)
+        .toEqual(["tokenHash", "tokenPrefix"]);
+      expect(entity.findField("tokenHash")!.attr("required"), name).toBe(true);
+      expect(entity.secondaryIdentities().map((i) => i.fields), name).toContainEqual(["tokenHash"]);
+    }
+  });
+
+  test("the scan fails on a readable secret added later", async () => {
+    const plant = (entity: string, field: string) => new InMemoryStringSource([
+      "metadata:",
+      "  package: metaobjects::iam",
+      "  children:",
+      `    - object.entity: { name: ${entity}, overlay: true, children: [ ${field} ] }`,
+    ].join("\n"), { id: "planted.yaml", format: "yaml" });
+    for (const [entity, field] of [
+      ["User", "{ field.string: { name: passwordHash } }"],
+      ["SignInConnection", '{ field.string: { name: clientSecret, description: "The client secret." } }'],
+      ["Session", '{ field.string: { name: value, description: "The session token." } }'],
+      ["ApiToken", "{ field.string: { name: value } }"],
+    ] as const) {
+      const { root, errors } = await new MetaDataLoader({ strict: true })
+        .load([...librarySources(["iam/signin-db"]), plant(entity, field)]);
+      expect(errors).toEqual([]);
+      expect(problems(root).length, field).toBe(1);
+    }
   });
 });

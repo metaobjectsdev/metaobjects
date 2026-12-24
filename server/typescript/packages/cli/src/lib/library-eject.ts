@@ -21,7 +21,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { MetaDataLoader, PACKAGE_SEPARATOR, canonicalSerialize, type MetaData } from "@metaobjectsdev/metadata";
 import {
-  libraryManifests, libraryRefSource, libraryRefs, librarySources,
+  libraryManifests, libraryRefSource, libraryRefs,
   knownLibraryTokens, splitLayerToken,
 } from "@metaobjectsdev/metadata/library";
 import { resolveCollection } from "@metaobjectsdev/sdk";
@@ -30,14 +30,34 @@ import { cliVersion } from "./version.js";
 /** The first line of every ejected file — the marker `--list` scans for. */
 export const EJECT_MARKER = "# meta-eject:";
 
-/** True when `name` is a shipped library rather than a generator. */
+/** True when `name` is a shipped library, or one of its layers, rather than a generator. */
 export function isLibraryName(name: string): boolean {
-  return name in libraryManifests();
+  return knownLibraryTokens().includes(name);
+}
+
+/** The refs the given layers of one library contribute. */
+function layerRefs(library: string, layers: readonly string[]): Set<string> {
+  const declared = libraryManifests()[library]?.layers ?? {};
+  return new Set(layers.flatMap((layer) => declared[layer]?.refs ?? []));
+}
+
+/** The layers a bare library name copies: all but those marked `addOn`. */
+function baseLayers(library: string): string[] {
+  return Object.entries(libraryManifests()[library]?.layers ?? {})
+    .filter(([, layer]) => layer.addOn !== true)
+    .map(([token]) => token);
 }
 
 /** Every shipped library name, sorted. */
 export function ejectableLibraryNames(): string[] {
   return Object.keys(libraryManifests()).sort();
+}
+
+/** The tokens of a library's add-on layers, which a bare `meta eject <library>` leaves out. */
+export function addOnTokens(library: string): string[] {
+  return Object.entries(libraryManifests()[library]?.layers ?? {})
+    .filter(([, layer]) => layer.addOn === true)
+    .map(([token]) => `${library}/${token}`);
 }
 
 /**
@@ -85,6 +105,8 @@ export interface LibraryEjectResult {
   files: EjectedLibraryFile[];
   /** The tokens for this library the project currently declares — what to remove. */
   stillOptedIn: readonly string[];
+  /** Tokens of the add-on layers this eject left out, since nothing asked for them. */
+  notCopied: readonly string[];
 }
 
 async function fileExists(p: string): Promise<boolean> {
@@ -95,13 +117,20 @@ async function fileExists(p: string): Promise<boolean> {
   }
 }
 
+/**
+ * Copy a library, or one of its layers, into the project.
+ *
+ * A bare name copies the base layers. An add-on layer (`iam/signin-db`) comes along when it
+ * is named here, or when the project already opts into it: finishing an eject means removing
+ * every token of the library, so leaving an opted-in layer behind would lose it.
+ */
 export async function ejectLibrary(opts: {
   cwd: string;
+  /** A selection token: `iam`, or `iam/signin-db`. */
   name: string;
   force?: boolean;
 }): Promise<LibraryEjectResult> {
-  const manifest = libraryManifests()[opts.name];
-  if (manifest === undefined) {
+  if (!isLibraryName(opts.name)) {
     throw new Error(
       `unknown library "${opts.name}". Shipped libraries: ${ejectableLibraryNames().join(", ")}.`,
     );
@@ -115,11 +144,17 @@ export async function ejectLibrary(opts: {
     );
   }
 
+  const [library, layer] = splitLayerToken(opts.name);
+  const stillOptedIn = collection.libraries.filter((t) => splitLayerToken(t)[0] === library);
+  const wanted = layerRefs(library, [
+    ...baseLayers(library), layer, ...stillOptedIn.map((t) => splitLayerToken(t)[1]),
+  ]);
+
   await mkdir(root, { recursive: true });
   const files: EjectedLibraryFile[] = [];
-  for (const ref of libraryRefs(opts.name)) {
-    const text = header(opts.name, ref) + (await libraryRefSource(ref).read());
-    const name = ejectedFileName(opts.name, ref);
+  for (const ref of libraryRefs(library).filter((r) => wanted.has(r))) {
+    const text = header(library, ref) + (await libraryRefSource(ref).read());
+    const name = ejectedFileName(library, ref);
     const abs = join(root, name);
     const existed = await fileExists(abs);
     // Kept unless --force; and --force over identical bytes writes nothing either.
@@ -133,10 +168,12 @@ export async function ejectLibrary(opts: {
   }
 
   return {
-    library: opts.name,
+    library,
     root,
     files,
-    stillOptedIn: collection.libraries.filter((t) => splitLayerToken(t)[0] === opts.name),
+    stillOptedIn,
+    notCopied: addOnTokens(library).filter((t) =>
+      [...layerRefs(library, [splitLayerToken(t)[1]])].some((ref) => !wanted.has(ref))),
   };
 }
 
@@ -217,9 +254,12 @@ export function ownNodesByName(root: MetaData): Map<string, string> {
   return out;
 }
 
-/** Every project file carrying an eject marker, grouped by library. */
-async function ejectedFilesByLibrary(files: readonly string[]): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>();
+/** Every project file carrying an eject marker, with the ref it was copied from, grouped by
+ *  library. */
+async function ejectedFilesByLibrary(
+  files: readonly string[],
+): Promise<Map<string, { file: string; ref: string | undefined }[]>> {
+  const out = new Map<string, { file: string; ref: string | undefined }[]>();
   for (const file of files) {
     let head: string;
     try {
@@ -227,10 +267,10 @@ async function ejectedFilesByLibrary(files: readonly string[]): Promise<Map<stri
     } catch {
       continue;
     }
-    const match = new RegExp(`^${EJECT_MARKER} library=(\\S+)`, "m").exec(head);
+    const match = new RegExp(`^${EJECT_MARKER} library=(\\S+)(?: ref=(\\S+))?`, "m").exec(head);
     const library = match?.[1];
     if (library === undefined) continue;
-    out.set(library, [...(out.get(library) ?? []), file]);
+    out.set(library, [...(out.get(library) ?? []), { file, ref: match?.[2] }]);
   }
   return out;
 }
@@ -255,7 +295,8 @@ export async function libraryStaleness(cwd: string): Promise<LibraryStaleness[]>
   const selected = new Set(collection.libraries.map((t) => splitLayerToken(t)[0]));
 
   const rows: LibraryStaleness[] = [];
-  for (const [library, files] of [...byLibrary].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [library, copies] of [...byLibrary].sort(([a], [b]) => a.localeCompare(b))) {
+    const files = copies.map((c) => c.file);
     const row: LibraryStaleness = {
       library,
       files: files.map((f) => f.slice(cwd.length + 1)),
@@ -272,8 +313,13 @@ export async function libraryStaleness(cwd: string): Promise<LibraryStaleness[]>
 
     // Both trees WHOLE, never file by file: a db layer is nothing but `overlay: true`
     // redeclarations, so loading one alone is ERR_OVERLAY_NO_TARGET by construction.
-    const tokens = knownLibraryTokens().filter((t) => splitLayerToken(t)[0] === library);
-    const shipped = await new MetaDataLoader({ strict: true }).load(librarySources(tokens));
+    // An add-on layer counts only through the refs this project copied: one nobody ejected
+    // is not something the copy fell behind on.
+    const compared = layerRefs(library, baseLayers(library));
+    for (const { ref } of copies) if (ref !== undefined) compared.add(ref);
+    const shipped = await new MetaDataLoader({ strict: true }).load(
+      libraryRefs(library).filter((ref) => compared.has(ref)).map(libraryRefSource),
+    );
     const { FileSource } = await import("@metaobjectsdev/metadata/core");
     const local = await new MetaDataLoader({ strict: true }).load(
       files.map((f) => new FileSource(f)),

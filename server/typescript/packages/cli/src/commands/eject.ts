@@ -39,7 +39,7 @@ import {
 import { HTTP_RUNTIME_PACKAGE, OWNED_RUNTIME_DIR } from "@metaobjectsdev/codegen-ts";
 import { emitStructured, type OutputFormat } from "../lib/format.js";
 import {
-  ejectLibrary, ejectableLibraryNames, isLibraryName, libraryStaleness,
+  addOnTokens, ejectLibrary, ejectableLibraryNames, isLibraryName, libraryStaleness,
   type LibraryEjectResult,
 } from "../lib/library-eject.js";
 import { describeError } from "../lib/error-text.js";
@@ -582,7 +582,10 @@ async function listOutput(cwd: string): Promise<string> {
   lines.push("");
   // FR-043 — the shipped libraries, and how far this project's copies have drifted.
   lines.push("Shipped libraries (copy one into your own sources and own it):");
-  for (const name of ejectableLibraryNames()) lines.push(`  ${name}`);
+  for (const name of ejectableLibraryNames()) {
+    const addOns = addOnTokens(name);
+    lines.push(addOns.length === 0 ? `  ${name}` : `  ${name}  (add-ons, copied when named: ${addOns.join(", ")})`);
+  }
   lines.push("");
   const staleness = await libraryStaleness(cwd);
   if (staleness.length > 0) {
@@ -920,6 +923,12 @@ function reportLibrary(result: LibraryEjectResult): void {
         `copy BOTH load: additions take effect and deletions do NOT, because the library ` +
         `still declares what you removed. The loader refuses it outright ` +
         `(ERR_LIBRARY_PACKAGE_COLLISION) — your next command will fail until you do.`,
+    );
+  }
+  if (result.notCopied.length > 0) {
+    log.info(
+      `Not copied, because nothing asked for them: ${result.notCopied.join(", ")}. ` +
+        "Name one to copy it as well, as in `meta eject " + result.notCopied.at(-1) + "`.",
     );
   }
   log.info("`meta eject --list` reports how far your copy has drifted from the shipped one.");

@@ -424,7 +424,9 @@ class TestIamOrganisations:
     permission keys in the form ``@permission`` accepts."""
 
     @staticmethod
-    def _load(tmp_path: Path, permission: str = "purchasing.approve") -> LoadResult:
+    def _load(
+        tmp_path: Path, permission: str = "purchasing.approve", layer: str = "iam/db"
+    ) -> LoadResult:
         (tmp_path / "meta.app.yaml").write_text(
             textwrap.dedent(
                 f"""\
@@ -439,7 +441,7 @@ class TestIamOrganisations:
             ),
             encoding="utf-8",
         )
-        return load_directory(tmp_path, libraries=["iam/db"])
+        return load_directory(tmp_path, libraries=[layer])
 
     def test_the_documented_permission_key_is_a_valid_permission(self, tmp_path: Path) -> None:
         result = self._load(tmp_path)
@@ -482,3 +484,25 @@ class TestIamOrganisations:
         groups = next(c for c in user.children() if c.type == "relationship" and c.name == "groups")
         derived = derive_m2m_fields(groups, user)
         assert (derived.source_field, derived.target_field) == ("userId", "groupId")
+
+    @pytest.mark.parametrize(("base", "layer"), [("iam", "iam/signin"), ("iam/db", "iam/signin-db")])
+    def test_a_sign_in_layer_adds_six_records_that_hold_only_a_token_hash(
+        self, tmp_path: Path, base: str, layer: str
+    ) -> None:
+        def objects(token: str) -> dict[str, list[str]]:
+            result = self._load(tmp_path, layer=token)
+            assert not result.errors
+            assert result.root is not None
+            return {
+                o.name: [c.name for c in o.children()]
+                for o in result.root.children()
+                if isinstance(o, MetaObject)
+            }
+
+        before, after = objects(base), objects(layer)
+        assert {n: m for n, m in after.items() if n in before} == before
+        assert after.keys() - before.keys() == {
+            "ApiToken", "EmailDomain", "Invitation", "Session", "SignInConnection", "UserIdentity",
+        }
+        for name in ("ApiToken", "Invitation", "Session"):
+            assert [m for m in after[name] if m.startswith("token")] == ["tokenHash", "tokenPrefix"]

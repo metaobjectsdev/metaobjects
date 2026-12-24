@@ -129,7 +129,7 @@ fn the_shipped_libraries_load_clean_from_their_embedded_yaml() {
     let s = Scratch::new();
     s.write(
         ".metaobjects/config.json",
-        &json!({ "schema_version": 1, "libraries": ["iam", "iam/db", "ai", "ai/db"] }).to_string(),
+        &json!({ "schema_version": 1, "libraries": ["iam", "iam/db", "iam/signin", "iam/signin-db", "ai", "ai/db"] }).to_string(),
     );
     s.write("metaobjects/meta.users.yaml", USERS_YAML);
     let result = load(&s);
@@ -148,10 +148,14 @@ fn the_shipped_libraries_load_clean_from_their_embedded_yaml() {
 
 /// `iam/db` beside an operation guarded by `permission`.
 fn load_iam(permission: &str) -> metaobjects::loader::LoadResult {
+    load_iam_layer("iam/db", permission)
+}
+
+fn load_iam_layer(layer: &str, permission: &str) -> metaobjects::loader::LoadResult {
     let s = Scratch::new();
     s.write(
         ".metaobjects/config.json",
-        &json!({ "schema_version": 1, "libraries": ["iam/db"] }).to_string(),
+        &json!({ "schema_version": 1, "libraries": [layer] }).to_string(),
     );
     s.write(
         "metaobjects/meta.app.json",
@@ -219,4 +223,55 @@ fn iam_groups_roles_memberships_and_permission_keys_fit_an_organisation() {
     );
     // The colon form is refused, so the clean load above is not vacuous.
     assert!(!load_iam("purchasing:approve").errors.is_empty());
+}
+
+#[test]
+fn iam_sign_in_layers_add_six_records_that_hold_only_a_token_hash() {
+    let objects = |layer: &str| {
+        let result = load_iam_layer(layer, "purchasing.approve");
+        assert!(result.errors.is_empty(), "{layer}: {:?}", result.errors);
+        let tree = &result.tree;
+        tree.children(result.root)
+            .iter()
+            .filter(|&&c| tree.node(c).type_name == "object")
+            .map(|&c| {
+                let members: Vec<String> = tree
+                    .children(c)
+                    .iter()
+                    .map(|&m| tree.node(m).name.clone())
+                    .collect();
+                (tree.node(c).name.clone(), members)
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    for (base, layer) in [("iam", "iam/signin"), ("iam/db", "iam/signin-db")] {
+        let (before, after) = (objects(base), objects(layer));
+        let added: Vec<&str> = after
+            .keys()
+            .filter(|name| !before.contains_key(*name))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            added,
+            [
+                "ApiToken",
+                "EmailDomain",
+                "Invitation",
+                "Session",
+                "SignInConnection",
+                "UserIdentity"
+            ]
+        );
+        for (name, members) in &before {
+            assert_eq!(&after[name], members, "{layer} changed {name}");
+        }
+        for name in ["ApiToken", "Invitation", "Session"] {
+            let token_fields: Vec<&str> = after[name]
+                .iter()
+                .map(String::as_str)
+                .filter(|m| m.starts_with("token"))
+                .collect();
+            assert_eq!(token_fields, ["tokenHash", "tokenPrefix"], "{name}");
+        }
+    }
 }

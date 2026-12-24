@@ -1,0 +1,58 @@
+# library/iam/signin-db.yaml — the DB PERSISTENCE layer for signin.yaml.
+#
+# Opted into as `"iam/signin-db"`. That token also brings `iam/db`, because every table here
+# has a foreign key to `iam_user`, `iam_group` or `iam_role`.
+#
+# The same split as db.yaml: where the rows go and which lookups are worth an index, with one
+# exception. `EmailDomain` gets a partial unique key, whose predicate is SQL over a physical
+# column, and the `column` that pins that column's name whatever column naming the project uses.
+metadata:
+  package: metaobjects::iam
+  children:
+    - object.entity:
+        name: Invitation
+        overlay: true
+        children:
+          - source.rdb: { table: iam_invitation, role: primary }
+          # "who has been invited to this organisation, and has this address been already?"
+          - index.lookup: { name: ixInvitationOrganisation, fields: [organisationId, email] }
+
+    - object.entity:
+        name: Session
+        overlay: true
+        children:
+          - source.rdb: { table: iam_session, role: primary }
+          # "end every session of this user".
+          - index.lookup: { name: ixSessionUser, fields: [userId] }
+
+    - object.entity:
+        name: ApiToken
+        overlay: true
+        children:
+          - source.rdb: { table: iam_api_token, role: primary }
+          - index.lookup: { name: ixApiTokenUser, fields: [userId] }
+          - index.lookup: { name: ixApiTokenOrganisation, fields: [organisationId] }
+
+    - object.entity:
+        name: SignInConnection
+        overlay: true
+        children:
+          - source.rdb: { table: iam_sign_in_connection, role: primary }
+
+    - object.entity:
+        name: EmailDomain
+        overlay: true
+        children:
+          - source.rdb: { table: iam_email_domain, role: primary }
+          - field.timestamp: { name: verifiedAt, column: verified_at }
+          # At most one organisation holds a domain verified, on every database with partial
+          # indexes. It also serves the sign-in read, "whose domain is this?". MySQL has no
+          # partial indexes: see docs/features/libraries.md, "`iam`: the sign-in records".
+          - identity.secondary: { name: uqVerifiedEmailDomain, fields: [domain], where: "verified_at IS NOT NULL" }
+
+    - object.entity:
+        name: UserIdentity
+        overlay: true
+        children:
+          - source.rdb: { table: iam_user_identity, role: primary }
+          - index.lookup: { name: ixUserIdentityUser, fields: [userId] }

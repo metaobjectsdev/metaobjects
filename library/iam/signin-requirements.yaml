@@ -1,0 +1,195 @@
+# library/iam/signin-requirements.yaml — what the SIGN-IN records promise.
+#
+# Its own file rather than more of requirements.yaml: `implementedBy` is resolved, so a claim
+# about Session would be an unresolved reference in every project that took only `iam`. It
+# rides with signin.yaml in both sign-in layers. The reading rules at the top of
+# requirements.yaml apply here unchanged.
+metadata:
+  package: metaobjects::iam
+  children:
+    # ---- functional ---------------------------------------------------------
+    - requirement.functional:
+        name: signInRecords
+        level: 2
+        status: live
+        statement: Every fact a sign-in decision needs is a stored row, from the first invitation to the last revoked token.
+        counterexample: Sessions kept only in signed cookies, so that nobody can end one.
+        description: The records sign-in reads and writes. The code that signs a person in is the application's own.
+        children:
+          - requirement.functional:
+              name: invitations
+              level: 4
+              status: live
+              statement: A person is invited to one organisation by email address, and the invitation says who sent it, when it expires and what became of it.
+              counterexample: An invitation link that still works a year after it was sent.
+              implementedBy: [Invitation]
+              children:
+                - requirement.functional:
+                    name: invitationNamesItsRole
+                    level: 5
+                    status: live
+                    statement: An invitation names the role it grants, so the grant is decided by whoever invites and not by whoever accepts.
+                    counterexample: An acceptance page that takes the role from the link.
+                    implementedBy: [Invitation.roleId]
+                - requirement.functional:
+                    name: invitationStatesItsStatus
+                    level: 5
+                    status: live
+                    statement: An invitation says whether it is pending, accepted or revoked, and is pending when nothing is said.
+                    counterexample: A withdrawn invitation deleted, so nobody can say it was ever sent.
+                    implementedBy: [Invitation.status]
+
+          - requirement.functional:
+              name: sessions
+              level: 4
+              status: live
+              statement: Each signed-in device is a row with an expiry, a last use and a revocation time, so one session can be ended without the others.
+              counterexample: Signing out everywhere by changing a signing key for every user.
+              implementedBy: [Session]
+
+          - requirement.functional:
+              name: apiTokens
+              level: 4
+              status: live
+              statement: A program acts as one user in one organisation through a named token that can be revoked by itself.
+              counterexample: A token issued for one customer that reads another customer's data.
+              implementedBy: [ApiToken]
+
+          - requirement.functional:
+              name: expiredOrRevokedIsRefused
+              level: 4
+              status: partial
+              disposition: accepted
+              statement: An invitation, session or API token that has expired or been revoked is refused.
+              counterexample: A revoked API token that works until a nightly clean-up deletes its row.
+              notes: >-
+                The times are on the rows, and nothing in the schema compares them with now. The
+                adopter's sign-in code finds the row by the hash of what was presented, then
+                requires that revokedAt is empty and expiresAt has not passed, and for an
+                invitation that the status is pending.
+              implementedBy: [Invitation, Session, ApiToken]
+
+          - requirement.functional:
+              name: signInConnections
+              level: 4
+              status: live
+              statement: How an organisation's people sign in through an outside provider is data the organisation can change, not code.
+              counterexample: A branch per customer in the sign-in route.
+              implementedBy: [SignInConnection]
+              children:
+                - requirement.functional:
+                    name: clientSecretIsNamedNotStored
+                    level: 5
+                    status: live
+                    statement: A connection holds the name of the key that holds its client secret, never the client secret.
+                    counterexample: A database backup from which anyone can sign in as the application.
+                    implementedBy: [SignInConnection.clientSecretKeyName]
+
+          - requirement.functional:
+              name: emailDomains
+              level: 4
+              status: live
+              statement: An organisation's claim to an email domain carries the proof of control and the time it was verified.
+              counterexample: Anyone who types a company's domain into a form receiving its staff.
+              implementedBy: [EmailDomain]
+              children:
+                - requirement.functional:
+                    name: domainCarriesItsProof
+                    level: 5
+                    status: live
+                    statement: A domain keeps the text its owner publishes in DNS, so the claim can be checked again.
+                    counterexample: A `verified` flag with nothing to say what was checked.
+                    implementedBy: [EmailDomain.verificationRecord]
+                - requirement.functional:
+                    name: domainStatesWhenVerified
+                    level: 5
+                    status: live
+                    statement: A domain says when it was verified, and one that does not say so is only a claim.
+                    counterexample: An unverified domain already deciding where people sign in.
+                    implementedBy: [EmailDomain.verifiedAt]
+
+          - requirement.functional:
+              name: verifiedDomainHasOneOrganisation
+              level: 4
+              status: partial
+              disposition: accepted
+              statement: At most one organisation holds an email domain verified.
+              counterexample: Two organisations verified for one domain, and a sign-in that picks either.
+              notes: >-
+                The rule needs a unique key over verified rows only. The `iam/signin-db` layer
+                adds it on every database with partial indexes. MySQL has none, and an adopter
+                there checks it when a domain is verified. An adopter who takes only
+                `iam/signin` declares the partial key in the persistence layer they write.
+              implementedBy: [EmailDomain]
+
+          - requirement.functional:
+              name: outsideIdentities
+              level: 4
+              status: live
+              statement: A user is recognised at an outside provider by the provider's own id for them, unique within one connection.
+              counterexample: Matching on email address, so that a reassigned address opens the last owner's account.
+              implementedBy: [UserIdentity]
+              children:
+                - requirement.functional:
+                    name: identityHasProviderSubject
+                    level: 5
+                    status: live
+                    statement: A link holds the id the provider sends at sign-in.
+                    counterexample: A second user created because the person's display name changed.
+                    implementedBy: [UserIdentity.subject]
+                - requirement.functional:
+                    name: identityHasProvisioningId
+                    level: 5
+                    status: live
+                    statement: A link holds the id a provisioning service uses, so its updates reach the same user the person signs in as.
+                    counterexample: A directory removing someone whose sign-in account stays open under another row.
+                    implementedBy: [UserIdentity.externalId]
+
+          - requirement.functional:
+              name: signInStaysInItsOrganisation
+              level: 4
+              status: partial
+              disposition: accepted
+              statement: An invitation, a token and an outside identity give access only to the organisation they belong to.
+              counterexample: An invitation to one organisation that grants a role another organisation defined.
+              notes: >-
+                Each row names its organisation, an identity through its connection. The schema
+                does not compare them with anything else, so the adopter checks three things.
+                The organisation named must be a row that names itself, not a team. The role an
+                invitation grants must be built in or belong to that organisation. A sign-in or a
+                provisioning call must only touch memberships of its connection's organisation.
+              implementedBy: [Invitation, ApiToken, SignInConnection, UserIdentity]
+
+          - requirement.functional:
+              name: tokenHashIsNotServed
+              level: 4
+              status: partial
+              disposition: accepted
+              statement: No API returns the hash of a token.
+              counterexample: A generated list route for sessions that includes every hash.
+              notes: >-
+                No vocabulary marks a field as stored but never served, so a generated read route
+                for these entities returns the hash. The adopter leaves these entities out of the
+                route generator with its filter, and serves an `object.projection` that omits the
+                hash where a list of tokens is needed.
+              implementedBy: [Invitation, Session, ApiToken]
+
+    # ---- architectural: prohibitions in force --------------------------------
+
+    - requirement.architectural:
+        name: tokensStoredAsHashes
+        status: live
+        statement: An invitation, session or API token is stored only as a hash, with a short prefix that is not secret to tell it from others.
+        counterexample: A token column that support staff can read and use.
+        notes: >-
+          A token is long and random, so a plain fast hash such as SHA-256 is enough and lets
+          the row be found by the hash. A slow password hash is for secrets people choose. The
+          prefix must be a small part of a token long enough to be safe without it.
+        implementedBy: [Invitation, Session, ApiToken]
+
+    - requirement.architectural:
+        name: noReadableSecretInSignIn
+        status: live
+        statement: No sign-in record holds a secret that can be read back and used.
+        counterexample: A client secret, private key, refresh token or one-time code kept in a column.
+        implementedBy: [Invitation, Session, ApiToken, SignInConnection, EmailDomain, UserIdentity]
