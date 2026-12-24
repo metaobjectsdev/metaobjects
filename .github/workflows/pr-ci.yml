@@ -36,8 +36,8 @@ name: pr-ci
 #   rust    — fmt, clippy and the crate's tests (registry + metamodel corpora); preview
 #
 # THE REQUIRED CHECK: the final job, `pr-ci`, is the one branch protection requires
-# on main, beside `leak-scan`. It always runs and is green only when every lane that was selected passed, so the set of lanes can
-# change per PR without touching branch protection. Do not rename it.
+# on main, beside `leak-scan`. It always runs and is green only when every lane that was
+# selected passed, so the set of lanes can change per PR without touching branch protection. Do not rename it.
 #
 # SECURITY: this is a `pull_request` workflow on GitHub-hosted runners with a read-only
 # token and no secrets, so fork-submitted code cannot reach anything. It must NEVER move
