@@ -21,7 +21,12 @@ export type AuthorUpdate = Partial<AuthorInsert>;
 export const AuthorInsertSchema = z.object({
   name: z.string().min(1).max(120),
   email: z.string().min(1).max(320).regex(new RegExp("^(?:[^@]+@[^@]+)$")),
-  bio: z.string().max(500).optional().nullable(),
+  bio: z.string().max(500).optional(),
+});
+
+/** The body a create of Author accepts: AuthorInsertSchema, and an explicit null where the column may hold none. */
+export const AuthorInsertBodySchema = AuthorInsertSchema.extend({
+  bio: AuthorInsertSchema.shape.bio.nullable(),
 });
 
 export const AuthorUpdateSchema = z.object({
@@ -31,11 +36,11 @@ export const AuthorUpdateSchema = z.object({
 });
 
 /**
- * Typed create shape for Author: the insert schema's INPUT (pre-transform) type. A
+ * Typed create shape for Author: the create body schema's INPUT (pre-transform) type. A
  * renamed/dropped/misspelt field is a compile error at every `createAuthor` call site;
  * the schema still validates at runtime.
  */
-export type AuthorCreate = z.input<typeof AuthorInsertSchema>;
+export type AuthorCreate = z.input<typeof AuthorInsertBodySchema>;
 
 /**
  * Typed patch shape for Author: every settable field, optional (FR-035 PATCH). A

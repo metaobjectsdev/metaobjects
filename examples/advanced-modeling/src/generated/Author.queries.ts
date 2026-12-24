@@ -5,7 +5,7 @@
 import { eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { z } from "zod";
-import { type Author, AuthorInsertSchema, type AuthorPatch, AuthorUpdateSchema, authors } from "./Author";
+import { type Author, AuthorInsertBodySchema, type AuthorPatch, AuthorUpdateSchema, authors } from "./Author";
 
 type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
@@ -25,8 +25,8 @@ export async function listAuthors(db: Db, opts?: { limit?: number; offset?: numb
   return q;
 }
 
-export async function createAuthor(db: Db, data: z.input<typeof AuthorInsertSchema>): Promise<Author> {
-  const validated = AuthorInsertSchema.parse(data);
+export async function createAuthor(db: Db, data: z.input<typeof AuthorInsertBodySchema>): Promise<Author> {
+  const validated = AuthorInsertBodySchema.parse(data);
   const [author] = await db.insert(authors).values(validated).returning();
   return author!;
 }

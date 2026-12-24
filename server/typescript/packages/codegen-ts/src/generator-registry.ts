@@ -284,7 +284,7 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     factoryExport: "queriesFile",
     options: "filter?, target?",
     requires: ["entity"],
-    // zod: a TYPE-only import — the create inputs are `z.input<typeof <Entity>InsertSchema>`.
+    // zod: a TYPE-only import — the create inputs are `z.input` of the entity's create schema.
     runtimePeers: ["drizzle-orm", "zod"],
     configKeys: ["dialect", "extStyle", "pluralizeCollections", "collectionNameOverrides"],
     ejectable: ejectable("queries"),

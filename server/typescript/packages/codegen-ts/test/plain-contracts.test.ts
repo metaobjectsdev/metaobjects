@@ -281,7 +281,10 @@ async function pairs(root: MetaRoot, dialect?: Dialect, timestampMode?: "date" |
     // A discriminator base's Zod create schema has no discriminator and drops the one it is sent, so
     // it cannot say which subtype to make. The plain one is the union of the subtypes' instead.
     if (obj.attr("discriminator") !== undefined && obj.attr("discriminatorValue") === undefined) continue;
-    add(`${name}InsertSchema`, `parse${name}Create`, stamped);
+    // The body schema where the entity has one: it is the create that takes an explicit null. A
+    // subtype's base one, because its other body schema leaves the discriminator to the URL.
+    const create = [`${name}InsertBodyBaseSchema`, `${name}InsertBodySchema`].find((n) => zod[n] !== undefined);
+    add(create ?? `${name}InsertSchema`, `parse${name}Create`, stamped);
     // As it is read, a value object with no member sent as null is held to the same schema.
     if (isValue && wireFormatOf(root).nullMembers === "omit") add(`${name}InsertSchema`, `parse${name}`, stamped);
     add(`${name}UpdateSchema`, `parse${name}Patch`, stamped);
@@ -293,7 +296,7 @@ describe("the same verdict as the Zod contracts", () => {
   const sent = [
     "AddressInsertSchema / parseAddressCreate", "WindowInsertSchema / parseWindowCreate",
     "EverythingInsertSchema / parseEverythingCreate", "TicketInsertSchema / parseTicketCreate", "TicketUpdateSchema / parseTicketPatch",
-    "OrderInsertSchema / parseOrderCreate", "OrderUpdateSchema / parseOrderPatch",
+    "OrderInsertBodySchema / parseOrderCreate", "OrderUpdateSchema / parseOrderPatch",
   ];
   const read = ["AddressInsertSchema / parseAddress", "WindowInsertSchema / parseWindow", "EverythingInsertSchema / parseEverything"];
   interface Case { title: string; file: string; expected: string[]; dialect?: Dialect; mode?: "date" | "string"; nullMembers?: NullMembers }
@@ -305,9 +308,9 @@ describe("the same verdict as the Zod contracts", () => {
     { title: "the shop model, null members omitted", file: SHOP_MODEL, nullMembers: "omit", expected: [...sent, ...read, "OrderSchema / parseOrder"] },
     { title: "the rules model", file: RULES_MODEL, expected: ["DecisionInputInsertSchema / parseDecisionInputCreate"] },
     { title: "the fitness model", file: FITNESS_MODEL, nullMembers: "omit", expected: [
-      "AllTypesInsertSchema / parseAllTypesCreate", "BridgeAuthSchema / parseBridgeAuth", "ProgramViewSchema / parseProgramView",
+      "AllTypesInsertBodySchema / parseAllTypesCreate", "BridgeAuthSchema / parseBridgeAuth", "ProgramViewSchema / parseProgramView",
     ] },
-    { title: "the fitness model on MySQL, timestamps as Date", file: FITNESS_MODEL, nullMembers: "omit", dialect: "mysql", mode: "date", expected: ["AllTypesInsertSchema / parseAllTypesCreate"] },
+    { title: "the fitness model on MySQL, timestamps as Date", file: FITNESS_MODEL, nullMembers: "omit", dialect: "mysql", mode: "date", expected: ["AllTypesInsertBodySchema / parseAllTypesCreate"] },
   ];
   for (const { title, file, dialect, mode, nullMembers, expected } of cases) {
     test(title, async () => {

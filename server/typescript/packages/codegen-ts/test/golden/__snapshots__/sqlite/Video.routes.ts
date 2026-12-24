@@ -5,7 +5,14 @@
 import { mountCrudRoutes } from "@metaobjectsdev/runtime-ts/drizzle-fastify";
 import type { FastifyInstance } from "fastify";
 import { db } from "~/server/db";
-import { Video, VideoFilterAllowlist, VideoInsertSchema, VideoSortAllowlist, VideoUpdateSchema, videos } from "./Video";
+import {
+  Video,
+  VideoFilterAllowlist,
+  VideoInsertBodySchema,
+  VideoSortAllowlist,
+  VideoUpdateSchema,
+  videos,
+} from "./Video";
 
 /**
  * Mount the 5 standard REST endpoints for Video using Drizzle directly.
@@ -35,7 +42,7 @@ export async function videoRoutes(fastify: FastifyInstance) {
     path: Video.$path,
     db,
     table: videos,
-    insertSchema: VideoInsertSchema,
+    insertSchema: VideoInsertBodySchema,
     updateSchema: VideoUpdateSchema,
     filterAllowlist: VideoFilterAllowlist,
     sortAllowlist: VideoSortAllowlist,

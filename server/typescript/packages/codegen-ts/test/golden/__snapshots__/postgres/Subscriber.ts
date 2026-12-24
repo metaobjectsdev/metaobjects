@@ -43,9 +43,16 @@ function utcIsoTimestamp(v: string): string {
 export const SubscriberInsertSchema = z.object({
   email: z.string().min(1).max(255),
   firstName: z.string().min(1).max(100),
-  lastName: z.string().max(100).optional().nullable(),
+  lastName: z.string().max(100).optional(),
   subscribed: z.boolean().optional(),
   createdAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
+});
+
+/**
+ * The body a create of Subscriber accepts: SubscriberInsertSchema, and an explicit null where the column may hold none.
+ */
+export const SubscriberInsertBodySchema = SubscriberInsertSchema.extend({
+  lastName: SubscriberInsertSchema.shape.lastName.nullable(),
 });
 
 export const SubscriberUpdateSchema = z.object({
@@ -57,11 +64,11 @@ export const SubscriberUpdateSchema = z.object({
 });
 
 /**
- * Typed create shape for Subscriber: the insert schema's INPUT (pre-transform) type. A
+ * Typed create shape for Subscriber: the create body schema's INPUT (pre-transform) type. A
  * renamed/dropped/misspelt field is a compile error at every `createSubscriber` call site;
  * the schema still validates at runtime.
  */
-export type SubscriberCreate = z.input<typeof SubscriberInsertSchema>;
+export type SubscriberCreate = z.input<typeof SubscriberInsertBodySchema>;
 
 /**
  * Typed patch shape for Subscriber: every settable field, optional (FR-035 PATCH). A

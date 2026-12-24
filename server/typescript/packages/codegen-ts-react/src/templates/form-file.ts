@@ -68,6 +68,7 @@ import {
 import { humanize, valueObjectFor, numericInputControl } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import { tphDiscriminatorPin } from "@metaobjectsdev/codegen-ts/engine";
 import {
+  createTakesNull,
   crossFieldRefinement,
   hasInsertRefinements,
   insertSchemaFields,
@@ -383,9 +384,11 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const omitTph = (schema: string) => tphPin !== undefined
     ? `${schema}.omit({ ${tphPin.fieldName}: true })`
     : schema;
-  // A refined (cross-field) schema cannot be `.omit()`ed; codegen exports the refined,
-  // discriminator-less `<Name>InsertBodySchema` for exactly this TPH case.
+  // The create body: the insert schema plus an explicit null where a field takes one, and, for a
+  // subtype, without its discriminator (a refined schema cannot be `.omit()`ed, so codegen
+  // exports it that way). Where the entity module has none, the insert schema stands in.
   const refinedTph = tphPin !== undefined && hasInsertRefinements(entity);
+  const takesNull = ctx.entityCreateBody !== false && createTakesNull(entity);
   // A create is checked against the fields the form holds. A required field it does not show
   // could never pass here, and its refusal would have no input to appear beside, so it leaves
   // the form's check; the server's own check still asks for it.
@@ -395,14 +398,16 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const shownRules = crossFieldRefinement(entity, shown);
   const ownCreateSchema = hasInsertRefinements(entity)
     && (notShown.length > 0 || shownRules.rules.length < crossFieldRefinement(entity).rules.length);
-  const omitted = [...(tphPin !== undefined ? [tphPin.fieldName] : []), ...notShown];
+  // The form's own schema is built from the insert schema's shape, or the body's when it takes null.
+  const fromBody = takesNull || (refinedTph && !ownCreateSchema);
+  const omitted = [...(tphPin !== undefined && !fromBody ? [tphPin.fieldName] : []), ...notShown];
   const entityRef = w.use(entityName, entityFileSpec);
-  const insertSchemaName = w.use(refinedTph && !ownCreateSchema ? `${entityName}InsertBodySchema` : `${entityName}InsertSchema`, entityFileSpec);
+  const insertSchemaName = w.use(fromBody ? `${entityName}InsertBodySchema` : `${entityName}InsertSchema`, entityFileSpec);
   const updateSchemaName = w.use(`${entityName}UpdateSchema`, entityFileSpec);
   const rowType = w.useType(entityName, entityFileSpec, `${entityName}Row`);
   const insertSchema = ownCreateSchema
     ? CREATE_SCHEMA
-    : refinedTph || omitted.length === 0 ? insertSchemaName : `${insertSchemaName}${omitCall(omitted)}`;
+    : omitted.length === 0 ? insertSchemaName : `${insertSchemaName}${omitCall(omitted)}`;
   const updateSchema = omitTph(updateSchemaName);
   const formSchema = `props.defaultValues !== undefined ? ${updateSchema} : ${insertSchema}`;
 

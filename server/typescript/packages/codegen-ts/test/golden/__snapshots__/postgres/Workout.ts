@@ -28,7 +28,12 @@ export const WorkoutInsertSchema = z.object({
   weekId: z.number().int(),
   title: z.string().min(1).max(200),
   orderIndex: z.number().int(),
-  durationMinutes: z.number().int().optional().nullable(),
+  durationMinutes: z.number().int().optional(),
+});
+
+/** The body a create of Workout accepts: WorkoutInsertSchema, and an explicit null where the column may hold none. */
+export const WorkoutInsertBodySchema = WorkoutInsertSchema.extend({
+  durationMinutes: WorkoutInsertSchema.shape.durationMinutes.nullable(),
 });
 
 export const WorkoutUpdateSchema = z.object({
@@ -39,11 +44,11 @@ export const WorkoutUpdateSchema = z.object({
 });
 
 /**
- * Typed create shape for Workout: the insert schema's INPUT (pre-transform) type. A
+ * Typed create shape for Workout: the create body schema's INPUT (pre-transform) type. A
  * renamed/dropped/misspelt field is a compile error at every `createWorkout` call site;
  * the schema still validates at runtime.
  */
-export type WorkoutCreate = z.input<typeof WorkoutInsertSchema>;
+export type WorkoutCreate = z.input<typeof WorkoutInsertBodySchema>;
 
 /**
  * Typed patch shape for Workout: every settable field, optional (FR-035 PATCH). A

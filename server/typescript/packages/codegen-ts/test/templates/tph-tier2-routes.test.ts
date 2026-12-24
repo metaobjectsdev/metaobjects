@@ -97,8 +97,8 @@ describe("FR-017 Tier 2 — TPH routes file", () => {
     expect(out).toContain('Auth.$path + "/coupon"');
     // Scoped via the runtime discriminator option.
     expect(out).toContain('discriminator: { column: "type", value: "Bridge" }');
-    // Create body OMITS the discriminator.
-    expect(out).toContain("BridgeAuthInsertSchema.omit({ type: true })");
+    // The create body schema carries no discriminator: the URL pins it.
+    expect(out).toContain("insertSchema: BridgeAuthInsertBodySchema,");
   });
 
   test("the polymorphic mount sends a decimal only a subtype declares as its canonical string", async () => {

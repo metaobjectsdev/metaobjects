@@ -164,7 +164,7 @@ describe("buildApiModel — entity with a PK", () => {
     const validation = unit(model, "Product")
       .symbols.filter((s) => s.kind === "validation")
       .map((s) => s.name);
-    expect(validation).toEqual(["ProductInsertSchema", "ProductUpdateSchema"]);
+    expect(validation).toEqual(["ProductInsertSchema", "ProductInsertBodySchema", "ProductUpdateSchema"]);
   });
 
   test("the documented endpoint carries the project's apiPrefix", async () => {
@@ -251,6 +251,7 @@ describe("buildApiModel — SKIP rules", () => {
       "updateBridgeAuth",
       "deleteBridgeAuthById",
       "BridgeAuthInsertSchema",
+      "BridgeAuthInsertBodySchema",
       "BridgeAuthUpdateSchema",
     ]) {
       expect(subNames).not.toContain(invented);

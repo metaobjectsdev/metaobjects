@@ -200,10 +200,10 @@ describe("renderRoutesFileHono — source-aware dispatch", () => {
       expect(out).not.toContain("@metaobjectsdev/runtime-ts/drizzle-fastify");
     });
 
-    test("imports InsertSchema and UpdateSchema", async () => {
+    test("imports the create body schema and UpdateSchema", async () => {
       const { entity, ctx } = await loadVanillaFixture();
       const out = renderRoutesFileHono(entity, ctx);
-      expect(out).toContain("PostInsertSchema");
+      expect(out).toContain("PostInsertBodySchema");
       expect(out).toContain("PostUpdateSchema");
     });
 

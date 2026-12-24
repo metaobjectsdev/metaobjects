@@ -8,7 +8,7 @@ import { db } from "../db";
 import {
   Author,
   AuthorFilterAllowlist,
-  AuthorInsertSchema,
+  AuthorInsertBodySchema,
   AuthorSortAllowlist,
   AuthorUpdateSchema,
   authors,
@@ -43,7 +43,7 @@ export async function authorRoutes(fastify: FastifyInstance) {
       path: Author.$path,
       db,
       table: authors,
-      insertSchema: AuthorInsertSchema,
+      insertSchema: AuthorInsertBodySchema,
       updateSchema: AuthorUpdateSchema,
       filterAllowlist: AuthorFilterAllowlist,
       sortAllowlist: AuthorSortAllowlist,

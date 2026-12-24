@@ -288,6 +288,11 @@ export interface GeneratorProvides {
    *  runner takes this generator's target as the entity-module target for cross-target imports,
    *  and the api reference documents the model only when something provides it. */
   readonly entityModule?: boolean;
+  /** Beside each entity's (or, in the contract modules, each contract's) insert schema, the
+   *  `<Entity>InsertBodySchema` a create is parsed with where a field takes an explicit null.
+   *  The queries, routes, service and form generators import it only when it is declared here,
+   *  and `<Entity>InsertSchema` otherwise. */
+  readonly createBody?: boolean;
   /** The `<Entity>.queries.ts` data-access modules. The api reference documents the query
    *  helpers only when something provides them. */
   readonly queries?: boolean;
@@ -325,6 +330,7 @@ export function providesOf(g: Generator): GeneratorProvides {
   const p = g.provides ?? {};
   return {
     entityModule: p.entityModule === true,
+    createBody: p.createBody === true,
     queries: p.queries === true,
     names: p.names === true,
     reportExport: p.reportExport === true,

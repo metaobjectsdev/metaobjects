@@ -15,7 +15,8 @@
 //                        (templates/queries.ts — exact spellings via naming.ts)
 //       - rest         : the 5 CRUD endpoints the routes generator mounts at the
 //                        entity's $path (read-only set for projections)
-//       - validation   : <Name>InsertSchema / <Name>UpdateSchema (zod-validators)
+//       - validation   : <Name>InsertSchema / <Name>InsertBodySchema (where a create
+//                        takes null) / <Name>UpdateSchema (zod-validators)
 //   • template.output:
 //       - extractor    : extract<Name> / extractLenient<Name> (templates/extractor.ts)
 //                        — ONLY when @format is json/xml (extractor generator gate)
@@ -135,6 +136,7 @@ import {
 import { getPkInfo } from "../pk-resolver.js";
 import { responseShape } from "../templates/find-inbound.js";
 import { isTphSubtype } from "../tph.js";
+import { createTakesNull } from "../templates/zod-validators.js";
 import { isTphDiscriminatorBase } from "../templates/tph-discriminator.js";
 import { isCallableEntity } from "../templates/callable-file.js";
 import { hasItemRoute, servedPath, servesReadApi } from "../api-surface.js";
@@ -614,8 +616,8 @@ function dataAccessSymbols(
       signature: `${create}(db: Db, data: ${name}Create): Promise<${name}>`,
       params: [`db: Db`, `data: ${name}Create`],
       returns: `Promise<${name}>`,
-      throws: `ZodError when data fails ${name}InsertSchema validation.`,
-      usage: `Validate (via ${name}InsertSchema) and insert a new ${name}.`,
+      throws: `ZodError when data fails ${createSchemaName(obj)} validation.`,
+      usage: `Validate (via ${createSchemaName(obj)}) and insert a new ${name}.`,
       fields: createShape,
     },
     {
@@ -641,14 +643,21 @@ function dataAccessSymbols(
   ];
 }
 
-/** The two zod schemas the validator generator emits per entity. The route +
- *  queries generators import these exact names (<Name>InsertSchema /
- *  <Name>UpdateSchema), so the spelling is verified against their usage. */
+/** The schema a create of `obj` is validated with, as the zod-validators section names it. */
+function createSchemaName(obj: MetaObject): string {
+  return `${obj.name}${createTakesNull(obj) ? "InsertBodySchema" : "InsertSchema"}`;
+}
+
+/** The zod schemas the validator generator emits per entity. The route +
+ *  queries generators import these exact names (<Name>InsertSchema or
+ *  <Name>InsertBodySchema, and <Name>UpdateSchema), so the spelling is verified
+ *  against their usage. */
 function validationSymbols(obj: MetaObject, entityMod: string): ApiSymbol[] {
   const name = obj.name;
   // The zod schemas are composed INTO the entity file (entity-file.ts calls
   // renderZodValidators), so they import from the same `<Name>` module. The
   // documented field shapes ARE those schemas' accepted shapes.
+  const takesNull = createTakesNull(obj);
   return [
     {
       name: `${name}InsertSchema`,
@@ -656,9 +665,20 @@ function validationSymbols(obj: MetaObject, entityMod: string): ApiSymbol[] {
       importPath: entityMod,
       signature: `${name}InsertSchema: ZodType`,
       returns: `ZodType`,
-      usage: `Zod schema validating the body of a create<${name}> / POST request (auto-generated PKs excluded).`,
+      usage: takesNull
+        ? `Zod schema to build your own create rules on (auto-generated PKs excluded). Takes no null.`
+        : `Zod schema validating the body of a create<${name}> / POST request (auto-generated PKs excluded).`,
       fields: createFieldShapes(obj),
     },
+    ...(takesNull ? [{
+      name: createSchemaName(obj),
+      kind: "validation" as const,
+      importPath: entityMod,
+      signature: `${createSchemaName(obj)}: ZodType`,
+      returns: `ZodType`,
+      usage: `Zod schema validating the body of a create<${name}> / POST request: ${name}InsertSchema, and an explicit null where the column may hold none.`,
+      fields: createFieldShapes(obj),
+    }] : []),
     {
       name: `${name}UpdateSchema`,
       kind: "validation",
@@ -733,7 +753,7 @@ function restSymbols(
     symbols.push(ep("GET", `${path}/:id`, `Fetch a single ${name} by id (404 when not found).`, modelShape));
   }
   if (mounted.has("create")) {
-    symbols.push(ep("POST", path, `Create a ${name} (body validated by ${name}InsertSchema).`, createShape));
+    symbols.push(ep("POST", path, `Create a ${name} (body validated by ${createSchemaName(obj)}).`, createShape));
   }
   if (mounted.has("update")) {
     symbols.push(
@@ -962,7 +982,7 @@ function restHonoSymbols(
     symbols.push(ep("GET", `${path}/:id`, `[Hono] Fetch a single ${name} by id (404 when not found).`, modelShape));
   }
   if (mounted.has("create")) {
-    symbols.push(ep("POST", path, `[Hono] Create a ${name} (body validated by ${name}InsertSchema).`, createShape));
+    symbols.push(ep("POST", path, `[Hono] Create a ${name} (body validated by ${createSchemaName(obj)}).`, createShape));
   }
   if (mounted.has("update")) {
     symbols.push(

@@ -108,7 +108,7 @@ describe("FR-017 Tier 2 — polymorphic base queries", () => {
     expect(out).toContain('"Bridge"');
     expect(out).toContain("BridgeAuthSchema");
     // Per-subtype create validates against the subtype insert schema.
-    expect(out).toContain("BridgeAuthInsertSchema");
+    expect(out).toContain("BridgeAuthInsertBodyBaseSchema");
   });
 });
 

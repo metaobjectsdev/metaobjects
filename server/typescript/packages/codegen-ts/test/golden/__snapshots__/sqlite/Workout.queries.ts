@@ -5,7 +5,7 @@
 import { eq, inArray } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
-import { type Workout, WorkoutInsertSchema, type WorkoutPatch, WorkoutUpdateSchema, workouts } from "./Workout";
+import { type Workout, WorkoutInsertBodySchema, type WorkoutPatch, WorkoutUpdateSchema, workouts } from "./Workout";
 
 type Db = BaseSQLiteDatabase<"sync" | "async", unknown, Record<string, unknown>>;
 
@@ -25,8 +25,8 @@ export async function listWorkouts(db: Db, opts?: { limit?: number; offset?: num
   return q;
 }
 
-export async function createWorkout(db: Db, data: z.input<typeof WorkoutInsertSchema>): Promise<Workout> {
-  const validated = WorkoutInsertSchema.parse(data);
+export async function createWorkout(db: Db, data: z.input<typeof WorkoutInsertBodySchema>): Promise<Workout> {
+  const validated = WorkoutInsertBodySchema.parse(data);
   const [workout] = await db.insert(workouts).values(validated).returning();
   return workout!;
 }

@@ -5,7 +5,7 @@
 import { eq, inArray } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { z } from "zod";
-import { type Program, ProgramInsertSchema, type ProgramPatch, ProgramUpdateSchema, programs } from "./Program";
+import { type Program, ProgramInsertBodySchema, type ProgramPatch, ProgramUpdateSchema, programs } from "./Program";
 
 type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
@@ -25,8 +25,8 @@ export async function listPrograms(db: Db, opts?: { limit?: number; offset?: num
   return q;
 }
 
-export async function createProgram(db: Db, data: z.input<typeof ProgramInsertSchema>): Promise<Program> {
-  const validated = ProgramInsertSchema.parse(data);
+export async function createProgram(db: Db, data: z.input<typeof ProgramInsertBodySchema>): Promise<Program> {
+  const validated = ProgramInsertBodySchema.parse(data);
   const [program] = await db.insert(programs).values(validated).returning();
   return program!;
 }

@@ -6,7 +6,7 @@ import { useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { z } from "zod";
-import { Author, AuthorInsertSchema, type Author as AuthorRow, AuthorUpdateSchema } from "./Author";
+import { Author, AuthorInsertBodySchema, type Author as AuthorRow, AuthorUpdateSchema } from "./Author";
 
 const BLANK_OPTIONAL_FIELDS = ["bio"] as const;
 
@@ -52,7 +52,7 @@ export function AuthorForm(props: AuthorFormProps): ReactElement {
     Author,
     z.preprocess(
       (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
-      props.defaultValues !== undefined ? AuthorUpdateSchema : AuthorInsertSchema,
+      props.defaultValues !== undefined ? AuthorUpdateSchema : AuthorInsertBodySchema,
     ),
     props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
   );

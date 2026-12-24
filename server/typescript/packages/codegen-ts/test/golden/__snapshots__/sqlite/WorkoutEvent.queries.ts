@@ -7,7 +7,7 @@ import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
 import {
   type WorkoutEvent,
-  WorkoutEventInsertSchema,
+  WorkoutEventInsertBodySchema,
   type WorkoutEventPatch,
   WorkoutEventUpdateSchema,
   workoutEvents,
@@ -31,8 +31,8 @@ export async function listWorkoutEvents(db: Db, opts?: { limit?: number; offset?
   return q;
 }
 
-export async function createWorkoutEvent(db: Db, data: z.input<typeof WorkoutEventInsertSchema>): Promise<WorkoutEvent> {
-  const validated = WorkoutEventInsertSchema.parse(data);
+export async function createWorkoutEvent(db: Db, data: z.input<typeof WorkoutEventInsertBodySchema>): Promise<WorkoutEvent> {
+  const validated = WorkoutEventInsertBodySchema.parse(data);
   const [workoutEvent] = await db.insert(workoutEvents).values(validated).returning();
   return workoutEvent!;
 }

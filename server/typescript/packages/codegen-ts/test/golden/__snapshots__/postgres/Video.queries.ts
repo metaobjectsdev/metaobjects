@@ -5,7 +5,7 @@
 import { eq, inArray } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { z } from "zod";
-import { type Video, VideoInsertSchema, type VideoPatch, VideoUpdateSchema, videos } from "./Video";
+import { type Video, VideoInsertBodySchema, type VideoPatch, VideoUpdateSchema, videos } from "./Video";
 
 type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
@@ -25,8 +25,8 @@ export async function listVideos(db: Db, opts?: { limit?: number; offset?: numbe
   return q;
 }
 
-export async function createVideo(db: Db, data: z.input<typeof VideoInsertSchema>): Promise<Video> {
-  const validated = VideoInsertSchema.parse(data);
+export async function createVideo(db: Db, data: z.input<typeof VideoInsertBodySchema>): Promise<Video> {
+  const validated = VideoInsertBodySchema.parse(data);
   const [video] = await db.insert(videos).values(validated).returning();
   return video!;
 }

@@ -42,6 +42,7 @@ import {
 import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers } from "../routes-expose.js";
 import { effectivePackage } from "../docs-paths.js";
 import { httpRuntimeSpecifier } from "../owned-runtime.js";
+import { createBodySchema } from "./zod-validators.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 
 export function renderRoutesFileHono(
@@ -159,7 +160,7 @@ export function writeRoutesFileHono(
   // have, producing a 500. Fastify has done this since #214; Hono was simply never
   // wired, exactly as it was never wired for #286's `.all()`/`.get()` fix.
   const tableRef = fromEntity(ctx.collectionName(entityName));
-  const insertRef = fromEntity(`${entityName}InsertSchema`);
+  const insertRef = createBodySchema(entity, fromEntity, ctx.entityCreateBody);
   const updateRef = fromEntity(`${entityName}UpdateSchema`);
   const filterRef = fromEntity(`${entityName}FilterAllowlist`);
   const sortRef = fromEntity(`${entityName}SortAllowlist`);

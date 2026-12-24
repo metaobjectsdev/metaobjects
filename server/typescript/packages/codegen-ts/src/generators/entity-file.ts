@@ -56,7 +56,9 @@ export const entityFile = function entityFile(opts?: EntityFileOpts): Generator 
 
   const generator: Generator = {
     name: "entity-file",
-    provides: { entityModule: true },
+    // A `writer` that replaces the validators section writes its own schemas, so it is not taken
+    // to declare the create body ones.
+    provides: { entityModule: true, createBody: EntityFileWriter.writesCreateBody(Writer) },
     generate: async (ctx: GenContext): Promise<EmittedFile[]> => {
       const files = await perEntityEmit(ctx);
       // FR-019: emit the shared-enums module ONCE per run, into the entity-module

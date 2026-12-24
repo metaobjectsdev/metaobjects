@@ -31,13 +31,23 @@ export const ProgramStatusEnum = z.enum(["draft", "published", "archived"]);
 
 export const ProgramInsertSchema = z.object({
   title: z.string().min(1).max(200),
-  status: z.enum(["draft", "published", "archived"]).optional().nullable(),
-  summary: z.string().max(2000).optional().nullable(),
-  priceCents: z.number().int().optional().nullable(),
-  coverKey: z.string().max(80).optional().nullable(),
+  status: z.enum(["draft", "published", "archived"]).optional(),
+  summary: z.string().max(2000).optional(),
+  priceCents: z.number().int().optional(),
+  coverKey: z.string().max(80).optional(),
   authorId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid"),
-  syllabus: z.array(SyllabusSectionInsertSchema).optional().nullable(),
-  instructorProfile: InstructorProfileInsertSchema.optional().nullable(),
+  syllabus: z.array(SyllabusSectionInsertSchema).optional(),
+  instructorProfile: InstructorProfileInsertSchema.optional(),
+});
+
+/** The body a create of Program accepts: ProgramInsertSchema, and an explicit null where the column may hold none. */
+export const ProgramInsertBodySchema = ProgramInsertSchema.extend({
+  status: ProgramInsertSchema.shape.status.nullable(),
+  summary: ProgramInsertSchema.shape.summary.nullable(),
+  priceCents: ProgramInsertSchema.shape.priceCents.nullable(),
+  coverKey: ProgramInsertSchema.shape.coverKey.nullable(),
+  syllabus: ProgramInsertSchema.shape.syllabus.nullable(),
+  instructorProfile: ProgramInsertSchema.shape.instructorProfile.nullable(),
 });
 
 export const ProgramUpdateSchema = z.object({
@@ -52,11 +62,11 @@ export const ProgramUpdateSchema = z.object({
 });
 
 /**
- * Typed create shape for Program: the insert schema's INPUT (pre-transform) type. A
+ * Typed create shape for Program: the create body schema's INPUT (pre-transform) type. A
  * renamed/dropped/misspelt field is a compile error at every `createProgram` call site;
  * the schema still validates at runtime.
  */
-export type ProgramCreate = z.input<typeof ProgramInsertSchema>;
+export type ProgramCreate = z.input<typeof ProgramInsertBodySchema>;
 
 /**
  * Typed patch shape for Program: every settable field, optional (FR-035 PATCH). A

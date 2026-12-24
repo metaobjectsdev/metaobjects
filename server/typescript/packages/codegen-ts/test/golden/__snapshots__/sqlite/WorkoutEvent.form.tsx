@@ -8,7 +8,7 @@ import type { SubmitHandler } from "react-hook-form";
 import { z } from "zod";
 import {
   WorkoutEvent,
-  WorkoutEventInsertSchema,
+  WorkoutEventInsertBodySchema,
   type WorkoutEvent as WorkoutEventRow,
   WorkoutEventUpdateSchema,
 } from "./WorkoutEvent";
@@ -57,7 +57,7 @@ export function WorkoutEventForm(props: WorkoutEventFormProps): ReactElement {
     WorkoutEvent,
     z.preprocess(
       (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
-      props.defaultValues !== undefined ? WorkoutEventUpdateSchema : WorkoutEventInsertSchema,
+      props.defaultValues !== undefined ? WorkoutEventUpdateSchema : WorkoutEventInsertBodySchema,
     ),
     props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
   );

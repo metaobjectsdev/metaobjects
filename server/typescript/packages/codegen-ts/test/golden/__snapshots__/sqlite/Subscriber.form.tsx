@@ -8,7 +8,7 @@ import type { SubmitHandler } from "react-hook-form";
 import { z } from "zod";
 import {
   Subscriber,
-  SubscriberInsertSchema,
+  SubscriberInsertBodySchema,
   type Subscriber as SubscriberRow,
   SubscriberUpdateSchema,
 } from "./Subscriber";
@@ -57,7 +57,7 @@ export function SubscriberForm(props: SubscriberFormProps): ReactElement {
     Subscriber,
     z.preprocess(
       (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
-      props.defaultValues !== undefined ? SubscriberUpdateSchema : SubscriberInsertSchema,
+      props.defaultValues !== undefined ? SubscriberUpdateSchema : SubscriberInsertBodySchema,
     ),
     props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
   );

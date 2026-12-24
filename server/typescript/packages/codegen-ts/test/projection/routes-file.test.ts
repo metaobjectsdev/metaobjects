@@ -283,10 +283,10 @@ describe("renderRoutesFile — source-aware dispatch", () => {
       expect(out).toContain("post");
     });
 
-    test("imports InsertSchema and UpdateSchema", async () => {
+    test("imports the create body schema and UpdateSchema", async () => {
       const { entity, ctx } = await loadVanillaFixture();
       const out = renderRoutesFile(entity, ctx);
-      expect(out).toContain("PostInsertSchema");
+      expect(out).toContain("PostInsertBodySchema");
       expect(out).toContain("PostUpdateSchema");
     });
 

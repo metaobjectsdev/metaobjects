@@ -44,7 +44,7 @@ import {
 import { pkInfoOf } from "@metaobjectsdev/codegen-ts/engine";
 import type { RelationEntry } from "@metaobjectsdev/codegen-ts/engine";
 import { isTphDiscriminatorBase, tphPlan } from "./tph-discriminator.js";
-import { hasInsertRefinements } from "./zod-validators.js";
+import { createBodySchema } from "./zod-validators.js";
 import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers, intersectExpose, TPH_POLYMORPHIC_VERBS } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
 import { tphDiscriminatorPin, tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
@@ -172,7 +172,7 @@ export function writeRoutesFile(
   const constRef = fromEntity(entityName);
   const tableRef = fromEntity(ctx.collectionName(entityName));
   const readView = isWriteThrough(entity) ? [`readView: ${fromEntity(`${camelName}View`)},`] : [];
-  const insertRef = fromEntity(`${entityName}InsertSchema`);
+  const insertRef = createBodySchema(entity, fromEntity, ctx.entityCreateBody);
   const updateRef = fromEntity(`${entityName}UpdateSchema`);
   const filterRef = fromEntity(`${entityName}FilterAllowlist`);
   const sortRef = fromEntity(`${entityName}SortAllowlist`);
@@ -591,11 +591,7 @@ function writeTphRoutesFile(
         ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(sub), sub.name, ctx.extStyle,
       );
       const fromSub = (name: string): string => w.use(name, subFileSpec);
-      // A subtype with cross-field rules has a refined InsertSchema, which Zod will not
-      // `.omit()`; its codegen exports the discriminator-less refined body instead.
-      const insertBody = hasInsertRefinements(sub)
-        ? fromSub(`${sub.name}InsertBodySchema`)
-        : `${fromSub(`${sub.name}InsertSchema`)}.omit({ ${discField}: true })`;
+      const insertBody = createBodySchema(sub, fromSub, ctx.entityCreateBody);
       // FR-036 Program B: the per-subtype UPDATE must carry the FR-035 present-key
       // tristate (a non-@required subtype column accepts an explicit null → clears;
       // a @required column's explicit null is rejected). The subtype's own

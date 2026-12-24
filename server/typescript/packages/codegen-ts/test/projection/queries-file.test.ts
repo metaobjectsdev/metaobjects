@@ -138,10 +138,10 @@ describe("renderQueriesFile — source-aware dispatch", () => {
   });
 
   describe("vanilla entity path (full CRUD — regression guard)", () => {
-    test("still imports InsertSchema and emits create/update", async () => {
+    test("still imports the create body schema and emits create/update", async () => {
       const { entity, ctx } = await loadVanillaFixture();
       const out = renderQueriesFile(entity, ctx);
-      expect(out).toContain("PostInsertSchema");
+      expect(out).toContain("PostInsertBodySchema");
       expect(out).toContain("createPost");
       expect(out).toContain("updatePost");
     });

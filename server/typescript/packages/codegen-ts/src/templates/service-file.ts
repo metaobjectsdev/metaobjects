@@ -19,7 +19,7 @@
 
 import { TYPE_FIELD, crudPermission, resolveColumnName, type MetaObject } from "@metaobjectsdev/metadata";
 import { pkInfoOf } from "../pk-resolver.js";
-import { hasInsertRefinements } from "./zod-validators.js";
+import { createBodySchema, createTakesNull, hasInsertRefinements } from "./zod-validators.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { withExtIfRelative, type RenderContext } from "../render-context.js";
 import { decimalColumnsMembers, knownFieldsMembers, paginationMembers, restPath, writeDeniedColumnsMembers } from "../api-surface.js";
@@ -379,15 +379,12 @@ function renderOperation(
     w.blank();
     if (op === "create") {
       const insertRow = w.use("insertRow", runtime);
-      // A single-table subtype's body omits the discriminator: the path names the subtype. One with
-      // cross-field rules has a refined schema, which Zod will not `.omit()`: its entity module
-      // exports the discriminator-less body schema instead.
-      const schema =
-        disc === undefined
-          ? w.use(`${name}InsertSchema`, mods.contract)
-          : hasInsertRefinements(obj)
-            ? w.use(`${name}InsertBodySchema`, mods.entity)
-            : `${w.use(`${name}InsertSchema`, mods.contract)}.omit({ ${disc.field}: true })`;
+      // The contract's body schema. A single-table subtype's omits the discriminator: the path names
+      // the subtype. A refined one's comes from the entity module when the contract writes no
+      // null-taking body.
+      const contractBody = ctx.contractCreateBody !== false && createTakesNull(obj);
+      const schemaModule = !contractBody && disc !== undefined && hasInsertRefinements(obj) ? mods.entity : mods.contract;
+      const schema = createBodySchema(obj, (n) => w.use(n, schemaModule), contractBody);
       const input = createInputType(w, e, path, ctx);
       w.doc(
         ...(tx

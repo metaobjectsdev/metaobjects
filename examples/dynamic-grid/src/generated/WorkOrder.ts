@@ -64,8 +64,18 @@ export const WorkOrderInsertSchema = z.object({
   status: z.enum(["open", "in_progress", "blocked", "done"]).optional(),
   priority: z.enum(["low", "normal", "urgent"]).optional(),
   customerId: z.number().int(),
-  technicianId: z.number().int().optional().nullable(),
-  estimatedHours: z.union([z.string(), z.number()]).transform((v, ctx) => decimalWrite(v, ctx, 6, 2)).optional().nullable(),
-  dueOn: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)$/, "must be an ISO date (YYYY-MM-DD)").optional().nullable(),
-  notes: z.string().max(2000).optional().nullable(),
+  technicianId: z.number().int().optional(),
+  estimatedHours: z.union([z.string(), z.number()]).transform((v, ctx) => decimalWrite(v, ctx, 6, 2)).optional(),
+  dueOn: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)$/, "must be an ISO date (YYYY-MM-DD)").optional(),
+  notes: z.string().max(2000).optional(),
+});
+
+/**
+ * The body a create of WorkOrder accepts: WorkOrderInsertSchema, and an explicit null where the column may hold none.
+ */
+export const WorkOrderInsertBodySchema = WorkOrderInsertSchema.extend({
+  technicianId: WorkOrderInsertSchema.shape.technicianId.nullable(),
+  estimatedHours: WorkOrderInsertSchema.shape.estimatedHours.nullable(),
+  dueOn: WorkOrderInsertSchema.shape.dueOn.nullable(),
+  notes: WorkOrderInsertSchema.shape.notes.nullable(),
 });
