@@ -126,9 +126,60 @@ export function nextPackRcIter({ baseVersion, privateVersions = [], publicVersio
   return taken.length > 0 ? Math.max(...taken) + 1 : 1;
 }
 
+/**
+ * The newest `<X.Y.Z>-rc.<N>` a version list holds, compared as (X, Y, Z, N); `null` when the
+ * list holds none. Entries that are not an `-rc.N` of an X.Y.Z are skipped — the list is
+ * whatever the registry returns, dist-tags and plain releases included.
+ */
+export function newestPackRc(versions) {
+  const re = /^(\d+\.\d+\.\d+)-rc\.(\d+)$/;
+  let best = null;
+  let bestBase = null;
+  let bestIter = -1;
+  for (const v of versions) {
+    const m = re.exec(v);
+    if (m === null) continue;
+    const iter = Number(m[2]);
+    if (best === null || compareSemver(m[1], bestBase) > 0 || (compareSemver(m[1], bestBase) === 0 && iter > bestIter)) {
+      best = v;
+      bestBase = m[1];
+      bestIter = iter;
+    }
+  }
+  return best;
+}
+
+/**
+ * A pack that depends on a sibling pack through `workspace:*` is published naming the exact
+ * private version of that sibling — the newest private `-rc.N` the registry holds for it
+ * (`siblingVersions`: sibling package name -> the versions the private registry lists for it).
+ * A sibling with no `-rc.N` is a refusal, not a guess: a published `workspace:*` dependency
+ * names nothing a consumer can install, so the sibling's own pre-release must exist first.
+ */
+export function pinSiblingPackVersions(pkg, siblingVersions) {
+  const deps = pkg.dependencies ?? {};
+  const pinned = {};
+  let changed = false;
+  for (const [name, range] of Object.entries(deps)) {
+    if (!name.startsWith("@metaobjectsdev/pack-") || range !== "workspace:*") {
+      pinned[name] = range;
+      continue;
+    }
+    const rc = newestPackRc(siblingVersions[name] ?? []);
+    if (rc === null) {
+      throw new Error(
+        `${pkg.name} depends on sibling pack ${name} through workspace:*, and the private registry holds no -rc.N of it: publish ${name} first`,
+      );
+    }
+    pinned[name] = rc;
+    changed = true;
+  }
+  return changed ? { ...pkg, dependencies: pinned } : pkg;
+}
+
 /** Build the temporary publishable `package.json` for a pack pre-release (always restored on exit). */
-export function preparePackPackageJson(pkg, rcVersion) {
-  const out = { ...pkg, version: rcVersion };
+export function preparePackPackageJson(pkg, rcVersion, siblingVersions = {}) {
+  const out = { ...pinSiblingPackVersions(pkg, siblingVersions), version: rcVersion };
   delete out.private;
   if (Array.isArray(out.files) && !out.files.includes("CHANGELOG.md")) {
     out.files = [...out.files, "CHANGELOG.md"];
@@ -280,6 +331,16 @@ async function main() {
   const rcVersion = `${baseVersion}-rc.${iter}`;
   ok(`selected pre-release version: ${packageName}@${rcVersion}`);
 
+  // A sibling pack this one depends on through workspace:* is pinned to the newest private
+  // -rc.N of it; a sibling the registry holds none of refuses the publish. Their versions are
+  // fetched here, and the publishable manifest is built before anything on disk is touched.
+  const siblingVersions = {};
+  for (const [name, range] of Object.entries(pkg.dependencies ?? {})) {
+    if (!name.startsWith("@metaobjectsdev/pack-") || range !== "workspace:*") continue;
+    siblingVersions[name] = (await fetchNpmVersions(reg.npmRegistry, name, auth)) ?? [];
+  }
+  const publishPkg = preparePackPackageJson(pkg, rcVersion, siblingVersions);
+
   // Mutate package.json + copy CHANGELOG.md, always restoring in finally / signal handler.
   const originalPkgText = readFileSync(pkgPath, "utf8");
   const scratchHome = mkdtempSync(join(tmpdir(), `mo-pack-npmhome-${packName}-`));
@@ -299,7 +360,7 @@ async function main() {
   process.on("SIGTERM", onSig);
 
   try {
-    writeFileSync(pkgPath, JSON.stringify(preparePackPackageJson(pkg, rcVersion), null, 2) + "\n", "utf8");
+    writeFileSync(pkgPath, JSON.stringify(publishPkg, null, 2) + "\n", "utf8");
     writeFileSync(changelogDst, readFileSync(changelogSrc, "utf8"), "utf8");
 
     execFileSync("bun", ["run", "build"], { cwd: tsDir, stdio: "inherit" });

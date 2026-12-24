@@ -487,3 +487,29 @@ bun scripts/pack-prerelease.mjs files
 
 `scripts/pack-prerelease.mjs` uses the same `MO_REGISTRY_BASE` / `MO_REGISTRY_OWNER` /
 `MO_REGISTRY_TOKEN` configuration and public-registry deny-list as `scripts/prerelease.mjs`.
+
+### The floor test, and a pack that needs a newer metamodel
+
+The floor test installs the pack against the **lowest** core version `pack.json`'s
+`ports.typescript.core` allows and composes the pack onto it. That is the right question for a
+pack written against vocabulary every core in the range carries — but a pack written against a
+metamodel newer than the floor cannot pass it: the composed registry is missing vocabulary, or
+a provider, the pack's definition needs, and the failure says nothing about the cores the pack
+will actually run on. Do not weaken the check to make it pass; skip it, and say why.
+
+`delivery` and `cloudflare` are written against metamodel 1.4 — the core systems and estate
+vocabulary (ADR-0070) that no published core carries yet. The lowest core their `>=1.3.0 <2.0.0`
+range allows is 1.3.0, which predates it, so both publish with `--skip-floor-test`. The floor
+test becomes meaningful for them when a core that carries 1.4 is published and the range's floor
+names it. `config` is written against 1.3 vocabulary and runs the floor test as usual.
+
+The three publish in dependency order, and `pack-prerelease.mjs` enforces it: `cloudflare`
+depends on `config` and `delivery` through `workspace:*`, and the run pins each such dependency
+to the newest private `-rc.N` of that sibling — refusing the publish when the sibling has none
+yet. So the two the cloudflare pack stands on go first:
+
+```bash
+bun scripts/pack-prerelease.mjs config
+bun scripts/pack-prerelease.mjs delivery --skip-floor-test
+bun scripts/pack-prerelease.mjs cloudflare --skip-floor-test
+```

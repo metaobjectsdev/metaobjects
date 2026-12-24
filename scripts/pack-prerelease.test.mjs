@@ -4,8 +4,10 @@ import {
   assertPackRegistryTarget,
   checkPackVersionGate,
   compareSemver,
+  newestPackRc,
   nextPackRcIter,
   parseDryRunRegistry,
+  pinSiblingPackVersions,
   preparePackPackageJson,
 } from "./pack-prerelease.mjs";
 
@@ -131,5 +133,52 @@ describe("pack-prerelease safety gates", () => {
     ].join("\n");
     expect(parseDryRunRegistry(sample)).toBe("https://git.internal:3000/api/packages/me/npm/");
     expect(parseDryRunRegistry("no registry line")).toBeNull();
+  });
+});
+
+describe("sibling pack version pinning", () => {
+  test("newestPackRc picks the highest -rc.N, numerically, and skips what is not one", () => {
+    expect(newestPackRc([])).toBeNull();
+    expect(newestPackRc(["latest", "0.1.0", "0.1.0-rc.1", "0.1.0-rc.10", "0.2.0-rc.2"])).toBe("0.2.0-rc.2");
+    expect(newestPackRc(["0.1.0-rc.2", "0.1.0-rc.10"])).toBe("0.1.0-rc.10");
+    expect(newestPackRc(["0.9.0-rc.1", "0.10.0-rc.1"])).toBe("0.10.0-rc.1");
+    expect(newestPackRc(["not-a-version", "1.2.3"])).toBeNull();
+  });
+
+  test("preparePackPackageJson names the exact private version of each workspace:* sibling", () => {
+    const orig = {
+      name: "@metaobjectsdev/pack-cloudflare",
+      version: "0.1.0",
+      dependencies: {
+        "@metaobjectsdev/pack-config": "workspace:*",
+        "@metaobjectsdev/pack-delivery": "workspace:*",
+        ajv: "^8.20.0",
+      },
+    };
+    const next = preparePackPackageJson(orig, "0.1.0-rc.1", {
+      "@metaobjectsdev/pack-config": ["0.1.0-rc.1", "0.1.0-rc.2"],
+      "@metaobjectsdev/pack-delivery": ["0.1.0-rc.5"],
+    });
+    expect(next.dependencies).toEqual({
+      "@metaobjectsdev/pack-config": "0.1.0-rc.2",
+      "@metaobjectsdev/pack-delivery": "0.1.0-rc.5",
+      ajv: "^8.20.0",
+    });
+    // The original manifest is never mutated.
+    expect(orig.dependencies["@metaobjectsdev/pack-config"]).toBe("workspace:*");
+    // A sibling that is not workspace:* is left alone, whatever the registry holds.
+    const ranged = pinSiblingPackVersions(
+      { name: "@metaobjectsdev/pack-x", dependencies: { "@metaobjectsdev/pack-delivery": ">=0.1.0 <0.2.0" } },
+      {},
+    );
+    expect(ranged.dependencies).toEqual({ "@metaobjectsdev/pack-delivery": ">=0.1.0 <0.2.0" });
+  });
+
+  test("a sibling the registry holds no -rc.N of is a refusal, not a guess", () => {
+    const pkg = { name: "@metaobjectsdev/pack-cloudflare", dependencies: { "@metaobjectsdev/pack-delivery": "workspace:*" } };
+    expect(() => preparePackPackageJson(pkg, "0.1.0-rc.1", { "@metaobjectsdev/pack-delivery": ["0.1.0", "1.2.3"] })).toThrow(
+      /no -rc.N of it: publish @metaobjectsdev\/pack-delivery first/,
+    );
+    expect(() => preparePackPackageJson(pkg, "0.1.0-rc.1", {})).toThrow(/publish @metaobjectsdev\/pack-delivery first/);
   });
 });
