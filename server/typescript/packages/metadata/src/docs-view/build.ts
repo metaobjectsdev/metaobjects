@@ -235,9 +235,11 @@ class Builder {
 
   /** The link a reference value lands on: the owner's row for the member its dotted tail
    *  names (the owner's own row of an inherited member, as a claim lands), else the owner the
-   *  loader bound. */
+   *  loader bound. A nested node the loader bound is the target itself: its tail is used up. */
   refLink(owner: MetaData | undefined, value: string): DocsViewLink {
     if (owner === undefined) return unresolved(value);
+    const bound = this.canonical.get(owner);
+    if (bound !== undefined && bound !== bound.top) return this.link(bound);
     const { tail } = splitChildTail(value);
     const row = tail === "" ? undefined : this.byPlain.get(`${owner.resolutionKey()}${tail}`);
     return row !== undefined ? this.link(row) : this.linkTo(owner, value);
@@ -299,8 +301,10 @@ function attrsOf(b: Builder, md: MetaData): { attrs: DocsViewAttr[]; refs: { att
   const map = md.attrs();
   for (const name of [...map.keys()].sort(byCodeUnit)) {
     const value = canonicalValue(map.get(name));
-    const isRef = isRefBearingAttr(md, name);
-    const resolved = isRef ? declaringAttr(md, name)?.resolvedTarget : undefined;
+    // Whatever the loader resolved is a reference, whatever the attribute is called. The names
+    // only add the references that did NOT resolve, which the view shows as unresolved.
+    const resolved = declaringAttr(md, name)?.resolvedTarget;
+    const isRef = isRefBearingAttr(md, name) || resolved !== undefined;
     const values: DocsViewAttrValue[] = [];
     if (typeof value === "string") {
       const link = isRef ? b.refLink(Array.isArray(resolved) ? undefined : (resolved as MetaData | undefined), value) : null;

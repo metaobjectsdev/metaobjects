@@ -440,7 +440,8 @@ gate_uv_lock_version() { scripts/check-uv-lock-version.sh; }
 # test — a wrong answer here does not fail, it silently stops testing a port.
 gate_ci_port_selection() {
   scripts/test-ci-affected-ports.sh && scripts/test-ci-ports-to-run.sh && scripts/test-ci-lane-selection.sh \
-    && scripts/test-ci-lane-memory.sh && scripts/test-ci-checkout-claim.sh
+    && scripts/test-ci-lane-memory.sh && scripts/test-ci-checkout-claim.sh \
+    && scripts/test-ci-mutation-scope.sh && scripts/test-rust-publish-dry-run.sh
 }
 
 # ── the no-magic-physical-names gate is wired in all five ports ───────────────
@@ -1065,9 +1066,10 @@ gate_rust_example() {
 # The crates are publishable (ADR-0065 Amendment 3), so a change that would make `cargo publish`
 # refuse them fails here, not on the day somebody publishes: package all four, build each
 # from its packaged copy, and stop short of uploading. --allow-dirty because this checks the
-# packaging, not the working tree; nothing is uploaded, ever, by this gate. Stale unpacked
-# copies and stale builds of our own crates are cleared first: cargo reuses both for the same
-# version and would verify against old source (scripts/rust-publish-dry-run.sh says how).
+# packaging, not the working tree; nothing is uploaded, ever, by this gate. Our own crates are
+# unpacked into this checkout's target/ and stale builds of them are cleared first: cargo reuses
+# both for the same version and would verify against old source, and a shared unpacked copy would
+# let two checkouts break each other (scripts/rust-publish-dry-run.sh says how).
 gate_rust_publish_dry_run() {
   "$ROOT/scripts/rust-publish-dry-run.sh" "$PWD"
 }
@@ -1132,7 +1134,10 @@ gate_java_install() { ( cd server/java && mvn -q -DskipTests -Djacoco.skip=true 
 # else whichever of origin/main and origin/release/* HEAD is fewest commits ahead of (a
 # branch cut from release/1.2 diffs against release/1.2, not main). When no base resolves
 # (a shallow checkout, no remote refs) the step says so and runs the FULL pass — it never
-# guesses a smaller scope. A change to stryker.conf.mjs itself also runs the full pass.
+# guesses a smaller scope. The one exception is not a guess: the no-mistakes gate's
+# base-comparison copy (is_base_comparison_copy) holds the base commit itself, so there is no
+# change to mutate and the step SKIPs. MO_CI_MUTATION_SCOPE=full still mutates everything
+# there. A change to stryker.conf.mjs itself also runs the full pass.
 # When none of the listed files changed it prints a SKIP banner naming the base and the
 # reason, and passes: there is nothing new to mutate, and the full lane still covers the
 # whole list. Thresholds and concurrency come from stryker.conf.mjs unchanged.
@@ -1158,12 +1163,39 @@ gate_completeness() { bun_install || return 1; stryker_run; }
 # The base-ref rule is shared with --affected and lives in ci-select-lanes.sh (default_base).
 MO_SELECT_LIB=1 source "$ROOT/scripts/ci-select-lanes.sh"
 mutation_base() { default_base; }
+# is_base_comparison_copy — is this the copy in which the no-mistakes gate reruns a failed test
+# command on the base commit, to see whether the failure was there before the change?
+# The gate sets no variable for it, so this recognises the copy by how it is made, and needs
+# EVERY fact below; anything else is an ordinary checkout with an unresolved base (FULL):
+#   - the checkout is <tmp>/no-mistakes-test-base-<n>/base
+#   - origin is a local path to one of the gate's worktrees (.../.no-mistakes/worktrees/<repo>/<run>)
+#   - it has neither origin/main nor any origin/release/*, and is not shallow
+#   - HEAD is detached, and is contained in an origin ref (the branch under validation)
+#   - no tracked file is modified
+is_base_comparison_copy() {
+  local top origin
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
+  [[ "$top" =~ /no-mistakes-test-base-[0-9]+/base$ ]] || return 1
+  origin="$(git config --get remote.origin.url)" || return 1
+  [[ "$origin" =~ ^/(.*/)?\.no-mistakes/worktrees/[^/]+/[^/]+/?$ ]] || return 1
+  [ -z "$(git for-each-ref refs/remotes/origin/main refs/remotes/origin/release)" ] || return 1
+  [ "$(git rev-parse --is-shallow-repository)" = "false" ] || return 1
+  ! git symbolic-ref -q HEAD >/dev/null || return 1
+  [ -n "$(git for-each-ref --contains HEAD refs/remotes/origin)" ] || return 1
+  git diff --quiet HEAD --
+}
 gate_completeness_diff() {
   if [ "${MO_CI_MUTATION_SCOPE:-diff}" = "full" ]; then
     echo "  mutation scope: FULL (MO_CI_MUTATION_SCOPE=full)"; gate_completeness; return
   fi
   local base mb files changed
   base="$(mutation_base)"
+  if [ -z "$base" ] && is_base_comparison_copy; then
+    echo ""
+    echo "  ⊘ SKIP mutation: this is the no-mistakes base-comparison copy: HEAD ($(git rev-parse --short=12 HEAD)) is the base itself, so there are no changed files to mutate."
+    echo "    The full pass runs in the flagless run's mutation lane, in --only mutation, and in conformance.yml."
+    return 0
+  fi
   if [ -z "$base" ] || ! mb="$(git merge-base HEAD "$base" 2>/dev/null)"; then
     echo "  mutation scope: FULL — no merge base with '${base:-origin/main or origin/release/*}' resolves here (shallow checkout or no remote refs), so the changed files cannot be computed"
     gate_completeness; return

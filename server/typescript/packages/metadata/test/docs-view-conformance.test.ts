@@ -73,7 +73,7 @@ async function viewOf(name: string): Promise<DocsView> {
 
 describe("docs view corpus", () => {
   test("the corpus holds the fixtures the README describes", () => {
-    expect(fixtures).toEqual(["crm", "model-alone", "shop"]);
+    expect(fixtures).toEqual(["crm", "model-alone", "quillhaven", "shop"]);
   });
 
   for (const name of fixtures) {
@@ -113,6 +113,26 @@ describe("buildDocsView over the corpus", () => {
     ]);
     const customer = v.nodes.find((n) => n.id === "acme::shop::Customer")!;
     expect(customer.referencedBy.map((r) => [r.attr, r.from.id])).toEqual([["references", "acme::shop::Order"]]);
+  });
+
+  test("a reference to a nested node links that node, not a namesake elsewhere", async () => {
+    // `Platform` is a unit of Group, and also a company of its own with a unit `Platform`.
+    const unit = { "organization.unit": { name: "Platform" } };
+    const model = {
+      "metadata.root": {
+        package: "acme",
+        children: [
+          { "organization.company": { name: "Group", children: [unit] } },
+          { "organization.company": { name: "Platform", children: [unit] } },
+          { "system.software": { name: "Billing", "@owner": "Group.Platform" } },
+        ],
+      },
+    };
+    const loaded = await new MetaDataLoader().load([new InMemoryStringSource(JSON.stringify(model))]);
+    expect(loaded.errors.map(String)).toEqual([]);
+    const v = buildDocsView({ root: loaded.root });
+    const billing = v.nodes.find((n) => n.id === "acme::Billing")!;
+    expect(billing.refs.map((r) => [r.attr, r.target.id])).toEqual([["owner", "acme::Group.Platform"]]);
   });
 
   test("requirements are flat, in document order, with depth, claims and roll-up", async () => {
