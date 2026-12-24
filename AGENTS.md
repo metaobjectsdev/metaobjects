@@ -135,8 +135,8 @@ whose `test` command runs `--affected` (only the lanes of the languages the chan
 `scripts/ci-lane-map.txt`; `pr-ci.yml` runs every language for a shared path) and whose `lint` command
 runs `--only gates`. That file is read from the **default branch**, so it does nothing until it is merged to `main`.
 
-**`leak-scan` is hosted again.** `main`'s protection requires that one status, and `hygiene.yml`
-is the only thing that publishes it — so while Actions was off, nothing could merge. Rather than
+**`leak-scan` is hosted again.** `main`'s protection requires it and `pr-ci`, and `hygiene.yml`
+is the only thing that publishes `leak-scan` — so while Actions was off, nothing could merge. Rather than
 weaken the rule, `scripts/publish-leak-scan-status.sh` runs `.githooks/leak-scan.sh` and reports
 that exact result as the `leak-scan` commit status, bound to the SHA it scanned. With Actions on
 you do NOT need it; keep it for the next time Actions is off, and for a direct admin push to
