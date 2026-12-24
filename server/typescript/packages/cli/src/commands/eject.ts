@@ -19,6 +19,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { mkdir, writeFile, stat, readFile, rm, rmdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { cliVersion } from "../lib/version.js";
+import { ejectedRuntimeBoundary, runtimeBoundaryWarnings, type RootDirBoundaryFinding } from "../lib/runtime-boundary-advisory.js";
 import * as coreTpl from "@metaobjectsdev/codegen-ts";
 import * as reactTpl from "@metaobjectsdev/codegen-ts-react";
 import * as tanstackTpl from "@metaobjectsdev/codegen-ts-tanstack";
@@ -861,6 +862,8 @@ interface EjectPayload {
   libraries?: LibraryEjectResult[];
   /** `meta eject docs-site`: the site's templates and assets. Absent when not asked for. */
   docsSite?: DocsSiteFileResult[];
+  /** What will not build as ejected, in words. Absent when there is nothing to say. */
+  warnings?: string[];
 }
 
 /** The text report for `meta eject docs-site`. */
@@ -932,7 +935,7 @@ function unknownNames(names: readonly string[]): string[] {
 
 /** Print the per-name text report — every branch below predates this command taking
  *  more than one name, and each was written against a real incident. */
-function reportOne(result: EjectResult, name: string, wiring: EjectWiring): void {
+function reportOne(result: EjectResult, name: string, wiring: EjectWiring, runtimeWarned: boolean): void {
   if (result.status === "preserved") {
     // "already exists — left untouched" was the whole message, and it answered the
     // question nobody has. What an owner needs to know is whether their copy still
@@ -1017,7 +1020,7 @@ function reportOne(result: EjectResult, name: string, wiring: EjectWiring): void
     );
   }
   for (const line of result.dependencyNotes) log.info(line);
-  if (result.runtime !== undefined && result.runtime.files.length > 0) reportRuntime(result.runtime.files);
+  if (result.runtime !== undefined && result.runtime.files.length > 0) reportRuntime(result.runtime.files, runtimeWarned);
   if (result.templates !== undefined && result.templates.files.length > 0) reportTemplates(result.templates.files);
 }
 
@@ -1048,7 +1051,7 @@ function reportTemplates(files: readonly TemplateFileResult[]): void {
 }
 
 /** What the adapter copy handed over, and how the emitted code reaches it. */
-function reportRuntime(files: readonly RuntimeFileResult[]): void {
+function reportRuntime(files: readonly RuntimeFileResult[], warned: boolean): void {
   const written = files.filter((f) => f.status !== "preserved");
   // A kept file that already matches the package is not news (ejecting `entity routes`
   // copies the shared allowlist file once, then finds it) — only a kept file that differs is.
@@ -1068,6 +1071,8 @@ function reportRuntime(files: readonly RuntimeFileResult[]): void {
         " (--force replaces them). `meta eject --list` compares each one.",
     );
   }
+  // Said as a warning at the end of the call instead, when the project's build needs the option.
+  if (warned) return;
   log.info(
     `  To import the package instead, pass \`runtimeImport: "${HTTP_RUNTIME_PACKAGE}"\` to the generator.`,
   );
@@ -1143,6 +1148,9 @@ export async function ejectCommand(
   // ADR-0034 Amendment 3: the generators whose adapter source was copied, and what it imports.
   const runtimeGenerators = new Set<string>();
   const runtimePackages = new Set<string>();
+  // The generators whose output the project's own `tsc` will refuse, and the tsconfigs that say so.
+  const boundaryGenerators: string[] = [];
+  let boundaryFindings: RootDirBoundaryFinding[] = [];
   let docsSite: DocsSiteFileResult[] | undefined;
   try {
     for (const name of flags.names) {
@@ -1164,6 +1172,11 @@ export async function ejectCommand(
       }
       if (result.runtime !== undefined) {
         runtimeGenerators.add(name);
+        const findings = ejectedRuntimeBoundary(cwd, result.exportName);
+        if (findings.length > 0) {
+          boundaryGenerators.push(name);
+          boundaryFindings = findings;
+        }
         for (const p of result.runtime.packages) runtimePackages.add(p);
       }
       const catalogEntry = catalog[name];
@@ -1177,7 +1190,7 @@ export async function ejectCommand(
         ...(result.runtime !== undefined ? { runtime: result.runtime.files } : {}),
         ...(result.templates !== undefined ? { templates: result.templates.files } : {}),
       });
-      if (fmt === "text") reportOne(result, name, wiring);
+      if (fmt === "text") reportOne(result, name, wiring, boundaryGenerators.includes(name));
     }
   } catch (err) {
     log.error(describeError(err));
@@ -1205,6 +1218,9 @@ export async function ejectCommand(
   }
   const install = installSetFor(entries, [...templatePackages], ownedRuntime, templateThirdParty);
   const configKeys = [...new Set(entries.flatMap((e) => e.configKeys ?? []))].sort();
+  // Once per call, not per generator: they share one adapter copy and one tsconfig.
+  const warnings = runtimeBoundaryWarnings(boundaryFindings, boundaryGenerators);
+  for (const w of warnings) log.warn(`warning: ${w}`);
 
   if (fmt === "text") {
     if (install.command !== "") {
@@ -1237,6 +1253,7 @@ export async function ejectCommand(
       config: { keys: configKeys },
       ...(libraries.length > 0 ? { libraries } : {}),
       ...(docsSite !== undefined ? { docsSite } : {}),
+      ...(warnings.length > 0 ? { warnings } : {}),
     };
     emitStructured(payload, fmt);
   }
