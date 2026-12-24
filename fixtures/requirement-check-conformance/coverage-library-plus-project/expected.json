@@ -7,12 +7,12 @@
     }
   ],
   "summary": {
-    "total": 13,
-    "functional": 9,
+    "total": 20,
+    "functional": 16,
     "architectural": 4,
     "byStatus": {
-      "live": 11,
-      "partial": 2
+      "live": 15,
+      "partial": 5
     },
     "undecided": 0,
     "deferredUntracked": 0,

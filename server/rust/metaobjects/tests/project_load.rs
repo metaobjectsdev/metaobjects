@@ -145,3 +145,76 @@ fn the_shipped_libraries_load_clean_from_their_embedded_yaml() {
         canonical.len()
     );
 }
+
+/// `iam/db` beside an operation guarded by `permission`.
+fn load_iam(permission: &str) -> metaobjects::loader::LoadResult {
+    let s = Scratch::new();
+    s.write(
+        ".metaobjects/config.json",
+        &json!({ "schema_version": 1, "libraries": ["iam/db"] }).to_string(),
+    );
+    s.write(
+        "metaobjects/meta.app.json",
+        &json!({ "metadata.root": { "package": "acme::purchasing", "children": [
+            { "api.operational": { "name": "Purchasing", "children": [
+                { "operation.command": { "name": "approve", "@permission": permission } }
+            ] } }
+        ] } })
+        .to_string(),
+    );
+    load(&s)
+}
+
+/// The loader refuses a malformed many-to-many junction, so a clean load also says that
+/// `GroupMember` is still a `through` with its status and source.
+#[test]
+fn iam_groups_roles_memberships_and_permission_keys_fit_an_organisation() {
+    let result = load_iam("purchasing.approve");
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let tree = &result.tree;
+    let child = |parent, name: &str| {
+        *tree
+            .children(parent)
+            .iter()
+            .find(|&&c| tree.node(c).name == name)
+            .unwrap_or_else(|| panic!("no child {name}"))
+    };
+    let attr = |path: [&str; 2], name: &str| {
+        let node = child(child(result.root, path[0]), path[1]);
+        tree.attr(node, name).cloned()
+    };
+
+    assert_eq!(
+        attr(["Group", "uqGroupKey"], "fields"),
+        Some(json!(["organisationId", "key"]))
+    );
+    assert_eq!(
+        attr(["Group", "organisationId"], "required"),
+        Some(json!(true))
+    );
+    assert_eq!(
+        attr(["Role", "uqRoleKey"], "fields"),
+        Some(json!(["organisationId", "key"]))
+    );
+    assert_eq!(attr(["Role", "organisationId"], "required"), None);
+    assert_eq!(
+        attr(["Role", "uqBuiltInRoleKey"], "where"),
+        Some(json!("organisation_id IS NULL"))
+    );
+    assert_eq!(
+        attr(["GroupMember", "status"], "default"),
+        Some(json!("active"))
+    );
+    assert_eq!(
+        attr(["GroupMember", "source"], "default"),
+        Some(json!("manual"))
+    );
+
+    let description = attr(["Permission", "key"], "description").unwrap();
+    assert!(description
+        .as_str()
+        .unwrap()
+        .contains("such as `purchasing.approve`"));
+    // The colon form is refused, so the clean load above is not vacuous.
+    assert!(!load_iam("purchasing:approve").errors.is_empty());
+}

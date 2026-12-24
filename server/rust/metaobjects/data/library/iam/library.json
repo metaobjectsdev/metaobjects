@@ -4,7 +4,7 @@
   "kind": "feature",
   "stability": "preview",
   "since": "1.1.0",
-  "description": "Users, nestable typed groups, roles as permission bundles, grants global or scoped to a group.",
+  "description": "Users, nestable typed groups inside organisations, built-in and per-organisation roles as permission bundles, grants global or scoped to a group.",
   "useWhen": "the application has people who log in and things some of them may not do",
   "packages": ["metaobjects::iam"],
   "layers": {

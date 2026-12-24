@@ -1,7 +1,9 @@
 package com.metaobjects.library;
 
+import com.metaobjects.identity.SecondaryIdentity;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.object.MetaObject;
+import com.metaobjects.relationship.M2MFields;
 import org.junit.Test;
 
 import java.io.IOException;
@@ -109,6 +111,72 @@ public class LibraryLoadTest {
         // whether the opt-in is what supplies the base.
         assertTrue("the failure must name the unresolved library super, got: " + failure,
             failure != null && failure.contains("LlmCallBase"));
+    }
+
+    private static MetaDataLoader loadIam(String permission) throws IOException {
+        Path dir = Files.createTempDirectory("mo-library-load-");
+        Files.write(dir.resolve("app.json"), String.join("\n",
+            "{ \"metadata.root\": { \"package\": \"acme::purchasing\", \"children\": [",
+            "  { \"api.operational\": { \"name\": \"Purchasing\", \"children\": [",
+            "    { \"operation.command\": { \"name\": \"approve\", \"@permission\": \"" + permission + "\" } }",
+            "  ] } }",
+            "] } }").getBytes(StandardCharsets.UTF_8));
+        return MetaDataLoader.fromDirectory("library-load-iam", dir,
+            new com.metaobjects.loader.DirectorySource.Options(), Collections.singletonList("iam/db"));
+    }
+
+    private static MetaObject iam(MetaDataLoader loader, String name) {
+        return loader.getMetaObjectByName("metaobjects::iam::" + name);
+    }
+
+    @Test
+    public void iamDocumentsAPermissionKeyThatPermissionAccepts() throws IOException {
+        MetaDataLoader loader = loadIam("purchasing.approve");
+        assertTrue("no load errors expected: " + loader.getErrors(), loader.getErrors().isEmpty());
+        String description = iam(loader, "Permission").getMetaField("key").getMetaAttr("description").getValueAsString();
+        assertTrue(description, description.contains("such as `purchasing.approve`"));
+        // The colon form is refused, so the clean load above is not vacuous.
+        boolean refused;
+        try {
+            refused = !loadIam("purchasing:approve").getErrors().isEmpty();
+        } catch (RuntimeException expected) {
+            refused = true;
+        }
+        assertTrue("a colon key must be refused", refused);
+    }
+
+    @Test
+    public void iamGroupAndRoleKeysBelongToAnOrganisation() throws IOException {
+        MetaDataLoader loader = loadIam("purchasing.approve");
+        assertEquals(Collections.singletonList("uqGroupKey[organisationId, key]"), secondaryKeys(iam(loader, "Group")));
+        assertEquals(
+            Arrays.asList("uqRoleKey[organisationId, key]", "uqBuiltInRoleKey[key] organisation_id IS NULL"),
+            secondaryKeys(iam(loader, "Role")));
+    }
+
+    private static List<String> secondaryKeys(MetaObject entity) {
+        List<String> keys = new java.util.ArrayList<>();
+        for (SecondaryIdentity key : entity.getSecondaryIdentities()) {
+            String where = key.hasMetaAttr(SecondaryIdentity.ATTR_WHERE)
+                ? " " + key.getMetaAttr(SecondaryIdentity.ATTR_WHERE).getValueAsString() : "";
+            keys.add(key.getShortName() + key.getFields() + where);
+        }
+        return keys;
+    }
+
+    @Test
+    public void iamMembershipWithStatusAndSourceIsStillAJunction() throws IOException {
+        MetaDataLoader loader = loadIam("purchasing.approve");
+        MetaObject member = iam(loader, "GroupMember");
+        assertEquals("active", member.getMetaField("status").getMetaAttr("default").getValueAsString());
+        assertEquals("manual", member.getMetaField("source").getMetaAttr("default").getValueAsString());
+        for (String name : Arrays.asList("status", "source")) {
+            assertEquals("true", member.getMetaField(name).getMetaAttr("required").getValueAsString());
+        }
+        MetaObject user = iam(loader, "User");
+        M2MFields derived = M2MFields.derive(user.getRelationship("groups"), user, loader.getRoot());
+        assertEquals("userId", derived.getSourceField());
+        assertEquals("groupId", derived.getTargetField());
     }
 
     @Test
