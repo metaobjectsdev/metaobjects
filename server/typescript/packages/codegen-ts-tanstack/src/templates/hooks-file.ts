@@ -49,7 +49,6 @@ const sub = (expr: string): string => `\${${expr}}`;
  *   - useCreate<Entity>
  *   - useUpdate<Entity>
  *   - useDelete<Entity>
- * each only when the run's routes generators expose its verb (their `expose` option).
  *
  * All hooks call useEntityPathFetcher() (from @metaobjectsdev/tanstack) for
  * the underlying HTTP. Mutations aggressively invalidate <entity>Keys.all().
@@ -168,20 +167,12 @@ function writeMutationHook(w: TsWriter, h: MutationHook): void {
   });
 }
 
-/** The write verbs the routes for `entity` expose; every one when the run narrows none. */
-function exposedWrites(entity: MetaObject, ctx: RenderContext): { create: boolean; update: boolean; delete: boolean } {
-  const verbs = ctx.exposedVerbs?.(entity);
-  const has = (verb: "create" | "update" | "delete") => verbs === undefined || verbs.includes(verb);
-  return { create: has("create"), update: has("update"), delete: has("delete") };
-}
-
-/** useCreate / useUpdate / useDelete for one writable REST collection, for the exposed verbs. */
+/** useCreate / useUpdate / useDelete for one writable REST collection. */
 function writeCrudMutations(
   w: TsWriter,
-  writes: { create: boolean; update: boolean; delete: boolean },
   m: { name: string; row: string; createInput: string; updateInput: string; pkType: string; path: string; keysVar: string },
 ): void {
-  if (writes.create) writeMutationHook(w, {
+  writeMutationHook(w, {
     name: `useCreate${m.name}`,
     data: m.row,
     vars: m.createInput,
@@ -191,7 +182,7 @@ function writeCrudMutations(
     method: "POST",
     keysVar: m.keysVar,
   });
-  if (writes.update) writeMutationHook(w, {
+  writeMutationHook(w, {
     name: `useUpdate${m.name}`,
     data: m.row,
     vars: `{ id: ${m.pkType}; input: ${m.updateInput} }`,
@@ -201,7 +192,7 @@ function writeCrudMutations(
     method: "PATCH",
     keysVar: m.keysVar,
   });
-  if (writes.delete) writeMutationHook(w, {
+  writeMutationHook(w, {
     name: `useDelete${m.name}`,
     data: "void",
     vars: m.pkType,
@@ -363,10 +354,8 @@ function writeFullHooksFile(w: TsWriter, entity: MetaObject, entityModule: strin
   writeHeader(w, entity);
   const meta = w.use(entityName, metaModuleOf(entity, ctx));
   const row = w.useType(entityName, entityModule, `${entityName}Row`);
-  const writes = exposedWrites(entity, ctx);
-  // An import is written only for a hook that uses it.
-  const insert = writes.create ? w.useType(`${entityName}Insert`, entityModule) : "";
-  const update = writes.update ? w.useType(`${entityName}Update`, entityModule) : "";
+  const insert = w.useType(`${entityName}Insert`, entityModule);
+  const update = w.useType(`${entityName}Update`, entityModule);
   const filter = w.useType(`${entityName}Filter`, entityModule);
   const path = sub(`${meta}.$path`);
 
@@ -380,7 +369,7 @@ function writeFullHooksFile(w: TsWriter, entity: MetaObject, entityModule: strin
   writeDetailHook(w, `use${entityName}`, row, pkType, path, `${keysVar}.detail(id)`);
   writeListHook(w, `use${hookListNameSegment(entity)}`, row, filter, path, `${keysVar}.list(filter)`);
   writeM2mHooks(w, entity, ctx, keysVar, m2mEntries);
-  writeCrudMutations(w, writes, { name: entityName, row, createInput: insert, updateInput: update, pkType, path, keysVar });
+  writeCrudMutations(w, { name: entityName, row, createInput: insert, updateInput: update, pkType, path, keysVar });
 }
 
 // ---------------------------------------------------------------------------
@@ -424,8 +413,6 @@ function writeTphHooksFile(w: TsWriter, base: MetaObject, ctx: RenderContext, ba
   writeDetailHook(w, `use${baseName}`, baseRef, pkType, path, `${keysVar}.detail(id)`);
   writeListHook(w, `use${hookListNameSegment(base)}`, baseRef, baseFilter, path, `${keysVar}.list(filter)`);
 
-  // The subtype routes take the BASE entity's `expose`, so their hooks do too.
-  const writes = exposedWrites(base, ctx);
   // Per-subtype hooks — scoped to each discriminator value's REST sub-path.
   for (const { entity: subEntity, value, routeSegment: seg } of plan.subtypes) {
     const m = entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(subEntity), subEntity.name, ctx.extStyle);
@@ -436,7 +423,7 @@ function writeTphHooksFile(w: TsWriter, base: MetaObject, ctx: RenderContext, ba
     const subPath = `${path}/${seg}`;
     writeListHook(w, `use${hookListNameSegment(subEntity)}`, subName, subFilter, subPath, `${keysVar}.subtypeList(${valueLit}, filter)`);
     writeDetailHook(w, `use${subName}`, subName, pkType, subPath, `${keysVar}.subtypeDetail(${valueLit}, id)`);
-    writeCrudMutations(w, writes, {
+    writeCrudMutations(w, {
       name: subName,
       row: subName,
       createInput,

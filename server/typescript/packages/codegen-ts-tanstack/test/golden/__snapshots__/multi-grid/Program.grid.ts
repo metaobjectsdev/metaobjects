@@ -41,7 +41,7 @@ export function useProgramDefaultGrid() {
 
   return {
     data: query.data?.rows ?? [],
-    rowCount: query.data?.total,
+    rowCount: query.data?.total ?? 0,
     state: { sorting, pagination, columnFilters },
     onSortingChange: setSorting,
     onPaginationChange: setPagination,
@@ -85,7 +85,7 @@ export function useProgramCompactGrid() {
 
   return {
     data: query.data?.rows ?? [],
-    rowCount: query.data?.total,
+    rowCount: query.data?.total ?? 0,
     state: { sorting, pagination, columnFilters },
     onSortingChange: setSorting,
     onPaginationChange: setPagination,
