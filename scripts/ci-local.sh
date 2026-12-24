@@ -442,7 +442,7 @@ gate_uv_lock_version() { scripts/check-uv-lock-version.sh; }
 # test — a wrong answer here does not fail, it silently stops testing a port.
 gate_ci_port_selection() {
   scripts/test-ci-affected-ports.sh && scripts/test-ci-ports-to-run.sh && scripts/test-ci-lane-selection.sh \
-    && scripts/test-ci-lane-memory.sh && scripts/test-ci-checkout-claim.sh \
+    && scripts/test-ci-lane-memory.sh && scripts/test-ci-checkout-claim.sh && scripts/test-ci-rust-cache.sh \
     && scripts/test-ci-mutation-scope.sh && scripts/test-rust-publish-dry-run.sh
 }
 
@@ -1041,12 +1041,65 @@ gate_conf_python() {
   if [ "$NO_INTEG" -eq 1 ] || ! docker info >/dev/null 2>&1; then skip_integ=""; fi
   ( cd server/python && conf_metric python pytest uv run --extra integration pytest tests/ $skip_integ -q -n "${MO_CI_PY_WORKERS:-8}" )
 }
+# A compile cache for the Rust lane, when sccache is installed. Every checkout builds into its
+# own target/, so a new one compiled every dependency again. sccache keeps compiled crates in
+# one folder for all of them, keyed by the content of the sources and the compiler's
+# arguments, so a changed file is always compiled. It is optional: without it, or when its
+# server does not start, the lane compiles as before (--strict-toolchains included).
+#
+# Each run has a server of its own, on a socket in $CI_TMP; only the folder is shared. A
+# server shared between runs would compile one run's crates under the CPU limits and
+# environment of whichever run started it, and would take the others down with it. sccache
+# writes an entry to a temporary file and renames it, so two servers can use one folder. The
+# server stops with the lane (rust_cache_stop), or after ten idle minutes when the run is killed;
+# a compile that cannot reach it runs without it (SCCACHE_IGNORE_SERVER_IO_ERROR).
+#
+# SCCACHE_BASEDIRS drops this checkout's path from the keys. A crate that compiles its
+# checkout's path INTO itself must not be shared that way, or it would name another checkout:
+# every variable read with `env!` that holds such a path is listed in
+# SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS, and a new one belongs there too
+# (METAOBJECTS_ENGINE_CRATE_DIRS is server/rust/metaobjects-codegen/build.rs's). sccache reads
+# that list from 0.20.0, so an older one keeps whole paths and shares less.
+rust_cache_start() {
+  if ! have sccache; then
+    echo "  Rust compile cache: off (sccache is not installed; it is optional)"; return 0
+  fi
+  local version; version="$(sccache --version 2>/dev/null)"; version="${version##* }"
+  export SCCACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/metaobjects-ci/sccache"
+  export SCCACHE_CACHE_SIZE=10G SCCACHE_IDLE_TIMEOUT=600 SCCACHE_IGNORE_SERVER_IO_ERROR=1
+  export SCCACHE_SERVER_UDS="$CI_TMP/sccache.sock"
+  case "$version" in
+    0.[0-9].*|0.1[0-9].*) unset SCCACHE_BASEDIRS ;;
+    *) SCCACHE_BASEDIRS="$(cd "$ROOT" && pwd -P)"; export SCCACHE_BASEDIRS
+       export SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS=CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH,CARGO_BIN_EXE_cargo-meta,METAOBJECTS_ENGINE_CRATE_DIRS ;;
+  esac
+  if ! sccache --start-server </dev/null >/dev/null 2>&1; then
+    echo "  Rust compile cache: off (the sccache server did not start)"; return 0
+  fi
+  # sccache cannot cache an incremental compile.
+  export RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0
+  echo "  Rust compile cache: on (sccache $version, at most $SCCACHE_CACHE_SIZE in $SCCACHE_DIR)"
+}
+rust_cache_stop() { # rust_cache_stop [report] — also called by ci_cleanup, for an interrupted lane
+  [ -S "$CI_TMP/sccache.sock" ] || return 0
+  if [ "${1:-}" = report ]; then
+    SCCACHE_SERVER_UDS="$CI_TMP/sccache.sock" sccache --show-stats 2>/dev/null
+  fi
+  SCCACHE_SERVER_UDS="$CI_TMP/sccache.sock" sccache --stop-server >/dev/null 2>&1
+  return 0
+}
 # The Rust port (ADR-0065). The whole workspace suite, not a cherry-pick: the
 # registry-conformance and metamodel corpora, the unit tests, and the codegen tests (which run
 # `cargo check` on generated crates), a few seconds once built. --locked
 # so a stale Cargo.lock fails here instead of being rewritten. The build goes to the
 # workspace's own target/ (gitignored); never a CARGO_TARGET_DIR shared between checkouts.
 gate_conf_rust() {
+  ( rust_cache_start
+    rust_lane; rc=$?
+    rust_cache_stop report
+    exit "$rc" )
+}
+rust_lane() {
   ( cd server/rust \
       && cargo fmt --all --check \
       && cargo clippy --locked --all-targets -q -- -D warnings \
@@ -1641,6 +1694,7 @@ run_lanes() {
 kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill "$1" 2>/dev/null; }
 ci_cleanup() {
   local p; for p in "${LANE_PID[@]:-}"; do [ -n "$p" ] && kill -0 "$p" 2>/dev/null && kill_tree "$p"; done
+  rust_cache_stop
   stop_pg_sidecar
   [ -n "${CI_CLAIM:-}" ] && rm -f "$CI_CLAIM"
   rm -rf "$CI_TMP" ${CI_M2_OWNED:+"$CI_M2_OWNED"} ${CI_SCRATCH:+"$CI_SCRATCH"}
