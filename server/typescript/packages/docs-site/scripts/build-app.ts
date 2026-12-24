@@ -38,7 +38,7 @@ const MUSTACHE_NOTICE = `/*!
  */`;
 
 /** The Bun that builds the committed bundle. */
-export const EXPLORER_APP_BUN = "1.3.14";
+export const EXPLORER_APP_BUN = "1.4.5";
 
 /** The bundle's files by path under `explorer-app/`. */
 export async function buildExplorerApp(): Promise<Map<string, string>> {
