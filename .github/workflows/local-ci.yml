@@ -98,7 +98,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.14'
+          bun-version: '1.4.5'
       - name: Cache Bun install cache
         uses: actions/cache@v4
         with:
@@ -126,7 +126,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.14'
+          bun-version: '1.4.5'
       - name: Cache Bun install cache
         uses: actions/cache@v4
         with:
@@ -167,7 +167,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.14'
+          bun-version: '1.4.5'
       - name: Cache Bun install cache
         uses: actions/cache@v4
         with:
@@ -207,7 +207,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.14'
+          bun-version: '1.4.5'
       - name: Cache Bun install cache
         uses: actions/cache@v4
         with:
@@ -470,7 +470,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.14'
+          bun-version: '1.4.5'
       - name: Cache Bun install cache
         uses: actions/cache@v4
         with:

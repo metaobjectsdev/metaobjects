@@ -24,6 +24,8 @@
     "prerelease:candidate": "bun scripts/prerelease.mjs --only all"
   },
   "devDependencies": {
+    "@metaobjectsdev/codegen-ts-react": "workspace:*",
+    "@metaobjectsdev/conformance": "workspace:*",
     "bun-types": "latest",
     "highlight.js": "^11.11.0",
     "marked": "^18.0.11",
@@ -33,5 +35,5 @@
     "bun": ">=1.3.0",
     "node": ">=22.0.0"
   },
-  "packageManager": "bun@1.3.14"
+  "packageManager": "bun@1.4.5"
 }
