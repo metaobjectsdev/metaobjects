@@ -167,24 +167,19 @@ and a 5xx as retryable.
 
 ## The web client: one fetcher, one base URL
 
-The client never calls `fetch` directly. Every generated hook delegates to one `EntityFetcher`
-you supply at the app root:
-
-```ts
-export type EntityFetcher = <T>(path: string, init?: RequestInit) => Promise<T>;
-```
+Every generated hook, grid and form goes through one `EntityFetcher` you supply at the app root
+with its `baseUrl`. It attaches auth, parses the JSON and **throws on a non-2xx response**.
 
 ```tsx
-<EntityFetcherProvider fetcher={fetcher} baseUrl="/api">
+// EntityFetcher, from @metaobjectsdev/runtime-web:
+//   <T>(path: string, init?: RequestInit) => Promise<T>
+<EntityFetcherProvider fetcher={fetcher} baseUrl="/api">   {/* from @metaobjectsdev/tanstack */}
+  <App />
+</EntityFetcherProvider>
 ```
 
-Generated hooks pass an entity-relative path (`/customers`) and the provider prepends
-`baseUrl`. The base URL is a deployment fact (a separate API host, a dev proxy, a preview
-environment), which is why it is supplied at runtime and not generated from the server's
-`apiPrefix`. It defaults to `""`, which is right only when the server mounts at the root.
-Your fetcher attaches auth, parses the JSON, and **throws on a non-2xx response**: the hooks
-rely on the throw for their error state. Grids, forms, the filter serializer and the cell
-renderers all sit on this one seam.
+For a working fetcher with auth and error handling, see `references/tanstack.md`, "The
+`EntityFetcher` contract" (TanStack client stacks only).
 
 ## Grids are opt-in per entity
 

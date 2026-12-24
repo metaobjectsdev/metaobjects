@@ -510,7 +510,7 @@ manifest:
 
 ```ts
 // metaobjects.config.ts (publisher)
-import { sharedModelFile } from "@metaobjectsdev/codegen-ts";
+import { sharedModelFile } from "@metaobjectsdev/codegen-ts/generators";
 
 export default defineConfig({
   generators: [
@@ -542,7 +542,8 @@ it:
    with the model it describes, so a consumer can inherit it (see
    [Inheriting a dependency's requirements](#inheriting-a-dependencys-requirements)).
    Java and Kotlin take the same switch as the generator arg `requirements`, and C# as
-   `SharedModelGenerator.Requirements`.
+   `SharedModelGenerator.Requirements`. A model that holds only requirements so far, with
+   no object, is published the same way.
 3. **Checks the selection is closed** — every `extends` target and every ref-bearing
    attribute of a selected node (and its descendants) must resolve to another
    *selected* node, or the build fails naming the `(referrer → target)` pairs. This
