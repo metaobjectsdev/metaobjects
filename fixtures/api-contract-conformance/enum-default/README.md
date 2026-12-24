@@ -14,6 +14,11 @@ The model is one `Ticket` whose `priority` is an enum of `LOW`, `NORMAL`, `HIGH`
   returns the same value, so the default was stored and not only echoed.
 - **A supplied member is kept.** A body with `priority: "HIGH"` answers with `HIGH`, so a port
   that always writes the default fails.
+- **An explicit null is stored.** `priority` is not required, so `priority: null` answers `201` and
+  stores NULL, not the default. A null for the required `title` is `400 {"error":"validation"}`.
+
+  Python does not do this yet: it refuses the null with a `400`. Its runner holds the case as a
+  known failure, and its `KNOWN_GAPS.md` records it.
 
 ## What each port's lane provisions
 
@@ -32,6 +37,7 @@ enum-default/
 ├── seed.json                         # two rows, priorities HIGH and LOW
 └── scenarios/
     ├── create-omitted-takes-default.yaml    # POST without priority, then GET by id
+    ├── create-null-stores-null.yaml        # POST with priority null, then GET by id
     └── create-supplied-kept.yaml            # POST with priority HIGH, then GET by id
 ```
 

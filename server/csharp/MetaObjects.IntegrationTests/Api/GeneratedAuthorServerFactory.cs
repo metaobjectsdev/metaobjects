@@ -55,7 +55,8 @@ internal sealed class GeneratedAuthorServerFactory : IAsyncDisposable
     private const string GeneratedNamespace = "MetaObjects.ApiContract.Generated";
 
     // Compiled once per test run: every scenario still boots a fresh host over a fresh database.
-    private static readonly Lazy<Assembly> Compiled = new(CompileGeneratedServer);
+    private static readonly Lazy<Assembly> Compiled = new(() => CompileGeneratedServer(RoutesSort.AllScalars));
+    private static readonly Lazy<Assembly> CompiledDeclaredSort = new(() => CompileGeneratedServer(RoutesSort.Declared));
 
     // ISO-8601 without zone — matches the seed/wire format and the hand-rolled
     // AuthorApiServer's formatter (the corpus expects this exact shape).
@@ -73,7 +74,7 @@ internal sealed class GeneratedAuthorServerFactory : IAsyncDisposable
         BaseUrl = baseUrl;
     }
 
-    public static async Task<GeneratedAuthorServerFactory> StartAsync(PostgresContainer pg)
+    public static async Task<GeneratedAuthorServerFactory> StartAsync(PostgresContainer pg, RoutesSort sort = RoutesSort.AllScalars)
     {
         // Provision the authors schema on the container (bigserial id so EF's
         // ValueGeneratedOnAdd key convention round-trips create → server-assigned id).
@@ -103,7 +104,7 @@ internal sealed class GeneratedAuthorServerFactory : IAsyncDisposable
             await cmd.ExecuteNonQueryAsync();
         }
 
-        var generatedAssembly = Compiled.Value;
+        var generatedAssembly = (sort == RoutesSort.Declared ? CompiledDeclaredSort : Compiled).Value;
         var dbContextType = MetaObjects.IntegrationTests.GeneratedTypes.Find(generatedAssembly, $"{GeneratedNamespace}.AppDbContext")
             ?? throw new InvalidOperationException("generated AppDbContext type not found");
         var routesType = MetaObjects.IntegrationTests.GeneratedTypes.Find(generatedAssembly, $"{GeneratedNamespace}.AuthorRoutes")
@@ -153,7 +154,7 @@ internal sealed class GeneratedAuthorServerFactory : IAsyncDisposable
     /// emitted sources into an in-memory assembly. The emitted code is hosted
     /// unmodified — this is the artifact under test.
     /// </summary>
-    private static Assembly CompileGeneratedServer()
+    private static Assembly CompileGeneratedServer(RoutesSort sort)
     {
         var loadResult = new MetaDataLoader().Load(
             [new FileSource(ApiContractCorpusPaths.MetaJson)]);
@@ -193,7 +194,7 @@ internal sealed class GeneratedAuthorServerFactory : IAsyncDisposable
         var files = new EntityGenerator().Generate(ctx)
             .Concat(new DbContextGenerator().Generate(ctx))
             .Concat(new FilterAllowlistGenerator().Generate(ctx))
-            .Concat(new RoutesGenerator().Generate(ctx))
+            .Concat(new RoutesGenerator { Sort = sort }.Generate(ctx))
             .Concat(new NamesGenerator().Generate(ctx))
             .ToList();
 

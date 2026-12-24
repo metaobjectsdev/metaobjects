@@ -30,7 +30,9 @@ but the semantics are one contract — call them **PATCH-1..7** (FR-035):
 - **PATCH-2 (tristate — absent ≠ null).** An explicit `null` sets the column NULL
   and is valid only on a non-`@required` field (else a validation error). An
   *omitted* field is left alone. This is JSON-Merge-Patch present-key semantics
-  with `null` meaning *set null*, not *delete*.
+  with `null` meaning *set null*, not *delete*. A create reads `null` the same way:
+  `null` stores NULL, and an omitted field takes its `@default`
+  ([api-contract.md](api-contract.md#defaults-on-create)).
 - **PATCH-3 (settable set).** Never settable: the primary key, the TPH
   discriminator, `@mutability: "readOnly"` fields, `@mutability: "writeOnce"` fields
   (settable on POST, frozen thereafter), `origin.*`-derived fields.

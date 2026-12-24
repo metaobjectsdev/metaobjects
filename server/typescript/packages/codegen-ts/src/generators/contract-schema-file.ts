@@ -12,7 +12,7 @@ import { type EmittedFile, type GenContext, type Generator, selectedEntities } f
 import { packageToPath } from "../import-path.js";
 import type { ContractShape, JsonSchema } from "../contract/field-schema.js";
 import { collectContractEntries, contractObjects } from "../contract/object-schema.js";
-import { hasStrictSchema, strictSchema } from "../contract/strict-profile.js";
+import { hasStrictSchema, type StrictSchemaOptions, strictSchema } from "../contract/strict-profile.js";
 
 /** The generator's stable name. `json-schema` is the Java generator for metadata files: a different concept. */
 const GENERATOR_NAME = "contract-schema";
@@ -21,7 +21,7 @@ const JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
 const SHAPE_INFIX: Record<ContractShape, string> = { read: "", create: ".create", update: ".update" };
 
-export interface JsonSchemaFileOptions {
+export interface JsonSchemaFileOptions extends StrictSchemaOptions {
   /** `canonical` is full fidelity. `strict` is the structured-output subset. Default: canonical. */
   readonly profile?: "canonical" | "strict";
   /** Narrow which objects get a file. An object a kept one references still gets its own. */
@@ -62,17 +62,17 @@ function canonicalFiles(objects: readonly MetaObject[], root: MetaRoot): Emitted
   });
 }
 
-function strictFiles(objects: readonly MetaObject[], root: MetaRoot): EmittedFile[] {
+function strictFiles(objects: readonly MetaObject[], root: MetaRoot, options: StrictSchemaOptions): EmittedFile[] {
   return objects.filter((o) => hasStrictSchema(o, root)).map((obj) => ({
     path: `${schemaDir(obj)}/${obj.name}.strict.schema.json`,
-    content: renderJson(strictSchema(obj, root)),
+    content: renderJson(strictSchema(obj, root, options)),
   }));
 }
 
 function generateSchemaFiles(ctx: GenContext, options: JsonSchemaFileOptions): EmittedFile[] {
   const root = ctx.loadedRoot;
   const objects = contractObjects(selectedEntities(ctx), root);
-  return options.profile === "strict" ? strictFiles(objects, root) : canonicalFiles(objects, root);
+  return options.profile === "strict" ? strictFiles(objects, root, options) : canonicalFiles(objects, root);
 }
 
 /** JSON Schema files for the model's objects, in one profile. List it twice for both. */

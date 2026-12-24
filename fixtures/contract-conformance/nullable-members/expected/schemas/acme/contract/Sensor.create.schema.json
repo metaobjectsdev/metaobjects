@@ -5,7 +5,14 @@
   "type": "object",
   "properties": {
     "reading": {
-      "$ref": "./Reading.create.schema.json"
+      "anyOf": [
+        {
+          "$ref": "./Reading.create.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   }
 }

@@ -14,7 +14,8 @@
 //     and a limit above 1000 (ApiSettings.DefaultMaxPageLimit) is 400 limit_too_large.
 //     the default of every port) and an explicit limit is served as asked.
 //   - GET list honours ?sort=<field>:asc|desc against static SortRules derived from the
-//     entity's scalar fields (case-insensitive lookup); ?sort=<field> takes the field's
+//     entity's scalar fields, or from its declared sortable fields under
+//     `Sort = RoutesSort.Declared` (case-insensitive lookup); ?sort=<field> takes the field's
 //     @sortableDefaultOrder. Unknown field → 400 { "error": "invalid_sort", "field": ... }.
 //   - GET list honours ?search= (case-insensitive, over the filterable text fields) and
 //     filter[or][i] / filter[and][i] groups, five levels deep. A bare ?<field>= is
@@ -51,6 +52,19 @@ using static MetaObjects.Core.Field.FieldConstants;
 using static MetaObjects.Core.Object.ObjectConstants;
 
 namespace MetaObjects.Codegen.Generators;
+
+/// <summary>Which fields a generated list route accepts in <c>?sort=</c>.</summary>
+public enum RoutesSort
+{
+    /// <summary>Every scalar field that is not a credential. The default.</summary>
+    AllScalars,
+
+    /// <summary>
+    /// Only the fields the metadata marks sortable: <c>@sortable: true</c>, or
+    /// <c>@filterable: true</c> with no <c>@sortable</c>. Never a credential.
+    /// </summary>
+    Declared,
+}
 
 /// <summary>Generates Minimal API CRUD route registration per <c>object.entity</c>.</summary>
 public class RoutesGenerator : PerEntityGenerator
@@ -216,6 +230,36 @@ public class RoutesGenerator : PerEntityGenerator
     /// </summary>
     public int ReportMaxRows { get; init; } = DefaultReportMaxRows;
 
+    /// <summary>
+    /// The fields a list route sorts on: <c>new RoutesGenerator { Sort = RoutesSort.Declared }</c>
+    /// accepts only the ones the metadata marks sortable, so a client cannot order a large table by
+    /// a column nobody indexed for it. Any other field is <c>400 { "error": "invalid_sort" }</c>.
+    /// Reports are unaffected: a report's fields are derived, and each sorts by its filter band.
+    /// </summary>
+    public RoutesSort Sort { get; init; } = RoutesSort.AllScalars;
+
+    // The fields `entity`'s list route sorts on. `isCredential` is the caller's credential test
+    // (one object's, or a whole single-table hierarchy's): a credential column would be a sort oracle.
+    //
+    // FR-044 — on a REPORT an enum dimension sorts too (contract Table C: every derived field with a
+    // filter band is filterable and sortable). By default an entity's or projection's enum does not;
+    // under Declared it does when it is marked, as in the TypeScript routes. The sort arm is the same
+    // EF.Property<object>(x, "<Name>") as any other field; the row maps the enum with
+    // HasConversion<string>() (or to its integer under @intValueMap), so the ORDER BY is over the
+    // stored column.
+    private List<MetaField> SortableFields(MetaObject entity, MetaRoot root, Func<MetaField, bool> isCredential)
+    {
+        bool isReport = entity.IsReport();
+        if (Sort == RoutesSort.Declared && !isReport)
+            return InstanceArtifacts.DeclaredSortableFields(entity, root).ToList();
+        return entity.Fields()
+            .Where(f => (CSharpNaming.ScalarFor(f.SubType) is not null
+                         || (isReport && f.SubType == FIELD_SUBTYPE_ENUM))
+                        && !f.ResolvedIsArray()
+                        && !isCredential(f))
+            .ToList();
+    }
+
     // A report answers all of its rows or refuses: no silent page default and no truncation. A
     // bound that is not usable (limit below 1, negative offset, not an integer) is refused with
     // the envelope the TypeScript mounts use, rather than ignored. The query fetches one row past
@@ -380,22 +424,10 @@ public class RoutesGenerator : PerEntityGenerator
         if (!hasItem && !isReport)
             ctx.Warn($"{Name}: \"{entity.Name}\" has no single-column primary key — emitting collection GET only.");
 
-        // Sort allowlist: every scalar field on the entity is sortable. The
-        // generated handler does case-insensitive lookup so the wire grammar
-        // (?sort=createdAt:desc) matches the C# property name (CreatedAt).
-        //
-        // FR-044 — on a REPORT an enum dimension sorts too (contract Table C: every derived
-        // field with a filter band is filterable and sortable). Report-only, so an entity's
-        // or projection's allowlist keeps its bytes. The sort arm is the same
-        // EF.Property<object>(x, "<Name>") as any other field; the row maps the enum with
-        // HasConversion<string>() (or to its integer under @intValueMap), so the ORDER BY is
-        // over the stored column.
-        var sortFieldNodes = entity.Fields()
-            .Where(f => (CSharpNaming.ScalarFor(f.SubType) is not null
-                         || (isReport && f.SubType == FIELD_SUBTYPE_ENUM))
-                        && !f.ResolvedIsArray()
-                        && !IsCredentialField(f))   // a credential column would be a sort oracle (any entity, not only a report)
-            .ToList();
+        // Sort allowlist: which fields is `Sort`'s decision. The generated handler does
+        // case-insensitive lookup so the wire grammar (?sort=createdAt:desc) matches the C#
+        // property name (CreatedAt).
+        var sortFieldNodes = SortableFields(entity, ctx.Root, IsCredentialField);
         var sortFields = sortFieldNodes.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList();
 
         // ADR-0019 Amendment 1 (W4): SQLite refuses `ORDER BY` over a decimal expression, and its
@@ -798,11 +830,9 @@ public class RoutesGenerator : PerEntityGenerator
             .Concat(tph.Subtypes.SelectMany(st => CredentialNames(st.Entity, ctx.Config)))
             .Distinct(StringComparer.Ordinal).ToList();
 
-        // Sortable base scalar fields (the polymorphic list sorts on base columns).
+        // Sortable base fields (the polymorphic list sorts on base columns).
         var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(baseEntity, ctx.Root);
-        var sortFieldNodes = baseEntity.Fields()
-            .Where(f => CSharpNaming.ScalarFor(f.SubType) is not null && !f.ResolvedIsArray() && !hierarchyCredentials.Contains(f.Name))
-            .ToList();
+        var sortFieldNodes = SortableFields(baseEntity, ctx.Root, f => hierarchyCredentials.Contains(f.Name));
         var sortFields = sortFieldNodes.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList();
 
         return new TphRoutesPlan(baseEntity, tph, ctx, baseCls, dbSet, baseRoute, pkType, pkProp, hasItem,
@@ -832,9 +862,7 @@ public class RoutesGenerator : PerEntityGenerator
         foreach (var st in tph.Subtypes)
         {
             var subClsName = CSharpNaming.Pascal(st.Entity.Name);
-            var subSortFields = st.Entity.Fields()
-                .Where(f => CSharpNaming.ScalarFor(f.SubType) is not null && !f.ResolvedIsArray() && !p.HierarchyCredentials.Contains(f.Name))
-                .ToList();
+            var subSortFields = SortableFields(st.Entity, ctx.Root, f => p.HierarchyCredentials.Contains(f.Name));
             WriteSortRules(w, $"{subClsName}SortRules", subSortFields, ctx.Config);
         }
 

@@ -79,6 +79,8 @@ function writeTypes(w: TsWriter): void {
       readonly filter: Readonly<Record<string, { readonly ops: readonly string[]; readonly members?: readonly string[] }>>;
       /** The sortable fields, with the order used when a sort names none. */
       readonly sort: Readonly<Record<string, "asc" | "desc">>;
+      /** The primary key's fields, which order rows whose sort values are equal. Empty for rows with no key. */
+      readonly key: readonly string[];
       /** The largest limit a caller may ask for. */
       readonly maxLimit: number;
     }
@@ -259,8 +261,8 @@ function writeStatements(w: TsWriter): void {
 
     /**
      * Insert the declared fields of \`data\` and return the stored row. A field left out keeps its
-     * column default. Generated ids are always minted here; so are the automatic timestamps, unless
-     * \`preserve\` keeps the ones \`data\` carries.
+     * column default, and null stores NULL where the field is not required. Generated ids are always
+     * minted here; so are the automatic timestamps, unless \`preserve\` keeps the ones \`data\` carries.
      */
     export function insertRow(db: DatabaseSync, table: SqliteTable, data: object, preserve = false): SqliteRow {
       const input = data as Record<string, unknown>;
@@ -272,7 +274,7 @@ function writeStatements(w: TsWriter): void {
         let value = input[field];
         if (column.auto === "uuid") {
           value = crypto.randomUUID();
-        } else if (column.auto !== undefined && (!preserve || value === undefined)) {
+        } else if (column.auto !== undefined && (!preserve || value === undefined || value === null)) {
           value = now;
         }
         if (value === undefined) {
@@ -280,9 +282,6 @@ function writeStatements(w: TsWriter): void {
             refuse(field, "a value");
           }
           continue;
-        }
-        if (value === null) {
-          refuse(field, "a value; leave it out for none");
         }
         names.push(quoted(column.name));
         params.push(toSqlite(column, field, value));
@@ -461,7 +460,9 @@ function writeListQuery(w: TsWriter): void {
       if (rest.length > 0 || (direction !== "asc" && direction !== "desc")) {
         return refuse("sort", "field:asc or field:desc");
       }
-      return " ORDER BY " + quoted(column.name) + (direction === "asc" ? " ASC NULLS LAST" : " DESC NULLS FIRST");
+      // Rows with equal sort values follow the primary key, so a page boundary never repeats or skips one.
+      const ties = rules.key.filter((k) => k !== field).map((k) => ", " + quoted((own(rules.columns, k) ?? refuse(k, "a declared field")).name) + " ASC");
+      return " ORDER BY " + quoted(column.name) + (direction === "asc" ? " ASC NULLS LAST" : " DESC NULLS FIRST") + ties.join("");
     }
 
     function pageBound(name: string, value: unknown, max: number): bigint | undefined {

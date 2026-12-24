@@ -14,34 +14,71 @@
       "$ref": "./Marker.create.schema.json"
     },
     "optionalMarker": {
-      "$ref": "./Marker.create.schema.json"
+      "anyOf": [
+        {
+          "$ref": "./Marker.create.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "markers": {
-      "type": "array",
+      "type": [
+        "array",
+        "null"
+      ],
       "items": {
         "$ref": "./Marker.create.schema.json"
       }
     },
     "measure": {
-      "$ref": "./Measure.create.schema.json"
+      "anyOf": [
+        {
+          "$ref": "./Measure.create.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "measures": {
-      "type": "array",
+      "type": [
+        "array",
+        "null"
+      ],
       "items": {
         "$ref": "./Measure.create.schema.json"
       }
     },
     "telemetry": {
-      "$ref": "./Telemetry.create.schema.json"
+      "anyOf": [
+        {
+          "$ref": "./Telemetry.create.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "tiers": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "additionalProperties": {
         "$ref": "./Tier.create.schema.json"
       }
     },
     "pricing": {
-      "$ref": "./Pricing.create.schema.json"
+      "anyOf": [
+        {
+          "$ref": "./Pricing.create.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

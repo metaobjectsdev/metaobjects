@@ -252,7 +252,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
         foreach (var field in entity.Fields())
         {
             if (field.SubType == FIELD_SUBTYPE_OBJECT) continue;
-            if (!IsFilterable(field)) continue;
+            if (!InstanceArtifacts.IsFilterable(field)) continue;
             // A credential is never filterable: eq / like on a secret is an oracle for it. Left off
             // the allowlist, an explicit request is refused as any unknown field is.
             if (InstanceArtifacts.IsCredentialField(field)) continue;
@@ -292,29 +292,11 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     /// <c>@sortable: true</c>, or no <c>@sortable</c> and <c>@filterable: true</c>. Never a credential,
     /// an array, or a field with no scalar column (a value object, a map).
     /// </summary>
-    public static IReadOnlyList<(string Field, string? DefaultOrder)> SortRules(MetaObject entity, MetaRoot root)
-    {
-        var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(entity, root);
-        var out_ = new List<(string, string?)>();
-        foreach (var f in entity.Fields())
-        {
-            if (f.SubType is FIELD_SUBTYPE_OBJECT or FIELD_SUBTYPE_MAP || f.ResolvedIsArray()) continue;
-            if (InstanceArtifacts.IsCredentialField(f) || hierarchyCredentials.Contains(f.Name)) continue;
-            var sortable = AttrBool(f.Attr(FIELD_ATTR_SORTABLE)) ?? IsFilterable(f);
-            if (!sortable) continue;
-            var order = f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) as string;
-            out_.Add((f.Name, order is "asc" or "desc" ? order : null));
-        }
-        return out_;
-    }
-
-    private static bool? AttrBool(object? v) => v switch
-    {
-        bool b => b,
-        string s when string.Equals(s, "true", StringComparison.OrdinalIgnoreCase) => true,
-        string s when string.Equals(s, "false", StringComparison.OrdinalIgnoreCase) => false,
-        _ => null,
-    };
+    public static IReadOnlyList<(string Field, string? DefaultOrder)> SortRules(MetaObject entity, MetaRoot root) =>
+        InstanceArtifacts.DeclaredSortableFields(entity, root)
+            .Select(f => (f.Name, f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) is "asc" or "desc"
+                ? (string?)f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) : null))
+            .ToList();
 
     private static readonly HashSet<string> NumberSubtypes = new(System.StringComparer.Ordinal)
     {
@@ -356,15 +338,6 @@ public class FilterAllowlistGenerator : PerEntityGenerator
         }
         return new FilterRuleSpec(ops, kind);
     }
-
-    /// <summary>True iff <paramref name="field"/> carries <c>@filterable: true</c> (bool true or case-insensitive "true" — matches Java/Kotlin/Python tolerance).</summary>
-    // ADR-0039: resolving — @filterable may be inherited via extends (TS reads field.attr).
-    private static bool IsFilterable(MetaField field) => field.Attr(FIELD_ATTR_FILTERABLE) switch
-    {
-        true => true,
-        string s => string.Equals(s, "true", StringComparison.OrdinalIgnoreCase),
-        _ => false,
-    };
 
     /// <summary>
     /// Operator set for <paramref name="field"/>, or empty for unsupported subtypes.

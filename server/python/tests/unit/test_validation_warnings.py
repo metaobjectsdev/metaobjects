@@ -122,8 +122,8 @@ def test_filterable_field_not_in_identity_no_db_indexed_warns() -> None:
 
     expected = (
         '[filterable-without-index] field "Subscriber.email" has @filterable: true but is not '
-        "part of any identity. Filtering on this field will sequential-scan. "
-        "Add @db.indexed: true to the field (when supported), or remove @filterable: true."
+        "part of any identity and leads no index.lookup. Filtering on this field will sequential-scan. "
+        "Add an index.lookup whose first field is this one, or remove @filterable: true."
     )
     assert expected in warnings, f"Expected filterable warning not found in: {warnings}"
 

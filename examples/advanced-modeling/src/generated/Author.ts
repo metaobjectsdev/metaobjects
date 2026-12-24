@@ -21,7 +21,7 @@ export type AuthorUpdate = Partial<AuthorInsert>;
 export const AuthorInsertSchema = z.object({
   name: z.string().min(1).max(120),
   email: z.string().min(1).max(320).regex(new RegExp("^(?:[^@]+@[^@]+)$")),
-  bio: z.string().max(500).optional(),
+  bio: z.string().max(500).optional().nullable(),
 });
 
 export const AuthorUpdateSchema = z.object({

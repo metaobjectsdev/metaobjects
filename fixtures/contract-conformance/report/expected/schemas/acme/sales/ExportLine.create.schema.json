@@ -5,7 +5,10 @@
   "type": "object",
   "properties": {
     "label": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "maxLength": 40
     },
     "amountCents": {
