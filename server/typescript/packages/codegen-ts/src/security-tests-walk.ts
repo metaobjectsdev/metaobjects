@@ -55,7 +55,8 @@ import { isProjection } from "./projection/projection-detector.js";
 import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
 import { CRUD_VERBS, type CrudVerb, type ExposeOption, intersectExpose, resolveExpose, TPH_POLYMORPHIC_VERBS } from "./routes-expose.js";
 import { serviceModelOf, type ServiceEntity, type ServiceOperation } from "./service-walk.js";
-import { refusedByTenancy, tenantScopedClassOf } from "./service-tenancy.js";
+import { refusedVerb } from "./append-only.js";
+import { tenantScopedClassOf } from "./service-tenancy.js";
 import { generatableObjects, isReport } from "./source-detect.js";
 import { pkInfoOf } from "./pk-resolver.js";
 import { tphPlan } from "./templates/tph-discriminator.js";
@@ -318,8 +319,9 @@ function addCrudRoutesForObject(
 ): void {
   const sampleId = sampleIdForSubtype(keySubtypeOf(obj));
   const itemPath = `${basePath}/{id}`;
-  // Under `tenancy` a shared object's writes and the tenant's own create answer 405 (ADR-0072).
-  const refused = (v: CrudVerb): boolean => refusedByTenancy(obj, root, v);
+  // Under `tenancy` a shared object's writes and the tenant's own create answer 405 (ADR-0072), as an
+  // `appendOnly` object's update and delete do (ADR-0074).
+  const refused = (v: CrudVerb): boolean => refusedVerb(obj, root, v);
   const perm = (v: CrudVerb): string | null => (guarded && !refused(v) ? crudPermission(obj, v) : null);
   const refusal = (v: CrudVerb) => (refused(v) ? { readOnlyRefusal: true as const } : {});
 

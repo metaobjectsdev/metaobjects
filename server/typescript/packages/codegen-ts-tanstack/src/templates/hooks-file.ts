@@ -5,6 +5,7 @@ import type { RenderContext, RelationEntry } from "@metaobjectsdev/codegen-ts/en
 import {
   GENERATED_HEADER,
   GENERATED_EDIT_NOTE,
+  isAppendOnlyObject,
   isProjection,
   hasItemRoute,
   hookListNameSegment,
@@ -167,10 +168,13 @@ function writeMutationHook(w: TsWriter, h: MutationHook): void {
   });
 }
 
-/** useCreate / useUpdate / useDelete for one writable REST collection. */
+/**
+ * useCreate / useUpdate / useDelete for one writable REST collection. With no `updateInput` the
+ * collection is append-only: its update and delete answer 405, so it gets useCreate alone.
+ */
 function writeCrudMutations(
   w: TsWriter,
-  m: { name: string; row: string; createInput: string; updateInput: string; pkType: string; path: string; keysVar: string },
+  m: { name: string; row: string; createInput: string; updateInput: string | undefined; pkType: string; path: string; keysVar: string },
 ): void {
   writeMutationHook(w, {
     name: `useCreate${m.name}`,
@@ -182,6 +186,7 @@ function writeCrudMutations(
     method: "POST",
     keysVar: m.keysVar,
   });
+  if (m.updateInput === undefined) return;
   writeMutationHook(w, {
     name: `useUpdate${m.name}`,
     data: m.row,
@@ -355,7 +360,7 @@ function writeFullHooksFile(w: TsWriter, entity: MetaObject, entityModule: strin
   const meta = w.use(entityName, metaModuleOf(entity, ctx));
   const row = w.useType(entityName, entityModule, `${entityName}Row`);
   const insert = w.useType(`${entityName}Insert`, entityModule);
-  const update = w.useType(`${entityName}Update`, entityModule);
+  const update = isAppendOnlyObject(entity) ? undefined : w.useType(`${entityName}Update`, entityModule);
   const filter = w.useType(`${entityName}Filter`, entityModule);
   const path = sub(`${meta}.$path`);
 
@@ -427,7 +432,7 @@ function writeTphHooksFile(w: TsWriter, base: MetaObject, ctx: RenderContext, ba
       name: subName,
       row: subName,
       createInput,
-      updateInput: `Partial<${createInput}>`,
+      updateInput: isAppendOnlyObject(subEntity) ? undefined : `Partial<${createInput}>`,
       pkType,
       path: subPath,
       keysVar,

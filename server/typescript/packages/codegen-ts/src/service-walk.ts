@@ -17,6 +17,7 @@
 // declared operations that act on a covered entity or on none.
 
 import {
+  CONFIG_KEY_APPEND_ONLY,
   API_GUARD_REQUIRED,
   API_SUBTYPE_OPERATIONAL,
   DB_COLUMN_TYPE_JSONB,
@@ -97,8 +98,9 @@ import { itemRouteField, servesReadApi } from "./api-surface.js";
 import { tphPlan } from "./templates/tph-discriminator.js";
 import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
 import { pkInfoOf } from "./pk-resolver.js";
+import { isAppendOnlyObject, refusedVerb } from "./append-only.js";
 import { rulesNamesOf } from "./rules-walk.js";
-import { isSharedObject, refusedByTenancy, stampsTenant, tenantModelOf, tenantOfModel, tenantScopedClassOf, type TenantModel } from "./service-tenancy.js";
+import { isSharedObject, stampsTenant, tenantModelOf, tenantOfModel, tenantScopedClassOf, type TenantModel } from "./service-tenancy.js";
 import { listFnName, toCamelCase, toPascalCase, toSnakeCase } from "./naming.js";
 
 /** The folder a package's service files go in, under the package's directory in either layout. */
@@ -202,12 +204,14 @@ export interface ServiceEntity {
   readonly commands: readonly ServiceTransitionCommand[];
   /** Its tenant class and the references its writes check (ADR-0072); undefined when no row has a tenant. */
   readonly tenant: TenantModel | undefined;
+  /** Its rows are only ever added (`appendOnly`, ADR-0074): it has no update, delete or transition. */
+  readonly appendOnly: boolean;
   /**
-   * The write verbs tenancy takes away: every one on a shared object, the create on the tenant
-   * itself. The transport answers them `405 method_not_allowed`, as it does a projection's.
+   * The write verbs a project setting takes away: tenancy, every one on a shared object and the
+   * create on the tenant itself; `appendOnly`, the update and the delete. The transport answers them `405 method_not_allowed`, as it does a projection's.
    */
   readonly refusedVerbs: readonly DerivedOperation[];
-  /** The transitions of a shared object: each is a write, so its route answers 405 too. */
+  /** The transitions of a shared or append-only object: each is a write, so its route answers 405 too. */
   readonly refusedTransitions: readonly string[];
 }
 
@@ -353,19 +357,22 @@ export function serviceOperationNames(obj: MetaObject): Readonly<Record<DerivedO
 }
 
 /**
- * What the project's `tenancy` asks of `obj`'s operations. A shared object is read by every tenant
- * and written by none, so its writes are refused; a tenant is created by a declared operation.
+ * What the project's `tenancy` and `appendOnly` settings ask of `obj`'s operations. A shared object
+ * is read by every tenant and written by none, so its writes are refused; a tenant is created by a
+ * declared operation; an append-only object is never updated or deleted.
  */
-function tenancyShape(obj: MetaObject, root: MetaRoot, verbs: readonly DerivedOperation[], commands: readonly ServiceTransitionCommand[]) {
+function settingsShape(obj: MetaObject, root: MetaRoot, verbs: readonly DerivedOperation[], commands: readonly ServiceTransitionCommand[]) {
   const tenant = tenantModelOf(obj, root);
   const shared = isSharedObject(obj, root);
-  const taken = (v: DerivedOperation) => refusedByTenancy(obj, root, v);
+  const appendOnly = isAppendOnlyObject(obj);
+  const taken = (v: DerivedOperation) => refusedVerb(obj, root, v);
   return {
     tenant,
+    appendOnly,
     verbs: verbs.filter((v) => !taken(v)),
     refusedVerbs: verbs.filter(taken),
-    commands: shared ? [] : commands,
-    refusedTransitions: shared ? commands.map((c) => c.transition.name) : [],
+    commands: shared || appendOnly ? [] : commands,
+    refusedTransitions: shared || appendOnly ? commands.map((c) => c.transition.name) : [],
   };
 }
 
@@ -425,6 +432,11 @@ function operationOf(op: MetaData, target: ServiceEntity | undefined, settings: 
   const lifecycles = target === undefined ? [] : lifecyclesOf(target.obj);
   const names = new Set(kind === "command" ? stringsOf(op, OPERATION_ATTR_TRANSITIONS) : []);
   const transitions = lifecycles.flatMap((l) => l.transitions.filter((t) => names.has(t.name)).map((t) => transitionOf(t, l.field.name)));
+  if (target?.appendOnly === true && transitions.length > 0) {
+    throw new Error(
+      `service: command ${op.name} lists @transitions, and '${target.obj.resolutionKey()}' is listed in ${CONFIG_KEY_APPEND_ONLY} (.metaobjects/config.json), so no generated code may move its rows`,
+    );
+  }
   // The service is the HTTP surface, so the binding it reads is the rest one, chosen by subtype:
   // another binding kind carries no method or path.
   const binding = op.children().find((c) => c.type === TYPE_BINDING && c.subType === BINDING_SUBTYPE_REST);
@@ -478,7 +490,7 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
     const shape = shapeOf(obj, root);
     const rules = shape.kind === "entity" ? entityRules(obj, claimed, settings) : { lifecycles: [], commands: [] };
     const keyField = shape.kind === "entity" ? serviceKeyField(obj)! : (itemRouteField(obj) ?? "id");
-    const e: ServiceEntity = { obj, keyField, operations: serviceOperationNames(obj), ...shape, relations: relationsOf(obj, relationMap, root), ...rules, ...tenancyShape(obj, root, shape.verbs, rules.commands) };
+    const e: ServiceEntity = { obj, keyField, operations: serviceOperationNames(obj), ...shape, relations: relationsOf(obj, relationMap, root), ...rules, ...settingsShape(obj, root, shape.verbs, rules.commands) };
     covered.set(obj, e);
     bucket(effectivePackage(obj) ?? "").entities.push(e);
   }

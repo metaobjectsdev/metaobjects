@@ -51,6 +51,8 @@ import { renderHelper as refRenderHelper } from "../src/reference/render-helper.
 import { requirementTests as builtinRequirementTests } from "../src/generators/requirement-tests.js";
 import { securityTests as builtinSecurityTests } from "../src/generators/security-tests.js";
 import { securityTests as refSecurityTests } from "../src/reference/security-tests.js";
+import { auditEvents as builtinAuditEvents } from "../src/generators/audit-events-file.js";
+import { auditEvents as refAuditEvents } from "../src/reference/audit-events.js";
 import { iamPolicyFile as builtinIamPolicy } from "../src/generators/iam-policy-file.js";
 import { iamPolicyFile as refIamPolicy } from "../src/reference/iam-policy.js";
 import {
@@ -221,6 +223,9 @@ const PAIRS: Record<ReferenceGeneratorName, { builtin: () => Generator; ref: () 
   "render-helper": { builtin: builtinRenderHelper, ref: refRenderHelper },
   "requirement-tests": { builtin: builtinRequirementTests, ref: refRequirementTests },
   "security-tests": { builtin: builtinSecurityTests, ref: refSecurityTests },
+  // Refuses the entity-shaped fixtures, which have no audit table;
+  // test/audit-events.test.ts runs the pair over the `audit` library.
+  "audit-events": { builtin: builtinAuditEvents, ref: refAuditEvents },
   // Emits nothing over the entity-shaped fixtures (none asks about a permission);
   // test/iam-policy.test.ts runs the pair over the `iam` library.
   "iam-policy": { builtin: builtinIamPolicy, ref: refIamPolicy },
@@ -300,8 +305,9 @@ describe("ADR-0034 — reference templates are byte-identical to built-ins", () 
       try {
         // routes-hono emits `<Entity>.routes.hono.ts`, so it does not collide with
         // routesFile()'s `<Entity>.routes.ts` and both ride the same run.
-        const a = await gen(aDir, Object.values(PAIRS).map((p) => p.builtin()), result.root);
-        const b = await gen(bDir, Object.values(PAIRS).map((p) => p.ref()), result.root);
+        const entityShaped = Object.entries(PAIRS).filter(([name]) => name !== "audit-events").map(([, pair]) => pair);
+        const a = await gen(aDir, entityShaped.map((p) => p.builtin()), result.root);
+        const b = await gen(bDir, entityShaped.map((p) => p.ref()), result.root);
         const aKeys = Object.keys(a).sort();
         const bKeys = Object.keys(b).sort();
         // same set of files

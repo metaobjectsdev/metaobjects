@@ -176,6 +176,31 @@ public class LibraryLoadTests
                 after[name].Where(m => m.StartsWith("token", StringComparison.Ordinal)));
     }
 
+    /// <summary><c>audit</c> alone says nothing about storage; <c>audit/db</c> adds one table and
+    /// the read-only view over it, and no field of either marks an actor or an organisation as a
+    /// reference to another library.</summary>
+    [Theory]
+    [InlineData("audit", 0)]
+    [InlineData("audit/db", 1)]
+    public void AuditIsOneTableAndTheViewPeopleReadItThrough(string layer, int sources)
+    {
+        var result = LoadIam("purchasing.approve", layer);
+        Assert.Empty(result.Errors);
+        Assert.Equal(new[] { "AuditEntry", "AuditRecord" }, result.Root.Objects().Select(o => o.Name));
+        foreach (var obj in result.Root.Objects())
+        {
+            Assert.Equal(
+                new[]
+                {
+                    "id", "occurredAt", "actorKind", "actorId", "organisationId", "objectName",
+                    "recordKey", "action", "operation", "valuesBefore", "valuesAfter", "reason",
+                },
+                obj.Fields().Select(f => f.Name));
+            Assert.Equal(sources, obj.Children().Count(c => c.Type == "source"));
+            Assert.DoesNotContain(obj.Children(), c => c.SubType == "reference");
+        }
+    }
+
     [Fact]
     public void AnUnknownPackageContributesNoSourcesAndIsNotAnError()
     {

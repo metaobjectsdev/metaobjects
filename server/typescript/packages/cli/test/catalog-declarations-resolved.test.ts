@@ -159,6 +159,10 @@ describe("catalog declarations are resolved against what the generators emit", (
     //                   (`requires: ["contract-types"]`, no runtime packages); the inert test runs
     //                   it over a model that declares an API, and codegen-ts's api-client tests
     //                   compile what it writes.
+    //   audit-events    records the writes of the generated services in the `audit` library's
+    //                   table; this fixture has neither, so the generator refuses. The integration
+    //                   suite runs what it writes against real databases and compiles it, with the
+    //                   packages the entry declares.
     //   iam-policy      writes files only for a model that asks about a permission; this fixture
     //                   sets no `api.guard` and declares none. codegen-ts's iam-policy test runs it
     //                   over the `iam` library, and the integration suite compiles what it writes.
@@ -167,6 +171,7 @@ describe("catalog declarations are resolved against what the generators emit", (
       "agent-docs",
       "api-client",
       "api-docs",
+      "audit-events",
       "cube-model",
       "docs-site",
       "iam-policy",

@@ -1,0 +1,18 @@
+{
+  "$comment": "Library manifest (FR-043 §4). Embedded beside the YAML in every port. Every fact here is RESOLVED by a test, never trusted: `packages` against the library loaded standalone, `layers[].refs` against the embedded set, `generators[].name` against the generator registry, `generators[].anchor` against the library's own nodes, and `name` against the last package segment.",
+  "name": "audit",
+  "kind": "feature",
+  "stability": "preview",
+  "since": "1.4.0",
+  "description": "One append-only record of who changed what, in which organisation, with the values before and after and an optional reason.",
+  "useWhen": "someone will ask who changed a record, when, and what it said before",
+  "packages": ["metaobjects::audit"],
+  "layers": {
+    "": { "refs": ["audit/model", "audit/requirements"], "description": "the core model and its requirements — sourceless, so it adds no tables" },
+    "db": { "refs": ["audit/db"], "description": "the audit_entry table with its lookup indexes, and the audit_record view people read it through" }
+  },
+  "generators": [
+    { "name": "audit-events", "anchor": "metaobjects::audit::AuditEntry" }
+  ],
+  "runtime": { "typescript": ["@metaobjectsdev/runtime-ts"] }
+}

@@ -71,6 +71,7 @@ import {
   viewForContext,
   VIEW_CONTEXT_FORM,
   effectivePackage,
+  isAppendOnlyObject,
   isCredentialField,
   flatSurfaceFields,
   relativeModuleSpecifier,
@@ -463,7 +464,8 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const refinedTph = tphPin !== undefined && hasInsertRefinements(entity);
   const entityRef = w.use(entityName, entityFileSpec);
   const insertSchemaName = w.use(refinedTph ? `${entityName}InsertBodySchema` : `${entityName}InsertSchema`, entityFileSpec);
-  const updateSchemaName = w.use(`${entityName}UpdateSchema`, entityFileSpec);
+  // An append-only object has no edit mode: its form creates, and takes no `defaultValues`.
+  const editable = !isAppendOnlyObject(entity);
   const rowType = w.useType(entityName, entityFileSpec, `${entityName}Row`);
   // A `@formExclude` or credential (`view.password`) field is never rendered: the server stamps
   // it (a tenant or owner scope column) or the application writes it (a hashed credential). When
@@ -479,8 +481,9 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     return keys.length === 0 ? schema : `${schema}.omit({ ${keys.map((k) => `${k}: true`).join(", ")} })`;
   };
   const insertSchema = refinedTph ? insertSchemaName : omitCreate(insertSchemaName);
-  const updateSchema = omitTph(updateSchemaName);
-  const formSchema = `props.defaultValues !== undefined ? ${updateSchema} : ${insertSchema}`;
+  const formSchema = editable
+    ? `props.defaultValues !== undefined ? ${omitTph(w.use(`${entityName}UpdateSchema`, entityFileSpec))} : ${insertSchema}`
+    : insertSchema;
 
   w.header(
     `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
@@ -503,7 +506,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const blankFields = blankableOptionalFields(fields);
   if (blankFields.length > 0) writeBlankNormalizer(w, blankFields);
 
-  const isEdit = "props.defaultValues !== undefined";
+  const isEdit = editable ? "props.defaultValues !== undefined" : "false";
   // Blanks are normalized BEFORE validation too. react-hook-form runs the resolver on the
   // raw values ahead of the submit callback, and since 1.0.9 a date/timestamp schema
   // rejects `""` — so normalizing only in the callback left a blank optional date failing
@@ -536,7 +539,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     : w.use("components", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.componentMap, ctx.extStyle), "ui");
   const renders: FieldRender[] = fields.map((f) =>
     resolveValueObject(f, ctx) === undefined
-      ? { write: (fw: TsWriter) => writeFieldControl(fw, f, entityRef, ui, assignedKeys.has(f.name)), hooks: [] }
+      ? { write: (fw: TsWriter) => writeFieldControl(fw, f, entityRef, ui, assignedKeys.has(f.name), editable), hooks: [] }
       : renderNestedField(f, f.name, false, ctx, new Set<string>(), 0, ui),
   );
   const hooks = renders.flatMap((r) => r.hooks);
@@ -544,7 +547,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   w.blank();
   w.block(`export interface ${entityName}FormProps {`, () => {
     w.line(`onSubmit: ${w.useType("SubmitHandler", "react-hook-form")}<Partial<${rowType}>>;`);
-    w.line(`defaultValues?: Partial<${rowType}>;`);
+    if (editable) w.line(`defaultValues?: Partial<${rowType}>;`);
     w.line("submitLabel?: string;");
     w.line("className?: string;");
   });
@@ -564,7 +567,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     w.line("const form = ", call(w.use("useEntityForm", "@metaobjectsdev/react"), [
       entityRef,
       resolverSchema,
-      `${isEdit} ? { defaultValues: props.defaultValues } : {}`,
+      editable ? `${isEdit} ? { defaultValues: props.defaultValues } : {}` : "{}",
     ]), ";");
     for (const h of hooks) {
       w.line(`const ${h.hookVar} = ${w.use("useFieldArray", "react-hook-form")}({ control: form.control, name: ${str(h.path)} as never });`);
@@ -662,9 +665,9 @@ function writeLabelAndError(w: TsWriter, entityRef: string, name: string, contro
  * An assigned key (`lockOnEdit`) is disabled when the form edits a row: a PATCH never
  * changes a row's key.
  */
-function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui: string | undefined, lockOnEdit: boolean): void {
+function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui: string | undefined, lockOnEdit: boolean, editable: boolean): void {
   const name = field.name;
-  const lock = lockOnEdit ? " disabled={props.defaultValues !== undefined}" : "";
+  const lock = lockOnEdit && editable ? " disabled={props.defaultValues !== undefined}" : "";
   const register = `{...form.register(${str(name)})}${lock}`;
   const ariaLabel = `aria-label={${entityRef}.${name}.label}`;
   // #356 + ADR-0039: the view declared for the FORM, resolving through extends.
@@ -675,7 +678,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
   writeLabelAndError(w, entityRef, name, () => {
     // An array of amounts is not one amount: it keeps the control other array scalars get.
     if (field.subType === FIELD_SUBTYPE_CURRENCY && !field.resolvedIsArray()) {
-      writeCurrencyControl(w, field, view, ui);
+      writeCurrencyControl(w, field, view, ui, editable);
       return;
     }
     if (ui !== undefined && kind !== VIEW_SUBTYPE_IMAGE) {
@@ -725,7 +728,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
  * It is a controlled input, so react-hook-form binds it through `<Controller>`, as it binds an
  * image. Catalog v0 has no currency control, so a mapped form keeps it inside the map's `Field`.
  */
-function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | undefined, ui: string | undefined): void {
+function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | undefined, ui: string | undefined, editable: boolean): void {
   const controller = w.use("Controller", "react-hook-form");
   const currencyInput = w.use("CurrencyInput", "@metaobjectsdev/react");
   // ADR-0039: resolving — @currency and the view may be inherited via extends.
@@ -736,13 +739,14 @@ function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | un
     "name={f.name}",
     "value={f.value as number | null | undefined}",
     "onChange={f.onChange}",
-    "onClear={() => f.onChange(props.defaultValues !== undefined ? null : undefined)}",
+    `onClear={() => f.onChange(${editable ? "props.defaultValues !== undefined ? null : undefined" : "undefined"})}`,
   ];
   if (typeof code === "string") attrs.push(`currency=${str(code)}`);
   if (typeof locale === "string") attrs.push(`locale=${str(locale)}`);
   // A @default fills a blank on create, so the browser must not refuse the blank first.
   if (field.attr(FIELD_ATTR_REQUIRED) === true) {
-    attrs.push(field.attr(FIELD_ATTR_DEFAULT) === undefined ? "required" : "required={props.defaultValues !== undefined}");
+    if (field.attr(FIELD_ATTR_DEFAULT) === undefined) attrs.push("required");
+    else if (editable) attrs.push("required={props.defaultValues !== undefined}");
   }
   if (ui === undefined) attrs.push(`className="metaobjects-field-input"`);
   w.block(`<${controller} name=${str(field.name)} control={form.control} render={({ field: f }) => (`, () => {

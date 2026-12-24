@@ -47,6 +47,10 @@ export interface GenContext {
    *  service layer) skips what the entity-module generator's own `filter` left out, rather than
    *  import a file nothing writes. Absent (a hand-built context) ⇒ every object is covered. */
   entityModuleCovers?: (entity: MetaObject) => boolean;
+  /** The service generators the config lists (`provides.service`), selected for this run or not. A
+   *  generator that wires code to the services reads what they cover and whether their writes run
+   *  the write hook. Absent (a hand-built context) ⇒ unknown, which such a generator refuses. */
+  services?: readonly GeneratorService[];
   /** FR-023 §11.1 item 2 — the model-wide output-scope predicate over a node's
    *  `resolutionKey()` (the runner's own `RunGenOpts.scope`, verbatim). A
    *  DIFFERENT knob from `matches`: `matches` is the per-generator `filter`
@@ -295,11 +299,22 @@ export interface GeneratorProvides {
    *  built with: the api reference lists the verbs each surface mounts (absent `expose` means all
    *  five; an entity `filter` rejects is mounted nowhere). */
   readonly routes?: GeneratorRoutes;
+  /** The service modules it writes: which objects they cover, and whether a write runs in a
+   *  transaction the write hook joins. The audit generator wires itself to that hook. */
+  readonly service?: GeneratorService;
   /** A client UI artifact: a form, a hook, a grid or its columns. `agent/ui.md` describes a UI
    *  tier only when the run provides one. */
   readonly uiTier?: boolean;
   /** The api reference pages, in `subDir` under the generator's target. */
   readonly apiDocs?: { readonly subDir: string };
+}
+
+/** The services a generator writes, as {@link GeneratorProvides.service} declares them. */
+export interface GeneratorService {
+  /** The generator's `interactiveTransactions` option: false means its writes have no write hook. */
+  readonly interactiveTransactions: boolean;
+  /** The generator's own `filter` option (not its built-in gates). */
+  readonly filter?: (entity: MetaObject) => boolean;
 }
 
 /** The routes a generator mounts, as {@link GeneratorProvides.routes} declares them. */
@@ -324,6 +339,7 @@ export function providesOf(g: Generator): GeneratorProvides {
     reportExport: p.reportExport === true,
     uiTier: p.uiTier === true,
     ...(p.routes !== undefined && { routes: p.routes }),
+    ...(p.service !== undefined && { service: p.service }),
     ...(p.apiDocs !== undefined && { apiDocs: p.apiDocs }),
   };
 }
@@ -357,6 +373,7 @@ export function removedGeneratorMarkers(g: Generator): string[] {
  * markers (before 1.0) keeps the name and declares nothing at all, so the fact it should state is
  * lost without the marker refusal ever seeing it; the runner warns about such a copy by name
  * ({@link undeclaredProvides}). Held to the shipped generators by `ui-tier-marker-parity.test.ts`.
+ * `service` is not here: only the audit generator reads it, and it refuses a run without one.
  */
 export const SHIPPED_PROVIDES_BY_NAME: Readonly<Record<string, keyof GeneratorProvides>> = {
   "entity-file": "entityModule",

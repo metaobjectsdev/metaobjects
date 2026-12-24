@@ -331,6 +331,10 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   the exact permission), a `400 limit_too_large` check on every paginated list, and a
   route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
   exposes no route table).
+- *Layers: api, capability, service.* **Audit history** (`audit-events`) — hunt a hand-written audit or change-log table, a trigger that
+  copies rows into a history table, and service code that inserts an audit row after each write: with
+  `libraries: ["audit/db"]` the `audit-events` generator writes one row per write, in the write's
+  own transaction, with the actor, the organisation and the values before and after.
 - *Layers: api, capability, service.* **Generated permission policy** (`iam-policy`) — hunt an application's own `policy` that joins
   users, roles and permissions to answer the generated service, and a hand-kept list of
   permission names: with `libraries: ["iam/db"]` the `iam-policy` generator writes both, reading

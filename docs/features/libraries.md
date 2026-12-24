@@ -172,7 +172,7 @@ MetaObjects ships four kinds of package. They differ in who owns the result:
 | kind | what it is | ownership |
 |---|---|---|
 | **Vocabulary** | metamodel types and attributes | core or a provider pack, not ejectable: the metadata you write with it is already yours |
-| **Library** | `library/<name>/` with a `library.json`: metadata and requirements (`iam`, `ai`) | `meta eject <library>` (above) |
+| **Library** | `library/<name>/` with a `library.json`: metadata and requirements (`iam`, `ai`, `audit`) | `meta eject <library>` (above) |
 | **Catalog generator** | a row in `meta gen --list` | import it as shipped, or eject it, except `template` and the package-only rows ([ADR-0034](../../spec/decisions/ADR-0034-codegen-scaffold-and-own.md), Amendment 5). A library may imply one only when it anchors on a library node (above). |
 | **Runtime helper** | an Apache-2.0 per-port package that generated code imports | copied by the route generator's eject, helper runtime included ([ADR-0034](../../spec/decisions/ADR-0034-codegen-scaffold-and-own.md), Amendment 3) |
 
@@ -201,6 +201,7 @@ not wire: `cube-model` ships today, a dashboard generator does not exist yet.
 |---|---|---|
 | `iam` | Users, nestable typed groups inside organisations, built-in and per-organisation roles as permission bundles, grants global or scoped to a group. Groups and roles can belong to an [organisation](#iam-organisations-memberships-and-permission-keys). An optional add-on layer holds the [sign-in records](#iam-the-sign-in-records). Nine entities, and six more in the add-on; grants are two junctions rather than one with a nullable scope, because a NULL in a unique key is distinct from every other NULL in SQL. | `preview` |
 | `ai` | The LLM-call trace envelope: what was asked, what came back, what it cost, how long it took. | `stable` |
+| `audit` | One append-only record of who changed what, in which organisation, with the values before and after and an optional reason. The `audit-events` generator writes the rows, in TypeScript. See [audit.md](audit.md). | `preview` |
 
 `preview` means the SHAPE may change within a MINOR; `stable` means additive-only. See
 [compatibility-policy.md](../compatibility-policy.md). Copy-and-own is the real answer

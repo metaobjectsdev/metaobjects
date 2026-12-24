@@ -19,7 +19,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-/** ADR-0072 section 6: this port refuses to generate data access when the project sets {@code tenancy}. */
+/** ADR-0072 section 6: this port refuses to generate data access when the project sets {@code tenancy},
+ * and ADR-0074 when it lists {@code appendOnly} objects. */
 public class TenancyRefusalTest extends SharedRegistryTestBase {
 
     @Rule
@@ -37,11 +38,15 @@ public class TenancyRefusalTest extends SharedRegistryTestBase {
 
     /** The project the loader walks up from: the setting is read from its {@code .metaobjects/config.json}. */
     private MetaDataLoader load() throws Exception {
+        return load("\"tenancy\": { \"tenant\": \"acme::shop::Item\" }, \"verify\": { \"tenancy\": { \"globalKeys\": [] } }");
+    }
+
+    private MetaDataLoader load(String setting) throws Exception {
         Path project = tempFolder.newFolder().toPath();
         Files.createDirectories(project.resolve(".metaobjects"));
         Files.writeString(project.resolve(".metaobjects/config.json"), """
-            { "schema_version": 1, "tenancy": { "tenant": "acme::shop::Item" }, "verify": { "tenancy": { "globalKeys": [] } } }
-            """, StandardCharsets.UTF_8);
+            { "schema_version": 1, %s }
+            """.formatted(setting), StandardCharsets.UTF_8);
         Path meta = Files.createDirectories(project.resolve("metaobjects"));
         Files.writeString(meta.resolve("meta.shop.json"), MODEL, StandardCharsets.UTF_8);
         return MetaDataLoader.fromDirectory("tenancy", meta);
@@ -55,7 +60,25 @@ public class TenancyRefusalTest extends SharedRegistryTestBase {
 
     @Test
     public void refusesEveryDataAccessGeneratorAndWritesNothing() throws Exception {
-        MetaDataLoader loader = load();
+        assertRefused(load(), "`tenancy` is set in .metaobjects/config.json");
+    }
+
+    @Test
+    public void refusesEveryDataAccessGeneratorWhenAnObjectIsAppendOnly() throws Exception {
+        assertRefused(load("\"appendOnly\": [\"acme::shop::Item\"]"),
+            "`appendOnly` lists objects in .metaobjects/config.json");
+    }
+
+    @Test
+    public void anEmptyAppendOnlyListRefusesNothing() throws Exception {
+        Path out = tempFolder.newFolder().toPath();
+        SpringRepositoryGenerator repository = new SpringRepositoryGenerator();
+        repository.setArgs(Map.of("outputDir", out.toString()));
+        repository.execute(load("\"appendOnly\": []"));
+        assertTrue(filesIn(out) > 0);
+    }
+
+    private void assertRefused(MetaDataLoader loader, String reason) throws Exception {
         for (Generator g : List.of(new SpringControllerGenerator(), new SpringRepositoryGenerator(),
                 new SpringServiceGenerator(), new SpringServiceRoutesGenerator(),
                 new SpringReportExportGenerator(), new LlmTraceHelperGenerator())) {
@@ -63,7 +86,7 @@ public class TenancyRefusalTest extends SharedRegistryTestBase {
             g.setArgs(Map.of("outputDir", out.toString()));
             GeneratorException e = assertThrows(g.getClass().getSimpleName(), GeneratorException.class,
                 () -> g.execute(loader));
-            assertTrue(e.getMessage(), e.getMessage().contains("`tenancy` is set in .metaobjects/config.json"));
+            assertTrue(e.getMessage(), e.getMessage().contains(reason));
             assertTrue(e.getMessage(), e.getMessage().contains(g.getClass().getSimpleName()));
             assertEquals(0, filesIn(out));
         }

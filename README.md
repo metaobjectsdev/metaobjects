@@ -262,7 +262,7 @@ ranking is **drift > codegen > prompts > runtime metadata** (the youngest of the
 prompt pillar's library-side building blocks are complete in all six ports; MCP exposure of
 declared prompts/tools is the one remaining roadmap item. The fifth ships its vocabulary in
 all six ports and its `verify` gate and `requirement-tests` generator in five (Rust is
-planned), dogfooded on maintainer-owned projects only; the sixth ships two libraries across
+planned), dogfooded on maintainer-owned projects only; the sixth ships three libraries across
 all six ports at their own stability labels:
 
 1. **Codegen** *(generators you write and own, in every port)* — on the core, you build
@@ -347,6 +347,7 @@ metaobjects/
 │   └── head-to-head/               # the same app set up twice (DIY stack vs MetaObjects), self-measured scorecard
 ├── library/                        # shipped libraries, opt-in per project via `libraries: [...]`
 │   ├── ai/                         #   the LLM-call trace envelope (stable)
+│   ├── audit/                      #   who changed what, with the values before and after (preview)
 │   └── iam/                        #   users, groups, roles, grants; optional sign-in records (preview)
 ├── packs/                          # independent packs, outside the default bundle, each with its
 │                                   #   own version (ADR-0069; listed in packs/README.md)

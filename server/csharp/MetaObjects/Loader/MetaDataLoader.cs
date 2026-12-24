@@ -173,6 +173,7 @@ public class MetaDataLoader
             result.Root.WireFormat = cfg.Wire;
             result.Root.Api = cfg.Api;
             result.Root.TenancySet = cfg.TenancySet;
+            result.Root.AppendOnlySet = cfg.AppendOnlySet;
             result.Root.EnumDefaults = cfg.Enums;
         }
         return result;

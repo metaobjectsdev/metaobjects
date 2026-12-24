@@ -134,7 +134,7 @@ pub fn library_packages() -> HashSet<String> {
         .collect()
 }
 
-/// Every selection token this build accepts, sorted: `["ai", "ai/db", "iam", "iam/db"]`.
+/// Every selection token this build accepts, sorted: `["ai", "ai/db", "audit", "audit/db", "iam", "iam/db"]`.
 pub fn known_library_tokens() -> Vec<String> {
     let mut out = Vec::new();
     for (name, m) in library_manifests() {

@@ -78,4 +78,5 @@ def attach_wire(root: "MetaData", project_dir: Path) -> "MetaData":
     root.rules_settings = cfg.rules if cfg is not None else RulesSettings()  # type: ignore[attr-defined]
     root.api = cfg.api if cfg is not None else ApiSettings()  # type: ignore[attr-defined]
     root.tenancy_set = cfg.tenancy_set if cfg is not None else False  # type: ignore[attr-defined]
+    root.append_only_set = cfg.append_only_set if cfg is not None else False  # type: ignore[attr-defined]
     return root

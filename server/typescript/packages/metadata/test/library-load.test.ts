@@ -357,3 +357,23 @@ describe("iam: the sign-in records", () => {
     }
   });
 });
+
+describe("audit: one table, and the view people read it through", () => {
+  for (const [layer, sources] of [["audit", 0], ["audit/db", 1]] as const) {
+    test(`\`${layer}\``, async () => {
+      const { root, errors, warnings } = await new MetaDataLoader({ strict: true }).load(librarySources([layer]));
+      expect(errors).toEqual([]);
+      expect(warnings).toEqual([]);
+      expect(root.objects().map((o) => `${o.subType} ${o.name}`)).toEqual(["entity AuditEntry", "projection AuditRecord"]);
+      for (const obj of root.objects()) {
+        expect(obj.fields().map((f) => f.name)).toEqual([
+          "id", "occurredAt", "actorKind", "actorId", "organisationId", "objectName",
+          "recordKey", "action", "operation", "valuesBefore", "valuesAfter", "reason",
+        ]);
+        expect(obj.children().filter((c) => c.type === "source")).toHaveLength(sources);
+        // It has to work without `iam`, so it names no user and no organisation entity.
+        expect(obj.referenceIdentities()).toEqual([]);
+      }
+    });
+  }
+});

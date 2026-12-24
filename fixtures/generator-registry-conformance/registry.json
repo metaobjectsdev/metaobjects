@@ -337,6 +337,14 @@
       "eject": "full",
       "ports": ["typescript", "java", "kotlin", "python", "csharp", "rust"]
     },
+    "audit-events": {
+      "concept": "The write hook that records who changed what in the audit library's table: one row for each write of the generated services, in the write's own transaction, with the actor, the organisation and the values before and after. A field the model marks as a credential, and any field the project names, never reaches a row.",
+      "tier": "native",
+      "layer": "capability",
+      "note": "TypeScript only for now. Needs libraries: [\"audit/db\"] and the audit table listed under appendOnly. Implied by the audit library.",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "iam-policy": {
       "concept": "The authorization policy the generated service and routes ask, answered from the iam library's tables (roles of the current organisation and the permissions they hold), plus the list of every permission the model asks about and the functions that keep the permission table in step with it.",
       "tier": "native",
@@ -449,6 +457,7 @@
           "codegen-ts-tanstack/src/data-grid-gate.ts",
           "codegen-ts-tanstack/src/record-admin-gate.ts",
           "codegen-ts/src/api-surface.ts",
+          "codegen-ts/src/audit-events-walk.ts",
           "codegen-ts/src/client-directive.ts",
           "codegen-ts/src/column-mapper.ts",
           "codegen-ts/src/constants.ts",
@@ -490,6 +499,7 @@
           "codegen-ts/src/rules-walk.ts",
           "codegen-ts/src/security-tests-walk.ts",
           "codegen-ts/src/service-tenancy.ts",
+          "codegen-ts/src/append-only.ts",
           "codegen-ts/src/service-walk.ts",
           "codegen-ts/src/source-detect.ts",
           "codegen-ts/src/templates/entity-ui-descriptor.ts",

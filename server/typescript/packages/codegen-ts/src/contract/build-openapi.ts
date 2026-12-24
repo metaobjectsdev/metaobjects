@@ -40,7 +40,8 @@ import {
 import { DOC_ATTR_DESCRIPTION, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_TIMESTAMP, FILTER_OP_IN, FILTER_OP_IS_NULL, FILTER_OP_LIKE } from "@metaobjectsdev/metadata/constants";
 import { hasItemRoute, itemRouteField, servedPath, servesReadApi } from "../api-surface.js";
 import { toPascalCase } from "../naming.js";
-import { isSharedObject, readsBuiltIns, refusedByTenancy, tenantScopedClassOf } from "../service-tenancy.js";
+import { refusedVerb } from "../append-only.js";
+import { isSharedObject, readsBuiltIns, tenantScopedClassOf } from "../service-tenancy.js";
 import { grantedApis, operationDeclarations, operationNeedsTenant, serviceModelOf, serviceOperationKey, type ServiceOperation } from "../service-walk.js";
 import { isProjection } from "../projection/projection-detector.js";
 import type { RelationMap } from "../relation-resolver.js";
@@ -511,9 +512,9 @@ function pathsOf(obj: MetaObject, input: OpenApiBuildInput, refs: PathRefs, guar
   const { root, apiPrefix, expose, relationMap } = input;
   const path = servedPath(obj, apiPrefix);
   const report = isReport(obj);
-  // The verbs a tenant cannot use answer 405, which the document leaves out like a read-only surface's.
+  // The verbs a project setting takes away answer 405, which the document leaves out like a read-only surface's.
   const verbs = (fixed: readonly CrudVerb[], row: MetaObject): ReadonlySet<CrudVerb> =>
-    new Set([...verbsOf(fixed, obj, expose)].filter((v) => !refusedByTenancy(row, root, v)));
+    new Set([...verbsOf(fixed, obj, expose)].filter((v) => !refusedVerb(row, root, v)));
   const access = (row: MetaObject) => {
     const tenant = tenantScopedClassOf(row, root);
     return { tenant, guarded, defaultSecurity: defaultSecurity && (guarded || tenant !== undefined) };

@@ -760,6 +760,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
 
   const entityGens = config.generators.filter((g) => providesOf(g).entityModule === true);
   const entityGen = entityGens[0];
+  const services = config.generators.flatMap((g) => providesOf(g).service ?? []);
   // The entity modules this run writes, as the union of the entity-module generators' filters.
   const entityModuleCovers = (e: MetaObject): boolean => entityGens.some((g) => g.filter?.(e) ?? true);
   // A generator whose output imports the entity module (the queries and the CRUD routes) covers
@@ -1089,6 +1090,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       matches: matchesFor(generator),
       // The run-level fact a service-layer generator reads: the entity modules this run writes.
       ...(entityGens.length > 0 && { entityModuleCovers }),
+      services,
       // FR-023 §11.1 item 2 — the SAME `scope` predicate that already narrowed
       // `entities` above, re-exposed for a template that renders once over the
       // WHOLE loaded root (the shared-enums module, so far the only one) rather

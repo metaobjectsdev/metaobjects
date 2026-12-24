@@ -184,7 +184,7 @@ function unclassified(obj: MetaObject, why: string): TenancyError {
  * The hierarchy level whose table stores `obj`'s rows: every subtype of a single-table
  * hierarchy shares one table, so the whole hierarchy has one class.
  */
-function storageLevel(obj: MetaObject): MetaObject {
+export function storageLevel(obj: MetaObject): MetaObject {
   // ADR-0039: own: @discriminator and @discriminatorValue identify a hierarchy LEVEL, so each
   // level's own attr is read on the way up.
   if (typeof obj.ownAttr(OBJECT_ATTR_DISCRIMINATOR) === "string") return obj;

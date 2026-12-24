@@ -45,6 +45,9 @@ export const REFERENCE_GENERATOR_NAMES = [
   // guarded route, limit_too_large above maxLimit, and route inventory against the adopter's
   // harness file. The route/case plan stays engine, gated cross-port.
   "security-tests",
+  // The write hook that records who changed what in the `audit` library's table. The walk, which
+  // refuses an audit table generated code could change, stays engine.
+  "audit-events",
   // The policy the generated services and routes ask, answered from the `iam` library's tables,
   // and the list of every permission the model asks about. The walk stays engine.
   "iam-policy",

@@ -1226,6 +1226,9 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
         // Whether the project sets `tenancy` (ADR-0072): the data-access generators then refuse.
         loader.getRoot().setTenancySet(projectConfig
                 .map(com.metaobjects.config.NeutralConfig::isTenancySet).orElse(false));
+        // Whether it lists `appendOnly` objects (ADR-0074): the same generators refuse.
+        loader.getRoot().setAppendOnlySet(projectConfig
+                .map(com.metaobjects.config.NeutralConfig::isAppendOnlySet).orElse(false));
         // The `rules` block (`rules.permissions.names`), from the same file, read by the service generators.
         loader.getRoot().setRulesSettings(projectConfig
                 .map(com.metaobjects.config.NeutralConfig::getRulesSettings)

@@ -560,6 +560,18 @@ the default with no block, are in [api-contract](../features/api-contract.md) ([
 tenant in every read and write, and makes `routesFile()` and `routesFileHono()` refuse a tenant's
 objects, because they issue queries of their own. See [tenant scoping](../features/tenancy.md).
 
+### Rows that are only ever added
+
+`appendOnly` in the same file (preview) lists objects whose rows are never changed: every generator
+that writes data access leaves out their update, delete and transitions, and `routesFile()` and
+`routesFileHono()` refuse them. See [append-only objects](../features/audit.md#append-only-objects).
+
+### Who changed what
+
+`auditEvents()` (stable name `audit-events`, preview) writes the service's write hook that records
+each change in the `audit` library's table, in the transaction of the change. It needs `entity` and
+`service`, and the table listed under `appendOnly`. See [audit history](../features/audit.md).
+
 ### Decimals and null members on the wire
 
 What the generated routes write is the project setting `wire` in `.metaobjects/config.json`
@@ -1183,6 +1195,7 @@ their own pages: [C#](csharp.md), [Java](java.md#known-gaps),
 | Business-rules gate (ADR-0066, experimental) | Yes (`meta verify`; see [business rules](../features/business-rules.md)) |
 | Permission policy over the `iam` library | Yes (`iamPolicyFile()`, ejectable; TypeScript only) |
 | Cube export (FR-044) | Yes (`cubeModel()`, ejectable; TypeScript only) |
+| Audit history | Yes (`auditEvents()`, ejectable; TypeScript only) |
 | Payload-VO codegen | Yes (via projection codegen) |
 | Migrations | `meta migrate` (Postgres / SQLite / D1) |
 | Drift verify | `meta verify` (`--codegen` generated code and docs, `--db` schema, `--templates` prompts) |

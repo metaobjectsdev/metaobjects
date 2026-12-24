@@ -607,7 +607,7 @@ What you write is passed to `create<Pkg>Service(deps)`; there is no base class t
 | `policy` | `<Pkg>Policy<A>` | `allows(permission, actor, row, input, tx)`: a refusal is 403 `forbidden`. Required when the package has a permission point. `<Pkg>Permission` lists every name it is asked about. |
 | `bodies` | `<Pkg>Bodies<A>` | One per declared operation. A command with `@transitions` returns the move to make, or `"none"`; `ctx.refuse(code)` answers one of its `@errors` (409). Required when the package declares an operation. |
 | `hooks` | `<Pkg>Hooks<A>` | Optional `before`/`after` hooks on each derived create, update and delete. A before hook may return a replacement input. |
-| `events` | `<Pkg>Events<A>` | Optional `onWrite(event, ctx)`, told about every create, update, delete, transition and command, in its transaction, with the actor. An outbox, a history table or an audit log is written here. |
+| `events` | `<Pkg>Events<A>` | Optional `onWrite(event, ctx)`, told about every create, update, delete, transition and command, in its transaction, with the actor. An outbox or a history table is written here. For an audit log, the [`audit` library](audit.md) generates the hook. |
 
 By default every hook, body and event runs in the write's transaction (`ctx.tx`), and any of them may refuse
 with `ctx.refuse(code)`, which answers 409 with that code and rolls the whole write back. A code the
@@ -626,7 +626,7 @@ const service = createPurchasingService<Actor>({
     decide: (input, ctx) => (input.approve ? "approve" : "reject"),
     requestTotals: async (ctx) => totalsOf(ctx.tx),
   },
-  events: { onWrite: (event, ctx) => writeAudit(ctx.tx, event) },
+  events: { onWrite: (event, ctx) => writeOutbox(ctx.tx, event) },
 });
 await app.register(purchasingServiceRoutes, { service, getActor: (req) => actorFromSession(req) });
 // or, on Hono:

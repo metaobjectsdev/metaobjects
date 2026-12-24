@@ -110,6 +110,8 @@ pub const ERR_OUT_DIR: &str = "ERR_OUT_DIR_OUTSIDE_PROJECT";
 pub const ERR_UNKNOWN_OPTION: &str = "ERR_UNKNOWN_GENERATOR_OPTION";
 /// The project sets `tenancy`, and this port cannot scope what the generator would emit.
 pub const ERR_TENANCY_UNSUPPORTED: &str = "ERR_TENANCY_UNSUPPORTED";
+/// The project lists `appendOnly` objects, and this port cannot leave their update and delete out.
+pub const ERR_APPEND_ONLY_UNSUPPORTED: &str = "ERR_APPEND_ONLY_UNSUPPORTED";
 
 /// The options a project wrote for one generator in `metaobjects.config.json`.
 pub type Options = serde_json::Map<String, serde_json::Value>;

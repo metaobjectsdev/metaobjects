@@ -52,6 +52,7 @@ import {
   requirementTests,
   iamPolicyFile,
   securityTests,
+  auditEvents,
   requirementsFile,
   agentDocsFile,
   metamodelDocsFile,
@@ -703,6 +704,24 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     runtimePeers: [],
     configKeys: ["apiPrefix", "extStyle"],
     ejectable: ejectable("security-tests"),
+  },
+
+  "audit-events": {
+    name: "audit-events",
+    kind: "generator",
+    layer: "capability",
+    description:
+      "The write hook that records who changed what in the audit library's table (audit/db): one row for each write of the generated services, in the write's own transaction.",
+    tier: "native",
+    factory: () => auditEvents(),
+    factoryExport: "auditEvents",
+    options: "omit?, runtimeImport?, target?",
+    // It writes through the audit table's module, and joins the services' write hook.
+    requires: ["entity", "service"],
+    runtimePackages: ["@metaobjectsdev/runtime-ts"],
+    runtimePeers: ["drizzle-orm"],
+    configKeys: ["dialect", "extStyle", "outputLayout", "timestampMode", "pluralizeCollections", "collectionNameOverrides"],
+    ejectable: ejectable("audit-events"),
   },
   "iam-policy": {
     name: "iam-policy",

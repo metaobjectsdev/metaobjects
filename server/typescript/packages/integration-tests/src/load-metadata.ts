@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_WIRE_FORMAT, loadDirectory, loadString, loadUris, type MetaRoot, type WireFormat } from "@metaobjectsdev/metadata";
-import { ConfigSchema, apiGuardFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, enumDefaultsFromConfig, physicalNamingFromConfig, rulesSettingsFromConfig, tenancyFromConfig, wireFormatFromConfig, type Config } from "@metaobjectsdev/sdk";
+import { ConfigSchema, apiGuardFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, enumDefaultsFromConfig, physicalNamingFromConfig, rulesSettingsFromConfig, appendOnlyFromConfig, tenancyFromConfig, wireFormatFromConfig, type Config } from "@metaobjectsdev/sdk";
 
 /**
  * ADR-0058 — set `root`'s physical naming, wire format and enum defaults from the nearest `.metaobjects/config.json` at or
@@ -33,6 +33,8 @@ export function applyNearestNaming(root: MetaRoot, startDir: string): MetaRoot {
   if (guard !== undefined) root.apiGuard = guard;
   const tenancy = tenancyFromConfig(config);
   if (tenancy !== undefined) root.tenancy = tenancy;
+  const appendOnly = appendOnlyFromConfig(config);
+  if (appendOnly !== undefined) root.appendOnly = appendOnly;
   // ADR-0066 §5's four settings: the service generator reads `rules.lifecycle.create` and
   // `rules.lifecycle.commands` from the root, as a project-aware load sets them.
   root.rulesSettings = rulesSettingsFromConfig(config);

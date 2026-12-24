@@ -108,6 +108,13 @@ request with no actor `401 { "error": "unauthenticated" }`, and an actor with no
 while it is set. The setting, and every answer, is [tenancy.md](tenancy.md); the shared scenarios are
 [`fixtures/api-contract-conformance/tenant/`](../../fixtures/api-contract-conformance/tenant/).
 
+#### Append-only objects: `appendOnly` (preview, ADR-0074)
+
+An object listed under `appendOnly` in `.metaobjects/config.json` keeps its reads and its create in
+the generated TypeScript service. Its update, its delete and its lifecycle transitions answer
+`405 { "error": "method_not_allowed" }`. The other ports refuse to generate data access while the
+list names anything. See [append-only objects](audit.md#append-only-objects).
+
 #### Guarded CRUD routes: `api.guard` (ADR-0066 Amendment 1)
 
 Under `"api": { "guard": "required" }` in `.metaobjects/config.json`, every derived CRUD route

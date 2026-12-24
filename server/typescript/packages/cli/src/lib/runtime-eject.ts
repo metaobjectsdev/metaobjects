@@ -41,6 +41,8 @@ export const RUNTIME_ENTRIES: Readonly<Record<string, readonly HttpRuntimeModule
   entity: ["allowlists"],
   // The service layer's store mechanics (ADR-0067 layer 4), and its transport's request and reply helpers.
   service: ["service"],
+  // One type of the store mechanics: the event it records.
+  "audit-events": ["service"],
   "service-routes": ["service-fastify"],
   "service-routes-hono": ["service-hono"],
 };

@@ -31,6 +31,7 @@ import { isProjection, isWriteThrough } from "../projection/projection-detector.
 import { isReport } from "../source-detect.js";
 import { hasItemRoute } from "../api-surface.js";
 import { hasAutoSetFields, hasInsertRefinements } from "./zod-validators.js";
+import { isAppendOnlyObject } from "../append-only.js";
 import { effectivePackage } from "../docs-paths.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 import { finderTenant, isTenantOwnerField } from "./finder-tenant.js";
@@ -102,21 +103,22 @@ export function writeQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContex
   // #203 — an @autoSet entity additionally imports its preserving-shape schema and emits the
   // `insertPreserving<Entity>` escape hatch after `create<Entity>`.
   const autoSet = hasAutoSetFields(obj);
+  // ADR-0074 — an `appendOnly` object keeps its reads and its create, and nothing changes a row.
+  const changes = !isAppendOnlyObject(obj);
   const spec = entitySpecifier(obj, ctx);
   w.use(ctx.collectionName(entityName), spec);
   w.useType(entityName, spec);
-  w.useType(`${entityName}Patch`, spec);
+  if (changes) w.useType(`${entityName}Patch`, spec);
   w.use(`${entityName}InsertSchema`, spec);
   if (autoSet) w.use(`${entityName}InsertPreservingSchema`, spec);
-  w.use(`${entityName}UpdateSchema`, spec);
+  if (changes) w.use(`${entityName}UpdateSchema`, spec);
 
   const sections: Array<() => void> = [
     () => writeFindByIdFn(w, obj, ctx),
     () => writeListFn(w, obj, ctx),
     () => writeCreateFn(w, obj, ctx),
     ...(autoSet ? [() => writeInsertPreservingFn(w, obj, ctx)] : []),
-    () => writeUpdateFn(w, obj, ctx),
-    () => writeDeleteByIdFn(w, obj, ctx),
+    ...(changes ? [() => writeUpdateFn(w, obj, ctx), () => writeDeleteByIdFn(w, obj, ctx)] : []),
   ];
   // ADR-0038 — reverse-relationship navigation via explicit FK finders. Each FK
   // this entity holds (`identity.reference`) gets `find<Plural>By<FkField>` +
@@ -214,6 +216,8 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   const { fieldName: pkField, tsType: pkType } = getPkInfo(obj, ctx);
   const pkFields = getPkFields(obj);
   const autoSet = hasAutoSetFields(obj);
+  // ADR-0074 — an `appendOnly` object keeps its reads and its create, and nothing changes a row.
+  const changes = !isAppendOnlyObject(obj);
 
   writeHeader(w, obj, "write-through entity read-view (reads → view, writes → table)");
   writeDbType(w, ctx.dialect);
@@ -221,10 +225,10 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   w.use(viewVar, spec);
   w.use(tableVar, spec);
   w.useType(entityName, spec);
-  w.useType(`${entityName}Patch`, spec);
+  if (changes) w.useType(`${entityName}Patch`, spec);
   w.use(`${entityName}InsertSchema`, spec);
   if (autoSet) w.use(`${entityName}InsertPreservingSchema`, spec);
-  w.use(`${entityName}UpdateSchema`, spec);
+  if (changes) w.use(`${entityName}UpdateSchema`, spec);
 
   // The view re-read predicate keyed on ALL primary-key columns of `source` (the
   // insert's returning() row), so a composite PK re-reads the EXACT written row rather
@@ -296,8 +300,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
     // Writes target the table (create/update re-read through the view; delete is boolean).
     insertReturningView(createFnName(entityName), `${entityName}InsertSchema`),
     ...(autoSet ? [insertReturningView(insertPreservingFnName(entityName), `${entityName}InsertPreservingSchema`)] : []),
-    updateFn,
-    () => writeDeleteByIdFn(w, obj, ctx),
+    ...(changes ? [updateFn, () => writeDeleteByIdFn(w, obj, ctx)] : []),
   ];
   // Reverse finders are reads → route to the view.
   for (const fk of finderFksFor(obj, ctx)) sections.push(() => writeReverseFinderFns(w, obj, fk, ctx, viewVar));
@@ -373,9 +376,11 @@ function writeTphSubtypeFns(
   // the schema (useSchemaInputType), so a subtype module from an owned entity generator
   // that predates the `<Sub>Create` alias still satisfies it.
   const subCreate = useSchemaInputType(w, subInsert);
+  // ADR-0074 — a subtype of an `appendOnly` table keeps its reads and its create alone.
+  const changes = !isAppendOnlyObject(sub);
   // A refined (cross-field) InsertSchema has no `.partial()`; the partial update reads
   // the unrefined shape, as an unrefined subtype's does.
-  const subPartial = hasInsertRefinements(sub) ? w.use(`${sub.name}InsertBaseSchema`, subSpec) : subInsert;
+  const subPartial = changes && hasInsertRefinements(sub) ? w.use(`${sub.name}InsertBaseSchema`, subSpec) : subInsert;
   const eq = w.use("eq", "drizzle-orm");
   const and = w.use("and", "drizzle-orm");
   const byDisc = `${eq}(${table}.${discField}, ${valueLit})`;
@@ -411,6 +416,7 @@ function writeTphSubtypeFns(
     writeIf(w, "key === undefined", `throw new Error("${sub.name}: the insert produced no ${pkField}");`);
     w.line(`return (await find${sub.name}ById(db, ${tenant.insertParam === tenant.param ? tenant.arg : "key, "}key))!;`);
   });
+  if (!changes) return;
   w.blank();
   w.block(`export async function update${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}, data: Partial<${subCreate}>): Promise<${subType} | null> {`, () => {
     w.line(`const validated = ${subPartial}.partial().parse(data) as Record<string, unknown>;`);

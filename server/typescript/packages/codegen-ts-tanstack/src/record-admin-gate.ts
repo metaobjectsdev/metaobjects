@@ -1,5 +1,5 @@
 import type { MetaObject } from "@metaobjectsdev/metadata";
-import { getPkFields, hasGeneratedForm, isTphSubtype, servesClientTier } from "@metaobjectsdev/codegen-ts/engine";
+import { getPkFields, hasGeneratedForm, isAppendOnlyObject, isTphSubtype, servesClientTier } from "@metaobjectsdev/codegen-ts/engine";
 import { hasDataGridLayout } from "./data-grid-gate.js";
 
 /**
@@ -13,11 +13,14 @@ import { hasDataGridLayout } from "./data-grid-gate.js";
  * A TPH subtype is left out: its grid is opt-in (`tphSubtypeGrids`), and its rows live in
  * the base's polymorphic grid, which has no form to edit them with. A screen for a TPH
  * hierarchy needs the subtype choice the UI vocabulary will add.
+ *
+ * An append-only object is left out: the screen edits and deletes rows, and it allows neither.
  */
 export function hasRecordAdminScreen(entity: MetaObject): boolean {
   const pk = getPkFields(entity);
   return servesClientTier(entity)
     && hasGeneratedForm(entity)
+    && !isAppendOnlyObject(entity)
     && hasDataGridLayout(entity)
     && !isTphSubtype(entity)
     && pk.length === 1

@@ -27,6 +27,8 @@ import ts from "typescript";
 import {
   defineConfig, runGen, HTTP_RUNTIME_PACKAGE, OWNED_RUNTIME_DIR,
 } from "@metaobjectsdev/codegen-ts";
+import { AUDIT_ENTRY, AUDIT_EVENTS_STABLE_NAME } from "@metaobjectsdev/codegen-ts/engine";
+import { entityFile, serviceFile } from "@metaobjectsdev/codegen-ts/generators";
 import type { Generator } from "@metaobjectsdev/codegen-ts";
 import { MetaDataLoader } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
@@ -338,6 +340,8 @@ interface Corpus {
   files: string[];
   /** Copied to `<project>/templates`, where render-helper's gen-time drift gate reads. */
   templates?: string;
+  /** The project's `appendOnly` setting. */
+  appendOnly?: string[];
 }
 
 function inputs(...segments: string[]): string[] {
@@ -360,6 +364,15 @@ const CORPORA: Corpus[] = [
   { label: "llm-call", files: inputs("conformance", "ai-trace-prompt-nested", "input") },
   // Lifecycles, a claimed and an unclaimed transition, and an API with a command and queries.
   { label: "rules", files: [join(FIXTURES, "codegen-noop", "rules", "with", "meta.purchasing.json")] },
+  // The same model over the `audit` library's table, which `audit-events` writes to.
+  {
+    label: "rules-over-audit",
+    files: [
+      ...["model.yaml", "db.yaml"].map((f) => join(FIXTURES, "..", "library", "audit", f)),
+      join(FIXTURES, "codegen-noop", "rules", "with", "meta.purchasing.json"),
+    ],
+    appendOnly: [AUDIT_ENTRY],
+  },
   // The same model over the `iam` library's tables, which `iam-policy` reads.
   {
     label: "rules-over-iam",
@@ -381,6 +394,15 @@ const FACTORY_OPTIONS: Record<string, unknown> = {
 /** The generators that write for SQLite alone and refuse the Postgres config the rest run under. */
 const SQLITE_ONLY: ReadonlySet<string> = new Set(["node-sqlite-queries", "schema-module"]);
 
+/**
+ * What a generator needs beside it in the run: `audit-events` writes the hook of the services the
+ * run generates, over the entity generator's table module, and refuses a run without them.
+ */
+const beside = (name: string): Generator[] =>
+  name === AUDIT_EVENTS_STABLE_NAME
+    ? [entityFile(), serviceFile({ filter: (e) => e.resolutionKey() !== AUDIT_ENTRY })]
+    : [];
+
 /** The key a refusal is recorded under, in place of the files a run would have written. */
 const REFUSED = "<refused>";
 
@@ -397,6 +419,7 @@ async function emit(
 ): Promise<Record<string, string>> {
   const loaded = await new MetaDataLoader().load(corpus.files.map((f) => new FileSource(f)));
   expect(loaded.errors, corpus.label).toEqual([]);
+  if (corpus.appendOnly !== undefined) loaded.root.appendOnly = corpus.appendOnly;
   // A documentation generator writes to the `docs` target (ADR-0034 Amendment 9), declared
   // here at the same directory, so every generator's output is read from one place.
   const settings = {
@@ -405,7 +428,7 @@ async function emit(
   } as const;
   try {
     await runGen({
-      config: defineConfig({ ...settings, generators: [generator] }),
+      config: defineConfig({ ...settings, generators: [...beside(generator.name), generator] }),
       metadata: loaded.root,
       projectRoot,
       sourceFiles: corpus.files,

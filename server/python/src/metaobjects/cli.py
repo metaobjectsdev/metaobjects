@@ -559,6 +559,7 @@ def _load_root(
     result.root.rules_settings = neutral.rules if neutral is not None else RulesSettings()
     result.root.api = neutral.api if neutral is not None else ApiSettings()
     result.root.tenancy_set = neutral.tenancy_set if neutral is not None else False
+    result.root.append_only_set = neutral.append_only_set if neutral is not None else False
     return result.root, []
 
 
@@ -630,6 +631,7 @@ def _load_collection_result(
         result.root.rules_settings = collection.rules
         result.root.api = collection.api
         result.root.tenancy_set = collection.tenancy_set
+        result.root.append_only_set = collection.append_only_set
     return result
 
 
