@@ -96,7 +96,6 @@ function writeInsertThenReadBack(w: TsWriter, entity: MetaObject, ctx: RenderCon
   w.line(`return (await ${findByIdFnName(entity.name)}(db, key))!;`);
 }
 
-/** A create function over `schemaName`: parse, insert, return the row (read back where there is no `RETURNING`). */
 /**
  * The schemas `create<Entity>` and `insertPreserving<Entity>` parse with: the null-taking body
  * schemas where the entity's module declares them, else the insert schemas. Recorded as imports
@@ -111,6 +110,7 @@ export function useCreateSchemas(w: TsWriter, entity: MetaObject, ctx: RenderCon
   };
 }
 
+/** A create function over `schemaName`: parse, insert, return the row (read back where there is no `RETURNING`). */
 function writeInsertFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, fnName: string, schemaName: string): void {
   const varName = ctx.collectionName(entity.name);
   const entityName = entity.name;
