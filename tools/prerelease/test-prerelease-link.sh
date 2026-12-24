@@ -639,6 +639,17 @@ check "link adds an overrides object where there was none" '[ "$(json "$own/pack
 sed -i 's/"name": "root"/"name": "renamed"/' "$own/package.json"
 unlink_project "$own"
 check "unlink --to removes the overrides object link added" '! grep -q overrides "$own/package.json" && [ "$(json "$own/package.json" name)" = renamed ]'
+git -C "$own" checkout -q -- .
+
+# A reshaped manifest: a nested override of the project's own, and link's entries moved last.
+link "$own" || fail "sixth link failed on the own-line project: $(tail -5 "$WORK/out")"
+node -e '
+  const fs = require("fs"), f = process.argv[1], p = JSON.parse(fs.readFileSync(f, "utf8"));
+  p.overrides = { foo: { bar: "1.2.3" }, "left-pad": "1.3.0", ...p.overrides };
+  fs.writeFileSync(f, JSON.stringify(p, null, 2) + "\n");
+' "$own/package.json"
+unlink_project "$own"
+check "unlink --to takes only the added entries out of a reshaped overrides object" '[ "$(json "$own/package.json" "constructor && JSON.stringify(p.overrides)")" = "{\"foo\":{\"bar\":\"1.2.3\"},\"left-pad\":\"1.3.0\"}" ]'
 unset MO_PUBLIC_NPM
 
 # ── registry probes: only 401/403 is an auth failure; 30s default max-time ────

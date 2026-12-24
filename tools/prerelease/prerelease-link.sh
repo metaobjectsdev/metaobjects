@@ -481,6 +481,26 @@ repin_npm() {  # repin_npm <version|"">
   say "repinned $total $NPM_SCOPE/* dependencies to $v across $changed manifest(s)"
 }
 
+# Both scripts below edit a manifest as text and need the same object in it.
+top_level_object_js() {
+  cat <<'JS'
+/** Where the object that is the value of a top-level key starts and ends, inside its braces. */
+function topLevelObject(text, name) {
+  let depth = 0, from;
+  for (const m of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]]/g)) {
+    if (m[0] === "{" || m[0] === "[") depth++;
+    else if (m[0] === "}" || m[0] === "]") {
+      depth--;
+      if (depth === 1 && from !== undefined) return [from, m.index];
+    } else if (depth === 1 && m[0] === `"${name}"`) {
+      const open = /^\s*:\s*\{/.exec(text.slice(m.index + m[0].length));
+      if (open) from = m.index + m[0].length + open[0].length;
+    }
+  }
+}
+JS
+}
+
 # ── the packages with their own version line ──────────────────────────────────────────
 # Not repinning them is not enough: `.npmrc` can only redirect a whole scope, so the install
 # would still ask the private registry for them and get a 404. A tarball URL is the one form
@@ -488,7 +508,7 @@ repin_npm() {  # repin_npm <version|"">
 # (which also covers workspace members, and one such package depending on another), and a
 # direct dependency there gets the same URL, because npm refuses an override that differs.
 own_line_link() {  # own_line_link <install-root> <manifest>... -> 0 when the root manifest changed
-  node - "$PUBLIC_NPM" "$NPM_SCOPE" "$NPM_OWN_LINE" "$@" <<'JS'
+  { top_level_object_js; cat <<'JS'
 const fs = require("fs"), path = require("path"), { execFileSync } = require("child_process");
 const [pub, scope, names, root, ...manifests] = process.argv.slice(2);
 const own = new Set(names.split(" ").map((n) => `${scope}/${n}`));
@@ -537,53 +557,51 @@ for (const [k, u] of url) if (direct.has(k)) {
 const have = manifest[field];
 const added = [...url].filter(([k]) => have?.[k] === undefined).map(([k, u]) => `"${k}": "${u}"`).join(", ");
 if (added !== "") {
-  const at = have === undefined ? -1 : topLevelObject(out, field);
+  const at = topLevelObject(out, field)?.[0];
   const nl = raw.includes("\r\n") ? "\r\n" : "\n";
   const indent = /\{\r?\n([ \t]+)"/.exec(raw)?.[1];
   const empty = have !== undefined && Object.keys(have).length === 0;
-  out = at === -1
+  out = at === undefined
     ? out.replace("{", () => `{${indent === undefined ? " " : nl + indent}"${field}": { ${added} },`)
     : `${out.slice(0, at)} ${added}${empty ? " " : ","}${out.slice(at)}`;
 }
 if (out === raw) process.exit(1);
 JSON.parse(out);
 fs.writeFileSync(rootFile, out);
-
-/** The offset just inside the object that is the value of a top-level key. */
-function topLevelObject(text, name) {
-  let depth = 0;
-  for (const m of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]]/g)) {
-    if (m[0] === "{" || m[0] === "[") depth++;
-    else if (m[0] === "}" || m[0] === "]") depth--;
-    else if (depth === 1 && m[0] === `"${name}"`) {
-      const open = /^\s*:\s*\{/.exec(text.slice(m.index + m[0].length));
-      if (open) return m.index + m[0].length + open[0].length;
-    }
-  }
-  return -1;
-}
 JS
+  } | node - "$PUBLIC_NPM" "$NPM_SCOPE" "$NPM_OWN_LINE" "$@"
 }
+
 # Takes out what `own_line_link` wrote, for a manifest the pin record could not restore: a
 # dependency goes back to the plain version its URL names.
 own_line_unlink() {
   local f
   while IFS= read -r f; do
-    node - "$PUBLIC_NPM" "$NPM_SCOPE" "$NPM_OWN_LINE" "$f" <<'JS'
+    { top_level_object_js; cat <<'JS'
 const fs = require("fs");
 const [pub, scope, names, f] = process.argv.slice(2);
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const entry = `"${esc(scope)}/(${names.split(" ").join("|")})"\\s*:\\s*"${esc(pub)}/${esc(scope)}/\\1/-/\\1-(\\d+\\.\\d+\\.\\d+)\\.tgz"`;
 const raw = fs.readFileSync(f, "utf8");
-let out = raw.replace(/("(?:overrides|resolutions)"\s*:\s*\{)([^{}]*)(\}\s*,?)/g, (all, open, body, close) => {
-  if (!new RegExp(entry).test(body)) return all;
-  const left = body.replace(new RegExp(`[ \\t]*${entry}[ \\t]*,?`, "g"), "");
-  return left.trim() === "" && close.endsWith(",") ? "\0" : open + left + close;
-});
-out = out.replace(/\r?\n[ \t]*\0|[ \t]*\0/g, "");
+let out = raw;
+for (const field of ["overrides", "resolutions"]) {
+  const span = topLevelObject(out, field);
+  if (span === undefined) continue;
+  const [from, to] = span;
+  const body = out.slice(from, to);
+  // A nested object is matched first so that it is kept as it is.
+  let left = body.replace(new RegExp(`\\{[^{}]*\\}|(?:\\r?\\n)?[ \\t]*${entry}[ \\t]*,?`, "g"), (m) => (m.startsWith("{") ? m : ""));
+  if (left === body) continue;
+  left = left.replace(/,(\s*)$/, "$1");
+  const close = /^\}\s*,/.exec(out.slice(to));
+  out = left.trim() === "" && close
+    ? out.slice(0, out.lastIndexOf(`"${field}"`, from)).replace(/(?:\r?\n)?[ \t]*$/, "") + out.slice(to + close[0].length)
+    : out.slice(0, from) + left + out.slice(to);
+}
 out = out.replace(new RegExp(entry, "g"), (_all, name, v) => `"${scope}/${name}": "${v}"`);
 if (out !== raw) { JSON.parse(out); fs.writeFileSync(f, out); }
 JS
+    } | node - "$PUBLIC_NPM" "$NPM_SCOPE" "$NPM_OWN_LINE" "$f"
   done < <(project_find -name package.json)
 }
 
