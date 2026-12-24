@@ -6,6 +6,7 @@
     "GeneratorFactory",
     "GeneratorProvides",
     "GeneratorRoutes",
+    "GeneratorService",
     "REMOVED_GENERATOR_MARKERS",
     "RunOutputCheck",
     "RunOutputFile",

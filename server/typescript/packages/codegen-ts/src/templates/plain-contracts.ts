@@ -292,7 +292,7 @@ class PlainContractModule {
       type: "string",
       read: `${c}.text(${rules === "view" ? options({ format }) : options({ format, min: b.minLen, max: b.maxLen, pattern: b.pattern })})`,
     });
-    if (rules !== "view" && field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB) return unknown;
+    if (field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB) return unknown;
 
     switch (field.subType) {
       case FIELD_SUBTYPE_OBJECT:
