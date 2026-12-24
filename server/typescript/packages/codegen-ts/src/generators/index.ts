@@ -69,6 +69,7 @@ export {
 // behaviour composes its own generator instead of filing an issue here.
 export { requirementTests } from "./requirement-tests.js";
 export { securityTests, type SecurityTestsOpts } from "./security-tests.js";
+export { auditEvents, type AuditEventsFileOpts } from "./audit-events-file.js";
 export { requirementsFile } from "./requirements-file.js";
 // The pages written for a coding agent working in the project: the schema, the UI surface and
 // the requirements.

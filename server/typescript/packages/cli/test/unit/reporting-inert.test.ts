@@ -427,7 +427,8 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
     for (const [name, entry] of codeCatalog) {
       if ("<threw>" in (await emit(withoutReporting, [factoryOf(name, entry)]))) threw.push(name);
     }
-    expect(threw.sort()).toEqual(["shared-model"]);
+    // audit-events: the `audit` library's table and the services it hooks are in neither model.
+    expect(threw.sort()).toEqual(["audit-events", "shared-model"]);
   });
 
   test("every runnable generator in ONE run adds exactly the Table E list (barrels see the whole suite)", async () => {
@@ -474,9 +475,10 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
 describe("FR-044 a selection of only reports", () => {
   // Documentation is left out: what a report changes in the pages is stated by the last
   // describe in this file, and the pages describe the whole model whatever the selection.
+  // `audit-events` refuses a project without the audit library.
   const allGenerators = (): Generator[] =>
     Object.values(composeCatalog())
-      .filter((e) => e.name !== "shared-model" && !SQLITE_ONLY.has(e.name) && e.layer !== "docs")
+      .filter((e) => e.name !== "shared-model" && e.name !== "audit-events" && !SQLITE_ONLY.has(e.name) && e.layer !== "docs")
       .map((e) => factoryOf(e.name, e));
   const run = async (entityFilter: string[]) => {
     const root = mkdtempSync(join(tmpdir(), "reporting-inert-only-"));

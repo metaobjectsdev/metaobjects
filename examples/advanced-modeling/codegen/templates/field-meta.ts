@@ -25,6 +25,8 @@ import {
   FIELD_SUBTYPE_DURATION,
   FIELD_SUBTYPE_OBJECT,
   FIELD_ATTR_OBJECT_REF,
+  FIELD_ATTR_DB_COLUMN_TYPE,
+  DB_COLUMN_TYPE_JSONB,
   FIELD_ATTR_STRING_FORMAT,
   FIELD_ATTR_LENIENT,
   STRING_FORMAT_EMAIL,
@@ -120,6 +122,8 @@ function defaultViewForSubType(subType: string): string {
  * see zodFieldExpr's identical DATE/TIME case).
  */
 export function zodTypeFor(field: MetaField, timestampMode: "date" | "string" = "string"): string {
+  // The open JSON bag reads back as a parsed value, not a string (mirrors zodFieldExpr).
+  if (field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB) return "z.unknown()";
   switch (field.subType) {
     case FIELD_SUBTYPE_STRING: {
       // ADR-0036/0037 Wave 3: @stringFormat narrows a plain string. Codegen owns

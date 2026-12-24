@@ -63,6 +63,7 @@ export interface ServiceFileOpts {
 export function serviceFile(opts?: ServiceFileOpts): Generator {
   const generator: Generator = {
     name: "service",
+    provides: { service: { interactiveTransactions: opts?.interactiveTransactions !== false, ...(opts?.filter && { filter: opts.filter }) } },
     generate: (ctx: GenContext): EmittedFile[] => {
       const matches = serviceMatcher(ctx, "service");
       const model = serviceModelOf(ctx.loadedRoot, { matches });

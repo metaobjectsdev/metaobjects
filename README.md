@@ -347,6 +347,7 @@ metaobjects/
 │   └── head-to-head/               # the same app set up twice (DIY stack vs MetaObjects), self-measured scorecard
 ├── library/                        # shipped libraries, opt-in per project via `libraries: [...]`
 │   ├── ai/                         #   the LLM-call trace envelope (stable)
+│   ├── audit/                      #   who changed what, with the values before and after (preview)
 │   └── iam/                        #   users, groups, roles, grants; optional sign-in records (preview)
 ├── packs/                          # independent packs, outside the default bundle, each with its
 │                                   #   own version (ADR-0069; listed in packs/README.md)

@@ -380,6 +380,7 @@ export {
 // worse than the bug report this is meant to avoid.
 export { requirementTests } from "./generators/requirement-tests.js";
 export { securityTests, type SecurityTestsOpts } from "./generators/security-tests.js";
+export { auditEvents, type AuditEventsFileOpts } from "./generators/audit-events-file.js";
 export {
   securityTestPlan,
   toSecurityTestConformancePlan,

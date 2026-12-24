@@ -182,6 +182,7 @@ The scoped statements live in the service, so an owned object needs `serviceFile
 | `cube-model`, `report-export`, `node-sqlite-queries`, `trace-helper` | Refuse an object whose rows carry a tenant |
 | `openapi`, the API docs | Leave the owner out of every input, and leave out the verbs that answer `405` |
 | `form` | Leaves the owner out |
+| `audit-events` | Each audit row belongs to the tenant of the write; it asks for the overlay that says so ([audit.md](audit.md#reading-the-trail)) |
 | `security-tests` | One extra test per object whose rows carry a tenant: another tenant's row answers `404` |
 
 The security tests need one more member on your harness, `otherTenant`: how to sign in to a second

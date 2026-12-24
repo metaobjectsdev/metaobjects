@@ -15,7 +15,7 @@
 #
 # Works without the `iam` library: `actorId` and `organisationId` are plain values with no
 # reference, because this library cannot know which entity holds a project's people. With
-# `iam` they are the ids of `metaobjects::iam::User` and `metaobjects::iam::Organisation`.
+# `iam` they are the ids of a `metaobjects::iam::User` and of the organisation's `metaobjects::iam::Group`.
 metadata:
   package: metaobjects::audit
   children:
@@ -39,6 +39,8 @@ metadata:
 
     - object.projection:
         name: AuditRecord
+        # dbColumnType is never inherited (ADR-0039), so the two values columns say it again; without
+        # it SQLite would answer them as text.
         description: An audit entry as people read it. Read only, and it carries the organisation, so tenant scoping keeps each organisation's rows apart.
         children:
           - field.uuid:      { name: id, extends: AuditEntry.id }
@@ -50,7 +52,7 @@ metadata:
           - field.string:    { name: recordKey, extends: AuditEntry.recordKey }
           - field.enum:      { name: action, extends: AuditEntry.action }
           - field.string:    { name: operation, extends: AuditEntry.operation }
-          - field.string:    { name: valuesBefore, extends: AuditEntry.valuesBefore }
-          - field.string:    { name: valuesAfter, extends: AuditEntry.valuesAfter }
+          - field.string:    { name: valuesBefore, extends: AuditEntry.valuesBefore, dbColumnType: jsonb }
+          - field.string:    { name: valuesAfter, extends: AuditEntry.valuesAfter, dbColumnType: jsonb }
           - field.string:    { name: reason, extends: AuditEntry.reason }
           - identity.primary: { name: pk, extends: AuditEntry.pk }

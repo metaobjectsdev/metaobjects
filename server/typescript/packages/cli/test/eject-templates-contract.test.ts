@@ -25,6 +25,8 @@ import {
   buildPkMap, buildRelationMap, buildProjectionViews, defineConfig, HTTP_RUNTIME_PACKAGE,
   makeRenderContext, runGen,
 } from "@metaobjectsdev/codegen-ts";
+import { AUDIT_ENTRY, AUDIT_EVENTS_STABLE_NAME } from "@metaobjectsdev/codegen-ts/engine";
+import { entityFile, serviceFile } from "@metaobjectsdev/codegen-ts/generators";
 import { ENGINE_MODULES } from "@metaobjectsdev/codegen-ts/engine";
 import type { AgentSchemaInput, DocsRunFacts, GenContext, Generator, SchemaColumnLike } from "@metaobjectsdev/codegen-ts";
 import { MetaDataLoader } from "@metaobjectsdev/metadata";
@@ -267,6 +269,8 @@ interface Corpus {
   files: string[];
   /** Copied to `<project>/templates`, where render-helper's gen-time drift gate reads. */
   templates?: string;
+  /** The project's `appendOnly` setting. */
+  appendOnly?: string[];
 }
 
 function inputs(...segments: string[]): string[] {
@@ -289,6 +293,15 @@ const CORPORA: Corpus[] = [
   { label: "llm-call", files: inputs("conformance", "ai-trace-prompt-nested", "input") },
   // Lifecycles, a claimed and an unclaimed transition, and an API with a command and queries.
   { label: "rules", files: [join(FIXTURES, "codegen-noop", "rules", "with", "meta.purchasing.json")] },
+  // The same model over the `audit` library's table, which `audit-events` writes to.
+  {
+    label: "rules-over-audit",
+    files: [
+      ...["model.yaml", "db.yaml"].map((f) => join(FIXTURES, "..", "library", "audit", f)),
+      join(FIXTURES, "codegen-noop", "rules", "with", "meta.purchasing.json"),
+    ],
+    appendOnly: [AUDIT_ENTRY],
+  },
 ];
 
 /** The options a factory cannot be called without. `shared-model` publishes nothing until told what to include. */
@@ -306,6 +319,7 @@ const OWNED_OPTIONS: Record<string, unknown> = {
   routes: { runtimeImport: HTTP_RUNTIME_PACKAGE },
   "routes-hono": { runtimeImport: HTTP_RUNTIME_PACKAGE },
   service: { runtimeImport: HTTP_RUNTIME_PACKAGE },
+  "audit-events": { runtimeImport: HTTP_RUNTIME_PACKAGE },
   "service-routes": { runtimeImport: HTTP_RUNTIME_PACKAGE },
   "service-routes-hono": { runtimeImport: HTTP_RUNTIME_PACKAGE },
 };
@@ -315,6 +329,15 @@ function build(factory: Factory, name: string, owned: boolean): Generator {
   const options = { ...(REQUIRED_OPTIONS[name] as object | undefined), ...(owned ? (OWNED_OPTIONS[name] as object | undefined) : undefined) };
   return Object.keys(options).length > 0 ? factory(options) : factory();
 }
+
+/**
+ * What a generator needs beside it in the run: `audit-events` writes the hook of the services the
+ * run generates, over the entity generator's table module, and refuses a run without them.
+ */
+const beside = (name: string): Generator[] =>
+  name === AUDIT_EVENTS_STABLE_NAME
+    ? [entityFile(), serviceFile({ filter: (e) => e.resolutionKey() !== AUDIT_ENTRY })]
+    : [];
 
 /** The key a refusal is recorded under, in place of the files a run would have written. */
 const REFUSED = "<refused>";
@@ -354,6 +377,7 @@ async function emit(
 ): Promise<Record<string, string>> {
   const loaded = await new MetaDataLoader().load(corpus.files.map((f) => new FileSource(f)));
   expect(loaded.errors, corpus.label).toEqual([]);
+  if (corpus.appendOnly !== undefined) loaded.root.appendOnly = corpus.appendOnly;
   const settings = {
     outDir, extStyle: "none", dbImport: "../db",
     dialect: SQLITE_ONLY.has(generator.name) ? "sqlite" : "postgres",
@@ -391,7 +415,7 @@ async function emit(
   }
   try {
     await runGen({
-      config: defineConfig({ ...settings, generators: [generator] }),
+      config: defineConfig({ ...settings, generators: [...beside(generator.name), generator] }),
       metadata: loaded.root,
       projectRoot,
       sourceFiles: corpus.files,

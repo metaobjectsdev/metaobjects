@@ -45,6 +45,9 @@ export const REFERENCE_GENERATOR_NAMES = [
   // guarded route, limit_too_large above maxLimit, and route inventory against the adopter's
   // harness file. The route/case plan stays engine, gated cross-port.
   "security-tests",
+  // The write hook that records who changed what in the `audit` library's table. The walk, which
+  // refuses an audit table generated code could change, stays engine.
+  "audit-events",
   // The Cube exporter (FR-044 Plan 4): which entities get a cube, the file layout and the YAML,
   // with `buildCubeModel` and `renderCubeYaml` handed over beside it.
   "cube-model",

@@ -159,11 +159,16 @@ describe("catalog declarations are resolved against what the generators emit", (
     //                   (`requires: ["contract-types"]`, no runtime packages); the inert test runs
     //                   it over a model that declares an API, and codegen-ts's api-client tests
     //                   compile what it writes.
+    //   audit-events    records the writes of the generated services in the `audit` library's
+    //                   table; this fixture has neither, so the generator refuses. The integration
+    //                   suite runs what it writes against real databases and compiles it, with the
+    //                   packages the entry declares.
     const silent = [...emissions.entries()].filter(([, e]) => e.size === 0).map(([n]) => n).sort();
     expect(silent).toEqual([
       "agent-docs",
       "api-client",
       "api-docs",
+      "audit-events",
       "cube-model",
       "docs-site",
       "metamodel-docs",

@@ -15,7 +15,7 @@ describe("reference-templates reader", () => {
     expect([...REFERENCE_GENERATOR_NAMES]).toEqual([
       "entity", "queries", "routes", "routes-hono", "barrel", "names", "rules-names", "contract-types", "plain-contracts", "service", "service-routes", "service-routes-hono", "api-client", "report-export",
       "prompt-render", "output-parser", "extractor", "output-prompt", "render-helper",
-      "requirement-tests", "security-tests", "cube-model", "prisma-schema", "node-sqlite-queries", "schema-module", "contract-schema", "openapi", "callable", "trace-helper",
+      "requirement-tests", "security-tests", "audit-events", "cube-model", "prisma-schema", "node-sqlite-queries", "schema-module", "contract-schema", "openapi", "callable", "trace-helper",
       "shared-model", "api-docs", "requirements", "agent-docs", "metamodel-docs",
     ]);
   });

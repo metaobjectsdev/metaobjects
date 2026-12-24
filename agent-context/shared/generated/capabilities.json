@@ -2164,6 +2164,26 @@
       ]
     },
     {
+      "id": "audit-history",
+      "capability": "Audit history of the generated services' writes",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "audit-events"
+      ],
+      "whenMissing": "Only TypeScript generates the rows. On another port the library's table is available and the application writes to it; check that it does so in the transaction of the change.",
+      "notAGap": false,
+      "hunt": "**Audit history** (`audit-events`) — hunt a hand-written audit or change-log table, a trigger that\ncopies rows into a history table, and service code that inserts an audit row after each write: with\n`libraries: [\"audit/db\"]` the `audit-events` generator writes one row per write, in the write's\nown transaction, with the actor, the organisation and the values before and after.",
+      "layers": [
+        "api",
+        "capability",
+        "service"
+      ]
+    },
+    {
       "id": "entity-barrel",
       "capability": "One module re-exporting every generated entity",
       "kind": "generator",
