@@ -117,10 +117,12 @@
 #                                    #   `--only <lane> ... --no-integration` would. The
 #                                    #   selectable lanes are ts-fast, ts-unit, java-slow,
 #                                    #   python, csharp, rust and packs; a change confined to one port
-#                                    #   selects that port, anything shared, any path the map
-#                                    #   does not claim, or no resolvable base selects all of
-#                                    #   them, and a change to only the root prose files
-#                                    #   selects none. It never
+#                                    #   selects that port. A shared path (fixtures/, spec/,
+#                                    #   docs/, scripts/ and any path the map does not claim)
+#                                    #   adds ts-fast only: the pull request checks run every
+#                                    #   language for it. A change to only the root prose files
+#                                    #   selects none. No resolvable base, a git failure or a
+#                                    #   broken map selects all of them. It never
 #                                    #   runs `gates`: that lane has its own command
 #                                    #   (`--only gates`), which the no-mistakes gate runs as
 #                                    #   its Lint step, after this one's build.
@@ -1796,25 +1798,37 @@ lane_showcase() { want gates && run_showcase; return 0; }
 
 # ── --affected: choose the lanes from what changed ────────────────────────────
 # The rules are scripts/ci-lane-map.txt, evaluated by scripts/ci-select-lanes.sh (also what
-# the hosted workflows' port detection uses). This only decides ONLY; the lanes then run
-# exactly as `--only <lane> ... --no-integration` runs them. Every uncertainty widens: no
-# resolvable base, a failed git call, an unmapped path all select every selectable lane.
+# the hosted workflows' port detection uses, with a wider answer for a SHARED path). This only
+# decides ONLY; the lanes then run exactly as `--only <lane> ... --no-integration` runs them.
+# Every failure widens: no resolvable base, a failed git call or a broken map selects every
+# selectable lane.
 # MO_CI_FULL=1 selects them all on purpose, for a caller that cannot drop the flag.
+#
+# THE BASE-COMPARISON COPY (test.base_attribution in .no-mistakes.yaml) reruns this command on
+# the base commit, where nothing has changed and no base ref resolves. Its origin is the
+# worktree under validation, so the change and the map are read from there: both sides run the
+# same lanes. Without that it ran every lane to judge a failure in one.
 resolve_affected_lanes() {
-  local base mb paths why="" lane
+  local base mb paths why="" lane src="$ROOT" hosted=""
+  if is_base_comparison_copy; then
+    src="$(git config --get remote.origin.url)"
+    CI_LANE_MAP="$src/scripts/ci-lane-map.txt"
+    echo "  base-comparison copy: selecting the lanes of the change under validation"
+  fi
   if [ "${MO_CI_FULL:-0}" = "1" ]; then
     SELECTED_LANES="$CI_SELECTABLE_LANES"; why="MO_CI_FULL=1: the full run was asked for"
   else
-    base="${MO_CI_AFFECTED_BASE:-$(default_base)}"
-    if [ -z "$base" ] || ! mb="$(git merge-base HEAD "$base" 2>/dev/null)"; then
+    base="${MO_CI_AFFECTED_BASE:-$(cd "$src" && default_base)}"
+    if [ -z "$base" ] || ! mb="$(git -C "$src" merge-base HEAD "$base" 2>/dev/null)"; then
       SELECTED_LANES="$CI_SELECTABLE_LANES"
       why="no merge base with '${base:-origin/main or origin/release/*}' resolves here (shallow checkout or no remote refs), so what changed is unknown"
-    elif ! paths="$(changed_paths "$mb")"; then
+    elif ! paths="$(cd "$src" && changed_paths "$mb")"; then
       SELECTED_LANES="$CI_SELECTABLE_LANES"; why="git could not list the change since $base"
     else
       local -a list=()
       mapfile -t list < <(printf '%s\n' "$paths" | sed '/^$/d')
-      select_lanes "${list[@]}"
+      select_lanes "${list[@]}"; hosted="$(lanes_to_ports $SELECTED_LANES)"
+      select_validation_lanes "${list[@]}"
       why="${#list[@]} changed path(s) since $base (merge base ${mb:0:12})"
     fi
   fi
@@ -1823,10 +1837,10 @@ resolve_affected_lanes() {
   [ -n "${SELECTION_REPORT:-}" ] && echo "$SELECTION_REPORT"
   local skipped=""
   for lane in $CI_SELECTABLE_LANES; do
-    case " $SELECTED_LANES " in *" $lane "*) ;; *) skipped="$skipped $lane" ;; esac
+    case " $SELECTED_LANES " in *" $lane "*) ;; *) skipped="$skipped, $(lane_language "$lane")" ;; esac
   done
   echo "  selected: ${SELECTED_LANES:-(none)}"
-  if [ -n "$skipped" ]; then echo "  skipped:  ${skipped# } (not affected by this change)"; else echo "  skipped:  (none)"; fi
+  if [ -n "$skipped" ]; then echo "  skipped:  ${skipped#, }. The pull request checks cover them: they run every language this change can affect (${hosted:-only the gates})."; else echo "  skipped:  (none)"; fi
   echo "  gates:    not part of this selection; run them with --only gates. Force every lane with MO_CI_FULL=1."
   if [ -z "$SELECTED_LANES" ]; then
     echo "  nothing to run: no selectable lane is affected."

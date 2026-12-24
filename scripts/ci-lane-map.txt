@@ -1,15 +1,20 @@
 # Path -> ci-local lane map. THE one table that says which lanes a change must run.
 #
-# Read by scripts/ci-select-lanes.sh, which two callers share:
+# Read by scripts/ci-select-lanes.sh for two callers, which agree on every path except a
+# SHARED one:
 #   - `scripts/ci-local.sh --affected` (the no-mistakes gate's Test step, .no-mistakes.yaml)
 #   - scripts/ci-affected-ports.sh     (pr-ci.yml and local-ci.yml's `detect` job)
-# so the gate and the hosted workflows cannot disagree about what a path affects.
+# A SHARED path can break any language. Validation answers it with one cheap lane, and the pull
+# request checks, which must pass before a merge, run every language. So a break caused by a
+# shared file shows up in the pull request checks instead of in validation.
 #
 # FORMAT: `<glob> | <lanes> | <why>`, one rule per line. `#` starts a comment.
 #   <glob>   a shell glob matched against the repo-relative path; `*` also crosses `/`.
-#   <lanes>  space-separated lane names, or one of two words:
-#              ALL   every lane below
-#              NONE  no test lane (the `gates` lane still runs; see below)
+#   <lanes>  space-separated lane names, or one of three words:
+#              SHARED  validation: ts-fast only (build, typecheck and conformance);
+#                      hosted workflows: every lane below
+#              ALL     every lane below, for both callers (no rule needs it today)
+#              NONE    no test lane (the `gates` lane still runs; see below)
 #   Lanes: ts-fast ts-unit java-slow python csharp rust packs. These are the ci-local sections a
 #   change can select. ts-slow, cube, estate and mutation are not selectable
 #   here: the first three need docker (local-ci.yml's packs job runs estate on every push to main
@@ -21,20 +26,20 @@
 # change selects the union over its paths. So a rule is a specific-before-general list:
 # put a new rule above any broader one that would swallow it.
 #
-# UNKNOWN MEANS FULL. The last rule matches every path no earlier rule claims and selects
-# ALL, so a new top-level directory runs everything until someone decides what it affects.
-# The selector also runs ALL on its own when this file is unreadable, a lane name here is
-# not a known lane, no base ref resolves, or git cannot list the change.
+# UNMAPPED MEANS SHARED. The last rule matches every path no earlier rule claims, so a new
+# top-level directory runs every language on the pull request until someone decides what it
+# affects. A FAILURE is different: when this file is unreadable, a lane name here is not a
+# known lane, no base ref resolves, or git cannot list the change, both callers run every lane.
 #
 # DOCS ARE NOT PROSE-ONLY here: tests in several ports read files under docs/, so only the
-# named root files below are NONE, and any other markdown is unmapped, hence ALL.
+# named root files below are NONE, and any other markdown is unmapped, hence SHARED.
 #
 # THE `gates` LANE IS NOT A ROW. It runs on every change, by its own command: the gate's
 # Lint step is `scripts/ci-local.sh --only gates`, and pr-ci.yml's `gates` job is the same.
 # It must run AFTER the build the Test step does, which is why it is not folded in there.
 #
-# Editing this file edits the rule above (`scripts/*` -> ALL), so a change to the map
-# runs everything, and scripts/test-ci-lane-selection.sh asserts the map still says so.
+# This file is itself SHARED (`scripts/*`), so a change to the map runs every language on the
+# pull request. scripts/test-ci-lane-selection.sh asserts the map still says so.
 #
 packs/*               | packs           | an independent pack (ADR-0069): its own lane only under --affected (the hosted workflows select by port, where packs/ is ts); core never reads packs/ (scripts/check-pack-boundary.ts)
 server/typescript/*   | ts-fast ts-unit packs | the TypeScript server port; packs runs too, as a canary that reports a pack the change breaks and blocks nothing (ADR-0069)
@@ -45,19 +50,19 @@ server/java/*         | java-slow       | the Java and Kotlin ports (the reactor
 server/python/*       | python          | the Python port
 server/csharp/*       | csharp          | the C# port
 server/rust/*         | rust            | the Rust port (ADR-0065)
-fixtures/*            | ALL             | shared corpora every port runs
-spec/*                | ALL             | the metamodel spec every port implements
+fixtures/*            | SHARED          | shared corpora every port runs
+spec/*                | SHARED          | the metamodel spec every port implements
 scripts/bench-load/* | NONE            | benchmark drivers run by hand, and the conformance metrics recorder (record only, so it cannot fail a port lane); the gates lane tests the recorder
-scripts/*             | ALL             | CI scripts and tooling, this map included
-.github/*             | ALL             | the hosted workflows that call the scripts
-agent-context/*       | ALL             | bundled into the TypeScript packages and checked by cross-port gates
-agent-context-shipped/* | ALL           | the static agent files every port's package embeds, built from agent-context/
+scripts/*             | SHARED          | CI scripts and tooling, this map included
+.github/*             | SHARED          | the hosted workflows that call the scripts
+agent-context/*       | SHARED          | bundled into the TypeScript packages and checked by cross-port gates
+agent-context-shipped/* | SHARED        | the static agent files every port's package embeds, built from agent-context/
 explorer-app/*        | ts-fast ts-unit | the model explorer app, built from the TypeScript docs-site package; the gates lane holds every port's copy to it
-docs/*                | ALL             | port tests read it: Java walks every page for <generators> blocks and reads docs/ports, TypeScript and Python read the recipes and docs/features pages, so a page edit is not prose-only
+docs/*                | SHARED          | port tests read it: Java walks every page for <generators> blocks and reads docs/ports, TypeScript and Python read the recipes and docs/features pages, so a page edit is not prose-only
 README.md             | NONE            | root prose; the gates lane checks its claims, examples and test references
 CHANGELOG.md          | NONE            | root prose, same gates
 changelog.d/*         | NONE            | changelog fragments, assembled into CHANGELOG.md at release; the gates lane checks their shape
 CONTRIBUTING.md       | NONE            | root prose, same gates
 AGENTS.md             | NONE            | root prose, same gates
 CLAUDE.md             | NONE            | root prose, same gates
-*                     | ALL             | unmapped: unknown means a full run
+*                     | SHARED          | unmapped: it could affect any language

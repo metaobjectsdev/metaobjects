@@ -140,17 +140,20 @@ scripts/ci-local.sh --affected # only the lanes this change needs (see below)
 MO_CI_LIST_ONLY=1 scripts/ci-local.sh --quick   # print the steps, run nothing
 ```
 
-**`--affected` runs only what a change can break.** It lists the paths you changed since the
+**`--affected` runs only the languages a change touches.** It lists the paths you changed since the
 merge base with the base branch (committed, uncommitted and untracked), maps each to lanes
 with the table in [`scripts/ci-lane-map.txt`](scripts/ci-lane-map.txt), and prints the lanes it
 selected, the lanes it skipped and the rule each path matched, so a reviewer can see what was
 not run. A change confined to one port runs that port (`ts-fast` and `ts-unit` for TypeScript
 and the web client, plus the `packs` lane as a canary, `java-slow`, `python`, `csharp`); a change
-to an independent pack under `packs/` runs only `packs` (ADR-0069); a change to `fixtures/`, `spec/`,
-`scripts/` (the map included), `.github/`, `agent-context/`, anything under `docs/` (port
-tests read those pages) or any path no rule claims runs every lane, because unknown means
-full; a change to only the root `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `AGENTS.md`
-or `CLAUDE.md` runs no lane. It never runs `gates` (`--only gates` does, on every change) and
+to an independent pack under `packs/` runs only `packs` (ADR-0069); a change to only the root
+`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `AGENTS.md` or `CLAUDE.md` runs no lane. A shared
+path (`fixtures/`, `spec/`, `scripts/` with the map included, `.github/`, `agent-context/`,
+anything under `docs/`, which port tests read, or any path no rule claims) adds `ts-fast` only.
+The pull request checks run every language for a shared path, so a break it causes in another
+language shows up there; use `MO_CI_FULL=1` to look for it first. When the selector cannot tell
+what changed (no base, a git failure, a broken map) it runs every lane.
+It never runs `gates` (`--only gates` does, on every change) and
 never the docker half, so a change confined to the Java port skips the Java docker
 integration suites, which `pr-ci.yml` and the full run cover. When more than one port
 is selected their lanes run in parallel, as the full run's do, so a change is never slower
@@ -158,7 +161,8 @@ than the full run; one port runs serially. Mutation testing is as before: diff-s
 `ts-fast`. `MO_CI_FULL=1 scripts/ci-local.sh --affected` forces every lane,
 `MO_CI_AFFECTED_BASE=<ref>` picks the base, and `scripts/ci-select-lanes.sh [<ref>]` explains
 a selection without running anything. The flagless run above is unchanged and is what
-[releases](docs/RELEASING.md) use. The same map drives `pr-ci.yml`'s port detection, and
+[releases](docs/RELEASING.md) use. The same map drives `pr-ci.yml`'s port detection,
+where a shared path selects every port, and
 `scripts/test-ci-lane-selection.sh` (in the `gates` lane) pins what each kind of change selects.
 
 The full run does its tree-writing steps first (install, the drift gates, one workspace
