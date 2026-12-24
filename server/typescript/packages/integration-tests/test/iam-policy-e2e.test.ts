@@ -1,6 +1,6 @@
 // The generated `iam` policy (`iam-policy`) against real databases: the project's own generated
 // tests (`security/policy.test.ts`) run green on SQLite, Postgres and MySQL and red when the policy
-// is broken; the generated service asks the policy, in its own transaction; and every file compiles
+// is broken; seeding works on Cloudflare D1, which limits a statement; the generated service asks the policy, in its own transaction; and every file compiles
 // on each dialect, layout and compiler profile.
 
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import mysql from "mysql2/promise";
+import { drizzle as drizzleD1 } from "drizzle-orm/d1";
 import pgDriver from "pg";
 import ts from "typescript";
 import { defineConfig, runGen, type OutputLayout } from "@metaobjectsdev/codegen-ts";
@@ -15,6 +16,7 @@ import { contractTypes, entityFile, iamPolicyFile, routesFile, securityTests, se
 import { InMemoryStringSource, MetaDataLoader, type MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
 import { librarySources } from "@metaobjectsdev/metadata/library";
 import { generateCanonicalSchemaSql } from "../src/canonical-schema.ts";
+import { execScript, startLocalD1 } from "../src/query-scenario-d1.ts";
 import { startMysql, type MysqlContainerHandle } from "../src/mysql-container.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 import { executeSql } from "../src/postgres-sql.ts";
@@ -47,11 +49,12 @@ const SHOP = [
   },
 ];
 
-/** The shop over the `iam` library; `tenancy` makes an iam organisation the tenant. */
-async function loadShop(tenancy = false): Promise<MetaRoot> {
+/** The shop over the `iam` library; `tenancy` makes an iam organisation the tenant, `more` adds packages. */
+async function loadShop(tenancy = false, more: ReadonlyArray<{ package: string; children: unknown[] }> = []): Promise<MetaRoot> {
   const { root, errors } = await new MetaDataLoader({ strict: true }).load([
     ...librarySources(["iam/db"]),
     new InMemoryStringSource(JSON.stringify({ "metadata.root": { package: "acme::shop", children: SHOP } })),
+    ...more.map((body) => new InMemoryStringSource(JSON.stringify({ "metadata.root": body }))),
   ]);
   expect(errors.map((e) => e.message)).toEqual([]);
   root.apiGuard = "required";
@@ -144,6 +147,55 @@ describe("the generated policy tests on SQLite", () => {
         expect(red.output).toMatch(new RegExp(`\\(fail\\).*${name}`));
       }
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// D1 refuses a statement with more than 100 bound values; the local runtime holds to it.
+describe("seeding the permissions on Cloudflare D1", () => {
+  test("adds more than 100 rows to a table with the project's own columns, and only the missing ones again", async () => {
+    const root = await loadShop(false, [
+      {
+        package: IAM,
+        children: [{
+          "object.entity": {
+            name: "Permission", overlay: true,
+            children: Array.from({ length: 8 }, (_, i) => ({ "field.string": { name: `note${i}`, "@maxLength": 20, "@default": "none" } })),
+          },
+        }],
+      },
+      {
+        package: "acme::stock",
+        children: Array.from({ length: 20 }, (_, i) => ({
+          "object.entity": {
+            name: `Item${i}`,
+            children: [
+              { "source.rdb": { "@table": `items_${i}` } },
+              { "field.uuid": { name: "id" } },
+              { "identity.primary": { name: "pk", "@fields": "id", "@generation": "uuid" } },
+            ],
+          },
+        })),
+      },
+    ]);
+    const dir = await generate(root, "sqlite");
+    const local = await startLocalD1();
+    try {
+      await execScript(local.d1, await generateCanonicalSchemaSql(root, { dialect: "d1" }));
+      const db = drizzleD1(local.d1 as unknown as Parameters<typeof drizzleD1>[0]);
+      const load = async (path: string): Promise<any> => import(pathToFileURL(join(dir, "security", path)).href);
+      const { missingPermissions, seedPermissions } = await load("policy.ts");
+      const { Permissions } = await load("permissions.ts");
+      expect(Permissions.length).toBeGreaterThan(100);
+
+      expect(await seedPermissions(db)).toEqual([...Permissions]);
+      expect(await missingPermissions(db)).toEqual([]);
+      expect(await seedPermissions(db)).toEqual([]);
+      await local.d1.exec("DELETE FROM iam_permission WHERE key = 'orders.pay'");
+      expect(await seedPermissions(db)).toEqual(["orders.pay"]);
+    } finally {
+      await local.dispose();
       rmSync(dir, { recursive: true, force: true });
     }
   });
