@@ -21,6 +21,33 @@ copies you own) and make your edits again in the new file, or edit the copy to d
 `provides` (`entityModule`, `queries`, `names`, `reportExport`, `uiTier`, `routes`, `apiDocs`; see
 [write your own generator](../../recipes/write-your-own-generator.md)).
 
+### When your tsconfig sets `rootDir: "src"`
+
+Re-ejecting `entity` or `routes` (or `routes-hono`, or a service generator) also writes
+`codegen/runtime/`, the HTTP adapter the generated code then imports
+([what `meta eject` hands over](../own-your-codegen.md#what-meta-eject-hands-over-and-what-stays-core-typescript)).
+If the tsconfig that compiles your generated code sets a `rootDir` that leaves that directory out,
+`meta gen` and `meta verify --codegen` pass and your own `tsc` fails with
+`TS6059: File '…/codegen/runtime/…' is not under 'rootDir'`. From 1.3.6, `meta eject` and
+`meta gen` warn about it, when the project has `typescript` installed for them to read the
+tsconfig with.
+
+**What to do.** Keep importing the published adapter. Pass `runtimeImport` to each ejected generator
+that takes it:
+
+```ts
+generators: [
+  entityFile({ runtimeImport: "@metaobjectsdev/runtime-ts" }),
+  queriesFile(),
+  routesFile({ runtimeImport: "@metaobjectsdev/runtime-ts" }),
+],
+```
+
+Keep `@metaobjectsdev/runtime-ts` installed, run `npm i -D @types/qs` (the adapter's types use it),
+and run `meta gen` again. Nothing then imports `codegen/runtime/`, so you can delete it. To own the
+adapter instead, give the tsconfig a `rootDir` that covers `codegen/runtime/`; that changes where
+`tsc` writes its output under `outDir`.
+
 ## Removed exports
 
 - `formatTs` is no longer exported from `@metaobjectsdev/codegen-ts` or `/engine`: generation runs

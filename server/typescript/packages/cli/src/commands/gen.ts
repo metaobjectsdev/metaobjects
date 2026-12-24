@@ -457,7 +457,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
   }));
 
   // Advisory: generated code importing the owned adapter copy from outside its own
-  // workspace package (a monorepo) will not build. Warning only.
+  // workspace package (a monorepo) or its tsconfig's `rootDir` will not build. Warning only.
   if (!cliConfig.dryRun) {
     for (const w of runtimeBoundaryWarnings(
       findRuntimeBoundaryCrossings(projectRoot, result.files.map((f) => f.path)),

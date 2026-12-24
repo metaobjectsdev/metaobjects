@@ -25,8 +25,9 @@
 //                `writeAllowlists`, `writeFilter`, `writeTphUnion`, or `writeTableModule` to
 //                reorder or drop sections — then pass the subclass as `writer` below. Or edit
 //                `entity-file.ts` itself: it is yours once ejected. A subclass that overrides
-//                `writeValidators`, even one that calls `super`, is taken to write its own create
-//                schemas: a generated create then refuses an explicit null, as before 1.3.6.
+//                `writeValidators`, `compose`, `writeTableModule` or `writeShape`, even one that
+//                calls `super`, is taken to write its own create schemas: a generated create then
+//                refuses an explicit null, as before 1.3.6.
 // owns:          the allowlist TYPES too. `<Entity>FilterAllowlist` / `<Entity>SortAllowlist`
 //                are typed by `FilterAllowlist` / `SortAllowlist`, which `meta eject entity`
 //                copies into `codegen/runtime/drizzle-fastify/filter-allowlist.ts`; the emitted

@@ -415,7 +415,10 @@ the engine ([what the copy holds](#what-the-copy-holds)).
 
 Each ejected generator takes `runtimeImport` to move the copy (relative to the output root,
 like `dbImport`, or a path alias) or, with `runtimeImport: "@metaobjectsdev/runtime-ts"`,
-to go back to the package. `meta verify --codegen` never reports the copy as drift: it
+to go back to the package. A project whose tsconfig sets `rootDir: "src"` needs one of these:
+`tsc` refuses an import from outside it, and `meta eject` and `meta gen` warn
+([what to do](migrations/owned-generators-1.2-to-1.3.md#when-your-tsconfig-sets-rootdir-src)).
+`meta verify --codegen` never reports the copy as drift: it
 judges only files `meta gen` wrote.
 
 ### Taking an upstream fix into your copy

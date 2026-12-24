@@ -80,11 +80,17 @@ export type EntityFileWriterClass = new (entity: MetaObject, ctx: RenderContext,
 export class EntityFileWriter extends TsWriter {
   /**
    * Whether `Writer`'s modules declare the create schemas that take null, read before any module is
-   * written. Only the packaged validators section counts: a subclass that overrides
-   * `writeValidators` is taken to declare none, even one that calls `super`, so its creates refuse null.
+   * written. A subclass that overrides `writeValidators`, or a method that decides whether that
+   * section is written (`compose`, `writeTableModule`, `writeShape`), is taken to declare none,
+   * even one that calls `super`, so its creates refuse null.
    */
   static writesCreateBody(Writer: EntityFileWriterClass): boolean {
-    return (Writer.prototype as EntityFileWriter).writeValidators === EntityFileWriter.prototype.writeValidators;
+    const own = Writer.prototype as EntityFileWriter;
+    const packaged = EntityFileWriter.prototype;
+    return own.compose === packaged.compose
+      && own.writeTableModule === packaged.writeTableModule
+      && own.writeShape === packaged.writeShape
+      && own.writeValidators === packaged.writeValidators;
   }
 
   /** Whether this target binds a server runtime at all (`ctx.selfTarget.runtime`). */
