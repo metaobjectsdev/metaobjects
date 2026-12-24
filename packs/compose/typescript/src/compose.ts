@@ -74,6 +74,7 @@ import {
   type Settings,
 } from "@metaobjectsdev/sdk";
 import {
+  CHECKOUT_VARIABLES,
   COMPOSE_EMITTER,
   COMPOSE_PACKAGE,
   COMPOSE_TEST_FILE,
@@ -423,6 +424,16 @@ function variableValue(p: Project, app: App, v: NameVariable, byAddress: Readonl
   return required(need(p, `${upper(owner)}_${upper(subject)}_${upper(v.output)}`, usedBy, { holds }));
 }
 
+/** What says which release is running. The model knows the first three; deploy.sh sets the rest from the checkout, and a hand-run command may leave them empty. */
+function releaseVariables(p: Project, app: MetaData): (readonly [string, string])[] {
+  return [
+    ["RELEASE_PROJECT", composeLiteral(p.system.resolutionKey())],
+    ["RELEASE_APP", composeLiteral(nodeAddress(app))],
+    ["RELEASE_ENVIRONMENT", composeLiteral(p.environment.name)],
+    ...CHECKOUT_VARIABLES.map((name) => [name, `\${${name}:-}`] as const),
+  ];
+}
+
 function appService(p: Project, a: App, stack: Stack, byAddress: ReadonlyMap<string, Resource>, settings: Settings, lines: string[]): void {
   const app = a.node;
   const job = app.subType === APP_SUBTYPE_JOB;
@@ -445,10 +456,8 @@ function appService(p: Project, a: App, stack: Stack, byAddress: ReadonlyMap<str
   lines.push(`  ${a.service}:`, `    image: ${yamlString(image)}`);
   if (job) lines.push("    profiles:", `      - ${JOBS_PROFILE}`);
   const vars = appVariables(settings, p.environment, app, a.names?.variables ?? []);
-  if (vars.length > 0) {
-    lines.push("    environment:");
-    for (const v of vars) lines.push(`      ${yamlKey(v.name)}: ${yamlString(variableValue(p, a, v, byAddress, settings))}`);
-  }
+  const environment = [...vars.map((v) => [v.name, variableValue(p, a, v, byAddress, settings)] as const), ...releaseVariables(p, app)];
+  lines.push("    environment:", ...environment.sort(([x], [y]) => cmp(x, y)).map(([name, value]) => `      ${yamlKey(name)}: ${yamlString(value)}`));
   const deps = [...new Set(vars.map((v) => byAddress.get(v.of)).filter((r): r is Resource => r !== undefined && started(r)))].sort((x, y) =>
     cmp(x.service, y.service),
   );
@@ -669,6 +678,51 @@ function provisionSh(p: Project, root: MetaRoot, scripts: ReadonlyMap<string, Pr
 }
 
 // ---------------------------------------------------------------------------------------------
+// deploy.sh
+// ---------------------------------------------------------------------------------------------
+
+/** The services that keep running: every started resource and every app that is not a job. */
+const longRunning = (p: Project): string[] =>
+  [...p.resources.filter(started), ...p.apps.filter((a) => served(a) && a.node.subType !== APP_SUBTYPE_JOB)].map((x) => x.service).sort(cmp);
+
+function deploySh(p: Project, hasProvision: boolean): string {
+  // Compose reports a failure when it is asked to start nothing, and when a container it waits for
+  // finishes, even with 0: so everything is started first, and only these are waited for.
+  const services = longRunning(p);
+  const starts = services.length > 0;
+  const steps = [
+    ...(hasProvision ? ["provision.sh: starts the databases and caches and sets them up from the model's grants"] : []),
+    starts
+      ? "docker compose up: starts the apps, waits until each service runs, and stops with its exit status when one does not"
+      : "nothing else: no service here runs until a job is run (`docker compose run --rm <job>`)",
+  ];
+  return `${[
+    "#!/usr/bin/env bash",
+    ...header(p, "deploy.sh", "#"),
+    "#",
+    "# Deploys the project, with the release variables of compose.yaml set from the checkout it is run in:",
+    ...steps.map((s, i) => `#   ${i + 1}. ${s}${i < steps.length - 1 ? "," : "."}`),
+    "# Every variable README.md lists must be set. Each step also runs by hand.",
+    "#",
+    "# Needs: docker and git.",
+    "set -euo pipefail",
+    'cd "$(dirname "$0")"',
+    "",
+    "# The release: the checkout's commit, and its remote with any login dropped.",
+    "RELEASE_COMMIT=$(git rev-parse HEAD)",
+    'RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"',
+    "RELEASE_VERSION=$(git describe --tags --always --dirty)",
+    "RELEASE_REPOSITORY=$(git remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\\1#' || true)",
+    `export ${CHECKOUT_VARIABLES.join(" ")}`,
+    "",
+    ...(hasProvision ? ["bash provision.sh"] : []),
+    ...(starts
+      ? ["docker compose up -d", "# Only the services that keep running are waited for: one that finishes by itself is no failure.", `docker compose up -d --no-deps --wait ${services.map(shellWord).join(" ")}`]
+      : [`echo ${shellWord(`${p.name}: no service to start`)}`]),
+  ].join("\n")}\n`;
+}
+
+// ---------------------------------------------------------------------------------------------
 // README.md and unexpressed.md
 // ---------------------------------------------------------------------------------------------
 
@@ -706,8 +760,20 @@ function readme(p: Project, settings: Settings, hasProvision: boolean): string {
   for (const s of envFiles) {
     lines.push(`   Store ${s.name} is a file: from the project root, \`set -a; . ${s.store.path ?? "<path>"}; set +a\` loads it.`);
   }
-  if (hasProvision) lines.push("2. `bash provision.sh`: starts the databases and caches and sets up their roles, users and passwords.");
-  lines.push(`${hasProvision ? 3 : 2}. \`docker compose up -d\`.`);
+  lines.push(
+    `2. \`bash deploy.sh\`, from a git checkout: ${hasProvision ? "runs `provision.sh`, then starts the apps" : "starts the apps"} and waits until each runs, telling each which commit is deployed.`,
+    "",
+    ...(hasProvision
+      ? [
+          "Or each step by hand:",
+          "",
+          "- `bash provision.sh`: starts the databases and caches and sets up their roles, users and passwords.",
+          "- `docker compose up -d`: starts the apps.",
+        ]
+      : ["Or by hand: `docker compose up -d`."]),
+    "",
+    `By hand, ${CHECKOUT_VARIABLES.map((v) => `\`${v}\``).join(", ")} are empty unless you set them.`,
+  );
   if (p.apps.some((a) => a.node.subType === APP_SUBTYPE_JOB)) lines.push("", "Run a job with `docker compose run --rm <job>`.");
   if (throwawayTest(p)) lines.push(...testStackReadme(p));
   lines.push("", "## Variables", "", "| Variable | Holds | Kept in | Read by |", "|---|---|---|---|");
@@ -815,7 +881,7 @@ function unexpressedMd(platform: string, ps: readonly Project[]): string {
 
 /**
  * Every file of the Compose tree for `root` under `settings`: per project `compose.yaml`,
- * `compose.test.yaml` when its environment is a throwaway test one, `README.md`, and when it starts a database or cache `provision.sh` with a copy of each
+ * `compose.test.yaml` when its environment is a throwaway test one, `deploy.sh`, `README.md`, and when it starts a database or cache `provision.sh` with a copy of each
  * database's provisioning script; per platform `unexpressed.md`. Empty when no target's platform
  * names the compose emitter. Throws one {@link ComposeError} listing every clash of every project
  * (two services sharing a name, two projects sharing a directory, one variable given two values),
@@ -839,6 +905,7 @@ export function composeTree(root: MetaRoot, settings: Settings): ComposeFile[] {
         if (s !== undefined) files.push({ path: `${p.dir}/provision/${s.database}.sql`, content: s.sql });
       }
     }
+    files.push({ path: `${p.dir}/deploy.sh`, content: deploySh(p, sh !== undefined) });
     collectFacts(p, settings, estate.resources);
     files.push({ path: `${p.dir}/README.md`, content: readme(p, settings, sh !== undefined) });
   }

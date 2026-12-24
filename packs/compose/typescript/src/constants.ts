@@ -43,3 +43,6 @@ export const TEST_DATA_CAP = "2g";
 
 /** The oldest PostgreSQL provision.sh runs on: psql's `\getenv` arrived in 15. */
 export const POSTGRES_SINCE = 15;
+
+/** The release variables deploy.sh reads from the checkout; the other three are the model's. */
+export const CHECKOUT_VARIABLES = ["RELEASE_VERSION", "RELEASE_COMMIT", "RELEASE_REPOSITORY", "RELEASE_DEPLOY_COMMIT"] as const;

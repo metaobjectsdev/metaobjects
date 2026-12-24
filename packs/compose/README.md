@@ -45,6 +45,7 @@ deploy/<platform>/
 └── <environment>/<system>/<target>/
     ├── compose.yaml                             project <system>-<environment>-<target>
     ├── compose.test.yaml                        for a throwaway test environment only
+    ├── deploy.sh                                deploys the checkout: provision.sh, then the apps
     ├── provision.sh                             when the project starts a database or cache
     ├── provision/<database>.sql                 the delivery pack's script for each database
     └── README.md                                how to run it, and every variable with its store
@@ -82,6 +83,29 @@ the role writes, one it only reads is `%R~<prefix>*`, so the write does not reac
 is read from the environment and passed into the container by name, or on valkey-cli's input,
 never as an argument. Running it again changes nothing. Run it before `docker compose up -d`, and
 again after any command that recreates a database or cache.
+
+`deploy.sh` deploys the project from a git checkout: it sets the release variables below, runs
+`provision.sh` when there is one, then `docker compose up -d`, and waits until each service that keeps
+running runs, and is healthy where it has a health check. A step that fails ends the script with that
+step's exit status. A service you add that finishes by itself is started and not waited for. An app has
+no health check here, so one that starts and then keeps crashing is not noticed. A project with nothing
+but jobs has nothing to start, and the script says so. Both steps still run by hand.
+
+### Which release is running
+
+Each app's environment says which release it is, under the names the other deploy packs use:
+
+| Variable | Value |
+|---|---|
+| `RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT` | written in the file: the system, the app and the environment |
+| `RELEASE_COMMIT`, `RELEASE_DEPLOY_COMMIT` | the commit of the checkout `deploy.sh` ran from |
+| `RELEASE_VERSION` | `git describe --tags --always --dirty` of that checkout |
+| `RELEASE_REPOSITORY` | its `origin` remote, any login dropped |
+
+The last four say what was deployed from, not how the image was built: Compose runs an image built
+elsewhere, and its tag is in the settings. `docker compose up -d` or `docker compose run` by hand
+leaves them empty unless you set them, and since they are part of an app's environment, a new value
+makes Compose recreate the app's container.
 
 ### What a cache grant limits
 
@@ -137,9 +161,11 @@ this pack's own small estate (`fixtures/harbour/`: a durable cache with key pref
 a volume, images with a repository, a job, PostgreSQL 16), the latter also with a throwaway test
 environment (`meta.trial.yaml`); each provisioning script equal to the
 delivery pack's; `docker compose config` on every `compose.yaml` and `compose.test.yaml`, with its variables set and with
-one missing; ShellCheck on every `provision.sh`. `MO_COMPOSE_LIVE=1` also runs the harbour project
+one missing; ShellCheck on every `deploy.sh` and `provision.sh`; `deploy.sh` run with a stand-in
+`docker`. `MO_COMPOSE_LIVE=1` also runs the harbour project
 on Docker (the database on tmpfs, removed afterwards): `provision.sh` twice, then each login and
-cache user with its password, a cache restart, and a volume whose data outlives the app's container.
+cache user with its password, a cache restart, a volume whose data outlives the app's container, and `deploy.sh`: an app with no health check and a
+container that finishes by itself both count as deployed, and one that fails to start fails the script.
 It also starts every golden `compose.test.yaml` unedited, waits until each service is healthy, checks
 its tmpfs, ports and durability settings, and then whether the stack behaves as the model says:
 
