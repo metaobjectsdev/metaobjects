@@ -1179,6 +1179,22 @@ rows:
     whenMissing: >-
       All six ports ship the `security-tests` generator against `fixtures/security-tests-conformance/`;
       wire it whenever guarded routes are generated.
+  - id: iam-policy
+    capability: Generated authorization policy over the iam library's roles
+    requirements: [apiSurface]
+    section: security
+    generators: [iam-policy]
+    evidence:
+      - server/typescript/packages/integration-tests/test/iam-policy-e2e.test.ts
+    aliases: [permission policy, role-based access policy]
+    hunt: |-
+      **Generated permission policy** (`iam-policy`) — hunt a hand-written `policy` that joins users,
+      roles and permissions to answer the generated service or routes, and a hand-kept list of
+      permission names: with `libraries: ["iam/db"]` the `iam-policy` generator writes both, reading
+      the roles the actor holds in the current organisation.
+    whenMissing: >-
+      Only TypeScript generates it. On another port a hand-written policy behind the generated guard is
+      expected; a hand-kept permission list is still worth checking against the generated code.
 
   # ── Cross-cutting ─────────────────────────────────────────────────────────
   - id: entity-barrel

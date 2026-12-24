@@ -75,7 +75,8 @@ metadata:
                 many-to-many traversal `User.groups` reads it: the traversal returns invited and
                 suspended memberships too, and a GroupMemberRole row can outlive the membership
                 it was granted under. The adopter's permission query joins GroupMember and
-                requires the active status.
+                requires the active status. The TypeScript `iam-policy` generator writes that
+                query; an adopter on another port, or with a policy of their own, writes it.
               implementedBy: [GroupMember, GroupMemberRole]
 
           - requirement.functional:
@@ -91,7 +92,9 @@ metadata:
                 a row that names itself, not another team. A parent group must share the
                 child's organisation. A role that belongs to an organisation must be granted
                 only inside that organisation, and so never through UserRole, which is
-                system-wide.
+                system-wide. The policy the TypeScript `iam-policy` generator writes gives no
+                permission for a role granted against that last rule. The row can still be
+                written.
               implementedBy: [Group, Role, UserRole, GroupMemberRole]
               children:
                 - requirement.functional:
@@ -166,7 +169,9 @@ metadata:
                 Expressing this relationally needs the grant row to carry the group's type and
                 a composite FK back to (group, type) — three foreign keys deep, unverified
                 across five ports' DDL and ORM paths. The adopter checks it at the point of
-                grant. The declared half is the L5 child below; the enforcement is not.
+                grant. The policy the TypeScript `iam-policy` generator writes gives no
+                permission for a role held in a group of another type. The declared half is the
+                L5 child below; the enforcement is not.
               implementedBy: [Role, GroupMemberRole]
               children:
                 - requirement.functional:
@@ -188,6 +193,11 @@ metadata:
               status: live
               statement: An authorization decision is the question "does this user hold this permission key", answered from rows.
               counterexample: A hard-coded list of usernames that bypass a check.
+              description: >-
+                The TypeScript `iam-policy` generator writes the policy that asks this question
+                of these rows, and the list of permission keys the model declares. It has no
+                bypass, and the library ships no administrator role: a role that may do
+                everything holds every permission as rows.
               implementedBy: [Permission, RolePermission]
 
     # ---- architectural: prohibitions in force --------------------------------
