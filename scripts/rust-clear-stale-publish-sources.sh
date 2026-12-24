@@ -6,7 +6,7 @@
 # $CARGO_HOME/registry/src/-<hash>/<name>-<version>/. The hash is fixed for a given checkout
 # path, and cargo never unpacks again once that directory holds `.cargo-ok`. While the version
 # stays the same, the next dry run on that machine therefore compiles the OLD source of the
-# dependency, not what it just packaged. On a self-hosted runner that is permanent: main went
+# dependency, not what it just packaged. On a machine that is kept between runs that is permanent: main went
 # red after a new module landed in `metaobjects`, because `metaobjects-codegen`'s verify step
 # compiled a `metaobjects-1.3.0` unpacked before that module existed.
 #

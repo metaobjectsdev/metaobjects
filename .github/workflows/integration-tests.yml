@@ -14,7 +14,7 @@ name: integration-tests
 #   scripts/ci-local.sh            # full local CI (this suite + conformance + drift)
 #   scripts/integration-test.sh <port>
 # The cheap public-repo SECURITY gate (hygiene / leak-scan) still runs on every PR.
-# Push-to-main coverage now comes from local-ci.yml on the self-hosted runner.
+# Push-to-main and nightly coverage comes from local-ci.yml.
 #
 # THIN WRAPPER: scripts/ci-local.sh is the single definition of these checks. Each job
 # installs the toolchain its lane needs and calls the script with that lane's `--only`

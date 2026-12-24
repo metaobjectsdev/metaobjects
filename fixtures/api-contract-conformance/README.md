@@ -285,14 +285,14 @@ run by the same `cd server/typescript/packages/integration-tests && bun test`
 invocation, so whatever runs the TS integration-tests package gates both — no
 separate opt-in.
 
-**When this actually runs.** Three places, and **none of them is a pull request** —
-so the local run below is still what gates a PR:
+**When this actually runs.** Four places:
 
+- `pr-ci.yml` — on a **pull request**, for the ports it touches.
 - `integration-tests.yml` — the full five-port Testcontainers matrix, on **tag push
   (`v*`)** and **manual dispatch** only. It is deliberately not on every push/PR: the
   matrix is expensive.
-- `local-ci.yml` (self-hosted, **push to `main`**) — its `ts-slow` and `java-slow`
-  lanes carry the docker/integration work, when the lane selector picks them.
+- `local-ci.yml` — on **push to `main`**, for the ports the lane selector picks, and
+  **nightly** for all of them.
 - `scripts/ci-local.sh` — locally, whose `integration-tests` steps run this corpus for
   every port.
 
