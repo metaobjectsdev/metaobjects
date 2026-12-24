@@ -83,6 +83,7 @@ METADATA-SNAPSHOT FLAGS:
   --out <file>          Write output to a file (default: stdout)
   --application <name>  Which application this is (default: the project's declared system)
   --organization <name> Who runs it (default: that system's owner)
+  --environment <name>  Which declared environment this is about (default: none)
   --checks <file>       Add a saved \`meta verify --format json\` result
   (run \`meta metadata-snapshot --help\` for the build flags)
 

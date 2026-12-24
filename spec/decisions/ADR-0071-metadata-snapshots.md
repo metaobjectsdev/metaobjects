@@ -81,6 +81,19 @@ new format version.
 A fact that people should write down, review and keep with the model *is* metadata. It belongs in
 the model: as an attribute from the project's own provider, or in an `attr.properties` bag.
 
+### What an environment says about itself
+
+A deploy script knows a short name. What that name means is in the model, on the
+`environment.stage` the project declares, so the sender looks it up and writes the full name into
+the header and the purpose, lifespan and owner into `runtime`. The `environments` block lists every
+declared environment the same way, so a server knows of one that has had no deployment. These facts
+repeat what the model says. They are written out because `environment.stage` belongs to a provider
+pack: a reader should not need to know a pack's types to tell production from staging.
+
+`purposeDeclared: false` says that the project declares no such environment. An absent `purpose`
+alone could also mean a sender that did not look, and a fifth purpose word would be one the
+vocabulary does not have.
+
 ### What is never sent
 
 Data rows, secret values and code. The format has no place for them, and a sender must not put
@@ -124,5 +137,5 @@ A reader must compose this build's `coreProviders` itself. The loader works with
   changing what one means, breaks stored snapshots.
 - `providerFromManifest` ships in TypeScript only. Another port that needs to read snapshots adds
   the same function over its own registry; the format does not change.
-- This record covers the file. Writing it with a command, sending it and collecting facts about an
-  environment are separate decisions.
+- This record covers the file. Writing it with a command, sending it and collecting facts from a
+  running environment are separate decisions.

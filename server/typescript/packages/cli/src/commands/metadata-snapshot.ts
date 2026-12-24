@@ -15,6 +15,7 @@ import { describeError } from "../lib/error-text.js";
 import { loadWholeModel, type WholeModel } from "../lib/load-whole-model.js";
 import { log } from "../lib/log.js";
 import { readSnapshotChecks, type SnapshotChecks } from "../lib/snapshot-checks.js";
+import { declaredEnvironments, environmentNamed, type SnapshotEnvironment } from "../lib/snapshot-environments.js";
 import { cliVersion } from "../lib/version.js";
 import { writeArtifact } from "../lib/write-artifact.js";
 
@@ -33,7 +34,8 @@ interface FactBlock {
  * reads snapshots needs (docs/features/metadata-snapshot-format.md, ADR-0071). It sends nothing.
  *
  * Exit codes: 0 written; 1 the model, the config or the lock file has an error; 2 a bad flag, a
- * bad `--checks` file, or a name neither the model nor the command line gives.
+ * bad `--checks` file, a name neither the model nor the command line gives, or an `--environment`
+ * that is not one of those the project declares.
  */
 export async function metadataSnapshotCommand(args: string[], cwd: string): Promise<number> {
   let flags: MetadataSnapshotFlags;
@@ -50,9 +52,12 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
   const loaded = await loadWholeModel(cwd, { base: defaultLoadMemoryProviders, strict: true });
   if (loaded === undefined) return 1;
 
+  const environments = declaredEnvironments(loaded);
   let sender: Sender;
+  let environment: SnapshotEnvironment | undefined;
   try {
     sender = senderOf(loaded, flags);
+    environment = flags.environment === undefined ? undefined : environmentNamed(flags.environment, environments);
   } catch (err) {
     log.error(describeError(err));
     return 2;
@@ -73,6 +78,7 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
       formatVersion: FORMAT_VERSION,
       metamodelVersion: vocabulary.metamodelVersion,
       ...sender,
+      ...(environment !== undefined ? { environment: environment.name } : {}),
       ...(flags.build !== undefined ? { build: flags.build } : {}),
       createdAt: new Date().toISOString(),
       modelHash: hashOf(model),
@@ -81,6 +87,10 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
     vocabulary,
     facts: {
       build: buildFact(flags),
+      ...(environment !== undefined ? { runtime: { version: BLOCK_VERSION, data: environment.runtime } } : {}),
+      ...(environments.size > 0
+        ? { environments: { version: BLOCK_VERSION, data: Object.fromEntries(environments) } }
+        : {}),
       ...(dependencies !== undefined ? { dependencies } : {}),
       ...(checks !== undefined ? { checks: { version: BLOCK_VERSION, data: checks.data } } : {}),
     },

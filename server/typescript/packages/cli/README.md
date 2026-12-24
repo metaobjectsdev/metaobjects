@@ -209,11 +209,12 @@ The JSON document is described in [schema-snapshot-format.md](../../../../docs/f
 
 ### `meta metadata-snapshot`
 
-Writes the project's metadata snapshot: one JSON file with the model, the definition of every type this build knows (your own providers' types included) and facts about the build, for a server that reads snapshots. It sends nothing, does not run `meta verify`, and writes no value from an environment's settings.
+Writes the project's metadata snapshot: one JSON file with the model, the definition of every type this build knows (your own providers' types included) and facts about the build and the declared environments, for a server that reads snapshots. It sends nothing, does not run `meta verify`, and writes no value from an environment's settings.
 
 Flags:
 - `--out <file>` — write to a file instead of stdout
 - `--application <name>`, `--organization <name>` — default: the system the project declares, and the organization that owns it. The command line wins; a name neither gives is an error
+- `--environment <name>` — the environment the file is about: the short or full name of a declared one, whose purpose, lifespan and owner are added. A name that matches none is an error, except in a project that declares none, where the purpose is recorded as not declared
 - `--checks <file>` — add a saved `meta verify --format json` result
 - `--build <id>`, `--commit <sha>`, `--build-version <v>`, `--built-at <time>` — the build's facts
 

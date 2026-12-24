@@ -4,10 +4,10 @@
     "metamodelVersion": "1.4",
     "organization": "Quillhaven",
     "application": "Parcels",
-    "environment": "production",
+    "environment": "quillhaven::estate::Production",
     "build": "2.8.0",
     "createdAt": "2026-12-23T09:00:00Z",
-    "modelHash": "sha256-20bc4e662e09c1d63a930ad8d4c9722a50f1870c7a496a5b08df8b20d97fd257"
+    "modelHash": "sha256-72b1d4d9d167a2ab3e18313b44b4ddb4d8de5ec616d6227daa058c7c5fa24cf0"
   },
   "model": {
     "metadata.root": {
@@ -523,6 +523,39 @@
                 }
               }
             ]
+          }
+        },
+        {
+          "environment.stage": {
+            "name": "Production",
+            "package": "quillhaven::estate",
+            "@owner": "quillhaven::Quillhaven",
+            "@purpose": "production"
+          }
+        },
+        {
+          "environment.stage": {
+            "name": "Staging",
+            "package": "quillhaven::estate",
+            "@owner": "quillhaven::Quillhaven",
+            "@purpose": "staging"
+          }
+        },
+        {
+          "environment.stage": {
+            "name": "Preview",
+            "package": "quillhaven::estate",
+            "@lifespan": "ephemeral",
+            "@owner": "quillhaven::Quillhaven",
+            "@purpose": "test"
+          }
+        },
+        {
+          "environment.stage": {
+            "name": "Development",
+            "package": "quillhaven::estate",
+            "@owner": "quillhaven::Quillhaven",
+            "@purpose": "development"
           }
         },
         {
@@ -1861,6 +1894,13 @@
             "childName": "*",
             "min": 0,
             "max": 1
+          },
+          {
+            "childType": "runtime",
+            "childSubType": "process",
+            "childName": "*",
+            "min": 0,
+            "max": null
           }
         ]
       },
@@ -1924,6 +1964,13 @@
             "childName": "*",
             "min": 0,
             "max": 1
+          },
+          {
+            "childType": "runtime",
+            "childSubType": "process",
+            "childName": "*",
+            "min": 0,
+            "max": null
           }
         ]
       },
@@ -1973,6 +2020,13 @@
             "childName": "*",
             "min": 0,
             "max": 1
+          },
+          {
+            "childType": "runtime",
+            "childSubType": "process",
+            "childName": "*",
+            "min": 0,
+            "max": null
           }
         ]
       },
@@ -2201,6 +2255,73 @@
       },
       {
         "type": "build",
+        "subType": "command",
+        "description": "The app is built by a command the platform's own builder runs, with no Dockerfile.",
+        "whenToUse": "A buildpack-style build: `npm run build`, `./gradlew bootJar`.",
+        "attrs": [
+          {
+            "name": "command",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "description": "The build command, run from the repository root."
+          },
+          {
+            "name": "watchExclude",
+            "valueType": "string",
+            "isArray": true,
+            "required": false,
+            "description": "Repository path globs whose change must not start a new build (`docs/**`, `/*.md`), written as gitignore-style globs from the repository root; an exclusion wins over an inclusion. A platform that has no place for them in its own file gets them as a fact to set by hand, which its generator lists."
+          },
+          {
+            "name": "watchInclude",
+            "valueType": "string",
+            "isArray": true,
+            "required": false,
+            "description": "Repository path globs whose change starts a new build (`api/**`), written as gitignore-style globs from the repository root. Absent means every path: a monorepo app names only its own directories. A platform that has no place for them in its own file gets them as a fact to set by hand, which its generator lists."
+          }
+        ],
+        "children": []
+      },
+      {
+        "type": "build",
+        "subType": "dockerfile",
+        "description": "The app is built as a container image from a Dockerfile.",
+        "whenToUse": "Any app whose image is described by a Dockerfile in the repository.",
+        "attrs": [
+          {
+            "name": "context",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "description": "The build context directory from the repository root. Absent means the root."
+          },
+          {
+            "name": "path",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "description": "The Dockerfile's path from the repository root. Absent means `Dockerfile`."
+          },
+          {
+            "name": "watchExclude",
+            "valueType": "string",
+            "isArray": true,
+            "required": false,
+            "description": "Repository path globs whose change must not start a new build (`docs/**`, `/*.md`), written as gitignore-style globs from the repository root; an exclusion wins over an inclusion. A platform that has no place for them in its own file gets them as a fact to set by hand, which its generator lists."
+          },
+          {
+            "name": "watchInclude",
+            "valueType": "string",
+            "isArray": true,
+            "required": false,
+            "description": "Repository path globs whose change starts a new build (`api/**`), written as gitignore-style globs from the repository root. Absent means every path: a monorepo app names only its own directories. A platform that has no place for them in its own file gets them as a fact to set by hand, which its generator lists."
+          }
+        ],
+        "children": []
+      },
+      {
+        "type": "build",
         "subType": "image",
         "description": "The app is shipped as a prebuilt container image that its publisher keeps in a registry. The tag deployed is a setting, never an attribute here. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
         "whenToUse": "An app whose image someone else builds: a product sold as images that the buyer deploys.",
@@ -2211,6 +2332,43 @@
             "isArray": false,
             "required": true,
             "description": "Where the publisher keeps the image, without a tag (`registry.example.com/team/app`)."
+          }
+        ],
+        "children": []
+      },
+      {
+        "type": "build",
+        "subType": "static",
+        "description": "The app is a directory of files served as they are, optionally produced by a command first.",
+        "whenToUse": "A static site or a single-page client served by a CDN.",
+        "attrs": [
+          {
+            "name": "command",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "description": "The command that produces the directory. Absent means the directory is committed as it is."
+          },
+          {
+            "name": "directory",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "description": "The directory of files to serve, from the repository root (`dist`)."
+          },
+          {
+            "name": "watchExclude",
+            "valueType": "string",
+            "isArray": true,
+            "required": false,
+            "description": "Repository path globs whose change must not start a new build (`docs/**`, `/*.md`), written as gitignore-style globs from the repository root; an exclusion wins over an inclusion. A platform that has no place for them in its own file gets them as a fact to set by hand, which its generator lists."
+          },
+          {
+            "name": "watchInclude",
+            "valueType": "string",
+            "isArray": true,
+            "required": false,
+            "description": "Repository path globs whose change starts a new build (`api/**`), written as gitignore-style globs from the repository root. Absent means every path: a monorepo app names only its own directories. A platform that has no place for them in its own file gets them as a fact to set by hand, which its generator lists."
           }
         ],
         "children": []
@@ -2287,6 +2445,139 @@
         "children": []
       },
       {
+        "type": "deployment",
+        "subType": "app",
+        "description": "One app runs in this environment at these locations, where it differs from its system's deployment. In the regions they share, it replaces the system-level deployment for that app.",
+        "whenToUse": "An app placed apart from the rest of its system: in fewer regions, or in another mode.",
+        "attrs": [
+          {
+            "name": "app",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "ref": {
+              "targetType": "app",
+              "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+            },
+            "description": "The app deployed: `System.app` (`Parcels.api`), or `pkg::System.app` from another package. It must resolve to an app.* node (ERR_DELIVERY_UNRESOLVED_REF)."
+          },
+          {
+            "name": "environment",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "ref": {
+              "targetType": "environment",
+              "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+            },
+            "description": "The environment it is placed in: an environment.* node, by name (or `pkg::name`). It must resolve (ERR_DELIVERY_UNRESOLVED_REF)."
+          },
+          {
+            "name": "locations",
+            "valueType": "string",
+            "isArray": true,
+            "required": true,
+            "ref": {
+              "targetType": "location",
+              "targetSubTypes": [
+                "region",
+                "zone"
+              ],
+              "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+            },
+            "description": "Where it runs: regions or zones, as `Jurisdiction.Region` or `Jurisdiction.Region.zone` (`EU.EuWest`). A region means all of its zones. The order matters when one site leads: under activePassive the first serves. Each must resolve to a location.region or location.zone (ERR_DELIVERY_UNRESOLVED_REF)."
+          },
+          {
+            "name": "mode",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "allowedValues": [
+              "activeActive",
+              "activePassive"
+            ],
+            "description": "How the sites relate when it spans more than one region: activeActive (every site serves) or activePassive (the first serves, the rest take over). Declared, never guessed: nothing defaults it."
+          }
+        ],
+        "children": []
+      },
+      {
+        "type": "deployment",
+        "subType": "base",
+        "description": "Abstract deployment base: something placed in an environment. `deployment.system` and `deployment.app` are its kinds; a platform pack may still register a `deployment.<platform>` subtype (`extendsBase: true`) until it moves onto them. A deployment names no platform, product, size, count, host name or identifier: those are settings, keyed by the deployment's name. Not authored directly: a `deployment.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+        "attrs": [
+          {
+            "name": "environment",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "ref": {
+              "targetType": "environment",
+              "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+            },
+            "description": "The environment it is placed in: an environment.* node, by name (or `pkg::name`). It must resolve (ERR_DELIVERY_UNRESOLVED_REF)."
+          }
+        ],
+        "children": []
+      },
+      {
+        "type": "deployment",
+        "subType": "system",
+        "description": "Every app of a system runs in this environment at these locations. The common case: one node per system per environment and site, rather than one per app. The system may be in any package, an imported one included.",
+        "whenToUse": "Placing a whole system. Write a deployment.app only where one app differs from its system.",
+        "attrs": [
+          {
+            "name": "environment",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "ref": {
+              "targetType": "environment",
+              "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+            },
+            "description": "The environment it is placed in: an environment.* node, by name (or `pkg::name`). It must resolve (ERR_DELIVERY_UNRESOLVED_REF)."
+          },
+          {
+            "name": "locations",
+            "valueType": "string",
+            "isArray": true,
+            "required": true,
+            "ref": {
+              "targetType": "location",
+              "targetSubTypes": [
+                "region",
+                "zone"
+              ],
+              "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+            },
+            "description": "Where it runs: regions or zones, as `Jurisdiction.Region` or `Jurisdiction.Region.zone` (`EU.EuWest`). A region means all of its zones. The order matters when one site leads: under activePassive the first serves. Each must resolve to a location.region or location.zone (ERR_DELIVERY_UNRESOLVED_REF)."
+          },
+          {
+            "name": "mode",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "allowedValues": [
+              "activeActive",
+              "activePassive"
+            ],
+            "description": "How the sites relate when it spans more than one region: activeActive (every site serves) or activePassive (the first serves, the rest take over). Declared, never guessed: nothing defaults it."
+          },
+          {
+            "name": "system",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "ref": {
+              "targetType": "system",
+              "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+            },
+            "description": "The system deployed: a system.* node, by name (`Parcels`, `quillhaven::parcels::Parcels`). It must resolve (ERR_DELIVERY_UNRESOLVED_REF)."
+          }
+        ],
+        "children": []
+      },
+      {
         "type": "dimension",
         "subType": "attribute",
         "description": "A named group-by attribute of the entity that declares it (FR-044). Groups report rows by a column value as-is. @of names Entity.field: the owning entity, or the @via terminal. @via may follow only to-one hops, so grouping by a related row's column can never multiply the measured rows.",
@@ -2343,6 +2634,50 @@
             "isArray": false,
             "required": false,
             "description": "Optional dotted to-one relationship path, as on dimension.attribute."
+          }
+        ],
+        "children": []
+      },
+      {
+        "type": "environment",
+        "subType": "stage",
+        "description": "A named environment: Production, Staging, a pull-request preview, a developer's own copy. The one kind of environment. Where it runs, a laptop included, is a setting, never the model.",
+        "whenToUse": "Every environment a deployment or provision names with @environment.",
+        "attrs": [
+          {
+            "name": "lifespan",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "allowedValues": [
+              "standing",
+              "ephemeral"
+            ],
+            "description": "standing (the default): one long-lived copy. ephemeral: a copy made and thrown away, one per branch or pull request."
+          },
+          {
+            "name": "owner",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "ref": {
+              "targetType": "organization",
+              "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+            },
+            "description": "Who operates the environment: an organization node, or a unit of one, by name (`quillhaven::Quillhaven`). It must resolve to an organization (ERR_DELIVERY_UNRESOLVED_REF)."
+          },
+          {
+            "name": "purpose",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "allowedValues": [
+              "production",
+              "staging",
+              "test",
+              "development"
+            ],
+            "description": "What the environment is for: production, staging, test or development. Settings take defaults by purpose rather than by name, and a rule can say \"never in production\" without comparing names."
           }
         ],
         "children": []
@@ -5817,6 +6152,54 @@
         "children": []
       },
       {
+        "type": "location",
+        "subType": "jurisdiction",
+        "description": "A legal boundary data may be confined to, in the company's own words (`EU`, `US`). Its regions are its children, so a region belongs to exactly one jurisdiction: jurisdictions do not nest (a jurisdiction holds no jurisdiction). Which platform region or building a region is mapped to is a setting, never a node.",
+        "whenToUse": "Each body of law the estate's data may be confined to. A resource with `@residency: confined` keeps every copy of one provision inside one jurisdiction.",
+        "attrs": [
+          {
+            "name": "countries",
+            "valueType": "string",
+            "isArray": true,
+            "required": true,
+            "description": "The countries the jurisdiction covers, as ISO 3166-1 alpha-2 codes (`DE`, `US`): two upper-case letters each (ERR_BAD_ATTR_VALUE otherwise). A settings target mapped to a region of this jurisdiction must lie in one of them."
+          }
+        ],
+        "children": [
+          {
+            "childType": "location",
+            "childSubType": "region",
+            "childName": "*",
+            "min": 0,
+            "max": null
+          }
+        ]
+      },
+      {
+        "type": "location",
+        "subType": "region",
+        "description": "An area far enough from the others that one disaster does not take two, named in the company's own words (`EuWest`). A child of one jurisdiction, addressed `Jurisdiction.Region` (`EU.EuWest`). Naming a region in `@locations` means every zone in it.",
+        "whenToUse": "Each area the business needs to run in or survive the loss of.",
+        "attrs": [],
+        "children": [
+          {
+            "childType": "location",
+            "childSubType": "zone",
+            "childName": "*",
+            "min": 0,
+            "max": null
+          }
+        ]
+      },
+      {
+        "type": "location",
+        "subType": "zone",
+        "description": "One failure domain inside a region: a building, a power feed. A child of a region, addressed `Jurisdiction.Region.zone` (`EU.EuWest.a`).",
+        "whenToUse": "When a deployment or provision must survive the loss of one building, and so names zones rather than a whole region.",
+        "attrs": [],
+        "children": []
+      },
+      {
         "type": "measure",
         "subType": "aggregate",
         "description": "A named aggregate over the declaring entity's own rows (FR-044). @agg count without @distinct counts rows; with @distinct it counts distinct values of @of (a list in @of is a distinct count of the tuple). Unlike origin.aggregate, count is NOT distinct by default: a measure aggregates its own rows and dimensions reach only to-one paths, so no join inflates it.",
@@ -5936,9 +6319,30 @@
             "max": null
           },
           {
+            "childType": "deployment",
+            "childSubType": "*",
+            "childName": "*",
+            "min": 0,
+            "max": null
+          },
+          {
+            "childType": "environment",
+            "childSubType": "stage",
+            "childName": "*",
+            "min": 0,
+            "max": null
+          },
+          {
             "childType": "field",
             "childSubType": "*",
             "childName": "*"
+          },
+          {
+            "childType": "location",
+            "childSubType": "jurisdiction",
+            "childName": "*",
+            "min": 0,
+            "max": null
           },
           {
             "childType": "object",
@@ -5948,6 +6352,13 @@
           {
             "childType": "organization",
             "childSubType": "company",
+            "childName": "*",
+            "min": 0,
+            "max": null
+          },
+          {
+            "childType": "provision",
+            "childSubType": "resource",
             "childName": "*",
             "min": 0,
             "max": null
@@ -7037,6 +7448,90 @@
         "children": []
       },
       {
+        "type": "provision",
+        "subType": "resource",
+        "description": "A resource has copies at these locations in this environment, related this way. Written only for a resource used from more than one region: one used from one region is provisioned there with no node. Names no product, size or replica count: those are settings, keyed by the provision's name.",
+        "whenToUse": "A resource kept in more than one region, to say how its copies relate.",
+        "attrs": [
+          {
+            "name": "consistency",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "allowedValues": [
+              "strong",
+              "eventual"
+            ],
+            "description": "With multiWriter: strong (a write is visible everywhere before it is acknowledged) or eventual (the sites converge afterwards)."
+          },
+          {
+            "name": "environment",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "ref": {
+              "targetType": "environment",
+              "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+            },
+            "description": "The environment the copies are kept in: an environment.* node, by name (or `pkg::name`). It must resolve (ERR_DELIVERY_UNRESOLVED_REF)."
+          },
+          {
+            "name": "locations",
+            "valueType": "string",
+            "isArray": true,
+            "required": true,
+            "ref": {
+              "targetType": "location",
+              "targetSubTypes": [
+                "region",
+                "zone"
+              ],
+              "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+            },
+            "description": "Where the copies are kept: regions or zones, as `Jurisdiction.Region` or `Jurisdiction.Region.zone`. The order matters: under standby the first site accepts writes. Each must resolve to a location.region or location.zone (ERR_DELIVERY_UNRESOLVED_REF)."
+          },
+          {
+            "name": "replication",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "allowedValues": [
+              "none",
+              "standby",
+              "multiWriter"
+            ],
+            "description": "How the copies relate: none (each site has its own, nothing moves between them), standby (the first site accepts writes, the others hold a copy and can be promoted) or multiWriter (every site accepts writes). Declared, never guessed: nothing defaults it."
+          },
+          {
+            "name": "resource",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "ref": {
+              "targetType": "resource",
+              "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+            },
+            "description": "The resource provisioned: `System.resource` (`Parcels.db`), or `pkg::System.resource` from another package. It must resolve to a resource.* node (ERR_DELIVERY_UNRESOLVED_REF)."
+          },
+          {
+            "name": "witness",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "ref": {
+              "targetType": "location",
+              "targetSubTypes": [
+                "region",
+                "zone"
+              ],
+              "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+            },
+            "description": "A site that votes and serves no reads or writes, as `Jurisdiction.Region` or `Jurisdiction.Region.zone`. Strong agreement between writers is a majority vote, which needs three separate sites; a witness is the third when the copies are at two. Only with multiWriter and strong consistency. It must resolve to a location.region or location.zone (ERR_DELIVERY_UNRESOLVED_REF)."
+          }
+        ],
+        "children": []
+      },
+      {
         "type": "relationship",
         "subType": "aggregation",
         "description": "A shared/independent containment — the parent groups the target but does not own its lifecycle (default @onDelete set-null).",
@@ -7975,6 +8470,62 @@
             "max": null
           }
         ]
+      },
+      {
+        "type": "runtime",
+        "subType": "process",
+        "description": "How one of an app's processes runs, the same in every environment: its start command, port, health check, shutdown drain and restart policy. A platform generator writes what its platform's file can hold and lists the rest.",
+        "whenToUse": "Every app that runs as a process. A second runtime.process is a second process of the same app (a worker beside the web server).",
+        "attrs": [
+          {
+            "name": "command",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "description": "The start command. Absent means the image's or the builder's default."
+          },
+          {
+            "name": "drainSeconds",
+            "valueType": "int",
+            "isArray": false,
+            "required": false,
+            "description": "How long the old process keeps running after the new one is healthy, so requests in flight finish."
+          },
+          {
+            "name": "healthPath",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "description": "The HTTP path that answers 2xx when the process is ready (`/health`)."
+          },
+          {
+            "name": "healthTimeoutSeconds",
+            "valueType": "int",
+            "isArray": false,
+            "required": false,
+            "description": "How long a new deployment may take to pass its health check before it is failed."
+          },
+          {
+            "name": "port",
+            "valueType": "int",
+            "isArray": false,
+            "required": false,
+            "description": "The port the process listens on."
+          },
+          {
+            "name": "restart",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "allowedValues": [
+              "always",
+              "onFailure",
+              "never"
+            ],
+            "description": "When the platform restarts the process after it exits: always, onFailure (a non-zero exit) or never."
+          }
+        ],
+        "children": []
       },
       {
         "type": "segment",
@@ -8985,6 +9536,90 @@
         "children": []
       },
       {
+        "type": "value",
+        "subType": "base",
+        "description": "Abstract value base: how one setting gets its value in one platform deployment (`deployment.<platform>`, which declares value.* children). A `deployment.system` or `deployment.app` holds none: a value that differs per environment is a setting. Kept for the platform packs until they move onto deployment.system and deployment.app. A secret needs no value node: the setting is marked secret. Not authored directly: a `value.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+        "attrs": [
+          {
+            "name": "setting",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "description": "The setting this value is for, as `Group.field` (a field of an object.settings of the config pack). Recorded by name only: this pack does not require the config pack."
+          }
+        ],
+        "children": []
+      },
+      {
+        "type": "value",
+        "subType": "literal",
+        "description": "The setting takes a fixed value in this deployment.",
+        "whenToUse": "A non-secret value that differs per environment: a profile name, a feature flag, a log level.",
+        "attrs": [
+          {
+            "name": "literal",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "description": "The value, as a string (the setting's type parses it). Named @literal because `value` is a reserved structural key."
+          },
+          {
+            "name": "setting",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "description": "The setting this value is for, as `Group.field` (a field of an object.settings of the config pack). Recorded by name only: this pack does not require the config pack."
+          }
+        ],
+        "children": []
+      },
+      {
+        "type": "value",
+        "subType": "ref",
+        "description": "The setting takes a value another node produces at deploy time: a database's connection URL, another app's private address. This is how an address stays out of a repository: it is named, never written.",
+        "whenToUse": "A setting whose value only the platform knows once the resource or app exists.",
+        "attrs": [
+          {
+            "name": "output",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "allowedValues": [
+              "url",
+              "host",
+              "port",
+              "user",
+              "password",
+              "privateUrl",
+              "publicUrl"
+            ],
+            "description": "Which of its values: url, host, port, user, password, privateUrl, publicUrl. A platform generator maps the name to the platform's own reference and refuses one it cannot supply."
+          },
+          {
+            "name": "path",
+            "valueType": "string",
+            "isArray": false,
+            "required": false,
+            "description": "A path appended to a URL output (`/api`): the address of one context of the producing app. Only on a url, privateUrl or publicUrl output; a platform generator refuses it on another."
+          },
+          {
+            "name": "producedBy",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "description": "The node that produces the value: a resource.* or app.*, as `System.child` (`Shop.db`, or `pkg::System.child`). It must resolve (ERR_DELIVERY_UNRESOLVED_REF)."
+          },
+          {
+            "name": "setting",
+            "valueType": "string",
+            "isArray": false,
+            "required": true,
+            "description": "The setting this value is for, as `Group.field` (a field of an object.settings of the config pack). Recorded by name only: this pack does not require the config pack."
+          }
+        ],
+        "children": []
+      },
+      {
         "type": "view",
         "subType": "base",
         "description": "Abstract view base — the shared root subtype for field-level UI/render hints. A view declares how a field's value is rendered or edited; the base carries no attrs of its own. Not authored directly: a `view.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED) — this subtype is a registry anchor concrete subtypes inherit from, never a node in a document.",
@@ -9260,9 +9895,37 @@
     "runtime": {
       "version": 1,
       "data": {
+        "purposeDeclared": true,
         "purpose": "production",
+        "lifespan": "standing",
+        "owner": "quillhaven::Quillhaven",
         "region": "eu-west",
         "publicAddress": "https://parcels.quillhaven.example"
+      }
+    },
+    "environments": {
+      "version": 1,
+      "data": {
+        "quillhaven::estate::Production": {
+          "purpose": "production",
+          "lifespan": "standing",
+          "owner": "quillhaven::Quillhaven"
+        },
+        "quillhaven::estate::Staging": {
+          "purpose": "staging",
+          "lifespan": "standing",
+          "owner": "quillhaven::Quillhaven"
+        },
+        "quillhaven::estate::Preview": {
+          "purpose": "test",
+          "lifespan": "ephemeral",
+          "owner": "quillhaven::Quillhaven"
+        },
+        "quillhaven::estate::Development": {
+          "purpose": "development",
+          "lifespan": "standing",
+          "owner": "quillhaven::Quillhaven"
+        }
       }
     },
     "dependencies": {
@@ -9368,7 +10031,7 @@
           },
           {
             "gate": "codegen",
-            "ran": false,
+            "ran": true,
             "ok": true
           },
           {
@@ -9398,14 +10061,23 @@
           }
         ],
         "exitCode": 0,
-        "summary": "4 gate(s) ran, all clean; 1 requirement diagnostic(s); 2 model-rules finding(s)",
+        "summary": "5 gate(s) ran, all clean; 1 advisory finding(s); 1 requirement diagnostic(s); 2 model-rules finding(s)",
         "help": [
+          "1 entit(ies) with a lifecycle no service generator enforces — see antiPatterns.rows[] (rule \"unenforced-lifecycle\")",
           "2 model-rules finding(s) — see modelRules.rows[]; each comes from a whole-model rule a provider registered, and its code says which"
         ],
         "antiPatterns": {
           "status": "ran",
-          "total": 0,
-          "rows": []
+          "total": 1,
+          "rows": [
+            {
+              "file": "meta.parcels.yaml",
+              "line": 0,
+              "rule": "unenforced-lifecycle",
+              "construct": "quillhaven::parcels::Shipment",
+              "message": "quillhaven::parcels::Shipment declares a lifecycle on \"status\", and no service generator covers it, so nothing generated enforces its transitions or asks its permissions: the flat routes write the field like any other. Add serviceFile() (stable name \"service\") with contractTypes() and a transport (serviceRoutesFile() or serviceRoutesHonoFile()) to `generators`, or enforce the lifecycle in code of your own and ignore this."
+            }
+          ]
         },
         "requirements": {
           "status": "ran",
@@ -9460,20 +10132,20 @@
               "path": "quillhaven::parcels::Parcels.tidewellFeeds",
               "severity": "warn",
               "source": "gate",
-              "message": "role \"quillhaven::parcels::Parcels.tidewellFeeds\" holds a grant.api on \"quillhaven::parcels::api::ShipmentEvents\" with no @operations, granting all 2 operations. List the operations this role needs in @operations."
+              "message": "withheld by meta metadata-snapshot: this text can quote a setting, a host name or stored data"
             },
             {
               "code": "WARN_GRANT_ALL_OPERATIONS",
               "path": "quillhaven::parcels::Parcels.ospreyOrders",
               "severity": "warn",
               "source": "gate",
-              "message": "role \"quillhaven::parcels::Parcels.ospreyOrders\" holds a grant.api on \"quillhaven::parcels::api::ShipmentApi\" with no @operations, granting all 2 operations. List the operations this role needs in @operations."
+              "message": "withheld by meta metadata-snapshot: this text can quote a setting, a host name or stored data"
             }
           ]
         },
         "modelRulesCounts": {
-          "rules": 4,
-          "providers": 1
+          "rules": 7,
+          "providers": 2
         },
         "notRepresented": [
           "per-gate drift detail for every gate but schema (which template variable drifted, which generated file differs, which migration failed to replay) — printed as text on stderr; this payload carries each gate's pass/fail verdict, and the schema gate's differences in schemaDrift",

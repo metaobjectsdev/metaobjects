@@ -105,6 +105,7 @@ METADATA-SNAPSHOT FLAGS:
   --out <file>          Write output to a file (default: stdout)
   --application <name>  Which application this is (default: the project's declared system)
   --organization <name> Who runs it (default: that system's owner)
+  --environment <name>  Which declared environment this is about (default: none)
   --checks <file>       Add a saved \`meta verify --format json\` result
   (run \`meta metadata-snapshot --help\` for the build flags)
 
@@ -558,7 +559,7 @@ USAGE:
 
 Writes one JSON file for a server that reads snapshots: who sent it, the model, the
 definition of every type this build knows (your own providers' types included), and facts
-about the build. It sends nothing. A model with errors is not written. No value from an
+about the build and the environments the project declares. It sends nothing. A model with errors is not written. No value from an
 environment's settings is in the file. The format: docs/features/metadata-snapshot-format.md
 
 FLAGS:
@@ -568,6 +569,11 @@ FLAGS:
   --organization <name> Who runs the application. Default: the organization that owns that
                         system. Required when the model does not say.
                         For both names, the command line wins over the model.
+  --environment <name>  Which environment this is about: the short or full name of one the
+                        project declares (Staging, acme::estate::Staging). Adds its purpose,
+                        lifespan and owner. A project that declares none may pass any name;
+                        its purpose is then recorded as not declared. Without this flag the
+                        file is about the repository, not a deployment.
   --checks <file>       Add a saved result of \`meta verify --format json\`. This command does
                         not run verify. Texts in it that can quote a setting, a host name or
                         stored data are withheld; every check's result is kept.
@@ -577,7 +583,8 @@ FLAGS:
   --built-at <time>     When it was built, in UTC (2026-12-23T09:00:00Z)
   --help, -h            Print this help
 
-The dependencies in .metaobjects/deps.lock.json are added when that file exists.
+The dependencies in .metaobjects/deps.lock.json are added when that file exists, and every
+environment the project declares is listed, with or without --environment.
 `,
   validate: `meta validate — check a JSON document against an object of the model (preview)
 
