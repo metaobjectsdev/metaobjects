@@ -132,8 +132,8 @@ adds the C#/Java/Kotlin/Python conformance lanes, the Java reactor, the `packs` 
 `MO_CI_LIST_ONLY=1 scripts/ci-local.sh [flags]` prints what a selection would run without
 running it. The no-mistakes validation gate runs the script for you — see `.no-mistakes.yaml`,
 whose `test` command runs `--affected` (only the lanes of the languages the change touches, per
-`scripts/ci-lane-map.txt`; `pr-ci.yml` runs every language for a shared path) and whose `lint` command runs `--only gates`. That file is read
-from the **default branch**, so it does nothing until it is merged to `main`.
+`scripts/ci-lane-map.txt`; `pr-ci.yml` runs every language for a shared path) and whose `lint` command
+runs `--only gates`. That file is read from the **default branch**, so it does nothing until it is merged to `main`.
 
 **`leak-scan` is hosted again.** `main`'s protection requires that one status, and `hygiene.yml`
 is the only thing that publishes it — so while Actions was off, nothing could merge. Rather than

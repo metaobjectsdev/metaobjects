@@ -152,7 +152,8 @@ path (`fixtures/`, `spec/`, `scripts/` with the map included, `.github/`, `agent
 anything under `docs/`, which port tests read, or any path no rule claims) adds `ts-fast` only.
 The pull request checks run every language for a shared path, so a break it causes in another
 language shows up there; use `MO_CI_FULL=1` to look for it first. When the selector cannot tell
-what changed (no base, a git failure, a broken map) it runs every lane. It never runs `gates` (`--only gates` does, on every change) and
+what changed (no base, a git failure, a broken map) it runs every lane.
+It never runs `gates` (`--only gates` does, on every change) and
 never the docker half, so a change confined to the Java port skips the Java docker
 integration suites, which `pr-ci.yml` and the full run cover. When more than one port
 is selected their lanes run in parallel, as the full run's do, so a change is never slower

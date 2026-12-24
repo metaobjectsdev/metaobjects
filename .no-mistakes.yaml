@@ -17,8 +17,8 @@
 # (fixtures, spec, scripts, workflows, agent-context, docs or any path the map does not claim)
 # adds ts-fast only: pr-ci.yml, which must pass before a merge, runs every language for it.
 # The accepted cost is that a break caused by a shared file shows up there, not here. No
-# resolvable base, a git failure or a broken map still selects every lane. Selected lanes run exactly as
-# `--only <lane> --no-integration` does, so a lane's contents are unchanged. Force every
+# resolvable base, a git failure or a broken map still selects every lane.
+# Selected lanes run exactly as `--only <lane> --no-integration` does, so a lane's contents are unchanged. Force every
 # lane with MO_CI_FULL=1. Before 2026-11-15 this step was always `--only ts-fast --only
 # ts-unit`, so a Java, Python or C# change was validated by the TypeScript tests and by
 # nothing in its own port. Measured green on a warm tree 2026-09-18: ts-fast + ts-unit
