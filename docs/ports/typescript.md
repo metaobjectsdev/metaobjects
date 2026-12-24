@@ -1147,6 +1147,15 @@ adopter-owned `security.harness.ts`):
 | `surface` | `"auto"` (default: matches sibling `routes`, `routes-hono`, or `service-routes` generators in the run, else `"all"`), `"all"`, `"routes"`, `"routes-hono"`, or `"service"`. |
 | `expose`, `filter`, `path`, `target` | Narrow covered verbs or objects, or move the emitted test file. |
 
+## Permission policy over `iam`
+
+`iamPolicyFile()` (stable name `iam-policy`, ejectable via `meta eject iam-policy`) writes the
+`policy` the generated service and guarded routes ask, answered from the
+[`iam` library](../features/libraries.md#iam-the-generated-policy)'s roles, and the list of every
+permission the model asks about. With it in the run, `securityTests()` also emits
+`security/policy.test.ts`, which proves the policy on your test database. Its one option, `target`,
+must name the target that holds the entity modules. TypeScript only.
+
 ## Known gaps
 
 TypeScript is the reference port and has no separate gaps file; the capability snapshot below is
@@ -1172,6 +1181,7 @@ their own pages: [C#](csharp.md), [Java](java.md#known-gaps),
 | Output parser codegen (FR-006) | Yes (`outputParser()` — Zod dual API) |
 | Requirement gate + requirement tests | Yes (`meta verify`; `requirementTests()`, ejectable) |
 | Business-rules gate (ADR-0066, experimental) | Yes (`meta verify`; see [business rules](../features/business-rules.md)) |
+| Permission policy over the `iam` library | Yes (`iamPolicyFile()`, ejectable; TypeScript only) |
 | Cube export (FR-044) | Yes (`cubeModel()`, ejectable; TypeScript only) |
 | Payload-VO codegen | Yes (via projection codegen) |
 | Migrations | `meta migrate` (Postgres / SQLite / D1) |

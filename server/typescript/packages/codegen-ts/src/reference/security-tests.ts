@@ -15,16 +15,21 @@
 //                400 `limit_too_large` above `maxLimit`, and no undeclared routes are served.
 // emits:         <target>/security/security.test.ts (or `path`) — one runnable HTTP test file
 //                calling the adopter's `harness` (`createApp`, `as`, `allow`, optional `sampleId`).
+//                With `iam-policy` in the run, `security/policy.test.ts` too, which proves that
+//                policy on the database the same harness file's `policyHarness` names.
 // customize:     replace `renderSecurityTests` in `../templates/security-tests.js` to change the
 //                test syntax or harness shape; keep `securityTestPlan` from the engine so the
 //                route and case list stays aligned with every port.
 // composes-with: routes.ts, routes-hono.ts, service-routes.ts, or service-routes-hono.ts. Auto-detects
 //                the mounted surface when wired in the same run.
 
+import { posix } from "node:path";
 import {
+  IAM_POLICY_TEST_FILE,
   assertRequirementTestFramework,
   assertSecurityTestSurface,
   detectRequirementTestFramework,
+  iamPolicyModelOf,
   securityTestPlan,
   type EmittedFile,
   type ExposeOption,
@@ -38,6 +43,7 @@ import {
   defaultHarnessImport,
   renderSecurityTests,
 } from "../templates/security-tests.js";
+import { renderIamPolicyTest } from "../templates/iam-policy.js";
 import type { MetaObject } from "@metaobjectsdev/metadata";
 
 export interface SecurityTestsOpts {
@@ -107,13 +113,22 @@ export function securityTests(opts: SecurityTestsOpts = {}): Generator {
         ...(mounted !== undefined && { mounted }),
         filter: (obj) => (ctx.select?.(obj.resolutionKey()) ?? true) && ctx.matches(obj),
       });
-      if (plan.routes.length === 0) return [];
       const framework = opts.framework ?? detectRequirementTestFramework(ctx.inputRoot ?? ctx.projectRoot);
       const harnessImport = opts.harnessImport ?? defaultHarnessImport(ctx.config.extStyle);
-      return [{
-        path: opts.path ?? DEFAULT_SECURITY_TESTS_PATH,
-        content: renderSecurityTests(plan, { framework, harnessImport }),
-      }];
+      const path = opts.path ?? DEFAULT_SECURITY_TESTS_PATH;
+      const files: EmittedFile[] = [];
+      if (plan.routes.length > 0) files.push({ path, content: renderSecurityTests(plan, { framework, harnessImport }) });
+      // The policy is asked by hand-written callers too, so its tests need no route in the plan.
+      const policy = ctx.config.includeIamPolicy === true ? iamPolicyModelOf(ctx.loadedRoot, ctx.entityModuleCovers) : undefined;
+      const rc = ctx.renderContext;
+      if (policy !== undefined && rc !== undefined) {
+        const testPath = posix.join(posix.dirname(path), IAM_POLICY_TEST_FILE);
+        files.push({
+          path: testPath,
+          content: renderIamPolicyTest(policy, rc, { framework, harnessImport, path: testPath, self: rc.selfTarget }),
+        });
+      }
+      return files;
     },
   };
   if (opts.filter !== undefined) generator.filter = opts.filter;

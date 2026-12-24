@@ -24,10 +24,11 @@ export function defaultHarnessImport(extStyle: ExtStyle): string {
   return extStyle === "js" ? "./security.harness.js" : "./security.harness";
 }
 
-const RUNNER_IMPORT: Readonly<Record<RequirementTestFramework, string>> = {
-  bun: 'import { afterAll, beforeAll, describe, expect, test } from "bun:test";',
-  vitest: 'import { afterAll, beforeAll, describe, expect, test } from "vitest";',
-  jest: 'import { afterAll, beforeAll, describe, expect, test } from "@jest/globals";',
+/** The module each test runner's functions are imported from. */
+export const TEST_RUNNER_MODULE: Readonly<Record<RequirementTestFramework, string>> = {
+  bun: "bun:test",
+  vitest: "vitest",
+  jest: "@jest/globals",
 };
 
 export interface RenderSecurityTestsOpts {
@@ -89,7 +90,7 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
   } else {
     w.line("//   export const harness: SecurityHarness = { createApp, as, allow };");
   }
-  w.line(RUNNER_IMPORT[opts.framework]);
+  w.line(`import { afterAll, beforeAll, describe, expect, test } from ${str(TEST_RUNNER_MODULE[opts.framework])};`);
   w.line(`import { harness } from ${str(opts.harnessImport)};`);
   w.blank();
 

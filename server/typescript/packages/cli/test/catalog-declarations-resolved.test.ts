@@ -159,6 +159,9 @@ describe("catalog declarations are resolved against what the generators emit", (
     //                   (`requires: ["contract-types"]`, no runtime packages); the inert test runs
     //                   it over a model that declares an API, and codegen-ts's api-client tests
     //                   compile what it writes.
+    //   iam-policy      writes files only for a model that asks about a permission; this fixture
+    //                   sets no `api.guard` and declares none. codegen-ts's iam-policy test runs it
+    //                   over the `iam` library, and the integration suite compiles what it writes.
     const silent = [...emissions.entries()].filter(([, e]) => e.size === 0).map(([n]) => n).sort();
     expect(silent).toEqual([
       "agent-docs",
@@ -166,6 +169,7 @@ describe("catalog declarations are resolved against what the generators emit", (
       "api-docs",
       "cube-model",
       "docs-site",
+      "iam-policy",
       "metamodel-docs",
       "render-helper",
       "report-export",

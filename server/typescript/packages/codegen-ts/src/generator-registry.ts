@@ -50,6 +50,7 @@ import {
   traceHelperFile,
   sharedModelFile,
   requirementTests,
+  iamPolicyFile,
   securityTests,
   requirementsFile,
   agentDocsFile,
@@ -702,6 +703,23 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     runtimePeers: [],
     configKeys: ["apiPrefix", "extStyle"],
     ejectable: ejectable("security-tests"),
+  },
+  "iam-policy": {
+    name: "iam-policy",
+    kind: "generator",
+    layer: "capability",
+    description:
+      "The policy the generated services and routes ask, answered from the iam library's tables (iam/db), and the list of every permission the model asks about, with a seed and a check for the permission table.",
+    tier: "native",
+    factory: () => iamPolicyFile(),
+    factoryExport: "iamPolicyFile",
+    options: "target?",
+    // The policy queries the tables the entity modules declare.
+    requires: ["entity"],
+    runtimePackages: [],
+    runtimePeers: ["drizzle-orm"],
+    configKeys: ["dialect", "extStyle"],
+    ejectable: ejectable("iam-policy"),
   },
   "cube-model": {
     name: "cube-model",

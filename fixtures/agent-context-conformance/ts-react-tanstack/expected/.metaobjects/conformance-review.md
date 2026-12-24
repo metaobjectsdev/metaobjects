@@ -331,6 +331,10 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   the exact permission), a `400 limit_too_large` check on every paginated list, and a
   route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
   exposes no route table).
+- *Layers: api, capability, service.* **Generated permission policy** (`iam-policy`) — hunt an application's own `policy` that joins
+  users, roles and permissions to answer the generated service, and a hand-kept list of
+  permission names: with `libraries: ["iam/db"]` the `iam-policy` generator writes both, reading
+  the roles the actor holds in the current organisation.
 - *Layers: every change.* **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`
   + `@dbColumnType: jsonb` is the SANCTIONED untyped-column escape hatch (emits `unknown`,
   gated by every port's API-contract conformance tests) — never a finding on sight. It is a
