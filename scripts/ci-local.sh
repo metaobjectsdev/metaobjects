@@ -1279,18 +1279,11 @@ gate_java_install() { ( cd server/java && mvn -q -DskipTests -Djacoco.skip=true 
 # results file between runs, and a cache shared across branches and worktrees can report
 # a mutant killed by tests another branch has. The diff scope keeps no state at all.
 #
-# Sandboxes: when DEV_SCRATCH names a directory (a RAM scratch area), Stryker's sandbox
-# goes there instead of the package's .stryker-tmp/, and is removed when the step ends.
+# Sandboxes: scripts/run-stryker.sh (the package's conformance:mutation script) picks the
+# directory and removes it when the run ends.
 MUTATION_PKG="server/typescript/packages/metadata"
-stryker_run() { # stryker_run [stryker args...] — in the metadata package, sandbox in DEV_SCRATCH when set
-  local tmp="" rc
-  if [ -n "${DEV_SCRATCH:-}" ] && [ -d "${DEV_SCRATCH}" ]; then
-    tmp="${DEV_SCRATCH%/}/stryker/metaobjects-$(printf '%s' "$ROOT" | cksum | cut -d' ' -f1)-$$"
-    mkdir -p "$tmp" || return 1
-  fi
-  ( cd "$MUTATION_PKG" && bun run conformance:mutation ${tmp:+--tempDirName "$tmp"} ${CPU_STRYKER:+--concurrency "$CPU_STRYKER"} "$@" ); rc=$?
-  [ -n "$tmp" ] && rm -rf "$tmp"
-  return "$rc"
+stryker_run() { # stryker_run [stryker args...] — in the metadata package
+  ( cd "$MUTATION_PKG" && bun run conformance:mutation ${CPU_STRYKER:+--concurrency "$CPU_STRYKER"} "$@" )
 }
 gate_completeness() { bun_install || return 1; stryker_run; }
 # The base-ref rule is shared with --affected and lives in ci-select-lanes.sh (default_base).

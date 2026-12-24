@@ -23,9 +23,10 @@ conformance corpora. This guide covers how to propose changes.
   project") and repo-relative paths (`<repo-root>`). A local pre-commit hook enforces
   this, and `scripts/ci-local.sh` re-runs the same leak scan over your branch. With a
   private denylist configured, the hooks also refuse a commit (pre-commit) or push
-  (pre-push) whose author or committer name or email matches it. Hosted CI cannot see
-  the private denylist, so that identity check protects only machines with the hooks
-  installed.
+  (pre-push) whose author or committer name or email matches it. The hosted `hygiene`
+  workflow runs the same identity check on each pull request, using the `PRIVATE_DENYLIST`
+  repository secret. It does not run for pull requests from forks, because GitHub gives
+  forks no secrets.
 
 ## How to contribute a change
 
