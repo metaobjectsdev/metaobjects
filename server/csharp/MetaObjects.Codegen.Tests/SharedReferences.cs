@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis;
 namespace MetaObjects.Codegen.Tests;
 
 /// <summary>
-/// The one place a test opens an assembly file to compile generated code against it. A
+/// The one place in this test project that opens an assembly file to compile generated code against. A
 /// <see cref="MetadataReference"/> keeps its whole file image, and the symbols read from it, in
 /// memory, so opening the trusted platform assemblies again for each compile cost gigabytes per run.
 /// Only the references are shared: each caller still decides which assemblies are in its set, because
