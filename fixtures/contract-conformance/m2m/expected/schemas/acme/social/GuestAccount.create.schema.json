@@ -10,7 +10,10 @@
       "maxLength": 80
     },
     "invitedBy": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "maxLength": 80
     }
   },

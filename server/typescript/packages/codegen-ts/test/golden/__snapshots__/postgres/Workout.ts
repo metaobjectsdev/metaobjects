@@ -28,7 +28,7 @@ export const WorkoutInsertSchema = z.object({
   weekId: z.number().int(),
   title: z.string().min(1).max(200),
   orderIndex: z.number().int(),
-  durationMinutes: z.number().int().optional(),
+  durationMinutes: z.number().int().optional().nullable(),
 });
 
 export const WorkoutUpdateSchema = z.object({

@@ -1,0 +1,4 @@
+[
+  "[filterable-without-index] field \"Subscriber.region\" has @filterable: true but is not part of any identity and leads no index.lookup. Filtering on this field will sequential-scan. Add an index.lookup whose first field is this one, or remove @filterable: true.",
+  "[filterable-without-index] field \"Subscriber.street\" has @sortable: true but is not part of any identity and leads no index.lookup. Sorting on this field will sequential-scan. Add an index.lookup whose first field is this one, or remove @sortable: true."
+]

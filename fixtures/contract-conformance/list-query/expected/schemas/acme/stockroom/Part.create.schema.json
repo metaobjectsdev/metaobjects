@@ -27,7 +27,10 @@
       "format": "int32"
     },
     "notes": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "maxLength": 200
     }
   },

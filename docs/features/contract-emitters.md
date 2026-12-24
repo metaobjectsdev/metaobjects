@@ -52,6 +52,7 @@ the model.
 | both | `filter` | every object | Narrow what is covered. An object a kept one references stays, so a `$ref` never dangles. |
 | both | `target` | the default target | The named output target the files land under. |
 | `jsonSchemaFile` | `profile` | `"canonical"` | `"strict"` writes the structured-output subset. |
+| `jsonSchemaFile` | `maxIntegerEnumValues` | `16` | Strict profile only: the widest `field.int` range written as an `enum` of its values. `0` turns it off. |
 | `openApiFile` | `title`, `version`, `description` | `API`, `0.0.0`, none | The document's `info`. |
 | `openApiFile` | `servers`, `securitySchemes`, `security` | none | Passed through untouched. See [Security](#security-and-servers). |
 | `openApiFile` | `expose` | what the routes generators declare, else every verb | The verbs your routes mount. Needed when another port generates them. |
@@ -146,6 +147,10 @@ of what those hosts accept.
 - Every property is `required`, and an optional one is `["T", "null"]`.
 - Every object has `additionalProperties: false`, and every `$ref` is inlined.
 - It holds no `$schema` or `$id`. `format`, `pattern` and bounds move into `description` as prose.
+- A `field.int` whose declared range (`validator.numeric` with both `@min` and `@max`) holds at most 16
+  values is an integer `enum` of those values, so a host that enforces enums keeps the model inside the
+  range. A wider range stays prose. `maxIntegerEnumValues` moves the limit. A `field.long` or a
+  `field.currency` always stays prose.
 
 What the subset cannot state is refused, not dropped, because a schema narrowed in silence gives a
 model a different contract from the one you declared. A map, an open object, a recursive type or a

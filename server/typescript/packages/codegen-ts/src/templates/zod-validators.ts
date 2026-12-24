@@ -64,7 +64,8 @@ import { valueObjectFieldImport } from "../import-path.js";
 // drives the UpdateSchema's .nullable() exclusion — shared so they cannot drift.
 import { isRequired } from "../column-mapper.js";
 import { effectivePackage } from "../docs-paths.js";
-import { isTphSubtype, tphDiscriminatorBase, tphDiscriminatorPin } from "../tph.js";
+import { hasWritableRdbSource } from "../source-detect.js";
+import { isTphSubtype, tphDiscriminatorBase, tphDiscriminatorPin, tphStorageObject } from "../tph.js";
 /** @deprecated Moved to the engine module `tph.ts` (ADR-0034 Amendment 8). Import these from `@metaobjectsdev/codegen-ts`. */
 export {
   declaresTphDiscriminator,
@@ -663,7 +664,8 @@ function writeRefinedAlias(w: TsWriter, name: string, base: string, obj: MetaObj
 /**
  * Emit ONLY the `<Name>InsertSchema`. Used by the value-object file emitter
  * for metaobjects with no writable source.rdb — those have no PATCH/update
- * semantics, so emitting an UpdateSchema would be misleading.
+ * semantics, so emitting an UpdateSchema would be misleading — and for a stored
+ * entity in a contract-only target, whose create takes null as the full file's does.
  *
  * The schema name is kept as `<Name>InsertSchema` even for pure value objects
  * so consumer imports don't churn. A future polish PR could add a `<Name>Schema`
@@ -702,6 +704,8 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
     }
 
     const autoSet = child.attr(FIELD_ATTR_AUTO_SET);
+    // A stored entity in a contract-only target (runtime: false) is written here too.
+    const orNull = takesNullOnCreate(obj, child, assignedPkFields) ? ".nullable()" : "";
 
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
       insertFieldLines.push(
@@ -710,12 +714,12 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
           // timestamps are ISO strings), never a live `Date` — z.coerce.date()
           // (not z.date()) so a string round-trips; z.date() rejects every JSON
           // wire value outright (verified: z.date().safeParse(isoString) is false).
-          ? frag(child.name, ": z.coerce.date().optional().transform(() => new Date())")
-          : frag(child.name, ": z.string().optional().transform(() => new Date().toISOString())"),
+          ? frag(child.name, ": z.coerce.date().optional()", orNull, ".transform(() => new Date())")
+          : frag(child.name, ": z.string().optional()", orNull, ".transform(() => new Date().toISOString())"),
       );
     } else {
       insertFieldLines.push(
-        frag(child.name, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields))),
+        frag(child.name, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields)), orNull),
       );
     }
   }
@@ -743,6 +747,19 @@ export interface SchemaFieldShape {
   /** True for @autoSet timestamp fields the schema fills server-side
    *  (`z.string().optional().transform(...)`). */
   autoSet?: boolean;
+  /** In a create shape: whether an explicit null is accepted ({@link takesNullOnCreate}). */
+  nullable?: boolean;
+}
+
+/**
+ * Whether a create accepts an explicit null for `field` and stores NULL. True for a field that is
+ * neither required nor part of the key, including one with a `@default`: leaving the key out asks
+ * for the default, and null asks for no value, as an update already has it. Only for an object
+ * whose rows MetaObjects stores: a value object and a sourceless entity have no column to clear,
+ * and their own type gives such a member no null.
+ */
+function takesNullOnCreate(obj: MetaObject, field: MetaField, pkFields: ReadonlySet<string>): boolean {
+  return hasWritableRdbSource(tphStorageObject(obj)) && !isRequired(field) && !pkFields.has(field.name);
 }
 
 /**
@@ -757,11 +774,14 @@ export interface SchemaFieldShape {
  *   • an ASSIGNED primary key with no @default is required (see
  *     assignedPkFieldNames — its Drizzle column has no default);
  *   • every other field's optionality is `fieldWillBeOptional` (not required, or
- *     carries a @default).
+ *     carries a @default);
+ *   • a stored object's field that is not required also takes an explicit null
+ *     (`nullable`), which only `renderZodValidators` emits.
  */
 export function insertSchemaFields(obj: MetaObject): SchemaFieldShape[] {
   const autoGenPkFields = autoGenPkFieldNames(obj);
   const assignedPkFields = assignedPkFieldNames(obj);
+  const pkFields = primaryKeyFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
   const out: SchemaFieldShape[] = [];
   for (const child of flatSurfaceFields(obj)) {
@@ -776,11 +796,12 @@ export function insertSchemaFields(obj: MetaObject): SchemaFieldShape[] {
     }
     const autoSet = child.attr(FIELD_ATTR_AUTO_SET);
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
-      out.push({ name: child.name, optional: true, autoSet: true });
+      out.push({ name: child.name, optional: true, autoSet: true, nullable: takesNullOnCreate(obj, child, pkFields) });
     } else {
       out.push({
         name: child.name,
         optional: isInsertRequiredPk(child, assignedPkFields) ? false : fieldWillBeOptional(child),
+        nullable: takesNullOnCreate(obj, child, pkFields),
       });
     }
   }
@@ -882,6 +903,7 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
     }
 
     const autoSet = child.attr(FIELD_ATTR_AUTO_SET);
+    const orNull = takesNullOnCreate(obj, child, pkFields) ? ".nullable()" : "";
 
     // Insert schema: @autoSet fields use transform (always override client input).
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
@@ -891,16 +913,18 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
           // timestamps are ISO strings), never a live `Date` — z.coerce.date()
           // (not z.date()) so a string round-trips; z.date() rejects every JSON
           // wire value outright (verified: z.date().safeParse(isoString) is false).
-          ? frag(child.name, ": z.coerce.date().optional().transform(() => new Date())")
-          : frag(child.name, ": z.string().optional().transform(() => new Date().toISOString())"),
+          ? frag(child.name, ": z.coerce.date().optional()", orNull, ".transform(() => new Date())")
+          : frag(child.name, ": z.string().optional()", orNull, ".transform(() => new Date().toISOString())"),
       );
       // Preserving schema: the @autoSet column is validated verbatim (its natural
       // field expr) so an import/restore keeps the caller's original timestamp.
-      preservingFieldLines.push(frag(child.name, ": ", zodFieldExpr(child, obj, ctx)));
+      // A null there counts as left out, as the create's stamp has it.
+      const keepOrLeaveOut = orNull === "" ? "" : `${orNull}.transform((value) => value ?? undefined)`;
+      preservingFieldLines.push(frag(child.name, ": ", zodFieldExpr(child, obj, ctx), keepOrLeaveOut));
     } else {
       // The preserving schema is an INSERT shape (import / restore / replication),
       // so an assigned PK is required there for the same typing reason.
-      const fieldLine = frag(child.name, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields)));
+      const fieldLine = frag(child.name, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields)), orNull);
       insertFieldLines.push(fieldLine);
       preservingFieldLines.push(fieldLine);
     }

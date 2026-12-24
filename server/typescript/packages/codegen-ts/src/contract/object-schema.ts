@@ -119,7 +119,9 @@ function createSchema(obj: MetaObject, env: ObjectSchemaEnv, wire: WireFormat): 
     const field = fieldByName.get(shape.name);
     // A TPH subtype's discriminator is injected from the URL, not read from the body.
     if (shape.pinnedLiteral !== undefined || !isClientWritten(field, shape.autoSet, denied)) continue;
-    properties[shape.name] = fieldSchema(field, "create", env.refFor, wire);
+    const schema = fieldSchema(field, "create", env.refFor, wire);
+    // A present null on a create stores NULL, whatever the field's default.
+    properties[shape.name] = shape.nullable === true ? withNull(schema) : schema;
     if (!shape.optional) required.push(shape.name);
   }
   return objectBody(properties, required);

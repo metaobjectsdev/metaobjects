@@ -689,7 +689,7 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   per-entity reference page generator (`docs`, `api-docs`) and no static export of the explorer. Projections and reports get no route,
   client or commands yet, and a template over a sourceless `object.projection` payload gets no
   render function.
-- **The rest of the API-contract corpus.** The transport passes `core`, `write-through`,
+- **The rest of the API-contract corpus.** The transport passes `core`, `declared-sort`, `write-through`,
   `secret-fields`, `list-query`, `key-types`, `guarded` and `rules` with its settings variants.
   These sub-corpora are not built yet and are on the runner's ledger
   (`metaobjects-codegen/tests/api_contract.rs`): `tph` and `secret-fields/tph` (single-table

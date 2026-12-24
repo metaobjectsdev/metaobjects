@@ -1,0 +1,69 @@
+{
+  "metadata.root": {
+    "package": "acme",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Subscriber",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "email",
+                "@filterable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "city",
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "region",
+                "@filterable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "street",
+                "@sortable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            },
+            {
+              "index.lookup": {
+                "name": "byEmail",
+                "@fields": [
+                  "email",
+                  "region"
+                ]
+              }
+            },
+            {
+              "index.lookup": {
+                "name": "byCity",
+                "@fields": [
+                  "city",
+                  "street"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
