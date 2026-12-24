@@ -31,6 +31,21 @@ function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolea
   return out;
 }
 
+/**
+ * Submit an input's text as a number, and a blank as `blank` (never 0). Text that is not a
+ * number stays as typed, for the schema to refuse.
+ */
+function numberInput(blank: "" | undefined): { setValueAs: (value: unknown) => unknown } {
+  return {
+    setValueAs: (value) => {
+      if (typeof value !== "string") return value;
+      if (value.trim() === "") return blank;
+      const parsed = Number(value);
+      return Number.isNaN(parsed) ? value : parsed;
+    },
+  };
+}
+
 export interface ProgramFormProps {
   onSubmit: SubmitHandler<Partial<ProgramRow>>;
   defaultValues?: Partial<ProgramRow>;
@@ -151,7 +166,7 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
             </div>
             <div className="metaobjects-field" key="syllabus.${index}.orderIndex">
               <label className="metaobjects-field-label">Order Index</label>
-              <input className="metaobjects-field-input" type="number" {...form.register(`syllabus.${index}.orderIndex`)} />
+              <input className="metaobjects-field-input" type="number" {...form.register(`syllabus.${index}.orderIndex`, numberInput(undefined))} />
             </div>
             <button type="button" className="metaobjects-field-array-remove" onClick={() => syllabusArray.remove(index)}>
               Remove

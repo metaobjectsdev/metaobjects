@@ -74,6 +74,36 @@ export function runRoutesExpose(
   };
 }
 
+/**
+ * The CRUD verbs the run's routes generators expose for an entity, over every surface together:
+ * what a generated client hook may call. `undefined` for an entity means "not narrowed": a
+ * generator that accepts it sets no `expose`, a service-routes generator serves it, or no
+ * generator here accepts it (its routes, if any, are the project's own). The whole answer is
+ * undefined when no routes generator sets `expose`.
+ */
+export function runExposedVerbs(
+  generators: readonly Generator[],
+): ((entity: MetaObject) => readonly CrudVerb[] | undefined) | undefined {
+  const routes = generators.map((g) => providesOf(g).routes).filter((r): r is GeneratorRoutes => r !== undefined);
+  if (routes.every((r) => r.expose === undefined)) return undefined;
+  const services = generators.filter(isServiceRoutes);
+  return (entity) => {
+    if (services.some((g) => g.filter === undefined || g.filter(entity))) return undefined;
+    const accepting = routes.filter((r) => r.filter === undefined || r.filter(entity));
+    if (accepting.length === 0) return undefined;
+    const union = new Set<CrudVerb>();
+    for (const r of accepting) {
+      for (const v of resolveExpose(entity, r.expose) ?? CRUD_VERBS) union.add(v);
+    }
+    return CRUD_VERBS.filter((v) => union.has(v));
+  };
+}
+
+/** Is this one of the service-layer routes generators? They mount every write a service has. */
+export function isServiceRoutes(g: Generator): boolean {
+  return g.name === "service-routes" || g.name === "service-routes-hono";
+}
+
 function surfaceExpose(
   mounts: readonly GeneratorRoutes[],
   covers: ((entity: MetaObject) => boolean) | undefined,

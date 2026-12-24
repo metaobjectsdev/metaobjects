@@ -42,6 +42,8 @@ export interface EntityFieldMeta {
   readonly htmlType?: string;
   readonly step?: string;
   readonly inputMode?: string;
+  /** ISO 4217 code of a currency field, whose value is a number of minor units. */
+  readonly currency?: string;
   readonly placeholder?: string;
   readonly helpText?: string;
   readonly rules?: RegisterOptions;
@@ -80,6 +82,23 @@ export type InputAccessor<TEntity> = {
 // ---------------------------------------------------------------------------
 // useEntityForm
 // ---------------------------------------------------------------------------
+
+/** A field whose schema takes a JS number. A decimal is not one: it stays text, to keep its digits. */
+function isNumberField(field: EntityFieldMeta): boolean {
+  return field.htmlType === "number" || field.currency !== undefined;
+}
+
+/**
+ * What a number input's text means: a number, or `""` when blank, so an emptied input stays
+ * blank rather than becoming 0. Text that is not a number is returned as typed, for the
+ * schema to refuse.
+ */
+function numberFromInput(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  if (value.trim() === "") return "";
+  const parsed = Number(value);
+  return Number.isNaN(parsed) ? value : parsed;
+}
 
 export interface UseEntityFormOptions<T extends FieldValues> {
   defaultValues?: DefaultValues<T>;
@@ -124,8 +143,11 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
       const field = value as EntityFieldMeta;
       // Cast rules: RegisterOptions is parameterized by the form's FieldValues
       // and Path; constants emit a structurally-compatible plain RegisterOptions.
+      const options = isNumberField(field)
+        ? { ...field.rules, setValueAs: numberFromInput }
+        : field.rules ?? {};
       // biome-ignore lint/suspicious/noExplicitAny: structural rules pass through to RHF
-      const registered = form.register(field.name as Path<T>, (field.rules ?? {}) as any);
+      const registered = form.register(field.name as Path<T>, options as any);
       const props: BoundInputProps = { ...registered, "aria-label": field.label };
       if (field.htmlType !== undefined) props.type = field.htmlType;
       if (field.step !== undefined) props.step = field.step;

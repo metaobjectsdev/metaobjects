@@ -263,3 +263,39 @@ describe("EntityGrid — controlled, server-driven", () => {
     expect(queryByPlaceholderText(/search/i)).toBeNull();
   });
 });
+
+describe("<EntityGrid> — the total before it is known", () => {
+  const onPage = (pageIndex: number, rowCount: number | undefined, data: Row[] = []) =>
+    render(
+      <EntityGrid
+        columns={baseColumns}
+        grid={grid}
+        data={data}
+        rowCount={rowCount}
+        state={{ ...baseState, pagination: { pageIndex, pageSize: 25 } }}
+        isLoading={rowCount === undefined}
+        {...noopHandlers}
+      />,
+    );
+
+  test("a page still loading keeps its pager and says the total is unknown", () => {
+    onPage(2, undefined);
+    expect(screen.getByText("Page 3")).toBeDefined();
+    expect(screen.getByText("Total unknown")).toBeDefined();
+    expect(document.body.textContent).not.toMatch(/\b0 total|of -1|of 0/);
+    // The last page is not known either, so there is no next page to offer yet.
+    expect((screen.getByText("Next") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText("Prev") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test("the first load shows no pager and no count", () => {
+    onPage(0, undefined);
+    expect(screen.queryByText("Next")).toBeNull();
+    expect(document.body.textContent).not.toContain("total");
+  });
+
+  test("a known total of 0 is a known total", () => {
+    onPage(0, 0);
+    expect(screen.queryByText("Total unknown")).toBeNull();
+  });
+});

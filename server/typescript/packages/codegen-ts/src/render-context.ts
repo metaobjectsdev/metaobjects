@@ -1,11 +1,12 @@
 // RenderContext — cross-cutting state passed to every template.
 
-import type { MetaRoot, MetaData } from "@metaobjectsdev/metadata";
+import type { MetaRoot, MetaData, MetaObject } from "@metaobjectsdev/metadata";
 import { FIELD_ATTR_OBJECT_REF, PACKAGE_SEPARATOR, TYPE_OBJECT, collectionNameOf, declaredCollectionName, physicalNamingOf, refTarget, stripPackage } from "@metaobjectsdev/metadata";
 import type { Dialect } from "./column-mapper.js";
 import type { SchemaBuildSettings } from "@metaobjectsdev/migrate-ts";
 import { normalizeTimestampMode } from "./dialect-module.js";
 import type { PkInfo } from "./pk-resolver.js";
+import type { CrudVerb } from "./routes-expose.js";
 import type { RelationMap } from "./relation-resolver.js";
 import type { ColumnNamingStrategy } from "./metaobjects-config.js";
 import { DEFAULT_OUTPUT_LAYOUT, type OutputLayout, type ResolvedTarget } from "./import-path.js";
@@ -179,6 +180,12 @@ export interface RenderContext {
    * adapter copy `meta eject` placed in the repo.
    */
   httpRuntimeImport?: string;
+  /**
+   * @internal The CRUD verbs the run's routes generators expose for an entity (their `expose`
+   * option), set by the runner. The client hooks write a mutation only for a verb in it.
+   * Undefined, or undefined for an entity, means every verb.
+   */
+  exposedVerbs?: (entity: MetaObject) => readonly CrudVerb[] | undefined;
 }
 
 /** Optional shape — `extStyle`, `omImport`, `columnNamingStrategy`, `apiPrefix` and `outputLayout` default if omitted. `collectionName` is built from `pluralizeCollections` + `collectionNameOverrides` (both default to always-pluralize). */

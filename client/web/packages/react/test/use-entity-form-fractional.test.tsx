@@ -1,6 +1,6 @@
 import "./setup.js";
 import { describe, test, expect, afterEach } from "bun:test";
-import { render, cleanup } from "@testing-library/react";
+import { render, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import React from "react";
 import { z } from "zod";
 import { useEntityForm } from "../src/use-entity-form.js";
@@ -52,5 +52,45 @@ describe("useEntityForm — fractional inputs", () => {
     expect(price.type).toBe("text");
     expect(price.getAttribute("inputmode")).toBe("decimal");
     expect(price.hasAttribute("step")).toBe(false);
+  });
+});
+
+describe("useEntityForm — what a number input submits", () => {
+  const Priced = {
+    ...Item,
+    total: { name: "total", label: "Total", view: "currency", currency: "USD", locale: "en-US" },
+  } as const;
+
+  async function submitted(typed: Record<string, string>): Promise<unknown> {
+    let values: unknown;
+    function PricedForm() {
+      const form = useEntityForm(Priced, z.any());
+      return (
+        <form onSubmit={form.handleSubmit((v) => { values = v; })}>
+          <input {...form.input.weight} />
+          <input {...form.input.price} />
+          <input {...form.input.qty} />
+          <input {...form.input.total} />
+          <button type="submit">Save</button>
+        </form>
+      );
+    }
+    const { container } = render(<PricedForm />);
+    for (const [name, value] of Object.entries(typed)) {
+      fireEvent.input(container.querySelector(`[name="${name}"]`)!, { target: { value } });
+    }
+    fireEvent.click(container.querySelector("button")!);
+    await waitFor(() => expect(values).toBeDefined());
+    return values;
+  }
+
+  test("a number or currency input submits a number, and a decimal its text", async () => {
+    expect(await submitted({ weight: "12.5", price: "1.50", qty: "0", total: "1999" }))
+      .toEqual({ weight: 12.5, price: "1.50", qty: 0, total: 1999 });
+  });
+
+  test("a blank stays blank, never 0 or NaN, and text that is no number stays as typed", async () => {
+    expect(await submitted({ weight: "", total: "abc" }))
+      .toEqual({ weight: "", price: "", qty: "", total: "abc" });
   });
 });

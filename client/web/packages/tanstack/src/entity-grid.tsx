@@ -23,8 +23,9 @@ export interface EntityGridProps<T> {
   grid:     GridConfig;
   /** The single server page of rows. */
   data:     T[];
-  /** Total rows matching the filter (server-supplied; drives page count). */
-  rowCount: number;
+  /** Total rows matching the filter (server-supplied; drives page count). `undefined` while it
+   *  is not known (the page is loading or failed); a known 0 is 0. */
+  rowCount: number | undefined;
   /** Controlled state — owned by the parent / generated grid hook. */
   state:    EntityGridState;
   onSortingChange:       OnChangeFn<SortingState>;
@@ -85,7 +86,8 @@ export function EntityGrid<T extends object>(
   const table = useReactTable<T>({
     data: props.data,
     columns,
-    rowCount: props.rowCount,
+    // -1 is TanStack Table's "page count unknown".
+    pageCount: props.rowCount === undefined ? -1 : Math.ceil(props.rowCount / props.state.pagination.pageSize),
     state: props.state,
     onSortingChange:       props.onSortingChange,
     onPaginationChange:    props.onPaginationChange,
@@ -99,6 +101,12 @@ export function EntityGrid<T extends object>(
   if (!props.isLoading && props.data.length === 0 && props.emptyState) {
     return <>{props.emptyState}</>;
   }
+
+  const totalKnown = props.rowCount !== undefined;
+  const page = table.getState().pagination.pageIndex + 1;
+  // With the total unknown, a user who has paged forward keeps the pager instead of losing it
+  // for the length of every load.
+  const showPager = totalKnown ? table.getPageCount() > 1 : page > 1;
 
   return (
     <div>
@@ -152,12 +160,12 @@ export function EntityGrid<T extends object>(
           ))}
         </tbody>
       </table>
-      {table.getPageCount() > 1 && (
+      {showPager && (
         <div className={props.paginationClassName}>
           <button onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>Prev</button>
-          <span>Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}</span>
-          <span>{props.rowCount} total</span>
-          <button onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>Next</button>
+          <span>Page {page}{totalKnown && <> of {table.getPageCount()}</>}</span>
+          <span>{totalKnown ? <>{props.rowCount} total</> : "Total unknown"}</span>
+          <button onClick={() => table.nextPage()} disabled={!totalKnown || !table.getCanNextPage()}>Next</button>
         </div>
       )}
     </div>
