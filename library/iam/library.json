@@ -9,7 +9,9 @@
   "packages": ["metaobjects::iam"],
   "layers": {
     "": { "refs": ["iam/model", "iam/requirements"], "description": "the core model and its requirements — sourceless, so it adds no tables" },
-    "db": { "refs": ["iam/db"], "description": "nine tables, iam_-prefixed, plus the lookup indexes the composite keys do not cover" }
+    "db": { "refs": ["iam/db"], "description": "nine tables, iam_-prefixed, plus the lookup indexes the composite keys do not cover" },
+    "signin": { "addOn": true, "refs": ["iam/signin", "iam/signin-requirements"], "description": "the records sign-in needs and their requirements: invitations, sessions, API tokens, sign-in connections, verified email domains, outside identities — sourceless, so it adds no tables" },
+    "signin-db": { "addOn": true, "refs": ["iam/signin", "iam/signin-requirements", "iam/db", "iam/signin-db"], "description": "six more iam_-prefixed tables for the sign-in records; brings the nine of iam/db, which they reference" }
   },
   "generators": [],
   "runtime": {}

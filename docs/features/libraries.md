@@ -50,6 +50,11 @@ declared is `ERR_OVERLAY_NO_TARGET`. A token whose LAYER is unknown is dropped W
 rather than reduced to its core — implying the core from a mistyped `iam/database` would
 hand you an inert core and no tables, with no diagnostic.
 
+A library may also ship an **add-on layer**: a capability beside its core design, which you
+opt into by name and which nothing else brings in. `iam` has one, the
+[sign-in records](#iam-the-sign-in-records), in the same two halves: `iam/signin` is inert
+and `iam/signin-db` adds the tables.
+
 An unknown library name is refused by the config reader with the tokens this build
 actually ships (`ERR_UNKNOWN_LIBRARY`). Skipping it silently would resurface later as
 `ERR_UNRESOLVED_SUPER` pointing at your own metadata — the wrong place to go looking.
@@ -90,10 +95,14 @@ repo because you own your code. Metadata is no different.
 meta eject iam
 ```
 
-copies every layer into your project's **first declared source root** (resolved through
-your `sources` — never a hard-coded directory name), as `meta.iam.model.yaml`,
+copies the core and db layers into your project's **first declared source root** (resolved
+through your `sources` — never a hard-coded directory name), as `meta.iam.model.yaml`,
 `meta.iam.db.yaml`, `meta.iam.requirements.yaml`, each stamped with a provenance header.
 It does not edit your config, and it never overwrites a file without `--force`.
+
+An add-on layer is copied too when your project already opts into it, or when you name it:
+`meta eject iam/signin-db` copies the library with its sign-in records. Otherwise the command
+says which ones it left out.
 
 **One step remains, and the loader enforces it: remove the library from `libraries`.**
 Left there, the shipped tree and your copy both load and merge — and the merge is
@@ -190,7 +199,7 @@ not wire: `cube-model` ships today, a dashboard generator does not exist yet.
 
 | library | what it is | stability |
 |---|---|---|
-| `iam` | Users, nestable typed groups inside organisations, built-in and per-organisation roles as permission bundles, grants global or scoped to a group. Groups and roles can belong to an [organisation](#iam-organisations-memberships-and-permission-keys). Nine entities; grants are two junctions rather than one with a nullable scope, because a NULL in a unique key is distinct from every other NULL in SQL. | `preview` |
+| `iam` | Users, nestable typed groups inside organisations, built-in and per-organisation roles as permission bundles, grants global or scoped to a group. Groups and roles can belong to an [organisation](#iam-organisations-memberships-and-permission-keys). An optional add-on layer holds the [sign-in records](#iam-the-sign-in-records). Nine entities, and six more in the add-on; grants are two junctions rather than one with a nullable scope, because a NULL in a unique key is distinct from every other NULL in SQL. | `preview` |
 | `ai` | The LLM-call trace envelope: what was asked, what came back, what it cost, how long it took. | `stable` |
 
 `preview` means the SHAPE may change within a MINOR; `stable` means additive-only. See
@@ -247,6 +256,56 @@ value on the operation it guards. A key with a colon or a hyphen is refused by `
 The schema does not check that a parent group, or a role granted in a group, belongs to the same
 organisation. The library's ledger records that as an accepted gap (`organisationOwnership`) for
 your own code to close.
+
+## `iam`: the sign-in records
+
+Signing people in needs more rows than users and roles. They are an add-on, so an application
+that names only `iam` or `iam/db` gets none of them:
+
+| token | what it adds |
+|---|---|
+| `iam/signin` | the six records below and their requirements, with no tables. Implies `iam`. |
+| `iam/signin-db` | six tables for them. Implies `iam/signin` and `iam/db`, because the new tables have foreign keys to the users, groups and roles. |
+
+| record | what it holds |
+|---|---|
+| `Invitation` | an offer to join one organisation: the address, the role it grants, who sent it, its expiry, and whether it is pending, accepted or revoked |
+| `Session` | one signed-in device of a user: expiry, last use, revocation |
+| `ApiToken` | a named token that acts as one user in one organisation: expiry, last use, revocation, who created it |
+| `SignInConnection` | how one organisation signs in through an outside provider: OpenID Connect or SAML, the issuer, the client id |
+| `EmailDomain` | a domain an organisation claims, the DNS text that proves it, and when that was verified |
+| `UserIdentity` | the link from a user to their id at a provider (`subject`) and at a provisioning service (`externalId`, as in SCIM), each unique within one connection |
+
+The library declares the records. Signing in, sending the invitation and answering a
+provisioning service are your application's code.
+
+**No secret is stored readable.** An invitation, session or API token row holds `tokenHash`, a
+hash, and `tokenPrefix`, the first few characters, so a person can tell two tokens apart. You
+show the token once and never store it. A token is long and random, so SHA-256 is enough and
+lets you find the row by its hash. A connection holds `clientSecretKeyName`, the **name** of the
+key in your own key store, and never the client secret. `User` still has no credential field.
+
+**What your code must check**, because a schema cannot. The library's ledger records each one as
+an accepted gap:
+
+- A row found by its hash counts only while `revokedAt` is empty and `expiresAt` has not passed;
+  an invitation must also be `pending`.
+- `organisationId` must name an organisation, a group that names itself, and not a team. A role
+  an invitation grants must be built in or belong to that organisation, and a sign-in or a
+  provisioning call may only touch its connection's organisation.
+- **A generated read route returns every field, `tokenHash` included**, because no vocabulary marks
+  a field as stored but never served. Leave `Invitation`, `Session` and `ApiToken` out of your route
+  generator with its `filter`, and serve an `object.projection` without the hash where a screen
+  needs the list.
+
+**One organisation holds a domain verified.** Any organisation may claim a domain, or the first to
+type it would block its real owner. `iam/signin-db` adds a partial unique key over verified rows,
+`uqVerifiedEmailDomain`, on Postgres, SQLite and D1. **MySQL has no partial indexes**, and the
+generated Drizzle mapping widens the key to the whole table, so there a claim alone would block
+the owner. On MySQL, run `meta eject iam/signin-db`, delete `uqVerifiedEmailDomain` from your copy,
+and check the rule when you verify a domain.
+
+Compare domains and email addresses in lower case; the keys compare text as it is stored.
 
 ## Scope, stated plainly
 

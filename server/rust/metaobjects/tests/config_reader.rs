@@ -656,7 +656,17 @@ fn a_missing_declared_path_is_unresolved_even_beside_a_default_directory() {
 
 #[test]
 fn the_shipped_tokens_and_manifests_are_embedded() {
-    assert_eq!(known_library_tokens(), ["ai", "ai/db", "iam", "iam/db"]);
+    assert_eq!(
+        known_library_tokens(),
+        [
+            "ai",
+            "ai/db",
+            "iam",
+            "iam/db",
+            "iam/signin",
+            "iam/signin-db"
+        ]
+    );
     assert_eq!(library_manifests()["iam"].name, "iam");
     assert!(library_packages().contains("metaobjects::iam"));
     assert_eq!(split_layer_token("iam/db"), ("iam", "db"));
@@ -727,7 +737,10 @@ fn an_unknown_library_in_a_config_is_refused_with_the_available_tokens() {
     let e = resolve_collection(&s.0, Some(&s.0), &NamingRegistry::builtin()).unwrap_err();
     assert_eq!(e.code, ERR_UNKNOWN_LIBRARY);
     assert!(e.message.contains("\"iam/database\""));
-    assert!(e.message.contains("[\"ai\",\"ai/db\",\"iam\",\"iam/db\"]"));
+    assert!(
+        e.message
+            .contains("[\"ai\",\"ai/db\",\"iam\",\"iam/db\",\"iam/signin\",\"iam/signin-db\"]")
+    );
 }
 
 #[test]

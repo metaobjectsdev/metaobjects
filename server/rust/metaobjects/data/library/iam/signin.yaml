@@ -1,0 +1,127 @@
+# library/iam/signin.yaml — the SIGN-IN records: invitations, sessions, API tokens, sign-in
+# connections, verified email domains, and the link from a user to their identity at an
+# outside provider.
+#
+# Opted into as `"iam/signin"`, which IMPLIES `"iam"`. Like model.yaml it declares NO
+# `source.rdb`, so it adds no tables; `"iam/signin-db"` is the layer that does. An
+# application that names neither gets users, groups and roles and nothing from this file.
+#
+# The rule every record here follows: NO SECRET IS STORED READABLE.
+#   - An invitation, session or API token is shown once, to whoever it was issued to. The row
+#     keeps a hash of it, plus the short start of it that tells one token from another.
+#   - A connection's client secret is not a column. The row keeps the NAME of the key in the
+#     application's own key store.
+#   - `User` gains nothing. Its noCredentialsOnUser requirement stands.
+# See signin-requirements.yaml → `tokensStoredAsHashes`, `noReadableSecretInSignIn`.
+#
+# Foreign keys follow model.yaml: cascade from the user a record belongs to, restrict from an
+# organisation, a role or a connection. A reference that only records WHO did something is
+# optional and set to null, so removing that person does not remove what they set up.
+metadata:
+  package: metaobjects::iam
+  children:
+    - object.entity:
+        name: Invitation
+        extends: IamBase
+        description: An offer to join one organisation, sent to an email address and accepted with a one-time token. An invitation past its expiry is no longer valid, whatever its status says.
+        children:
+          - field.uuid:      { name: organisationId, required: true, description: "The organisation the invited person joins." }
+          - field.string:    { name: email, required: true, maxLength: 254, stringFormat: email, description: "The address the invitation was sent to." }
+          - field.uuid:      { name: roleId, description: "The role granted within the organisation on acceptance; absent means membership alone." }
+          - field.enum:      { name: status, required: true, values: [pending, accepted, revoked], default: pending, description: "Whether the invitation is still open. Expiry is not a status: compare expiresAt." }
+          - field.string:    { name: tokenHash, required: true, maxLength: 128, description: "Hash of the invitation token. The token itself is only in the message sent, never stored." }
+          - field.string:    { name: tokenPrefix, required: true, maxLength: 16, description: "The first few characters of the token, kept to tell invitations apart. Not secret, and too short to help guess the rest." }
+          - field.timestamp: { name: expiresAt, required: true }
+          - field.timestamp: { name: acceptedAt, description: "When the invitation was accepted; absent until then." }
+          - field.timestamp: { name: revokedAt, description: "When the invitation was withdrawn; absent unless it was." }
+          - field.uuid:      { name: invitedByUserId, description: "The user who sent the invitation; absent when that user was deleted or the application sent it." }
+          - identity.primary:   { name: pk, fields: [id], generation: uuid }
+          - identity.secondary: { name: uqInvitationTokenHash, fields: [tokenHash] }
+          - identity.reference: { name: fkOrganisation, fields: [organisationId],  references: Group, onDelete: restrict }
+          - identity.reference: { name: fkRole,         fields: [roleId],          references: Role,  onDelete: restrict }
+          - identity.reference: { name: fkInvitedBy,    fields: [invitedByUserId], references: User,  onDelete: set-null }
+
+    - object.entity:
+        name: Session
+        extends: IamBase
+        description: One signed-in browser or device of a user. It counts only until it expires or is revoked.
+        children:
+          - field.uuid:      { name: userId, required: true }
+          - field.string:    { name: tokenHash, required: true, maxLength: 128, description: "Hash of the session token. The token itself is only in the user's cookie or device, never stored." }
+          - field.string:    { name: tokenPrefix, required: true, maxLength: 16, description: "The first few characters of the token, kept to tell sessions apart. Not secret, and too short to help guess the rest." }
+          - field.timestamp: { name: expiresAt, required: true }
+          - field.timestamp: { name: lastUsedAt }
+          - field.timestamp: { name: revokedAt, description: "When the session was ended early, by signing out or by an administrator; absent unless it was." }
+          - identity.primary:   { name: pk, fields: [id], generation: uuid }
+          - identity.secondary: { name: uqSessionTokenHash, fields: [tokenHash] }
+          - identity.reference: { name: fkUser, fields: [userId], references: User, onDelete: cascade }
+
+    - object.entity:
+        name: ApiToken
+        extends: IamBase
+        description: A token a program presents to act as one user inside one organisation. A provisioning service authenticates with one too, issued to a service account. It counts only until it expires or is revoked.
+        children:
+          - field.uuid:      { name: userId, required: true, description: "The user or service account the token acts as." }
+          - field.uuid:      { name: organisationId, required: true, description: "The only organisation the token may be used in." }
+          - field.string:    { name: name, required: true, maxLength: 120, description: "What the token is for, in its owner's words." }
+          - field.string:    { name: tokenHash, required: true, maxLength: 128, description: "Hash of the API token. The token itself is shown once, when it is created, and never stored." }
+          - field.string:    { name: tokenPrefix, required: true, maxLength: 16, description: "The first few characters of the token, kept to tell tokens apart. Not secret, and too short to help guess the rest." }
+          - field.timestamp: { name: expiresAt, description: "When the token stops working; absent means it works until revoked." }
+          - field.timestamp: { name: lastUsedAt }
+          - field.timestamp: { name: revokedAt, description: "When the token was withdrawn; absent unless it was." }
+          - field.uuid:      { name: createdByUserId, description: "The user who created the token, who need not be the one it acts as; absent when that user was deleted." }
+          - identity.primary:   { name: pk, fields: [id], generation: uuid }
+          - identity.secondary: { name: uqApiTokenHash, fields: [tokenHash] }
+          - identity.reference: { name: fkUser,         fields: [userId],          references: User,  onDelete: cascade }
+          - identity.reference: { name: fkOrganisation, fields: [organisationId],  references: Group, onDelete: restrict }
+          - identity.reference: { name: fkCreatedBy,    fields: [createdByUserId], references: User,  onDelete: set-null }
+
+    - object.entity:
+        name: SignInConnection
+        extends: IamBase
+        description: How the people of one organisation sign in through an outside identity provider, such as the company's own directory. An organisation may have several.
+        children:
+          - field.uuid:   { name: organisationId, required: true }
+          - field.string: { name: name, required: true, maxLength: 120 }
+          - field.enum:   { name: protocol, required: true, values: [oidc, saml] }
+          - field.enum:   { name: status, required: true, values: [active, disabled], default: active, description: "Only an active connection may be used to sign in or to provision users." }
+          - field.string: { name: issuer, required: true, maxLength: 1024, description: "The provider's own identifier: the OpenID Connect issuer, or the SAML entity ID. A sign-in answer from any other issuer is refused." }
+          - field.uri:    { name: metadataUrl, description: "Where the provider publishes its endpoints and public signing keys. May be absent for OpenID Connect, which derives it from the issuer." }
+          - field.string: { name: clientId, maxLength: 255, description: "The public identifier the provider gave this application; absent for SAML." }
+          - field.string: { name: clientSecretKeyName, maxLength: 255, description: "The NAME of the key, in the application's own key store, that holds the client secret. Never the secret itself. Absent when the connection needs none." }
+          - identity.primary:   { name: pk, fields: [id], generation: uuid }
+          - identity.secondary: { name: uqSignInConnectionName, fields: [organisationId, name] }
+          - identity.reference: { name: fkOrganisation, fields: [organisationId], references: Group, onDelete: restrict }
+
+    - object.entity:
+        name: EmailDomain
+        extends: IamBase
+        description: An email domain an organisation claims, so that people with an address there can be sent to its sign-in connection. The claim counts only once verifiedAt is set.
+        children:
+          - field.uuid:      { name: organisationId, required: true }
+          - field.string:    { name: domain, required: true, maxLength: 253, stringFormat: hostname, description: "The part after the @, in lower case." }
+          - field.string:    { name: verificationRecord, required: true, maxLength: 255, description: "The proof of control: the text the organisation publishes in the domain's DNS and the application looks for. Public by design, so not secret." }
+          - field.timestamp: { name: verifiedAt, description: "When the application found the record in DNS; absent means the domain is only claimed, and grants nothing." }
+          - identity.primary:   { name: pk, fields: [id], generation: uuid }
+          # Unique within ONE organisation. Unique across all of them would let anyone block a
+          # domain they do not control by claiming it first. signin-db.yaml adds the rule that
+          # only one organisation holds a domain VERIFIED, because that needs a predicate.
+          - identity.secondary: { name: uqEmailDomain, fields: [organisationId, domain] }
+          - identity.reference: { name: fkOrganisation, fields: [organisationId], references: Group, onDelete: restrict }
+
+    - object.entity:
+        name: UserIdentity
+        extends: IamBase
+        description: The link between a user and their identity at an outside provider, reached through one connection. Both ids are unique per connection, never across connections, because two providers may use the same one.
+        children:
+          - field.uuid:   { name: userId, required: true }
+          - field.uuid:   { name: connectionId, required: true }
+          # Both optional, because either service may meet the person first. NULLs are
+          # distinct in a unique key, which here is what is wanted: many links may lack an id.
+          - field.string: { name: subject, maxLength: 255, description: "The provider's lasting id for the person, sent at sign-in: the OpenID Connect `sub`, or the SAML NameID. Absent until they first sign in." }
+          - field.string: { name: externalId, maxLength: 255, description: "The id a provisioning service uses for the person: the SCIM `externalId`. Absent when they were not provisioned." }
+          - identity.primary:   { name: pk, fields: [id], generation: uuid }
+          - identity.secondary: { name: uqUserIdentitySubject,    fields: [connectionId, subject] }
+          - identity.secondary: { name: uqUserIdentityExternalId, fields: [connectionId, externalId] }
+          - identity.reference: { name: fkUser,       fields: [userId],       references: User,             onDelete: cascade }
+          - identity.reference: { name: fkConnection, fields: [connectionId], references: SignInConnection, onDelete: restrict }

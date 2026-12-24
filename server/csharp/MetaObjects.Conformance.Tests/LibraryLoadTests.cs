@@ -90,7 +90,7 @@ public class LibraryLoadTests
         }
     }
 
-    private static LoadResult LoadIam(string permission)
+    private static LoadResult LoadIam(string permission, string layer = "iam/db")
     {
         var dir = Path.Combine(Path.GetTempPath(), "mo-library-load-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -103,7 +103,7 @@ public class LibraryLoadTests
                   ] } }
                 ] } }
                 """);
-            return MetaDataLoader.FromDirectory(dir, new[] { "iam/db" });
+            return MetaDataLoader.FromDirectory(dir, new[] { layer });
         }
         finally
         {
@@ -149,6 +149,31 @@ public class LibraryLoadTests
         var user = root.FindObject("User")!;
         var groups = user.Relationships().Single(r => r.Name == "groups");
         Assert.Equal(new M2MFields("userId", "groupId"), M2MDerivation.DeriveM2MFields(groups, user, root));
+    }
+
+    [Theory]
+    [InlineData("iam", "iam/signin")]
+    [InlineData("iam/db", "iam/signin-db")]
+    public void IamSignInLayerAddsSixRecordsThatHoldOnlyATokenHash(string @base, string layer)
+    {
+        Dictionary<string, string[]> Objects(string token)
+        {
+            var result = LoadIam("purchasing.approve", token);
+            Assert.Empty(result.Errors);
+            return result.Root.Objects()
+                .ToDictionary(o => o.Name, o => o.Children().Select(c => c.Name).ToArray());
+        }
+
+        var before = Objects(@base);
+        var after = Objects(layer);
+        foreach (var (name, members) in before) Assert.Equal(members, after[name]);
+        Assert.Equal(
+            new[] { "ApiToken", "EmailDomain", "Invitation", "Session", "SignInConnection", "UserIdentity" },
+            after.Keys.Except(before.Keys).OrderBy(n => n, StringComparer.Ordinal));
+        foreach (var name in new[] { "ApiToken", "Invitation", "Session" })
+            Assert.Equal(
+                new[] { "tokenHash", "tokenPrefix" },
+                after[name].Where(m => m.StartsWith("token", StringComparison.Ordinal)));
     }
 
     [Fact]

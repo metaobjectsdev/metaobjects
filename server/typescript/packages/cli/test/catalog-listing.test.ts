@@ -447,12 +447,12 @@ describe("meta gen --list — the library rows", () => {
     expect(iam.packages).toEqual(["metaobjects::iam"]);
     // `provides` is the whole library, not the selection — an adopter reading it is
     // deciding whether to opt in at all.
-    expect(iam.provides.entities).toBe(9);
+    expect(iam.provides.entities).toBe(15);
     expect(iam.provides.abstracts).toBeGreaterThan(0);
     expect(iam.provides.requirements).toBeGreaterThan(0);
     // The layer tokens are the field an adopter ACTS on: under Amendment 1 you do not
     // opt into a library, you opt into its layers.
-    expect(iam.layers.map((l) => l.token)).toEqual(["iam", "iam/db"]);
+    expect(iam.layers.map((l) => l.token)).toEqual(["iam", "iam/db", "iam/signin", "iam/signin-db"]);
     expect(iam.ports).toContain("java");
   });
 
@@ -471,13 +471,23 @@ describe("meta gen --list — the library rows", () => {
     expect(iam.project!.optedIn).toBe(true);
     expect(iam.project!.selectedLayers).toEqual(["iam"]);
     expect(iam.project!.tablesAdded).toBe(0);
-    expect(iam.project!.requirementsAdded).toBe(iam.provides.requirements);
+    // `provides` counts every layer, and the sign-in layers bring requirements of their own.
+    expect(iam.project!.requirementsAdded).toBeGreaterThan(0);
+    expect(iam.project!.requirementsAdded).toBeLessThan(iam.provides.requirements);
   });
 
   test("...and the db layer is what puts tables on the table", async () => {
     const iam = (await libraryRows(["iam", "iam/db"])).find((r) => r.name === "iam")!;
     expect(iam.project!.selectedLayers).toEqual(["iam", "iam/db"]);
     expect(iam.project!.tablesAdded).toBe(9);
+  });
+
+  test("the sign-in layers bring the rest of the box, and six more tables", async () => {
+    const inert = (await libraryRows(["iam/signin"])).find((r) => r.name === "iam")!;
+    expect(inert.project!.tablesAdded).toBe(0);
+    expect(inert.project!.requirementsAdded).toBe(inert.provides.requirements);
+    const db = (await libraryRows(["iam/signin-db"])).find((r) => r.name === "iam")!;
+    expect(db.project!.tablesAdded).toBe(15);
   });
 
   test("an implied generator nobody wired is reported, not enforced", async () => {

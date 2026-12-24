@@ -114,6 +114,10 @@ public class LibraryLoadTest {
     }
 
     private static MetaDataLoader loadIam(String permission) throws IOException {
+        return loadIam(permission, "iam/db");
+    }
+
+    private static MetaDataLoader loadIam(String permission, String layer) throws IOException {
         Path dir = Files.createTempDirectory("mo-library-load-");
         Files.write(dir.resolve("app.json"), String.join("\n",
             "{ \"metadata.root\": { \"package\": \"acme::purchasing\", \"children\": [",
@@ -122,7 +126,7 @@ public class LibraryLoadTest {
             "  ] } }",
             "] } }").getBytes(StandardCharsets.UTF_8));
         return MetaDataLoader.fromDirectory("library-load-iam", dir,
-            new com.metaobjects.loader.DirectorySource.Options(), Collections.singletonList("iam/db"));
+            new com.metaobjects.loader.DirectorySource.Options(), Collections.singletonList(layer));
     }
 
     private static MetaObject iam(MetaDataLoader loader, String name) {
@@ -177,6 +181,37 @@ public class LibraryLoadTest {
         M2MFields derived = M2MFields.derive(user.getRelationship("groups"), user, loader.getRoot());
         assertEquals("userId", derived.getSourceField());
         assertEquals("groupId", derived.getTargetField());
+    }
+
+    @Test
+    public void iamSignInLayersAddSixRecordsThatHoldOnlyATokenHash() throws IOException {
+        for (String[] pair : new String[][] {{"iam", "iam/signin"}, {"iam/db", "iam/signin-db"}}) {
+            Map<String, List<String>> before = members(loadIam("purchasing.approve", pair[0]));
+            Map<String, List<String>> after = members(loadIam("purchasing.approve", pair[1]));
+            before.forEach((name, members) -> assertEquals(pair[1] + " changed " + name, members, after.get(name)));
+            List<String> added = new java.util.ArrayList<>(after.keySet());
+            added.removeAll(before.keySet());
+            assertEquals(
+                Arrays.asList("ApiToken", "EmailDomain", "Invitation", "Session", "SignInConnection", "UserIdentity"),
+                added);
+            for (String name : Arrays.asList("ApiToken", "Invitation", "Session")) {
+                List<String> tokenFields = new java.util.ArrayList<>(after.get(name));
+                tokenFields.removeIf(member -> !member.startsWith("token"));
+                assertEquals(name, Arrays.asList("tokenHash", "tokenPrefix"), tokenFields);
+            }
+        }
+    }
+
+    /** Each object's child names, by the object's short name. */
+    private static Map<String, List<String>> members(MetaDataLoader loader) {
+        assertTrue("no load errors expected: " + loader.getErrors(), loader.getErrors().isEmpty());
+        Map<String, List<String>> out = new java.util.TreeMap<>();
+        for (MetaObject object : loader.getChildren(MetaObject.class)) {
+            List<String> names = new java.util.ArrayList<>();
+            object.getChildren().forEach(child -> names.add(child.getShortName()));
+            out.put(object.getShortName(), names);
+        }
+        return out;
     }
 
     @Test
