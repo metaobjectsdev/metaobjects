@@ -178,8 +178,8 @@ with its `baseUrl`. It attaches auth, parses the JSON and **throws on a non-2xx 
 </EntityFetcherProvider>
 ```
 
-A working fetcher is in `references/tanstack.md`, "The `EntityFetcher` contract", which installs
-with the TanStack client.
+For a working fetcher with auth and error handling, see `references/tanstack.md`, "The
+`EntityFetcher` contract" (TanStack client stacks only).
 
 ## Grids are opt-in per entity
 
