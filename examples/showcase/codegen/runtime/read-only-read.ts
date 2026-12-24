@@ -8,7 +8,7 @@
 // (more rows than a report answers), `ReportExportError` (an export the spec refuses), and
 // `InvalidIdError` (an id that is no key of the view's key column).
 
-import { sql, eq, and, count } from "drizzle-orm";
+import { sql, eq, and, count, type SQL } from "drizzle-orm";
 import { quoteIdent, type SqlDialect } from "./sql-dialect.js";
 import {
   parseFilterParams, parsePageBound, pageLimit, parseReportPage, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, type PageSize,
@@ -49,6 +49,11 @@ export interface ReadOnlySpec {
   readonly pagination?: PageSize;
   /** A report's export (`report-export` wired): `?format=` answers the list in that shape. */
   readonly export?: ReportExportSpec;
+  /**
+   * A condition every row read meets besides the query's filter: the tenant the caller acts for. A
+   * view declared with no columns cannot carry one, and reading it with one is an error.
+   */
+  readonly scope?: SQL | undefined;
 }
 
 /** A page of a read-only object: its rows, the count when asked (`withCount`), and the export format when one was asked. */
@@ -86,6 +91,11 @@ function isEmptyColumnView(view: Any): boolean {
 export function rawViewName(view: Any): string | undefined {
   const name = resolveViewName(view);
   return isEmptyColumnView(view) && !!name ? name : undefined;
+}
+
+/** A view with no declared columns has none to compare, so a scoped read of it would drop the condition. */
+function refuseRawScope(viewName: string, scope: SQL | undefined): void {
+  if (scope !== undefined) throw new Error(`view "${viewName}" is declared with no columns, so it cannot be read within a scope`);
 }
 
 function snakeToCamel(s: string): string {
@@ -130,6 +140,7 @@ export async function readOnlyList(db: Any, view: Any, query: Record<string, unk
   const viewName = rawViewName(view);
 
   if (viewName !== undefined) {
+    refuseRawScope(viewName, spec.scope);
     // No declared columns, so no filter or sort: a page of the whole view.
     const reportPage = isReport ? parseReportPage(query, reportMaxRows) : undefined;
     const limit = reportPage?.limit ?? parsePageBound(query, "limit", RAW_VIEW_MAX_LIMIT) ?? RAW_VIEW_MAX_LIMIT;
@@ -149,7 +160,7 @@ export async function readOnlyList(db: Any, view: Any, query: Record<string, unk
     ? parseExportPage(query, exportSpec.maxRows)
     : isReport ? parseReportPage(query, reportMaxRows) : undefined;
   const parsed = parseFilterParams({ query, table: view, allowlist: spec.filterAllowlist, sortAllowlist: spec.sortAllowlist, dialect: spec.dialect });
-  const where = parsed.where && parsed.searchWhere ? and(parsed.where, parsed.searchWhere) : (parsed.where ?? parsed.searchWhere);
+  const where = and(...[parsed.where, parsed.searchWhere, spec.scope].filter((c): c is SQL => c !== undefined));
   let q = db.select().from(view);
   if (where) q = q.where(where);
   if (parsed.orderBy) q = q.orderBy(...parsed.orderBy);
@@ -177,10 +188,11 @@ export async function readOnlyList(db: Any, view: Any, query: Record<string, unk
  * column under `spec.idColumn`, so no row is addressable). Throws `InvalidIdError` for an id that
  * is no key of that column.
  */
-export async function readOnlyGet(db: Any, view: Any, id: string | number, spec: Pick<ReadOnlySpec, "dialect" | "idColumn">): Promise<Record<string, unknown> | undefined> {
+export async function readOnlyGet(db: Any, view: Any, id: string | number, spec: Pick<ReadOnlySpec, "dialect" | "idColumn" | "scope">): Promise<Record<string, unknown> | undefined> {
   const idCol = spec.idColumn ?? "id";
   const viewName = rawViewName(view);
   if (viewName !== undefined) {
+    refuseRawScope(viewName, spec.scope);
     const literal = rawIdLiteral(String(id));
     if (literal === undefined) throw new InvalidIdError();
     const rows = await rawRows(db, spec.dialect, sql.raw(`SELECT * FROM ${quoteIdent(spec.dialect, viewName)} WHERE ${quoteIdent(spec.dialect, idCol)} = ${literal} LIMIT 1`));
@@ -192,6 +204,6 @@ export async function readOnlyGet(db: Any, view: Any, id: string | number, spec:
   // Compare against the key's real type: a uuid or text key must not go through Number().
   const value = coerceIdForColumn(colRef, String(id));
   if (value === undefined) throw new InvalidIdError();
-  const rows = (await db.select().from(view).where(eq(colRef, value)).limit(1)) as Record<string, unknown>[];
+  const rows = (await db.select().from(view).where(and(eq(colRef, value), spec.scope)).limit(1)) as Record<string, unknown>[];
   return rows[0];
 }

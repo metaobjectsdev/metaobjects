@@ -414,7 +414,7 @@ fn a_verify_typo_names_both_keys_it_accepts() {
     .unwrap_err();
     assert!(
         err.message.contains(
-            "\"verify\" has an unknown key \"lifecycles\" (expected \"handEdits\", \"lifecycle\" or \"requirements\")"
+            "\"verify\" has an unknown key \"lifecycles\" (expected \"handEdits\", \"lifecycle\", \"requirements\" or \"tenancy\")"
         ),
         "{}",
         err.message

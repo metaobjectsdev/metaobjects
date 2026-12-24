@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "tenancy": {
+    "tenant": "acme::desk::Org",
+    "shared": [
+      "acme::desk::Region"
+    ],
+    "sharedDefaults": [
+      "acme::desk::Role"
+    ]
+  }
+}

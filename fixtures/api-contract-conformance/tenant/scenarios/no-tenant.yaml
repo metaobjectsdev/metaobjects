@@ -1,0 +1,401 @@
+name: no-tenant
+description: >
+  An actor whom `tenantOf` gives no tenant is refused on every route of a tenant's rows: 403,
+  never an empty 200. A shared object is still read.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/projects"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r2
+    method: GET
+    path: "/api/projects?withCount=1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r3
+    method: GET
+    path: "/api/projects/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r4
+    method: POST
+    path: "/api/projects"
+    headers: { x-actor: "cat" }
+    body: { name: "Delta", category: "web", budgetCents: 50 }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r5
+    method: PATCH
+    path: "/api/projects/1"
+    headers: { x-actor: "cat" }
+    body: { name: "X" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r6
+    method: PUT
+    path: "/api/projects/1"
+    headers: { x-actor: "cat" }
+    body: { name: "Delta", category: "web", budgetCents: 50 }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r7
+    method: DELETE
+    path: "/api/projects/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r8
+    method: GET
+    path: "/api/projects/1/labels"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r9
+    method: GET
+    path: "/api/orgs"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r10
+    method: GET
+    path: "/api/orgs/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r11
+    method: PATCH
+    path: "/api/orgs/1"
+    headers: { x-actor: "cat" }
+    body: { name: "X" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r12
+    method: DELETE
+    path: "/api/orgs/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r13
+    method: GET
+    path: "/api/project_summaries"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r14
+    method: GET
+    path: "/api/project_summaries/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r15
+    method: GET
+    path: "/api/category_totals"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r16
+    method: GET
+    path: "/api/documents"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r17
+    method: GET
+    path: "/api/documents/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r18
+    method: GET
+    path: "/api/documents/invoice"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r19
+    method: POST
+    path: "/api/documents/invoice"
+    headers: { x-actor: "cat" }
+    body: { title: "P", amountCents: 1 }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r20
+    method: GET
+    path: "/api/roles"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r21
+    method: GET
+    path: "/api/roles/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r22
+    method: POST
+    path: "/api/roles"
+    headers: { x-actor: "cat" }
+    body: { name: "X" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r23
+    method: PATCH
+    path: "/api/roles/1"
+    headers: { x-actor: "cat" }
+    body: { name: "X" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r24
+    method: DELETE
+    path: "/api/roles/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r25
+    method: GET
+    path: "/api/members/1/extraRoles"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r26
+    method: GET
+    path: "/api/tasks"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r27
+    method: GET
+    path: "/api/tasks/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r28
+    method: POST
+    path: "/api/tasks"
+    headers: { x-actor: "cat" }
+    body: { projectId: 1, title: "X" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r29
+    method: PATCH
+    path: "/api/tasks/1"
+    headers: { x-actor: "cat" }
+    body: { title: "X" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r30
+    method: DELETE
+    path: "/api/tasks/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r31
+    method: GET
+    path: "/api/labels"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r32
+    method: GET
+    path: "/api/labels/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r33
+    method: POST
+    path: "/api/labels"
+    headers: { x-actor: "cat" }
+    body: { name: "X" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r34
+    method: PATCH
+    path: "/api/labels/1"
+    headers: { x-actor: "cat" }
+    body: { name: "X" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r35
+    method: DELETE
+    path: "/api/labels/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r36
+    method: GET
+    path: "/api/members"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r37
+    method: GET
+    path: "/api/members/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r38
+    method: POST
+    path: "/api/members"
+    headers: { x-actor: "cat" }
+    body: { name: "X", roleId: 1 }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r39
+    method: PATCH
+    path: "/api/members/1"
+    headers: { x-actor: "cat" }
+    body: { name: "X" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r40
+    method: DELETE
+    path: "/api/members/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r41
+    method: GET
+    path: "/api/project_labels"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r42
+    method: GET
+    path: "/api/project_labels/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r43
+    method: POST
+    path: "/api/project_labels"
+    headers: { x-actor: "cat" }
+    body: { projectId: 2, labelId: 3 }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r44
+    method: PATCH
+    path: "/api/project_labels/1"
+    headers: { x-actor: "cat" }
+    body: { labelId: 3 }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r45
+    method: DELETE
+    path: "/api/project_labels/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r46
+    method: GET
+    path: "/api/documents/memo"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r47
+    method: GET
+    path: "/api/documents/memo/2"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r48
+    method: POST
+    path: "/api/documents/memo"
+    headers: { x-actor: "cat" }
+    body: { title: "X", body: "X" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r49
+    method: PATCH
+    path: "/api/documents/memo/2"
+    headers: { x-actor: "cat" }
+    body: { title: "X" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r50
+    method: DELETE
+    path: "/api/documents/memo/2"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r51
+    method: GET
+    path: "/api/documents/invoice/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r52
+    method: PATCH
+    path: "/api/documents/invoice/1"
+    headers: { x-actor: "cat" }
+    body: { title: "X" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r53
+    method: DELETE
+    path: "/api/documents/invoice/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r54
+    method: GET
+    path: "/api/regions/1"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 200
+      body: { row: { name: "North" } }

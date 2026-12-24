@@ -27,6 +27,7 @@ import {
   unenforcedLifecycleRows,
   routesUnguardedRows,
   hiddenFieldWritableRows,
+  tenancyRows,
   starViewRows,
   advisoryHelpLines,
 } from "../lib/advisory.js";
@@ -36,6 +37,7 @@ import { scanForReferentialActionConflicts, type ReferentialActionConflictFindin
 import { scanForUnenforcedLifecycles, type GeneratorEntry, type UnenforcedLifecycleFinding } from "../lib/unenforced-lifecycle-advisory.js";
 import { scanForStarViews, type ViewStarFinding } from "../lib/view-star-advisory.js";
 import { scanForUnguardedRoutes, type UnguardedRoutesFinding } from "../lib/routes-unguarded-advisory.js";
+import { scanForTenancy, type TenancyFinding } from "../lib/tenancy-advisory.js";
 import { scanForWritableHiddenFields, type WritableHiddenFieldFinding } from "../lib/hidden-field-writable-advisory.js";
 import { warnIfAgentContextMissesRequirements, warnIfAgentContextStale } from "../lib/agent-context-staleness.js";
 import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
@@ -1320,6 +1322,17 @@ export async function verifyCommand(
       // advisory only — never breaks verify.
     }
 
+    // ADR-0072 section 4 — keys that tie a tenant's rows to one database. Advisory only.
+    let tenancyFindings: TenancyFinding[] = [];
+    try {
+      tenancyFindings = scanForTenancy(root, {
+        globalKeys: collection.tenancyGlobalKeys ?? [],
+        skip: collection.imported,
+      });
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
     // A `view.hidden` field on a writable entity that the generated API still accepts on write.
     // Advisory only — never fails the build.
     let writableHiddenFields: WritableHiddenFieldFinding[] = [];
@@ -1411,6 +1424,7 @@ export async function verifyCommand(
       { rows: starViewRows(starViews), header: (n) => `${n} hand-written view(s) select \`*\` instead of listing their columns` },
       { rows: unenforcedLifecycleRows(unenforcedLifecycles), header: (n) => `${n} entit(ies) declare a lifecycle no service generator enforces` },
       { rows: routesUnguardedRows(unguardedRoutes), header: () => `generated routes have no "api.guard" setting` },
+      { rows: tenancyRows(tenancyFindings), header: (n) => `${n} key(s) tie the tenants of this project to one database` },
       { rows: hiddenFieldWritableRows(writableHiddenFields), header: (n) => `${n} view.hidden field(s) are still accepted on API write` },
       {
         rows: unconsumed,

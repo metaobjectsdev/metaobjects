@@ -1,0 +1,43 @@
+name: owned-create
+description: >
+  A new row belongs to the caller's tenant. The owner is not an input: a body that names
+  another tenant is stored under the caller's own (this corpus sets `api.unknownFields: drop`,
+  so the key is dropped, not refused).
+requests:
+  - id: r1
+    method: POST
+    path: "/api/projects"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "Delta", category: "web", budgetCents: 50 }
+    expect:
+      status: 201
+      body: { hasId: true, row: { orgId: 1, name: "Delta" } }
+  - id: r2
+    method: POST
+    path: "/api/projects"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "Echo", category: "web", budgetCents: 50, orgId: 2 }
+    expect:
+      status: 201
+      body: { row: { id: 6, orgId: 1, name: "Echo" } }
+  - id: r3
+    method: GET
+    path: "/api/projects/6"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r4
+    method: GET
+    path: "/api/projects?sort=id:asc"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { ids: [1, 2, 5, 6] }
+  - id: r5
+    method: GET
+    path: "/api/projects?sort=id:asc"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { ids: [3, 4] }

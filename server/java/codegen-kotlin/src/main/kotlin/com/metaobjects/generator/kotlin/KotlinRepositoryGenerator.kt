@@ -33,6 +33,7 @@ import java.io.PrintWriter
 import java.nio.file.Path
 import java.nio.file.Paths
 import org.slf4j.LoggerFactory
+import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.GeneratedFileWriter
 
 /**
@@ -106,6 +107,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
     override fun getFilterClass(): Class<MetaObject> = MetaObject::class.java
 
     override fun execute(loader: MetaDataLoader) {
+        TenancyRefusal.refuseDataAccess(this, loader)
         parseArgs()
         val outRoot = Paths.get(outDir.absolutePath)
 

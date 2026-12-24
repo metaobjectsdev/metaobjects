@@ -68,9 +68,13 @@ function parcelsWithEnvironments(): string {
   return dir;
 }
 
-function project(model: unknown): string {
+function project(model: unknown, config?: Record<string, unknown>): string {
   const dir = tempDir();
   mkdirSync(join(dir, "metaobjects"));
+  if (config !== undefined) {
+    mkdirSync(join(dir, ".metaobjects"));
+    writeFileSync(join(dir, ".metaobjects", "config.json"), JSON.stringify({ schema_version: 1, ...config }));
+  }
   writeFileSync(join(dir, "metaobjects", "meta.app.json"), JSON.stringify(model));
   return dir;
 }
@@ -125,6 +129,18 @@ async function read(file: Snapshot) {
     new InMemoryStringSource(JSON.stringify(file.model), { id: "snapshot.json" }),
   ]);
 }
+
+describe("the tenancy block", () => {
+  test("carries the project's setting, and is absent without one", async () => {
+    const flags = ["--application", "Desk", "--organization", "Acme"];
+    const { file } = await written(project(NO_SYSTEM, { tenancy: { tenant: "acme::Org", shared: ["acme::Country"] } }), ...flags);
+    expect(file.facts["tenancy"]).toEqual({
+      version: 1,
+      data: { tenant: "acme::Org", shared: ["acme::Country"], ownedBy: {}, sharedDefaults: [] },
+    });
+    expect((await written(project(NO_SYSTEM), ...flags)).file.facts).not.toHaveProperty("tenancy");
+  }, TIMEOUT_MS);
+});
 
 describe("a Quillhaven system", () => {
   test("Parcels: named from the model, matches the schema, and loads by the documented steps", async () => {

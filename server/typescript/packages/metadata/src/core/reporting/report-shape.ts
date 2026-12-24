@@ -44,6 +44,7 @@ import {
   reportMeasureNames,
   reportSpine,
 } from "./report-accessors.js";
+import { TenancyError, reportTenantOwnerOrNone } from "../../tenancy.js";
 import { AGG_ALL, AGG_ANY } from "../../persistence/origin/origin-constants.js";
 import {
   AGG_AVG,
@@ -69,6 +70,12 @@ export interface ReportField {
   readonly dimension?: MetaDimension;
   readonly grain?: TimeGrain;
   readonly measure?: MetaMeasure;
+  /**
+   * Set on the dimension that holds the row's tenant, under a `tenancy` setting (ADR-0072):
+   * `added` when the report lists none and this one is derived (grouped by and filtered on,
+   * left out of the response), `listed` when the author's own dimension already is it.
+   */
+  readonly tenantOwner?: "added" | "listed";
 }
 
 export interface ReportShape {
@@ -559,5 +566,48 @@ export function reportShape(report: MetaObject, root: MetaRoot): ReportShape {
     ...reportDimensionItems(report).map((item) => dimensionField(item, from, root, report.name, spine)),
     ...reportMeasureNames(report).map((item) => measureField(item, report, from, root)),
   ];
-  return { report, from, fields };
+  return { report, from, fields: withTenantOwner(report, from, root, spine, fields) };
+}
+
+/**
+ * The fields with the tenant's own dimension marked, or added in front (ADR-0072 section 3).
+ * Unchanged when the project sets no `tenancy`, or when the report has no owner: shared, or not
+ * classified, which the generator that serves it refuses.
+ */
+function withTenantOwner(
+  report: MetaObject,
+  from: MetaObject,
+  root: MetaRoot,
+  spine: readonly string[] | undefined,
+  fields: ReportField[],
+): ReportField[] {
+  const owner = reportTenantOwnerOrNone(report, root);
+  if (owner === undefined) return fields;
+  // The author's dimension is the owner column when it reads that field on the row entity itself.
+  const onRows = (dim: MetaDimension): boolean => {
+    const via = dim.via();
+    if (via === undefined) return spine === undefined;
+    const hops = reportingViaHops(via, reportingMemberOwner(dim, from), from, root);
+    return spine !== undefined && hops !== undefined && hops.length === spine.length && hops.every((h, i) => h === spine[i]);
+  };
+  const listed = fields.findIndex(
+    (f) => f.dimension !== undefined && f.grain === undefined && f.typeSource === owner.source && onRows(f.dimension),
+  );
+  if (listed >= 0) return fields.map((f, i) => (i === listed ? { ...f, tenantOwner: "listed" } : f));
+  const name = owner.source.name;
+  if (fields.some((f) => f.name === name)) {
+    throw new TenancyError(
+      `report '${report.name}' lists a field named '${name}' that is not the tenant of its rows. The view needs a ` +
+        `'${name}' column for the tenant; rename the dimension or measure.`,
+    );
+  }
+  const added: ReportField = {
+    name,
+    role: "dimension",
+    subType: owner.source.subType,
+    required: true,
+    typeSource: owner.source,
+    tenantOwner: "added",
+  };
+  return [added, ...fields];
 }

@@ -27,7 +27,7 @@ import type { Collection, LoadMemoryOptions } from "@metaobjectsdev/sdk";
  */
 export function collectionLoadOptions(
   collection: Collection,
-): Required<Pick<LoadMemoryOptions, "files" | "fileIds" | "importedPackages" | "importedNodes" | "referenceIds" | "libraries" | "physicalNaming" | "wireFormat" | "enumDefaults" | "apiPagination" | "apiUnknownFields" | "apiGuard" | "rulesSettings">> {
+): Required<Pick<LoadMemoryOptions, "files" | "fileIds" | "importedPackages" | "importedNodes" | "referenceIds" | "libraries" | "physicalNaming" | "wireFormat" | "enumDefaults" | "apiPagination" | "apiUnknownFields" | "apiGuard" | "tenancy" | "rulesSettings">> {
   return {
     files: collection.files,
     fileIds: collection.fileIds,
@@ -47,6 +47,7 @@ export function collectionLoadOptions(
     apiPagination: collection.apiPagination,
     apiUnknownFields: collection.apiUnknownFields,
     apiGuard: collection.apiGuard,
+    tenancy: collection.tenancy,
     rulesSettings: collection.rulesSettings,
     // The collection's migrate settings (`migrate.conventions`, `migrate.checks`) are not load
     // options: they reach the expected-schema builds through `schemaBuildOptions`.

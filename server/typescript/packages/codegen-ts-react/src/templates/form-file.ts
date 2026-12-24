@@ -60,6 +60,7 @@ import {
   VIEW_IMAGE_ATTR_STORE,
   VIEW_IMAGE_ATTR_ACCEPT,
   VIEW_IMAGE_ATTR_MAX_BYTES,
+  tenantOwnerFieldOf,
 } from "@metaobjectsdev/metadata";
 import {
   type RenderContext,
@@ -108,11 +109,14 @@ function isAutoManaged(field: MetaField): boolean {
  *  so it renders, locked on edit (`assignedKeys`). */
 function visibleFields(entity: MetaObject, assignedKeys: Set<string>, discField?: string): MetaField[] {
   const pkNames = primaryFieldNames(entity);
+  const tenantOwner = tenantOwnerFieldOf(entity);
   const out: MetaField[] = [];
   // fields() returns effective fields, so inherited fields (from extends:/super:) are included in forms.
   for (const child of flatSurfaceFields(entity)) {
     // ADR-0039: resolving — a field may inherit @formExclude via extends.
     if (child.attr(FIELD_ATTR_FORM_EXCLUDE) === true) continue;
+    // ADR-0072: the server stamps the owner of a tenant's row; no input carries it.
+    if (child.name === tenantOwner) continue;
     // A credential is never edited through a generated form: the generated write route
     // strips it, and a form has no way to set one correctly (no hashing seam).
     if (isCredentialField(child)) continue;

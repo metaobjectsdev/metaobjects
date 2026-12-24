@@ -410,9 +410,9 @@ port.
     (`<package>.<Subtype>.<verb>`), while a polymorphic base route asks under the base's name
     (`<package>.<Base>.<verb>`).
 - **No row passed to the policy.** A derived CRUD permission point passes the permission name and
-  the actor — **never a row** — in any port. The JVM, Python and C# shells ask the policy before
-  reading the row while TypeScript loads after; passing a row only where it happens to be loaded
-  would invite row-ownership checks on an uneven seam. Row ownership is a separate later design.
+  the actor — **never a row** — in any port. Every port asks the policy before it reads the
+  row on a derived record route, and passes no row. Row ownership is decided by
+  [ADR-0073](ADR-0073-row-ownership.md).
 - **Exempt from derived-name rules.** Derived CRUD permission names are exempt from
   `WARN_PERMISSION_DERIVED_NAME` and from `rules.permissions.names: require`, because they are
   derived by design and carry no `@permission` attribute.

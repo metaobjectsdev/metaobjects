@@ -130,6 +130,11 @@ public sealed class NeutralConfig
     /// The project's `api` block (`api.pagination`, `api.unknownFields`). Never null: absent is the default.
     public ApiSettings Api { get; private init; } = ApiSettings.Default;
 
+    /// ADR-0072 — whether the project sets `tenancy`. This port does not scope generated data access to a
+    /// tenant yet, so it reads only that the key is there, and codegen refuses the generators that read and
+    /// write rows (`TenancyRefusal`); the block itself is the TypeScript port's to validate.
+    public bool TenancySet { get; private init; }
+
     /// The project's enum storage defaults (`enums` in config.json). Never null: an absent
     /// block is no default, same as an empty `enums: {}`.
     public EnumDefaults Enums { get; private init; } = EnumDefaults.Default;
@@ -186,7 +191,7 @@ public sealed class NeutralConfig
     public static readonly IReadOnlyList<string> TopLevelKeys =
     [
         "schema_version", "pending_in_git", "confidence_thresholds", "sources", "dependencies", "libraries",
-        "scope", "extract", "migrate", "verify", "requirements", "naming", "wire", "api", "enums", "rules", "csharp",
+        "scope", "extract", "migrate", "verify", "requirements", "naming", "wire", "api", "tenancy", "enums", "rules", "csharp",
     ];
 
     /// <summary>Where an unknown-key warning goes: standard error unless a host replaces it.</summary>
@@ -445,6 +450,7 @@ public sealed class NeutralConfig
                 Enums = ReadEnums(root, path),
                 Rules = ReadRules(root, path),
                 Api = ReadApi(root, path),
+                TenancySet = root.TryGetProperty("tenancy", out _),
                 RequirementsInherit = ReadRequirementsInherit(root, path),
                 OutputLayout = ReadOutputLayout(root, path),
                 PackageNamespaces = ReadPackageNamespaces(root, path),
@@ -721,6 +727,8 @@ public sealed class NeutralConfig
                     Choice(p.Value, "verify.handEdits", HandEditsPolicies, path);
                     continue;
                 }
+                // `verify.tenancy` (ADR-0072) is the TypeScript `meta verify` advisories' setting.
+                if (p.Name == "tenancy") continue;
                 if (p.Name == "requirements")
                 {
                     foreach (var q in Block(p.Value, "verify.requirements", path))
@@ -730,7 +738,7 @@ public sealed class NeutralConfig
                     }
                     continue;
                 }
-                if (p.Name != "lifecycle") throw Unknown(path, "verify", p.Name, "\"handEdits\", \"lifecycle\" and/or \"requirements\"");
+                if (p.Name != "lifecycle") throw Unknown(path, "verify", p.Name, "\"handEdits\", \"lifecycle\", \"requirements\" and/or \"tenancy\"");
                 foreach (var q in Block(p.Value, "verify.lifecycle", path))
                 {
                     if (q.Name != "unreachable") throw Unknown(path, "verify.lifecycle", q.Name, "\"unreachable\"");

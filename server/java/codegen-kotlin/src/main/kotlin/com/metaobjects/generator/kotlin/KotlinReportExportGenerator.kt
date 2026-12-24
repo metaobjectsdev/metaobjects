@@ -24,6 +24,7 @@ import com.metaobjects.generator.GeneratorIOWriter
 import com.metaobjects.generator.direct.MultiFileDirectGeneratorBase
 import com.metaobjects.generator.util.GeneratedFileWriter
 import com.metaobjects.generator.util.GeneratorUtil
+import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.`object`.MetaObject
@@ -74,6 +75,7 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
     override fun getFilterClass(): Class<MetaObject> = MetaObject::class.java
 
     override fun execute(loader: MetaDataLoader) {
+        TenancyRefusal.refuseDataAccess(this, loader)
         parseArgs()
         val maxRows = (getArg(ARG_MAX_ROWS)?.toInt()) ?: DEFAULT_MAX_ROWS
         if (maxRows < 1) throw GeneratorException("$ARG_MAX_ROWS must be at least 1, got $maxRows")

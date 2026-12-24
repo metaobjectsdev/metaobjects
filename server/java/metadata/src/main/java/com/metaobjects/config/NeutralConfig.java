@@ -79,6 +79,7 @@ public final class NeutralConfig {
     private final WireFormat wireFormat;
     private EnumDefaults enumDefaults = EnumDefaults.DEFAULT;
     private ApiSettings apiSettings = ApiSettings.DEFAULT;
+    private boolean tenancySet;
     private MigrateSettings migrateSettings = MigrateSettings.DEFAULT;
     private List<String> requirementsInherit = List.of();
     private RulesSettings rulesSettings = RulesSettings.DEFAULT;
@@ -177,6 +178,15 @@ public final class NeutralConfig {
      */
     public ApiSettings getApiSettings() {
         return apiSettings;
+    }
+
+    /**
+     * Whether the project sets {@code tenancy} (ADR-0072). This port does not scope generated data
+     * access to a tenant yet, so it reads only that the key is there, and the generators that read
+     * and write rows refuse; the block itself is the TypeScript port's to validate.
+     */
+    public boolean isTenancySet() {
+        return tenancySet;
     }
 
     /** The schema settings a mapping generator agrees with ({@code migrate.foreignKeyIndexes} and friends). */
@@ -411,6 +421,7 @@ public final class NeutralConfig {
                 wireFormat);
         cfg.enumDefaults = parseEnums(root.get("enums"), origin);
         cfg.apiSettings = parseApi(root.get("api"), origin);
+        cfg.tenancySet = root.has("tenancy");
         cfg.migrateSettings = parseMigrateSettings(root.get("migrate"));
         cfg.requirementsInherit = parseRequirementsInherit(root.get("requirements"), origin);
         cfg.rulesSettings = parseRulesSettings(root.get("rules"), root.get("verify"), origin);
@@ -639,6 +650,9 @@ public final class NeutralConfig {
 
     /** The {@code verify.handEdits} key and its values (read by the TypeScript {@code meta verify}). */
     private static final String VERIFY_KEY_HAND_EDITS = "handEdits";
+
+    /** {@code verify.tenancy} (ADR-0072): the TypeScript {@code meta verify} advisories' setting, not read here. */
+    private static final String VERIFY_KEY_TENANCY = "tenancy";
     private static final List<String> HAND_EDITS_POLICIES = List.of("fail", "notice");
 
     /** ADR-0066 — the {@code rules} and {@code verify} blocks; see {@link #getRulesSettings()}. */
@@ -670,8 +684,9 @@ public final class NeutralConfig {
             if (!verify.isJsonObject()) throw bad(origin + ": \"verify\" must be an object");
             JsonObject verifyObj = verify.getAsJsonObject();
             for (String k : verifyObj.keySet()) {
-                if (!k.equals("lifecycle") && !k.equals("requirements") && !k.equals(VERIFY_KEY_HAND_EDITS)) {
-                    throw bad(origin + ": \"verify\" has unknown key \"" + k + "\"; expected \"handEdits\", \"lifecycle\" and/or \"requirements\"");
+                if (!k.equals("lifecycle") && !k.equals("requirements") && !k.equals(VERIFY_KEY_HAND_EDITS)
+                        && !k.equals(VERIFY_KEY_TENANCY)) {
+                    throw bad(origin + ": \"verify\" has unknown key \"" + k + "\"; expected \"handEdits\", \"lifecycle\", \"requirements\" and/or \"tenancy\"");
                 }
             }
             // `verify.handEdits` is read by the TypeScript `meta verify` only (this port's verify

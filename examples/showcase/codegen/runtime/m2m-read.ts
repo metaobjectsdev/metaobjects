@@ -2,7 +2,7 @@
 // answers the target rows the junction links the source row to. Framework-neutral: the Fastify
 // mount (`mountM2mRoute`) and the generated service (ADR-0067 layer 4) both call it.
 
-import { and, eq, or, inArray } from "drizzle-orm";
+import { and, eq, or, inArray, type SQL } from "drizzle-orm";
 import { coerceIdForColumn } from "./drizzle-fastify/util.js";
 import { InvalidIdError } from "./read-only-read.js";
 
@@ -32,12 +32,20 @@ export interface M2mSpec {
   readonly sourceDiscriminator?: { readonly table: Any; readonly pkColumn: string; readonly column: string; readonly value: string };
 }
 
+/** Conditions the rows of one traversal meet besides the join: the tenant the caller acts for. */
+export interface M2mScopes {
+  /** On the junction's rows, so an id whose links are another tenant's has no relations. */
+  readonly junction?: SQL | undefined;
+  /** On the target rows. */
+  readonly target?: SQL | undefined;
+}
+
 /**
  * The target rows the junction links source `id` to: empty when there are none, or when `id` names
  * no row of the source subtype. Throws `InvalidIdError` for an id that is no key of the junction's
  * source column.
  */
-export async function m2mRelated(db: Any, spec: M2mSpec, id: string | number): Promise<Record<string, unknown>[]> {
+export async function m2mRelated(db: Any, spec: M2mSpec, id: string | number, scopes: M2mScopes = {}): Promise<Record<string, unknown>[]> {
   const targetPk = spec.targetPkColumn ?? "id";
   const srcCol = columnRef(spec.junctionTable, spec.sourceColumn);
   const tgtCol = columnRef(spec.junctionTable, spec.targetColumn);
@@ -57,7 +65,7 @@ export async function m2mRelated(db: Any, spec: M2mSpec, id: string | number): P
 
   // Stage 1: the junction rows. A symmetric self-join reads both FK columns.
   const joinWhere = spec.symmetric ? or(eq(srcCol, sourceId), eq(tgtCol, sourceId)) : eq(srcCol, sourceId);
-  const joinRows = (await db.select({ src: srcCol, tgt: tgtCol }).from(spec.junctionTable).where(joinWhere)) as Array<{ src: unknown; tgt: unknown }>;
+  const joinRows = (await db.select({ src: srcCol, tgt: tgtCol }).from(spec.junctionTable).where(within(joinWhere, scopes.junction))) as Array<{ src: unknown; tgt: unknown }>;
   const sourceKey = String(sourceId);
   const relatedIds = new Set<string | number | bigint>();
   for (const r of joinRows) {
@@ -77,7 +85,12 @@ export async function m2mRelated(db: Any, spec: M2mSpec, id: string | number): P
   return (await db
     .select()
     .from(spec.targetTable)
-    .where(disc ? and(byPk, eq(columnRef(spec.targetTable, disc.column), disc.value)) : byPk)) as Record<string, unknown>[];
+    .where(within(disc ? and(byPk, eq(columnRef(spec.targetTable, disc.column), disc.value)) : byPk, scopes.target))) as Record<string, unknown>[];
+}
+
+/** `cond` within `scope`, when there is one. */
+function within(cond: SQL | undefined, scope: SQL | undefined): SQL | undefined {
+  return scope === undefined ? cond : and(cond, scope);
 }
 
 function addId(set: Set<string | number | bigint>, v: unknown): void {

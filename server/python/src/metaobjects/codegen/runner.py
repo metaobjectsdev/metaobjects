@@ -20,6 +20,7 @@ from .generator import GenContext, Generator
 from .import_path import OUTPUT_LAYOUT_PACKAGE
 from .name_claims import NameClaims, assert_importable_package_tree
 from .orphan_sweep import in_sweep_scope
+from .tenancy import refuse_data_access
 from .instance_artifacts import is_served_report
 from .overwrite_policy import (
     STATUS_OVERWROTE_EDIT,
@@ -221,6 +222,7 @@ def run_gen(
     result = RunGenResult()
     if not isinstance(metadata, MetaRoot):
         raise ValueError("run_gen: metadata must be a loaded MetaRoot.")
+    refuse_data_access(metadata, generators)
 
     # Reference nodes (declared only by `{"path": ..., "reference": true}` sources) load so
     # references resolve against them, and another run owns their generated types - so they

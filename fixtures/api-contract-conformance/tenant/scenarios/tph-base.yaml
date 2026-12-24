@@ -1,0 +1,32 @@
+name: tph-base
+description: >
+  The base routes of a single-table hierarchy keep the caller's rows of every subtype.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/documents?sort=id:asc"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { ids: [1, 2] }
+  - id: r2
+    method: GET
+    path: "/api/documents/1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { row: { kind: "Invoice", title: "Hosting" } }
+  - id: r3
+    method: GET
+    path: "/api/documents/3"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r4
+    method: GET
+    path: "/api/documents?withCount=1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { envelope: true, rowsLength: 2, total: 2 }

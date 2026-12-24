@@ -8,6 +8,7 @@ import com.metaobjects.generator.spring.SpringTypeMapper;
 import com.metaobjects.generator.util.CrudPermissions;
 import com.metaobjects.generator.util.OperationWalk;
 import com.metaobjects.generator.util.OperationWalk.Operation;
+import com.metaobjects.generator.util.TenancyRefusal;
 import com.metaobjects.generator.writer.CodeWriter;
 import com.metaobjects.loader.MetaDataLoader;
 
@@ -60,6 +61,7 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
 
     @Override
     protected List<EmittedFile> generate(MetaDataLoader loader) {
+        TenancyRefusal.refuseDataAccess(this, loader);
         String runtime = getArg(ARG_RUNTIME_PACKAGE, RUNTIME_PACKAGE);
         boolean guardRequired = ApiSettings.of(loader.getRoot()).isGuardRequired();
         Map<String, OperationWalk.Package> opPackages = new TreeMap<>();

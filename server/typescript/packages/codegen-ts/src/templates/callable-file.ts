@@ -23,7 +23,9 @@ import {
   primaryRdbSource,
   type MetaObject,
   type MetaSource,
+  isMetaRoot,
   isMetaSource,
+  resolveColumnName,
   SOURCE_ATTR_PARAMETER_REF,
   SOURCE_KIND_STORED_PROC,
   SOURCE_KIND_TABLE_FUNCTION,
@@ -39,6 +41,8 @@ import { TsWriter } from "../writer/ts-writer.js";
 import { resolveObjectNames } from "../names.js";
 import type { RenderContext } from "../render-context.js";
 import { effectivePackage } from "../docs-paths.js";
+import { subTypeToTsType } from "../pk-resolver.js";
+import { readsBuiltIns, tenantOfModel, tenantScopedClassOf } from "../service-tenancy.js";
 
 const CALLABLE_KINDS: ReadonlySet<string> = new Set([
   SOURCE_KIND_STORED_PROC,
@@ -120,11 +124,18 @@ export function writeCallableFile(w: TsWriter, entity: MetaObject, ctx?: RenderC
         .map((f) => f.name)
     : [];
 
+  // Rows that carry a tenant (ADR-0072): the wrapper takes the tenant, keeps only its rows, and hands
+  // it to the procedure when the parameters declare a field with the owner's name.
+  const root = ctx?.loadedRoot ?? entity.root();
+  const scope = isMetaRoot(root) ? tenantScopedClassOf(entity, root) : undefined;
+  const tenantKey = scope !== undefined && isMetaRoot(root) ? tenantOfModel(root)?.keyField : undefined;
+  const ownerParam = scope !== undefined && paramFieldNames.includes(scope.ownerField) ? scope.ownerField : undefined;
+
   w.header(`// ${GENERATED_HEADER}`);
   const sql = w.use("sql", "drizzle-orm");
   const pgDatabase = w.useType("PgDatabase", "drizzle-orm/pg-core");
   const pgQueryResult = w.useType("PgQueryResultHKT", "drizzle-orm/pg-core");
-  const sqlArgList = paramFieldNames.map((n) => `\${args.${n}}`).join(", ");
+  const sqlArgList = paramFieldNames.map((n) => (n === ownerParam ? "\${tenantId}" : `\${args.${n}}`)).join(", ");
 
   // §A6 — reference `<Entity>Names.sources.primary.proc` rather than spelling the
   // procedure a SECOND time. `crossEntitySpecifier` is the same helper `namesRef` uses, so
@@ -169,7 +180,18 @@ export function writeCallableFile(w: TsWriter, entity: MetaObject, ctx?: RenderC
   // uninvokable. Uncompilable generated code is indistinguishable from unused generated
   // code, so this parameter must never be narrowed back.
   const db = `db: ${pgDatabase}<${pgQueryResult}, Record<string, unknown>>`;
-  const signature = argsTypeName === undefined ? db : `${db}, args: ${argsTypeName}`;
+  const tenantParam = tenantKey === undefined ? "" : `, tenantId: ${subTypeToTsType(tenantKey.subType)}`;
+  const argsType = ownerParam === undefined ? argsTypeName : `Omit<${argsTypeName}, "${ownerParam}">`;
+  const signature = argsType === undefined ? `${db}${tenantParam}` : `${db}${tenantParam}, args: ${argsType}`;
+  const tenantWhere = (): string => {
+    const owner = scope === undefined ? undefined : entity.findField(scope.ownerField);
+    if (scope === undefined || owner === undefined) return "";
+    const column = namesConst === undefined
+      ? JSON.stringify(resolveColumnName(owner, ctx?.columnNamingStrategy))
+      : `${namesConst}.fields.${owner.name}.column`;
+    const ident = `\${${sql}.identifier(${column})}`;
+    return readsBuiltIns(scope) ? ` WHERE (${ident} = \${tenantId} OR ${ident} IS NULL)` : ` WHERE ${ident} = \${tenantId}`;
+  };
 
   const kind = source.effectiveKind === SOURCE_KIND_STORED_PROC ? "stored procedure" : "table function";
   w.doc(
@@ -177,10 +199,11 @@ export function writeCallableFile(w: TsWriter, entity: MetaObject, ctx?: RenderC
     `\`${namesConst === undefined ? procName : `${namesConst}.name`}\`.`,
     "Drizzle passes a parameterised SELECT — args bind in declaration order from",
     `the @parameterRef value-object${argsObject ? `, here ${argsObjectName}` : ""}.`,
+    ...(tenantKey === undefined ? [] : ["Only rows of `tenantId` come back; pass the signed-in actor's tenant, never one the caller sent."]),
   );
   w.block(`export async function ${fnName}(${signature}): Promise<${projectionType}[]> {`, () => {
     w.block("const r = await db.execute(", () => {
-      w.line(`${sql}\`SELECT * FROM ${procNameExpr}(${sqlArgList})\`,`);
+      w.line(`${sql}\`SELECT * FROM ${procNameExpr}(${sqlArgList})${tenantWhere()}\`,`);
     }, ");");
     w.line(`return r.rows.map((row) => ${projectionSchemaName}.parse(row as unknown));`);
   });

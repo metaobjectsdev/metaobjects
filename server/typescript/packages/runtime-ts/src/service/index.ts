@@ -32,6 +32,8 @@ export { timestampWire } from "../timestamp-wire.js";
 export { withWire } from "../wire-format.js";
 // The business-rules mechanics: permission point, state check, guarded update, hook contexts.
 export * from "./rules.js";
+// Tenant scoping: the tenant of the actor, and the condition every read and write carries.
+export * from "./tenant.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: the adopter's Drizzle database, table or transaction
 type Drizzle = any;
@@ -334,7 +336,8 @@ export interface ListSpec {
   readonly keyField?: string;
   /**
    * A condition every row of the list meets besides the query's filter: a single-table subtype's
-   * discriminator (`scopeCondition`), so its list answers its own rows only.
+   * discriminator (`scopeCondition`), so its list answers its own rows only, and a tenant's own rows
+   * (`tenantScope`). It stands beside the query's filter, so a caller's `or` never widens it.
    */
   readonly scope?: SQL;
 }
@@ -380,9 +383,13 @@ export async function listRows(db: Drizzle, src: Drizzle, query: ListQueryInput,
   return { rows, total: countRow?.c ?? 0 };
 }
 
-/** `cond`, and `scope` when there is one: a single-table subtype's row is addressed within its own rows. */
-export function scoped(cond: SQL, scope: SQL | undefined): SQL {
-  return scope === undefined ? cond : and(cond, scope)!;
+/**
+ * `cond`, and each of `scopes` that is there: a single-table subtype's row is addressed within its
+ * own rows, and a tenant's within the rows it owns.
+ */
+export function scoped(cond: SQL, ...scopes: readonly (SQL | undefined)[]): SQL {
+  const present = scopes.filter((s): s is SQL => s !== undefined);
+  return present.length === 0 ? cond : and(cond, ...present)!;
 }
 
 /** The condition a single-table subtype's rows meet: its discriminator `field` holds `value`. */
@@ -393,14 +400,21 @@ export function scopeCondition(table: Drizzle, field: string, value: string): SQ
 /**
  * The row a write to a write-through entity's table just wrote, read back through its replica
  * view by key, so the answer carries the view's derived columns. Answers the written row when the
- * view has none (it never 500s a write that succeeded).
+ * view has none (it never 500s a write that succeeded). `scope` is a condition the view's row meets
+ * too: the tenant the write ran for.
  */
-export async function readThroughView(db: Drizzle, view: Drizzle, keyField: string, written: Record<string, unknown>): Promise<Record<string, unknown>> {
-  return (await readOne(db, view, eq(view[keyField], written[keyField]))) ?? written;
+export async function readThroughView(
+  db: Drizzle,
+  view: Drizzle,
+  keyField: string,
+  written: Record<string, unknown>,
+  scope?: SQL,
+): Promise<Record<string, unknown>> {
+  return (await readOne(db, view, scoped(eq(view[keyField], written[keyField]), scope))) ?? written;
 }
 
 // How a read-only object (a projection, a served report) and a many-to-many traversal are read: the
 // same functions the flat routes call, so the service answers what they answer.
 export { readOnlyGet, readOnlyList, type ReadOnlyPage, type ReadOnlySpec } from "../read-only-read.js";
-export { m2mRelated, type M2mSpec } from "../m2m-read.js";
+export { m2mRelated, type M2mScopes, type M2mSpec } from "../m2m-read.js";
 export type { ReportExportSpec } from "../drizzle-fastify/report-export.js";

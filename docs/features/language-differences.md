@@ -40,6 +40,7 @@ project.
 | **List with no `api.pagination`** | First 50, max 1000 (`limit_too_large` above 1000) | First 50, max 1000 | First 50, max 1000 | First 50, max 1000 | First 50, max 1000 |
 | **Largest report page** | 10,000 rows, then 400 `report_too_large` | Same | Same | Same | Same |
 | **`api.pagination`, `api.unknownFields`, the validation `issues` list** | The same in every port; defined once in [api-contract.md](api-contract.md) ([page size](api-contract.md#sort--pagination), [unknown fields](api-contract.md#unknown-request-fields-apiunknownfields), [validation issues](api-contract.md#a-validation-error-lists-every-issue)) | | | | |
+| **Tenant scoping (`tenancy`)** | The generated service keeps each read and write to the actor's tenant ([tenancy.md](tenancy.md)) | Refuses to generate data access while it is set | Same as C# | Same as C# | Same as C# |
 | **Filter and sort errors** | 400 with `field`, plus `op`, `expected` and the allowed fields | 400 with `field` | 400 with `field` | 400 with `field` | 400 with `field` |
 | **`?status=active` (a bare field, not `filter[status][eq]`)** | 400 `filter.bare_field`, naming the form that works | 400 `filter.bare_field`, naming the form that works | Ignored: every row comes back | Ignored | Ignored |
 | **Filter extras beyond the nine operators** | `?search=`, `filter[or]` / `filter[and]`, leading-`%` refusal, filter-value format check | Same as TypeScript | None | None | None |

@@ -33,6 +33,7 @@
 
 import {
   FIELD_ATTR_FORM_EXCLUDE,
+  tenantOwnerFieldOf,
   LAYOUT_DATA_GRID_ATTR_COLUMNS,
   LAYOUT_DATA_GRID_ATTR_PAGE_SIZE,
   LAYOUT_SUBTYPE_DATA_GRID,
@@ -261,6 +262,7 @@ export function renderAgentUiPage(root: MetaRoot, apiPrefix = ""): string {
       const credentials = credentialFieldNames(obj, root);
       out.push("| Field | Label | Control | HTML type | Rules | Excluded | Filter | Sort |");
       out.push("|---|---|---|---|---|---|---|---|");
+      const tenantOwner = tenantOwnerFieldOf(obj, root);
       for (const f of descriptor.fields) {
         const node = byName.get(f.name);
         const cells = [
@@ -269,8 +271,8 @@ export function renderAgentUiPage(root: MetaRoot, apiPrefix = ""): string {
           controlCell(f),
           htmlTypeCell(f),
           f.rules.map(ruleText).join(" · "),
-          // The generated forms skip a credential exactly as they skip @formExclude.
-          node === undefined ? "" : flag(node.attr(FIELD_ATTR_FORM_EXCLUDE) === true || isCredentialField(node)),
+          // The generated forms skip a credential, and the owner of a tenant's row, exactly as they skip @formExclude.
+          node === undefined ? "" : flag(node.attr(FIELD_ATTR_FORM_EXCLUDE) === true || isCredentialField(node) || f.name === tenantOwner),
           node === undefined ? "" : flag(isFilterableField(node) && !credentials.has(f.name)),
           node === undefined ? "" : flag(isSortableField(node) && !credentials.has(f.name)),
         ];

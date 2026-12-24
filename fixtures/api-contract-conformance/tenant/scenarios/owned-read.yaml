@@ -1,0 +1,40 @@
+name: owned-read
+description: >
+  A row is read by its id and the caller's tenant: another tenant's row answers the same 404
+  as an id that does not exist.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/projects/1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { row: { id: 1, orgId: 1, name: "Apollo" } }
+  - id: r2
+    method: GET
+    path: "/api/projects/3"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r3
+    method: GET
+    path: "/api/projects/99"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r4
+    method: GET
+    path: "/api/projects/1"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r5
+    method: GET
+    path: "/api/projects/3"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { row: { id: 3, orgId: 2 } }

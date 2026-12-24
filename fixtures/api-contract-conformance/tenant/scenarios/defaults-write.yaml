@@ -1,0 +1,94 @@
+name: defaults-write
+description: >
+  Only the caller's own rows change. A built-in row is visible, so writing it is 403; another
+  tenant's is 404. Both stay as they were.
+requests:
+  - id: r1
+    method: PATCH
+    path: "/api/roles/3"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "sorter" }
+    expect:
+      status: 200
+      body: { row: { id: 3, name: "sorter" } }
+  - id: r2
+    method: PATCH
+    path: "/api/roles/1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "mine" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r3
+    method: PUT
+    path: "/api/roles/1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "mine" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r4
+    method: PATCH
+    path: "/api/roles/1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { bogus: [1] }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r5
+    method: DELETE
+    path: "/api/roles/2"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r6
+    method: PATCH
+    path: "/api/roles/4"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "mine" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r7
+    method: DELETE
+    path: "/api/roles/4"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r8
+    method: GET
+    path: "/api/roles?sort=id:asc"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { names: ["viewer", "editor", "auditor"] }
+  - id: r9
+    method: POST
+    path: "/api/roles"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "temp" }
+    expect:
+      status: 201
+      body: { row: { id: 5 } }
+  - id: r10
+    method: DELETE
+    path: "/api/roles/5"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r11
+    method: DELETE
+    path: "/api/roles/5"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 204
+  - id: r12
+    method: GET
+    path: "/api/roles/5"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }

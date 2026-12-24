@@ -222,6 +222,7 @@ def _collection_from_own_files(
         wire=wire,
         rules=rules,
         api=api,
+        tenancy_set=cfg.tenancy_set if cfg is not None else False,
         requirements_inherit=tuple(cfg.requirements_inherit if cfg is not None else []),
         reference_ids=frozenset(reference_file_ids.values()),
     )

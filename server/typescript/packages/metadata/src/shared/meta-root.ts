@@ -11,6 +11,7 @@ import { DEFAULT_PHYSICAL_NAMING, type PhysicalNaming } from "../naming.js";
 import { DEFAULT_WIRE_FORMAT, type WireFormat } from "../wire.js";
 import { DEFAULT_ENUM_DEFAULTS, type EnumDefaults } from "../enum-length.js";
 import type { ApiGuardMode, ApiPagination, UnknownFieldsMode } from "../api-pagination.js";
+import type { TenancySettings } from "../tenancy.js";
 import { DEFAULT_RULES_SETTINGS, type RulesSettings } from "../rules-settings.js";
 import { PACKAGE_SEPARATOR } from "./structural.js";
 import type { RegisteredModelRule } from "../model-rules.js";
@@ -57,6 +58,13 @@ export class MetaRoot extends MetaData {
    * `WARN_ROUTES_UNGUARDED` from `meta verify`).
    */
   apiGuard: ApiGuardMode | undefined = undefined;
+
+  /**
+   * The project's tenant scoping (`tenancy` in `.metaobjects/config.json`, ADR-0072), set by
+   * the project-aware load and read through `tenancyOf`. Undefined when the project declares
+   * none, and then no generator's output changes.
+   */
+  tenancy: TenancySettings | undefined = undefined;
 
   /**
    * The project's business-rules settings (`rules` and `verify.lifecycle` in

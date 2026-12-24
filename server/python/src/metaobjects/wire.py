@@ -77,4 +77,5 @@ def attach_wire(root: "MetaData", project_dir: Path) -> "MetaData":
     # ADR-0066 — the business-rules settings travel with the wire setting: same file, same load sites.
     root.rules_settings = cfg.rules if cfg is not None else RulesSettings()  # type: ignore[attr-defined]
     root.api = cfg.api if cfg is not None else ApiSettings()  # type: ignore[attr-defined]
+    root.tenancy_set = cfg.tenancy_set if cfg is not None else False  # type: ignore[attr-defined]
     return root

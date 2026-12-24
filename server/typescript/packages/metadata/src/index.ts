@@ -532,6 +532,15 @@ export {
 } from "./api-pagination.js";
 export type { ApiGuardMode, ApiPagination, UnknownFieldsMode } from "./api-pagination.js";
 
+// Tenant scoping (ADR-0072): the `tenancy` block of .metaobjects/config.json and the one
+// classification every generator that emits data access reads.
+export {
+  CONFIG_KEY_TENANCY, TENANCY_KEY_TENANT, TENANCY_KEY_SHARED, TENANCY_KEY_OWNED_BY, TENANCY_KEY_SHARED_DEFAULTS,
+  TENANT_CLASS_TENANT, TENANT_CLASS_OWNED, TENANT_CLASS_SHARED, TENANT_CLASS_SHARED_DEFAULTS, TENANT_CLASSES,
+  TenancyError, tenancyOf, tenantEntityOf, classifyTenancy, reportTenantOwner, tenantOwnerFieldOf,
+} from "./tenancy.js";
+export type { TenancySettings, TenantClass, TenantClassification, TenantScopedClass } from "./tenancy.js";
+
 // Wire format (ADR-0019 Amendment 2): the `wire` block of .metaobjects/config.json.
 export {
   WIRE_DECIMALS, WIRE_NULL_MEMBERS, WIRE_DURATIONS, WIRE_KEY_DECIMALS, WIRE_KEY_NULL_MEMBERS, WIRE_KEY_DURATIONS,

@@ -28,6 +28,7 @@ import java.io.OutputStream
 import java.io.PrintWriter
 import java.nio.file.Path
 import java.nio.file.Paths
+import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.GeneratedFileWriter
 
 /**
@@ -88,6 +89,7 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
     override fun getFilterClass(): Class<MetaObject> = MetaObject::class.java
 
     override fun execute(loader: MetaDataLoader) {
+        TenancyRefusal.refuseDataAccess(this, loader)
         parseArgs()
         val outRoot = Paths.get(outDir.absolutePath)
 

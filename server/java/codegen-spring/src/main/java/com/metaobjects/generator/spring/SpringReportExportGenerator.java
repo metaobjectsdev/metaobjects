@@ -23,6 +23,7 @@ import com.metaobjects.generator.direct.MultiFileDirectGeneratorBase;
 import com.metaobjects.generator.util.GeneratedFileWriter;
 import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.generator.util.JavaIdentifiers;
+import com.metaobjects.generator.util.TenancyRefusal;
 import com.metaobjects.generator.util.RestSurfaceGate;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.object.MetaObject;
@@ -138,6 +139,7 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
 
     @Override
     public void execute(MetaDataLoader loader) {
+        TenancyRefusal.refuseDataAccess(this, loader);
         parseArgs();
         int maxRows = Integer.parseInt(getArg(ARG_MAX_ROWS, String.valueOf(DEFAULT_MAX_ROWS)));
         if (maxRows < 1) {

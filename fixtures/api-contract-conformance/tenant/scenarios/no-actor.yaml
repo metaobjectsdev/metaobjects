@@ -1,0 +1,348 @@
+name: no-actor
+description: >
+  A request with no actor is refused on every route of a tenant's rows, built-in ones
+  included: 401, never an empty 200. A shared object has no tenant to ask for, so it is still
+  read.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/projects"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r2
+    method: GET
+    path: "/api/projects?withCount=1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r3
+    method: GET
+    path: "/api/projects/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r4
+    method: POST
+    path: "/api/projects"
+    body: { name: "Delta", category: "web", budgetCents: 50 }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r5
+    method: PATCH
+    path: "/api/projects/1"
+    body: { name: "X" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r6
+    method: PUT
+    path: "/api/projects/1"
+    body: { name: "Delta", category: "web", budgetCents: 50 }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r7
+    method: DELETE
+    path: "/api/projects/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r8
+    method: GET
+    path: "/api/projects/1/labels"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r9
+    method: GET
+    path: "/api/orgs"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r10
+    method: GET
+    path: "/api/orgs/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r11
+    method: PATCH
+    path: "/api/orgs/1"
+    body: { name: "X" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r12
+    method: DELETE
+    path: "/api/orgs/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r13
+    method: GET
+    path: "/api/project_summaries"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r14
+    method: GET
+    path: "/api/project_summaries/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r15
+    method: GET
+    path: "/api/category_totals"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r16
+    method: GET
+    path: "/api/documents"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r17
+    method: GET
+    path: "/api/documents/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r18
+    method: GET
+    path: "/api/documents/invoice"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r19
+    method: POST
+    path: "/api/documents/invoice"
+    body: { title: "P", amountCents: 1 }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r20
+    method: GET
+    path: "/api/roles"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r21
+    method: GET
+    path: "/api/roles/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r22
+    method: POST
+    path: "/api/roles"
+    body: { name: "X" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r23
+    method: PATCH
+    path: "/api/roles/1"
+    body: { name: "X" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r24
+    method: DELETE
+    path: "/api/roles/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r25
+    method: GET
+    path: "/api/members/1/extraRoles"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r26
+    method: GET
+    path: "/api/tasks"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r27
+    method: GET
+    path: "/api/tasks/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r28
+    method: POST
+    path: "/api/tasks"
+    body: { projectId: 1, title: "X" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r29
+    method: PATCH
+    path: "/api/tasks/1"
+    body: { title: "X" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r30
+    method: DELETE
+    path: "/api/tasks/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r31
+    method: GET
+    path: "/api/labels"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r32
+    method: GET
+    path: "/api/labels/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r33
+    method: POST
+    path: "/api/labels"
+    body: { name: "X" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r34
+    method: PATCH
+    path: "/api/labels/1"
+    body: { name: "X" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r35
+    method: DELETE
+    path: "/api/labels/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r36
+    method: GET
+    path: "/api/members"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r37
+    method: GET
+    path: "/api/members/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r38
+    method: POST
+    path: "/api/members"
+    body: { name: "X", roleId: 1 }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r39
+    method: PATCH
+    path: "/api/members/1"
+    body: { name: "X" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r40
+    method: DELETE
+    path: "/api/members/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r41
+    method: GET
+    path: "/api/project_labels"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r42
+    method: GET
+    path: "/api/project_labels/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r43
+    method: POST
+    path: "/api/project_labels"
+    body: { projectId: 2, labelId: 3 }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r44
+    method: PATCH
+    path: "/api/project_labels/1"
+    body: { labelId: 3 }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r45
+    method: DELETE
+    path: "/api/project_labels/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r46
+    method: GET
+    path: "/api/documents/memo"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r47
+    method: GET
+    path: "/api/documents/memo/2"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r48
+    method: POST
+    path: "/api/documents/memo"
+    body: { title: "X", body: "X" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r49
+    method: PATCH
+    path: "/api/documents/memo/2"
+    body: { title: "X" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r50
+    method: DELETE
+    path: "/api/documents/memo/2"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r51
+    method: GET
+    path: "/api/documents/invoice/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r52
+    method: PATCH
+    path: "/api/documents/invoice/1"
+    body: { title: "X" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r53
+    method: DELETE
+    path: "/api/documents/invoice/1"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r54
+    method: GET
+    path: "/api/regions?sort=id:asc"
+    expect:
+      status: 200
+      body: { ids: [1, 2] }

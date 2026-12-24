@@ -40,6 +40,7 @@ pub const CONFIG_TOP_LEVEL_KEYS: &[&str] = &[
     "naming",
     "wire",
     "api",
+    "tenancy",
     "enums",
     "rules",
     "csharp",
@@ -335,6 +336,10 @@ pub struct Config {
     pub naming: Option<NamingConfig>,
     pub wire: Option<WireConfig>,
     pub api: Option<ApiConfig>,
+    /// Whether the project sets `tenancy` (ADR-0072). This port does not scope generated data access
+    /// to a tenant yet, so it reads only that the key is there, and the generators that read and
+    /// write rows refuse; the block itself is the TypeScript port's to validate.
+    pub tenancy_set: bool,
     pub enums: Option<EnumDefaults>,
     /// `rules.*` and `verify.lifecycle.*`, each absent key at its default.
     pub rules: RulesSettings,
@@ -359,6 +364,7 @@ impl Default for Config {
             naming: None,
             wire: None,
             api: None,
+            tenancy_set: false,
             enums: None,
             rules: RulesSettings::default(),
             csharp: None,
@@ -1251,12 +1257,13 @@ pub fn parse_config(
                     None => issues.add("verify", "\"verify\" must be an object"),
                     Some(vo) => {
                         if let Some(k) = vo.keys().find(|k| {
-                            !["handEdits", "lifecycle", "requirements"].contains(&k.as_str())
+                            !["handEdits", "lifecycle", "requirements", "tenancy"]
+                                .contains(&k.as_str())
                         }) {
                             issues.add(
                                 "verify",
                                 format!(
-                                    "\"verify\" has an unknown key \"{k}\" (expected \"handEdits\", \"lifecycle\" or \"requirements\")"
+                                    "\"verify\" has an unknown key \"{k}\" (expected \"handEdits\", \"lifecycle\", \"requirements\" or \"tenancy\")"
                                 ),
                             );
                         }
@@ -1323,6 +1330,7 @@ pub fn parse_config(
             if let Some(v) = o.get("api") {
                 cfg.api = parse_api(v, &mut issues);
             }
+            cfg.tenancy_set = o.contains_key("tenancy");
             if let Some(v) = o.get("enums") {
                 cfg.enums = parse_enums(v, &mut issues);
             }

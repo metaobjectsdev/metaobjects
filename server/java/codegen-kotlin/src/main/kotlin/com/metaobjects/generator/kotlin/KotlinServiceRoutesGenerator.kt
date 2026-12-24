@@ -18,6 +18,7 @@ import com.metaobjects.field.MetaField
 import com.metaobjects.generator.FileEmittingGenerator
 import com.metaobjects.generator.FileEmittingGenerator.EmittedFile
 import com.metaobjects.generator.util.OperationWalk
+import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.OperationWalk.Operation
 import com.metaobjects.loader.MetaDataLoader
 import java.util.Locale
@@ -42,6 +43,7 @@ import java.util.Locale
 open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
 
     override fun generate(loader: MetaDataLoader): List<EmittedFile> {
+        TenancyRefusal.refuseDataAccess(this, loader)
         val wire = WireFormat.of(loader.root)
         val files = ArrayList<EmittedFile>()
         for (pkg in OperationWalk.packagesOf(loader.root)) {

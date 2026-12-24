@@ -540,6 +540,8 @@ app.dependency_overrides[item_router.get_repository] = lambda: item_repo
   whenever `routes` or `service-routes` is wired. Set `"api": {"guard": "open"}` to silence the
   advisory deliberately. Gated by the api-contract `guarded/` sub-corpus in both output layouts
   (`tests/integration/test_api_contract_guarded.py`).
+- With `tenancy` set in `.metaobjects/config.json`, every generator that writes routes or services refuses to run: this port
+  does not scope generated data access to a tenant yet ([tenant scoping](../features/tenancy.md#other-languages)).
 
 ### Decimals and null members on the wire
 

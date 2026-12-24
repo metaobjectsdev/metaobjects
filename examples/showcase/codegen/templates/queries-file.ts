@@ -33,6 +33,7 @@ import { hasItemRoute } from "@metaobjectsdev/codegen-ts/engine";
 import { hasAutoSetFields, hasInsertRefinements } from "./zod-validators.js";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
 import { str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
+import { finderTenant, isTenantOwnerField } from "./finder-tenant.js";
 
 /**
  * The `<Entity>.queries.ts` module. The `Db` type alias it opens with is the dialect-correct
@@ -123,8 +124,13 @@ export function writeQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContex
   // referencing rows with a plain, single-query, framework-free read. FK field
   // names are unique within the entity, so the finder names never collide — the
   // same-pair case (3 FKs to one target) yields 3 distinct finders.
-  for (const fk of reverseFksFor(obj)) sections.push(() => writeReverseFinderFns(w, obj, fk, ctx));
+  for (const fk of finderFksFor(obj, ctx)) sections.push(() => writeReverseFinderFns(w, obj, fk, ctx));
   writeSections(w, sections);
+}
+
+/** The references `obj` gets finders by: all but the one that names its tenant (ADR-0072). */
+function finderFksFor(obj: MetaObject, ctx: RenderContext): ReturnType<typeof reverseFksFor> {
+  return reverseFksFor(obj).filter((fk) => !isTenantOwnerField(obj, fk.fkField, ctx));
 }
 
 /** The header every queries module opens with; `note` follows the source line after ` — `. */
@@ -174,15 +180,17 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
     sections.push(() => {
       const { fieldName: pkField, tsType: pkType } = getPkInfo(obj, ctx);
       const eq = w.use("eq", "drizzle-orm");
-      w.block(`export async function ${findByIdFnName(entityName)}(db: Db, ${pkField}: ${pkType}): Promise<${entityName} | null> {`, () => {
-        w.line(`const [row] = await db.select().from(${viewVar}).where(${eq}(${viewVar}.${pkField}, ${pkField})).limit(1);`);
+      const tenant = finderTenant(w, obj, ctx, pkField);
+      w.block(`export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${entityName} | null> {`, () => {
+        w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(`${eq}(${viewVar}.${pkField}, ${pkField})`, viewVar, "read")}).limit(1);`);
         w.line("return row ?? null;");
       });
     });
   }
   sections.push(() => {
-    w.block(`export async function ${listFnName(obj)}(db: Db, opts?: { limit?: number; offset?: number }): Promise<${entityName}[]> {`, () => {
-      writePagedSelect(w, `db.select().from(${viewVar}).$dynamic()`);
+    const tenant = finderTenant(w, obj, ctx);
+    w.block(`export async function ${listFnName(obj)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${entityName}[]> {`, () => {
+      writePagedSelect(w, `db.select().from(${viewVar})${tenant.where(viewVar, "read")}.$dynamic()`);
       w.line("return q;");
     });
   });
@@ -236,15 +244,19 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   // plus whatever `$returningId()` reports (AUTO_INCREMENT / `$defaultFn`).
   const returning = supportsReturning(ctx.dialect);
   const insertReturningView = (fnName: string, schemaName: string) => () => {
-    w.block(`export async function ${fnName}(db: Db, data: ${useSchemaInputType(w, schemaName)}): Promise<${entityName}> {`, () => {
+    const tenant = finderTenant(w, obj, ctx, "data");
+    // The tenant's own create takes no tenant, so its new row is read back by key alone.
+    const readBack = (cond: string) => (tenant.insertParam === "" ? cond : tenant.and(cond, viewVar, "write"));
+    w.block(`export async function ${fnName}(db: Db, ${tenant.insertParam}data: ${useSchemaInputType(w, schemaName)}): Promise<${entityName}> {`, () => {
       w.line(`const validated = ${schemaName}.parse(data);`);
+      tenant.checkInsert();
       if (returning) {
-        w.line(`const [${singularVar}] = await db.insert(${tableVar}).values(validated).returning();`);
-        w.line(`const [row] = await db.select().from(${viewVar}).where(${viewByAllPk(`${singularVar}!`)}).limit(1);`);
+        w.line(`const [${singularVar}] = await db.insert(${tableVar}).values(${tenant.stamped("validated")}).returning();`);
+        w.line(`const [row] = await db.select().from(${viewVar}).where(${readBack(viewByAllPk(`${singularVar}!`))}).limit(1);`);
       } else {
-        w.line(`const [inserted] = await db.insert(${tableVar}).values(validated).$returningId();`);
+        w.line(`const [inserted] = await db.insert(${tableVar}).values(${tenant.stamped("validated")}).$returningId();`);
         w.line("const written = { ...validated, ...inserted } as Record<string, unknown>;");
-        w.line(`const [row] = await db.select().from(${viewVar}).where(${viewByAllPk("written")}).limit(1);`);
+        w.line(`const [row] = await db.select().from(${viewVar}).where(${readBack(viewByAllPk("written"))}).limit(1);`);
       }
       w.line("return row!;");
     });
@@ -252,19 +264,28 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
 
   const updateFn = () => {
     const eq = w.use("eq", "drizzle-orm");
-    w.block(`export async function ${updateFnName(entityName)}(db: Db, ${pkField}: ${pkType}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
+    const tenant = finderTenant(w, obj, ctx, pkField, "patch");
+    w.block(`export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
       w.line(`const validated = ${entityName}UpdateSchema.parse(patch);`);
       w.line("// PATCH-5: an empty patch is a no-op — return the current (view) row.");
-      writeIf(w, "Object.keys(validated).length === 0", `return ${findByIdFnName(entityName)}(db, ${pkField});`);
-      const where = `.where(${eq}(${tableVar}.${pkField}, ${pkField}))`;
+      const readWritable = () => {
+        w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(`${eq}(${viewVar}.${pkField}, ${pkField})`, viewVar, "write")}).limit(1);`);
+        w.line("return row ?? null;");
+      };
+      if (tenant.builtIns) {
+        w.block("if (Object.keys(validated).length === 0) {", readWritable);
+      } else {
+        writeIf(w, "Object.keys(validated).length === 0", `return ${findByIdFnName(entityName)}(db, ${tenant.arg}${pkField});`);
+      }
+      tenant.checkUpdate(pkField);
+      const where = `.where(${tenant.and(`${eq}(${tableVar}.${pkField}, ${pkField})`, tableVar, "write")})`;
       if (returning) {
         w.line(`const updated = await db.update(${tableVar}).set(validated)${where}.returning();`);
         writeIf(w, "updated.length === 0", "return null;");
       } else {
         w.line(`await db.update(${tableVar}).set(validated)${where};`);
       }
-      w.line(`const [row] = await db.select().from(${viewVar}).where(${eq}(${viewVar}.${pkField}, ${pkField})).limit(1);`);
-      w.line("return row ?? null;");
+      readWritable();
     });
   };
 
@@ -279,7 +300,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
     () => writeDeleteByIdFn(w, obj, ctx),
   ];
   // Reverse finders are reads → route to the view.
-  for (const fk of reverseFksFor(obj)) sections.push(() => writeReverseFinderFns(w, obj, fk, ctx, viewVar));
+  for (const fk of finderFksFor(obj, ctx)) sections.push(() => writeReverseFinderFns(w, obj, fk, ctx, viewVar));
   writeSections(w, sections);
 }
 
@@ -310,14 +331,17 @@ function writeTphQueriesFile(w: TsWriter, base: MetaObject, ctx: RenderContext):
   const eq = w.use("eq", "drizzle-orm");
   const byPk = `${eq}(${table}.${pkField}, ${pkField})`;
 
+  const tenant = finderTenant(w, base, ctx, pkField);
+  const baseByPk = tenant.and(byPk, table, "read");
+
   // --- Polymorphic base reads ---
   const sections: Array<() => void> = [
-    () => w.block(`export async function find${baseName}ById(db: Db, ${pkField}: ${pkType}): Promise<${baseType} | null> {`, () => {
-      w.line(`const [row] = await db.select().from(${table}).where(${byPk}).limit(1);`);
+    () => w.block(`export async function find${baseName}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${baseType} | null> {`, () => {
+      w.line(`const [row] = await db.select().from(${table}).where(${baseByPk}).limit(1);`);
       w.line(`return row ? ${parse}(row) : null;`);
     }),
-    () => w.block(`export async function ${listFnName(base)}(db: Db, opts?: { limit?: number; offset?: number }): Promise<${baseType}[]> {`, () => {
-      writePagedSelect(w, `db.select().from(${table}).$dynamic()`);
+    () => w.block(`export async function ${listFnName(base)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${baseType}[]> {`, () => {
+      writePagedSelect(w, `db.select().from(${table})${tenant.where(table, "read")}.$dynamic()`);
       w.line("const rows = await q;");
       w.line(`return rows.map((r) => ${parse}(r));`);
     }),
@@ -355,24 +379,28 @@ function writeTphSubtypeFns(
   const eq = w.use("eq", "drizzle-orm");
   const and = w.use("and", "drizzle-orm");
   const byDisc = `${eq}(${table}.${discField}, ${valueLit})`;
-  const scoped = `.where(${and}(${byPk}, ${byDisc}))`;
+  const tenant = finderTenant(w, sub, ctx, pkField, "data");
+  const inReach = (reach: "read" | "write") => (tenant.param === "" ? `${and}(${byPk}, ${byDisc})` : tenant.and(`${byPk}, ${byDisc}`, table, reach));
+  const readable = `.where(${inReach("read")})`;
+  const scoped = `.where(${inReach("write")})`;
   const returning = supportsReturning(ctx.dialect);
 
-  w.block(`export async function ${listFnName(sub)}(db: Db, opts?: { limit?: number; offset?: number }): Promise<${subType}[]> {`, () => {
-    writePagedSelect(w, `db.select().from(${table}).where(${byDisc}).$dynamic()`);
+  w.block(`export async function ${listFnName(sub)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${subType}[]> {`, () => {
+    writePagedSelect(w, `db.select().from(${table}).where(${tenant.and(byDisc, table, "read")}).$dynamic()`);
     w.line("const rows = await q;");
     w.line(`return rows.map((r) => ${subSchema}.parse(r));`);
   });
   w.blank();
-  w.block(`export async function find${sub.name}ById(db: Db, ${pkField}: ${pkType}): Promise<${subType} | null> {`, () => {
-    w.line(`const [row] = await db.select().from(${table})${scoped}.limit(1);`);
+  w.block(`export async function find${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${subType} | null> {`, () => {
+    w.line(`const [row] = await db.select().from(${table})${readable}.limit(1);`);
     w.line(`return row ? ${subSchema}.parse(row) : null;`);
   });
   w.blank();
   if (!returning) w.line("// No RETURNING on this dialect: each write reads the row back by key.");
-  w.block(`export async function create${sub.name}(db: Db, data: ${subCreate}): Promise<${subType}> {`, () => {
+  w.block(`export async function create${sub.name}(db: Db, ${tenant.insertParam}data: ${subCreate}): Promise<${subType}> {`, () => {
     w.line(`const validated = ${subInsert}.parse(data);`);
-    const insert = `await db.insert(${table}).values({ ...validated, ${discField}: ${valueLit} })`;
+    tenant.checkInsert();
+    const insert = `await db.insert(${table}).values({ ...validated${tenant.stamp}, ${discField}: ${valueLit} })`;
     if (returning) {
       w.line(`const [row] = ${insert}.returning();`);
       w.line(`return ${subSchema}.parse(row!);`);
@@ -381,11 +409,12 @@ function writeTphSubtypeFns(
     w.line(`const [inserted] = ${insert}.$returningId();`);
     w.line(`const key = (validated as { ${pkField}?: ${pkType} }).${pkField} ?? (inserted as { ${pkField}?: ${pkType} } | undefined)?.${pkField};`);
     writeIf(w, "key === undefined", `throw new Error("${sub.name}: the insert produced no ${pkField}");`);
-    w.line(`return (await find${sub.name}ById(db, key))!;`);
+    w.line(`return (await find${sub.name}ById(db, ${tenant.insertParam === tenant.param ? tenant.arg : "key, "}key))!;`);
   });
   w.blank();
-  w.block(`export async function update${sub.name}ById(db: Db, ${pkField}: ${pkType}, data: Partial<${subCreate}>): Promise<${subType} | null> {`, () => {
+  w.block(`export async function update${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}, data: Partial<${subCreate}>): Promise<${subType} | null> {`, () => {
     w.line(`const validated = ${subPartial}.partial().parse(data) as Record<string, unknown>;`);
+    tenant.checkUpdate(pkField, true);
     w.line(`// The discriminator is immutable — a ${sub.name} can never become another subtype.`);
     w.line(`const { [${str(discField)}]: _disc, ...safe } = validated;`);
     if (returning) {
@@ -396,16 +425,26 @@ function writeTphSubtypeFns(
     w.block("if (Object.keys(safe).length > 0) {", () => {
       w.line(`await db.update(${table}).set(safe)${scoped};`);
     });
-    w.line(`return find${sub.name}ById(db, ${pkField});`);
+    if (tenant.builtIns) {
+      w.line(`const [row] = await db.select().from(${table})${scoped}.limit(1);`);
+      w.line(`return row ? ${subSchema}.parse(row) : null;`);
+      return;
+    }
+    w.line(`return find${sub.name}ById(db, ${tenant.arg}${pkField});`);
   });
   w.blank();
-  w.block(`export async function delete${sub.name}ById(db: Db, ${pkField}: ${pkType}): Promise<boolean> {`, () => {
+  w.block(`export async function delete${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<boolean> {`, () => {
     if (returning) {
       w.line(`const deleted = await db.delete(${table})${scoped}.returning();`);
       w.line("return deleted.length > 0;");
       return;
     }
-    writeIf(w, `(await find${sub.name}ById(db, ${pkField})) === null`, "return false;");
+    if (tenant.builtIns) {
+      w.line(`const existing = await db.select({ key: ${table}.${pkField} }).from(${table})${scoped}.limit(1);`);
+      writeIf(w, "existing.length === 0", "return false;");
+    } else {
+      writeIf(w, `(await find${sub.name}ById(db, ${tenant.arg}${pkField})) === null`, "return false;");
+    }
     w.line(`await db.delete(${table})${scoped};`);
     w.line("return true;");
   });

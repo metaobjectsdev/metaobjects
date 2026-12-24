@@ -31,6 +31,10 @@ public class MetaRoot(TypeId typeId, string name) : MetaData(typeId, name)
     /// project-aware load as <see cref="WireFormat"/> and read by codegen through <see cref="ApiSettings.Of"/>.</summary>
     public ApiSettings Api { get; set; } = ApiSettings.Default;
 
+    /// <summary>ADR-0072 — whether the project sets <c>tenancy</c>, set by the same project-aware load as
+    /// <see cref="Api"/>. Codegen then refuses the generators that read and write rows.</summary>
+    public bool TenancySet { get; set; }
+
     /// <summary>ADR-0066 — the project's business-rules settings (<c>rules</c> and <c>verify</c> in
     /// <c>.metaobjects/config.json</c>), set by the same project-aware load as <see cref="WireFormat"/>.
     /// Codegen reads <c>rules.lifecycle.commands</c> from here to know which transitions derive a

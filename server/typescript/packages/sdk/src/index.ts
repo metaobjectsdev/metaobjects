@@ -16,7 +16,7 @@
 // shows `resolveCollection`, the documented single authority for locating a project.
 
 // Config
-export { ConfigSchema, DEFAULT_CONFIG, loadConfig, setConfigWarningSink, splitUnknownTopLevelKeys, CONFIG_TOP_LEVEL_KEYS, saveConfig, AllowTokenEnum, physicalNamingFromConfig, wireFormatFromConfig, enumDefaultsFromConfig, rulesSettingsFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, apiGuardFromConfig, HAND_EDITS_POLICIES, type HandEditsPolicy } from "./config.js";
+export { ConfigSchema, DEFAULT_CONFIG, loadConfig, setConfigWarningSink, splitUnknownTopLevelKeys, CONFIG_TOP_LEVEL_KEYS, saveConfig, AllowTokenEnum, physicalNamingFromConfig, wireFormatFromConfig, enumDefaultsFromConfig, rulesSettingsFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, apiGuardFromConfig, tenancyFromConfig, HAND_EDITS_POLICIES, type HandEditsPolicy } from "./config.js";
 export type { Config } from "./config.js";
 
 // Settings (ADR-0070, calls 5 and 13): `.metaobjects/settings.json`, read by TypeScript only,

@@ -46,6 +46,7 @@ import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.metaobjects.generator.util.TenancyRefusal;
 import com.metaobjects.generator.util.GeneratedFileWriter;
 
 /**
@@ -177,6 +178,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     @Override
     public void execute(MetaDataLoader loader) {
+        TenancyRefusal.refuseDataAccess(this, loader);
         parseArgs();
         runtimePackage = getArg(ARG_RUNTIME_PACKAGE, RUNTIME_PACKAGE);
         reportMaxRows = Integer.parseInt(getArg(ARG_REPORT_MAX_ROWS, String.valueOf(DEFAULT_REPORT_MAX_ROWS)));

@@ -69,6 +69,7 @@ export const ENGINE_MODULES: readonly string[] = [
   "codegen-ts/src/routes-expose.ts",
   "codegen-ts/src/rules-walk.ts",
   "codegen-ts/src/security-tests-walk.ts",
+  "codegen-ts/src/service-tenancy.ts",
   "codegen-ts/src/service-walk.ts",
   "codegen-ts/src/source-detect.ts",
   "codegen-ts/src/templates/entity-ui-descriptor.ts",

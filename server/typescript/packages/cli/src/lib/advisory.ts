@@ -118,6 +118,7 @@ export const RULE_REFERENTIAL_ACTION_CONFLICT = "overridden-referential-action";
 export const RULE_UNENFORCED_LIFECYCLE = "unenforced-lifecycle";
 export const RULE_ROUTES_UNGUARDED = "WARN_ROUTES_UNGUARDED";
 export const RULE_HIDDEN_FIELD_WRITABLE = "WARN_HIDDEN_FIELD_WRITABLE";
+export const RULE_TENANCY_PREFIX = "WARN_TENANT_";
 export const RULE_VIEW_SELECTS_STAR = "view-selects-star";
 // The self-cleanup rows (cleanup-advisory.ts). Spelled here too so the help lines below need
 // no import from the scanner.
@@ -151,6 +152,11 @@ const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (
     matches: (r) => r === RULE_HIDDEN_FIELD_WRITABLE,
     line: (n) =>
       `${n} view.hidden field(s) still accepted on API write — see antiPatterns.rows[] (rule "${RULE_HIDDEN_FIELD_WRITABLE}")`,
+  },
+  {
+    matches: (r) => r.startsWith(RULE_TENANCY_PREFIX),
+    line: (n) =>
+      `${n} key(s) that tie tenants to one database — see antiPatterns.rows[] (rule "${RULE_TENANCY_PREFIX}<name>")`,
   },
   {
     matches: (r) => r === RULE_VIEW_SELECTS_STAR,
@@ -319,6 +325,13 @@ export function routesUnguardedRows(
     construct: f.construct,
     message: f.message,
   }));
+}
+
+/** Keys that tie tenants to one database (ADR-0072 section 4), in the same row shape. */
+export function tenancyRows(
+  findings: readonly { rule: string; file: string; construct: string; message: string }[],
+): AdvisoryFindingRow[] {
+  return findings.map((f) => ({ file: f.file, line: 0, rule: f.rule, construct: f.construct, message: f.message }));
 }
 
 /**

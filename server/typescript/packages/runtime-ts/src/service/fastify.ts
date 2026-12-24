@@ -5,6 +5,7 @@
 
 import type { FastifyReply } from "fastify";
 import type { OpResult, ReadOnlyPage } from "./index.js";
+import { refusedWriteBody, type RefusedWriteResource } from "./refused-write.js";
 import { EXPORT_CONTENT_TYPES, exportContentDisposition, renderExport, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
 
 export { withContractErrorHandler } from "../drizzle-fastify/route-error-handler.js";
@@ -28,8 +29,8 @@ export function sendOpResult<T>(
 }
 
 /** The body a read-only object answers a write with: `405 { "error": "method_not_allowed" }`. */
-export function methodNotAllowed(method: string, resource: "projection" | "report"): { error: string; message: string } {
-  return { error: "method_not_allowed", message: `${method} is not supported on a ${resource} (read-only).` };
+export function methodNotAllowed(method: string, resource: RefusedWriteResource): { error: string; message: string } {
+  return refusedWriteBody(method, resource);
 }
 
 /**

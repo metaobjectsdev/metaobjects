@@ -14,6 +14,7 @@ import com.metaobjects.generator.FileEmittingGenerator
 import com.metaobjects.generator.FileEmittingGenerator.EmittedFile
 import com.metaobjects.generator.util.CrudPermissions
 import com.metaobjects.generator.util.OperationWalk
+import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.OperationWalk.Operation
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.`object`.MetaObject
@@ -48,6 +49,7 @@ import java.util.TreeSet
 open class KotlinServiceGenerator : FileEmittingGenerator() {
 
     override fun generate(loader: MetaDataLoader): List<EmittedFile> {
+        TenancyRefusal.refuseDataAccess(this, loader)
         val guardRequired = ApiSettings.of(loader.root).isGuardRequired
         val opPackages = TreeMap<String, OperationWalk.Package>()
         for (pkg in OperationWalk.packagesOf(loader.root)) {

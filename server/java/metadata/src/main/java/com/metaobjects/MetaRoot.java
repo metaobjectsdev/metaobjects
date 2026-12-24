@@ -239,6 +239,19 @@ public class MetaRoot extends MetaData implements com.metaobjects.database.Physi
         this.apiSettings = (apiSettings != null) ? apiSettings : com.metaobjects.config.ApiSettings.DEFAULT;
     }
 
+    /** Whether the project sets {@code tenancy} (ADR-0072), set by the same project-aware load. */
+    private transient boolean tenancySet;
+
+    /** Whether the project sets {@code tenancy}: the generators that read and write rows then refuse. */
+    public boolean isTenancySet() {
+        return tenancySet;
+    }
+
+    /** Records whether the project sets {@code tenancy}. */
+    public void setTenancySet(boolean tenancySet) {
+        this.tenancySet = tenancySet;
+    }
+
     /**
      * The project's {@code rules} block (ADR-0066), set by the same project-aware load. The service
      * generators read {@code rules.permissions.names} from it. A tree loaded with no project takes the defaults.

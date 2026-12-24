@@ -2,6 +2,7 @@ import type { MetaObject } from "@metaobjectsdev/metadata";
 import type { Generator, GenContext, EmittedFile } from "../generator.js";
 import { DEFAULT_OUTPUT_LAYOUT, entityOutputPath } from "../import-path.js";
 import { effectivePackage } from "../docs-paths.js";
+import { refuseTenantScoped } from "../service-tenancy.js";
 import { isReport } from "../source-detect.js";
 import {
   DEFAULT_EXPORT_MAX_ROWS, DEFAULT_XML_NULLS, EXPORT_WRITERS_BASENAME,
@@ -61,6 +62,7 @@ export function reportExport(opts?: ReportExportOpts): Generator {
       ];
       // One module per report `meta gen <Entity>` named; the writers above serve them all.
       for (const report of reports.filter((r) => ctx.selected?.(r) ?? true)) {
+        refuseTenantScoped("report-export", report, ctx.loadedRoot, "The flat list route it extends is not generated for this report either; leave the report out with this generator's `filter`.");
         const pkg = effectivePackage(report);
         out.push({
           path: entityOutputPath(layout, pkg, `${report.name}.export.ts`),

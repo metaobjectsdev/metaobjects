@@ -17,7 +17,7 @@
 // back. Reads open no write transaction and call no hooks. The mechanics are
 // `@metaobjectsdev/runtime-ts/service`; what runs, against which schema and table, is written here.
 
-import { TYPE_FIELD, crudPermission, resolveColumnName, type MetaObject } from "@metaobjectsdev/metadata";
+import { TYPE_FIELD, crudPermission, resolveColumnName, type MetaObject, type TenantScopedClass } from "@metaobjectsdev/metadata";
 import { pkInfoOf } from "../pk-resolver.js";
 import { hasInsertRefinements } from "./zod-validators.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
@@ -32,6 +32,7 @@ import {
   fastifyTransportPath,
   honoTransportPath,
   queryMemberKinds,
+  operationNeedsTenant,
   serviceHonoRoutesName,
   runtimeSpecifierFrom,
   serviceFactoryName,
@@ -48,6 +49,7 @@ import {
 } from "../service-walk.js";
 import { TsWriter, str } from "../writer/ts-writer.js";
 import { CodegenError } from "../errors.js";
+import { readsBuiltIns, stampsTenant, type TenantReferenceModel } from "../service-tenancy.js";
 
 /** One emitted file of the service or transport layer. */
 export interface ServiceFile {
@@ -190,19 +192,72 @@ function sourcesOf(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderConte
  * the storage table, which for a single-table subtype is its base's, scoped to its discriminator
  * value. The loader admits only an `object.entity` as an operation's target (ADR-0066).
  */
-function addressedOf(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderContext, runtime: string): { table: string; cond: () => string } {
+function addressedOf(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderContext, runtime: string): { table: string; cond: (reach: TenantReach) => string } {
   const table = w.use(ctx.collectionName(e.storage.name), modulesOf(path, e.storage, ctx).entity);
-  return { table, cond: () => addressedCond(w, e, table, table, runtime) };
+  return { table, cond: (reach) => addressedCond(w, e, table, table, runtime, reach) };
 }
+
+/**
+ * Which rows a statement may reach (ADR-0072 §5): a `read` answers the built-in rows of a
+ * shared-defaults object beside the tenant's own, a `write` reaches the tenant's own only.
+ */
+type TenantReach = "read" | "write";
+
+/** The condition that keeps `on`'s rows to the tenant of the request, which the operation holds in `tenant`. */
+function tenantTerm(w: TsWriter, c: TenantScopedClass, on: string, runtime: string, reach: TenantReach): string {
+  const scope = reach === "read" && readsBuiltIns(c) ? "tenantOrBuiltInScope" : "tenantScope";
+  return `${w.use(scope, runtime)}(${on}, ${str(c.ownerField)}, tenant)`;
+}
+
+/** Resolve the tenant of the request from its actor: 401 with no actor, 403 with no tenant (ADR-0072 §3). */
+function emitRequireTenant(w: TsWriter, runtime: string): void {
+  w.line(`const tenant = await ${w.use("requireTenant", runtime)}(deps.tenantOf, opts.actor);`);
+}
+
+/** The rows a write's references may name: each is read once, in the tenant's reach, before the write. */
+function emitReferenceChecks(w: TsWriter, refs: readonly TenantReferenceModel[], values: string, current: string | undefined, path: string, ctx: RenderContext, runtime: string): void {
+  if (refs.length === 0) return;
+  w.line("// A reference names a row this tenant may see; another tenant's answers as one that does not exist.");
+  for (const r of refs) {
+    const table = w.use(ctx.collectionName(r.target.name), modulesOf(path, r.target, ctx).entity);
+    const fields = JSON.stringify(r.fields);
+    const spec = `{ table: ${table}, fields: ${fields}, scope: ${tenantTerm(w, r.scope, table, runtime, "read")} }`;
+    w.line(`await ${w.use("checkReference", runtime)}(tx, ${values}, ${spec}${current === undefined ? "" : `, ${current}`});`);
+  }
+}
+
+/** The context a hook or a body gets: with the tenant, in a package that has one. */
+function contextCall(w: TsWriter, runtime: string, tenant: boolean): string {
+  return tenant ? `${w.use("tenantContext", runtime)}(tx, opts.actor, tenant)` : `${w.use("handlerContext", runtime)}(tx, opts.actor)`;
+}
+
+/** Tell the event hook of a write: with the tenant, in a package that has one. */
+function emitWriteCall(w: TsWriter, runtime: string, event: string, tenant: boolean): string {
+  return tenant
+    ? `await ${w.use("emitTenantWrite", runtime)}(deps.events, ${event}, tx, tenant);`
+    : `await ${w.use("emitWrite", runtime)}(deps.events, ${event}, tx);`;
+}
+
+/** What a write says of a store that holds no transaction, in the generated header (ADR-0073 §3). */
+const TWO_STATEMENTS_NOTE = [
+  "The load and the write are two statements with no lock between them. The write carries the tenant",
+  "itself, so it reaches no other tenant's row whatever happened in between.",
+];
 
 /**
  * The key condition of a keyed operation on `on` (a table or a read view), scoped to the single-table
  * subtype's discriminator on `scopeTable` (the storage table).
  */
-function addressedCond(w: TsWriter, e: ServiceEntity, on: string, scopeTable: string, runtime: string): string {
+function addressedCond(w: TsWriter, e: ServiceEntity, on: string, scopeTable: string, runtime: string, reach: TenantReach): string {
   const key = `${w.use("keyCondition", runtime)}(${on}, ${str(e.keyField)}, id)`;
-  const scope = scopeExpr(w, e, scopeTable, runtime);
-  return scope === undefined ? key : `${w.use("scoped", runtime)}(${key}, ${scope})`;
+  const scopes = scopeExprs(w, e, on, scopeTable, runtime, reach);
+  return scopes.length === 0 ? key : `${w.use("scoped", runtime)}(${[key, ...scopes].join(", ")})`;
+}
+
+/** The conditions every row of `e` meets: its single-table discriminator, then its tenant on `on`. */
+function scopeExprs(w: TsWriter, e: ServiceEntity, on: string, scopeTable: string, runtime: string, reach: TenantReach): string[] {
+  const discriminator = scopeExpr(w, e, scopeTable, runtime);
+  return [...(discriminator === undefined ? [] : [discriminator]), ...(e.tenant === undefined ? [] : [tenantTerm(w, e.tenant, on, runtime, reach)])];
 }
 
 /** The row type of an entity's operations: its contract type, or a report's row type from its entity module. */
@@ -217,7 +272,7 @@ function createInputType(w: TsWriter, e: ServiceEntity, path: string, ctx: Rende
   return e.discriminator === undefined ? create : `Omit<${create}, ${str(e.discriminator.field)}>`;
 }
 
-/** The scope expression of a single-table subtype's operations, or undefined. */
+/** The discriminator condition of a single-table subtype's operations, or undefined. */
 function scopeExpr(w: TsWriter, e: ServiceEntity, table: string, runtime: string): string | undefined {
   if (e.discriminator === undefined) return undefined;
   return `${w.use("scopeCondition", runtime)}(${table}, ${str(e.discriminator.field)}, ${str(e.discriminator.value)})`;
@@ -247,14 +302,22 @@ function renderOperation(
   const lifecycleFields = e.lifecycles.map((l) => l.field);
   const keyField = str(e.keyField);
   const id = "id: number | string";
-  const scope = scopeExpr(w, e, table, runtime);
-  const addressed = (on: string) => addressedCond(w, e, on, table, runtime);
+  const addressed = (on: string, reach: TenantReach) => addressedCond(w, e, on, table, runtime, reach);
+  const tenancy = e.tenant;
+  // A subtype's operation file imports the discriminator helper whichever verb it holds, so the
+  // output of a project with no `tenancy` stays byte-identical.
+  if (tenancy === undefined) scopeExpr(w, e, table, runtime);
+  const listScope = (on: string) => {
+    const scopes = scopeExprs(w, e, on, table, runtime, "read");
+    return scopes.length < 2 ? scopes[0] : `${w.use("scoped", runtime)}(${scopes.join(", ")})`;
+  };
   const readOnly = e.kind !== "entity";
   const guardPerm = pkg.guarded ? crudPermission(obj, op) : undefined;
   const emitGuard = (txVar: string) => {
     if (guardPerm !== undefined) {
       w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(guardPerm)}, opts.actor, undefined, undefined, ${txVar});`);
     }
+    if (tenancy !== undefined) emitRequireTenant(w, runtime);
   };
 
   if (op === "list" && readOnly) {
@@ -296,6 +359,7 @@ function renderOperation(
               ...(report && pkg.reportMaxRows !== undefined ? [`reportMaxRows: ${pkg.reportMaxRows},`] : []),
               ...(exported ? [`export: ${w.use(`${name}Export`, exportSpecifier(path, obj, ctx))},`] : []),
               ...(report ? [] : paginationMembers(obj, ctx.loadedRoot)),
+              ...(tenancy === undefined ? [] : [`scope: ${tenantTerm(w, tenancy, table, runtime, "read")},`]),
             ],
             ";",
           );
@@ -313,7 +377,7 @@ function renderOperation(
     w.block(`export async function ${fn}<A>(deps: ${deps}, ${id}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
       w.block(`return ${inReadScope}(deps.db, opts.tx, async (db) => {`, () => {
         emitGuard("db");
-        w.line(`const row = await ${w.use("readOnlyGet", runtime)}(db, ${table}, id, { dialect: ${dialect}${e.keyField !== "id" ? `, idColumn: ${keyField}` : ""} });`);
+        w.line(`const row = await ${w.use("readOnlyGet", runtime)}(db, ${table}, id, { dialect: ${dialect}${e.keyField !== "id" ? `, idColumn: ${keyField}` : ""}${tenancy === undefined ? "" : `, scope: ${tenantTerm(w, tenancy, table, runtime, "read")}`} });`);
         w.line(`if (row === undefined) ${notFound}();`);
         w.line(`return row as ${row};`);
       }, "});");
@@ -339,6 +403,7 @@ function renderOperation(
       () => {
         w.block(`return ${inReadScope}(deps.db, opts.tx, async (db) => {`, () => {
           emitGuard("db");
+          const scope = listScope(src.read);
           objectLiteral(
             w,
             `const spec: ${w.useType("ListSpec", runtime)} = `,
@@ -367,7 +432,7 @@ function renderOperation(
     w.block(`export async function ${fn}<A>(deps: ${deps}, ${id}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
       w.block(`return ${inReadScope}(deps.db, opts.tx, async (db) => {`, () => {
         emitGuard("db");
-        w.line(`const row = await ${readOne}(db, ${src.read}, ${addressed(src.read)});`);
+        w.line(`const row = await ${readOne}(db, ${src.read}, ${addressed(src.read, "read")});`);
         w.line(`if (row === undefined) ${notFound}();`);
         w.line(`return row as ${row};`);
       }, "});");
@@ -378,7 +443,7 @@ function renderOperation(
   // A write to a write-through entity is read back through its replica view, so the answer
   // carries the view's derived fields.
   const readBack = (expr: string) =>
-    src.view === undefined ? expr : `(await ${w.use("readThroughView", runtime)}(tx, ${src.view}, ${keyField}, ${expr})) as ${row}`;
+    src.view === undefined ? expr : `(await ${w.use("readThroughView", runtime)}(tx, ${src.view}, ${keyField}, ${expr}${tenancy === undefined ? "" : `, ${tenantTerm(w, tenancy, src.view, runtime, "write")}`})) as ${row}`;
 
   // Under `interactiveTransactions: false` a write opens no transaction and has no hooks or event
   // hook to run inside one (ADR-0067 §4): it is its one statement, after the load and the checks.
@@ -386,6 +451,20 @@ function renderOperation(
   const inWriteTransaction = tx ? w.use("inWriteTransaction", runtime) : w.use("withoutTransaction", runtime);
   const inOne = tx ? "In one transaction:" : "With no transaction (`interactiveTransactions: false`):";
   const disc = e.discriminator;
+  // A shared-defaults object's built-in rows are read by every tenant and changed by none, so an
+  // update and a delete load in the read's reach, refuse a built-in row, and write in the tenant's.
+  const builtIns = tenancy !== undefined && readsBuiltIns(tenancy);
+  const tenantDoc = [
+    ...(tenancy === undefined ? [] : [`Within the tenant of the actor (ADR-0072): another tenant's row is \`not_found\`${builtIns ? ", a built-in one `forbidden`" : ""}.`]),
+    ...(tenancy === undefined || tx ? [] : TWO_STATEMENTS_NOTE),
+  ];
+  const emitLoad = (loadForWrite: string, notFound: string) => {
+    if (builtIns) w.line(`const readable = ${addressed(table, "read")};`);
+    w.line(`const cond = ${addressed(table, "write")};`);
+    w.line(`const current = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
+    w.line(`if (current === undefined) ${notFound}();`);
+    if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
+  };
   if (op === "create" || op === "update") {
     const writeRules = w.useType("WriteBodyRules", runtime);
     const validateBody = w.use("validateBody", runtime);
@@ -418,12 +497,13 @@ function renderOperation(
             ]
           : [`Create a ${name}. ${inOne} validate the input and stamp what the model declares`, "(ADR-0045), insert it; answer the written row."]),
         ...(disc !== undefined ? [`The row is stamped with discriminator value ${disc.value}.`] : []),
+        ...(tenancy === undefined ? [] : ["The row belongs to the tenant of the actor (ADR-0072), whatever the input says."]),
       );
       w.block(`export async function ${fn}<A>(deps: ${deps}, input: ${input}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
         w.block(`return ${inWriteTransaction}(deps.db, opts.tx, async (tx) => {`, () => {
           emitGuard("tx");
           if (tx) {
-            w.line(`const ctx = ${w.use("handlerContext", runtime)}(tx, opts.actor);`);
+            w.line(`const ctx = ${contextCall(w, runtime, tenancy !== undefined)};`);
             w.line(`const given = (await deps.hooks?.before${toPascalCase(fn)}?.(input, ctx)) ?? input;`);
           } else w.line("const given = input;");
           w.line(`const values: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
@@ -437,11 +517,15 @@ function renderOperation(
               w.line(`// rules.lifecycle.create: "any" — a create may start a lifecycle in any of its states.`);
             }
           }
+          if (tenancy !== undefined) {
+            emitReferenceChecks(w, tenancy.references, "values", undefined, path, ctx, runtime);
+            if (stampsTenant(tenancy)) w.line(`${w.use("stampTenant", runtime)}(values, ${table}, ${str(tenancy.ownerField)}, tenant);`);
+          }
           w.line(`const row = ${readBack(`(await ${insertRow}(tx, ${table}, values, ${dialect}, ${keyField}))`)} as ${row};`);
           if (tx) {
             w.line(`await deps.hooks?.after${toPascalCase(fn)}?.(row, ctx);`);
             w.line(
-              `await ${w.use("emitWrite", runtime)}(deps.events, { kind: "create", entity: ${str(name)}, key: row.${e.keyField}, row, actor: opts.actor, at: new Date() }, tx);`,
+              emitWriteCall(w, runtime, `{ kind: "create", entity: ${str(name)}, key: row.${e.keyField}, row, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
             );
           }
           w.line("return row;");
@@ -468,17 +552,16 @@ function renderOperation(
             "(ADR-0045), write it; answer the written row. A patch with nothing to write answers the row.",
           ]),
       ...(disc !== undefined ? [`A row's subtype never changes: the discriminator is dropped from the patch.`] : []),
+      ...tenantDoc,
     );
     w.block(
       `export async function ${fn}<A>(deps: ${deps}, ${id}, patch: ${patch}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`,
       () => {
         w.block(`return ${inWriteTransaction}(deps.db, opts.tx, async (tx) => {`, () => {
           emitGuard("tx");
-          w.line(`const cond = ${addressed(table)};`);
-          w.line(`const current = (await ${loadForWrite}(tx, ${table}, cond, ${dialect})) as ${row} | undefined;`);
-          w.line(`if (current === undefined) ${notFound}();`);
+          emitLoad(loadForWrite, notFound);
           if (tx) {
-            w.line(`const ctx = ${w.use("handlerContext", runtime)}(tx, opts.actor);`);
+            w.line(`const ctx = ${contextCall(w, runtime, tenancy !== undefined)};`);
             w.line(`const given = (await deps.hooks?.before${toPascalCase(fn)}?.(patch, current, ctx)) ?? patch;`);
           } else w.line("const given = patch;");
           w.line(`const data: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
@@ -487,6 +570,7 @@ function renderOperation(
             w.line("// A lifecycle moves only through its transitions (ADR-0066 §6 step 7).");
             w.line(`${w.use("checkStateManaged", runtime)}(data, current, ${JSON.stringify(lifecycleFields)});`);
           }
+          if (tenancy !== undefined) emitReferenceChecks(w, tenancy.references, "data", "current", path, ctx, runtime);
           w.line(`if (Object.keys(data).length === 0) return ${readBack("current")};`);
           w.line(`const written = (await ${updateRow}(tx, ${table}, data, cond, ${dialect})) as ${row} | undefined;`);
           w.line(`if (written === undefined) ${notFound}();`);
@@ -494,7 +578,7 @@ function renderOperation(
           if (tx) {
             w.line(`await deps.hooks?.after${toPascalCase(fn)}?.(row, current, ctx);`);
             w.line(
-              `await ${w.use("emitWrite", runtime)}(deps.events, { kind: "update", entity: ${str(name)}, key: row.${e.keyField}, row, previous: current, actor: opts.actor, at: new Date() }, tx);`,
+              emitWriteCall(w, runtime, `{ kind: "update", entity: ${str(name)}, key: row.${e.keyField}, row, previous: current, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
             );
           }
           w.line("return row;");
@@ -514,23 +598,24 @@ function renderOperation(
           "when there is none), the before hook, the delete, the after hook and the event hook.",
         ]
       : [`Delete the ${name} row \`id\` names. ${inOne} load it (\`not_found\` when there is`, "none), then the delete."]),
+    ...tenantDoc,
   );
+  // With a tenant, the delete says itself whether it reached the row: none is `not_found`.
+  const deleteLine = tenancy === undefined ? `await ${deleteRows}(tx, ${table}, cond);` : `if ((await ${deleteRows}(tx, ${table}, cond)) === 0) ${notFound}();`;
   w.block(`export async function ${fn}<A>(deps: ${deps}, ${id}, opts: ${opOptions} = {}): Promise<${opResult}<void>> {`, () => {
     w.block(`return ${inWriteTransaction}(deps.db, opts.tx, async (tx) => {`, () => {
       emitGuard("tx");
-      w.line(`const cond = ${addressed(table)};`);
-      w.line(`const current = (await ${loadForWrite}(tx, ${table}, cond, ${dialect})) as ${row} | undefined;`);
-      w.line(`if (current === undefined) ${notFound}();`);
+      emitLoad(loadForWrite, notFound);
       if (!tx) {
-        w.line(`await ${deleteRows}(tx, ${table}, cond);`);
+        w.line(deleteLine);
         return;
       }
-      w.line(`const ctx = ${w.use("handlerContext", runtime)}(tx, opts.actor);`);
+      w.line(`const ctx = ${contextCall(w, runtime, tenancy !== undefined)};`);
       w.line(`await deps.hooks?.before${toPascalCase(fn)}?.(current, ctx);`);
-      w.line(`await ${deleteRows}(tx, ${table}, cond);`);
+      w.line(deleteLine);
       w.line(`await deps.hooks?.after${toPascalCase(fn)}?.(current, ctx);`);
       w.line(
-        `await ${w.use("emitWrite", runtime)}(deps.events, { kind: "delete", entity: ${str(name)}, key: current.${e.keyField}, row: current, actor: opts.actor, at: new Date() }, tx);`,
+        emitWriteCall(w, runtime, `{ kind: "delete", entity: ${str(name)}, key: current.${e.keyField}, row: current, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
       );
     }, "});");
   });
@@ -564,6 +649,7 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
   w.doc(
     `The ${r.name} of the ${e.obj.name} row \`id\` names: the target rows its junction links it to.`,
     ...(e.discriminator !== undefined ? [`An id that is no ${e.obj.name} (another subtype's row) has none.`] : []),
+    ...(r.junctionTenant !== undefined || r.targetTenant !== undefined ? ["Within the tenant of the actor (ADR-0072): another tenant's id has none."] : []),
   );
   objectLiteral(
     w,
@@ -590,10 +676,15 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
   );
   w.blank();
   w.block(`export async function ${r.fn}<A>(deps: ${deps}, id: number | string, opts: ${opOptions} = {}): Promise<${opResult}<${targetRow}[]>> {`, () => {
-    if (pkg.guarded) {
+    const scopes = [
+      ...(r.junctionTenant === undefined ? [] : [`junction: ${tenantTerm(w, r.junctionTenant, junction, runtime, "read")}`]),
+      ...(r.targetTenant === undefined ? [] : [`target: ${tenantTerm(w, r.targetTenant, target, runtime, "read")}`]),
+    ];
+    if (pkg.guarded || scopes.length > 0) {
       w.block(`return ${w.use("inReadScope", runtime)}(deps.db, opts.tx, async (db) => {`, () => {
-        w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(r.permission)}, opts.actor, undefined, undefined, db);`);
-        w.line(`return (await ${w.use("m2mRelated", runtime)}(db, spec, id)) as ${targetRow}[];`);
+        if (pkg.guarded) w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(r.permission)}, opts.actor, undefined, undefined, db);`);
+        if (scopes.length > 0) emitRequireTenant(w, runtime);
+        w.line(`return (await ${w.use("m2mRelated", runtime)}(db, spec, id${scopes.length === 0 ? "" : `, { ${scopes.join(", ")} }`})) as ${targetRow}[];`);
       }, "});");
     } else {
       w.line(`return ${w.use("inReadScope", runtime)}(deps.db, opts.tx, async (db) => (await ${w.use("m2mRelated", runtime)}(db, spec, id)) as ${targetRow}[]);`);
@@ -679,6 +770,13 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
   w.line(`const move: ${spec} = ${transitionLiteral(t)};`);
   w.blank();
   const inTx = interactive(pkg);
+  const tenancy = e.tenant;
+  const builtIns = tenancy !== undefined && readsBuiltIns(tenancy);
+  // With a tenant the permission point is asked before the row is read, and passes none (ADR-0073 §3).
+  const emitPermission = (rowArg: string) => {
+    if (c.permission === undefined) w.line("// @public: the policy is not asked.");
+    else w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(c.permission)}, opts.actor, ${rowArg}, undefined, tx);`);
+  };
   w.doc(
     ...(inTx
       ? [
@@ -693,25 +791,38 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
           "(`invalid_transition`), the guarded update, which holds on its own (`invalid_transition` or",
           "`transition_condition_failed` when it matches no row). Answers the written row.",
         ]),
+    ...(tenancy === undefined
+      ? []
+      : ["The permission point is asked first and gets no row, then the tenant (ADR-0072): another tenant's", `row is \`not_found\`${builtIns ? ", a built-in one `forbidden`" : ""}.`, ...(inTx ? [] : TWO_STATEMENTS_NOTE)]),
   );
   w.block(`export async function ${c.fn}<A>(deps: ${deps}, id: number | string, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
     w.block(`return ${w.use(inTx ? "inWriteTransaction" : "withoutTransaction", runtime)}(deps.db, opts.tx, async (tx) => {`, () => {
-      w.line(`const cond = ${cond()};`);
-      w.line(`const current = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, cond, ${dialect})) as ${row} | undefined;`);
+      if (tenancy !== undefined) {
+        emitPermission("undefined");
+        emitRequireTenant(w, runtime);
+      }
+      if (builtIns) w.line(`const readable = ${cond("read")};`);
+      w.line(`const cond = ${cond("write")};`);
+      w.line(`const current = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
       w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
-      if (c.permission === undefined) w.line("// @public: the policy is not asked.");
-      else w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(c.permission)}, opts.actor, current, undefined, tx);`);
+      if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
+      if (tenancy === undefined) emitPermission("current");
       w.line(`${w.use("checkState", runtime)}(current, [move]);`);
       w.line(`const row = (await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect})) as ${row};`);
       if (inTx) {
         w.line(
-          `await ${w.use("emitWrite", runtime)}(deps.events, { kind: "transition", entity: ${str(name)}, key: current.${e.keyField}, lifecycle: move.field, transition: move.name, from: String(current.${t.field}), to: move.to, operation: ${str(c.fn)}, actor: opts.actor, at: new Date() }, tx);`,
+          emitWriteCall(w, runtime, `{ kind: "transition", entity: ${str(name)}, key: current.${e.keyField}, lifecycle: move.field, transition: move.name, from: String(current.${t.field}), to: move.to, operation: ${str(c.fn)}, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
         );
       }
       w.line("return row;");
     }, "});");
   });
   return w.toString();
+}
+
+/** The members a hook's or a body's context gains in a package with a tenant. */
+function tenantMember(w: TsWriter, runtime: string, type: string): string {
+  return `${w.useType("TenantContext", runtime)}<${type}>`;
 }
 
 /** A declared command or query (ADR-0066 §1): the shell around its hand-written body. */
@@ -733,6 +844,24 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
   const addressed = target === undefined || !usesRow ? undefined : addressedOf(w, target, path, ctx, runtime);
   const table = addressed?.table;
   const row = addressed === undefined ? undefined : w.useType(target!.obj.name, modulesOf(path, target!.obj, ctx).contract);
+  // Every declared operation of a project with `tenancy` receives the tenant. One whose target's rows
+  // carry one needs it; any other may run without, as the operation that creates a tenant does.
+  const hasTenant = pkg.tenantId !== undefined;
+  const needsTenant = operationNeedsTenant(op);
+  const keyedTenant = op.keyed ? target?.tenant : undefined;
+  const builtIns = command && keyedTenant !== undefined && readsBuiltIns(keyedTenant);
+  // A keyed operation with a tenant asks the permission point before the row is read (ADR-0073 §3).
+  const gateFirst = hasTenant && op.keyed;
+  const emitPermission = (rowArg: string, valuesArg: string) => {
+    if (op.permission === undefined) w.line("// @public: the policy is not asked.");
+    else w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(op.permission)}, opts.actor, ${rowArg}, ${valuesArg}, tx);`);
+  };
+  const emitTenant = () => {
+    if (needsTenant) emitRequireTenant(w, runtime);
+    else if (hasTenant) w.line(`const tenant = await ${w.use("optionalTenant", runtime)}(deps.tenantOf, opts.actor);`);
+  };
+  const permissionStep = op.permission === undefined ? "no permission point (it is `@public`)" : "the permission point (`forbidden`)";
+  const tenantStep = hasTenant ? [needsTenant ? "the actor's tenant (`forbidden` when it has none)" : "the actor's tenant, if it has one"] : [];
   const output = outputType(w, op, path, pkg, ctx);
   const params = [...operationParams(w, op, path, pkg, ctx), `opts: ${opOptions} = {}`];
 
@@ -750,9 +879,10 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
     w.blank();
   }
   const steps = [
+    ...(gateFirst ? [permissionStep, ...tenantStep] : []),
     ...(op.keyed ? [command ? "load the target row under a row lock (`not_found`)" : "read the target row (`not_found`)"] : []),
     ...(op.input !== undefined ? ["validate the input"] : []),
-    op.permission === undefined ? "no permission point (it is `@public`)" : "the permission point (`forbidden`)",
+    ...(gateFirst ? [] : [permissionStep, ...tenantStep]),
     ...(op.transitions.length > 0 ? ["the state check (`invalid_transition`)"] : []),
     "the body",
     ...(op.transitions.length > 0 ? ["the guarded update"] : []),
@@ -767,13 +897,19 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
   w.block(`export async function ${op.name}<A>(deps: ${deps}, ${params.join(", ")}): Promise<${opResult}<${output}>> {`, () => {
     const scope = command ? w.use("inWriteTransaction", runtime) : w.use("inReadScope", runtime);
     w.block(`return ${scope}(deps.db, opts.tx, async (tx) => {`, () => {
+      if (gateFirst) {
+        emitPermission("undefined", "undefined");
+        emitTenant();
+      }
       if (op.keyed) {
-        w.line(`const cond = ${addressed!.cond()};`);
+        if (builtIns) w.line(`const readable = ${addressed!.cond("read")};`);
+        w.line(`const cond = ${addressed!.cond(command ? "write" : "read")};`);
         const load = command
-          ? `await ${w.use("loadForWrite", runtime)}(tx, ${table}, cond, ${dialect})`
+          ? `await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})`
           : `await ${w.use("readOne", runtime)}(tx, ${table}, cond)`;
         w.line(`const current = (${load}) as ${row} | undefined;`);
         w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
+        if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(keyedTenant!.ownerField)});`);
       }
       let values = "undefined";
       if (op.input !== undefined) {
@@ -782,14 +918,15 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         w.line(`const values: ${inputType(w, op, path, pkg, ctx)} = ${w.use("validateBody", runtime)}(${schema}, ${given}, inputRules);`);
         values = "values";
       }
-      const rowArg = op.keyed ? "current" : "undefined";
-      if (op.permission === undefined) w.line("// @public: the policy is not asked.");
-      else w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(op.permission)}, opts.actor, ${rowArg}, ${values}, tx);`);
+      if (!gateFirst) {
+        emitPermission(op.keyed ? "current" : "undefined", values);
+        emitTenant();
+      }
       if (op.transitions.length > 0) w.line(`${w.use("checkState", runtime)}(current, Object.values(moves));`);
       const bodyArgs = [
         ...(op.input !== undefined ? ["values"] : []),
         ...(op.kind === "query" && op.many ? ["query"] : []),
-        op.keyed ? `{ ...${w.use("handlerContext", runtime)}(tx, opts.actor), row: current }` : `${w.use("handlerContext", runtime)}(tx, opts.actor)`,
+        op.keyed ? `{ ...${contextCall(w, runtime, hasTenant)}, row: current }` : contextCall(w, runtime, hasTenant),
       ];
       const call = `await deps.bodies.${op.name}(${bodyArgs.join(", ")})`;
       if (!command) {
@@ -797,10 +934,9 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         return;
       }
       w.line(`const outcome = ${call};`);
-      const emit = w.use("emitWrite", runtime);
       const entity = target === undefined ? "undefined" : str(target.obj.name);
       const key = op.keyed ? `current.${target!.keyField}` : "undefined";
-      const commandEvent = `await ${emit}(deps.events, { kind: "command", operation: ${str(op.name)}, entity: ${entity}, key: ${key}, actor: opts.actor, at: new Date() }, tx);`;
+      const commandEvent = emitWriteCall(w, runtime, `{ kind: "command", operation: ${str(op.name)}, entity: ${entity}, key: ${key}, actor: opts.actor, at: new Date() }`, hasTenant);
       if (op.transitions.length > 0) {
         const both = op.output !== undefined && !outputIsTargetRow(op);
         w.line(`const made = ${both ? "outcome.transition" : "outcome"};`);
@@ -809,7 +945,12 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
           w.line("const move = moves[made]!;");
           w.line(`await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect});`);
           w.line(
-            `await ${emit}(deps.events, { kind: "transition", entity: ${entity}, key: ${key}, lifecycle: move.field, transition: move.name, from: String(current[move.field as keyof typeof current]), to: move.to, operation: ${str(op.name)}, actor: opts.actor, at: new Date() }, tx);`,
+            emitWriteCall(
+              w,
+              runtime,
+              `{ kind: "transition", entity: ${entity}, key: ${key}, lifecycle: move.field, transition: move.name, from: String(current[move.field as keyof typeof current]), to: move.to, operation: ${str(op.name)}, actor: opts.actor, at: new Date() }`,
+              hasTenant,
+            ),
           );
         });
         if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond)) as ${row};`);
@@ -858,7 +999,7 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
   // Under `interactiveTransactions: false` there are no hooks and no event hook: each would run in
   // the write's transaction, and the store holds none (ADR-0067 §4).
   if (interactive(pkg)) {
-    const hookContext = `${w.useType("HookContext", runtime)}<A, Db>`;
+    const hookContext = `${w.useType("HookContext", runtime)}<A, Db>${pkg.tenantId === undefined ? "" : ` & ${tenantMember(w, runtime, pkg.tenantId)}`}`;
     w.blank();
     w.doc(
       "Hooks on the derived writes, all optional: an absent hook does nothing. Each runs in the write's",
@@ -867,15 +1008,17 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
     );
     w.block(`export interface ${stem}Hooks<A> {`, () => {
       for (const e of pkg.entities) {
-        if (!e.verbs.includes("create")) continue;
+        if (!e.verbs.includes("update")) continue;
         const mods = modulesOf(path, e.obj, ctx);
         const row = w.useType(e.obj.name, mods.contract);
-        const create = createInputType(w, e, path, ctx);
         const patch = w.useType(`${e.obj.name}Patch`, mods.contract);
         const o = e.operations;
         const P = (f: string) => toPascalCase(f);
-        w.line(`before${P(o.create)}?(input: ${create}, ctx: ${hookContext}): ${create} | void | Promise<${create} | void>;`);
-        w.line(`after${P(o.create)}?(row: ${row}, ctx: ${hookContext}): void | Promise<void>;`);
+        if (e.verbs.includes("create")) {
+          const create = createInputType(w, e, path, ctx);
+          w.line(`before${P(o.create)}?(input: ${create}, ctx: ${hookContext}): ${create} | void | Promise<${create} | void>;`);
+          w.line(`after${P(o.create)}?(row: ${row}, ctx: ${hookContext}): void | Promise<void>;`);
+        }
         w.line(`before${P(o.update)}?(patch: ${patch}, current: ${row}, ctx: ${hookContext}): ${patch} | void | Promise<${patch} | void>;`);
         w.line(`after${P(o.update)}?(row: ${row}, previous: ${row}, ctx: ${hookContext}): void | Promise<void>;`);
         w.line(`before${P(o.delete)}?(current: ${row}, ctx: ${hookContext}): void | Promise<void>;`);
@@ -888,7 +1031,11 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
       "The write-event hook: told about every write, in its transaction, with the actor (ADR-0066 §7).",
       "An outbox, a history table or an audit log is written here. Absent, nothing is told.",
     );
-    w.line(`export type ${stem}Events<A> = ${w.useType("WriteEvents", runtime)}<A, Db>;`);
+    w.line(
+      pkg.tenantId === undefined
+        ? `export type ${stem}Events<A> = ${w.useType("WriteEvents", runtime)}<A, Db>;`
+        : `export type ${stem}Events<A> = ${w.useType("TenantWriteEvents", runtime)}<A, Db, ${pkg.tenantId}>;`,
+    );
   }
 
   if (hasBodies) {
@@ -904,7 +1051,8 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
         const output = outputType(w, op, path, pkg, ctx);
         const outcome = outcomeType(op, output);
         const errors = op.errors.length === 0 ? "never" : w.useType(`${toPascalCase(op.name)}BusinessError`, operationsSpecifier(path, pkg, ctx));
-        const bodyCtx = `${w.useType("BodyContext", runtime)}<A, Db, ${errors}>`;
+        const tenantType = pkg.tenantId === undefined || operationNeedsTenant(op) ? pkg.tenantId : `${pkg.tenantId} | undefined`;
+        const bodyCtx = `${w.useType("BodyContext", runtime)}<A, Db, ${errors}>${tenantType === undefined ? "" : ` & ${tenantMember(w, runtime, tenantType)}`}`;
         const rowType = op.keyed ? w.useType(op.target!.obj.name, modulesOf(path, op.target!.obj, ctx).contract) : undefined;
         const ctxType = rowType === undefined ? bodyCtx : `${bodyCtx} & { readonly row: ${rowType} }`;
         const args = [
@@ -922,6 +1070,14 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
   w.block("export interface ServiceDeps<A = unknown> {", () => {
     w.doc("The database every operation runs on. A caller may pass a transaction of its own per call (`opts.tx`).");
     w.line("readonly db: Db;");
+    if (pkg.tenantId !== undefined) {
+      w.doc(
+        "Which tenant an actor acts for (`tenancy` in .metaobjects/config.json, ADR-0072). Take it from the",
+        "actor your own authentication resolved, never from the request: every read and write of a tenant's",
+        "rows is kept to what this returns. Returning nothing answers 403 `forbidden`.",
+      );
+      w.line(`readonly tenantOf: ${w.useType("TenantOf", runtime)}<A, ${pkg.tenantId}>;`);
+    }
     if (hasPolicy) w.line(`readonly policy: ${stem}Policy<A>;`);
     if (hasBodies) w.line(`readonly bodies: ${stem}Bodies<A>;`);
     if (interactive(pkg)) {
@@ -949,13 +1105,14 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
         calls.push(`${o.get}: (id, opts) => ${o.get}(deps, id, opts),`);
       }
       if (e.verbs.includes("create")) {
-        const create = createInputType(w, e, path, ctx);
+        w.line(`${o.create}(input: ${createInputType(w, e, path, ctx)}, opts?: ${opOptions}): Promise<${opResult}<${row}>>;`);
+        calls.push(`${o.create}: (input, opts) => ${o.create}(deps, input, opts),`);
+      }
+      if (e.verbs.includes("update")) {
         const patch = w.useType(`${e.obj.name}Patch`, modulesOf(path, e.obj, ctx).contract);
-        w.line(`${o.create}(input: ${create}, opts?: ${opOptions}): Promise<${opResult}<${row}>>;`);
         w.line(`${o.update}(id: number | string, patch: ${patch}, opts?: ${opOptions}): Promise<${opResult}<${row}>>;`);
         w.line(`${o.delete}(id: number | string, opts?: ${opOptions}): Promise<${opResult}<void>>;`);
         calls.push(
-          `${o.create}: (input, opts) => ${o.create}(deps, input, opts),`,
           `${o.update}: (id, patch, opts) => ${o.update}(deps, id, patch, opts),`,
           `${o.delete}: (id, opts) => ${o.delete}(deps, id, opts),`,
         );
@@ -1049,10 +1206,11 @@ function transportRoutes(pkg: ServicePackage): MountedRoute[] {
     const keyed = e.verbs.includes("get");
     mounted.push({ method: "GET", path: base, what: `${e.obj.name} list` });
     if (keyed) mounted.push({ method: "GET", path: item, what: `${e.obj.name} get` });
-    // A read-only object answers its writes 405; a single-table base serves no writes at all.
-    if (e.verbs.includes("create") || e.kind !== "entity") {
-      const what = (verb: string) => `${e.obj.name} ${e.kind === "entity" ? verb : "405"}`;
-      mounted.push({ method: "POST", path: base, what: what("create") });
+    // A read-only or shared object answers its writes 405; a single-table base serves no writes at all.
+    const mounts = (verb: "create" | "update") => e.kind !== "entity" || e.verbs.includes(verb) || e.refusedVerbs.includes(verb);
+    const what = (verb: "create" | "update" | "delete") => `${e.obj.name} ${e.verbs.includes(verb) ? verb : "405"}`;
+    if (mounts("create")) mounted.push({ method: "POST", path: base, what: what("create") });
+    if (mounts("update")) {
       if (keyed) {
         mounted.push(
           { method: "PATCH", path: item, what: what("update") },
@@ -1063,9 +1221,51 @@ function transportRoutes(pkg: ServicePackage): MountedRoute[] {
     }
     for (const r of e.relations) mounted.push({ method: "GET", path: `${item}/${r.name}`, what: `${e.obj.name}.${r.name} traversal` });
     for (const c of e.commands) mounted.push({ method: "POST", path: `${item}/${c.transition.name}`, what: `transition ${e.obj.name}.${c.transition.name}` });
+    for (const t of e.refusedTransitions) mounted.push({ method: "POST", path: `${item}/${t}`, what: `transition ${e.obj.name}.${t} 405` });
   }
   for (const op of pkg.operations) mounted.push({ method: op.method, path: op.path, what: `operation ${op.name}` });
   return mounted;
+}
+
+/** What a 405 names an entity whose writes tenancy takes away: the tenant itself, or a shared object. */
+function refusedResource(e: ServiceEntity): string {
+  return str(e.tenant === undefined ? "shared object" : "tenant");
+}
+
+/** The comment above an entity's 405 routes. */
+function refusedNote(e: ServiceEntity): string {
+  return e.tenant === undefined
+    ? "// Shared by every tenant (tenancy.shared): every write answers 405."
+    : "// A tenant is created by a declared operation, not here.";
+}
+
+/** True when the transport cannot run without an actor: every route is guarded, or some need a tenant. */
+function actorRequired(pkg: ServicePackage): boolean {
+  return pkg.guarded || pkg.tenantId !== undefined;
+}
+
+/** The doc of the transport's `getActor` option. */
+function getActorDoc(pkg: ServicePackage): string[] {
+  if (pkg.guarded) {
+    return [
+      "Who a request is for (ADR-0067 §7, required under `api.guard: required`): the app's own",
+      "resolver, from its own authentication. The service never looks inside the actor; it hands",
+      "it to the policy, the bodies, the hooks and the event hook. Returning `undefined` answers",
+      "401 `unauthenticated` on every guarded route.",
+    ];
+  }
+  if (pkg.tenantId !== undefined) {
+    return [
+      "Who a request is for (ADR-0067 §7, required when the project has tenants): the app's own",
+      "resolver, from its own authentication. The service asks `tenantOf` for the actor's tenant.",
+      "Returning `undefined` answers 401 `unauthenticated` on every route of a tenant's rows.",
+    ];
+  }
+  return [
+    "Who a request is for (ADR-0067 §7): the app's own resolver, from its own authentication. The",
+    "service never looks inside the actor; it hands it to the policy, the bodies, the hooks and the",
+    "event hook. Absent, every operation runs with no actor, which a policy may refuse.",
+  ];
 }
 
 /** The thin Fastify transport of package `pkg`: parse, resolve the actor, call the service, send what it answered. */
@@ -1091,21 +1291,8 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
   w.doc("What the routes need: the service they call, and who is calling.");
   w.block(`export interface ${type}RoutesOptions<A = unknown> {`, () => {
     w.line(`readonly service: ${type}<A>;`);
-    w.doc(
-      ...(pkg.guarded
-        ? [
-            "Who a request is for (ADR-0067 §7, required under `api.guard: required`): the app's own",
-            "resolver, from its own authentication. The service never looks inside the actor; it hands",
-            "it to the policy, the bodies, the hooks and the event hook. Returning `undefined` answers",
-            "401 `unauthenticated` on every guarded route.",
-          ]
-        : [
-            "Who a request is for (ADR-0067 §7): the app's own resolver, from its own authentication. The",
-            "service never looks inside the actor; it hands it to the policy, the bodies, the hooks and the",
-            "event hook. Absent, every operation runs with no actor, which a policy may refuse.",
-          ]),
-    );
-    w.line(`readonly getActor${pkg.guarded ? "" : "?"}: (request: ${fastifyRequest}) => A | undefined | Promise<A | undefined>;`);
+    w.doc(...getActorDoc(pkg));
+    w.line(`readonly getActor${actorRequired(pkg) ? "" : "?"}: (request: ${fastifyRequest}) => A | undefined | Promise<A | undefined>;`);
   });
   w.blank();
   w.doc(
@@ -1115,7 +1302,7 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
   );
   w.block(`export async function ${routes}<A = unknown>(fastify: ${fastifyInstance}, opts: ${type}RoutesOptions<A>): Promise<void> {`, () => {
     w.line("const { service } = opts;");
-    w.line(`const actorOf = async (req: ${fastifyRequest}): Promise<${w.useType("OpOptions", serviceRuntime)}<A>> => ({ actor: (await opts.getActor${pkg.guarded ? "" : "?."}(req)) as A | undefined });`);
+    w.line(`const actorOf = async (req: ${fastifyRequest}): Promise<${w.useType("OpOptions", serviceRuntime)}<A>> => ({ actor: (await opts.getActor${actorRequired(pkg) ? "" : "?."}(req)) as A | undefined });`);
     w.line(`const ro = ${handler}(undefined);`);
     const mount = (app: string) => {
       for (const e of pkg.entities) {
@@ -1147,12 +1334,22 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
           );
         }, "});");
         w.line(`${app}.get<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.get}(req.params.id, await actorOf(req)), 200, ${toWire}));`);
+        const writeWire = e.readView && e.verbs.includes("update") ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
+        const refused = `${lowerFirst(e.obj.name)}${e.tenant === undefined ? "ReadOnly" : "NotCreated"}`;
+        if (e.refusedVerbs.length > 0 || e.refusedTransitions.length > 0) {
+          const notAllowed = w.use("methodNotAllowed", runtime);
+          w.line(refusedNote(e));
+          w.line(`const ${refused} = async (req: ${fastifyRequest}, reply: ${w.useType("FastifyReply", "fastify")}) => reply.code(405).send(${notAllowed}(req.method, ${refusedResource(e)}));`);
+          if (e.refusedVerbs.includes("create")) w.line(`${app}.post(${base}, ro, ${refused});`);
+          if (e.refusedVerbs.includes("update")) for (const verb of ["patch", "put", "delete"]) w.line(`${app}.${verb}(${item}, ro, ${refused});`);
+          for (const t of e.refusedTransitions) w.line(`${app}.post(${str(`${e.path}/:id/${t}`)}, ro, ${refused});`);
+        }
         if (e.verbs.includes("create")) {
-          const mods = modulesOf(path, e.obj, ctx);
           const create = createInputType(w, e, path, ctx);
-          const patch = w.useType(`${e.obj.name}Patch`, mods.contract);
-          const writeWire = e.readView ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
           w.line(`${app}.post(${base}, ro, async (req, reply) => ${send}(reply, await service.${o.create}(req.body as ${create}, await actorOf(req)), 201, ${writeWire}));`);
+        }
+        if (e.verbs.includes("update")) {
+          const patch = w.useType(`${e.obj.name}Patch`, modulesOf(path, e.obj, ctx).contract);
           w.line("// The update is reachable by PATCH and by PUT, as in every port.");
           for (const verb of ["patch", "put"]) {
             w.line(
@@ -1226,21 +1423,8 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
   w.doc("What the routes need: the service they call, and who is calling.");
   w.block(`export interface ${type}HonoRoutesOptions<A = unknown> {`, () => {
     w.line(`readonly service: ${type}<A>;`);
-    w.doc(
-      ...(pkg.guarded
-        ? [
-            "Who a request is for (ADR-0067 §7, required under `api.guard: required`): the app's own",
-            "resolver, from its own authentication. The service never looks inside the actor; it hands",
-            "it to the policy, the bodies, the hooks and the event hook. Returning `undefined` answers",
-            "401 `unauthenticated` on every guarded route.",
-          ]
-        : [
-            "Who a request is for (ADR-0067 §7): the app's own resolver, from its own authentication. The",
-            "service never looks inside the actor; it hands it to the policy, the bodies, the hooks and the",
-            "event hook. Absent, every operation runs with no actor, which a policy may refuse.",
-          ]),
-    );
-    w.line(`readonly getActor${pkg.guarded ? "" : "?"}: (c: ${context}) => A | undefined | Promise<A | undefined>;`);
+    w.doc(...getActorDoc(pkg));
+    w.line(`readonly getActor${actorRequired(pkg) ? "" : "?"}: (c: ${context}) => A | undefined | Promise<A | undefined>;`);
   });
   w.blank();
   w.doc(
@@ -1250,7 +1434,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
   );
   w.block(`export function ${routes}<A = unknown>(app: ${hono}<any, any, any>, opts: ${type}HonoRoutesOptions<A>): void {`, () => {
     w.line("const { service } = opts;");
-    w.line(`const actorOf = async (c: ${context}): Promise<${w.useType("OpOptions", serviceRuntime)}<A>> => ({ actor: (await opts.getActor${pkg.guarded ? "" : "?."}(c)) as A | undefined });`);
+    w.line(`const actorOf = async (c: ${context}): Promise<${w.useType("OpOptions", serviceRuntime)}<A>> => ({ actor: (await opts.getActor${actorRequired(pkg) ? "" : "?."}(c)) as A | undefined });`);
     // Hono tries routes in the order they are added, where Fastify's router prefers a fixed path
     // segment to a parameter wherever two paths differ. So the routes are added in that order,
     // `/requests/totals` before `/requests/:id`, and answer as the Fastify transport's do.
@@ -1284,11 +1468,13 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
         }
         continue;
       }
-      const writable = e.verbs.includes("create");
+      const creates = e.verbs.includes("create");
+      const writable = e.verbs.includes("update");
       const mods = modulesOf(path, e.obj, ctx);
-      const create = writable ? createInputType(w, e, path, ctx) : "";
+      const create = creates ? createInputType(w, e, path, ctx) : "";
       const patch = writable ? w.useType(`${e.obj.name}Patch`, mods.contract) : "";
-      const writeWire = e.readView ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
+      const refuse = () => `(c) => ${w.use("methodNotAllowed", runtime)}(c, ${refusedResource(e)})`;
+      const writeWire = e.readView && (creates || writable) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
       route(basePath, () => {
         w.block(`app.get(${base}, ${guard}(async (c) => {`, () => {
           w.line(`const result = await service.${o.list}(${parseQuery}(${rawQuery}(c.req.url)), await actorOf(c));`);
@@ -1296,7 +1482,11 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
             `return ${send}(c, result, 200, (page) => (page.total === undefined ? page.rows.map(${toWire}) : { rows: page.rows.map(${toWire}), total: page.total }));`,
           );
         }, "}));");
-        if (!writable) return;
+        if (e.refusedVerbs.includes("create")) {
+          w.line(refusedNote(e));
+          w.line(`app.post(${base}, ${refuse()});`);
+        }
+        if (!creates) return;
         w.block(`app.post(${base}, ${guard}(async (c) => {`, () => {
           w.line(`const read = await ${readBody}(c);`);
           w.line("if (!read.ok) return read.response;");
@@ -1305,6 +1495,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       });
       route(itemPath, () => {
         w.line(`app.get(${item}, ${guard}(async (c) => ${send}(c, await service.${o.get}(${id}, await actorOf(c)), 200, ${toWire})));`);
+        if (e.refusedVerbs.includes("update")) for (const verb of ["patch", "put", "delete"]) w.line(`app.${verb}(${item}, ${refuse()});`);
         if (!writable) return;
         w.line("// The update is reachable by PATCH and by PUT, as in every port.");
         for (const verb of ["patch", "put"]) {
@@ -1316,6 +1507,10 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
         }
         w.line(`app.delete(${item}, ${guard}(async (c) => ${send}(c, await service.${o.delete}(${id}, await actorOf(c)), 204)));`);
       });
+      for (const t of e.refusedTransitions) {
+        const path = `${itemPath}/${t}`;
+        route(path, () => w.line(`app.post(${at(path)}, ${refuse()});`));
+      }
       for (const c of e.commands) {
         const path = `${itemPath}/${c.transition.name}`;
         route(path, () =>
