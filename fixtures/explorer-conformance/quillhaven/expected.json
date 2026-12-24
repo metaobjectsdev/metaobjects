@@ -1,0 +1,1780 @@
+{
+  "format": "metaobjects-docs-view/1",
+  "sources": {
+    "requirements": false,
+    "files": false,
+    "routes": false
+  },
+  "counts": {
+    "nodes": 6,
+    "packages": 3,
+    "requirements": 0,
+    "functional": 0,
+    "architectural": 0,
+    "byStatus": [
+      {
+        "status": "planned",
+        "count": 0
+      },
+      {
+        "status": "live",
+        "count": 0
+      },
+      {
+        "status": "partial",
+        "count": 0
+      },
+      {
+        "status": "retired",
+        "count": 0
+      }
+    ],
+    "claims": 0,
+    "files": 0,
+    "routes": 0,
+    "undecided": 0,
+    "coverageMeasured": false,
+    "entitiesClaimed": 0,
+    "entitiesTotal": 0
+  },
+  "packages": [
+    {
+      "name": "quillhaven",
+      "count": 1,
+      "groups": [
+        {
+          "type": "organization",
+          "subType": "company",
+          "count": 1,
+          "nodes": [
+            {
+              "label": "Quillhaven",
+              "id": "quillhaven::Quillhaven",
+              "path": "model/quillhaven/Quillhaven.html",
+              "kind": "organization.company",
+              "unresolved": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "quillhaven::rates",
+      "count": 2,
+      "groups": [
+        {
+          "type": "object",
+          "subType": "entity",
+          "count": 1,
+          "nodes": [
+            {
+              "label": "RateCard",
+              "id": "quillhaven::rates::RateCard",
+              "path": "model/quillhaven/rates/RateCard.html",
+              "kind": "object.entity",
+              "unresolved": false
+            }
+          ]
+        },
+        {
+          "type": "system",
+          "subType": "software",
+          "count": 1,
+          "nodes": [
+            {
+              "label": "Rates",
+              "id": "quillhaven::rates::Rates",
+              "path": "model/quillhaven/rates/Rates.html",
+              "kind": "system.software",
+              "unresolved": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "quillhaven::rates::api",
+      "count": 3,
+      "groups": [
+        {
+          "type": "api",
+          "subType": "operational",
+          "count": 1,
+          "nodes": [
+            {
+              "label": "RateApi",
+              "id": "quillhaven::rates::api::RateApi",
+              "path": "model/quillhaven/rates/api/RateApi.html",
+              "kind": "api.operational",
+              "unresolved": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "subType": "value",
+          "count": 2,
+          "nodes": [
+            {
+              "label": "RateQuery",
+              "id": "quillhaven::rates::api::RateQuery",
+              "path": "model/quillhaven/rates/api/RateQuery.html",
+              "kind": "object.value",
+              "unresolved": false
+            },
+            {
+              "label": "RateQuote",
+              "id": "quillhaven::rates::api::RateQuote",
+              "path": "model/quillhaven/rates/api/RateQuote.html",
+              "kind": "object.value",
+              "unresolved": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "quillhaven::Quillhaven",
+      "name": "Quillhaven",
+      "package": "quillhaven",
+      "type": "organization",
+      "subType": "company",
+      "order": 0,
+      "path": "model/quillhaven/Quillhaven.html",
+      "title": "",
+      "description": "",
+      "summary": "",
+      "abstract": false,
+      "extends": null,
+      "attrs": [],
+      "memberGroups": [
+        {
+          "type": "organization",
+          "count": 3,
+          "members": [
+            {
+              "id": "quillhaven::Quillhaven.ParcelOps",
+              "name": "ParcelOps",
+              "type": "organization",
+              "subType": "unit",
+              "order": 0,
+              "anchor": "m-organization-ParcelOps",
+              "path": "model/quillhaven/Quillhaven.html#m-organization-ParcelOps",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "quillhaven::Quillhaven.Finance",
+              "name": "Finance",
+              "type": "organization",
+              "subType": "unit",
+              "order": 1,
+              "anchor": "m-organization-Finance",
+              "path": "model/quillhaven/Quillhaven.html#m-organization-Finance",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "quillhaven::Quillhaven.Platform",
+              "name": "Platform",
+              "type": "organization",
+              "subType": "unit",
+              "order": 2,
+              "anchor": "m-organization-Platform",
+              "path": "model/quillhaven/Quillhaven.html#m-organization-Platform",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        }
+      ],
+      "refs": [],
+      "referencedBy": [
+        {
+          "attr": "owner",
+          "from": {
+            "label": "Rates",
+            "id": "quillhaven::rates::Rates",
+            "path": "model/quillhaven/rates/Rates.html",
+            "kind": "system.software",
+            "unresolved": false
+          },
+          "via": null,
+          "target": {
+            "label": "Quillhaven.Platform",
+            "id": "quillhaven::Quillhaven.Platform",
+            "path": "model/quillhaven/Quillhaven.html#m-organization-Platform",
+            "kind": "organization.unit",
+            "unresolved": false
+          }
+        }
+      ],
+      "claims": [],
+      "files": [],
+      "routes": [],
+      "unclaimed": false,
+      "counts": {
+        "members": 3,
+        "refs": 0,
+        "referencedBy": 1,
+        "claims": 0,
+        "files": 0,
+        "routes": 0
+      }
+    },
+    {
+      "id": "quillhaven::rates::RateCard",
+      "name": "RateCard",
+      "package": "quillhaven::rates",
+      "type": "object",
+      "subType": "entity",
+      "order": 5,
+      "path": "model/quillhaven/rates/RateCard.html",
+      "title": "",
+      "description": "",
+      "summary": "",
+      "abstract": false,
+      "extends": null,
+      "attrs": [],
+      "memberGroups": [
+        {
+          "type": "source",
+          "count": 1,
+          "members": [
+            {
+              "id": "quillhaven::rates::RateCard#0",
+              "name": "",
+              "type": "source",
+              "subType": "rdb",
+              "order": 0,
+              "anchor": "m-source-0",
+              "path": "model/quillhaven/rates/RateCard.html#m-source-0",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "resource",
+                  "value": "quillhaven::rates::Rates.db",
+                  "values": [
+                    {
+                      "text": "quillhaven::rates::Rates.db",
+                      "link": {
+                        "label": "Rates.db",
+                        "id": "quillhaven::rates::Rates.db",
+                        "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+                        "kind": "resource.rdb",
+                        "unresolved": false
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "table",
+                  "value": "rate_cards",
+                  "values": [
+                    {
+                      "text": "rate_cards",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [
+                {
+                  "attr": "resource",
+                  "via": {
+                    "label": "RateCard#0",
+                    "id": "quillhaven::rates::RateCard#0",
+                    "path": "model/quillhaven/rates/RateCard.html#m-source-0",
+                    "kind": "source.rdb",
+                    "unresolved": false
+                  },
+                  "target": {
+                    "label": "Rates.db",
+                    "id": "quillhaven::rates::Rates.db",
+                    "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+                    "kind": "resource.rdb",
+                    "unresolved": false
+                  }
+                }
+              ],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "field",
+          "count": 4,
+          "members": [
+            {
+              "id": "quillhaven::rates::RateCard.id",
+              "name": "id",
+              "type": "field",
+              "subType": "uuid",
+              "order": 1,
+              "anchor": "m-id",
+              "path": "model/quillhaven/rates/RateCard.html#m-id",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "quillhaven::rates::RateCard.originCountry",
+              "name": "originCountry",
+              "type": "field",
+              "subType": "string",
+              "order": 2,
+              "anchor": "m-originCountry",
+              "path": "model/quillhaven/rates/RateCard.html#m-originCountry",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "quillhaven::rates::RateCard.destinationCountry",
+              "name": "destinationCountry",
+              "type": "field",
+              "subType": "string",
+              "order": 3,
+              "anchor": "m-destinationCountry",
+              "path": "model/quillhaven/rates/RateCard.html#m-destinationCountry",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "quillhaven::rates::RateCard.pricePerKg",
+              "name": "pricePerKg",
+              "type": "field",
+              "subType": "currency",
+              "order": 4,
+              "anchor": "m-pricePerKg",
+              "path": "model/quillhaven/rates/RateCard.html#m-pricePerKg",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "identity",
+          "count": 1,
+          "members": [
+            {
+              "id": "quillhaven::rates::RateCard.primary",
+              "name": "primary",
+              "type": "identity",
+              "subType": "primary",
+              "order": 5,
+              "anchor": "m-identity-primary",
+              "path": "model/quillhaven/rates/RateCard.html#m-identity-primary",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "fields",
+                  "value": [
+                    "id"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "attr": "resource",
+          "via": {
+            "label": "RateCard#0",
+            "id": "quillhaven::rates::RateCard#0",
+            "path": "model/quillhaven/rates/RateCard.html#m-source-0",
+            "kind": "source.rdb",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Rates.db",
+            "id": "quillhaven::rates::Rates.db",
+            "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+            "kind": "resource.rdb",
+            "unresolved": false
+          }
+        }
+      ],
+      "referencedBy": [],
+      "claims": [],
+      "files": [],
+      "routes": [],
+      "unclaimed": false,
+      "counts": {
+        "members": 6,
+        "refs": 1,
+        "referencedBy": 0,
+        "claims": 0,
+        "files": 0,
+        "routes": 0
+      }
+    },
+    {
+      "id": "quillhaven::rates::Rates",
+      "name": "Rates",
+      "package": "quillhaven::rates",
+      "type": "system",
+      "subType": "software",
+      "order": 4,
+      "path": "model/quillhaven/rates/Rates.html",
+      "title": "",
+      "description": "",
+      "summary": "",
+      "abstract": false,
+      "extends": null,
+      "attrs": [
+        {
+          "name": "owner",
+          "value": "quillhaven::Quillhaven.Platform",
+          "values": [
+            {
+              "text": "quillhaven::Quillhaven.Platform",
+              "link": {
+                "label": "Quillhaven.Platform",
+                "id": "quillhaven::Quillhaven.Platform",
+                "path": "model/quillhaven/Quillhaven.html#m-organization-Platform",
+                "kind": "organization.unit",
+                "unresolved": false
+              }
+            }
+          ]
+        }
+      ],
+      "memberGroups": [
+        {
+          "type": "resource",
+          "count": 2,
+          "members": [
+            {
+              "id": "quillhaven::rates::Rates.db",
+              "name": "db",
+              "type": "resource",
+              "subType": "rdb",
+              "order": 0,
+              "anchor": "m-resource-db",
+              "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "quillhaven::rates::Rates.cache",
+              "name": "cache",
+              "type": "resource",
+              "subType": "keyValue",
+              "order": 1,
+              "anchor": "m-resource-cache",
+              "path": "model/quillhaven/rates/Rates.html#m-resource-cache",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "volatile",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "role",
+          "count": 3,
+          "members": [
+            {
+              "id": "quillhaven::rates::Rates.migrator",
+              "name": "migrator",
+              "type": "role",
+              "subType": "service",
+              "order": 2,
+              "anchor": "m-role-migrator",
+              "path": "model/quillhaven/rates/Rates.html#m-role-migrator",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "grant",
+                  "count": 1,
+                  "members": [
+                    {
+                      "id": "quillhaven::rates::Rates.migrator#0",
+                      "name": "",
+                      "type": "grant",
+                      "subType": "rdb",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/quillhaven/rates/Rates.html#m-role-migrator",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [
+                        {
+                          "name": "access",
+                          "value": "owner",
+                          "values": [
+                            {
+                              "text": "owner",
+                              "link": null
+                            }
+                          ]
+                        },
+                        {
+                          "name": "resource",
+                          "value": "quillhaven::rates::Rates.db",
+                          "values": [
+                            {
+                              "text": "quillhaven::rates::Rates.db",
+                              "link": {
+                                "label": "Rates.db",
+                                "id": "quillhaven::rates::Rates.db",
+                                "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+                                "kind": "resource.rdb",
+                                "unresolved": false
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "refs": [
+                        {
+                          "attr": "resource",
+                          "via": {
+                            "label": "Rates.migrator#0",
+                            "id": "quillhaven::rates::Rates.migrator#0",
+                            "path": "model/quillhaven/rates/Rates.html#m-role-migrator",
+                            "kind": "grant.rdb",
+                            "unresolved": false
+                          },
+                          "target": {
+                            "label": "Rates.db",
+                            "id": "quillhaven::rates::Rates.db",
+                            "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+                            "kind": "resource.rdb",
+                            "unresolved": false
+                          }
+                        }
+                      ],
+                      "claims": [],
+                      "memberGroups": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "quillhaven::rates::Rates.api",
+              "name": "api",
+              "type": "role",
+              "subType": "service",
+              "order": 3,
+              "anchor": "m-role-api",
+              "path": "model/quillhaven/rates/Rates.html#m-role-api",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "grant",
+                  "count": 2,
+                  "members": [
+                    {
+                      "id": "quillhaven::rates::Rates.api#0",
+                      "name": "",
+                      "type": "grant",
+                      "subType": "rdb",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/quillhaven/rates/Rates.html#m-role-api",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [
+                        {
+                          "name": "access",
+                          "value": "readWrite",
+                          "values": [
+                            {
+                              "text": "readWrite",
+                              "link": null
+                            }
+                          ]
+                        },
+                        {
+                          "name": "resource",
+                          "value": "quillhaven::rates::Rates.db",
+                          "values": [
+                            {
+                              "text": "quillhaven::rates::Rates.db",
+                              "link": {
+                                "label": "Rates.db",
+                                "id": "quillhaven::rates::Rates.db",
+                                "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+                                "kind": "resource.rdb",
+                                "unresolved": false
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "refs": [
+                        {
+                          "attr": "resource",
+                          "via": {
+                            "label": "Rates.api#0",
+                            "id": "quillhaven::rates::Rates.api#0",
+                            "path": "model/quillhaven/rates/Rates.html#m-role-api",
+                            "kind": "grant.rdb",
+                            "unresolved": false
+                          },
+                          "target": {
+                            "label": "Rates.db",
+                            "id": "quillhaven::rates::Rates.db",
+                            "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+                            "kind": "resource.rdb",
+                            "unresolved": false
+                          }
+                        }
+                      ],
+                      "claims": [],
+                      "memberGroups": []
+                    },
+                    {
+                      "id": "quillhaven::rates::Rates.api#1",
+                      "name": "",
+                      "type": "grant",
+                      "subType": "keyValue",
+                      "order": 1,
+                      "anchor": "",
+                      "path": "model/quillhaven/rates/Rates.html#m-role-api",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [
+                        {
+                          "name": "access",
+                          "value": "readWrite",
+                          "values": [
+                            {
+                              "text": "readWrite",
+                              "link": null
+                            }
+                          ]
+                        },
+                        {
+                          "name": "resource",
+                          "value": "quillhaven::rates::Rates.cache",
+                          "values": [
+                            {
+                              "text": "quillhaven::rates::Rates.cache",
+                              "link": {
+                                "label": "Rates.cache",
+                                "id": "quillhaven::rates::Rates.cache",
+                                "path": "model/quillhaven/rates/Rates.html#m-resource-cache",
+                                "kind": "resource.keyValue",
+                                "unresolved": false
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "refs": [
+                        {
+                          "attr": "resource",
+                          "via": {
+                            "label": "Rates.api#1",
+                            "id": "quillhaven::rates::Rates.api#1",
+                            "path": "model/quillhaven/rates/Rates.html#m-role-api",
+                            "kind": "grant.keyValue",
+                            "unresolved": false
+                          },
+                          "target": {
+                            "label": "Rates.cache",
+                            "id": "quillhaven::rates::Rates.cache",
+                            "path": "model/quillhaven/rates/Rates.html#m-resource-cache",
+                            "kind": "resource.keyValue",
+                            "unresolved": false
+                          }
+                        }
+                      ],
+                      "claims": [],
+                      "memberGroups": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "quillhaven::rates::Rates.ci",
+              "name": "ci",
+              "type": "role",
+              "subType": "token",
+              "order": 4,
+              "anchor": "m-role-ci",
+              "path": "model/quillhaven/rates/Rates.html#m-role-ci",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "grant",
+                  "count": 1,
+                  "members": [
+                    {
+                      "id": "quillhaven::rates::Rates.ci#0",
+                      "name": "",
+                      "type": "grant",
+                      "subType": "rdb",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/quillhaven/rates/Rates.html#m-role-ci",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [
+                        {
+                          "name": "access",
+                          "value": "read",
+                          "values": [
+                            {
+                              "text": "read",
+                              "link": null
+                            }
+                          ]
+                        },
+                        {
+                          "name": "resource",
+                          "value": "quillhaven::rates::Rates.db",
+                          "values": [
+                            {
+                              "text": "quillhaven::rates::Rates.db",
+                              "link": {
+                                "label": "Rates.db",
+                                "id": "quillhaven::rates::Rates.db",
+                                "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+                                "kind": "resource.rdb",
+                                "unresolved": false
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "refs": [
+                        {
+                          "attr": "resource",
+                          "via": {
+                            "label": "Rates.ci#0",
+                            "id": "quillhaven::rates::Rates.ci#0",
+                            "path": "model/quillhaven/rates/Rates.html#m-role-ci",
+                            "kind": "grant.rdb",
+                            "unresolved": false
+                          },
+                          "target": {
+                            "label": "Rates.db",
+                            "id": "quillhaven::rates::Rates.db",
+                            "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+                            "kind": "resource.rdb",
+                            "unresolved": false
+                          }
+                        }
+                      ],
+                      "claims": [],
+                      "memberGroups": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "app",
+          "count": 1,
+          "members": [
+            {
+              "id": "quillhaven::rates::Rates.api[app.service]",
+              "name": "api",
+              "type": "app",
+              "subType": "service",
+              "order": 5,
+              "anchor": "m-app-api",
+              "path": "model/quillhaven/rates/Rates.html#m-app-api",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "provides",
+                  "value": [
+                    "quillhaven::rates::api::RateApi"
+                  ],
+                  "values": [
+                    {
+                      "text": "quillhaven::rates::api::RateApi",
+                      "link": {
+                        "label": "RateApi",
+                        "id": "quillhaven::rates::api::RateApi",
+                        "path": "model/quillhaven/rates/api/RateApi.html",
+                        "kind": "api.operational",
+                        "unresolved": false
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "runsAs",
+                  "value": "quillhaven::rates::Rates.api",
+                  "values": [
+                    {
+                      "text": "quillhaven::rates::Rates.api",
+                      "link": {
+                        "label": "Rates.api",
+                        "id": "quillhaven::rates::Rates.api",
+                        "path": "model/quillhaven/rates/Rates.html#m-role-api",
+                        "kind": "role.service",
+                        "unresolved": false
+                      }
+                    }
+                  ]
+                }
+              ],
+              "refs": [
+                {
+                  "attr": "provides",
+                  "via": {
+                    "label": "Rates.api[app.service]",
+                    "id": "quillhaven::rates::Rates.api[app.service]",
+                    "path": "model/quillhaven/rates/Rates.html#m-app-api",
+                    "kind": "app.service",
+                    "unresolved": false
+                  },
+                  "target": {
+                    "label": "RateApi",
+                    "id": "quillhaven::rates::api::RateApi",
+                    "path": "model/quillhaven/rates/api/RateApi.html",
+                    "kind": "api.operational",
+                    "unresolved": false
+                  }
+                },
+                {
+                  "attr": "runsAs",
+                  "via": {
+                    "label": "Rates.api[app.service]",
+                    "id": "quillhaven::rates::Rates.api[app.service]",
+                    "path": "model/quillhaven/rates/Rates.html#m-app-api",
+                    "kind": "app.service",
+                    "unresolved": false
+                  },
+                  "target": {
+                    "label": "Rates.api",
+                    "id": "quillhaven::rates::Rates.api",
+                    "path": "model/quillhaven/rates/Rates.html#m-role-api",
+                    "kind": "role.service",
+                    "unresolved": false
+                  }
+                }
+              ],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "attr": "owner",
+          "via": null,
+          "target": {
+            "label": "Quillhaven.Platform",
+            "id": "quillhaven::Quillhaven.Platform",
+            "path": "model/quillhaven/Quillhaven.html#m-organization-Platform",
+            "kind": "organization.unit",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "resource",
+          "via": {
+            "label": "Rates.migrator#0",
+            "id": "quillhaven::rates::Rates.migrator#0",
+            "path": "model/quillhaven/rates/Rates.html#m-role-migrator",
+            "kind": "grant.rdb",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Rates.db",
+            "id": "quillhaven::rates::Rates.db",
+            "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+            "kind": "resource.rdb",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "resource",
+          "via": {
+            "label": "Rates.api#0",
+            "id": "quillhaven::rates::Rates.api#0",
+            "path": "model/quillhaven/rates/Rates.html#m-role-api",
+            "kind": "grant.rdb",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Rates.db",
+            "id": "quillhaven::rates::Rates.db",
+            "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+            "kind": "resource.rdb",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "resource",
+          "via": {
+            "label": "Rates.api#1",
+            "id": "quillhaven::rates::Rates.api#1",
+            "path": "model/quillhaven/rates/Rates.html#m-role-api",
+            "kind": "grant.keyValue",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Rates.cache",
+            "id": "quillhaven::rates::Rates.cache",
+            "path": "model/quillhaven/rates/Rates.html#m-resource-cache",
+            "kind": "resource.keyValue",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "resource",
+          "via": {
+            "label": "Rates.ci#0",
+            "id": "quillhaven::rates::Rates.ci#0",
+            "path": "model/quillhaven/rates/Rates.html#m-role-ci",
+            "kind": "grant.rdb",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Rates.db",
+            "id": "quillhaven::rates::Rates.db",
+            "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+            "kind": "resource.rdb",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "provides",
+          "via": {
+            "label": "Rates.api[app.service]",
+            "id": "quillhaven::rates::Rates.api[app.service]",
+            "path": "model/quillhaven/rates/Rates.html#m-app-api",
+            "kind": "app.service",
+            "unresolved": false
+          },
+          "target": {
+            "label": "RateApi",
+            "id": "quillhaven::rates::api::RateApi",
+            "path": "model/quillhaven/rates/api/RateApi.html",
+            "kind": "api.operational",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "runsAs",
+          "via": {
+            "label": "Rates.api[app.service]",
+            "id": "quillhaven::rates::Rates.api[app.service]",
+            "path": "model/quillhaven/rates/Rates.html#m-app-api",
+            "kind": "app.service",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Rates.api",
+            "id": "quillhaven::rates::Rates.api",
+            "path": "model/quillhaven/rates/Rates.html#m-role-api",
+            "kind": "role.service",
+            "unresolved": false
+          }
+        }
+      ],
+      "referencedBy": [
+        {
+          "attr": "resource",
+          "from": {
+            "label": "RateCard",
+            "id": "quillhaven::rates::RateCard",
+            "path": "model/quillhaven/rates/RateCard.html",
+            "kind": "object.entity",
+            "unresolved": false
+          },
+          "via": {
+            "label": "RateCard#0",
+            "id": "quillhaven::rates::RateCard#0",
+            "path": "model/quillhaven/rates/RateCard.html#m-source-0",
+            "kind": "source.rdb",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Rates.db",
+            "id": "quillhaven::rates::Rates.db",
+            "path": "model/quillhaven/rates/Rates.html#m-resource-db",
+            "kind": "resource.rdb",
+            "unresolved": false
+          }
+        }
+      ],
+      "claims": [],
+      "files": [],
+      "routes": [],
+      "unclaimed": false,
+      "counts": {
+        "members": 6,
+        "refs": 7,
+        "referencedBy": 1,
+        "claims": 0,
+        "files": 0,
+        "routes": 0
+      }
+    },
+    {
+      "id": "quillhaven::rates::api::RateApi",
+      "name": "RateApi",
+      "package": "quillhaven::rates::api",
+      "type": "api",
+      "subType": "operational",
+      "order": 3,
+      "path": "model/quillhaven/rates/api/RateApi.html",
+      "title": "",
+      "description": "",
+      "summary": "",
+      "abstract": false,
+      "extends": null,
+      "attrs": [],
+      "memberGroups": [
+        {
+          "type": "operation",
+          "count": 1,
+          "members": [
+            {
+              "id": "quillhaven::rates::api::RateApi.quote",
+              "name": "quote",
+              "type": "operation",
+              "subType": "query",
+              "order": 0,
+              "anchor": "m-operation-quote",
+              "path": "model/quillhaven/rates/api/RateApi.html#m-operation-quote",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "inputRef",
+                  "value": "quillhaven::rates::api::RateQuery",
+                  "values": [
+                    {
+                      "text": "quillhaven::rates::api::RateQuery",
+                      "link": {
+                        "label": "RateQuery",
+                        "id": "quillhaven::rates::api::RateQuery",
+                        "path": "model/quillhaven/rates/api/RateQuery.html",
+                        "kind": "object.value",
+                        "unresolved": false
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "outputRef",
+                  "value": "quillhaven::rates::api::RateQuote",
+                  "values": [
+                    {
+                      "text": "quillhaven::rates::api::RateQuote",
+                      "link": {
+                        "label": "RateQuote",
+                        "id": "quillhaven::rates::api::RateQuote",
+                        "path": "model/quillhaven/rates/api/RateQuote.html",
+                        "kind": "object.value",
+                        "unresolved": false
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "permission",
+                  "value": "rates.quotes.read",
+                  "values": [
+                    {
+                      "text": "rates.quotes.read",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [
+                {
+                  "attr": "inputRef",
+                  "via": {
+                    "label": "RateApi.quote",
+                    "id": "quillhaven::rates::api::RateApi.quote",
+                    "path": "model/quillhaven/rates/api/RateApi.html#m-operation-quote",
+                    "kind": "operation.query",
+                    "unresolved": false
+                  },
+                  "target": {
+                    "label": "RateQuery",
+                    "id": "quillhaven::rates::api::RateQuery",
+                    "path": "model/quillhaven/rates/api/RateQuery.html",
+                    "kind": "object.value",
+                    "unresolved": false
+                  }
+                },
+                {
+                  "attr": "outputRef",
+                  "via": {
+                    "label": "RateApi.quote",
+                    "id": "quillhaven::rates::api::RateApi.quote",
+                    "path": "model/quillhaven/rates/api/RateApi.html#m-operation-quote",
+                    "kind": "operation.query",
+                    "unresolved": false
+                  },
+                  "target": {
+                    "label": "RateQuote",
+                    "id": "quillhaven::rates::api::RateQuote",
+                    "path": "model/quillhaven/rates/api/RateQuote.html",
+                    "kind": "object.value",
+                    "unresolved": false
+                  }
+                }
+              ],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "binding",
+                  "count": 1,
+                  "members": [
+                    {
+                      "id": "quillhaven::rates::api::RateApi.quote#0",
+                      "name": "",
+                      "type": "binding",
+                      "subType": "rest",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/quillhaven/rates/api/RateApi.html#m-operation-quote",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [
+                        {
+                          "name": "method",
+                          "value": "POST",
+                          "values": [
+                            {
+                              "text": "POST",
+                              "link": null
+                            }
+                          ]
+                        },
+                        {
+                          "name": "path",
+                          "value": "/quotes",
+                          "values": [
+                            {
+                              "text": "/quotes",
+                              "link": null
+                            }
+                          ]
+                        }
+                      ],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "attr": "inputRef",
+          "via": {
+            "label": "RateApi.quote",
+            "id": "quillhaven::rates::api::RateApi.quote",
+            "path": "model/quillhaven/rates/api/RateApi.html#m-operation-quote",
+            "kind": "operation.query",
+            "unresolved": false
+          },
+          "target": {
+            "label": "RateQuery",
+            "id": "quillhaven::rates::api::RateQuery",
+            "path": "model/quillhaven/rates/api/RateQuery.html",
+            "kind": "object.value",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "outputRef",
+          "via": {
+            "label": "RateApi.quote",
+            "id": "quillhaven::rates::api::RateApi.quote",
+            "path": "model/quillhaven/rates/api/RateApi.html#m-operation-quote",
+            "kind": "operation.query",
+            "unresolved": false
+          },
+          "target": {
+            "label": "RateQuote",
+            "id": "quillhaven::rates::api::RateQuote",
+            "path": "model/quillhaven/rates/api/RateQuote.html",
+            "kind": "object.value",
+            "unresolved": false
+          }
+        }
+      ],
+      "referencedBy": [
+        {
+          "attr": "provides",
+          "from": {
+            "label": "Rates",
+            "id": "quillhaven::rates::Rates",
+            "path": "model/quillhaven/rates/Rates.html",
+            "kind": "system.software",
+            "unresolved": false
+          },
+          "via": {
+            "label": "Rates.api[app.service]",
+            "id": "quillhaven::rates::Rates.api[app.service]",
+            "path": "model/quillhaven/rates/Rates.html#m-app-api",
+            "kind": "app.service",
+            "unresolved": false
+          },
+          "target": {
+            "label": "RateApi",
+            "id": "quillhaven::rates::api::RateApi",
+            "path": "model/quillhaven/rates/api/RateApi.html",
+            "kind": "api.operational",
+            "unresolved": false
+          }
+        }
+      ],
+      "claims": [],
+      "files": [],
+      "routes": [],
+      "unclaimed": false,
+      "counts": {
+        "members": 1,
+        "refs": 2,
+        "referencedBy": 1,
+        "claims": 0,
+        "files": 0,
+        "routes": 0
+      }
+    },
+    {
+      "id": "quillhaven::rates::api::RateQuery",
+      "name": "RateQuery",
+      "package": "quillhaven::rates::api",
+      "type": "object",
+      "subType": "value",
+      "order": 1,
+      "path": "model/quillhaven/rates/api/RateQuery.html",
+      "title": "",
+      "description": "",
+      "summary": "",
+      "abstract": false,
+      "extends": null,
+      "attrs": [],
+      "memberGroups": [
+        {
+          "type": "field",
+          "count": 3,
+          "members": [
+            {
+              "id": "quillhaven::rates::api::RateQuery.originCountry",
+              "name": "originCountry",
+              "type": "field",
+              "subType": "string",
+              "order": 0,
+              "anchor": "m-originCountry",
+              "path": "model/quillhaven/rates/api/RateQuery.html#m-originCountry",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "quillhaven::rates::api::RateQuery.destinationCountry",
+              "name": "destinationCountry",
+              "type": "field",
+              "subType": "string",
+              "order": 1,
+              "anchor": "m-destinationCountry",
+              "path": "model/quillhaven/rates/api/RateQuery.html#m-destinationCountry",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "quillhaven::rates::api::RateQuery.weightKg",
+              "name": "weightKg",
+              "type": "field",
+              "subType": "double",
+              "order": 2,
+              "anchor": "m-weightKg",
+              "path": "model/quillhaven/rates/api/RateQuery.html#m-weightKg",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        }
+      ],
+      "refs": [],
+      "referencedBy": [
+        {
+          "attr": "inputRef",
+          "from": {
+            "label": "RateApi",
+            "id": "quillhaven::rates::api::RateApi",
+            "path": "model/quillhaven/rates/api/RateApi.html",
+            "kind": "api.operational",
+            "unresolved": false
+          },
+          "via": {
+            "label": "RateApi.quote",
+            "id": "quillhaven::rates::api::RateApi.quote",
+            "path": "model/quillhaven/rates/api/RateApi.html#m-operation-quote",
+            "kind": "operation.query",
+            "unresolved": false
+          },
+          "target": {
+            "label": "RateQuery",
+            "id": "quillhaven::rates::api::RateQuery",
+            "path": "model/quillhaven/rates/api/RateQuery.html",
+            "kind": "object.value",
+            "unresolved": false
+          }
+        }
+      ],
+      "claims": [],
+      "files": [],
+      "routes": [],
+      "unclaimed": false,
+      "counts": {
+        "members": 3,
+        "refs": 0,
+        "referencedBy": 1,
+        "claims": 0,
+        "files": 0,
+        "routes": 0
+      }
+    },
+    {
+      "id": "quillhaven::rates::api::RateQuote",
+      "name": "RateQuote",
+      "package": "quillhaven::rates::api",
+      "type": "object",
+      "subType": "value",
+      "order": 2,
+      "path": "model/quillhaven/rates/api/RateQuote.html",
+      "title": "",
+      "description": "",
+      "summary": "",
+      "abstract": false,
+      "extends": null,
+      "attrs": [],
+      "memberGroups": [
+        {
+          "type": "field",
+          "count": 2,
+          "members": [
+            {
+              "id": "quillhaven::rates::api::RateQuote.price",
+              "name": "price",
+              "type": "field",
+              "subType": "currency",
+              "order": 0,
+              "anchor": "m-price",
+              "path": "model/quillhaven/rates/api/RateQuote.html#m-price",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "quillhaven::rates::api::RateQuote.transitDays",
+              "name": "transitDays",
+              "type": "field",
+              "subType": "int",
+              "order": 1,
+              "anchor": "m-transitDays",
+              "path": "model/quillhaven/rates/api/RateQuote.html#m-transitDays",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        }
+      ],
+      "refs": [],
+      "referencedBy": [
+        {
+          "attr": "outputRef",
+          "from": {
+            "label": "RateApi",
+            "id": "quillhaven::rates::api::RateApi",
+            "path": "model/quillhaven/rates/api/RateApi.html",
+            "kind": "api.operational",
+            "unresolved": false
+          },
+          "via": {
+            "label": "RateApi.quote",
+            "id": "quillhaven::rates::api::RateApi.quote",
+            "path": "model/quillhaven/rates/api/RateApi.html#m-operation-quote",
+            "kind": "operation.query",
+            "unresolved": false
+          },
+          "target": {
+            "label": "RateQuote",
+            "id": "quillhaven::rates::api::RateQuote",
+            "path": "model/quillhaven/rates/api/RateQuote.html",
+            "kind": "object.value",
+            "unresolved": false
+          }
+        }
+      ],
+      "claims": [],
+      "files": [],
+      "routes": [],
+      "unclaimed": false,
+      "counts": {
+        "members": 2,
+        "refs": 0,
+        "referencedBy": 1,
+        "claims": 0,
+        "files": 0,
+        "routes": 0
+      }
+    }
+  ],
+  "requirements": [],
+  "advisories": [],
+  "slices": [
+    {
+      "id": "package:quillhaven",
+      "kind": "package",
+      "anchor": "quillhaven",
+      "nodes": [
+        "quillhaven::Quillhaven"
+      ]
+    },
+    {
+      "id": "package:quillhaven::rates",
+      "kind": "package",
+      "anchor": "quillhaven::rates",
+      "nodes": [
+        "quillhaven::rates::RateCard",
+        "quillhaven::rates::Rates"
+      ]
+    },
+    {
+      "id": "package:quillhaven::rates::api",
+      "kind": "package",
+      "anchor": "quillhaven::rates::api",
+      "nodes": [
+        "quillhaven::rates::api::RateApi",
+        "quillhaven::rates::api::RateQuery",
+        "quillhaven::rates::api::RateQuote"
+      ]
+    }
+  ],
+  "storage": {
+    "physical": false,
+    "dialect": "",
+    "tables": [
+      {
+        "name": "rate_cards",
+        "schema": "",
+        "declaredBy": {
+          "label": "RateCard",
+          "id": "quillhaven::rates::RateCard",
+          "path": "model/quillhaven/rates/RateCard.html",
+          "kind": "object.entity",
+          "unresolved": false
+        },
+        "objects": [
+          {
+            "label": "RateCard",
+            "id": "quillhaven::rates::RateCard",
+            "path": "model/quillhaven/rates/RateCard.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        ],
+        "description": "",
+        "primaryKey": [
+          "id"
+        ],
+        "columns": [
+          {
+            "name": "id",
+            "field": {
+              "label": "RateCard.id",
+              "id": "quillhaven::rates::RateCard.id",
+              "path": "model/quillhaven/rates/RateCard.html#m-id",
+              "kind": "field.uuid",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "origin_country",
+            "field": {
+              "label": "RateCard.originCountry",
+              "id": "quillhaven::rates::RateCard.originCountry",
+              "path": "model/quillhaven/rates/RateCard.html#m-originCountry",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "destination_country",
+            "field": {
+              "label": "RateCard.destinationCountry",
+              "id": "quillhaven::rates::RateCard.destinationCountry",
+              "path": "model/quillhaven/rates/RateCard.html#m-destinationCountry",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "price_per_kg",
+            "field": {
+              "label": "RateCard.pricePerKg",
+              "id": "quillhaven::rates::RateCard.pricePerKg",
+              "path": "model/quillhaven/rates/RateCard.html#m-pricePerKg",
+              "kind": "field.currency",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          }
+        ],
+        "foreignKeys": [],
+        "indexes": null,
+        "checks": null
+      }
+    ],
+    "views": []
+  }
+}

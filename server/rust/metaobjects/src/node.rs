@@ -61,6 +61,10 @@ pub struct Attr {
     /// The value as written, kept when reference resolution rewrote `value` to its
     /// canonical spelling (ADR-0059 R5).
     pub authored_value: Option<Value>,
+    /// What the loader's reference-facet pass bound each value to: one entry for a string, one per
+    /// item for a list of strings. Recorded only when at least one value resolved, as the other
+    /// ports record it; a name-based reference keeps no node here (see `reference_targets`).
+    pub resolved_targets: Option<Vec<Option<NodeId>>>,
     pub source: ErrorSource,
 }
 
@@ -428,6 +432,7 @@ mod tests {
             sub_type: "string".into(),
             value,
             authored_value: None,
+            resolved_targets: None,
             source: ErrorSource::Code,
         }
     }

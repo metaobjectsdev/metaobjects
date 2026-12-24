@@ -629,6 +629,7 @@ pub fn make_attr(sub_type: &str, raw: &Value, source: ErrorSource) -> Attr {
         sub_type: sub_type.to_string(),
         value: desugar(sub_type, coerce(sub_type, raw)),
         authored_value: None,
+        resolved_targets: None,
         source,
     }
 }

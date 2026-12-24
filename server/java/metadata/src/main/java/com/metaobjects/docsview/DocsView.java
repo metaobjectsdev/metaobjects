@@ -231,9 +231,12 @@ public final class DocsView {
         }
 
         /** The link a reference value lands on: the owner's row for the member its dotted tail
-         *  names, else the owner the loader bound. */
+         *  names, else the owner the loader bound. A nested node the loader bound is the target
+         *  itself: its tail is used up. */
         JsonObject refLink(MetaData owner, String value) {
             if (owner == null) return unresolved(value);
+            Walked bound = canonical.get(owner);
+            if (bound != null && bound != bound.top) return link(bound);
             String tail = References.splitChildTail(value).tail();
             Walked row = tail.isEmpty() ? null : byPlain.get(plainOf(owner) + tail);
             return row != null ? link(row) : linkTo(owner, value);
@@ -746,8 +749,10 @@ public final class DocsView {
             for (Map.Entry<String, MetaAttribute> e : byName.entrySet()) {
                 String name = e.getKey();
                 JsonElement value = canonicalValue(CanonicalJsonSerializer.attrValueToJson(e.getValue()));
-                boolean isRef = References.isRefBearingAttr(md, name);
-                Object resolved = isRef ? declaringResolvedTarget(md, name) : null;
+                // Whatever the loader resolved is a reference, whatever the attribute is called. The names
+                // only add the references that did NOT resolve, which the view shows as unresolved.
+                Object resolved = declaringResolvedTarget(md, name);
+                boolean isRef = References.isRefBearingAttr(md, name) || resolved != null;
                 JsonArray values = new JsonArray();
                 if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
                     String text = value.getAsString();
