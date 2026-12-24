@@ -33,7 +33,7 @@
         },
         "organization": { "description": "Who runs the application.", "$ref": "#/$defs/name" },
         "application": { "description": "Which application this is, unique within the organization.", "$ref": "#/$defs/name" },
-        "environment": { "description": "Which deployment sent the file. Absent when it was made from a repository and not a deployment.", "$ref": "#/$defs/name" },
+        "environment": { "description": "Which deployment sent the file: the full name of the environment.stage the project declares, or the name the sender gave when it declares none. Absent when it was made from a repository and not a deployment.", "$ref": "#/$defs/name" },
         "build": { "description": "The sender's own identifier for the build: a version, a build number or a commit.", "$ref": "#/$defs/name" },
         "createdAt": { "description": "When the file was written.", "$ref": "#/$defs/timestamp" },
         "modelHash": {
@@ -101,6 +101,7 @@
       "properties": {
         "build": { "$ref": "#/$defs/buildBlock" },
         "runtime": { "$ref": "#/$defs/runtimeBlock" },
+        "environments": { "$ref": "#/$defs/environmentsBlock" },
         "dependencies": { "$ref": "#/$defs/dependenciesBlock" },
         "checks": { "$ref": "#/$defs/checksBlock" },
         "nodes": { "$ref": "#/$defs/nodesBlock" }
@@ -153,14 +154,60 @@
           "data": {
             "type": "object",
             "properties": {
-              "purpose": { "description": "What the environment is for, as environment.stage @purpose names it: production, staging, test or development.", "$ref": "#/$defs/name" },
+              "purposeDeclared": { "description": "Whether the project declares what the environment is for. false: it declares no such environment, so there is no purpose here.", "type": "boolean" },
+              "purpose": { "$ref": "#/$defs/environmentPurpose" },
+              "lifespan": { "$ref": "#/$defs/environmentLifespan" },
+              "owner": { "$ref": "#/$defs/environmentOwner" },
               "region": { "$ref": "#/$defs/name" },
               "publicAddress": { "$ref": "#/$defs/name" },
               "deployPack": { "description": "The pack that deployed it.", "$ref": "#/$defs/name" }
+            },
+            "allOf": [
+              {
+                "if": { "type": "object", "required": ["purposeDeclared"], "properties": { "purposeDeclared": { "const": true } } },
+                "then": { "required": ["purpose"], "properties": { "purpose": true } }
+              },
+              {
+                "if": { "type": "object", "required": ["purposeDeclared"], "properties": { "purposeDeclared": { "const": false } } },
+                "then": { "properties": { "purpose": false } }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "environmentsBlock": {
+      "$ref": "#/$defs/block",
+      "if": { "$ref": "#/$defs/isVersion1" },
+      "then": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Every environment the project declares, by its full name, deployed to or not.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "purpose": { "$ref": "#/$defs/environmentPurpose" },
+                "lifespan": { "$ref": "#/$defs/environmentLifespan" },
+                "owner": { "$ref": "#/$defs/environmentOwner" }
+              }
             }
           }
         }
       }
+    },
+    "environmentPurpose": {
+      "description": "What the environment is for, as environment.stage @purpose names it: production, staging, test or development.",
+      "$ref": "#/$defs/name"
+    },
+    "environmentLifespan": {
+      "description": "standing: one long-lived copy. ephemeral: a copy made and thrown away, one per branch or pull request.",
+      "$ref": "#/$defs/name"
+    },
+    "environmentOwner": {
+      "description": "Who operates the environment: the full name of a node the model declares, such as an organization or a unit of one. Never a contact detail.",
+      "$ref": "#/$defs/name"
     },
     "dependenciesBlock": {
       "$ref": "#/$defs/block",

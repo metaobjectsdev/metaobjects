@@ -258,6 +258,8 @@ export interface MetadataSnapshotFlags {
   out: string | undefined;
   application: string | undefined;
   organization: string | undefined;
+  /** The environment the file is about: a declared one's short or full name. */
+  environment: string | undefined;
   /** A file holding what `meta verify --format json` printed. */
   checks: string | undefined;
   /** `header.build`: the sender's own identifier for the build. */
@@ -272,6 +274,7 @@ export const METADATA_SNAPSHOT_OPTIONS = {
   out: { type: "string" },
   application: { type: "string" },
   organization: { type: "string" },
+  environment: { type: "string" },
   checks: { type: "string" },
   build: { type: "string" },
   commit: { type: "string" },
@@ -302,6 +305,7 @@ export function parseMetadataSnapshotArgs(argv: string[]): MetadataSnapshotFlags
     out: values.out,
     application: values.application,
     organization: values.organization,
+    environment: values.environment,
     checks: values.checks,
     build: values.build,
     commit: values.commit,

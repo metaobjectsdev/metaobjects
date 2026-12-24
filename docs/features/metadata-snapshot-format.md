@@ -33,7 +33,7 @@ No other top-level key is allowed.
 | `application` | yes | Which application this is, unique within the organization |
 | `createdAt` | yes | When the file was written, in UTC |
 | `modelHash` | yes | A hash of the `model` part (below) |
-| `environment` | no | Which deployment sent it. Absent when the file was made from a repository |
+| `environment` | no | Which deployment sent it: the full name of a declared environment, such as `quillhaven::estate::Staging`, or the name the sender gave when the project declares none. Absent when the file was made from a repository |
 | `build` | no | The sender's identifier for the build |
 
 The header is closed. Anything else a sender wants to say goes in `facts`.
@@ -76,10 +76,24 @@ are part of the format. All are optional, and so is every key marked "may have":
 | Block | `data` in version 1 |
 |---|---|
 | `build` | May have `commit`, `version`, `builtAt`, and `tools` (the version of MetaObjects and of each generator package) |
-| `runtime` | May have `purpose` (production, staging, test or development), `region`, `publicAddress`, `deployPack` |
+| `runtime` | Facts about the deployment in `header.environment`: may have `purposeDeclared`, `purpose`, `lifespan`, `owner`, `region`, `publicAddress`, `deployPack` |
+| `environments` | Every environment the project declares, by its full name, deployed to or not: each may have `purpose`, `lifespan`, `owner` |
 | `dependencies` | The project's `.metaobjects/deps.lock.json`, unchanged |
 | `checks` | What `meta verify --format json` printed. A check with `"ran": false` was not run, which is not a pass |
 | `nodes` | Facts about single nodes, by [node id](docs-view.md): may have `address` and `generatedFiles` |
+
+**What an environment says.** These keys come from the `environment.stage` the project declares, and
+mean the same in both blocks:
+
+| Key | Meaning |
+|---|---|
+| `purpose` | production, staging, test or development |
+| `lifespan` | `standing` (one long-lived copy) or `ephemeral` (made and thrown away, one per branch or pull request) |
+| `owner` | The full name of the organization, or the unit of one, that operates it. Never a contact detail |
+
+`purposeDeclared` is `false` when the project declares no such environment. There is then no
+`purpose`: do not work one out from the name. When it is `true`, `purpose` is there. A sender that
+leaves `purposeDeclared` out has not said either way.
 
 **A block of your own** has a dot in its name and starts with your own prefix, such as
 `quillhaven.support`. A name without a dot is reserved for this format.
@@ -117,16 +131,41 @@ file goes to standard output. It sends nothing.
 |---|---|
 | `--application <name>` | `header.application`. Default: the name of the one system the project itself declares |
 | `--organization <name>` | `header.organization`. Default: the organization that owns that system. An owner nested in an organization gives the outermost one |
+| `--environment <name>` | `header.environment` and the `runtime` block. See [below](#naming-the-environment) |
 | `--build <id>` | `header.build` |
 | `--commit <sha>`, `--build-version <v>`, `--built-at <time>` | `commit`, `version` and `builtAt` in the `build` block |
 | `--checks <file>` | The `checks` block, from a saved result of `meta verify --format json` |
 
-For both names the command line wins over the model. When the model does not give a name, or gives
+For the application and the organization the command line wins over the model. When the model does not give a name, or gives
 more than one, the command fails and names the flag to pass.
 
-Two blocks need no flag: `build` always holds the version of the command in `tools`, and
-`dependencies` is there when the project has a `.metaobjects/deps.lock.json`. The command writes no
-`header.environment`, `runtime` or `nodes`: it reads a repository, not a deployment.
+Three blocks need no flag: `build` always holds the version of the command in `tools`,
+`dependencies` is there when the project has a `.metaobjects/deps.lock.json`, and `environments` is
+there when the project declares any. The command writes no `nodes`, and no `region`, `publicAddress`
+or `deployPack`: it reads a repository, not a deployment.
+
+### Naming the environment
+
+```bash
+meta metadata-snapshot --environment Staging --out snapshot.json
+```
+
+The name is that of an `environment.stage`: the short one a deploy script knows (`Staging`) or the
+full one (`quillhaven::estate::Staging`). Capitals count. The file holds the full name, and the
+purpose, lifespan and owner the project declares for it. A `lifespan` nobody wrote is `standing`,
+the default of the vocabulary.
+
+- **The name matches none of the declared environments:** the command fails and lists them. It also
+  fails when a short name matches more than one.
+- **The project declares no environment:** the name is taken as given, and `runtime` is
+  `{ "purposeDeclared": false }`.
+- **No `--environment`:** the file is about the repository. It has no `header.environment` and no
+  `runtime`, and it still lists the declared environments, because what a project declares is true
+  before anything is deployed.
+
+Declared means in the loaded model, so an environment from a
+[metadata dependency](metadata-dependencies.md) counts. `environment.stage` is not core vocabulary: a
+project that declares one lists the delivery pack's provider in `metaobjects.config.ts`.
 
 **The checks are yours to run.** The command never runs `meta verify`, and does not know whether the
 saved result is of the same model:
@@ -182,11 +221,12 @@ Only the TypeScript package has `providerFromManifest` today. The file itself is
 ## The sample
 
 The sample is Parcels, one of the applications of Quillhaven, the invented company the conformance
-tests use. Its model is what `meta export` writes for that project, with the vocabulary of the build
-that wrote it. The dependencies and checks are real output too; the build, runtime, node and support
-facts are made up. It is a file as it was once written and is not
+tests use. Its model is what `meta export` writes for that project with Quillhaven's four environments declared
+in it, with the vocabulary of the build that wrote it. The dependencies, environments and checks are real
+output too, and so are the purpose, lifespan and owner of the runtime block; its region and address,
+and the build, node and support facts, are made up. It is a file as it was once written and is not
 regenerated when the vocabulary grows, because an old snapshot must stay readable. A test
 (`metadata-snapshot-format.test.ts` in the TypeScript `metadata` package) checks it against the
 schema, checks the hash, and loads the model with the steps above.
 
-It is about 470 KB, of which about 400 KB is the vocabulary, and about 58 KB with gzip.
+It is about 500 KB, of which about 420 KB is the vocabulary, and about 62 KB with gzip.

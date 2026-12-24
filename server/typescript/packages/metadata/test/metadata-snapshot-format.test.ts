@@ -94,6 +94,11 @@ describe("metadata snapshot format, version 1", () => {
     ["a header key the format does not have", (s) => { s.header["token"] = "x"; }],
     ["a block with no version", (s) => { delete (s.facts["build"] as { version?: number }).version; }],
     ["a known block whose data is the wrong shape", (s) => { s.facts["build"]!.data["commit"] = 5; }],
+    ["a declared purpose that is not there", (s) => { s.facts["runtime"]!.data = { purposeDeclared: true }; }],
+    ["a purpose that is also marked not declared", (s) => { s.facts["runtime"]!.data = { purposeDeclared: false, purpose: "test" }; }],
+    ["a listed environment whose owner is not a name", (s) => {
+      s.facts["environments"] = { version: 1, data: { "acme::Live": { purpose: "production", owner: { email: "x" } } } };
+    }],
   ])("%s is refused", (_name, change) => {
     expect(errorsOf(sample(change))).not.toBe("");
   });

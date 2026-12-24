@@ -24,7 +24,9 @@ interface Snapshot {
 
 const REPO = join(import.meta.dir, "..", "..", "..", "..", "..", "..");
 const QUILLHAVEN = join(REPO, "fixtures", "systems-conformance", "quillhaven", "repos");
-const SETTINGS = join(REPO, "packs", "delivery", "fixtures", "quillhaven", "setups", "a", "settings.json");
+const DELIVERY = join(REPO, "packs", "delivery");
+const SETTINGS = join(DELIVERY, "fixtures", "quillhaven", "setups", "a", "settings.json");
+const ENVIRONMENTS = join(DELIVERY, "fixtures", "quillhaven", "estate", "meta.environments.yaml");
 const TIMEOUT_MS = 60_000;
 
 const validate = new Ajv2020({ allErrors: true, strict: true }).compile(
@@ -46,6 +48,23 @@ function tempDir(): string {
 function quillhaven(repo: string): string {
   const dir = tempDir();
   cpSync(join(QUILLHAVEN, repo), dir, { recursive: true });
+  return dir;
+}
+
+/** Let a project use the vocabulary `environment.stage` belongs to, as an adopter's config does. */
+function useDelivery(dir: string): void {
+  writeFileSync(join(dir, "metaobjects.config.ts"), [
+    `import { defineConfig } from "@metaobjectsdev/codegen-ts";`,
+    `import { provider } from ${JSON.stringify(join(DELIVERY, "typescript", "src", "index.ts"))};`,
+    `export default defineConfig({ outDir: "out", dialect: "postgres", generators: [], providers: [provider] });`,
+  ].join("\n"));
+}
+
+/** Parcels, in a repository that also declares Quillhaven's four environments. */
+function parcelsWithEnvironments(): string {
+  const dir = quillhaven("quillhaven-parcels");
+  cpSync(ENVIRONMENTS, join(dir, "metaobjects", "meta.environments.yaml"));
+  useDelivery(dir);
   return dir;
 }
 
@@ -203,6 +222,94 @@ describe("the names", () => {
   }, TIMEOUT_MS);
 });
 
+describe("the environment", () => {
+  const owner = "quillhaven::Quillhaven";
+  const DECLARED = {
+    "quillhaven::estate::Production": { purpose: "production", lifespan: "standing", owner },
+    "quillhaven::estate::Staging": { purpose: "staging", lifespan: "standing", owner },
+    "quillhaven::estate::Preview": { purpose: "test", lifespan: "ephemeral", owner },
+    "quillhaven::estate::Development": { purpose: "development", lifespan: "standing", owner },
+  };
+  const NAMES = ["--application", "Shop", "--organization", "Acme"];
+  const stage = (name: string, more: Record<string, unknown> = {}) =>
+    ({ "environment.stage": { name, "@owner": "acme::Acme", "@purpose": "test", ...more } });
+
+  test("Staging, by its short or its full name: purpose, lifespan, owner, and all four declared", async () => {
+    const dir = parcelsWithEnvironments();
+    for (const name of ["Staging", "quillhaven::estate::Staging"]) {
+      const { file } = await written(dir, "--environment", name);
+      expect(file.header["environment"]).toBe("quillhaven::estate::Staging");
+      expect(file.facts["runtime"]).toEqual({
+        version: 1, data: { purposeDeclared: true, purpose: "staging", lifespan: "standing", owner },
+      });
+      expect(file.facts["environments"]).toEqual({ version: 1, data: DECLARED });
+      expect((await read(file)).errors).toEqual([]);
+    }
+  }, TIMEOUT_MS);
+
+  test("without the option the file is about the repository, and still lists what is declared", async () => {
+    const { file } = await written(parcelsWithEnvironments());
+    expect(file.header).not.toHaveProperty("environment");
+    expect(file.facts).not.toHaveProperty("runtime");
+    expect(file.facts["environments"]?.data).toEqual(DECLARED);
+  }, TIMEOUT_MS);
+
+  test("a name that matches none fails, lists the declared ones, and writes nothing", async () => {
+    const dir = parcelsWithEnvironments();
+    const out = join(dir, "snapshot.json");
+    for (const name of ["Stagin", "staging", "other::Staging"]) {
+      const r = await snapshot(dir, "--environment", name, "--out", out);
+      expect(r.exit).toBe(2);
+      expect(r.err).toContain(`--environment ${name}`);
+      for (const declared of Object.keys(DECLARED)) expect(r.err).toContain(declared);
+    }
+    expect(existsSync(out)).toBe(false);
+  }, TIMEOUT_MS);
+
+  test("a project that declares none takes the name as given and says the purpose is not declared", async () => {
+    // A name that looks like a purpose is still not one.
+    const { file } = await written(quillhaven("quillhaven-parcels"), "--environment", "production");
+    expect(file.header["environment"]).toBe("production");
+    expect(file.facts["runtime"]).toEqual({ version: 1, data: { purposeDeclared: false } });
+    expect(file.facts).not.toHaveProperty("environments");
+  }, TIMEOUT_MS);
+
+  test("a short name two packages share needs the full one", async () => {
+    const dir = project({
+      "metadata.root": { package: "acme", children: [{ "organization.company": { name: "Acme" } }] },
+    });
+    for (const pkg of ["east", "west"]) {
+      writeFileSync(join(dir, "metaobjects", `meta.${pkg}.json`), JSON.stringify({
+        "metadata.root": { package: `acme::${pkg}`, children: [stage("Live")] },
+      }));
+    }
+    useDelivery(dir);
+    const r = await snapshot(dir, ...NAMES, "--environment", "Live");
+    expect(r.exit).toBe(2);
+    expect(r.err).toContain("acme::east::Live, acme::west::Live");
+    const { file } = await written(dir, ...NAMES, "--environment", "acme::west::Live");
+    expect(file.header["environment"]).toBe("acme::west::Live");
+  }, TIMEOUT_MS);
+
+  test("inherited facts count, an abstract environment does not, and a unit is written in full", async () => {
+    const dir = project({
+      "metadata.root": {
+        package: "acme",
+        children: [
+          { "organization.company": { name: "Acme", children: [{ "organization.unit": { name: "Platform" } }] } },
+          stage("BaseCopy", { abstract: true, "@owner": "Acme.Platform", "@lifespan": "ephemeral" }),
+          { "environment.stage": { name: "Branch", extends: "BaseCopy" } },
+        ],
+      },
+    });
+    useDelivery(dir);
+    const { file } = await written(dir, ...NAMES, "--environment", "Branch");
+    expect(file.facts["environments"]?.data).toEqual({
+      "acme::Branch": { purpose: "test", lifespan: "ephemeral", owner: "acme::Acme.Platform" },
+    });
+  }, TIMEOUT_MS);
+});
+
 describe("setting values", () => {
   /** Every string value in a settings file that the committed repository does not hold itself. */
   function stringsOf(v: unknown): string[] {
@@ -210,11 +317,11 @@ describe("setting values", () => {
     return typeof v === "object" && v !== null ? Object.values(v).flatMap(stringsOf) : [];
   }
 
-  test("none is in the file, host names included", async () => {
-    const dir = quillhaven("quillhaven-parcels");
-    const before = (await written(dir)).text;
+  test("none is in the file, host names included, for a named environment that has settings", async () => {
+    const dir = parcelsWithEnvironments();
+    const before = (await written(dir, "--environment", "Staging")).text;
     cpSync(SETTINGS, join(dir, ".metaobjects", "settings.json"));
-    const { text } = await written(dir);
+    const { text } = await written(dir, "--environment", "Staging");
 
     // A value the file held before there were settings came from the model or its vocabulary.
     const values = stringsOf(JSON.parse(readFileSync(SETTINGS, "utf8"))).filter((v) => !before.includes(v));
