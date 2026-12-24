@@ -445,11 +445,16 @@ impl<'t> Build<'t> {
     }
 
     /// The link a reference value lands on: the owner's row for the member its dotted tail
-    /// names, else the owner the loader bound.
+    /// names, else the owner the loader bound. A nested node the loader bound is the target
+    /// itself: its tail is used up.
     fn ref_link(&self, owner: Option<NodeId>, value: &str) -> Value {
         let Some(owner) = owner else {
             return unresolved(value);
         };
+        let bound = self.canonical.get(&owner).copied();
+        if let Some(bound) = bound.filter(|&w| self.walked[w].top != w) {
+            return self.link(bound);
+        }
         let tail = split_child_tail(value).1;
         let row = (!tail.is_empty())
             .then(|| {
@@ -1078,7 +1083,14 @@ impl<'t> Build<'t> {
         let mut refs = Vec::new();
         for (name, raw) in by_name {
             let value = canonical_value(normalize(raw.clone()));
-            let is_ref = is_ref_bearing_attr(type_name, name);
+            // Whatever the loader resolved is a reference, whatever the attribute is called. The names
+            // only add the references that did NOT resolve, which the view shows as unresolved.
+            let layer = self.declaring_layer(n, name);
+            let is_ref = is_ref_bearing_attr(type_name, name)
+                || layer
+                    // ADR-0039: own — `l` is the layer that declares the attr.
+                    .and_then(|l| self.tree.own_attr(l, name))
+                    .is_some_and(|a| a.resolved_targets.is_some());
             let resolved = if is_ref {
                 self.declaring_targets(n, name)
             } else {
@@ -1118,9 +1130,16 @@ impl<'t> Build<'t> {
         (attrs, refs)
     }
 
-    /// What the loader bound for `name` on the layer that declares it (own, else the nearest
-    /// `extends` ancestor).
+    /// What the loader bound for `name` on the layer that declares it.
     fn declaring_targets(&self, n: NodeId, name: &str) -> Vec<Option<NodeId>> {
+        self.declaring_layer(n, name).map_or_else(Vec::new, |l| {
+            reference_targets(self.tree, &self.objects, l, name)
+        })
+    }
+
+    /// The layer that declares `name` for `n`: its own, else the nearest `extends` ancestor's,
+    /// where the loader bound what the reference resolved to.
+    fn declaring_layer(&self, n: NodeId, name: &str) -> Option<NodeId> {
         let mut seen = HashSet::new();
         let mut cur = Some(n);
         while let Some(x) = cur {
@@ -1129,11 +1148,11 @@ impl<'t> Build<'t> {
             }
             // ADR-0039: own — locating the layer that declares the attr, walking the super chain.
             if self.tree.own_attr(x, name).is_some() {
-                return reference_targets(self.tree, &self.objects, x, name);
+                return Some(x);
             }
             cur = self.tree.node(x).super_node;
         }
-        Vec::new()
+        None
     }
 
     /// Resolve the owner of an `@implementedBy` reference ([`resolve_claim_target`]).

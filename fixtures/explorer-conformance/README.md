@@ -61,6 +61,18 @@ the builder nor any page names them.
 - `AccountScore`'s `source.rdb` has no name and carries `@parameterRef`: the member is
   `acme::crm::AccountScore#0`, labelled `AccountScore#0`.
 
+## `quillhaven/`
+
+The systems vocabulary (ADR-0070): one company and one system of the fictional estate in
+`fixtures/systems-conformance/quillhaven/`, copied unchanged from its `quillhaven-common`
+(`meta.org.yaml`) and `quillhaven-rates` repositories. No optional input.
+
+- Its references are declared with a reference facet, and none of their names is on the loader's
+  list of reference names. The view links each one because the loader resolved it: the system's
+  `@owner`, the app's `@runsAs` and `@provides`, and the `@resource` of a grant and of a source.
+  Each target lists the referrer in `referencedBy`.
+- The system's role and app are both named `api`: `@runsAs` links the role.
+
 ## `model-alone/`
 
 A model and no optional input: an abstract `BaseEntity` two entities extend, and a reference

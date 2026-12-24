@@ -972,8 +972,11 @@ impl TopLevel {
 /// not resolve is left as written. An attribute whose schema carries the reference
 /// facet is resolved by the facet's typed lookup ([`facet_rewrites`]).
 fn resolve_references(tree: &mut Tree, root: NodeId, top: &TopLevel, registry: &TypeRegistry) {
-    for (id, name, value) in facet_rewrites(tree, root, registry) {
+    for (id, name, value, targets) in facet_rewrites(tree, root, registry) {
         set_canonical_attr(tree, id, &name, value);
+        if let Some(a) = tree.own_attr_mut(id, &name) {
+            a.resolved_targets = Some(targets);
+        }
     }
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {
@@ -1005,12 +1008,13 @@ fn resolve_references(tree: &mut Tree, root: NodeId, top: &TopLevel, registry: &
 /// (`spec/metamodel-definitions.md`, rule 7): the target the typed lookup finds, spelled
 /// as the top-level owner it was reached through plus the child names walked; a
 /// `fieldPath` value keeps its field segment. A spelling that would not look up the
-/// same target again keeps the value as written. Only values that change are returned.
+/// same target again keeps the value as written. Every attribute that resolved is returned, with the
+/// targets the loader records on it.
 fn facet_rewrites(
     tree: &Tree,
     root: NodeId,
     registry: &TypeRegistry,
-) -> Vec<(NodeId, String, Value)> {
+) -> Vec<(NodeId, String, Value, Vec<Option<NodeId>>)> {
     let mut out = Vec::new();
     let mut symbols: Option<SymbolTable<'_>> = None;
     for id in preorder(tree, root) {
@@ -1030,7 +1034,7 @@ fn facet_rewrites(
             }
             let symbols = symbols.get_or_insert_with(|| SymbolTable::build(tree, root));
             let decl_pkg = tree.effective_package(tree.top_level_of(id));
-            let canonical = |value: &str| -> Option<String> {
+            let canonical = |value: &str| -> Option<(String, NodeId)> {
                 let RefMatch::Found(path) = symbols.lookup(id, value, facet, &decl_pkg) else {
                     return None;
                 };
@@ -1045,30 +1049,47 @@ fn facet_rewrites(
                 };
                 let spelled = spell_ref(tree, path[0], &decl_pkg, &tail);
                 let again = symbols.lookup(id, &spelled, facet, &decl_pkg);
-                Some(match again {
+                let kept = match again {
                     RefMatch::Found(p) if p[p.len() - 1] == target => spelled,
                     _ => value.to_string(),
-                })
+                };
+                Some((kept, target))
             };
-            let new_value = match &attr.value {
-                Value::String(s) if !s.is_empty() => canonical(s).map(Value::String),
-                Value::Array(items) if items.iter().all(Value::is_string) => Some(Value::Array(
-                    items
+            let (new_value, targets) = match &attr.value {
+                Value::String(s) if !s.is_empty() => match canonical(s) {
+                    Some((v, t)) => (Value::String(v), vec![Some(t)]),
+                    None => continue,
+                },
+                Value::Array(items) if items.iter().all(Value::is_string) => {
+                    let resolved: Vec<Option<(String, NodeId)>> = items
                         .iter()
                         .map(|v| {
                             let s = v.as_str().unwrap_or_default();
-                            (!s.is_empty())
-                                .then(|| canonical(s))
-                                .flatten()
-                                .map_or_else(|| v.clone(), Value::String)
+                            (!s.is_empty()).then(|| canonical(s)).flatten()
                         })
-                        .collect(),
-                )),
-                _ => None,
+                        .collect();
+                    if resolved.iter().all(Option::is_none) {
+                        continue;
+                    }
+                    let value = items
+                        .iter()
+                        .zip(&resolved)
+                        .map(|(v, r)| {
+                            r.as_ref()
+                                .map_or_else(|| v.clone(), |(c, _)| Value::String(c.clone()))
+                        })
+                        .collect();
+                    (
+                        Value::Array(value),
+                        resolved
+                            .iter()
+                            .map(|r| r.as_ref().map(|(_, t)| *t))
+                            .collect(),
+                    )
+                }
+                _ => continue,
             };
-            if let Some(v) = new_value.filter(|v| *v != attr.value) {
-                out.push((id, name.clone(), v));
-            }
+            out.push((id, name.clone(), new_value, targets));
         }
     }
     out
@@ -1149,9 +1170,9 @@ fn dimension_via_terminal(
 /// one per item for a list of strings, none for anything else. An entry is `None` for a
 /// value that resolves to no object. `objects` is the loaded root's [`ObjectIndex`].
 ///
-/// The loader rewrites a resolved value to its canonical spelling and keeps no node for it,
-/// so a reader that needs the node (the docs view's links) asks here, in the package the
-/// loader resolved that attribute in.
+/// The targets the reference-facet pass recorded ([`Attr::resolved_targets`](crate::node::Attr))
+/// are returned as they are. For any other reference the loader keeps no node, so a reader that
+/// needs it (the docs view's links) resolves it here, in the package the loader resolved it in.
 pub fn reference_targets(
     tree: &Tree,
     objects: &ObjectIndex,
@@ -1162,6 +1183,9 @@ pub fn reference_targets(
     let Some(a) = tree.own_attr(id, attr) else {
         return Vec::new();
     };
+    if let Some(recorded) = &a.resolved_targets {
+        return recorded.clone();
+    }
     let decl_pkg = tree.effective_package(tree.top_level_of(id));
     let pkg = referrer_package(tree, objects, id, attr, &decl_pkg);
     let one = |s: &str| {

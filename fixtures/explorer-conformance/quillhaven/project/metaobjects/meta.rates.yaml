@@ -1,0 +1,76 @@
+# Repository: quillhaven-rates. Price tables only, no personal data, so nothing here is confined to a jurisdiction.
+metadata:
+  package: quillhaven::rates
+  children:
+
+    - system.software:
+        name: Rates
+        owner: quillhaven::Quillhaven.Platform
+        children:
+
+          - resource.rdb:
+              name: db
+
+          - resource.keyValue:
+              name: cache
+              volatile: true
+
+          - role.service:
+              name: migrator
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    access: owner
+
+          - role.service:
+              name: api
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    access: readWrite
+
+                - grant.keyValue:
+                    resource: cache
+                    access: readWrite
+
+          - role.token:
+              name: ci
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    access: read
+
+          - app.service:
+              name: api
+              runsAs: api
+              provides:
+                - quillhaven::rates::api::RateApi
+
+    - object.entity:
+        name: RateCard
+        children:
+
+          - source.rdb:
+              resource: Rates.db
+              table: rate_cards
+
+          - field.uuid:
+              name: id
+
+          - field.string:
+              name: originCountry
+              required: true
+
+          - field.string:
+              name: destinationCountry
+              required: true
+
+          - field.currency:
+              name: pricePerKg
+              required: true
+
+          - identity.primary:
+              fields: id

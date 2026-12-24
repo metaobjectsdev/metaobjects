@@ -110,7 +110,7 @@ public sealed class DocsViewConformanceTests
 
     [Fact]
     public void CorpusHoldsTheFixturesTheReadmeDescribes() =>
-        Assert.Equal(["crm", "model-alone", "shop"], FixtureNames());
+        Assert.Equal(["crm", "model-alone", "quillhaven", "shop"], FixtureNames());
 
     [Theory]
     [MemberData(nameof(Fixtures))]
