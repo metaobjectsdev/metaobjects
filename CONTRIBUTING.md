@@ -180,10 +180,18 @@ fail each other's lanes. Sibling worktrees are separate checkouts and run side b
 A run killed mid-claim can leave its lock directory `mo-ci-local.claim.lock` in the worktree's
 git directory; remove it by hand if a later run refuses on a lock. `scripts/test-ci-checkout-claim.sh`
 (in the `gates` lane) pins that. `--quick` and
-`--only` run serially. `MO_CI_PY_WORKERS` (default 8), `MO_CI_TS_WORKERS` (default 6) and
-`MO_CI_JVM_FORKS` (default 3) set the worker counts for pytest-xdist, the TypeScript
-integration suite and the TypeScript `codegen-ts` conformance suite, and the JVM
-integration modules' surefire forks. `MO_CI_METRICS_DIR` records each conformance runner's time and
+`--only` run serially.
+
+One setting limits the processor cores a run uses: `MO_CI_CPUS`, default 8, never more than the
+machine has. Lanes that run together split it (3, 3 and 2 of 8), a lane that ends gives its
+share back, and a step that runs alone gets all of it. The share sets the worker counts of
+pytest-xdist, `bun test --parallel`, Stryker, the JVM integration modules' surefire forks,
+Cargo, .NET and Maven. `MO_CI_PY_WORKERS` (at most 8 by default), `MO_CI_TS_WORKERS` (6),
+`MO_CI_JVM_FORKS` (3) and `MO_CI_JOBS` still win when you set them, even past the limit. On
+GitHub's runners there is no limit unless `MO_CI_CPUS` is set. `scripts/ci-local.sh --help`
+lists every count, and `scripts/test-ci-cpu-budget.sh` (in the `gates` lane) pins the split.
+
+`MO_CI_METRICS_DIR` records each conformance runner's time and
 memory; see [`scripts/bench-load/README.md`](scripts/bench-load/README.md#conformance-run-times-and-memory).
 
 It SKIPS (loudly, not silently) any port whose toolchain (bun/dotnet/uv/mvn) isn't
