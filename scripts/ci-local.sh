@@ -151,7 +151,7 @@
 # THE FULL RUN IS PARALLEL (see "Lanes" below). The flagless run does the steps that
 # write into the tree first, in order: install, the drift gates, one workspace build.
 # Then it runs the rest as independent LANES side by side, at most MO_CI_JOBS at once
-# (default 3): java (the reactor, which already holds every java/kotlin conformance
+# (default 3, or fewer when MO_CI_CPUS is below 3): java (the reactor, which already holds every java/kotlin conformance
 # class), python, mutation, csharp, rust, ts, ts-integ, java-integ and kotlin-integ (both
 # after java, which installs the jars they read), showcase (after java and csharp), cube,
 # estate and gates. Each lane writes to its own log; the log prints as one block when the lane
@@ -163,10 +163,30 @@
 # lane into a machine that is already short. The first lane always starts. Without this a
 # run on a busy machine drove memory to earlyoom's limit, and the SIGTERMs it sent showed
 # up as a crashed C# test host and SIGTERMed bun workers, not as a memory problem.
-# Worker counts inside the runners: MO_CI_PY_WORKERS (pytest-xdist, default 8),
-# MO_CI_TS_WORKERS (bun test --parallel for the integration suite and the codegen-ts suite
-# in conformance: typescript, default 6) and
-# MO_CI_JVM_FORKS (surefire forkCount for the JVM integration modules, default 3).
+#
+# ONE CPU LIMIT FOR THE WHOLE RUN. MO_CI_CPUS is how many processor cores a run may keep busy:
+# default 8, never more than the machine has, and never more than the validation tool's own
+# limit (NM_BUILD_JOBS) when that is set. A step that runs alone gets all of it. Lanes that run
+# together split it: each lane takes its share when it starts (3, 3 and 2 of 8) and gives it
+# back when it ends. The share sets each tool's own limit:
+#   MO_CI_PY_WORKERS   pytest-xdist workers, at most 8
+#   MO_CI_TS_WORKERS   bun test --parallel, for the integration suite and the codegen-ts suite
+#                      in conformance: typescript, at most 6
+#   MO_CI_JVM_FORKS    surefire forkCount for the JVM integration modules, at most 3
+#   Stryker's --concurrency, at most 6
+#   CARGO_BUILD_JOBS, RUST_TEST_THREADS   Rust compile jobs and test threads
+#   DOTNET_PROCESSOR_COUNT   MSBuild nodes, compiler and test threads; a lower limit a
+#                      project sets for itself stands
+#   -XX:ActiveProcessorCount   Maven's JVM and the reactor's test JVMs. Maven gets it through
+#                      MAVEN_DEBUG_OPTS, which mvn appends to MAVEN_OPTS, because a ~/.mavenrc
+#                      that sets MAVEN_OPTS replaces the exported one
+# The three MO_CI_* counts and MO_CI_JOBS win over the share when you set them, even past the
+# limit. A value already set for the Rust, .NET or Maven settings is an upper bound: the lower
+# of it and the share applies. A share is never below 1, so MO_CI_JOBS above MO_CI_CPUS goes
+# over the limit. These are worker counts, not a quota: a tool can pass its share for a moment.
+# Docker containers (the Postgres sidecar) are not counted.
+# On GitHub's runners (GITHUB_ACTIONS=true) there is no limit unless MO_CI_CPUS is set: one job
+# runs one lane there, with the counts above at their maximum and each tool's own default.
 #
 # POSTGRES SIDECAR (see ensure_pg_sidecar below). Any lane that runs integration
 # tests shares ONE Postgres container instead of booting a Testcontainers instance
@@ -238,9 +258,66 @@ done
 [ "$AFFECTED" -eq 1 ] && { [ -n "$ONLY" ] || [ "$QUICK" -eq 1 ] || [ "$INTEG_ONLY" -eq 1 ]; } && { echo "--affected selects the lanes itself; it cannot be combined with --only, --quick or --integration-only" >&2; exit 2; }
 [ "$INTEG_ONLY" -eq 1 ] && [ "$QUICK" -eq 1 ] && { echo "--integration-only and --quick are mutually exclusive" >&2; exit 2; }
 [ "$INTEG_ONLY" -eq 1 ] && [ "$NO_INTEG" -eq 1 ] && { echo "--integration-only and --no-integration are mutually exclusive" >&2; exit 2; }
-MO_CI_JOBS="${MO_CI_JOBS:-3}"
+
+# ── One CPU limit for the run (MO_CI_CPUS, see the header) ────────────────────
+machine_cpus() { getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1; }
+cpu_min() { local m="$1" v; shift; for v in "$@"; do [ "$v" -lt "$m" ] && m="$v"; done; echo "$m"; }
+
+# cpu_budget — the run's limit in cores, or 0 for none (a GitHub runner with MO_CI_CPUS unset).
+cpu_budget() {
+  local want="${MO_CI_CPUS:-}"
+  if [ -z "$want" ]; then
+    [ "${GITHUB_ACTIONS:-}" = "true" ] && { echo 0; return; }
+    want=8
+  fi
+  case "${NM_BUILD_JOBS:-}" in ''|*[!0-9]*|0) ;; *) want="$(cpu_min "$want" "$NM_BUILD_JOBS")" ;; esac
+  cpu_min "$want" "$(machine_cpus)"
+}
+
+# cpu_lane_share <free> <slots> — the share of a lane that starts now: <free> cores split over
+# the <slots> lanes that can still start beside the running ones, rounded up, at least 1.
+cpu_lane_share() {
+  local share=$((($1 + $2 - 1) / $2))
+  [ "$share" -ge 1 ] || share=1
+  echo "$share"
+}
+
+# cpu_remember — keep what the caller set, before the first share overwrites it.
+cpu_remember() {
+  CPU_SET_PY="${MO_CI_PY_WORKERS:-}"; CPU_SET_TS="${MO_CI_TS_WORKERS:-}"; CPU_SET_JVM="${MO_CI_JVM_FORKS:-}"
+  CPU_MAX_CARGO="${CARGO_BUILD_JOBS:-}"; CPU_MAX_RUST_TEST="${RUST_TEST_THREADS:-}"
+  CPU_MAX_DOTNET="${DOTNET_PROCESSOR_COUNT:-}"; CPU_SET_MAVEN="${MAVEN_DEBUG_OPTS:-}"
+  CPU_MAX_JVM="$(printf '%s' "${MAVEN_OPTS:-} $CPU_SET_MAVEN" | sed -n 's/.*-XX:ActiveProcessorCount=\([0-9][0-9]*\).*/\1/p')"
+}
+
+# cpu_cap <share> <upper bound, or anything that is not a positive integer for none>
+cpu_cap() { case "$2" in ''|*[!0-9]*|0) echo "$1" ;; *) cpu_min "$1" "$2" ;; esac; }
+
+# cpu_apply_share <cores> — hold every tool this shell starts from now on to <cores>. A run of
+# this script inside a lane (the reaper test) reads the lane's MO_CI_CPUS.
+cpu_apply_share() {
+  export MO_CI_CPUS="$1"
+  export MO_CI_PY_WORKERS="${CPU_SET_PY:-$(cpu_min "$1" 8)}"
+  export MO_CI_TS_WORKERS="${CPU_SET_TS:-$(cpu_min "$1" 6)}"
+  export MO_CI_JVM_FORKS="${CPU_SET_JVM:-$(cpu_min "$1" 3)}"
+  CARGO_BUILD_JOBS="$(cpu_cap "$1" "$CPU_MAX_CARGO")"; export CARGO_BUILD_JOBS
+  RUST_TEST_THREADS="$(cpu_cap "$1" "$CPU_MAX_RUST_TEST")"; export RUST_TEST_THREADS
+  DOTNET_PROCESSOR_COUNT="$(cpu_cap "$1" "$CPU_MAX_DOTNET")"; export DOTNET_PROCESSOR_COUNT
+  CPU_JVM="$(cpu_cap "$1" "$CPU_MAX_JVM")"   # the last flag on a java command line wins
+  export MAVEN_DEBUG_OPTS="${CPU_SET_MAVEN:+$CPU_SET_MAVEN }-XX:ActiveProcessorCount=$CPU_JVM"
+  CPU_STRYKER="$(cpu_min "$1" 6)"
+}
+
+case "${MO_CI_CPUS:-8}" in
+  *[!0-9]*|0) echo "MO_CI_CPUS must be a positive integer (got '${MO_CI_CPUS}')" >&2; exit 2 ;;
+esac
+CPU_BUDGET="$(cpu_budget)"; CPU_JVM=""; CPU_STRYKER=""
+cpu_remember
+[ "$CPU_BUDGET" -eq 0 ] || cpu_apply_share "$CPU_BUDGET"
+
+[ -n "${MO_CI_JOBS:-}" ] || { MO_CI_JOBS=3; [ "$CPU_BUDGET" -eq 0 ] || MO_CI_JOBS="$(cpu_min 3 "$CPU_BUDGET")"; }
 case "$MO_CI_JOBS" in
-  ''|*[!0-9]*|0) echo "MO_CI_JOBS must be a positive integer (got '${MO_CI_JOBS}')" >&2; exit 2 ;;
+  *[!0-9]*|0) echo "MO_CI_JOBS must be a positive integer (got '${MO_CI_JOBS}')" >&2; exit 2 ;;
 esac
 MO_CI_LANE_MIN_FREE_MB="${MO_CI_LANE_MIN_FREE_MB:-8192}"
 case "$MO_CI_LANE_MIN_FREE_MB" in
@@ -442,7 +519,7 @@ gate_uv_lock_version() { scripts/check-uv-lock-version.sh; }
 # test — a wrong answer here does not fail, it silently stops testing a port.
 gate_ci_port_selection() {
   scripts/test-ci-affected-ports.sh && scripts/test-ci-ports-to-run.sh && scripts/test-ci-lane-selection.sh \
-    && scripts/test-ci-lane-memory.sh && scripts/test-ci-checkout-claim.sh && scripts/test-ci-rust-cache.sh \
+    && scripts/test-ci-lane-memory.sh && scripts/test-ci-cpu-budget.sh && scripts/test-ci-checkout-claim.sh && scripts/test-ci-rust-cache.sh \
     && scripts/test-ci-mutation-scope.sh && scripts/test-rust-publish-dry-run.sh
 }
 
@@ -1036,7 +1113,7 @@ gate_conf_python() {
   #
   # -n: pytest-xdist. The suite is ~4,000 independent tests, many of which shell out to a
   # formatter or compile generated code, so it is wall-clock bound, not CPU bound; serial it
-  # was the longest step in the full run. MO_CI_PY_WORKERS overrides the worker count.
+  # was the longest step in the full run. MO_CI_PY_WORKERS sets the worker count.
   local skip_integ="--ignore=tests/integration"
   if [ "$NO_INTEG" -eq 1 ] || ! docker info >/dev/null 2>&1; then skip_integ=""; fi
   ( cd server/python && conf_metric python pytest uv run --extra integration pytest tests/ $skip_integ -q -n "${MO_CI_PY_WORKERS:-8}" )
@@ -1163,7 +1240,8 @@ gate_conf_kotlin() {
 gate_java_reactor() {
   local jacoco="-Djacoco.skip=true"
   [ "${MO_CI_JACOCO:-0}" = "1" ] && jacoco=""
-  ( cd server/java && mvn -q clean verify $jacoco )
+  # Maven's own JVM options do not reach the test JVMs surefire forks. With JaCoCo on, argLine is its own.
+  ( cd server/java && mvn -q clean verify $jacoco ${jacoco:+${CPU_JVM:+-DargLine=-XX:ActiveProcessorCount=$CPU_JVM}} )
 }
 # The full run's JVM integration modules live outside the reactor, so they — alone — need
 # the tree installed. This installs it without tests into THIS run's private repository
@@ -1210,7 +1288,7 @@ stryker_run() { # stryker_run [stryker args...] — in the metadata package, san
     tmp="${DEV_SCRATCH%/}/stryker/metaobjects-$(printf '%s' "$ROOT" | cksum | cut -d' ' -f1)-$$"
     mkdir -p "$tmp" || return 1
   fi
-  ( cd "$MUTATION_PKG" && bun run conformance:mutation ${tmp:+--tempDirName "$tmp"} "$@" ); rc=$?
+  ( cd "$MUTATION_PKG" && bun run conformance:mutation ${tmp:+--tempDirName "$tmp"} ${CPU_STRYKER:+--concurrency "$CPU_STRYKER"} "$@" ); rc=$?
   [ -n "$tmp" ] && rm -rf "$tmp"
   return "$rc"
 }
@@ -1609,7 +1687,8 @@ run_integration_for() { # run_integration_for "<label>" <runner...>
 #     the sidecar, or starts its own container on a random host port. Only the lanes that run
 #     an integration suite are given the sidecar's URL (use_pg_sidecar).
 #
-# MO_CI_JOBS caps how many lanes run at once (default 3); MO_CI_JOBS=1 runs them one after
+# MO_CI_JOBS caps how many lanes run at once (default 3), and the lanes running together split
+# the run's CPU limit (cpu_lane_share, MO_CI_CPUS); MO_CI_JOBS=1 runs them one after
 # another, in the order they are declared.
 LANE_NAMES=(); LANE_AFTER=(); LANE_FNS=(); LANE_PID=()
 lane() { LANE_NAMES+=("$1"); LANE_AFTER+=("$2"); LANE_FNS+=("$3"); }  # lane <name> <after,...> <fn>
@@ -1629,12 +1708,13 @@ lane_report() { # lane_report <name> — print a finished lane's log as one bloc
   : > "$CI_TMP/lane-$name.done"
 }
 
-lane_start() { # lane_start <index>
+lane_start() { # lane_start <index> <cores, or 0 for no limit>
   local name="${LANE_NAMES[$1]}" fn="${LANE_FNS[$1]}"
   (
     trap - EXIT INT TERM
     CI_RESULTS="$CI_TMP/lane-$name.tsv"; : > "$CI_RESULTS"
     t0=$SECONDS
+    [ "$2" -eq 0 ] || cpu_apply_share "$2"
     "$fn"
     echo $((SECONDS - t0)) > "$CI_TMP/lane-$name.secs"
   ) > "$CI_TMP/lane-$name.log" 2>&1 < /dev/null &
@@ -1661,7 +1741,8 @@ lane_has_memory() {
 
 run_lanes() {
   local max="$MO_CI_JOBS" n=${#LANE_NAMES[@]} i d ready running=0 left held=0 now recent t
-  local -a st=() started_at=()
+  local free="$CPU_BUDGET" share waiting
+  local -a st=() started_at=() cores=()
   left=$n
   for ((i = 0; i < n; i++)); do st[i]=wait; done
   while [ "$left" -gt 0 ]; do
@@ -1669,7 +1750,7 @@ run_lanes() {
       [ "${st[i]}" = run ] || continue
       kill -0 "${LANE_PID[i]}" 2>/dev/null && continue
       wait "${LANE_PID[i]}" 2>/dev/null
-      st[i]=done; running=$((running - 1)); left=$((left - 1))
+      st[i]=done; running=$((running - 1)); left=$((left - 1)); free=$((free + cores[i]))
       lane_report "${LANE_NAMES[i]}"
     done
     for ((i = 0; i < n; i++)); do
@@ -1684,8 +1765,15 @@ run_lanes() {
         held=1; break
       fi
       held=0
-      lane_start "$i"; st[i]=run; running=$((running + 1)); started_at+=("$now")
-      echo "  ▸ lane ${LANE_NAMES[i]} started${LANE_AFTER[i]:+ (after ${LANE_AFTER[i]})}"
+      share=0
+      if [ "$CPU_BUDGET" -gt 0 ]; then
+        waiting=$((left - running))
+        share="$(cpu_lane_share "$free" "$(cpu_min "$((max - running))" "$waiting")")"
+      fi
+      cores[i]=$share; free=$((free - share))
+      lane_start "$i" "$share"; st[i]=run; running=$((running + 1)); started_at+=("$now")
+      [ "$share" -eq 0 ] && share="" || share=", $share of $CPU_BUDGET cores"
+      echo "  ▸ lane ${LANE_NAMES[i]} started${LANE_AFTER[i]:+ (after ${LANE_AFTER[i]})}$share"
     done
     [ "$left" -gt 0 ] && sleep 1
   done
@@ -1972,6 +2060,7 @@ fi
 [ "$AFFECTED" -eq 1 ] && _mode="affected lanes — $_mode"
 [ "$NO_INTEG" -eq 1 ] && _mode="$_mode, no integration"
 [ "$INTEG_ONLY" -eq 1 ] && _mode="$_mode, integration only"
+[ "$CPU_BUDGET" -eq 0 ] || _mode="$_mode, at most $CPU_BUDGET cores"
 echo "metaobjects local CI  (mode: $_mode)"
 
 # ── Optional dry-run listing ──────────────────────────────────────────────────

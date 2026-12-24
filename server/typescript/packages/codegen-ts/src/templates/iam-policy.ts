@@ -197,12 +197,16 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
   );
   w.block(`export async function seedPermissions(db: Db): Promise<${permission}[]> {`, () => {
     w.line("const missing = await missingPermissions(db);");
-    w.line("if (missing.length === 0) return missing;");
-    const insert = `db.insert(${permissions}).values(missing.map((key) => ({ key })))`;
-    // Two deploys may run at once: the second finds the first one's rows.
-    w.line(ctx.dialect === "mysql"
-      ? `await ${insert}.onDuplicateKeyUpdate({ set: { key: ${op("sql")}\`\${${permissions}.key}\` } });`
-      : `await ${insert}.onConflictDoNothing();`);
+    // Cloudflare D1 allows 100 bound values in a statement, and a row binds at most one per column.
+    w.line("// At most 100 bound values in a statement, the least a supported database allows.");
+    w.line(`const batch = Math.max(1, Math.floor(100 / Object.keys(${op("getTableColumns")}(${permissions})).length));`);
+    w.block("for (let i = 0; i < missing.length; i += batch) {", () => {
+      const insert = `db.insert(${permissions}).values(missing.slice(i, i + batch).map((key) => ({ key })))`;
+      // Two deploys may run at once: the second finds the first one's rows.
+      w.line(ctx.dialect === "mysql"
+        ? `await ${insert}.onDuplicateKeyUpdate({ set: { key: ${op("sql")}\`\${${permissions}.key}\` } });`
+        : `await ${insert}.onConflictDoNothing();`);
+    });
     w.line("return missing;");
   });
   return w.toString();
