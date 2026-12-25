@@ -30,6 +30,7 @@ export function StatusBadge(value: unknown, context?: DrawContext): ReactNode {
         onChange={(e) => context.onChange!(e.target.value)}
         onBlur={context.onBlur}
       >
+        <option value="">Select…</option>
         {PURCHASE_STATUSES.map((option) => (
           <option key={option} value={option}>
             {option}
