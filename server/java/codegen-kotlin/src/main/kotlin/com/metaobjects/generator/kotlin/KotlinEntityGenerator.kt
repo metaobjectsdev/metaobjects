@@ -102,19 +102,27 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         // `interface` shape (read-only properties) instead of being suppressed. It is NEVER
         // emitted as an instantiable data class — abstracts are scaffolding.
         val emitAbstractShapes = (getArg("emitAbstractShapes", "false") ?: "false").toBoolean()
-        // Run-level dedupe of emitted enum-class files by enum FQN: two fields sharing an
-        // abstract enum super (resolved by KotlinTypeMapper.enumTypeName) collapse onto one file.
+        // FR-023: walk reached dependency value objects BEFORE emitting anything so an
+        // excluded reached value object stops generation without writing partial files.
+        val reachedVOs = GeneratorUtil.reachedImportedValueObjects(loader)
         val emittedEnumFqns = mutableSetOf<String>()
         // Emit a data class for entities AND value objects. Value objects (object.value) are
         // referenced by field.object on entities; the value class must exist for the entity's
         // typed property to resolve.
         // Local-only abstract check (own attribute, not inherited) so concrete subtypes
         // extending an abstract base still emit normally.
+        val toEmit = ArrayList<MetaObject>()
         for (declared in loader.metaObjects) {
             if (!isSelected(declared)) continue
             // FR-044: a served report is emitted from its read model (one field per derived
             // column); any other report maps to null and emits nothing.
             val obj = RestSurfaceGate.restShapeOf(declared) ?: continue
+            toEmit.add(obj)
+        }
+        for (vo in reachedVOs) {
+            if (isSelected(vo)) toEmit.add(vo)
+        }
+        for (obj in toEmit) {
             if (!emitsDataClass(obj)) continue
             if (KotlinGenUtil.isAbstractEntity(obj)) {
                 if (emitAbstractShapes) emitAbstractShape(obj, outRoot, loader, emittedEnumFqns)
@@ -160,7 +168,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
      */
     private fun emitNetJsonSupport(loader: MetaDataLoader, outRoot: Path) {
         val packages = linkedSetOf<String>()
-        for (obj in GeneratorUtil.ownMetaObjects(loader)) {
+        for (obj in GeneratorUtil.ownMetaObjects(loader) + GeneratorUtil.reachedImportedValueObjects(loader)) {
             // A report's row carries no deserializer (it is never bound from a request), so
             // a report is not counted here.
             if (obj.subType !in EMITTED_SUBTYPES) continue

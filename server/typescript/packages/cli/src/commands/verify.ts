@@ -2303,6 +2303,7 @@ export async function verifyCommand(
         requirementLedger,
         inLedger: genCollection.inLedger,
         imported: genCollection.imported,
+        ...(genCollection.excludedByScope !== undefined ? { excludedByScope: genCollection.excludedByScope } : {}),
       });
       codegenRenderedBy = result.renderedBy;
     } catch (err) {
@@ -2330,6 +2331,7 @@ export async function verifyCommand(
               requirementLedger,
               inLedger: genCollection.inLedger,
               imported: genCollection.imported,
+              ...(genCollection.excludedByScope !== undefined ? { excludedByScope: genCollection.excludedByScope } : {}),
             });
           return probe.error === undefined && probe.clean;
         } finally {

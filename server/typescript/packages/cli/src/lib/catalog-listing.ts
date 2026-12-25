@@ -207,6 +207,8 @@ export interface CatalogListingOpts {
     scope?: (fqn: string) => boolean;
     /** Is this object a dependency's, as `meta gen` supplies it. */
     imported?: (fqn: string) => boolean;
+    /** Matches `scope.exclude`, as `meta gen` supplies it. */
+    excludedByScope?: (fqn: string) => boolean;
     /** The project's requirement ledger (FR-023), as `meta gen` supplies it: `requirement-tests` counts only it. */
     inLedger?: (fqn: string) => boolean;
     /**
@@ -238,7 +240,7 @@ async function probeOne(
   project: CatalogProject,
   probe: NonNullable<CatalogListingOpts["probe"]>,
 ): Promise<{ count: number; needsConfig?: string[] } | { error: string }> {
-  const { metadata, scope, imported, inLedger, sourceFiles, sourceRoots, agentSchema, schemaSettings } = probe;
+  const { metadata, scope, imported, excludedByScope, inLedger, sourceFiles, sourceRoots, agentSchema, schemaSettings } = probe;
   const count = async (config: MetaobjectsGenConfig): Promise<number> => {
     const result = await runGen({
       // A category turned off is still probed: the count is what it WOULD emit if turned on.
@@ -248,6 +250,7 @@ async function probeOne(
       dryRun: true,
       ...(scope !== undefined ? { scope } : {}),
       ...(imported !== undefined ? { imported } : {}),
+      ...(excludedByScope !== undefined ? { excludedByScope } : {}),
       ...(inLedger !== undefined ? { inLedger } : {}),
       ...(sourceFiles !== undefined ? { sourceFiles } : {}),
       ...(sourceRoots !== undefined ? { sourceRoots } : {}),

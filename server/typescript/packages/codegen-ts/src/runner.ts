@@ -9,7 +9,11 @@ import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync } from "node:fs";
 import type { MetaData, MetaObject } from "@metaobjectsdev/metadata";
 import {
-  isMetaRoot, FIELD_SUBTYPE_TIMESTAMP, FIELD_ATTR_FILTERABLE,
+  isMetaRoot, isMetaObject, refTarget,
+  FIELD_SUBTYPE_TIMESTAMP, FIELD_ATTR_FILTERABLE,
+  FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_MAP, FIELD_ATTR_OBJECT_REF,
+  OBJECT_SUBTYPE_VALUE, TYPE_SOURCE, SOURCE_ATTR_PARAMETER_REF,
+  TYPE_TEMPLATE, TEMPLATE_ATTR_PAYLOAD_REF, TEMPLATE_ATTR_RESPONSE_REF,
   composeRegistry, coreProviders, physicalNamingOf,
 } from "@metaobjectsdev/metadata";
 import { assertNoCollectionNameCollisions } from "./naming/collection-name-collision.js";
@@ -169,6 +173,9 @@ export interface RunGenOpts {
   /** Is this object a dependency's (`Collection.imported`)? Such an object is not the
    *  project's own: a model holding only those still runs its generators. */
   imported?: (fqn: string) => boolean;
+  /** True when `fqn` matches `scope.exclude` (`Collection.excludedByScope`). Stops generation
+   *  when an exclude rules out a reached dependency value object. */
+  excludedByScope?: (fqn: string) => boolean;
   /**
    * FR-023 — which requirements are this project's ledger, read with `<package>::<path>`
    * (`Collection.inLedger`, passed straight through like `scope`). Threaded onto
@@ -614,8 +621,75 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     return { files: [], warnings, conflicts: [] };
   }
 
+  const baseGeneratable = entityNarrowed ? generatableObjects(wholeModel, root) : generatable;
+  // FR-023: an imported value object that a generated object (or an in-scope template) reaches
+  // through a field / @parameterRef / @payloadRef / @responseRef — transitively through nested
+  // value objects — is generated alongside the application's own code so the output compiles.
+  // Nothing else of the dependency is pulled in. If `scope.exclude` rules out a reached value
+  // object, stop before writing anything and name the field, the value object and the setting.
+  const reachedImportedKeys = new Set<string>();
+  const reachedImportedValues: MetaObject[] = [];
+  if (opts.imported !== undefined || opts.excludedByScope !== undefined) {
+    const baseKeys = new Set(baseGeneratable.map((o) => o.resolutionKey()));
+    const visited = new Set<string>(baseKeys);
+    const queue: MetaObject[] = [...baseGeneratable];
+
+    const reach = (via: string, target: MetaData | undefined): void => {
+      if (target === undefined || !isMetaObject(target)) return;
+      if (target.subType !== OBJECT_SUBTYPE_VALUE || hasAnyRdbSource(target)) return;
+      const fqn = target.resolutionKey();
+      if (referenceNodes.has(fqn)) return;
+      if (opts.excludedByScope?.(fqn) === true) {
+        throw new Error(
+          `field "${via}" reaches value object "${fqn}", which is ruled out by scope.exclude — ` +
+            `remove "${fqn}" from scope.exclude in .metaobjects/config.json so the generated code can compile.`,
+        );
+      }
+      if (!baseKeys.has(fqn) && opts.imported?.(fqn) === true) {
+        if (!reachedImportedKeys.has(fqn)) {
+          reachedImportedKeys.add(fqn);
+          reachedImportedValues.push(target);
+        }
+        if (!visited.has(fqn)) {
+          visited.add(fqn);
+          queue.push(target);
+        }
+      } else if (!visited.has(fqn) && (scope === undefined || scope(fqn))) {
+        visited.add(fqn);
+        queue.push(target);
+      }
+    };
+
+    for (const child of root.children()) {
+      if (child.type !== TYPE_TEMPLATE) continue;
+      if (scope !== undefined && !scope(child.resolutionKey())) continue;
+      for (const attr of [TEMPLATE_ATTR_PAYLOAD_REF, TEMPLATE_ATTR_RESPONSE_REF]) {
+        reach(`${child.resolutionKey()}.${attr}`, refTarget(child, attr));
+      }
+    }
+
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      for (const f of curr.fields()) {
+        if (f.subType !== FIELD_SUBTYPE_OBJECT && f.subType !== FIELD_SUBTYPE_MAP) continue;
+        reach(`${curr.resolutionKey()}.${f.name}`, refTarget(f, FIELD_ATTR_OBJECT_REF));
+      }
+      for (const src of curr.children()) {
+        if (src.type !== TYPE_SOURCE) continue;
+        if (src.attr(SOURCE_ATTR_PARAMETER_REF) === undefined) continue;
+        reach(`${curr.resolutionKey()}.${src.name}`, refTarget(src, SOURCE_ATTR_PARAMETER_REF));
+      }
+    }
+  }
+  const effectiveScope: ((fqn: string) => boolean) | undefined =
+    scope === undefined
+      ? undefined
+      : reachedImportedKeys.size === 0
+        ? scope
+        : (fqn: string): boolean => scope(fqn) || reachedImportedKeys.has(fqn);
+
   const safeEntities: MetaObject[] = [];
-  for (const entity of entityNarrowed ? generatableObjects(wholeModel, root) : generatable) {
+  for (const entity of [...baseGeneratable, ...reachedImportedValues]) {
     if (!VALID_ENTITY_NAME.test(entity.name)) {
       if (isSelected(entity)) {
         warnings.push(
@@ -1118,7 +1192,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       // WHOLE loaded root (the shared-enums module, so far the only one) rather
       // than per matched entity, where `matches` never runs. Absent scope ⇒ no
       // `select` at all, byte-identical to a project with no `scope` declared.
-      ...(scope !== undefined && { select: scope }),
+      ...(effectiveScope !== undefined && { select: effectiveScope }),
       ...(opts.inLedger !== undefined && { inLedger: opts.inLedger }),
       config: {
         outDir: selfTarget.outDir,

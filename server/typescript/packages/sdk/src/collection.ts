@@ -176,6 +176,12 @@ export interface Collection {
    */
   readonly inScope: (fqn: string) => boolean;
   /**
+   * True when `fqn` matches any pattern in `scope.exclude`. Read by codegen to
+   * refuse generating when `scope.exclude` rules out a dependency's value object
+   * that generated code reaches. Optional so hand-built test collections stay valid.
+   */
+  readonly excludedByScope?: (fqn: string) => boolean;
+  /**
    * Requirement-coverage filter: only the dependency-import rule of `inScope`.
    * An entity from a dependency's snapshot is not this project's to claim unless
    * `scope.include` names its package; the project's own `scope` patterns narrow
@@ -487,6 +493,12 @@ export async function resolveCollection(
   );
 
   const scope = compileScope(toScope(scopeSpec));
+  const excludeOnly =
+    scopeSpec?.exclude !== undefined && scopeSpec.exclude.length > 0
+      ? compileScope({ exclude: scopeSpec.exclude })
+      : undefined;
+  const excludedByScope = (fqn: string): boolean =>
+    excludeOnly !== undefined && !matchesScope(fqn, excludeOnly);
   const inCoverage = (fqn: string): boolean => {
     const pkg = packageOfResolutionKey(fqn);
     return !importedPackages.has(pkg) || explicitlyIncludes(scopeSpec?.include, pkg);
@@ -543,6 +555,7 @@ export async function resolveCollection(
     // project's own `scope.include` NAMES its package. A wildcard reaches it
     // and does not name it — see `explicitlyIncludes`.
     inScope: (fqn: string): boolean => matchesScope(fqn, scope) && inCoverage(fqn),
+    excludedByScope,
     inCoverage,
     // An imported requirement joins the ledger only when `requirements.inherit` names its
     // package; a wildcard reaches it and does not name it, as for `scope.include`.

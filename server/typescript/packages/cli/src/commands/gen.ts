@@ -365,6 +365,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
             ...(flags.generators !== undefined && { generatorNames: flags.generators }),
             scope: head.inScope,
             imported: head.imported,
+            ...(head.excludedByScope !== undefined && { excludedByScope: head.excludedByScope }),
             inLedger: head.inLedger,
             sourceFiles: head.ownFiles,
             sourceRoots: sourceRootsOf(head),
@@ -388,6 +389,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
       // is a no-op for the common case, not a behavior change.
       scope: genCollection.inScope,
       imported: genCollection.imported,
+      ...(genCollection.excludedByScope !== undefined && { excludedByScope: genCollection.excludedByScope }),
       // FR-023 — a dependency's requirement this project did not inherit gets no test.
       inLedger: genCollection.inLedger,
       // FR-023 §4.3 — the collection's own source files (never a dependency's
@@ -711,6 +713,7 @@ async function listCatalogCommand(
         metadata,
         scope: genCollection.inScope,
         imported: genCollection.imported,
+        ...(genCollection.excludedByScope !== undefined && { excludedByScope: genCollection.excludedByScope }),
         inLedger: genCollection.inLedger,
         sourceFiles: genCollection.ownFiles,
         sourceRoots: sourceRootsOf(genCollection),

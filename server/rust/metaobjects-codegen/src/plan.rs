@@ -73,6 +73,7 @@ const OBJECT_VALUE: &str = "value";
 const OBJECT_PROJECTION: &str = "projection";
 const OBJECT_REPORT: &str = "report";
 const TYPE_SOURCE: &str = "source";
+const TYPE_TEMPLATE: &str = "template";
 const SOURCE_KIND_VIEW: &str = "view";
 const SOURCE_ROLE_PRIMARY: &str = "primary";
 const IDENTITY_PRIMARY: &str = "primary";
@@ -81,6 +82,9 @@ const ATTR_VALUES: &str = "values";
 const ATTR_INT_VALUE_MAP: &str = "intValueMap";
 const ATTR_PROVIDED: &str = "provided";
 const ATTR_OBJECT_REF: &str = "objectRef";
+const ATTR_PARAMETER_REF: &str = "parameterRef";
+const ATTR_PAYLOAD_REF: &str = "payloadRef";
+const ATTR_RESPONSE_REF: &str = "responseRef";
 const ATTR_VALUE_TYPE: &str = "valueType";
 const ATTR_REQUIRED: &str = "required";
 const ATTR_FIELDS: &str = "fields";
@@ -950,6 +954,103 @@ impl Plan {
                 cross: Vec::new(),
                 route: None,
             });
+        }
+
+        // FR-023: an imported value object that a generated object (or an in-scope template)
+        // reaches through a field / @parameterRef / @payloadRef / @responseRef — transitively
+        // through nested value objects — is generated alongside the application's own code so
+        // the crates compile. When `scope.exclude` rules out a reached dependency value object,
+        // stop before writing anything and name the field, the value object and the setting.
+        if !collection.imported_packages.is_empty() {
+            let mut visited: HashSet<NodeId> = structs.iter().map(|s| s.node).collect();
+            let mut queue: std::collections::VecDeque<NodeId> =
+                structs.iter().map(|s| s.node).collect();
+
+            let mut reach = |via: String,
+                             target: NodeId,
+                             queue: &mut std::collections::VecDeque<NodeId>|
+             -> Result<(), GenError> {
+                let tn = tree.node(target);
+                if tn.type_name != TYPE_OBJECT
+                    || tn.sub_type != OBJECT_VALUE
+                    || tn.is_abstract
+                    || tree.children(target).iter().any(|&c| is_a(tree, c, TYPE_SOURCE, "rdb"))
+                {
+                    return Ok(());
+                }
+                let fqn = tree.resolution_key(target);
+                if collection.imported(&fqn) && collection.excludes(&fqn) {
+                    return Err(unsupported(format!(
+                        "field \"{via}\" reaches value object \"{fqn}\", which is ruled out by scope.exclude — remove \"{fqn}\" from scope.exclude in .metaobjects/config.json so the generated code can compile."
+                    )));
+                }
+                if !by_node.contains_key(&target) && collection.imported(&fqn) {
+                    let pkg = tree.effective_package(target);
+                    by_node.insert(target, structs.len());
+                    structs.push(StructPlan {
+                        node: target,
+                        key: fqn,
+                        crate_name: crate_name(&pkg),
+                        type_name: type_ident(&tn.name),
+                        name: tn.name.clone(),
+                        doc: str_attr(tree, target, ATTR_DESCRIPTION).map(str::to_string),
+                        is_entity: false,
+                        served_read: false,
+                        is_report: false,
+                        fields: Vec::new(),
+                        enums: Vec::new(),
+                        cross: Vec::new(),
+                        route: None,
+                    });
+                    if visited.insert(target) {
+                        queue.push_back(target);
+                    }
+                } else if visited.insert(target) && !reference.contains(&fqn) {
+                    queue.push_back(target);
+                }
+                Ok(())
+            };
+
+            for &id in tree.own_children(root) {
+                let n = tree.node(id);
+                if n.type_name != TYPE_TEMPLATE {
+                    continue;
+                }
+                let tkey = tree.resolution_key(id);
+                if !collection.in_scope(&tkey) || reference.contains(&tkey) {
+                    continue;
+                }
+                for attr in [ATTR_PAYLOAD_REF, ATTR_RESPONSE_REF] {
+                    if let Some(target) = index.ref_target(tree, id, attr) {
+                        reach(format!("{tkey}.{attr}"), target, &mut queue)?;
+                    }
+                }
+            }
+
+            while let Some(curr) = queue.pop_front() {
+                let ckey = tree.resolution_key(curr);
+                for &f in tree.children(curr).iter() {
+                    let fnode = tree.node(f);
+                    if fnode.type_name != TYPE_FIELD {
+                        continue;
+                    }
+                    if !matches!(fnode.sub_type.as_str(), "object" | "map") {
+                        continue;
+                    }
+                    if let Some(target) = index.ref_target(tree, f, ATTR_OBJECT_REF) {
+                        reach(format!("{ckey}.{}", fnode.name), target, &mut queue)?;
+                    }
+                }
+                for &c in tree.children(curr).iter() {
+                    let cnode = tree.node(c);
+                    if cnode.type_name != TYPE_SOURCE {
+                        continue;
+                    }
+                    if let Some(target) = index.ref_target(tree, c, ATTR_PARAMETER_REF) {
+                        reach(format!("{ckey}.{}", cnode.name), target, &mut queue)?;
+                    }
+                }
+            }
         }
 
         let mut crates: BTreeMap<String, CratePlan> = BTreeMap::new();
