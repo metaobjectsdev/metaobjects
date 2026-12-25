@@ -1,7 +1,8 @@
 // The compose pack's names, one constant each. The pack registers no vocabulary: it reads the
 // delivery pack's estate and core's systems vocabulary, and writes Docker Compose projects.
 
-import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE } from "@metaobjectsdev/sdk";
+import { DELIVERY_SETTINGS_KEYS } from "@metaobjectsdev/pack-delivery";
+import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE, type SettingsKeys } from "@metaobjectsdev/sdk";
 
 export const COMPOSE_PROVIDER_ID = "metaobjects-compose";
 
@@ -55,3 +56,17 @@ export const STEADY_SECONDS = 5;
 
 /** The only address a process's port is published on: Docker's own firewall rules would open any other to the network. */
 export const LOOPBACK = "127.0.0.1";
+
+/** Settings keys this pack reads, declared once for `meta verify` (`Generator.settingsKeys`). */
+export const TARGET_HOST = "host";
+export const APP_SETTING_REPLICAS = "replicas";
+export const STORE_ENV_FILE = "env-file";
+export const STORE_KEY_PATH = "path";
+
+export const COMPOSE_SETTINGS_KEYS: SettingsKeys = {
+  emitter: COMPOSE_EMITTER,
+  target: [TARGET_HOST],
+  app: [...(DELIVERY_SETTINGS_KEYS.app ?? []), APP_SETTING_REPLICAS],
+  resource: [...(DELIVERY_SETTINGS_KEYS.resource ?? [])],
+  stores: { [STORE_ENV_FILE]: [STORE_KEY_PATH] },
+};

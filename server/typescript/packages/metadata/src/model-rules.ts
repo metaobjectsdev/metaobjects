@@ -50,6 +50,12 @@ export interface ModelRuleContext {
    * settings, so only TypeScript's runner ever passes it (ADR-0070).
    */
   readonly settings?: unknown;
+  /**
+   * The settings keys declared by the project's installed generators (`Generator.settingsKeys`),
+   * collected by `meta verify` from `metaobjects.config.ts`. Typed `unknown` for the same reason
+   * as `settings`. Undefined when no generator list is available.
+   */
+  readonly settingsKeys?: unknown;
 }
 
 /** A whole-model check. `check` runs once per `meta verify`, over the loaded model. */

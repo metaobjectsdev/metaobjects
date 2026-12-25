@@ -4,6 +4,10 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **New: `control.sh pause` and `resume`.** They hold the processes and timers marked `@pausable`, through a
+  deploy, a rollback and a reboot. `resume` starts them on the current release.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 - **A running app shows its record.** Each release has a `.release/build-info.json` with its system, app,
   repository, commit, version, commit time and model hash, and the app's README has the one command that shows it.
   The record names the deployment too, and `control.sh status` prints it with when the release was deployed.

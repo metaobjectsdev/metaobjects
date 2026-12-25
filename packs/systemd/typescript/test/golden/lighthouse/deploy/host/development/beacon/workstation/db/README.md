@@ -16,7 +16,7 @@ Run it before the first deployment of an app that uses it, and again whenever th
 1. Checks that a PostgreSQL cluster on the host answers on port 5432 to `postgres` over its local socket, connecting as role `postgres`. It installs no server: the cluster is already there, and may serve other apps' databases.
 2. Runs `beacon_db.sql`, the delivery pack's provisioning script for the database: it creates the roles that are missing, database `beacon_db` and its schemas with their owners, and grants what the model grants. It names no other database, so the cluster's others are not touched, and it never removes a privilege.
 3. Sets each login's password to the one its app's `app.env` on this host holds, read through systemd as the app's unit reads it, unless the login already logs in with it over 127.0.0.1. No password is written to a file or a command line.
-4. Installs `~/apps/beacon-development-db/backup.sh`. Each deployment of an app that migrates the database runs it first: a `pg_dump` of `beacon_db` alone, to `~/apps/beacon-development-db/backups/`, of which the newest 7 are kept.
+4. Installs `~/apps/beacon-development-db/backup.sh`. Each deployment of an app that migrates the database runs it first: a `pg_dump` of `beacon_db` alone, to `~/apps/beacon-development-db/backups/`, kept for 7 days.
 
 ## Logins
 

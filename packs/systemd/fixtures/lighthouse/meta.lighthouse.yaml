@@ -79,6 +79,7 @@ metadata:
                     name: worker
                     command: exec python3 -u dist/worker.py "100%" "$DB_USERNAME"
                     restart: onFailure
+                    pausable: true
 
           # Either day field matches: the 1st and 15th, and every Monday.
           - app.job:
@@ -91,6 +92,7 @@ metadata:
                 - runtime.process:
                     name: run
                     command: exec python3 dist/tidy.py
+                    pausable: true
 
           - app.job:
               name: reindex
@@ -100,6 +102,7 @@ metadata:
                 - runtime.process:
                     name: run
                     command: exec python3 dist/tidy.py
+                    pausable: true
 
           - app.service:
               name: tiles

@@ -69,12 +69,18 @@ there. `cloudflareFiles({ dir })` puts the tree in a subdirectory.
 | app `branch` | A Pages project's branch for this environment. Its production branch serves the `production` environment and any other branch `preview` |
 | app `requireReleaseTag` | For production, `deploy.sh` also refuses a commit no tag names: [what production refuses](../delivery/README.md#what-production-refuses) |
 | `resourceDefaults.cloudflare.<kind>.product` | `cloudflare-d1` (`rdb`), `cloudflare-kv` (`keyValue`), `cloudflare-r2` (`objectStore`), `cloudflare-queues` (`queue`). Any other product is not bound |
-| provision `databaseName`, `databaseId`, `migrationsDir` | A D1 database's name, id and migration directory |
-| provision `namespaceId`, `bucket`, `queue` | A KV namespace's id, an R2 bucket's name, a queue's name. A name absent is the provision's name |
+| resource `name`, `provision` | The resource's physical name (`name`, taking precedence over `databaseName`/`bucket`/`queue`) and `"create"` (default) or `"existing"` (`provision`). Existing D1 and KV bindings require `databaseId` / `namespaceId` so Wrangler binds the existing resource instead of creating one; existing resources are not created, backed up or removed |
+| resource `backupSchedule`, `backupDays` | Shared backup settings; Wrangler has no place for them, so they are noted in `unexpressed.md` |
+| app `consumerGroup` | Overrides the derived `<system>.<app>` consumer group name |
+| resource/provision `databaseName`, `databaseId`, `migrationsDir` | A D1 database's name (alias for `name`), id and migration directory |
+| resource/provision `namespaceId`, `bucket`, `queue` | A KV namespace's id, an R2 bucket's name (alias for `name`), a queue's name (alias for `name`). A name absent is the model default |
 
 The rest is the shared settings format ([docs/features/settings.md](../../docs/features/settings.md)):
-`hosts` gives the public names, `variables` an app's own variables, `addresses` the APIs outside the
-model, `credentials` a declared credential's key, `secrets` the stores.
+`apps` gives cross-environment app settings, `environments.<Env>.resources` gives per-environment
+resource settings, `hosts` gives the public names, `paths` lists route paths (noted in `unexpressed.md`),
+`variables` an app's own variables, `addresses` the APIs outside the model, `credentials` a declared
+credential's key, `secrets` the stores. `cloudflareFiles()` declares the settings keys this pack
+reads (`CLOUDFLARE_SETTINGS_KEYS`) so `meta verify` reports any unread key.
 
 ## One source for each fact
 
@@ -98,7 +104,7 @@ deploy/<platform>/
     ├── wrangler.sh               wrangler as the narrow deploy token, the global-key variables unset
     ├── deploy.sh                 bash deploy.sh <environment>
     ├── sync-secrets.sh           copies each secret from its Infisical store to Cloudflare
-    ├── control.sh                status and logs; not tried on Cloudflare
+    ├── control.sh                status, logs, pause and resume; not tried on Cloudflare
     └── doctor.sh                 keys, secrets, the configuration and the hosts, by name only
 .claude/skills/<platform>-<system>-<app>/SKILL.md   how an agent deploys with them
 ```
@@ -136,7 +142,16 @@ read, through `wrangler.sh` ([deployments](https://developers.cloudflare.com/wor
 [tail](https://developers.cloudflare.com/workers/observability/logs/real-time-logs/)). Exit 0 means it is
 deployed and healthy or the word worked, 1 that it is not, 2 wrong use or that Cloudflare cannot do it.
 
-**Neither has been tried on Cloudflare.** They follow its documentation, and the tests run them against a stand-in.
+`bash control.sh <environment> pause` stops the delivery of each queue that only `@pausable` parts read, with
+`wrangler queues pause-delivery`, and `resume` starts it again. Messages wait in the queue no longer than its
+retention time. A Cron Trigger cannot be switched off without a deploy that removes it, and code that a request
+calls cannot be paused. `pause` names each marked part it cannot hold: it exits 1 when it held something else, and
+2 when it held nothing. wrangler does not show whether delivery is paused, so `status` says `unknown`: look in the
+dashboard.
+
+**None of these words has been tried on Cloudflare.** They follow its documentation and wrangler's source, and the
+tests run them against a stand-in. That a deploy keeps a queue paused is not proven: `wrangler deploy` sends no
+delivery setting.
 
 `start`, `stop` and `restart` say that Cloudflare does this itself, and exit 2. Nothing there is a process:
 Cloudflare runs the code when a request, a queue or a schedule calls it, for as long as it is deployed. A

@@ -48,7 +48,8 @@
                     "runtime.process": {
                       "name": "worker",
                       "@command": "java -jar app.jar --worker",
-                      "@restart": "onFailure"
+                      "@restart": "onFailure",
+                      "@pausable": true
                     }
                   }
                 ]

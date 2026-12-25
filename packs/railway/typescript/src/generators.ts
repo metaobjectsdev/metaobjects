@@ -4,7 +4,7 @@ import { modelHashTree, type GenContext, type Generator } from "@metaobjectsdev/
 import { projectDirFrom } from "@metaobjectsdev/pack-delivery";
 import { DEFAULT_METAOBJECTS_DIR, loadSettings, type Settings } from "@metaobjectsdev/sdk";
 import { join } from "node:path";
-import { SETTINGS_INPUT } from "./constants.js";
+import { RAILWAY_SETTINGS_KEYS, SETTINGS_INPUT } from "./constants.js";
 import { railwayTree } from "./files.js";
 
 export interface RailwayGeneratorOptions {
@@ -31,6 +31,7 @@ export function railwayFiles(options: RailwayGeneratorOptions = {}): Generator {
     name: "railway",
     ...(options.target !== undefined ? { target: options.target } : {}),
     inputs: [SETTINGS_INPUT],
+    settingsKeys: RAILWAY_SETTINGS_KEYS,
     async generate(ctx) {
       const settings = await load(ctx);
       return settings === undefined ? [] : railwayTree(ctx.loadedRoot, settings, modelHashTree(ctx.loadedRoot).model, dir, projectDirFrom(ctx)).map((f) => ({ ...f }));

@@ -4,7 +4,9 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import { provisioningSql } from "@metaobjectsdev/pack-delivery";
+import { WARN_SETTING_UNREAD, deliveryNames, provisioningSql, settingsFindings } from "@metaobjectsdev/pack-delivery";
+import { loadSettingsFile } from "@metaobjectsdev/sdk";
+import { composeFiles, composeTree } from "../src/index.js";
 import { quillhaven } from "./quillhaven.js";
 import { render } from "./render.js";
 import { GOLDEN, walk } from "./golden.js";
@@ -54,4 +56,55 @@ test("setup A runs nothing on Compose, so the generator writes nothing", async (
 
 test("a project with no settings file gets no Compose tree", async () => {
   expect((await render(await quillhaven(), undefined)).size).toBe(0);
+});
+
+test("overrides setup: two environments get two bucket names, an existing database is not created, and names.json stays unchanged", async () => {
+  const root = await quillhaven();
+  const overridesPath = join(import.meta.dir, "../../../delivery/fixtures/quillhaven/setups/overrides/settings.json");
+  const settings = await loadSettingsFile(overridesPath);
+  expect(deliveryNames(root, settings).names).toBe(deliveryNames(root).names);
+
+  const files = new Map(composeTree(root, settings, "ab".repeat(32)).map((f) => [f.path, f.content] as const));
+  const prodParcels = files.get("deploy/docker/production/parcels/dc-rotterdam/compose.yaml")!;
+  const stgParcels = files.get("deploy/docker/staging/parcels/lab-rotterdam/compose.yaml")!;
+  expect(prodParcels).toContain('DOCUMENTS_BUCKET: "quillhaven-prod-documents"');
+  expect(stgParcels).toContain('DOCUMENTS_BUCKET: "quillhaven-staging-documents"');
+  expect(prodParcels).toContain('EVENTS_GROUP: "parcels.custom-indexer"');
+
+  // Existing Ledger.db in Production: no postgres service, no provision.sh or SQL, still wired.
+  const prodLedgerDir = "deploy/docker/production/ledger/dc-rotterdam";
+  const prodLedgerCompose = files.get(`${prodLedgerDir}/compose.yaml`)!;
+  expect(prodLedgerCompose).not.toContain("image: \"postgres");
+  expect(prodLedgerCompose).not.toContain("depends_on:");
+  expect(prodLedgerCompose).toContain('DB_NAME: "ledger_prod_existing"');
+  expect(prodLedgerCompose).toContain('DB_HOST: "${LEDGER_DB_HOST:?}"');
+  expect(prodLedgerCompose).toContain('DB_PORT: "${LEDGER_DB_PORT:?}"');
+  expect(files.has(`${prodLedgerDir}/provision.sh`)).toBe(false);
+  expect([...files.keys()].some((p) => p.startsWith(`${prodLedgerDir}/provision/`))).toBe(false);
+  expect(files.get("deploy/docker/unexpressed.md")).toContain('resource.rdb Ledger.db is marked provision: "existing"');
+  expect(files.get("deploy/docker/unexpressed.md")).toContain("route paths (/api/*, /health)");
+
+  // In Staging Ledger.db is NOT marked existing, so Compose still creates and provisions it.
+  expect(files.has("deploy/docker/staging/ledger/lab-rotterdam/provision.sh")).toBe(true);
+  expect(files.has("deploy/docker/staging/ledger/lab-rotterdam/provision/ledger_db.sql")).toBe(true);
+});
+
+test("composeFiles declares its settingsKeys, and settingsFindings reports unread keys against it", async () => {
+  const keys = composeFiles().settingsKeys!;
+  expect(keys.emitter).toBe("compose");
+  expect(keys.target).toContain("host");
+  expect(keys.app).toContain("replicas");
+  expect(keys.resource).toContain("provision");
+  expect(keys.resource).toContain("name");
+  expect(keys.resource).toContain("backupSchedule");
+  expect(keys.resource).toContain("backupDays");
+
+  const root = await quillhaven();
+  const overridesPath = join(import.meta.dir, "../../../delivery/fixtures/quillhaven/setups/overrides/settings.json");
+  const settings = await loadSettingsFile(overridesPath);
+  // Every key added in overrides/settings.json is declared by composeFiles()/delivery.
+  const unreadFromOverrides = settingsFindings(root, settings, [keys]).filter(
+    (f) => f.code === WARN_SETTING_UNREAD && f.message.includes("overrides/settings.json"),
+  );
+  expect(unreadFromOverrides).toEqual([]);
 });

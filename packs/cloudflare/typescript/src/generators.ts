@@ -4,7 +4,7 @@ import { modelHashTree, type GenContext, type Generator } from "@metaobjectsdev/
 import { projectDirFrom } from "@metaobjectsdev/pack-delivery";
 import { DEFAULT_METAOBJECTS_DIR, loadSettings, type Settings } from "@metaobjectsdev/sdk";
 import { join } from "node:path";
-import { SETTINGS_INPUT } from "./constants.js";
+import { CLOUDFLARE_SETTINGS_KEYS, SETTINGS_INPUT } from "./constants.js";
 import { cloudflareTree } from "./files.js";
 
 export interface CloudflareGeneratorOptions {
@@ -31,6 +31,7 @@ export function cloudflareFiles(options: CloudflareGeneratorOptions = {}): Gener
     name: "cloudflare",
     ...(options.target !== undefined ? { target: options.target } : {}),
     inputs: [SETTINGS_INPUT],
+    settingsKeys: CLOUDFLARE_SETTINGS_KEYS,
     async generate(ctx) {
       const settings = await load(ctx);
       return settings === undefined ? [] : cloudflareTree(ctx.loadedRoot, settings, modelHashTree(ctx.loadedRoot).model, dir, projectDirFrom(ctx)).map((f) => ({ ...f }));

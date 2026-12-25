@@ -1,4 +1,6 @@
-import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE } from "@metaobjectsdev/sdk";
+import { STORE_KEY_ENV, STORE_KEY_PROJECT, STORE_PRODUCT_INFISICAL } from "@metaobjectsdev/pack-config";
+import { DELIVERY_SETTINGS_KEYS } from "@metaobjectsdev/pack-delivery";
+import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE, type SettingsKeys } from "@metaobjectsdev/sdk";
 
 // The settings this pack reads and the Cloudflare spellings it writes, one constant each. The
 // pack registers no vocabulary: the model is the delivery pack's and core's (ADR-0070).
@@ -105,3 +107,33 @@ export const FILE_DOCTOR = "doctor.sh";
 export const FILE_SYNC_SECRETS = "sync-secrets.sh";
 /** Per platform, beside the sites. */
 export const FILE_UNEXPRESSED = "unexpressed.md";
+
+/** Settings keys this pack reads, declared once for `meta verify` (`Generator.settingsKeys`). */
+export const CLOUDFLARE_SETTINGS_KEYS: SettingsKeys = {
+  emitter: CLOUDFLARE_EMITTER,
+  target: [TARGET_ACCOUNT_ID, TARGET_TOKEN, TARGET_TOKEN_STORE],
+  app: [
+    ...(DELIVERY_SETTINGS_KEYS.app ?? []),
+    SETTING_NAME,
+    SETTING_PRODUCT,
+    SETTING_MAIN,
+    SETTING_COMPATIBILITY_DATE,
+    SETTING_COMPATIBILITY_FLAGS,
+    SETTING_WORKERS_DEV,
+    SETTING_ASSETS_BINDING,
+    SETTING_NOT_FOUND,
+    SETTING_WORKER_FIRST,
+    SETTING_BRANCH,
+  ],
+  resource: [
+    ...(DELIVERY_SETTINGS_KEYS.resource ?? []),
+    SETTING_RESOURCE_PRODUCT,
+    SETTING_DATABASE_NAME,
+    SETTING_DATABASE_ID,
+    SETTING_MIGRATIONS_DIR,
+    SETTING_NAMESPACE_ID,
+    SETTING_BUCKET,
+    SETTING_QUEUE,
+  ],
+  stores: { [STORE_PRODUCT_INFISICAL]: [STORE_KEY_PROJECT, STORE_KEY_ENV] },
+};

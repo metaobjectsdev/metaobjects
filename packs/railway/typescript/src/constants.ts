@@ -1,5 +1,6 @@
-import { RESTART_ALWAYS, RESTART_NEVER, RESTART_ON_FAILURE } from "@metaobjectsdev/pack-delivery";
-import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE } from "@metaobjectsdev/sdk";
+import { STORE_KEY_ENV, STORE_KEY_PROJECT, STORE_PRODUCT_INFISICAL } from "@metaobjectsdev/pack-config";
+import { DELIVERY_SETTINGS_KEYS, RESTART_ALWAYS, RESTART_NEVER, RESTART_ON_FAILURE } from "@metaobjectsdev/pack-delivery";
+import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE, type SettingsKeys } from "@metaobjectsdev/sdk";
 
 // The settings this pack reads and the Railway spellings it writes, one constant each. The pack
 // registers no vocabulary: the model is the delivery pack's.
@@ -92,3 +93,21 @@ export const FILE_PROVISION = "provision.sh";
 export const FILE_SYNC_SECRETS = "sync-secrets.sh";
 /** Per platform, beside the projects. */
 export const FILE_UNEXPRESSED = "unexpressed.md";
+
+/** Settings keys this pack reads, declared once for `meta verify` (`Generator.settingsKeys`). */
+export const RAILWAY_SETTINGS_KEYS: SettingsKeys = {
+  emitter: RAILWAY_EMITTER,
+  target: [TARGET_PROJECT, TARGET_REGION, TARGET_PARTIAL],
+  app: [
+    ...(DELIVERY_SETTINGS_KEYS.app ?? []),
+    SETTING_SERVICE,
+    SETTING_TAG,
+    SETTING_REPLICAS,
+    SETTING_GITHUB_REPO,
+    SETTING_BRANCH,
+    SETTING_CHECK_SUITES,
+    SETTING_SOURCE,
+  ],
+  resource: [...(DELIVERY_SETTINGS_KEYS.resource ?? []), SETTING_PRODUCT, SETTING_VERSION, SETTING_SERVICE],
+  stores: { [STORE_PRODUCT_INFISICAL]: [STORE_KEY_PROJECT, STORE_KEY_ENV] },
+};

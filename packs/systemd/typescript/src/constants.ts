@@ -1,7 +1,14 @@
 // The systemd pack's names, one constant each. The pack registers no vocabulary: it reads the
 // delivery pack's estate and core's systems vocabulary, and writes unit files and deploy scripts.
 
-import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE } from "@metaobjectsdev/sdk";
+import { DELIVERY_SETTINGS_KEYS } from "@metaobjectsdev/pack-delivery";
+import {
+  DEFAULT_METAOBJECTS_DIR,
+  SETTINGS_FILE,
+  SETTING_BACKUP_DAYS,
+  SETTING_BACKUP_SCHEDULE,
+  type SettingsKeys,
+} from "@metaobjectsdev/sdk";
 
 export const SYSTEMD_PROVIDER_ID = "metaobjects-systemd";
 
@@ -61,6 +68,10 @@ export { RELEASE_VARIABLES } from "@metaobjectsdev/pack-delivery";
 export const MIGRATE_NAMES_FILE = "migrate.names";
 /** In each release: the processes control.sh acts on, with their units and stop times. */
 export const PROCESSES_FILE = "processes";
+/** In a release with a process marked `@pausable`: the units a pause holds, one a line. */
+export const PAUSABLE_FILE = "pausable";
+/** In an app's directory on the host while it is paused, beside its releases: since when, by whom, and the units held. */
+export const PAUSED_FILE = "paused";
 
 /**
  * A resource kept on a host target (plan row HS3). `product` is the settings' (`resourceDefaults`,
@@ -78,11 +89,11 @@ export const DEFAULT_POSTGRES_PORT = 5432;
 export const RESOURCE_SETTING_ADMIN = "admin";
 export const DEFAULT_POSTGRES_ADMIN = "postgres";
 /** When a volume or SQLite file is backed up: a five-field cron expression in UTC, as a timer. */
-export const RESOURCE_SETTING_BACKUP = "backup";
+export const RESOURCE_SETTING_BACKUP_SCHEDULE = SETTING_BACKUP_SCHEDULE;
 export const DEFAULT_BACKUP_SCHEDULE = "0 3 * * *";
-/** How many backups the host keeps of each resource: scheduled ones, and a database's dumps before a migration. */
-export const RESOURCE_SETTING_KEEP_BACKUPS = "keepBackups";
-export const DEFAULT_KEEP_BACKUPS = 7;
+/** How many days backups are kept of each resource: scheduled ones, and a database's dumps before a migration. 0 turns backups off. */
+export const RESOURCE_SETTING_BACKUP_DAYS = SETTING_BACKUP_DAYS;
+export const DEFAULT_BACKUP_DAYS = 7;
 /** The account that owns a volume's or SQLite file's directory, on system units. */
 export const RESOURCE_SETTING_USER = "user";
 /** Where an app on the host reaches the cluster: over TCP on the loopback address, as a password login. */
@@ -101,3 +112,25 @@ export const ERR_SYSTEMD_UNIT_CLASH = "ERR_SYSTEMD_UNIT_CLASH";
 /** A name in the model is one a unit or a script cannot carry. */
 export const ERR_SYSTEMD_NAME = "ERR_SYSTEMD_NAME";
 export type SystemdErrorCode = typeof ERR_SYSTEMD_NAME | typeof ERR_SYSTEMD_SETTING | typeof ERR_SYSTEMD_SCHEDULE | typeof ERR_SYSTEMD_UNIT_CLASH;
+
+/** Settings keys this pack reads, declared once for `meta verify` (`Generator.settingsKeys`). */
+export const SYSTEMD_SETTINGS_KEYS: SettingsKeys = {
+  emitter: SYSTEMD_EMITTER,
+  target: [TARGET_HOST, TARGET_SCOPE, TARGET_INSTALL_ROOT],
+  app: [
+    ...(DELIVERY_SETTINGS_KEYS.app ?? []),
+    APP_SETTING_TAG,
+    APP_SETTING_REPLICAS,
+    APP_SETTING_MIGRATE,
+    APP_SETTING_USER,
+    APP_SETTING_KEEP_RELEASES,
+  ],
+  resource: [
+    ...(DELIVERY_SETTINGS_KEYS.resource ?? []),
+    RESOURCE_SETTING_PORT,
+    RESOURCE_SETTING_ADMIN,
+    RESOURCE_SETTING_BACKUP_SCHEDULE,
+    RESOURCE_SETTING_BACKUP_DAYS,
+    RESOURCE_SETTING_USER,
+  ],
+};

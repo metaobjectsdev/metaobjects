@@ -37,6 +37,7 @@ sh ../../../../stamp.sh show compose ledger-staging-dc-rotterdam
 ```bash
 bash control.sh status             # each process, its health and the release
 bash control.sh stop               # start and restart too; add a process name for one
+bash control.sh pause              # hold what is marked @pausable, until resume
 bash control.sh logs [--follow]
 ```
 
@@ -45,6 +46,8 @@ The processes are `api`, `payments-sync`, `settlement-export`: this project's se
 `stop` gives each process its `@drainSeconds`, or Docker's own 10 seconds, to finish what it has in hand, says how long it took, and ends it after that. It stays stopped, also after a reboot, until "start" or the next deploy.
 
 Nothing here starts a job, so `start` and `restart` leave it alone and `stop` ends a run in hand. A timer of your own is not held back by `stop`: let it run `bash control.sh status api && docker compose run --rm settlement-export`, and it starts nothing while the app is stopped.
+
+Nothing here is marked @pausable, so pause holds nothing.
 
 ## Variables
 

@@ -117,6 +117,10 @@ metadata:
               name: sweep
               runsAs: sweeper
               schedule: "0 4 * * 1-5"
+              children:
+                - runtime.process:
+                    name: run
+                    pausable: true
 
     - system.software:
         name: Docs

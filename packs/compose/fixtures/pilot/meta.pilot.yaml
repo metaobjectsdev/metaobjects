@@ -44,6 +44,7 @@ metadata:
                     command: exec python3 -u /app/worker.py "100%" "$RELEASE_APP"
                     drainSeconds: 20
                     restart: onFailure
+                    pausable: true
 
           # Its image starts it by itself.
           - app.service:
@@ -67,6 +68,7 @@ metadata:
                     command: exec python3 /app/log.py
                     drainSeconds: 30
                     restart: onFailure
+                    pausable: true
 
     # meta gen runs no generator for a model without an object, so the estate holds one.
     - object.value:

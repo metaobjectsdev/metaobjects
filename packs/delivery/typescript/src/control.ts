@@ -14,11 +14,14 @@ export const CONTROL_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 /** What a stopped app does next, in the script's answer and in each README. */
 export const STAYS_STOPPED = 'It stays stopped, also after a reboot, until "start" or the next deploy.';
 
-const VERBS = "start|stop|restart|status|logs";
+/** What `pause` and `resume` answer where no process is marked, with exit 2: the command did nothing. */
+export const NOTHING_PAUSABLE = "Nothing here is marked @pausable, so pause holds nothing.";
+
+const VERBS = "start|stop|restart|pause|resume|status|logs";
 
 /** The usage text, `before` being the words that come ahead of the verb: `bash control.sh ` or with an environment. */
 export const controlUsage = (before: string, what: string): string =>
-  `usage: ${before}start|stop|restart|status [<${what}>]\n       ${before}logs [<${what}>] [--follow]`;
+  `usage: ${before}start|stop|restart|status [<${what}>]\n       ${before}pause|resume\n       ${before}logs [<${what}>] [--follow]`;
 
 /** Reads the verb, one name and --follow into `verb`, `process` and `follow`. `usage` is a function the script defines. */
 export const CONTROL_ARGS_SH: readonly string[] = `verb="\${1:-}" process="" follow=""
@@ -30,7 +33,18 @@ while [ $# -gt 0 ]; do
     *) [ -z "$process" ] || usage; process="$1" ;;
   esac
   shift
-done`.split("\n");
+done
+# A pause holds every process the model marks @pausable: it takes no name.
+case "$verb" in pause | resume) [ -z "$process" ] || usage ;; esac`.split("\n");
+
+/**
+ * The words of a pause, for a host that keeps a record of one. The record's first words are the time it began
+ * (ISO, UTC) and who began it.
+ */
+export const CONTROL_PAUSE_SH: readonly string[] = `since() { # <the record's time and name>: how a person reads them
+  local at="\${1%% *}"
+  echo "since \${at:0:10} \${at:11:5} UTC by \${1#* }"
+}`.split("\n");
 
 /** Prints one line of an answer. A time is in UTC, so it reads the same on every host. */
 export const CONTROL_ROW_SH: readonly string[] = `row() { # <process> <state> <detail>

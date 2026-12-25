@@ -39,21 +39,26 @@ export default defineConfig({ providers: [deliveryProvider, systemdProvider], ge
 | app `keepReleases` | How many releases the host keeps: 5 unless set, 2 at least |
 | app `tag`, `digest` | The image's tag, or its exact digest (`sha256:…`), for a `build.image`. The digest wins |
 | app `requireReleaseTag`, `requireImageDigest` | Stricter rules for production: [what production refuses](../delivery/README.md#what-production-refuses) |
+| app `consumerGroup` | Overrides the derived `<system>.<app>` consumer group name |
 
 `host`, `scope` and `installRoot` have no default: a target without one is refused
-(`ERR_SYSTEMD_SETTING`).
+(`ERR_SYSTEMD_SETTING`). `systemdFiles()` declares the settings keys this pack reads
+(`SYSTEMD_SETTINGS_KEYS`) so `meta verify` reports any unread key.
 
-A resource's block (`resourceDefaults.<platform>.<kind>`, `resources.<pkg::System.resource>`, or a
-provision's block under `environments`) chooses what is set up for it:
+A resource's block (`resourceDefaults.<platform>.<kind>`, `resources.<pkg::System.resource>`,
+`environments.<Env>.resources.<pkg::System.resource>`, or a provision's block under `environments`)
+chooses what is set up for it:
 
 | Setting | Means |
 |---|---|
 | `product` | For a `resource.rdb`: `postgres`, a database in the PostgreSQL cluster already on the host, or `sqlite`, a file. Any other product is listed as unexpressed, to set up by hand. A `resource.volume` is a directory and needs none |
+| `name` | Physical database or SQLite file name in this environment, overriding the default from `names.json` |
+| `provision` | `"create"` (default) or `"existing"`. When `"existing"`, this pack creates no directory, `provision.sh`, `backup.sh` or backup timer and skips pre-migration dumps, while still wiring the app's physical name and `app.env` connection variables |
 | `version` | For `postgres`: below 16 the database is unexpressed, since its provisioning script grants `WITH INHERIT, SET` |
 | `port` | For `postgres`: the port the cluster listens on, 5432 unless set. A host may run several clusters |
 | `admin` | For `postgres`: the account psql runs as, and the role it connects as, over the local socket; `postgres` unless set |
-| `backup` | For a file or a volume: when its timer backs it up, a five-field cron expression in UTC; `0 3 * * *` unless set |
-| `keepBackups` | How many backups the host keeps of it: 7 unless set |
+| `backupSchedule` | For a file or a volume: when its timer backs it up, a five-field cron expression in UTC; `0 3 * * *` unless set (replaces `backup`) |
+| `backupDays` | How many days backups are kept: 7 unless set, `0` turns backups off (replaces `keepBackups`) |
 | `user` | For a file or a volume on system units: the account that owns its `data/` directory |
 
 A resource is kept on a target when an app deployed there uses it (a `grant.*`), or when a
@@ -84,6 +89,7 @@ deploy/<platform>/
     └── release/                                 goes into each release as .release/
         ├── health                               what each service has to answer, and by when
         ├── processes                            each process with its unit and stop time, for control.sh
+        ├── pausable                             the units control.sh pause holds, where a process is marked
         ├── migrate.names                        for a build.image that migrates: the variables Docker passes on
         └── units/                               <system>-<environment>-<app>.service, .timer, -migrate@.service
 └── <environment>/<system>/<target>/<resource>/
@@ -107,7 +113,7 @@ On the host:
 └── releases/<commit>/                           the built files, .release/release.env and .release/build-info.json
 <install root>/<system>-<environment>-<resource>/
 ├── backup.sh
-├── backups/                                     mode 700: the newest keepBackups backups
+├── backups/                                     mode 700: backups kept for backupDays days
 └── data/                                        a SQLite file (<database>.sqlite3) or a volume's files
 ```
 
@@ -157,6 +163,7 @@ bash and `ssh` where you run it, and needs neither MetaObjects nor Node on the h
 bash control.sh status                # each process, its health and the release
 bash control.sh stop [<process>]      # start and restart too; every process when none is named
 bash control.sh logs [<process>] [--follow]
+bash control.sh pause                 # hold what the model marks @pausable; resume ends it
 ```
 
 | Exit | Means |
@@ -172,6 +179,12 @@ The words, answers and exit codes are the [compose pack's](../compose/README.md#
   It also disables the units, so a stopped app stays stopped after a reboot, until `start` or the next deploy.
 - **`start`** and **`restart`** wait for the health check `deploy.sh` uses, and exit 1 when it does not pass.
   They run the current release, with an image by the digest `deploy.sh` found.
+- **`pause`** stops the processes marked [`@pausable`](../delivery/README.md) and the timers of marked jobs, and
+  nothing else. A deploy, a rollback and a reboot keep the pause, until `resume` starts them on the current
+  release. The pause is a file, `paused`, in the app's directory on the host. A job's run in hand is left to
+  finish, a run missed is not made up, and a queue is left alone. `start` and `restart` leave what is held alone.
+  It exits 1 when a part did not stop and 2 when nothing is marked. A rollback to a release from before the
+  mark, or to scripts from before this word, starts the part again.
 - **A scheduled job** (`app.job` with a `@schedule`): `stop` stops its timer and a run in hand, and no run
   starts until `start` or the next deploy. `restart` restarts the timer and leaves a run in hand alone.
   A job with no schedule can be stopped, not started: `start` exits 2 and names the unit to run.
@@ -226,7 +239,7 @@ systemd's own calendar, and runs `systemd-analyze verify` and shellcheck on ever
 `deploy.sh` that sends the metadata snapshot to a server that answers and to one that is down.
 It refuses names that would run a command.
 `scripts/ci-local.sh --only estate` also runs every word of `control.sh` in a container of its own, over a
-reboot with the app running and one with it stopped, and deploys the golden apps for real, to a throwaway container
+reboot with the app running, one with it stopped and one with a part paused, and deploys the golden apps for real, to a throwaway container
 whose PID 1 is systemd: a first release, a swap, a rollback, pruning, a timer and user units. The container
 runs a PostgreSQL 18 cluster on a tmpfs that already serves another app's database: the resources'
 `provision.sh` scripts add the estate's database to it, and a SQLite file and a volume beside the

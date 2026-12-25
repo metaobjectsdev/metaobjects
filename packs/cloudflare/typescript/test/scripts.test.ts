@@ -7,7 +7,8 @@
 //             $STUB_MISSING, then runs the command
 //   npx       logs its arguments, its environment and its stdin; `secret list` and
 //             `pages secret list` list the names as wrangler prints them; `deployments status` and
-//             `pages deployment list` say there is one (the latter prints $STUB_DEPLOYMENTS)
+//             `pages deployment list` say there is one (the latter prints $STUB_DEPLOYMENTS);
+//             a call whose arguments hold $STUB_NPX_FAIL fails
 //   curl      fails when $STUB_CURL_FAIL is 1
 //   npm       logs its arguments and the environment it builds in
 // jq is the real one: the doctor reads the stubs' JSON through it.
@@ -16,6 +17,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cloudflareTree } from "../src/index.js";
+import { load, settingsFrom, settingsOf, yamlOf } from "./estates.js";
 import { GOLDEN } from "./golden.js";
 
 const LIST = `held() {
@@ -57,6 +60,7 @@ ${LIST}
 echo "npx $*" >> "$STUB_DIR/npx.log"
 env | sort > "$STUB_DIR/npx.env"
 cat >> "$STUB_DIR/npx.stdin"
+[ -z "\${STUB_NPX_FAIL:-}" ] || { case "$*" in *"$STUB_NPX_FAIL"*) echo "wrangler: refused" >&2; exit 1 ;; esac; }
 case "$*" in
   *" deployments status "*) printf '{"created_on":"2026-01-02T03:04:05Z"}' ;;
   *" pages deployment list "*) printf '%s' "\${STUB_DEPLOYMENTS:-[1]}" ;;
@@ -400,7 +404,7 @@ describe("control.sh", () => {
       expect({ status: r.status, npx: r.calls("npx") }).toEqual({ status: 2, npx: [] });
       expect(r.stderr).toContain("Cloudflare does this itself");
     }
-    for (const args of [[], ["production"], ["production", "pause"], ["elsewhere", "status"], ["production", "status", "$(touch pwned)"], ["production", "logs"]]) {
+    for (const args of [[], ["production"], ["production", "pause", "trips"], ["elsewhere", "status"], ["production", "status", "$(touch pwned)"], ["production", "logs"]]) {
       const r = run(dir, `${TRIPS}/control.sh`, args);
       expect({ args, status: r.status, npx: r.calls("npx") }).toEqual({ args, status: 2, npx: [] });
     }
@@ -431,5 +435,65 @@ describe("control.sh", () => {
     const dir = stage("waypost", [TRIPS_TOKEN]);
     expect(run(dir, `${TRIPS}/control.sh`, ["production", "logs", "--follow"]).calls("npx")).toEqual([`npx --yes wrangler@${W} tail --config ${TRIPS}/wrangler.jsonc`]);
     expect(run(dir, `${DOCS}/control.sh`, ["production", "logs", "--follow"]).calls("npx")).toEqual([`npx --yes wrangler@${W} pages deployment tail --project-name docs --environment production`]);
+  });
+
+  /** The waypost checkout, its control.sh written from the model with each `[from, to]` applied. */
+  async function waypost(...edits: (readonly [string, string])[]): Promise<string> {
+    const dir = stage("waypost", [TRIPS_TOKEN]);
+    const yaml = edits.reduce((text, [from, to]) => {
+      expect(text).toContain(from);
+      return text.replace(from, to);
+    }, yamlOf("waypost"));
+    const files = cloudflareTree(await load("waypost", yaml), await settingsFrom(settingsOf("waypost")), "ab".repeat(32));
+    writeFileSync(join(dir, `${TRIPS}/control.sh`), files.find((f) => f.path.endsWith("trips-api/control.sh"))!.content);
+    return dir;
+  }
+  const NO_SCHEDULE = ['              schedule: "0 4 * * 1-5"\n', ""] as const;
+  const queues = (word: string): string => `npx --yes wrangler@${W} queues ${word}-delivery trips-events`;
+  const CRON = "control: app.job Trips.sweep is not held: Cloudflare cannot switch a Cron Trigger off without a deploy that removes it.";
+
+  test("pause and resume hold and free the delivery of a queue that only marked parts read", async () => {
+    const dir = await waypost(NO_SCHEDULE);
+    const paused = run(dir, `${TRIPS}/control.sh`, ["production", "pause"]);
+    expect({ status: paused.status, stderr: paused.stderr }).toEqual({ status: 0, stderr: "" });
+    expect(paused.stdout).toMatch(/trips-events +paused +queue delivery held/);
+    expect(paused.stdout).toContain("production resume");
+    expect(paused.calls("npx").map((c) => c.replace(/ --config \S+/, ""))).toEqual([queues("pause")]);
+    const resumed = run(dir, `${TRIPS}/control.sh`, ["production", "resume"]);
+    expect({ status: resumed.status, stderr: resumed.stderr }).toEqual({ status: 0, stderr: "" });
+    expect(resumed.calls("npx").map((c) => c.replace(/ --config \S+/, ""))).toEqual([queues("resume")]);
+  });
+
+  test("a queue is held but a schedule is not: pause names the schedule and exits 1", () => {
+    const r = run(stage("waypost", [TRIPS_TOKEN]), `${TRIPS}/control.sh`, ["production", "pause"]);
+    expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 1, stderr: `${CRON}\n` });
+    expect(r.stdout).toMatch(/trips-events +paused/);
+  });
+
+  test("when nothing marked can be held, pause and resume exit 2 and Cloudflare is not called", async () => {
+    const dir = await waypost(["                    access: consume", "                    access: publish"]);
+    for (const word of ["pause", "resume"]) {
+      const r = run(dir, `${TRIPS}/control.sh`, ["production", word]);
+      expect({ status: r.status, stderr: r.stderr, npx: r.calls("npx") }).toEqual({ status: 2, stderr: `${CRON}\ncontrol: Nothing was changed.\n`, npx: [] });
+    }
+    const unmarked = run(stage("waypost", [TRIPS_TOKEN]), `${DOCS}/control.sh`, ["production", "pause"]);
+    expect({ status: unmarked.status, npx: unmarked.calls("npx") }).toEqual({ status: 2, npx: [] });
+    expect(unmarked.stderr).toContain("marked @pausable");
+  });
+
+  test("a queue that an unmarked app reads too is not held", async () => {
+    const dir = await waypost(["                    access: publish", "                    access: consume"], NO_SCHEDULE);
+    const r = run(dir, `${TRIPS}/control.sh`, ["production", "pause"]);
+    expect({ status: r.status, npx: r.calls("npx") }).toEqual({ status: 2, npx: [] });
+    expect(r.stderr).toContain("queue trips-events is not held: app.service Trips.api reads it too and is not marked.");
+  });
+
+  test("a pause that wrangler refuses is not reported as one", async () => {
+    const dir = await waypost(NO_SCHEDULE);
+    for (const word of ["pause", "resume"]) {
+      const r = run(dir, `${TRIPS}/control.sh`, ["production", word], { STUB_NPX_FAIL: `${word}-delivery` });
+      expect(r.status).toBe(1);
+      expect(r.stdout).toMatch(new RegExp(`trips-events +unknown +wrangler did not ${word} its delivery`));
+    }
   });
 });

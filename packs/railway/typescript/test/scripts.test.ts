@@ -274,12 +274,20 @@ describe("control.sh", () => {
   });
 
   test("wrong use, an unknown environment and a service that is not there end with 2, before Railway is asked", () => {
-    const wrong = [[], ["production"], ["production", "pause"], ["production", "stop", "--follow"], ["production", "stop", "console", "signals-yard"], ["prod", "status"], ["production", "stop", "$(touch pwned)"], ["production", "logs", "--follow"]];
+    const wrong = [[], ["production"], ["production", "pause", "console"], ["production", "stop", "--follow"], ["production", "stop", "console", "signals-yard"], ["prod", "status"], ["production", "stop", "$(touch pwned)"], ["production", "logs", "--follow"]];
     for (const args of wrong) {
       const r = control(args);
       expect({ args, status: r.status, calls: r.calls }).toEqual({ args, status: 2, calls: [] });
     }
     expect(existsSync(join(dir, SIGNALS, "pwned"))).toBe(false);
+  });
+
+  test("pause and resume say that Railway cannot hold a pause, exit 2 and call nothing", () => {
+    for (const word of ["pause", "resume"]) {
+      const r = control(["production", word]);
+      expect({ status: r.status, calls: r.calls }).toEqual({ status: 2, calls: [] });
+      expect(r.output).toContain("Railway cannot hold a pause: a push or a deploy starts the service again, and a schedule cannot be switched off. Nothing was changed.");
+    }
   });
 
   test("status only reads: it lists deployments, asks the health page, and says 1 when the page does not answer", () => {

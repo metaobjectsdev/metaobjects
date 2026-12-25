@@ -3,22 +3,23 @@
 # Pages project brochure (app.client Brochure.site, platform cloudflare), from the model and .metaobjects/settings.json.
 #
 # Looks at what deploy.sh deployed, through wrangler. A Pages project has no process: Cloudflare runs it
-# when a request or a schedule calls it, so start, stop and restart say so and exit 2. `status` and
+# when a request or a schedule calls it, so start, stop and restart say so and exit 2.
+# `status` and
 # `logs --follow` only read. Exit 0: deployed and healthy, or the word worked. 1: not. 2: wrong use, or
 # Cloudflare cannot do it. These commands follow Cloudflare's documentation and have not been tried there.
 #
 # Needs: jq, curl, and what deploy/cloudflare/brochure-site/wrangler.sh needs.
 #
-#   bash deploy/cloudflare/brochure-site/control.sh <environment> start|stop|restart|status|logs [<Pages project>] [--follow]
+#   bash deploy/cloudflare/brochure-site/control.sh <environment> start|stop|restart|pause|resume|status|logs [<Pages project>] [--follow]
 set -uo pipefail
 cd "$(dirname "$0")/../../.." || exit 2
 
 ENVIRONMENT="${1:-}"
-usage() { echo 'usage: bash deploy/cloudflare/brochure-site/control.sh <environment> start|stop|restart|status|logs [<Pages project>] [--follow]' >&2; exit 2; }
+usage() { echo 'usage: bash deploy/cloudflare/brochure-site/control.sh <environment> start|stop|restart|pause|resume|status|logs [<Pages project>] [--follow]' >&2; exit 2; }
 [ "$#" -gt 0 ] || usage
 shift
 verb="${1:-}" process="" follow=""
-case "$verb" in start|stop|restart|status|logs) shift ;; *) usage ;; esac
+case "$verb" in start|stop|restart|pause|resume|status|logs) shift ;; *) usage ;; esac
 while [ $# -gt 0 ]; do
   case "$1" in
     --follow) [ "$verb" = logs ] || usage; follow=1 ;;
@@ -27,6 +28,8 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# A pause holds every process the model marks @pausable: it takes no name.
+case "$verb" in pause | resume) [ -z "$process" ] || usage ;; esac
 
 case "$ENVIRONMENT" in
   production)
@@ -39,7 +42,7 @@ case "$ENVIRONMENT" in
     ON=(--project-name brochure --environment preview)
     PAGES=(https://next.example.com/)
     ;;
-  *) echo 'usage: bash deploy/cloudflare/brochure-site/control.sh <environment> start|stop|restart|status|logs [<Pages project>] [--follow] (environments: production, staging)' >&2; exit 2 ;;
+  *) echo 'usage: bash deploy/cloudflare/brochure-site/control.sh <environment> start|stop|restart|pause|resume|status|logs [<Pages project>] [--follow] (environments: production, staging)' >&2; exit 2 ;;
 esac
 if [ -n "$process" ] && [ "$process" != "$NAME" ]; then echo "control: there is no $process here: $NAME" >&2; exit 2; fi
 width="${#NAME}"
@@ -50,6 +53,10 @@ row() { # <process> <state> <detail>
 case "$verb" in
   start | stop | restart)
     echo "control: Cloudflare does this itself: $NAME has no process to $verb, it runs when it is called for as long as it is deployed" >&2
+    exit 2
+    ;;
+  pause | resume)
+    echo 'control: Nothing here is marked @pausable, so pause holds nothing.' >&2
     exit 2
     ;;
   logs)

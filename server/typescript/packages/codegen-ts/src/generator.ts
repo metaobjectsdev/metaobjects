@@ -274,6 +274,12 @@ export interface Generator {
    *  in declared order, so the list it reads is complete. */
   readsRunOutput?: boolean;
   /**
+   * The open settings keys this generator reads from `.metaobjects/settings.json`.
+   * Each pack declares this once from its own constants; `meta verify` collects every
+   * installed generator's declaration so a key no generator reads is reported, never ignored.
+   */
+  settingsKeys?: GeneratorSettingsKeys;
+  /**
    * A check over the run's output, called once after EVERY selected generator has run and
    * before anything is written, so it sees the files the generators after this one emit too.
    * It returns one message per problem; any message fails the run, naming this generator, and
@@ -281,6 +287,19 @@ export interface Generator {
    * pages must land on a file and an anchor this run (or the disk) holds.
    */
   checkRunOutput?: (run: RunOutputCheck) => readonly string[];
+}
+
+/**
+ * The open settings keys one generator reads from `.metaobjects/settings.json`
+ * (structurally identical to `@metaobjectsdev/sdk`'s `SettingsKeys`).
+ */
+export interface GeneratorSettingsKeys {
+  readonly emitter?: string;
+  readonly target?: readonly string[];
+  readonly platform?: readonly string[];
+  readonly app?: readonly string[];
+  readonly resource?: readonly string[];
+  readonly stores?: Readonly<Record<string, readonly string[]>>;
 }
 
 /**
