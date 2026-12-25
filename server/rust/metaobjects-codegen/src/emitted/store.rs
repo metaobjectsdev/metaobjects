@@ -385,7 +385,7 @@ impl Condition {
                     return Err(bad(
                         "condition",
                         format!("{node} is not a condition the guarded update can apply"),
-                    ))
+                    ));
                 }
             },
         })
@@ -430,13 +430,28 @@ pub struct Sort {
     pub descending: bool,
 }
 
-/// What a list reads: a filter, an order, and a page.
+/// What a list reads: a filter, an order, an optional keyset cursor, and a page.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Query {
     pub filter: Option<Filter>,
     pub sort: Vec<Sort>,
     pub limit: Option<u64>,
     pub offset: Option<u64>,
+    /// Decoded keyset marker values matching [`effective_sort`], one per key.
+    pub after: Option<Vec<Value>>,
+}
+
+/// The sort keys followed by `key` (when present and not already named), in the direction of the
+/// last sort key (`asc` when `sort` is empty).
+pub fn effective_sort(sort: &[Sort], key: Option<&str>) -> Vec<Sort> {
+    let mut keys = sort.to_vec();
+    if let Some(k) = key {
+        if !keys.iter().any(|s| s.field == k) {
+            let descending = keys.last().is_some_and(|s| s.descending);
+            keys.push(Sort { field: k.to_string(), descending });
+        }
+    }
+    keys
 }
 
 // ---- connections ---------------------------------------------------------------------
@@ -908,7 +923,9 @@ mod pg {
             Kind::Bool => {
                 get::<Vec<bool>>(row, i, f)?.map(|v| v.into_iter().map(Value::Bool).collect())
             }
-            _ => return Err(StoreError::Unsupported(format!("`{f}`: an array of this type"))),
+            _ => {
+                return Err(StoreError::Unsupported(format!("`{f}`: an array of this type")));
+            }
         };
         Ok(items.map_or(Value::Null, Value::Array))
     }
@@ -1463,6 +1480,72 @@ pub async fn related<T: DeserializeOwned, C: Conn + ?Sized>(
     rows_into(target, rows)
 }
 
+fn where_keyset(
+    sql: &mut Sql,
+    table: &Table,
+    keys: &[Sort],
+    values: &[Value],
+) -> Result<(), StoreError> {
+    if keys.len() != values.len() {
+        return Err(bad("after", "marker length does not match sort keys"));
+    }
+    let mut branch_count = 0usize;
+    sql.push("(");
+    for (i, (key, val)) in keys.iter().zip(values.iter()).enumerate() {
+        if !key.descending && val.is_null() {
+            // ASC NULLS LAST: nothing is strictly greater than NULL; only deeper tie-break keys step.
+            continue;
+        }
+        if branch_count > 0 {
+            sql.push(" OR ");
+        }
+        branch_count += 1;
+        sql.push("(");
+        for (j, (pk, pv)) in keys[..i].iter().zip(values[..i].iter()).enumerate() {
+            if j > 0 {
+                sql.push(" AND ");
+            }
+            let pc = *table.column(&pk.field)?;
+            let pcol = quote(pc.column);
+            if pv.is_null() {
+                sql.push(&format!("{pcol} IS NULL"));
+            } else {
+                let b = scalar_bind(sql.engine, &pk.field, pc.kind, pv)?;
+                sql.push(&format!("{pcol} = "));
+                sql.param(b, &pc);
+            }
+        }
+        if i > 0 {
+            sql.push(" AND ");
+        }
+        let c = *table.column(&key.field)?;
+        let col = quote(c.column);
+        if !key.descending {
+            let b = scalar_bind(sql.engine, &key.field, c.kind, val)?;
+            if table.key == Some(key.field.as_str()) {
+                sql.push(&format!("{col} > "));
+                sql.param(b, &c);
+            } else {
+                sql.push(&format!("({col} > "));
+                sql.param(b, &c);
+                sql.push(&format!(" OR {col} IS NULL)"));
+            }
+        } else if val.is_null() {
+            sql.push(&format!("{col} IS NOT NULL"));
+        } else {
+            let b = scalar_bind(sql.engine, &key.field, c.kind, val)?;
+            sql.push(&format!("{col} < "));
+            sql.param(b, &c);
+        }
+        sql.push(")");
+    }
+    if branch_count == 0 {
+        sql.push("1 = 0");
+    }
+    sql.push(")");
+    Ok(())
+}
+
 /// The rows a query selects, in its order and page.
 pub async fn list<T: DeserializeOwned, C: Conn + ?Sized>(
     c: &mut C,
@@ -1472,13 +1555,20 @@ pub async fn list<T: DeserializeOwned, C: Conn + ?Sized>(
     let table = table.reader();
     let mut sql = select(c.engine(), table);
     scope(&mut sql, table, true)?;
+    let mut has_where = table.discriminator.is_some();
     if let Some(f) = &query.filter {
-        sql.push(if table.discriminator.is_some() { " AND " } else { " WHERE " });
+        sql.push(if has_where { " AND " } else { " WHERE " });
         where_filter(&mut sql, table, f)?;
+        has_where = true;
     }
-    if !query.sort.is_empty() {
+    let keys = effective_sort(&query.sort, table.key);
+    if let Some(after) = &query.after {
+        sql.push(if has_where { " AND " } else { " WHERE " });
+        where_keyset(&mut sql, table, &keys, after)?;
+    }
+    if !keys.is_empty() {
         let mut order = Vec::new();
-        for s in &query.sort {
+        for s in &keys {
             let col = table.column(&s.field)?;
             // A null sorts as larger than any value.
             order.push(if s.descending {
@@ -1534,7 +1624,9 @@ pub async fn create<T: DeserializeOwned, B: Serialize, C: Conn + ?Sized>(
                 body.insert(field.to_string(), Value::String(value.to_string()));
             }
             Some(Value::String(v)) if v == value => {}
-            Some(_) => return Err(bad(field, format!("a {} is always `{value}`", table.object))),
+            Some(_) => {
+                return Err(bad(field, format!("a {} is always `{value}`", table.object)));
+            }
         }
     }
     let engine = c.engine();

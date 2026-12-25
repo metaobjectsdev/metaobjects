@@ -148,7 +148,11 @@ const LIST_QUERY_MODULE: &str = r#"
 pub const TABLES: &[(&str, &meta_store::Table)] = &[("rows", &acme_stockroom_store::part::TABLE)];
 
 pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
-    acme_stockroom_http::router(acme_stockroom_service::StockroomService::<_, ()>::new(pool), ())
+    acme_stockroom_http::router_with_export_max_rows(
+        acme_stockroom_service::StockroomService::<_, ()>::new(pool),
+        (),
+        60,
+    )
 }
 "#;
 
@@ -616,14 +620,14 @@ impl Drop for Server {
     }
 }
 
-/// One HTTP/1.1 exchange: the status and the body.
+/// One HTTP/1.1 exchange: status, lower-cased response headers, and body.
 fn send(
     addr: &str,
     method: &str,
     path: &str,
     headers: &[(String, String)],
     body: Option<&str>,
-) -> (u16, String) {
+) -> (u16, std::collections::HashMap<String, String>, String) {
     let mut stream = TcpStream::connect(addr).unwrap();
     let mut req = format!("{method} {path} HTTP/1.1\r\nHost: probe\r\nConnection: close\r\n");
     for (k, v) in headers {
@@ -649,16 +653,21 @@ fn send(
         .nth(1)
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
-    let chunked = head.lines().any(|l| {
-        l.to_ascii_lowercase()
-            .starts_with("transfer-encoding: chunked")
-    });
+    let mut resp_headers = std::collections::HashMap::new();
+    for line in head.lines().skip(1) {
+        if let Some((k, v)) = line.split_once(':') {
+            resp_headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+        }
+    }
+    let chunked = resp_headers
+        .get("transfer-encoding")
+        .is_some_and(|v| v.to_ascii_lowercase().contains("chunked"));
     let body = if chunked {
         dechunk(rest)
     } else {
         rest.to_string()
     };
-    (status, body)
+    (status, resp_headers, body)
 }
 
 fn dechunk(mut rest: &str) -> String {
@@ -675,15 +684,44 @@ fn dechunk(mut rest: &str) -> String {
 }
 
 /// What a response breaks of `expect`, or nothing.
-fn check(status: u16, text: &str, expect: &Value) -> Vec<String> {
+fn check(
+    status: u16,
+    resp_headers: &std::collections::HashMap<String, String>,
+    text: &str,
+    expect: &Value,
+) -> Vec<String> {
     let mut faults = Vec::new();
     let want = expect["status"].as_u64().unwrap_or(0) as u16;
     if status != want {
-        faults.push(format!("status {status}, expected {want}"));
+        faults.push(format!("status {status}, expected {want}; body: {text}"));
+    }
+    if let Some(want_headers) = expect.get("headers").and_then(Value::as_object) {
+        for (k, v) in want_headers {
+            let got = resp_headers.get(&k.to_ascii_lowercase());
+            match v {
+                Value::Null => {
+                    if let Some(g) = got {
+                        faults.push(format!("header {k}={g:?}, expected absent"));
+                    }
+                }
+                Value::String(s) => {
+                    if got.map(String::as_str) != Some(s.as_str()) {
+                        faults.push(format!("header {k}={got:?}, expected {s:?}"));
+                    }
+                }
+                _ => {}
+            }
+        }
     }
     let Some(spec) = expect.get("body").and_then(Value::as_object) else {
         return faults;
     };
+    if let Some(want_text) = spec.get("text").and_then(Value::as_str) {
+        if text != want_text {
+            faults.push(format!("text {text:?}, expected {want_text:?}"));
+        }
+        return faults;
+    }
     if spec.get("empty") == Some(&Value::Bool(true)) {
         if !text.trim().is_empty() {
             faults.push(format!("a body where none was expected: {text}"));
@@ -754,17 +792,36 @@ fn check(status: u16, text: &str, expect: &Value) -> Vec<String> {
                 }
             }
             "hasId" => fault(body["id"].is_number(), format!("no numeric id in {body}")),
-            "envelope" => fault(
-                body["rows"].is_array() && body.get("total").is_some(),
-                format!("not an envelope: {body}"),
-            ),
+            "envelope" => fault(body["rows"].is_array(), format!("not an envelope: {body}")),
             "rowsLength" => fault(
                 body["rows"].as_array().map(Vec::len) == want.as_u64().map(|n| n as usize),
                 format!("rows length of {body}, expected {want}"),
             ),
+            "rowsIds" => {
+                let got: Vec<Value> = body["rows"]
+                    .as_array()
+                    .map(|rows| rows.iter().map(|r| r["id"].clone()).collect())
+                    .unwrap_or_default();
+                fault(
+                    &Value::Array(got.clone()) == want,
+                    format!("rowsIds {got:?}, expected {want}"),
+                );
+            }
             "total" => fault(
                 &body["total"] == want,
                 format!("total {}, expected {want}", body["total"]),
+            ),
+            "more" => fault(
+                &body["more"] == want,
+                format!("more {}, expected {want}", body["more"]),
+            ),
+            "nextIsString" => fault(
+                body["next"].as_str().is_some_and(|s| !s.is_empty()),
+                format!("expected non-empty string next in {body}"),
+            ),
+            "nextIsNull" => fault(
+                body.as_object().is_some_and(|m| m.get("next") == Some(&Value::Null)),
+                format!("expected next=null in {body}"),
             ),
             "error" => fault(
                 &body["error"] == want,
@@ -773,6 +830,14 @@ fn check(status: u16, text: &str, expect: &Value) -> Vec<String> {
             "field" => fault(
                 &body["field"] == want,
                 format!("field {}, expected {want}", body["field"]),
+            ),
+            "limit" => fault(
+                &body["limit"] == want,
+                format!("limit {}, expected {want}", body["limit"]),
+            ),
+            "param" => fault(
+                &body["param"] == want,
+                format!("param {}, expected {want}", body["param"]),
             ),
             "absent" => {
                 for k in want.as_array().unwrap() {
@@ -819,10 +884,15 @@ fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
         .map(|m| (m["postId"].as_i64().unwrap(), m["count"].as_i64().unwrap()));
     let server = Server::start(binary, empty, extra);
     let mut faults = Vec::new();
+    let mut vars: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     for r in doc["requests"].as_array().unwrap() {
         let id = r["id"].as_str().unwrap_or("?");
         let method = r["method"].as_str().unwrap();
-        let path = r["path"].as_str().unwrap();
+        let raw_path = r["path"].as_str().unwrap();
+        let mut path = raw_path.to_string();
+        for (k, v) in &vars {
+            path = path.replace(&format!("{{{{{k}}}}}"), v);
+        }
         let headers: Vec<(String, String)> = r["headers"]
             .as_object()
             .map(|h| {
@@ -841,9 +911,18 @@ fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
             (None, Some(b)) => Some(b.to_string()),
             _ => None,
         };
-        let (status, text) = send(&server.addr, method, path, &headers, body.as_deref());
-        for f in check(status, &text, &r["expect"]) {
+        let (status, resp_headers, text) = send(&server.addr, method, &path, &headers, body.as_deref());
+        for f in check(status, &resp_headers, &text, &r["expect"]) {
             faults.push(format!("{name} {id} {method} {path}: {f}"));
+        }
+        if let Some(cap) = r.get("capture").and_then(Value::as_object) {
+            if let Ok(parsed) = serde_json::from_str::<Value>(&text) {
+                for (field, var_name) in cap {
+                    if let (Some(val), Some(var)) = (parsed[field].as_str(), var_name.as_str()) {
+                        vars.insert(var.to_string(), val.to_string());
+                    }
+                }
+            }
         }
     }
     faults

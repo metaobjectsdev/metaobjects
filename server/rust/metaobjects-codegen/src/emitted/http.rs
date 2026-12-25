@@ -9,9 +9,9 @@
 //! (`internal`). It holds no rules: those are the service's.
 
 use axum::Json;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use meta_service::{Page, ServiceError};
+use meta_service::{ListOpts, Page, ServiceError};
 use meta_store::{Filter, Op, StoreError};
 use meta_support::validation::{self, Violation};
 // The list query reads decimals, durations and formats through these.
@@ -23,6 +23,77 @@ use serde_json::{Map, Value, json};
 mod list_query;
 
 pub use list_query::{FilterRule, Kind, ListQuery, ListSpec, Node, Refusal, Search, Sort, SortRule};
+
+/// Default maximum rows for a CSV export (100,000, the same in every port).
+pub const DEFAULT_EXPORT_MAX_ROWS: u64 = 100_000;
+
+/// One column of a CSV export.
+#[derive(Debug, Clone, Copy)]
+pub struct CsvColumn {
+    pub name: &'static str,
+    /// True for string/enum/uri columns whose cells carry the formula-injection guard.
+    pub guard: bool,
+}
+
+/// CSV export metadata for one entity's list route.
+#[derive(Debug, Clone, Copy)]
+pub struct CsvSpec {
+    pub filename: &'static str,
+    pub columns: &'static [CsvColumn],
+}
+
+const INJECTION_PREFIX: [u8; 6] = [b'=', b'+', b'-', b'@', b'\t', 13];
+
+fn wire_cell_text(v: &Value) -> String {
+    match v {
+        Value::Null => String::new(),
+        Value::Bool(b) => if *b { "true" } else { "false" }.to_string(),
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        Value::Array(_) | Value::Object(_) => v.to_string(),
+    }
+}
+
+fn csv_cell(text: &str, guard: bool) -> String {
+    let mut s = if guard && text.as_bytes().first().is_some_and(|b| INJECTION_PREFIX.contains(b)) {
+        format!("'{text}")
+    } else {
+        text.to_string()
+    };
+    if s.bytes().any(|b| matches!(b, b'"' | b',' | 13 | 10)) {
+        s = format!("\"{}\"", s.replace('"', "\"\""));
+    }
+    s
+}
+
+fn push_crlf(out: &mut String) {
+    out.push(char::from(13));
+    out.push(char::from(10));
+}
+
+/// Render `rows` (JSON objects in wire form) as RFC 4180 CSV with CRLF after every record.
+pub fn write_csv(columns: &[CsvColumn], rows: &[Value]) -> String {
+    let mut out = String::new();
+    for (i, c) in columns.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str(&csv_cell(c.name, false));
+    }
+    push_crlf(&mut out);
+    for row in rows {
+        for (i, c) in columns.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let val = row.get(c.name).unwrap_or(&Value::Null);
+            let text = wire_cell_text(val);
+            out.push_str(&csv_cell(&text, c.guard));
+        }
+        push_crlf(&mut out);
+    }
+    out
+}
 
 /// Who a request runs for, read from the request: the app's own authentication. The routes hand
 /// the actor to the service untouched, which hands it to the policy, the bodies, the hooks and the
@@ -98,10 +169,12 @@ pub fn int_key<K: std::str::FromStr>(text: &str) -> Result<K, Response> {
     }
 }
 
-/// A list query and whether its count was asked for, ready for a service's list call.
+/// A list query and its paging/export options, ready for a service's list call.
 pub struct Listed {
     pub query: meta_store::Query,
     pub with_count: bool,
+    pub opts: ListOpts,
+    pub export_csv: bool,
 }
 
 static PAGE_ONLY: ListSpec = ListSpec { filters: &[], sorts: &[], fields: &[] };
@@ -115,8 +188,58 @@ pub fn page_bounds(raw: Option<&str>) -> Result<(Option<u64>, Option<u64>), Resp
 
 /// Parse a list route's query string against `spec`: the store query, or the named 400.
 pub fn list(raw: Option<&str>, spec: &ListSpec) -> Result<Listed, Response> {
+    list_with_export(raw, spec, None)
+}
+
+/// Parse a list route's query string against `spec`, enabling `?format=csv` capped at `export_max_rows`.
+pub fn list_with_export(
+    raw: Option<&str>,
+    spec: &ListSpec,
+    export_max_rows: Option<u64>,
+) -> Result<Listed, Response> {
     let parsed = list_query::parse(raw.unwrap_or(""), spec)
         .map_err(|r| reply(StatusCode::BAD_REQUEST, r.body()))?;
+    let mut export_csv = false;
+    let mut cap = None;
+    if let (Some(max_rows), Some(fmt)) = (export_max_rows, parsed.format.as_deref()) {
+        if fmt != "csv" {
+            return Err(reply(
+                StatusCode::BAD_REQUEST,
+                json!({ "error": "invalid_format", "expected": ["csv"] }),
+            ));
+        }
+        let wc = parsed.raw_with_count.as_deref().unwrap_or("");
+        if wc.eq_ignore_ascii_case("true") || wc == "1" {
+            return Err(reply(
+                StatusCode::BAD_REQUEST,
+                json!({
+                    "error": "export_with_count",
+                    "message": "withCount cannot be combined with format=csv: only JSON carries the { rows, total } envelope.",
+                }),
+            ));
+        }
+        let paging_param = if parsed.with_more {
+            Some("withMore")
+        } else if parsed.with_next {
+            Some("withNext")
+        } else if parsed.after.is_some() {
+            Some("after")
+        } else {
+            None
+        };
+        if let Some(param) = paging_param {
+            return Err(reply(
+                StatusCode::BAD_REQUEST,
+                json!({
+                    "error": "export_with_paging",
+                    "param": param,
+                    "message": "An export answers the rows alone; page it with limit and offset, or read the list without format to use withMore, withNext or after.",
+                }),
+            ));
+        }
+        export_csv = true;
+        cap = Some(max_rows);
+    }
     let mut filters: Vec<Filter> = parsed.filter.map(filter).into_iter().collect();
     if let Some(search) = parsed.search {
         let fields = search.fields.iter().map(|f| f.to_string()).collect();
@@ -128,12 +251,20 @@ pub fn list(raw: Option<&str>, spec: &ListSpec) -> Result<Listed, Response> {
         _ => Some(Filter::And(filters)),
     };
     let sort = parsed
-        .sort
-        .map(|s| meta_store::Sort { field: s.field, descending: s.descending })
+        .sorts
         .into_iter()
+        .map(|s| meta_store::Sort { field: s.field, descending: s.descending })
         .collect();
-    let query = meta_store::Query { filter, sort, limit: parsed.limit, offset: parsed.offset };
-    Ok(Listed { query, with_count: parsed.with_count })
+    let query =
+        meta_store::Query { filter, sort, limit: parsed.limit, offset: parsed.offset, after: None };
+    let opts = ListOpts {
+        with_count: parsed.with_count,
+        with_more: parsed.with_more,
+        with_next: parsed.with_next,
+        after: parsed.after,
+        export_max_rows: cap,
+    };
+    Ok(Listed { query, with_count: parsed.with_count, opts, export_csv })
 }
 
 fn filter(node: Node) -> Filter {
@@ -152,14 +283,61 @@ fn filter(node: Node) -> Filter {
 /// called is the `Err`, so a route reads each part of its request with `?`.
 pub type Reply = Result<Response, Response>;
 
-/// A list page: the rows, or `{ rows, total }` when the count was asked for.
+/// A list page: the bare array, or `{ rows, total?, more?, next? }`, or CSV when `csv` is `Some`.
 pub fn page<T: Serialize>(out: Result<Page<T>, ServiceError>, secret: &[&str]) -> Reply {
+    page_with_export(out, secret, None)
+}
+
+/// Like [`page`], rendering RFC 4180 CSV when `csv` is `Some`.
+pub fn page_with_export<T: Serialize>(
+    out: Result<Page<T>, ServiceError>,
+    secret: &[&str],
+    csv: Option<&CsvSpec>,
+) -> Reply {
     Ok(match out {
-        Ok(Page { rows, total: None }) => answer(StatusCode::OK, &rows, secret),
-        Ok(Page { rows, total: Some(total) }) => match to_json(&rows, secret) {
-            Ok(rows) => reply(StatusCode::OK, json!({ "rows": rows, "total": total })),
-            Err(_) => internal(UNWRITTEN),
-        },
+        Ok(Page { rows, total, more, next }) => {
+            if let Some(spec) = csv {
+                return Ok(match to_json(&rows, secret) {
+                    Ok(Value::Array(items)) => {
+                        let body = write_csv(spec.columns, &items);
+                        let mut headers = HeaderMap::new();
+                        headers.insert(
+                            header::CONTENT_TYPE,
+                            HeaderValue::from_static("text/csv; charset=utf-8"),
+                        );
+                        if let Ok(disp) = HeaderValue::from_str(&format!(
+                            "attachment; filename=\"{}.csv\"",
+                            spec.filename
+                        )) {
+                            headers.insert(header::CONTENT_DISPOSITION, disp);
+                        }
+                        (StatusCode::OK, headers, body).into_response()
+                    }
+                    _ => internal(UNWRITTEN),
+                });
+            }
+            if total.is_none() && more.is_none() && next.is_none() {
+                answer(StatusCode::OK, &rows, secret)
+            } else {
+                match to_json(&rows, secret) {
+                    Ok(rows) => {
+                        let mut env = Map::new();
+                        env.insert("rows".to_string(), rows);
+                        if let Some(t) = total {
+                            env.insert("total".to_string(), Value::from(t));
+                        }
+                        if let Some(m) = more {
+                            env.insert("more".to_string(), Value::from(m));
+                        }
+                        if let Some(n) = next {
+                            env.insert("next".to_string(), n.map_or(Value::Null, Value::from));
+                        }
+                        reply(StatusCode::OK, Value::Object(env))
+                    }
+                    Err(_) => internal(UNWRITTEN),
+                }
+            }
+        }
         Err(e) => error(e),
     })
 }
@@ -239,6 +417,11 @@ pub fn error(e: ServiceError) -> Response {
                 ),
             }),
         ),
+        ServiceError::ExportTooLarge { max } => {
+            reply(status, json!({ "error": "export_too_large", "maxRows": max }))
+        }
+        ServiceError::BadMarker(v) => reply(status, list_query::broken_marker_refusal(&v).body()),
+        ServiceError::NoIdentity(p) => reply(status, list_query::no_identity_refusal(p).body()),
         ServiceError::Refused { code, message } => {
             let mut body = json!({ "error": code });
             if let Some(m) = message {
@@ -306,7 +489,9 @@ fn failure(e: &sqlx::Error) -> String {
 /// another row, 400 for the request's own value.
 fn constraint(e: &sqlx::Error) -> Option<(&'static str, StatusCode)> {
     use sqlx::error::ErrorKind;
-    let sqlx::Error::Database(db) = e else { return None };
+    let sqlx::Error::Database(db) = e else {
+        return None;
+    };
     Some(match db.kind() {
         ErrorKind::UniqueViolation => ("unique", StatusCode::CONFLICT),
         ErrorKind::ForeignKeyViolation => ("foreign_key", StatusCode::CONFLICT),
