@@ -331,10 +331,15 @@ it drops and recreates the table — which does not happen on remote D1.
 [#226](https://github.com/metaobjectsdev/metaobjects/issues/226)'s residual
 under-refuse gap below) instead of refusing outright. When a change would rebuild a
 table that another table's foreign key references, the emitter rebuilds that table
-together with every table that transitively references it, in one pass: the affected
-tables are dropped referrers-first and recreated parents-first, under `PRAGMA
-defer_foreign_keys = ON` so every foreign-key check defers to the end of D1's implicit
-transaction instead of firing mid-rebuild. The result applies cleanly against a
+together with every table that transitively references it, in one pass: any new parent
+table, column, or unique index on a non-affected table that the cascade's foreign keys
+need runs first, then the affected tables are copied (creating a temporary unique index on
+any affected parent whose non-primary-key unique key is referenced by another affected
+table, dropped once its real index is recreated), dropped referrers-first and recreated
+parents-first, under `PRAGMA defer_foreign_keys = ON` so every foreign-key check defers
+to the end of D1's implicit transaction instead of firing mid-rebuild. When a leaf table
+rebuilds without a cascade, its rebuild runs after `add-index` so a parent's new unique
+index is already in place before rows are copied. The result applies cleanly against a
 populated production database and re-converges — a follow-up `meta verify`/`meta
 migrate` sees no drift. The cascade is built over the **union of the actual (live) and
 expected (target) schemas' foreign-key graphs**, so it also covers the case a
@@ -650,8 +655,12 @@ On Postgres an index name over the 63-byte identifier limit is created cut to it
 bytes — the name Postgres stores — whether the name is declared (`index.lookup`,
 `identity.secondary`) or derived (a `@unique` field's `<table>_<column>_unique`, and the
 [foreign-key indexes](#foreign-key-indexes-migrateforeignkeyindexes)); two names that cut to the
-same 63 bytes are refused with `ERR_DUPLICATE_SQL_NAME`. A declared CHECK name is the exception,
-refused rather than cut, so the CHECK always matches its declaration. The generated Drizzle
+same 63 bytes are refused with `ERR_DUPLICATE_SQL_NAME`. Two distinct foreign keys on one table
+whose constraint names collide — for example two references sharing their first column under the
+`default` convention's `<table>_<first column>_fk`, or two names that cut to the same 63 bytes on
+Postgres — are also refused with `ERR_DUPLICATE_SQL_NAME`, naming both references and
+`@constraintName`, rather than silently dropping the second constraint. A declared CHECK name is
+the exception, refused rather than cut, so the CHECK always matches its declaration. The generated Drizzle
 tables, EF Core context and Exposed tables declare the cut name on Postgres as well, so the
 mapping names the index the database holds; the generated names artifacts (`Names`,
 `IDENTITY_<NAME>_INDEX`) keep the declared name, which is dialect-neutral. MySQL refuses an

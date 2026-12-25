@@ -1,5 +1,6 @@
 import {
-  DuplicateSqlNameError, FkTargetNotUniqueError, InvalidCheckNameError, type CheckNameProblem, type FkTargetViolation,
+  DuplicateSqlNameError, FkTargetNotUniqueError, InvalidCheckNameError,
+  type CheckNameProblem, type FkTargetViolation, type SqlNameCollision,
 } from "./errors.js";
 import { negateExpression, renderExpressionSql } from "./check-expression.js";
 import { storedEnumValue, stringValueMapOf } from "@metaobjectsdev/metadata";
@@ -553,7 +554,7 @@ export function buildExpectedSchemaWithProvenance(
   // The caller's conventions (checked for every member), else migrate's default.
   const conventions = resolveSchemaConventions(opts?.conventions);
   const skipRedundantChecks = opts?.skipRedundantChecks === true;
-  const fkCtx: ForeignKeyBuildContext = { conventions, dialect, origins: new Map() };
+  const fkCtx: ForeignKeyBuildContext = { conventions, dialect, origins: new Map(), nameCollisions: [] };
   // Schema is resolved here (not stored in Pass 1) to avoid exactOptionalPropertyTypes
   // issues with `string | undefined` vs `schema?: string`.
   const tables: TableDescriptor[] = entities.map(({ entity, tableName }) => {
@@ -735,14 +736,17 @@ export function buildExpectedSchemaWithProvenance(
       }
     }
   }
-  const collisions = [...sqlNameOwners.entries()]
-    .filter(([, owners]) => owners.length > 1)
-    .map(([key, owners]) => ({
-      name: key.slice(key.indexOf(".") + 1),
-      owners,
-      involvesIndex: owners.some((o) => indexOwners.has(o)),
-      storageDifferences: owners.flatMap((o) => storageDifferences.get(o) ?? []),
-    }));
+  const collisions: SqlNameCollision[] = [
+    ...fkCtx.nameCollisions,
+    ...[...sqlNameOwners.entries()]
+      .filter(([, owners]) => owners.length > 1)
+      .map(([key, owners]) => ({
+        name: key.slice(key.indexOf(".") + 1),
+        owners,
+        involvesIndex: owners.some((o) => indexOwners.has(o)),
+        storageDifferences: owners.flatMap((o) => storageDifferences.get(o) ?? []),
+      })),
+  ];
   if (collisions.length > 0) throw new DuplicateSqlNameError(collisions);
 
   return {
@@ -1632,6 +1636,17 @@ function crossFieldCheck(
   }
 }
 
+function sameFkDefinition(a: FkDescriptor, b: FkDescriptor): boolean {
+  return a.name === b.name
+    && a.refTable === b.refTable
+    && a.onDelete === b.onDelete
+    && a.onUpdate === b.onUpdate
+    && a.columns.length === b.columns.length
+    && a.columns.every((c, i) => c === b.columns[i])
+    && a.refColumns.length === b.refColumns.length
+    && a.refColumns.every((c, i) => c === b.refColumns[i]);
+}
+
 function buildForeignKeys(
   entity: MetaObject,
   tableName: string,
@@ -1642,6 +1657,7 @@ function buildForeignKeys(
   onConflict?: (conflict: ReferentialActionConflict) => void,
 ): FkDescriptor[] {
   const fks: FkDescriptor[] = [];
+  const byStoredName = new Map<string, { fk: FkDescriptor; holder: MetaObject; label: string }[]>();
   // FR-017 TPH: a discriminator base's table also carries every concrete subtype's
   // folded columns, so it carries their FKs too. Without this a reference declared
   // ON a subtype got its column and silently lost its constraint.
@@ -1723,13 +1739,40 @@ function buildForeignKeys(
     };
     if (onDelete !== undefined) fk.onDelete = onDelete;
     if (onUpdate !== undefined) fk.onUpdate = onUpdate;
-    // Two subtypes may declare the same FK column; it folds to ONE column, so ONE constraint.
-    if (fks.some((existing) => existing.name === fk.name)) continue;
+
+    const storedName = storedIdentifier(fk.name, fkCtx.dialect);
+    const truncatedNote =
+      storedName !== fk.name ? `, from "${fk.name}" truncated to ${PG_IDENTIFIER_MAX_BYTES} bytes` : "";
+    const label =
+      `identity.reference "${refChild.name}" on ${holder.resolutionKey()} ` +
+      `(table "${tableName}", columns [${fkCols.join(", ")}] -> ${refTable}(${refColumns.join(", ")})${truncatedNote})`;
+    const group = byStoredName.get(storedName);
+    if (group !== undefined) {
+      // FR-017 TPH: two sibling subtypes folding the exact same FK onto their shared base
+      // table produce ONE column and ONE constraint. Two distinct FKs sharing a name (or
+      // two declarations on the same entity) are never dropped — they are refused.
+      const isTphDuplicate =
+        holder !== entity && group.some((entry) => entry.holder !== holder && sameFkDefinition(entry.fk, fk));
+      if (isTphDuplicate) continue;
+      group.push({ fk, holder, label });
+      continue;
+    }
+    byStoredName.set(storedName, [{ fk, holder, label }]);
     fks.push(fk);
     fkCtx.origins.set(fk, {
       entityName: holder.name, referenceName: refChild.name, targetEntityName: targetObj.name,
       targetKey: targetObj.resolutionKey(), targetFields: targetFieldNames,
     });
+  }
+  for (const [storedName, entries] of byStoredName) {
+    if (entries.length > 1) {
+      fkCtx.nameCollisions.push({
+        name: storedName,
+        owners: entries.map((e) => e.label),
+        involvesIndex: false,
+        involvesForeignKey: true,
+      });
+    }
   }
   return fks;
 }
@@ -1740,6 +1783,8 @@ interface ForeignKeyBuildContext {
   dialect: Dialect | undefined;
   /** Where each built FK came from, for the target check that runs once every table is built. */
   origins: Map<FkDescriptor, FkOrigin>;
+  /** Foreign-key constraint name collisions on one table, refused at the end of schema build. */
+  nameCollisions: SqlNameCollision[];
 }
 
 interface FkOrigin {

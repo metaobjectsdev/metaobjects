@@ -434,6 +434,8 @@ const PK_CHANGE_HINT =
   "align the primary key manually, or reconcile the metadata identity to match the live table";
 const DUPLICATE_SQL_NAME_HINT =
   "rename one of the colliding declarations; an index's database name is its identity.secondary / index.lookup name, not prefixed with its table";
+const DUPLICATE_FK_NAME_HINT =
+  "give one of the colliding identity.reference declarations an explicit @constraintName";
 const CHECK_NAME_HINT =
   "give each constraint on a table its own @constraintName, at most 63 bytes";
 const FK_TARGET_NOT_UNIQUE_HINT =
@@ -1297,7 +1299,16 @@ export async function migrateCommand(
     // propagate the exit code without double-emitting.
     if (err instanceof AlreadyEmittedError) return err.exitCode;
     // A metadata defect, not a tool failure: two declarations generate one database name.
-    if (isDuplicateSqlNameError(err)) return refuseEngineError(err, DUPLICATE_SQL_NAME_HINT, fmt);
+    if (isDuplicateSqlNameError(err)) {
+      const anyFk = err.collisions.some((c) => c.involvesForeignKey);
+      const anyNonFk = err.collisions.some((c) => !c.involvesForeignKey);
+      const hint = anyFk && anyNonFk
+        ? `${DUPLICATE_FK_NAME_HINT}; ${DUPLICATE_SQL_NAME_HINT}`
+        : anyFk
+          ? DUPLICATE_FK_NAME_HINT
+          : DUPLICATE_SQL_NAME_HINT;
+      return refuseEngineError(err, hint, fmt);
+    }
     // A metadata defect too: a declared CHECK name that duplicates another constraint or is too long.
     if (isInvalidCheckNameError(err)) return refuseEngineError(err, CHECK_NAME_HINT, fmt);
     // A metadata defect too: a foreign key whose target columns are not a unique key there.
