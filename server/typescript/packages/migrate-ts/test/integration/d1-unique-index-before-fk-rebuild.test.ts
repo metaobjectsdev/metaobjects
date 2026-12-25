@@ -604,4 +604,74 @@ describe("unique index before foreign key rebuild — D1, SQLite, and Postgres",
     expect(await insertIsRejected("INSERT INTO pushes (id, org_id, estate_id) VALUES (102, 1, 20)")).toBe(true);
     expect(await reDiff(expected2, "d1")).toEqual([]);
   });
+
+  for (const { label, dialect, holder, cascade } of [
+    { label: "D1 cascade, name held by an unrelated table", dialect: "d1", holder: "Audit", cascade: true },
+    { label: "D1 cascade, name held by a rebuilt child", dialect: "d1", holder: "Push", cascade: true },
+    { label: "D1 rebuild, name held by the rebuilt child", dialect: "d1", holder: "Push", cascade: false },
+    { label: "plain SQLite, name held by the rebuilt child", dialect: "sqlite", holder: "Push", cascade: false },
+  ] as const) {
+    test(`index name moved onto the parent is freed before it is created (${label})`, async () => {
+      const moved = (fields: string[]) => ({ "identity.secondary": { name: "ux_moved", "@fields": fields } });
+      const model = (v2: boolean) =>
+        rootMeta([
+          entity("Estate", "estates", [
+            { "field.long": { name: "id" } },
+            { "field.long": { name: "orgId", "@required": true } },
+            ID_PK,
+            ...(v2 ? [moved(["orgId", "id"])] : []),
+          ]),
+          entity("Audit", "audits", [
+            { "field.long": { name: "id" } },
+            ID_PK,
+            ...(!v2 && holder === "Audit" ? [moved(["id"])] : []),
+          ]),
+          entity("Push", "pushes", [
+            { "field.long": { name: "id" } },
+            { "field.long": { name: "orgId", "@required": true } },
+            { "field.long": { name: "estateId", "@required": true } },
+            ID_PK,
+            ...(!v2 && holder === "Push" ? [moved(["estateId"])] : []),
+            ...(v2
+              ? [{
+                  "identity.reference": {
+                    name: "fk_estate",
+                    "@fields": ["orgId", "estateId"],
+                    "@references": "Estate.orgId,id",
+                  },
+                }]
+              : []),
+          ]),
+          ...(cascade
+            ? [entity("PushItem", "push_items", [
+                { "field.long": { name: "id" } },
+                { "field.long": { name: "pushId", "@required": true } },
+                ID_PK,
+                { "identity.reference": { name: "fk_push", "@fields": ["pushId"], "@references": "Push" } },
+              ])]
+            : []),
+        ]);
+
+      await applyV1(model(false), dialect);
+      await execEach([
+        "INSERT INTO estates (id, org_id) VALUES (10, 1), (20, 2)",
+        "INSERT INTO pushes (id, org_id, estate_id) VALUES (100, 1, 10)",
+      ]);
+
+      const expected2 = await build(model(true), dialect);
+      const actual = await introspectDb();
+      const d = await diff({ expected: expected2, actual, dialect, allow: { dropIndex: true } });
+      expect(d.blocked).toEqual([]);
+      const em = emit(d.changes, {
+        dialect,
+        expectedSchema: expected2,
+        actualSchema: actual,
+        ...(actual.meta ? { actualMeta: actual.meta } : {}),
+      });
+
+      const res = dialect === "d1" ? await applyD1ImplicitTxn(em.up) : await applySqliteConnection(em.up);
+      expect(res).toEqual({ ok: true });
+      expect(await reDiff(expected2, dialect)).toEqual([]);
+    });
+  }
 });

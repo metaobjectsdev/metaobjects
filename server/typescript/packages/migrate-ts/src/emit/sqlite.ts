@@ -178,12 +178,16 @@ export function renderSqlite(
     }
   };
 
+  const movesIndexName = (c: Change): boolean =>
+    c.kind === "drop-index"
+    && sorted.some((a) => a.kind === "add-index" && a.index.name === c.index && a.table !== c.table);
+
   for (const c of sorted) {
     if (!emittedLateRecreates && STAGE_ORDER[c.kind] >= 5) {
       flushLateRecreates();
     }
     const t = changeTable(c);
-    if (t && recreateTables.has(t)) {
+    if (t && recreateTables.has(t) && !movesIndexName(c)) {
       if (earlyRecreateTables.has(t) && !handledRecreate.has(t)) {
         const { up, down } = emitRecreate(t);
         upStmts.push(up);

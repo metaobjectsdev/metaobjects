@@ -101,16 +101,19 @@ export function renderD1(
         c.kind === "create-table" && parentsOfAffected.has(c.table.name))
       .map((c) => c.table.name),
   );
-  const preAddedIndexNames = new Set(
-    nonAffected
-      .filter((c): c is Extract<Change, { kind: "add-index" }> =>
-        c.kind === "add-index" && parentsOfAffected.has(c.table))
-      .map((c) => c.index.name),
+  const indexesAddedBeforeRest = changes.filter(
+    (c): c is Extract<Change, { kind: "add-index" }> =>
+      c.kind === "add-index" && (affected.has(c.table) || parentsOfAffected.has(c.table)),
   );
-  const preChanges: Change[] = [];
+  const freesIndexName = (c: Change): boolean =>
+    c.kind === "drop-index"
+    && indexesAddedBeforeRest.some((a) =>
+      a.index.name === c.index && (a.table !== c.table || !affected.has(c.table)));
+  const preChanges: Change[] = changes.filter(freesIndexName);
   const postChanges: Change[] = [];
   for (const c of nonAffected) {
-    if (isPreCascadeParentChange(c, parentsOfAffected, preCreatedTables, preAddedIndexNames)) {
+    if (freesIndexName(c)) continue;
+    if (isPreCascadeParentChange(c, parentsOfAffected, preCreatedTables)) {
       preChanges.push(c);
     } else {
       postChanges.push(c);
@@ -161,7 +164,6 @@ function isPreCascadeParentChange(
   c: Change,
   parentsOfAffected: ReadonlySet<string>,
   preCreatedTables: ReadonlySet<string>,
-  preAddedIndexNames: ReadonlySet<string>,
 ): boolean {
   switch (c.kind) {
     case "create-table":
@@ -172,8 +174,6 @@ function isPreCascadeParentChange(
     case "rename-column":
     case "add-index":
       return parentsOfAffected.has(c.table);
-    case "drop-index":
-      return parentsOfAffected.has(c.table) && preAddedIndexNames.has(c.index);
     case "add-fk":
     case "drop-fk":
       return preCreatedTables.has(c.table);
