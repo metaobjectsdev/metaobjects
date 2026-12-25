@@ -1064,7 +1064,7 @@
       "generators": [],
       "whenMissing": "Audit the other widgets only where the web client consumes them.",
       "notAGap": false,
-      "hunt": "**`view.*` widgets** (`view.text`, `view.textarea`, `view.date`, `view.month`,\n`view.hotlink`, `view.image`, `view.dropdown`, `view.radio`, `view.checkbox`, `view.number`,\n`view.password`, `view.hidden`, `view.web`) — hunt hand-picked input components the widget\nsubtype names. Every port LOADS them, so shared metadata that carries them is valid in a\nbackend port. The one exception to \"consumed only by the web client\" is `view.password`:\nevery port's generated routes read it as a credential, so it is never returned and never\nwritten (see \"Credentials and excluded fields\" in `docs/features/api-contract.md`).",
+      "hunt": "**`view.*` widgets** (`view.text`, `view.textarea`, `view.date`, `view.month`,\n`view.hotlink`, `view.image`, `view.dropdown`, `view.radio`, `view.checkbox`, `view.number`,\n`view.password`, `view.hidden`, `view.web`) — hunt hand-picked input components the widget\nsubtype names. Every port LOADS them, so shared metadata that carries them is valid in a\nbackend port. The one exception to \"consumed only by the web client\" is `view.password`:\nit is the masked input, but a credential is marked `@secret` on the field. Every port's\ngenerated routes exclude a `@secret` field, and a `view.password` field without `@secret`\nis still treated as one (`meta verify` advises `@secret`; see \"Credentials and excluded\nfields\" in `docs/features/api-contract.md`).",
       "layers": [
         "client"
       ]
@@ -2132,7 +2132,7 @@
       "types": [],
       "generators": [],
       "notAGap": false,
-      "hunt": "**Credentials on the wire and secrets in code** — hunt password or credential fields\nreturned by an API, accepted on create/update, or filtered/sorted in project code (generated\nroutes exclude `view.password` fields automatically), and hunt secret values stored in code,\nsettings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.",
+      "hunt": "**Credentials on the wire and secrets in code** — hunt password or credential fields\nreturned by an API, accepted on create/update, or filtered/sorted in project code (generated\nroutes exclude `@secret` fields automatically), and hunt secret values stored in code,\nsettings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.",
       "layers": [
         "api",
         "service"

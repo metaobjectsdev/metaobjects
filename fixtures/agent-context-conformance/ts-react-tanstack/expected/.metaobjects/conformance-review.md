@@ -193,8 +193,10 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   `view.password`, `view.hidden`, `view.web`) — hunt hand-picked input components the widget
   subtype names. Every port LOADS them, so shared metadata that carries them is valid in a
   backend port. The one exception to "consumed only by the web client" is `view.password`:
-  every port's generated routes read it as a credential, so it is never returned and never
-  written (see "Credentials and excluded fields" in `docs/features/api-contract.md`).
+  it is the masked input, but a credential is marked `@secret` on the field. Every port's
+  generated routes exclude a `@secret` field, and a `view.password` field without `@secret`
+  is still treated as one (`meta verify` advises `@secret`; see "Credentials and excluded
+  fields" in `docs/features/api-contract.md`).
 - *Layers: client.* **`layout.dataGrid`** (`@columns`, `@defaultSortField`, `@defaultSortOrder`, `@pageSize`) —
   hunt hand-written grid column definitions + data hooks a data-grid layout generates.
   `layout.base` is the abstract base.
@@ -324,7 +326,7 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   `operation.command` with `@permission` whose body filters by the actor.
 - *Layers: api, service.* **Credentials on the wire and secrets in code** — hunt password or credential fields
   returned by an API, accepted on create/update, or filtered/sorted in project code (generated
-  routes exclude `view.password` fields automatically), and hunt secret values stored in code,
+  routes exclude `@secret` fields automatically), and hunt secret values stored in code,
   settings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.
 - *Layers: api, capability, service.* **Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or
   route-inventory coverage on guarded generated routes: the `security-tests` generator derives
