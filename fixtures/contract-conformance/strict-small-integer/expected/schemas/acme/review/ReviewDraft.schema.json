@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/review/ReviewDraft.schema.json",
+  "title": "ReviewDraft",
+  "type": "object",
+  "properties": {
+    "rating": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 1,
+      "maximum": 5,
+      "description": "Stars."
+    },
+    "effort": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int32",
+      "minimum": -1,
+      "maximum": 1
+    },
+    "atTheLimit": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 1,
+      "maximum": 16
+    },
+    "pastTheLimit": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 1,
+      "maximum": 17
+    },
+    "openEnded": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 1
+    },
+    "longCount": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 1,
+      "maximum": 3
+    }
+  },
+  "required": [
+    "rating",
+    "atTheLimit",
+    "pastTheLimit",
+    "openEnded",
+    "longCount"
+  ]
+}

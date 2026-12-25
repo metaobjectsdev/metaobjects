@@ -1,0 +1,84 @@
+--- a/dist/src/index.js
++++ b/dist/src/index.js
+@@ -51193,13 +51193,47 @@
+       port.postMessage({ id, error: new Error(String(error)) });
+     }
+   }
+-  Atomics.store(notifyHandle, /* index */ 0, /* value */ 1);
++  // Publish THIS request's generation (never 0), not a bare flag: see receiveReply()
++  Atomics.store(notifyHandle, /* index */ 0, /* generation */ (id + 1) | 0);
+   Atomics.notify(notifyHandle, /* index */ 0);
+ });
+ 
+ port.start();
+ `
+ );
++/**
++ * Blocks until the worker publishes this request's reply generation, then
++ * returns that reply.
++ *
++ * Ported from cloudflare/workers-sdk PR #15552 (the single-flag handshake in
++ * miniflare 4 desynchronised when the worker thread was preempted).
++ *
++ * A shared 0/1 flag raced: a reply's store(1) could land before our Atomics.wait
++ * (which then returned "not-equal" at once) while its Atomics.notify landed
++ * after the NEXT request had armed its wait. That wait woke to an empty queue,
++ * the assert threw, and from then on every call received the previous call's
++ * reply -- a permanent off-by-one cascade.
++ *
++ * Each request now owns a generation (id + 1, never 0) that the worker stores
++ * once its reply is already in the port's queue, so seeing the generation
++ * implies the reply is queued. A stale notify from the previous reply just makes
++ * us re-check and wait again; no deadlock is possible because Atomics.wait
++ * returns "not-equal" at once when the worker stored the new generation first.
++ * `| 0` keeps the comparison correct if the id ever exceeded Int32 range.
++ */
++function receiveReply(notifyHandle, port, id) {
++  const generation = (id + 1) | 0;
++  for (
++    let seen = Atomics.load(notifyHandle, /* index */ 0);
++    seen !== generation;
++    seen = Atomics.load(notifyHandle, /* index */ 0)
++  ) {
++    Atomics.wait(notifyHandle, /* index */ 0, seen);
++  }
++  const message = (0, import_node_worker_threads.receiveMessageOnPort)(port)?.message;
++  (0, import_node_assert10.default)(message?.id === id);
++  return message;
++}
+ var SynchronousFetcher = class {
+   #channel;
+   #notifyHandle;
+@@ -51223,13 +51257,6 @@
+   }
+   fetch(url32, init2) {
+     this.#ensureWorker();
+-    Atomics.store(
+-      this.#notifyHandle,
+-      /* index */
+-      0,
+-      /* value */
+-      0
+-    );
+     const id = this.#nextId++;
+     this.#channel.port1.postMessage({
+       id,
+@@ -51238,17 +51265,7 @@
+       headers: init2.headers,
+       body: init2.body
+     });
+-    Atomics.wait(
+-      this.#notifyHandle,
+-      /* index */
+-      0,
+-      /* value */
+-      0
+-    );
+-    const message = (0, import_node_worker_threads.receiveMessageOnPort)(
+-      this.#channel.port1
+-    )?.message;
+-    (0, import_node_assert10.default)(message?.id === id);
++    const message = receiveReply(this.#notifyHandle, this.#channel.port1, id);
+     if ("response" in message) {
+       const { status: status2, headers: rawHeaders, body } = message.response;
+       const headers = new import_undici4.Headers(rawHeaders);

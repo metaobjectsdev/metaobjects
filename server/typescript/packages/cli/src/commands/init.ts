@@ -6,9 +6,9 @@ import { DEFAULT_CONFIG, ConfigSchema, saveConfig, PACKAGE_MANIFEST_FILE, DEFAUL
 import {
   assemble, resolveAgentContextRoot, planScaffold,
   ALWAYS_ON_PATH, AGENT_PAGES_TEMPLATE, renderAgentPagesSection, wiredAgentPages, withAgentPagesSection,
-  AGENT_CONTEXT_MANIFEST_PATH, DEFAULT_SKILLS_DIR, normalizeSkillsDir, type Manifest, type Stack,
+  AGENT_CONTEXT_MANIFEST_PATH, DEFAULT_SKILLS_DIR, normalizeSkillsDir, type Manifest, type ServerLang, type Stack,
 } from "@metaobjectsdev/sdk/agent-context";
-import { assertKnownStackValues, resolveStack } from "../lib/detect-stack.js";
+import { assertKnownStackValues, canonicalServer, resolveStack } from "../lib/detect-stack.js";
 import { resolveMigrateDefaults } from "../lib/config.js";
 import { reportIgnoredScaffold } from "../lib/ignored-scaffold-check.js";
 import { parseInitArgs } from "../lib/args.js";
@@ -256,6 +256,39 @@ export function assertPlainContractsFlags(
   }
 }
 
+/** Each non-TypeScript port's own project scaffold: the command a `--server` user is sent to. */
+const NATIVE_INIT: Readonly<Record<Exclude<ServerLang, "typescript">, string>> = {
+  java: "mvn metaobjects:init",
+  kotlin: "mvn metaobjects:init",
+  csharp: "dotnet meta init",
+  python: "metaobjects init",
+  rust: "cargo meta init",
+};
+
+/** Thrown when the full scaffold was asked for a stack with no TypeScript server. A usage error. */
+export class NonTypeScriptInitError extends Error {}
+
+/**
+ * Refuse the full scaffold when every `--server` names another port. The full scaffold writes
+ * `metaobjects.config.ts`, `codegen/generators/` and a TypeScript `package.json` setup, none of
+ * which a Python, Java, Kotlin, C# or Rust project reads; each of those ports has its own init.
+ * `--docs-only` (the agent context) and `--config-only` (the port-neutral
+ * `.metaobjects/config.json`) stay open to every stack, and an unflagged `meta init` is unchanged.
+ */
+export function assertTypeScriptScaffold(servers: readonly string[] | undefined): void {
+  if (servers === undefined || servers.length === 0) return;
+  const langs = servers.map(canonicalServer).filter((l): l is ServerLang => l !== undefined);
+  if (langs.length === 0 || langs.includes("typescript")) return;
+  const natives = [...new Set(langs.map((l) => NATIVE_INIT[l as Exclude<ServerLang, "typescript">]))];
+  const stack = langs.map((l) => `--server ${l}`).join(" ");
+  throw new NonTypeScriptInitError(
+    `meta init ${stack} would write a TypeScript project (metaobjects.config.ts, codegen/generators/), ` +
+      `which that port does not read. Scaffold the project with ${natives.map((n) => `'${n}'`).join(" or ")}, ` +
+      `and add the agent context with 'meta init --docs-only ${stack}' (or only the port-neutral ` +
+      `.metaobjects/config.json with 'meta init --config-only').`,
+  );
+}
+
 const SCAFFOLD_SUMMARY = `
 Initialized metaobjects/ + .metaobjects/ + metaobjects.config.ts
 codegen/generators/ is EMPTY on purpose: no code is generated until you choose it.
@@ -356,6 +389,13 @@ export interface InitOptions {
    * `devDependencies` only.
    */
   withPlainContracts?: boolean;
+  /**
+   * Refuse the full TypeScript scaffold when every `servers` entry names another port
+   * (`NonTypeScriptInitError`). `meta init` sets it: that door is where a Python, Java, Kotlin,
+   * C# or Rust user arrives, and the TypeScript config it would write is read by nothing they
+   * run. A programmatic caller composing its own scaffold leaves it unset.
+   */
+  refuseNonTypeScriptStack?: boolean;
 }
 
 export interface InitResult {
@@ -882,6 +922,9 @@ export async function init(opts: InitOptions): Promise<InitResult> {
     return result;
   }
 
+  // Only the full scaffold writes TypeScript; every return above writes port-neutral files or nothing.
+  if (opts.refuseNonTypeScriptStack) assertTypeScriptScaffold(opts.servers);
+
   const dirs = [
     DEFAULT_METADATA_DIR,
     DEFAULT_METAOBJECTS_DIR,
@@ -1283,6 +1326,7 @@ export async function initCommand(args: string[], cwd: string): Promise<number> 
       withDocs: flags.withDocs,
       withServices: flags.withServices,
       withPlainContracts: flags.withPlainContracts,
+      refuseNonTypeScriptStack: true,
     });
 
     if (result.alreadyInitialized) {
@@ -1344,6 +1388,6 @@ export async function initCommand(args: string[], cwd: string): Promise<number> 
     return 0;
   } catch (err) {
     log.error(describeError(err));
-    return 1;
+    return err instanceof NonTypeScriptInitError ? 2 : 1;
   }
 }

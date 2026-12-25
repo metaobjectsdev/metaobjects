@@ -53,6 +53,13 @@ export const WorkoutEventInsertSchema = z.object({
   durationMinutes: z.number().int().optional(),
 });
 
+/**
+ * What a create of WorkoutEvent accepts: WorkoutEventInsertSchema, and an explicit null where the column may hold none.
+ */
+export const WorkoutEventInsertWithNullsSchema = WorkoutEventInsertSchema.extend({
+  durationMinutes: WorkoutEventInsertSchema.shape.durationMinutes.nullable(),
+});
+
 export const WorkoutEventUpdateSchema = z.object({
   subscriberId: z.number().int().optional(),
   workoutId: z.number().int().optional(),

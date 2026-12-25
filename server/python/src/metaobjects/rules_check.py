@@ -28,6 +28,11 @@ Lifecycles are checked once per declaring field, so a lifecycle on an abstract b
 reported once, not once per inheritor. A derived command exists per concrete entity, so the
 permission check runs per concrete entity and names it.
 
+The permission-name check judges only what the project owns (FR-023). An operation a
+dependency declared, or the command derived from a dependency's transition for a dependency's
+entity, is the publisher's contract: ``require`` could never be met. Ownership is read from each
+node's own source files, so what the project adds by overlay is the project's own.
+
 ADR-0039 NAMING INVERSION: Python ``attr()`` is OWN-ONLY, so every read here is
 ``get_meta_attr()`` (resolving).
 """
@@ -35,6 +40,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from metaobjects.config.dependencies import DEPENDENCY_SOURCE_ID_PREFIX
 from metaobjects.meta.core.api.api_constants import (
     OPERATION_ATTR_PERMISSION,
     OPERATION_ATTR_PUBLIC,
@@ -315,6 +321,12 @@ def _check_derived_bypasses_declared(root: MetaData, settings: RulesSettings, ou
             ))
 
 
+def _declared_by_dependency(node: MetaData) -> bool:
+    """A dependency's file declared the node. An overlay only adds files, so it stays declared."""
+    files = getattr(node.source, "files", ())
+    return any(f.startswith(DEPENDENCY_SOURCE_ID_PREFIX) for f in files)
+
+
 def _check_permission_names(root: MetaData, settings: RulesSettings, out: list[Diagnostic]) -> None:
     if settings.permission_names == "derive":
         return
@@ -327,6 +339,8 @@ def _check_permission_names(root: MetaData, settings: RulesSettings, out: list[D
         claimed = _claimed_transitions(root)
         for entity in _command_entities(root):
             for t in entity_transitions(entity):
+                if _declared_by_dependency(entity) and _declared_by_dependency(t):
+                    continue
                 if not _derives_command(claimed, settings, entity, t):
                     continue
                 if not _needs_permission_name(t):
@@ -345,6 +359,8 @@ def _check_permission_names(root: MetaData, settings: RulesSettings, out: list[D
 
     for op in _operations(root):
         if not _needs_permission_name(op):
+            continue
+        if _declared_by_dependency(op):
             continue
         out.append(Diagnostic(
             severity=severity,

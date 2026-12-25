@@ -29,7 +29,7 @@ async function bundle(entry: string, name: string): Promise<void> {
 
 function node(args: string[], cwd = dir): { exit: number; out: string } {
   const p = Bun.spawnSync(["node", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  return { exit: p.exitCode, out: `${p.stdout}\n${p.stderr}` };
+  return { exit: p.exitCode ?? -1, out: `${p.stdout}\n${p.stderr}` };
 }
 
 /** Run `body` under node with `k` = buildKyselyFromUrl(url) and Kysely's `sql`; returns what it prints as JSON. */

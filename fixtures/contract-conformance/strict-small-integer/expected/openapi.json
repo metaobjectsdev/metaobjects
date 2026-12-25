@@ -1,0 +1,179 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "strict-small-integer",
+    "version": "1.0.0"
+  },
+  "paths": {},
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "title": "ApiError",
+        "description": "The error envelope. `error` is the stable code; `message` is free prose.",
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string",
+            "description": "The rejected filter or sort field, on the four codes that name one."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The undeclared body keys, sorted, on unknown_fields."
+          },
+          "issues": {
+            "type": "array",
+            "description": "Every problem with the body, on validation.",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "path",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "A Zod issue name. A client that does not know one treats it as custom."
+                },
+                "path": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "description": "The location of the field in the body."
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "maxLimit": {
+            "type": "integer",
+            "description": "The largest page the server serves, on limit_too_large."
+          }
+        }
+      },
+      "ReviewDraft": {
+        "title": "ReviewDraft",
+        "type": "object",
+        "properties": {
+          "rating": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Stars."
+          },
+          "effort": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "atTheLimit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "pastTheLimit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 17
+          },
+          "openEnded": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "longCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 3
+          }
+        },
+        "required": [
+          "rating",
+          "atTheLimit",
+          "pastTheLimit",
+          "openEnded",
+          "longCount"
+        ]
+      },
+      "ReviewDraftCreate": {
+        "title": "ReviewDraftCreate",
+        "type": "object",
+        "properties": {
+          "rating": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Stars."
+          },
+          "effort": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "atTheLimit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "pastTheLimit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 17
+          },
+          "openEnded": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "longCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 3
+          }
+        },
+        "required": [
+          "rating",
+          "atTheLimit",
+          "pastTheLimit",
+          "openEnded",
+          "longCount"
+        ]
+      }
+    }
+  }
+}

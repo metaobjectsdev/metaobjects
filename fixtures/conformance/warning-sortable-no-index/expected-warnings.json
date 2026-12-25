@@ -1,0 +1,3 @@
+[
+  "[filterable-without-index] field \"Subscriber.email\" has @sortable: true but is not part of any identity and leads no index.lookup. Sorting on this field will sequential-scan. Add an index.lookup whose first field is this one, or remove @sortable: true."
+]

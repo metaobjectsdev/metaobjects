@@ -43,7 +43,7 @@ public static class ReferenceSources
     }
 
     /// <summary>Every file in a node's provenance, every overlay contributor included.</summary>
-    private static IReadOnlyList<string> FilesOf(ErrorSource source) => source switch
+    internal static IReadOnlyList<string> FilesOf(ErrorSource source) => source switch
     {
         MergedSource m => m.Files.Concat(m.Contributors.Select(c => c.File)).Distinct().ToList(),
         JsonSource j => j.Files,

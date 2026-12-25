@@ -66,6 +66,32 @@ public sealed class SharedModelGeneratorTests : IDisposable
     }
 
     [Fact]
+    public void AModelWithRequirementsAndNoObjectIsPublished()
+    {
+        var source = Path.Combine(_project, "meta.requirements.json");
+        File.WriteAllText(source, """
+            { "metadata.root": { "package": "acme::common", "children": [
+              { "requirement.functional": { "name": "Claim1", "@level": 4, "@status": "planned",
+                "@statement": "An order is confirmed by mail.", "@counterexample": "No mail is sent." } },
+              { "requirement.functional": { "name": "Claim2", "@level": 4, "@status": "planned",
+                "@statement": "An order can be cancelled.", "@counterexample": "It cannot." } } ] } }
+            """);
+        var loaded = new MetaDataLoader().Load([new FileSource(source)]);
+        Assert.Empty(loaded.Errors);
+        var generator = new SharedModelGenerator
+        {
+            ModelName = "acme-common", Include = ["acme::common::**"], Files = [source], Version = "1.0.0", Requirements = true,
+        };
+
+        CodegenRunner.Run(new GenConfig { OutDir = _out, ProjectRoot = _project }, loaded.Root, [generator]);
+
+        var manifest = File.ReadAllText(Path.Combine(_out, "metaobjects.pkg.json"));
+        Assert.Equal(["acme::common::Claim1", "acme::common::Claim2"],
+            JsonDocument.Parse(manifest).RootElement.GetProperty("nodes").EnumerateArray().Select(n => n.GetString()));
+        Assert.True(File.Exists(Path.Combine(_out, "acme-common.metaobjects.json")));
+    }
+
+    [Fact]
     public void TheVersionComesFromTheNearestDirectoryBuildPropsWhenTheProjectFileHasNone()
     {
         File.WriteAllText(Path.Combine(_project, "App.csproj"), "<Project />");

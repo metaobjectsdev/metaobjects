@@ -44,6 +44,8 @@ export interface EntityFieldMeta {
   readonly htmlType?: string;
   readonly step?: string;
   readonly inputMode?: string;
+  /** ISO 4217 code of a currency field, whose value is a number of minor units. */
+  readonly currency?: string;
   readonly placeholder?: string;
   readonly helpText?: string;
   readonly rules?: RegisterOptions;
@@ -94,19 +96,26 @@ export type InputAccessor<TEntity> = {
  * The `setValueAs` a number input registers with. The browser hands back a string and the
  * schema expects a number. A blank input is "not provided": `undefined` on create, so the
  * column's default applies, and `null` on edit, which clears it (the FR-035 PATCH tristate).
- * A decimal is a text input and keeps its string.
+ * Text that is not a number is returned as typed, for the schema to refuse. A decimal is a
+ * text input and keeps its string.
  */
 export function numberValueAs(isEdit: boolean): (value: unknown) => unknown {
   return (value) => {
     if (typeof value !== "string") return value;
     if (value.trim() === "") return isEdit ? null : undefined;
-    return Number(value);
+    const parsed = Number(value);
+    return Number.isNaN(parsed) ? value : parsed;
   };
 }
 
 // ---------------------------------------------------------------------------
 // useEntityForm
 // ---------------------------------------------------------------------------
+
+/** A field whose schema takes a JS number. A decimal is not one: it stays text, to keep its digits. */
+function isNumberField(field: EntityFieldMeta): boolean {
+  return field.htmlType === "number" || field.currency !== undefined;
+}
 
 export interface UseEntityFormOptions<T extends FieldValues> {
   defaultValues?: DefaultValues<T>;
@@ -152,7 +161,7 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
       const field = value as EntityFieldMeta;
       // Cast rules: RegisterOptions is parameterized by the form's FieldValues
       // and Path; constants emit a structurally-compatible plain RegisterOptions.
-      const rules = field.htmlType === "number"
+      const rules = isNumberField(field)
         ? { ...field.rules, setValueAs: numberValueAs(isEdit) }
         : (field.rules ?? {});
       // biome-ignore lint/suspicious/noExplicitAny: structural rules pass through to RHF

@@ -8,7 +8,7 @@ import { db } from "../db";
 import {
   Purchase,
   PurchaseFilterAllowlist,
-  PurchaseInsertSchema,
+  PurchaseInsertWithNullsSchema,
   PurchaseSortAllowlist,
   PurchaseUpdateSchema,
   purchases,
@@ -43,7 +43,7 @@ export async function purchaseRoutes(fastify: FastifyInstance) {
       path: Purchase.$path,
       db,
       table: purchases,
-      insertSchema: PurchaseInsertSchema,
+      insertSchema: PurchaseInsertWithNullsSchema,
       updateSchema: PurchaseUpdateSchema,
       filterAllowlist: PurchaseFilterAllowlist,
       sortAllowlist: PurchaseSortAllowlist,

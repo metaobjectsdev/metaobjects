@@ -124,6 +124,19 @@ const CORPORA = [
     path: TPH_LIFECYCLE,
     pkg: "acme/desk",
     present: ["acme/desk/service/closeBugTicket.ts", "acme/desk/service/peek.ts"],
+    // A create takes an explicit null; what a hook is handed, and the create type, hold none (as on 1.3.5).
+    caller: [
+      'import type { TaskTicketCreate } from "./acme/desk/TaskTicket.contract.js";',
+      'import type { DeskHooks, DeskService } from "./acme/desk/service/index.js";',
+      'export const nulls = (s: DeskService) => s.createTaskTicket({ title: null });',
+      'export const typed = (s: DeskService, title: NonNullable<TaskTicketCreate["title"]>) => s.createTaskTicket({ title });',
+      "export const hooks: DeskHooks<unknown> = {",
+      "  beforeCreateTaskTicket: (input) => { const title: string | undefined = input.title; void title; },",
+      "};",
+      "// @ts-expect-error the create type itself holds no null",
+      'export const held: Pick<TaskTicketCreate, "title"> = { title: null };',
+      "",
+    ].join("\n"),
   },
   // A project that sets `tenancy`: with the finders, which take the tenant too.
   {
@@ -186,6 +199,7 @@ for (const corpus of CORPORA) describe(`service compile gate — ${corpus.label}
               metadata: root,
               projectRoot: dir,
             });
+            if ("caller" in corpus) writeFileSync(join(dir, "caller.ts"), layout === "flat" ? corpus.caller.replace("./acme/desk/TaskTicket", "./TaskTicket") : corpus.caller);
             const files = emittedTs(dir);
             const rel = files.map((f) => f.slice(dir.length + 1).split("\\").join("/"));
             // The tier is present by name, so the gate cannot pass on an empty service.

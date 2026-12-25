@@ -228,7 +228,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await conn?.end();
-  container?.stop();
+  await container?.stop();
 }, 60_000);
 
 beforeEach(async () => {

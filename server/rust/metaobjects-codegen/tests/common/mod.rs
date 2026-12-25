@@ -233,6 +233,14 @@ pub fn gen_lock() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/gen-check.lock")
 }
 
+/// Where a refresh collects while the suite runs. The committed [`gen_lock`] stays the
+/// generated workspaces' pin for the whole run — cargo resolves the versions it names, so a
+/// refresh moves no package version — and the refresh command moves this file over the lock
+/// once every test that pins has contributed its resolution.
+fn gen_lock_new() -> PathBuf {
+    gen_lock().with_file_name("gen-check.lock.new")
+}
+
 const UPDATE_GEN_LOCK: &str = "UPDATE_GEN_LOCK";
 
 /// A [`generated_workspace`]: a [`Scratch`] that holds the [`target_dir`] lock while it lives.
@@ -387,14 +395,21 @@ fn locked(lock: &str) -> std::collections::BTreeSet<String> {
 }
 
 /// After a build: cargo resolved nothing [`gen_lock`] does not name. With `UPDATE_GEN_LOCK=1`
-/// the registry packages of the workspace's lockfile are merged into the committed one
-/// instead, so each test that pins adds what its crates need (the shop probe's dependencies,
-/// the fitness model's prompt crates) and none drops another's.
+/// the registry packages of the workspace's lockfile are merged into the collected replacement
+/// [`gen_lock_new`] instead, so each test that pins adds what its crates need (the shop probe's
+/// dependencies, the fitness model's prompt crates) and none drops another's.
+///
+/// A refresh replaces the committed list rather than only adding to it, so a package nothing
+/// resolves any more drops out. The committed lock stays the workspaces' pin for the whole run,
+/// which is what keeps a refresh from moving any package version, and the refresh command moves
+/// the collected file over the lock at the end. The command must run every test that pins, since
+/// each contributes its workspace's resolution to the rebuild; the workspaces take the
+/// target-directory lock in turn, so the merges serialize and no caller's packages are lost.
 pub fn assert_pinned(ws: &Scratch) {
     let built = ws.read("Cargo.lock");
     if std::env::var_os(UPDATE_GEN_LOCK).is_some() {
-        let committed = std::fs::read_to_string(gen_lock()).unwrap_or_default();
-        std::fs::write(gen_lock(), merge_locks(&committed, &built)).unwrap();
+        let collected = std::fs::read_to_string(gen_lock_new()).unwrap_or_default();
+        std::fs::write(gen_lock_new(), merge_locks(&collected, &built)).unwrap();
         return;
     }
     let pinned = locked(&std::fs::read_to_string(gen_lock()).unwrap());
@@ -402,7 +417,8 @@ pub fn assert_pinned(ws: &Scratch) {
     assert!(
         floating.is_empty(),
         "cargo resolved packages tests/gen-check.lock does not pin: {floating:?}\n\
-         refresh it with `{UPDATE_GEN_LOCK}=1 cargo test -p metaobjects-codegen --test compile generated_crates`"
+         refresh it from `server/rust` with:\n\
+         `rm -f metaobjects-codegen/tests/gen-check.lock.new && UPDATE_GEN_LOCK=1 cargo test -p metaobjects-codegen && mv metaobjects-codegen/tests/gen-check.lock.new metaobjects-codegen/tests/gen-check.lock`"
     );
 }
 
@@ -440,7 +456,23 @@ fn merge_locks(base: &str, add: &str) -> String {
                     .split(['.', '-', '+'])
                     .map(|p| p.parse().unwrap_or(0))
                     .collect();
-                into.insert((name, order, version), body.to_string());
+                // The same package+version can be resolved with different feature-dependent
+                // `dependencies` by different workspaces. Keeping the block that sorts first as
+                // text makes the merge order-independent — the union is the same set no matter
+                // which workspace arrives first — so a refresh is byte-stable. The block's
+                // dependency list is cargo's own bookkeeping (it recomputes it per workspace);
+                // the pin this file carries is the name+version.
+                let body = body.to_string();
+                match into.entry((name, order, version)) {
+                    std::collections::btree_map::Entry::Occupied(mut slot) => {
+                        if body < *slot.get() {
+                            slot.insert(body);
+                        }
+                    }
+                    std::collections::btree_map::Entry::Vacant(slot) => {
+                        slot.insert(body);
+                    }
+                }
             }
         }
     }

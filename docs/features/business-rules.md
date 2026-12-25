@@ -252,6 +252,12 @@ is derived and includes its owner:
 A package prefix may use `::`, so a derived name can be declared as it is. A derived name
 changes when the operation, transition or entity is renamed, which silently moves access. The
 setting `rules.permissions.names` makes `verify` warn about derived names, or fail on them.
+The setting judges only what the project owns. An operation that one of the project's
+[dependencies](metadata-dependencies.md) declares is the publisher's contract, which the project
+cannot change, so `verify` never reports it. The same applies to the command derived from a
+dependency's transition for a dependency's entity. An operation or transition that the project
+adds by overlay is the project's own and is reported. So is the command derived for a project
+entity that extends a dependency's entity.
 
 ## What the loader refuses
 
@@ -345,7 +351,12 @@ setting behaves as it does today.
 `rulesNamesFile()` (stable name `rules-names`, ejectable like any reference generator) writes one
 `rules.names.ts` per metadata package that declares a lifecycle or an operation, under the
 package's directory (`acme/purchasing/rules.names.ts`) in either output layout. A package without
-the vocabulary gets no file. Hand-written code (a command body, a policy, a grant table) imports
+the vocabulary gets no file. With a `filter`, an entry writes the operations whose target its filter
+keeps (the target derived from the operation's input, output or `@objectRef`, as the service layer
+derives it). An operation with no target to derive, such as a query from one `object.value` to
+another, goes with its package: a filtered entry writes it when its filter keeps an object of that
+package, and when every entry is filtered and none does, `meta gen` warns and names it. An unfiltered
+entry writes every operation, as before. Hand-written code (a command body, a policy, a grant table) imports
 these instead of writing a state, a transition, a permission or an error code as a string, so a
 rename in the model stops it compiling:
 
@@ -462,7 +473,9 @@ How a value object's optional member reads when it has no value follows the proj
 [`wire.nullMembers`](api-contract.md#the-wire-setting), as the JSON Schema output does: absent with
 `omit`, always there and nullable with `emit`, and absent or `null` by default. `<Name>Create` does not
 follow the setting; it accepts what the Zod `<Name>InsertSchema` accepts, which is an absent member
-and never a `null` one.
+and never a `null` one. An entity stored in a table with a member that is not required also gets
+`<Entity>CreateWithNulls` and `parse<Entity>CreateWithNulls`, which take `null` for those members, as a
+create does.
 
 `meta init --with-plain-contracts` scaffolds a project of this kind: `plainContracts()` writing to
 `src/contracts` in a target with `runtime: false`, the MetaObjects packages in `devDependencies` only,

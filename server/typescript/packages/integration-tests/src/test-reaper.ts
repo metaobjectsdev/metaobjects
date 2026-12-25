@@ -16,15 +16,12 @@
 // The connection is unreferenced: it lives as long as the process and never delays its exit. A
 // Ryuk that no client reaches stops by itself after a minute, and `--rm` removes it.
 
-import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { connect, type Socket } from "node:net";
-import { publishedPort } from "./postgres-container.ts";
+import { docker, publishedPort } from "./docker-cli.ts";
 
 const RYUK_IMAGE = "testcontainers/ryuk:0.14.0";
 const SESSION_LABEL = "org.testcontainers.session-id";
-/** Long enough to pull the image once. */
-const DOCKER_RUN_TIMEOUT_MS = 180_000;
 const REGISTER_DEADLINE_MS = 15_000;
 const REGISTER_ATTEMPT_TIMEOUT_MS = 5_000;
 const REGISTER_RETRY_DELAY_MS = 200;
@@ -61,29 +58,25 @@ async function startReaper(): Promise<readonly string[]> {
   const sessionId = randomUUID();
   const name = `metaobjects-test-ryuk-${sessionId.slice(0, 8)}`;
   const label = `${SESSION_LABEL}=${sessionId}`;
-  const run = spawnSync("docker", [
-    "run", "-d", "--rm", "--name", name,
-    "-v", "/var/run/docker.sock:/var/run/docker.sock",
-    "-p", "127.0.0.1::8080",
-    RYUK_IMAGE,
-  ], { encoding: "utf8", timeout: DOCKER_RUN_TIMEOUT_MS });
-
-  let failure = `docker run failed: ${run.error?.message ?? run.stderr}`;
-  if (run.status === 0) {
-    try {
-      const port = publishedPort(name, 8080);
-      failure = `no ACK within ${REGISTER_DEADLINE_MS / 1000}s`;
-      const deadline = Date.now() + REGISTER_DEADLINE_MS;
-      while (Date.now() < deadline) {
-        ryukConnection = await register(port, label);
-        if (ryukConnection !== undefined) return ["--label", label];
-        await new Promise((res) => setTimeout(res, REGISTER_RETRY_DELAY_MS));
-      }
-    } catch (e) {
-      failure = String(e);
+  let failure = `no ACK within ${REGISTER_DEADLINE_MS / 1000}s`;
+  try {
+    await docker([
+      "run", "-d", "--rm", "--name", name,
+      "-v", "/var/run/docker.sock:/var/run/docker.sock",
+      "-p", "127.0.0.1::8080",
+      RYUK_IMAGE,
+    ]);
+    const port = await publishedPort(name, 8080);
+    const deadline = Date.now() + REGISTER_DEADLINE_MS;
+    while (Date.now() < deadline) {
+      ryukConnection = await register(port, label);
+      if (ryukConnection !== undefined) return ["--label", label];
+      await new Promise((res) => setTimeout(res, REGISTER_RETRY_DELAY_MS));
     }
+  } catch (e) {
+    failure = String(e);
   }
-  spawnSync("docker", ["rm", "-f", name], { stdio: "ignore", timeout: 30_000 });
+  await docker(["rm", "-f", name], 30_000).catch(() => { /* never started, or already gone */ });
   throw new Error(`could not start Ryuk (${RYUK_IMAGE}): ${failure}`);
 }
 

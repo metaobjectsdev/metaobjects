@@ -290,8 +290,10 @@ public static partial class ValidationPasses
 
     // =========================================================================
     // Pass 4: ValidateFilterableHasIndex
-    //   - @filterable: true field that is not part of any identity AND not
-    //     @db.indexed: true → warning [filterable-without-index]
+    //   - @filterable: true or @sortable: true field that is not part of any identity,
+    //     leads no index.lookup AND is not @db.indexed: true → warning
+    //     [filterable-without-index]. @db.indexed creates no index, so the message
+    //     does not suggest it.
     //
     // Ported from typescript/packages/metadata/src/loader/validation-passes.ts
     // =========================================================================
@@ -337,19 +339,34 @@ public static partial class ValidationPasses
                 }
             }
 
+            // An index.lookup serves the field it starts with; a later one does not help a query
+            // that names it alone. ADR-0039: resolving — an index may inherit @fields via extends.
+            foreach (var index in effective.Where(c => c.Type == TYPE_INDEX))
+            {
+                var leading = index.Attr(IDENTITY_ATTR_FIELDS) switch
+                {
+                    string one => one.Split(',')[0].Trim(),
+                    IReadOnlyList<string> many => many.FirstOrDefault(),
+                    IReadOnlyList<object?> many => many.FirstOrDefault() as string,
+                    _ => null,
+                };
+                if (leading is not null) indexedFieldNames.Add(leading);
+            }
+
             foreach (var field in effective.Where(c => c.Type == TYPE_FIELD))
             {
-                // ADR-0039: resolving — a concrete field may inherit @filterable / @db.indexed
-                // via extends (TS validation-passes.ts:301,304).
-                var filterable = field.Attr(FIELD_ATTR_FILTERABLE);
-                if (filterable is not true) continue;
+                // ADR-0039: resolving — a concrete field may inherit @filterable / @sortable /
+                // @db.indexed via extends (TS validation-passes.ts).
+                var filterable = field.Attr(FIELD_ATTR_FILTERABLE) is true;
+                if (!filterable && field.Attr(FIELD_ATTR_SORTABLE) is not true) continue;
+                var (mark, use) = filterable ? (FIELD_ATTR_FILTERABLE, "Filtering") : (FIELD_ATTR_SORTABLE, "Sorting");
                 if (field.Attr(FIELD_ATTR_DB_INDEXED) is true) continue;
                 if (indexedFieldNames.Contains(field.Name)) continue;
 
                 warnings.Add(
-                    $"[filterable-without-index] field \"{obj.Name}.{field.Name}\" has @filterable: true " +
-                    "but is not part of any identity. Filtering on this field will sequential-scan. " +
-                    "Add @db.indexed: true to the field (when supported), or remove @filterable: true.");
+                    $"[filterable-without-index] field \"{obj.Name}.{field.Name}\" has @{mark}: true but is not " +
+                    $"part of any identity and leads no index.lookup. {use} on this field will sequential-scan. " +
+                    $"Add an index.lookup whose first field is this one, or remove @{mark}: true.");
             }
         }
 

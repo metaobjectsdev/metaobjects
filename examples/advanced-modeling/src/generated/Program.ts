@@ -40,6 +40,16 @@ export const ProgramInsertSchema = z.object({
   instructorProfile: InstructorProfileInsertSchema.optional(),
 });
 
+/** What a create of Program accepts: ProgramInsertSchema, and an explicit null where the column may hold none. */
+export const ProgramInsertWithNullsSchema = ProgramInsertSchema.extend({
+  status: ProgramInsertSchema.shape.status.nullable(),
+  summary: ProgramInsertSchema.shape.summary.nullable(),
+  priceCents: ProgramInsertSchema.shape.priceCents.nullable(),
+  coverKey: ProgramInsertSchema.shape.coverKey.nullable(),
+  syllabus: ProgramInsertSchema.shape.syllabus.nullable(),
+  instructorProfile: ProgramInsertSchema.shape.instructorProfile.nullable(),
+});
+
 export const ProgramUpdateSchema = z.object({
   title: z.string().min(1).max(200).optional(),
   status: z.enum(["draft", "published", "archived"]).optional().nullable(),

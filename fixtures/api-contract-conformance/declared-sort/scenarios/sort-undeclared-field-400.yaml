@@ -1,0 +1,23 @@
+name: sort-undeclared-field-400
+description: >
+  Two real columns the metadata does not mark sortable are refused with the
+  invalid-sort envelope, naming the field. `bio` is filterable and says
+  `@sortable: false`; `issuedCurrency` carries no mark. A list that sorts on every
+  scalar field serves both.
+requests:
+  - id: r1
+    method: GET
+    path: /api/authors?sort=bio:asc
+    expect:
+      status: 400
+      body:
+        error: "invalid_sort"
+        field: "bio"
+  - id: r2
+    method: GET
+    path: /api/authors?sort=issuedCurrency:asc
+    expect:
+      status: 400
+      body:
+        error: "invalid_sort"
+        field: "issuedCurrency"

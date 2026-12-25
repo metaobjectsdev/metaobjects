@@ -1,6 +1,6 @@
 {
- "release": "1.3.4",
- "source": "the com.metaobjects jars published to Maven Central as 8.3.4, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.3.6",
+ "source": "the com.metaobjects jars published to Maven Central as 8.3.6, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "com.metaobjects.DataTypeAware": [
    "getDataType"
@@ -386,6 +386,7 @@
    "getMigrateSettings",
    "getPhysicalNaming",
    "getReferenceNodes",
+   "getRulesSettings",
    "getWireFormat",
    "hasSynthesizedName",
    "markSynthesizedName",
@@ -398,6 +399,7 @@
    "setMigrateSettings",
    "setPhysicalNaming",
    "setReferenceNodes",
+   "setRulesSettings",
    "setWireFormat"
   ],
   "com.metaobjects.ValidationResult": [
@@ -543,7 +545,12 @@
    "WARN_TRANSITION_PERMISSION_SHADOWED",
    "WARN_TRANSITION_UNREACHABLE",
    "check",
-   "rulesAddress"
+   "commandTransitions",
+   "modelOperations",
+   "needsPermissionName",
+   "operationPermission",
+   "rulesAddress",
+   "transitionCommandPermission"
   ],
   "com.metaobjects.api.RulesCheck.Result": [
    "diagnostics",
@@ -826,15 +833,28 @@
   "com.metaobjects.config.ApiSettings": [
    "ApiSettings",
    "DEFAULT",
+   "DEFAULT_MAX_PAGE_LIMIT",
+   "DEFAULT_PAGE_LIMIT",
    "equals",
+   "guard",
+   "guardOf",
+   "hasGuard",
    "hasPagination",
    "hashCode",
+   "isGuardRequired",
    "of",
    "pagination",
    "rejectsUnknownFields",
    "toString",
    "unknownFields",
    "unknownFieldsOf"
+  ],
+  "com.metaobjects.config.ApiSettings.Guard": [
+   "OPEN",
+   "REQUIRED",
+   "valueOf",
+   "values",
+   "wireName"
   ],
   "com.metaobjects.config.ApiSettings.Pagination": [
    "defaultLimit",
@@ -968,6 +988,9 @@
    "parse",
    "read"
   ],
+  "com.metaobjects.config.ProjectSettings": [
+   "apply"
+  ],
   "com.metaobjects.config.RulesSettings": [
    "DEFAULT",
    "RulesSettings",
@@ -1082,6 +1105,7 @@
    "discoverEnumDefaults",
    "discoverMigrateSettings",
    "discoverPhysicalNaming",
+   "discoverRulesSettings",
    "discoverWireFormat",
    "resolveCollection",
    "resolveCollectionFiles",
@@ -1990,6 +2014,37 @@
    "valueOf",
    "values"
   ],
+  "com.metaobjects.generator.GeneratorRequires": [
+   "GeneratorRequires",
+   "generatorName",
+   "registryId",
+   "simpleNameOf",
+   "unmet"
+  ],
+  "com.metaobjects.generator.GeneratorRequires.Entry": [
+   "classname",
+   "equals",
+   "hashCode",
+   "port",
+   "requires",
+   "stableName",
+   "toString"
+  ],
+  "com.metaobjects.generator.GeneratorSuite": [
+   "committedFilesBeside",
+   "placementOf",
+   "refuseModelCollisions",
+   "refuseSharedPaths",
+   "runOrder",
+   "wire"
+  ],
+  "com.metaobjects.generator.GeneratorSuite.Emission": [
+   "equals",
+   "hash",
+   "hashCode",
+   "owner",
+   "toString"
+  ],
   "com.metaobjects.generator.MetaDataFilters": [
    "MetaDataFilters",
    "addFilter",
@@ -2165,6 +2220,14 @@
    "hashCode",
    "imports",
    "toString"
+  ],
+  "com.metaobjects.generator.cli.JavaGen": [
+   "main",
+   "run"
+  ],
+  "com.metaobjects.generator.cli.PathArgs": [
+   "LISTS",
+   "SINGLE"
   ],
   "com.metaobjects.generator.constraint.CodegenAttributeConstants": [
    "ATTR_CODEGEN_CLASS_NAME",
@@ -2767,6 +2830,7 @@
    "DOCS",
    "MODEL",
    "PERSISTENCE",
+   "SERVICE",
    "getEntries",
    "manifestValue",
    "valueOf",
@@ -2816,6 +2880,7 @@
    "writeBody"
   ],
   "com.metaobjects.generator.kotlin.KotlinEntityGenerator": [
+   "ARG_EMIT_PROJECTION_BUILDER",
    "GENERATED_DOC",
    "HOSTNAME_REGEX",
    "KotlinEntityGenerator",
@@ -3149,6 +3214,7 @@
    "component13",
    "component14",
    "component15",
+   "component16",
    "component2",
    "component3",
    "component4",
@@ -3168,6 +3234,7 @@
    "getTargetCredentialFields",
    "getTargetDiscriminator",
    "getTargetField",
+   "getTargetListPermission",
    "getTargetPackage",
    "getTargetPkField",
    "getTargetScalarFields",
@@ -3256,6 +3323,7 @@
    "procObjectName",
    "promptsPackage",
    "readOnlyNoun",
+   "renderActors",
    "renderHelperName",
    "repositoryBaseName",
    "requireReferenceable",
@@ -3301,6 +3369,10 @@
    "writeSingleFile"
   ],
   "com.metaobjects.generator.kotlin.KotlinOutputPromptGenerator.Companion": [],
+  "com.metaobjects.generator.kotlin.KotlinPsiSyntaxParser": [
+   "KotlinPsiSyntaxParser",
+   "apply"
+  ],
   "com.metaobjects.generator.kotlin.KotlinRelationsGenerator": [
    "KotlinRelationsGenerator",
    "emit",
@@ -3389,6 +3461,10 @@
    "writeSingleFile"
   ],
   "com.metaobjects.generator.kotlin.KotlinRepositoryGenerator": [
+   "ARG_EMIT_COLUMN_WRITER",
+   "ARG_EMIT_FIND_ALL",
+   "ARG_EMIT_INDEX_FINDERS",
+   "ARG_EMIT_TRANSACTION_HOOK",
    "DEFAULT_PK_FIELD",
    "KotlinRepositoryGenerator",
    "execute",
@@ -3425,6 +3501,63 @@
    "generate"
   ],
   "com.metaobjects.generator.kotlin.KotlinRequirementsGenerator.Companion": [],
+  "com.metaobjects.generator.kotlin.KotlinSecurityTestsGenerator": [
+   "ARG_API_PREFIX",
+   "ARG_EXPOSE",
+   "ARG_HARNESS_CLASS",
+   "ARG_SURFACE",
+   "ARG_TEST_PACKAGE",
+   "Companion",
+   "KotlinSecurityTestsGenerator",
+   "generate"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinSecurityTestsGenerator.Companion": [],
+  "com.metaobjects.generator.kotlin.KotlinServiceGenerator": [
+   "Companion",
+   "KotlinServiceGenerator",
+   "SUPPORT_FILE",
+   "bodies",
+   "generate",
+   "keyTypeOf",
+   "outputTypeOf",
+   "permissions",
+   "policy",
+   "service",
+   "support",
+   "typeOf",
+   "writeOperation"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinServiceGenerator.Companion": [
+   "keyTypeOf",
+   "outputTypeOf",
+   "permissions",
+   "typeOf"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinServiceRoutesGenerator": [
+   "API_PREFIX",
+   "Companion",
+   "KotlinServiceRoutesGenerator",
+   "actors",
+   "generate",
+   "inputMembers",
+   "keyTypeOf",
+   "knownConstant",
+   "mappingAnnotation",
+   "mustBeSent",
+   "pathParam",
+   "requiredConstant",
+   "routes",
+   "writeRoute"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinServiceRoutesGenerator.Companion": [
+   "inputMembers",
+   "keyTypeOf",
+   "knownConstant",
+   "mappingAnnotation",
+   "mustBeSent",
+   "pathParam",
+   "requiredConstant"
+  ],
   "com.metaobjects.generator.kotlin.KotlinSharedModelGenerator": [
    "ARG_EXCLUDE",
    "ARG_FILES",
@@ -3483,6 +3616,7 @@
    "reportExport",
    "reportMaxRows",
    "setRun",
+   "writeActorsFile",
    "writeFinalFile",
    "writeSingleFile"
   ],
@@ -3518,10 +3652,13 @@
    "writeSingleFile"
   ],
   "com.metaobjects.generator.kotlin.KotlinSyntaxCheck": [
+   "Companion",
    "KotlinSyntaxCheck",
+   "PARSER",
    "firstError",
    "handles"
   ],
+  "com.metaobjects.generator.kotlin.KotlinSyntaxCheck.Companion": [],
   "com.metaobjects.generator.kotlin.KotlinTphPlan": [
    "INSTANCE",
    "collectSubtypeFields",
@@ -3946,6 +4083,15 @@
    "setProjectClassLoader",
    "warnings"
   ],
+  "com.metaobjects.generator.spring.JUnitSecurityTestsGenerator": [
+   "ARG_API_PREFIX",
+   "ARG_EXPOSE",
+   "ARG_HARNESS_CLASS",
+   "ARG_SURFACE",
+   "ARG_TEST_PACKAGE",
+   "JUnitSecurityTestsGenerator",
+   "generate"
+  ],
   "com.metaobjects.generator.spring.LlmTraceHelperGenerator": [
    "ANCHOR_FQNS",
    "CALL_INPUT_FQN",
@@ -3988,6 +4134,7 @@
    "PARAM_WITH_COUNT",
    "RUNTIME_PACKAGE",
    "SpringControllerGenerator",
+   "apiSettingsOf",
    "appliesTo",
    "authDoc",
    "createDefaultPuts",
@@ -4012,6 +4159,7 @@
    "okMapper",
    "openControllerClass",
    "openHandler",
+   "policyTypeOf",
    "quotedList",
    "redactAll",
    "redactOne",
@@ -4026,8 +4174,10 @@
    "tphCreateDeniedNames",
    "useCollectionImports",
    "useFilterImports",
+   "useGuardImports",
    "useReadOnlyImports",
    "useWritableImports",
+   "writeActorsFile",
    "writeAssignedElementLoop",
    "writeAssignedMapLoop",
    "writeConstraintCatch",
@@ -4038,6 +4188,7 @@
    "writeFilterParse",
    "writeFinalFile",
    "writeGetByIdHandler",
+   "writeGuardHelpers",
    "writeIssuesVerdict",
    "writeKnownFields",
    "writeLimit",
@@ -4049,6 +4200,7 @@
    "writeParseSortHelper",
    "writePatchBinding",
    "writePatchVerdict",
+   "writePermissionCheck",
    "writeReadOnlyConstructor",
    "writeRedactHelpers",
    "writeRejectWrites",
@@ -4123,6 +4275,9 @@
    "equals",
    "hashCode",
    "toString"
+  ],
+  "com.metaobjects.generator.spring.SpringEnumWriter": [
+   "write"
   ],
   "com.metaobjects.generator.spring.SpringFilterAllowlistGenerator": [
    "SpringFilterAllowlistGenerator",
@@ -4249,12 +4404,14 @@
    "isLegalPayloadTarget",
    "jsonPropertyAnnotation",
    "namesName",
+   "operationTypeOf",
    "parserName",
    "patchName",
    "payloadTarget",
    "promptsPackage",
    "readOnlyNoun",
    "recordComponentName",
+   "renderActors",
    "renderHelperName",
    "repositoryName",
    "requireReferenceable",
@@ -4395,6 +4552,33 @@
    "toString",
    "valueType"
   ],
+  "com.metaobjects.generator.spring.SpringServiceGenerator": [
+   "ARG_RUNTIME_PACKAGE",
+   "RUNTIME_PACKAGE",
+   "SpringServiceGenerator",
+   "bodies",
+   "generate",
+   "outputTypeOf",
+   "permissions",
+   "policy",
+   "service",
+   "writeOperation"
+  ],
+  "com.metaobjects.generator.spring.SpringServiceRoutesGenerator": [
+   "API_PREFIX",
+   "ARG_RUNTIME_PACKAGE",
+   "RUNTIME_PACKAGE",
+   "SpringServiceRoutesGenerator",
+   "actors",
+   "generate",
+   "inputMembers",
+   "knownConstant",
+   "mappingAnnotation",
+   "pathParam",
+   "routes",
+   "writeHelpers",
+   "writeRoute"
+  ],
   "com.metaobjects.generator.spring.SpringTypeMapper": [
    "effectiveEnumValues",
    "enumTypeName",
@@ -4409,6 +4593,7 @@
    "writeEnumDeclaration"
   ],
   "com.metaobjects.generator.spring.SpringValueObjectGenerator": [
+   "ARG_EMIT_TO_BUILDER",
    "ARG_RUNTIME_PACKAGE",
    "RUNTIME_PACKAGE",
    "SpringValueObjectGenerator",
@@ -4448,6 +4633,13 @@
    "routeSegment",
    "toString",
    "value"
+  ],
+  "com.metaobjects.generator.spring.runtime.BodyContext": [
+   "BodyContext",
+   "actor",
+   "key",
+   "notFound",
+   "refuse"
   ],
   "com.metaobjects.generator.spring.runtime.CanonicalDecimal": [
    "MAX_FRACTION_DIGITS",
@@ -4569,6 +4761,16 @@
    "message",
    "toString"
   ],
+  "com.metaobjects.generator.spring.runtime.PermissionRequest": [
+   "PermissionRequest",
+   "actor",
+   "equals",
+   "hashCode",
+   "input",
+   "key",
+   "permission",
+   "toString"
+  ],
   "com.metaobjects.generator.spring.runtime.RecordComponentNames": [
    "escape",
    "isReserved",
@@ -4586,6 +4788,18 @@
    "isTruthy",
    "tooLarge",
    "withCount"
+  ],
+  "com.metaobjects.generator.spring.runtime.ServiceRefusal": [
+   "FORBIDDEN",
+   "NOT_FOUND",
+   "ServiceRefusal",
+   "UNAUTHENTICATED",
+   "body",
+   "business",
+   "forbidden",
+   "notFound",
+   "status",
+   "unauthenticated"
   ],
   "com.metaobjects.generator.spring.runtime.UnknownBodyKeys": [
    "ERROR",
@@ -4639,6 +4853,17 @@
    "execute",
    "extraInputs"
   ],
+  "com.metaobjects.generator.util.CrudPermissions": [
+   "VERB_CREATE",
+   "VERB_DELETE",
+   "VERB_GET",
+   "VERB_LIST",
+   "VERB_UPDATE",
+   "effectivePackage",
+   "m2mTargetListPermission",
+   "permission",
+   "permissionsByPackage"
+  ],
   "com.metaobjects.generator.util.GeneratedFileWriter": [
    "GENERATED_MARKER",
    "HAND_EDITS_KEEP",
@@ -4671,6 +4896,7 @@
    "configureManifest",
    "emissions",
    "emittedPaths",
+   "fetchParsersWith",
    "flush",
    "generatedFiles",
    "keyCapturesAs",
@@ -4692,6 +4918,9 @@
    "line",
    "message",
    "toString"
+  ],
+  "com.metaobjects.generator.util.GeneratedSyntaxCheck.ParserLibraries": [
+   "resolve"
   ],
   "com.metaobjects.generator.util.GeneratorUtil": [
    "GeneratorUtil",
@@ -4754,6 +4983,46 @@
    "escapeStringLiteral",
    "isIllegalMemberName"
   ],
+  "com.metaobjects.generator.util.OperationWalk": [
+   "packagesOf",
+   "pathVariables",
+   "serviceStem"
+  ],
+  "com.metaobjects.generator.util.OperationWalk.Kind": [
+   "COMMAND",
+   "QUERY",
+   "spelling",
+   "valueOf",
+   "values"
+  ],
+  "com.metaobjects.generator.util.OperationWalk.Operation": [
+   "answersNothing",
+   "equals",
+   "errors",
+   "hashCode",
+   "input",
+   "inputFromQuery",
+   "inputKeyField",
+   "keyField",
+   "keyed",
+   "kind",
+   "many",
+   "method",
+   "name",
+   "node",
+   "output",
+   "path",
+   "permission",
+   "target",
+   "toString"
+  ],
+  "com.metaobjects.generator.util.OperationWalk.Package": [
+   "equals",
+   "hashCode",
+   "operations",
+   "pkg",
+   "toString"
+  ],
   "com.metaobjects.generator.util.OrphanSweep": [
    "classify",
    "innermost",
@@ -4801,6 +5070,60 @@
    "collectionSegment",
    "pluralize",
    "snakeCollectionName"
+  ],
+  "com.metaobjects.generator.util.SecurityTestsWalk": [
+   "CRUD_VERBS",
+   "planOf",
+   "toConformanceMap"
+  ],
+  "com.metaobjects.generator.util.SecurityTestsWalk.Case": [
+   "caseKind",
+   "equals",
+   "hashCode",
+   "limit",
+   "method",
+   "path",
+   "permission",
+   "toString"
+  ],
+  "com.metaobjects.generator.util.SecurityTestsWalk.Plan": [
+   "cases",
+   "equals",
+   "guarded",
+   "hashCode",
+   "maxLimit",
+   "routes",
+   "toString"
+  ],
+  "com.metaobjects.generator.util.SecurityTestsWalk.PlanOptions": [
+   "apiPrefix",
+   "defaults",
+   "equals",
+   "expose",
+   "filter",
+   "hashCode",
+   "surface",
+   "toString"
+  ],
+  "com.metaobjects.generator.util.SecurityTestsWalk.Route": [
+   "entityName",
+   "equals",
+   "hashCode",
+   "method",
+   "paginated",
+   "path",
+   "permission",
+   "readOnlyRefusal",
+   "sampleBodyJson",
+   "sampleParams",
+   "sampleQuery",
+   "toString"
+  ],
+  "com.metaobjects.generator.util.SecurityTestsWalk.Surface": [
+   "ALL",
+   "ROUTES",
+   "valueOf",
+   "values"
   ],
   "com.metaobjects.generator.verify.TemplateVerify": [
    "ERR_PAYLOAD_REF_UNRESOLVED",
@@ -6615,11 +6938,13 @@
    "onWholeRunSkipped",
    "outputsOutsideModule",
    "ownerOf",
+   "parserLibraries",
    "project",
    "projectBuilder",
    "providers",
    "refuseRemovedDocsConfiguration",
    "refuseSharedGeneratorDirs",
+   "repositorySystem",
    "resolveNeutralReferenceSourcesIfPomIsSilent",
    "resolveNeutralSourcesIfPomIsSilent",
    "resolvePhysicalNaming",

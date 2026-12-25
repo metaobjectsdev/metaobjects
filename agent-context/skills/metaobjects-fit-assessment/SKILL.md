@@ -85,13 +85,16 @@ take the highest matching tier):
   a stack a reference generator targets. On any other stack, **CONTRACT SPINE** plus the
   **GENERATORS** that stack can use, with a work item for each missing one. Either way its
   object model starts in MetaObjects.
-- **One app that declares a shape more than once** (model, validator, DTO), wants its schema
-  gated, or builds prompts and messages by hand → **GENERATORS** for those layers. On an ORM
-  no reference generator targets, eject and retarget the persistence generator (`meta eject`
-  or the port's own eject command): one generator, not a rewrite.
+- **One app that declares a shape more than once** (model, validator, DTO), wants its
+  Postgres/SQLite/D1 schema gated (`verify --db`), builds prompts and messages by hand, has
+  admin grids or forms on the TS/React lane, or is starting a new subsystem or service now →
+  **GENERATORS** for those layers. On an ORM no reference generator targets, eject and
+  retarget the persistence generator (`meta eject` or the port's own eject command): one
+  generator, not a rewrite.
 - **An existing project with a seam** (including an estate of services that depend on each
-  other, with its systems declared) → at least **CONTRACT SPINE** on those seams; GENERATORS
-  can follow per layer/service.
+  other, with its systems declared) that no gate covers → at least **CONTRACT SPINE** on those
+  seams; GENERATORS can follow per layer/service. Two independently built consumers, a second
+  language or a drift incident make it stronger; none is required.
 - **An existing app whose seams are all gated already, or that nobody will change again** →
   **METADATA ONLY**. Say what it buys (model, explorer site with a system map, API and agent
   pages), what it costs (authoring metadata) and what the next tier adds. Trajectory: M8.
@@ -106,7 +109,8 @@ MetaObjects has no piece for. The last one is a work item (M9).
 
 Budget: read manifests, the schema, a sample of the code at each seam, and targeted `git log`
 searches. Do not read the whole repository. The quick pass needs only this section, the tier
-table above, Input 3, M8, M9 and § Capability sheet; skip everything else in between.
+table and the rule under it, Input 3, M8, M9 and § Capability sheet; skip everything else in
+between.
 
 1. **Stack.** Languages, DB(s) or file stores, ORM, migration tool, web framework, LLM SDKs.
    Look up the port's row in § Capability sheet.
@@ -321,19 +325,7 @@ Read `references/drift-ledger.md` for the row format, the hunt list, the archaeo
 
 ### P4 — Tier rubric (worked, not vibes)
 
-**Signals for each tier** (cite each). One signal is enough; take the highest matching tier
-(each signal belongs to one tier):
-- FULL: a new or early project (owner says so, no production users/data yet, or first commit
-  under ~6 months; do not assume new if age is unknown) on a stack a reference generator
-  targets. On any other stack it gets CONTRACT SPINE plus the GENERATORS that stack can use.
-- GENERATORS: a shape declared ≥2× inside the app; a Postgres/SQLite/D1 schema the team will
-  model (`verify --db`); an LLM prompt surface or hand-built messages; admin grids/forms on
-  the TS/React lane; a new subsystem or service starting now.
-- CONTRACT SPINE: one seam of any kind in quick-pass step 2 that no gate covers. Two
-  independently built consumers, a second language or a drift incident make it stronger; none
-  is required.
-- METADATA ONLY: always available. It is the recommendation when every seam is already gated,
-  or when (per the human) nobody will change the code again.
+Apply "How to choose the tier" above and cite the evidence for each signal.
 
 **Conditions table, every row answered.** Each row shapes the plan or adds a work item. No row
 removes a tier:

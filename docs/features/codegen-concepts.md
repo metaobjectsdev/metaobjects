@@ -32,8 +32,8 @@ fully describes and no reference emits (Zod, DTOs, a client, docs)
 is a generator you write, not a layer you hand-write and not a feature you wait for
 ([ADR-0034 Amendment 4](../../spec/decisions/ADR-0034-codegen-scaffold-and-own.md#amendment-4-2026-09-26--write-your-own-generator-is-the-primary-path)).
 A generator is a name plus a function from the model to files, and `verify --codegen`
-gates it with nothing to register. `meta generator new <name>` scaffolds a working one on
-TypeScript; every port's shape and two worked examples are in
+gates it with nothing to register. `meta generator new <name>` / `metaobjects generator new <name>` scaffolds a working one on
+TypeScript and Python; every port's shape and two worked examples are in
 [Write your own generator](../recipes/write-your-own-generator.md).
 
 The library also ships a documented **template library** of reference generators. When one

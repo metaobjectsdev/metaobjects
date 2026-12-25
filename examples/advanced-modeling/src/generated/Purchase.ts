@@ -50,6 +50,13 @@ export const PurchaseInsertSchema = z.object({
   purchasedAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
 });
 
+/** What a create of Purchase accepts: PurchaseInsertSchema, and an explicit null where the column may hold none. */
+export const PurchaseInsertWithNullsSchema = PurchaseInsertSchema.extend({
+  amountCents: PurchaseInsertSchema.shape.amountCents.nullable(),
+  status: PurchaseInsertSchema.shape.status.nullable(),
+  purchasedAt: PurchaseInsertSchema.shape.purchasedAt.nullable(),
+});
+
 export const PurchaseUpdateSchema = z.object({
   programId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid").optional(),
   amountCents: z.number().int().optional().nullable(),

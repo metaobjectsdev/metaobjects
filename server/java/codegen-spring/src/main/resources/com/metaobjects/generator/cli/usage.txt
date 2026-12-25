@@ -1,0 +1,19 @@
+Usage: java -jar metaobjects-codegen-spring-<version>-cli.jar <command> [options]
+
+Commands:
+  gen      run the Java generators on a model file
+  --list   list the generators this jar ships
+
+gen options:
+  --model <file>[,<file>...]  the model (canonical JSON or YAML, as `meta export` writes it); required
+  --generators <a,b,...>      generator stable names (see --list) or fully qualified class names; required
+  --out <dir>                 the outputDir of every generator (default: <project>/src/main/java)
+  --project <dir>             where .metaobjects/config.json is read and the codegen hash manifest
+                              is kept; relative paths resolve against it (default: .)
+  --arg key=value             an arg for every generator; repeatable
+  --arg name.key=value        an arg for the generator `name` only; repeatable
+  --entities <A,B,...>        generate only these objects
+  --allow-unmet-requires      warn, not fail, when a generator's required generators are missing
+  --lax                       load without strict metadata provenance
+
+Requires a JDK 21 or later: the syntax check of generated Java uses javac.

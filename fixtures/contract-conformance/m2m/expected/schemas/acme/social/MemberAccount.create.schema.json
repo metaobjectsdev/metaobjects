@@ -10,7 +10,10 @@
       "maxLength": 80
     },
     "karma": {
-      "type": "integer",
+      "type": [
+        "integer",
+        "null"
+      ],
       "format": "int32"
     }
   },
