@@ -290,7 +290,7 @@ describe("unconsumed generator categories", () => {
     }
 
     // A glob whose reach cannot be decided reports "could not check", never "turn off".
-    for (const pattern of ["./src/**/!(*.test).ts", "./src/{a,{b,c}}/**/*.ts"]) {
+    for (const pattern of ["./src/**/!(*.test).ts", "./src/{a,{b,c}}/**/*.ts", "./src/**/*.(ts|tsx)"]) {
       const root = project();
       await capture(() => genCommand([], root));
       writeFileSync(join(root, "src", "load.ts"), `export const glob = "${pattern}";\n`);
@@ -301,6 +301,23 @@ describe("unconsumed generator categories", () => {
       expect(out).toContain("src/load.ts:1");
       expect(out).not.toContain("generatorsOff: [");
     }
+  });
+
+  test("literal glob characters and prose strings do not report could not check", async () => {
+    const root = project();
+    await capture(() => genCommand([], root));
+    const strings = [
+      "./src/**/+page.svelte",
+      "./src/**/(marketing)/*.tsx",
+      "./src/**/@types/*.ts",
+      "Usage: foo [options] <file/dir> --flag=*",
+      "Are you sure? / yes (y)",
+    ];
+    writeFileSync(join(root, "src", "app.ts"), `export const strings = ${JSON.stringify(strings)};\n`);
+    const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
+    expect(rows.map((r) => r.construct)).toContain("extra");
+    const { out } = await capture(() => verifyCommand(RENDER, root));
+    expect(out).not.toContain("could not check");
   });
 
   test("turning the category off stops the finding and the next gen removes its files", async () => {

@@ -286,8 +286,8 @@ function expandBraces(glob: string): string[] | undefined {
   return out;
 }
 
-/** Glob syntax {@link globToRegExp} does not read: a class, an extglob or a negation. */
-const UNREAD_GLOB = /[[\]()!+@]/;
+/** Glob syntax {@link globToRegExp} does not read: a class, an alternation group or an extglob. */
+const UNREAD_GLOB = /[[\]]|[*?!+@]\(|\([^()]*\|/;
 /** Glob metacharacters that split a fixed directory prefix from the pattern tail. */
 const GLOB_META = /[*?{[]|[!+@]\(/;
 /** Pattern characters that distinguish a real glob from a route-parameter bracket such as `[id]`. */
@@ -399,7 +399,7 @@ class GeneratedIndex {
       // dynamic-route strings like `src/[id]/page.tsx` outside output dirs, and otherwise flag
       // as unreadable whenever generated files exist within the depth the pattern can reach.
       const deep = rest.includes("/") || rest.includes("**") || this.isOutput(abs);
-      if ((this.isOutput(abs) || REAL_GLOB_TAIL.test(rest)) && this.under(abs, deep).length > 0) {
+      if (!/\s/.test(path) && (this.isOutput(abs) || REAL_GLOB_TAIL.test(rest)) && this.under(abs, deep).length > 0) {
         unreadable = true;
       }
     }
