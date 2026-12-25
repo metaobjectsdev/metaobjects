@@ -7,7 +7,15 @@ design.
 
 from __future__ import annotations
 
-from metaobjects.codegen.runtime.constraint_errors import classify_constraint_error
+import sqlite3
+import traceback
+from types import SimpleNamespace
+
+from metaobjects.codegen.runtime.constraint_errors import (
+    RedactedDatabaseError,
+    classify_constraint_error,
+    redacted_database_error,
+)
 
 
 class _DriverError(Exception):
@@ -105,3 +113,67 @@ def test_tolerates_a_self_referential_chain() -> None:
     a.__cause__ = b
     b.__cause__ = a
     assert classify_constraint_error(a) is None
+
+
+class _DiagError(sqlite3.DatabaseError):
+    """psycopg-shaped: ``pgerror`` is the whole message, and ``diag`` names the schema object."""
+
+    def __init__(self) -> None:
+        super().__init__("value too long\nDETAIL:  Failing row contains (1, HUNTER2).")
+        self.sqlstate = None
+        self.pgcode = "22001"
+        self.pgerror = str(self)
+        self.diag = SimpleNamespace(constraint_name=None, table_name="accounts", column_name="pin_hash")
+
+
+def _wrapped(inner: Exception) -> RuntimeError:
+    try:
+        try:
+            raise inner
+        except Exception as cause:
+            raise RuntimeError("could not write ('HUNTER2',)") from cause
+    except RuntimeError as exc:
+        return exc
+
+
+def test_a_database_error_is_redacted_to_what_an_operator_needs() -> None:
+    exc = _wrapped(_DiagError())
+    redacted = redacted_database_error("Account", exc)
+    assert isinstance(redacted, RedactedDatabaseError)
+    assert str(redacted) == (
+        "Account write failed: RuntimeError; _DiagError (code 22001); table accounts; column pin_hash. "
+        "The driver's text is left out: it can carry a secret."
+    )
+    assert redacted.__traceback__ is exc.__traceback__
+    assert redacted.__cause__ is None and redacted.__context__ is None
+
+
+def test_a_logged_redacted_error_prints_no_value() -> None:
+    try:
+        try:
+            raise _wrapped(_DiagError())
+        except Exception as exc:
+            redacted = redacted_database_error("Account", exc)
+            assert redacted is not None
+            raise redacted from None
+    except RedactedDatabaseError as logged:
+        text, message = "".join(traceback.format_exception(logged)), str(logged)
+    assert "Account write failed" in text
+    assert "in _wrapped" in text  # the original stack is kept
+    # This file's own source lines are in the traceback, so the value is looked for in the message.
+    assert "Failing row contains" not in message and "HUNTER2" not in message
+    assert "_DiagError: value too long" not in text
+
+
+def test_an_application_error_is_not_redacted() -> None:
+    assert redacted_database_error("Account", ValueError("the plan is full")) is None
+    assert redacted_database_error("Account", _wrapped(KeyError("x"))) is None
+
+
+def test_a_real_sqlite_error_is_recognised() -> None:
+    with sqlite3.connect(":memory:") as db:
+        try:
+            db.execute("insert into missing values ('HUNTER2')")
+        except sqlite3.Error as exc:
+            redacted = redacted_database_error("Account", exc)
+    assert redacted is not None and "OperationalError" in str(redacted)

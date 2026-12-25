@@ -9,6 +9,7 @@
     "error-bare-key-no-concrete-default": "A bare type key is YAML sugar for the default subtype (ADR-0006 rule 1); in canonical JSON it is an error.",
     "error-bare-key-type-without-base": "A bare type key is YAML sugar for the default subtype (ADR-0006 rule 1); in canonical JSON it is an error.",
     "error-child-not-object": "Asserts a JSON-shaped child error; the YAML desugar reads a scalar body as { name: <scalar> } (ADR-0006 rule 2).",
+    "error-field-secret-bad-value": "Asserts a JSON value-type error that the YAML coercion guard (ADR-0006 D2) reports under its own code.",
     "error-parse-malformed-json": "Malformed JSON is a JSON parse error; the YAML parser reports its own.",
     "error-provided-not-boolean": "Asserts a JSON value-type error that the YAML coercion guard (ADR-0006 D2) reports under its own code.",
     "error-root-not-object": "Asserts a JSON document-shape error; YAML reads the same document differently.",

@@ -292,6 +292,11 @@ export type AnyMeta =
 export { TypeId, TypeRegistry, childRuleMatches } from "./registry.js";
 export { MODEL_RULE_SEVERITIES, modelRulesOf } from "./model-rules.js";
 export type { ModelRule, ModelRuleContext, ModelRuleFinding, ModelRuleSeverity, RegisteredModelRule } from "./model-rules.js";
+export {
+  WARN_CREDENTIAL_BY_VIEW,
+  CREDENTIAL_BY_VIEW_RULE_ID,
+  credentialByViewRule,
+} from "./core/field/credential-by-view-rule.js";
 export type { AttrSchema, ChildRule, TypeDefinition } from "./registry.js";
 export { registerCoreTypes, coreTypesProvider, coreProviders } from "./core-types.js";
 // The vocabulary packs in the default bundle, by id, so an embedder can leave one out:
@@ -599,7 +604,9 @@ export {
   contradictionHint,
 } from "./attr-contradictions.js";
 export type { AttrContradiction } from "./attr-contradictions.js";
-export { rewriteDocument } from "./vocabulary-rewrite.js";
+export { jsonDeclaredNodes, rewriteDocument } from "./vocabulary-rewrite.js";
+export { valueObjectParts } from "./credential-rewrite.js";
+export type { DeclaredNode, RewriteNotice } from "./credential-rewrite.js";
 export type { RewriteResult, RewriteChange, RewriteRefusal, RewriteOpts } from "./vocabulary-rewrite.js";
 
 // The docs view: the port-neutral facts every documentation page reads (docs/features/docs-view.md).

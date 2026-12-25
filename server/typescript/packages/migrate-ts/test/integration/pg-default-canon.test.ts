@@ -109,7 +109,7 @@ describe("column DEFAULT canon (live PG)", () => {
     const root = (await new MetaDataLoader().load([new InMemoryStringSource(model)])).root;
     const expected = buildExpectedSchema(root, { dialect: "postgres" });
     const run = async () => diff({
-      expected, actual: await introspectPostgres(db, { schemas: [schema] }), dialect: "postgres", scopeSchemas: [schema],
+      expected, actual: await introspectPostgres(db), dialect: "postgres", scopeSchemas: [schema],
       exprCanonProbe: postgresExprCanonProbe(db),
     });
     await sql.raw(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).execute(db);

@@ -10,6 +10,7 @@ import com.metaobjects.generator.kotlin.ExposedImports
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinNaming
+import com.metaobjects.generator.kotlin.KotlinRedaction
 import com.metaobjects.generator.kotlin.KotlinTphPlan
 import com.metaobjects.generator.kotlin.KotlinTypeMapper
 import com.metaobjects.generator.kotlin.PackageMapping
@@ -33,6 +34,7 @@ import java.io.PrintWriter
 import java.nio.file.Path
 import java.nio.file.Paths
 import org.slf4j.LoggerFactory
+import com.metaobjects.generator.util.SentSecrets
 import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.GeneratedFileWriter
 
@@ -216,6 +218,11 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             }
         }
 
+        // A database error's text can quote the stored row, so a write to a table that holds a secret, and
+        // a finder keyed on a credential, run inside `valueFree` (see [KotlinRedaction.writeValueFree]).
+        val holdsSecret = SentSecrets.storedIn(entity)
+        fun statements(redact: Boolean, body: () -> Unit) = if (redact) w.block("valueFree {") { body() } else body()
+
         // Emit the non-PK, non-autoSet ("regular") columns of an insert into the current block,
         // then (when present) the shared autoSet stamping. `preserve` == insertPreserving: write
         // the autoSet columns verbatim from the dto rather than stamping now().
@@ -357,7 +364,9 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                     if (finder.keys.size > 1) "($eq)" else eq
                 }
                 w.block(listOf("open fun ${finder.name}", params, ": $result = $txn {")) {
-                    w.line("$readObj.selectAll().where { $where }", if (finder.unique) ".singleOrNull()?.let" else ".map", "(::rowTo$shortName)")
+                    statements(finder.keys.any { KotlinGenUtil.isCredentialField(it) }) {
+                        w.line("$readObj.selectAll().where { $where }", if (finder.unique) ".singleOrNull()?.let" else ".map", "(::rowTo$shortName)")
+                    }
                 }
                 w.blank()
             }
@@ -406,7 +415,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             // @autoSet columns are stamped now() by applyAutoSetColumns — a fresh row's onUpdate
             // column equals its onCreate column, and the dto's value for them is ignored (#203).
             w.doc("Insert a $shortName and return it with the persisted primary key.")
-            w.block("open fun insert(dto: $shortName): $shortName = $txn {") { insertBody(preserve = false) }
+            w.block("open fun insert(dto: $shortName): $shortName = $txn {") { statements(holdsSecret) { insertBody(preserve = false) } }
             w.blank()
 
             // --- insertPreserving (escape hatch; only when the entity declares @autoSet fields) ---
@@ -416,7 +425,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                     "instead of stamping `now()` — the import / restore / replication escape hatch that",
                     "must keep the original timestamps. Primary-key handling matches [insert].",
                 )
-                w.block("open fun insertPreserving(dto: $shortName): $shortName = $txn {") { insertBody(preserve = true) }
+                w.block("open fun insertPreserving(dto: $shortName): $shortName = $txn {") { statements(holdsSecret) { insertBody(preserve = true) } }
                 w.blank()
             }
 
@@ -425,26 +434,28 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             // a full-row update never rewrites created_at from the dto's (possibly stale) value (#203).
             w.doc("Overwrite every column of the row (present-non-null merge). Null if no such row.")
             w.block("open fun update(id: $pkParamType, dto: $shortName): $shortName? = $txn {") {
-                w.block("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }) {") {
-                    for (field in scalarFields) {
-                        if (field.name == pkFieldName) continue
-                        // @autoSet columns are owned by applyAutoSetColumns (onUpdate stamped, onCreate
-                        // skipped) — never in the caller-value merge loop.
-                        if (field.name in autoSetNames) continue
-                        // Required fields are non-null in the DTO → write unconditionally (a null-guard would
-                        // be an always-true `-Werror` warning). Optional fields are nullable → guard, so an
-                        // absent value does not clobber the stored one. Matches the controller PATCH fix.
-                        if (KotlinGenUtil.isRequiredField(field) && KotlinGenUtil.declaresDbDefault(field)) {
-                            w.line("dto.${field.name}?.let { value -> it[$writeObj.${field.name}] = value }")
-                        } else if (KotlinGenUtil.isRequiredField(field)) {
-                            w.line("it[$writeObj.${field.name}] = dto.${field.name}")
-                        } else {
-                            w.line("if (dto.${field.name} != null) it[$writeObj.${field.name}] = dto.${field.name}")
+                statements(holdsSecret) {
+                    w.block("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }) {") {
+                        for (field in scalarFields) {
+                            if (field.name == pkFieldName) continue
+                            // @autoSet columns are owned by applyAutoSetColumns (onUpdate stamped, onCreate
+                            // skipped) — never in the caller-value merge loop.
+                            if (field.name in autoSetNames) continue
+                            // Required fields are non-null in the DTO → write unconditionally (a null-guard would
+                            // be an always-true `-Werror` warning). Optional fields are nullable → guard, so an
+                            // absent value does not clobber the stored one. Matches the controller PATCH fix.
+                            if (KotlinGenUtil.isRequiredField(field) && KotlinGenUtil.declaresDbDefault(field)) {
+                                w.line("dto.${field.name}?.let { value -> it[$writeObj.${field.name}] = value }")
+                            } else if (KotlinGenUtil.isRequiredField(field)) {
+                                w.line("it[$writeObj.${field.name}] = dto.${field.name}")
+                            } else {
+                                w.line("if (dto.${field.name} != null) it[$writeObj.${field.name}] = dto.${field.name}")
+                            }
                         }
+                        if (hasOnUpdate) w.line("applyAutoSetColumns(it, includeOnCreate = false)")
                     }
-                    if (hasOnUpdate) w.line("applyAutoSetColumns(it, includeOnCreate = false)")
+                    w.line("if (n == 0) null else $readObj.selectAll().where { $readObj.$pkFieldName eq id }.single().let(::rowTo$shortName)")
                 }
-                w.line("if (n == 0) null else $readObj.selectAll().where { $readObj.$pkFieldName eq id }.single().let(::rowTo$shortName)")
             }
             w.blank()
 
@@ -460,33 +471,41 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             }
             w.doc(*patchDoc.toTypedArray())
             w.block("open fun patch(id: $pkParamType, block: $writeObj.(UpdateStatement) -> Unit): $shortName? = $txn {") {
-                if (hasOnUpdate) {
-                    // Stamp onUpdate first, then let the caller's block win on any column it names.
-                    w.block("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }) {") {
-                        w.line("applyAutoSetColumns(it, includeOnCreate = false)")
-                        w.line("this.block(it)")
+                statements(holdsSecret) {
+                    if (hasOnUpdate) {
+                        // Stamp onUpdate first, then let the caller's block win on any column it names.
+                        w.block("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }) {") {
+                            w.line("applyAutoSetColumns(it, includeOnCreate = false)")
+                            w.line("this.block(it)")
+                        }
+                    } else {
+                        w.line("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }, body = block)")
                     }
-                } else {
-                    w.line("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }, body = block)")
+                    w.line("if (n == 0) null else $readObj.selectAll().where { $readObj.$pkFieldName eq id }.single().let(::rowTo$shortName)")
                 }
-                w.line("if (n == 0) null else $readObj.selectAll().where { $readObj.$pkFieldName eq id }.single().let(::rowTo$shortName)")
             }
             w.blank()
 
             // --- delete ---
             w.doc("Delete by primary key; true if a row was removed.")
             w.block("open fun delete(id: $pkParamType): Boolean = $txn {") {
-                if (api == ExposedApi.V1) {
-                    // issue #390: under 1.x `eq` is a plain top-level import — deleteWhere's lambda
-                    // no longer provides an implicit SqlExpressionBuilder receiver, so the `with(...)`
-                    // wrapper 0.x needed is both unnecessary and unavailable (SqlExpressionBuilder
-                    // is not imported in this file under V1 — see the import block above).
-                    w.line("$writeObj.deleteWhere { $writeObj.$pkFieldName eq id } > 0")
-                } else {
-                    // `eq` must resolve through SqlExpressionBuilder inside deleteWhere's receiver (same
-                    // gotcha the controller documents — a bare `Table.pk eq id` is "Unresolved reference: eq").
-                    w.line("$writeObj.deleteWhere { with(SqlExpressionBuilder) { $writeObj.$pkFieldName eq id } } > 0")
+                statements(holdsSecret) {
+                    if (api == ExposedApi.V1) {
+                        // issue #390: under 1.x `eq` is a plain top-level import — deleteWhere's lambda
+                        // no longer provides an implicit SqlExpressionBuilder receiver, so the `with(...)`
+                        // wrapper 0.x needed is both unnecessary and unavailable (SqlExpressionBuilder
+                        // is not imported in this file under V1 — see the import block above).
+                        w.line("$writeObj.deleteWhere { $writeObj.$pkFieldName eq id } > 0")
+                    } else {
+                        // `eq` must resolve through SqlExpressionBuilder inside deleteWhere's receiver (same
+                        // gotcha the controller documents — a bare `Table.pk eq id` is "Unresolved reference: eq").
+                        w.line("$writeObj.deleteWhere { with(SqlExpressionBuilder) { $writeObj.$pkFieldName eq id } } > 0")
+                    }
                 }
+            }
+            if (holdsSecret) {
+                w.blank()
+                KotlinRedaction.writeValueFree(w, shortName)
             }
         }
 

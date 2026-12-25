@@ -114,4 +114,36 @@ class KotlinReportCredentialTest {
         assertTrue("\"name\"" in file(files, "AccountsByNameFilterAllowlist.kt"))
         assertTrue("\"name\"" in file(files, "AccountPinRangeFilterAllowlist.kt"))
     }
+
+    @Test
+    fun `a report over a secret true field omits it from rows export and allowlists`() {
+        val outDir = Files.createTempDirectory("report-secret-attr-")
+        try {
+            val secretModel = model.replace(
+                "\"children\": [ { \"view.password\": {} } ]",
+                "\"@secret\": true"
+            )
+            val loader = loadString("report-secret-attr", secretModel)
+            val run: List<Generator> = listOf(
+                KotlinEntityGenerator(), KotlinExposedTableGenerator(), KotlinFilterAllowlistGenerator(),
+                KotlinSpringControllerGenerator(), KotlinReportExportGenerator(),
+            )
+            for (gen in run) {
+                if (gen is RunAware) gen.setRun(run)
+                gen.setArgs(mapOf("outputDir" to outDir.toString()))
+                gen.execute(loader)
+            }
+            val files = TreeMap<String, String>()
+            Files.walk(outDir).use { s ->
+                s.filter { it.isRegularFile() }.forEach { files[outDir.relativize(it).toString()] = it.readText() }
+            }
+            assertTrue("stripCredentials(mapper, row, \"pinHash\")" in file(files, "AccountsByPinController.kt"))
+            assertFalse("pinHash" in file(files, "AccountsByPinExport.kt"))
+            assertFalse("\"pinHash\"" in file(files, "AccountsByPinFilterAllowlist.kt"))
+            assertTrue("stripCredentials(mapper, row, \"firstPin\")" in file(files, "AccountPinRangeController.kt"))
+            assertFalse("firstPin" in file(files, "AccountPinRangeExport.kt"))
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
+    }
 }

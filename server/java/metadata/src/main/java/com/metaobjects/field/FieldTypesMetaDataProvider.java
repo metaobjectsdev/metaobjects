@@ -70,6 +70,8 @@ public class FieldTypesMetaDataProvider implements MetaDataTypeProvider {
         InetField.registerTypes(registry);
         DurationField.registerTypes(registry);
 
+        registry.registerModelRule(CredentialByViewRule.INSTANCE, CredentialByViewRule.PROVIDER_ID);
+
         log.debug("Field types registered via provider");
     }
 

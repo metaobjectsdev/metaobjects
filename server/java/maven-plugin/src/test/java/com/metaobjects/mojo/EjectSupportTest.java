@@ -329,7 +329,8 @@ public class EjectSupportTest {
                 "com.metaobjects.generator.kotlin.KotlinEnumEmitter",
                 "com.metaobjects.generator.kotlin.KotlinDecimalWireEmitter",
                 "com.metaobjects.generator.kotlin.KotlinCrossFieldRules",
-                "com.metaobjects.generator.kotlin.KotlinDurationWireEmitter"), entity.sources());
+                "com.metaobjects.generator.kotlin.KotlinDurationWireEmitter",
+                "com.metaobjects.generator.kotlin.KotlinRedaction"), entity.sources());
         assertTrue(entity.resourceOf("com.metaobjects.generator.kotlin.KotlinDecimalWireEmitter")
                 .endsWith("/kotlin/KotlinDecimalWireEmitter.kt"));
         assertTrue(entity.resourceOf("com.metaobjects.generator.kotlin.KotlinEnumEmitter"),

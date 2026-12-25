@@ -47,6 +47,7 @@ pub mod repository;
 pub mod requirements_docs;
 pub mod rules_names;
 pub mod security_tests;
+pub mod sent_secrets;
 pub mod service;
 pub mod service_routes;
 pub mod sha256;

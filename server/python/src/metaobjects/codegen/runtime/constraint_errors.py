@@ -38,12 +38,15 @@ data into a classification decision.
 
 from __future__ import annotations
 
+import re
 from typing import Any, NamedTuple
 
 __all__ = [
     "ConstraintFailure",
+    "RedactedDatabaseError",
     "classify_constraint_error",
     "pydantic_issues",
+    "redacted_database_error",
     "required_null_issues",
     "unknown_body_keys",
     "unreadable_body_issues",
@@ -85,14 +88,14 @@ class ConstraintFailure(NamedTuple):
         return {"error": self.error, "constraint": self.constraint}
 
 
-def _chain_text(exc: BaseException | None) -> str:
-    """Codes and messages for ``exc`` and everything in its chain, upper-cased.
+def _chain(exc: BaseException | None) -> list[Any]:
+    """``exc`` and everything in its chain, outermost first.
 
     Walks ``__cause__`` (``raise ... from``), ``__context__`` (an exception raised while
     handling another) and ``.orig`` (SQLAlchemy's wrapper attribute), which between them
     cover how every common persistence layer hands the driver error on.
     """
-    parts: list[str] = []
+    links: list[Any] = []
     seen: set[int] = set()
     queue: list[Any] = [exc]
     depth = 0
@@ -103,7 +106,20 @@ def _chain_text(exc: BaseException | None) -> str:
         if cur is None or id(cur) in seen:
             continue
         seen.add(id(cur))
+        links.append(cur)
 
+        for attr in ("__cause__", "__context__", "orig"):
+            nxt = getattr(cur, attr, None)
+            if nxt is not None and id(nxt) not in seen:
+                queue.append(nxt)
+
+    return links
+
+
+def _chain_text(exc: BaseException | None) -> str:
+    """Codes and messages for ``exc`` and everything in its chain, upper-cased."""
+    parts: list[str] = []
+    for cur in _chain(exc):
         for attr in _CODE_ATTRS:
             value = getattr(cur, attr, None)
             if value is not None and not callable(value):
@@ -112,12 +128,6 @@ def _chain_text(exc: BaseException | None) -> str:
             parts.append(str(cur))
         except Exception:  # noqa: BLE001 - a driver's __str__ must never break classification
             pass
-
-        for attr in ("__cause__", "__context__", "orig"):
-            nxt = getattr(cur, attr, None)
-            if nxt is not None and id(nxt) not in seen:
-                queue.append(nxt)
-
     return " ".join(parts).upper()
 
 
@@ -142,8 +152,9 @@ def _kind_of(haystack: str) -> str | None:
 def classify_constraint_error(exc: BaseException | None) -> ConstraintFailure | None:
     """The failure ``exc`` represents, or ``None`` when it is not a constraint violation.
 
-    ``None`` means the caller must RE-RAISE, so the operator keeps the full diagnostic and
-    the client gets a plain 500 carrying none of it. Classifying an unknown failure as a
+    ``None`` means the caller must RE-RAISE, so the operator keeps the diagnostic and the
+    client gets a plain 500 carrying none of it (a table that holds a credential raises
+    :func:`redacted_database_error` instead). Classifying an unknown failure as a
     constraint violation would tell the caller a falsehood.
     """
     haystack = _chain_text(exc)
@@ -158,6 +169,61 @@ def classify_constraint_error(exc: BaseException | None) -> ConstraintFailure | 
     # request itself got wrong. Both are client errors — neither is a 500.
     status = 409 if kind in (_FOREIGN_KEY, _UNIQUE) else 400
     return ConstraintFailure(status=status, constraint=kind)
+
+
+#: Class names that mark a database error, matched by NAME anywhere in an exception's MRO so
+#: this module imports no driver: DB-API 2's own bases, SQLAlchemy's and asyncpg's.
+_DATABASE_ERROR_NAMES = frozenset(
+    {"DatabaseError", "InterfaceError", "PendingRollbackError", "PostgresError", "StatementError"}
+)
+
+#: What an error CODE looks like (``22001``, ``1406``, ``SQLITE_FULL``). A driver attribute is
+#: reported only when it matches: psycopg2's ``pgerror`` is the whole message, row values included.
+_CODE_SHAPE = re.compile(r"[A-Z0-9_]{1,40}")
+
+#: Where a driver names the schema object at fault: psycopg's ``diag``, asyncpg's own attributes.
+_SCHEMA_ATTRS = ("constraint_name", "table_name", "column_name")
+
+
+class RedactedDatabaseError(RuntimeError):
+    """A database error with everything that could carry a stored value taken out."""
+
+
+def _error_code(link: Any) -> str | None:
+    for attr in _CODE_ATTRS:
+        value = getattr(link, attr, None)
+        if isinstance(value, (str, int)) and _CODE_SHAPE.fullmatch(str(value)):
+            return str(value)
+    return None
+
+
+def redacted_database_error(subject: str, exc: BaseException) -> RedactedDatabaseError | None:
+    """``exc`` without its text, or ``None`` when no database error is in its chain.
+
+    A write route over a table that holds a credential raises this in place of a database
+    error it does not recognise. The framework logs what a handler raises, and a driver's
+    text can carry the row: SQLAlchemy prints the statement's parameters, Postgres a
+    ``DETAIL`` line. The error raised instead names the entity (``subject``), each error's
+    type and code and, where the driver tells, the constraint, table and column; it keeps the
+    original traceback. An error that is not the database's is the application's own to word,
+    so it passes through (``None``).
+    """
+    links = _chain(exc)
+    if not any(c.__name__ in _DATABASE_ERROR_NAMES for link in links for c in type(link).__mro__):
+        return None
+
+    parts: list[str] = []
+    for link in links:
+        code = _error_code(link)
+        parts.append(type(link).__name__ + (f" (code {code})" if code else ""))
+    for attr in _SCHEMA_ATTRS:
+        for link in links:
+            name = getattr(link, attr, None) or getattr(getattr(link, "diag", None), attr, None)
+            if isinstance(name, str):
+                parts.append(f"{attr.removesuffix('_name')} {name}")
+                break
+    message = f"{subject} write failed: {'; '.join(parts)}. The driver's text is left out: it can carry a secret."
+    return RedactedDatabaseError(message).with_traceback(exc.__traceback__)
 
 
 # ---------------------------------------------------------------------------

@@ -52,14 +52,6 @@ export const CONFIG_DEFINITION: PackDefinition = {
       "children": [
         {
           "type": "attr",
-          "subType": "boolean",
-          "name": "secret",
-          "min": 0,
-          "max": 1,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
-        },
-        {
-          "type": "attr",
           "subType": "string",
           "name": "envName",
           "min": 0,

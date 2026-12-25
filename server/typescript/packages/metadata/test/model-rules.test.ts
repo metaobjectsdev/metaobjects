@@ -12,9 +12,10 @@ import { modelRulesOf, type ModelRule, type RegisteredModelRule } from "../src/m
 import { DEFAULT_IS_EXPRESSION_RULE_ID } from "../src/persistence/db/default-expression.js";
 import { SYSTEMS_CORE_PROVIDER_ID } from "../src/core/systems/systems-provider.js";
 
-/** The rules every core registry carries: the db provider's (default-expression.ts), then the
- *  systems provider's (systems-rules.ts). */
+/** The bundled providers' own rules: core's `credential-by-view`, the db provider's (default-expression.ts),
+ *  then the systems provider's (systems-rules.ts). */
 const CORE_RULES = [
+  ["credential-by-view", "metaobjects-core-types"],
   [DEFAULT_IS_EXPRESSION_RULE_ID, "metaobjects-db"],
   ["apis", SYSTEMS_CORE_PROVIDER_ID],
   ["extracts", SYSTEMS_CORE_PROVIDER_ID],
@@ -65,7 +66,7 @@ describe("TypeRegistry.registerModelRule", () => {
     expect(registry.modelRules()).toEqual([{ rule: expect.objectContaining({ id: "loose" }), providerId: undefined }]);
   });
 
-  test("of the bundled providers, only db (default-is-expression) and systems (apis, extracts, schedules, security) register rules", () => {
+  test("the bundled providers register credential-by-view (core), default-is-expression (db) and apis, extracts, schedules, security (systems)", () => {
     expect(ids(composeRegistry(coreProviders).modelRules())).toEqual(CORE_RULES);
   });
 

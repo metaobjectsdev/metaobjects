@@ -167,8 +167,26 @@ public static class ExtractDelegateEmitter
         {
             foreach (var f in Fr010FieldMapping.Fields(vo))
                 w.Line($"public {NestedMirrorType(f, root, config, ns)} {f.Name} {{ get; init; }}");
+            WriteTextForm(w, vo);
         }
         return new EmittedFile(OutputPaths.Of(vo, config, $"{name}.g.cs"), w.ToString()) { SourceNode = vo.ResolutionKey() };
+    }
+
+    /// <summary>A record prints every member; one that holds a credential prints the others only, so a
+    /// logged reply never carries it. Nothing is written when it holds none.</summary>
+    private static void WriteTextForm(CsWriter w, MetaData vo)
+    {
+        var fields = Fr010FieldMapping.Fields(vo).OfType<MetaField>().ToList();
+        if (!fields.Any(InstanceArtifacts.IsCredentialField)) return;
+        var shown = fields.Where(f => !InstanceArtifacts.IsCredentialField(f)).Select(f => f.Name).ToList();
+        w.Blank();
+        w.Line("// Leaves the credentials out of the record's text.");
+        using (w.Braced("private bool PrintMembers(global::System.Text.StringBuilder builder)"))
+        {
+            for (var i = 0; i < shown.Count; i++)
+                w.Line($"builder.Append(\"{(i == 0 ? "" : ", ")}{shown[i]} = \").Append((object?)this.{shown[i]});");
+            w.Line($"return {(shown.Count > 0 ? "true" : "false")};");
+        }
     }
 
     // =========================================================================

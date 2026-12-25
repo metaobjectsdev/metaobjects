@@ -1,16 +1,22 @@
 package com.metaobjects.integration.kotlin.api.generated
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.metaobjects.generator.kotlin.KotlinEntityGenerator
 import com.metaobjects.generator.kotlin.KotlinExposedTableGenerator
 import com.metaobjects.generator.kotlin.KotlinRepositoryGenerator
 import com.metaobjects.metadata.ktx.loadString
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.SourceFile
+import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * FR-035 Phase 2 — the REAL gate for [KotlinRepositoryGenerator]. A golden pins the emitted
@@ -364,6 +370,75 @@ class RepositoryGeneratorRunTest {
     @Test
     fun `uuid-PK repository — insert returns generated uuid, findById, patch keeps omitted col, delete`() {
         runRepoScenario("repo-uuid", uuidFixture, "DocRepoDriver", uuidDriver, "jdbc:h2:mem:repo_uuid;DB_CLOSE_DELAY=-1;MODE=PostgreSQL")
+    }
+
+    // --- a table that holds a credential -----------------------------------------------------
+    private val secretFixture = """{
+      "metadata.root": { "package": "acme::repo", "children": [
+        { "object.entity": { "name": "Login", "children": [
+            { "source.rdb":   { "@table": "logins" } },
+            { "field.long":   { "name": "id" } },
+            { "field.string": { "name": "label", "@required": true, "@maxLength": 200 } },
+            { "field.string": { "name": "pinHash", "@required": true, "@maxLength": 200, "@secret": true } },
+            { "identity.primary": { "@fields": "id", "@generation": "increment" } },
+            { "identity.secondary": { "name": "byPin", "@fields": "pinHash" } }
+        ] } }
+      ] }
+    }""".trimIndent()
+
+    // No outer transaction: the repository's own must be the one Exposed logs the failure of.
+    private val secretDriver = """
+        package acme.repo
+        import java.sql.SQLException
+        import org.jetbrains.exposed.sql.Database
+        import org.jetbrains.exposed.sql.SchemaUtils
+        import org.jetbrains.exposed.sql.transactions.transaction
+
+        object LoginRepoDriver {
+            fun run(jdbcUrl: String): String {
+                val db = Database.connect(jdbcUrl, driver = "org.h2.Driver")
+                transaction(db) {
+                    SchemaUtils.create(LoginTable)
+                    exec("ALTER TABLE logins ADD CONSTRAINT label_ck CHECK (label <> 'bad')")
+                }
+                val repo = LoginRepositoryBase()
+                val id = repo.insert(Login(label = "a", pinHash = "stored-pin-1")).id!!
+                check(repo.findByPinHash("stored-pin-1")?.id == id) { "finder" }
+                fun fails(what: String, write: () -> Unit) {
+                    val e = try { write(); null } catch (e: SQLException) { e } ?: error(what + " did not fail")
+                    val text = e.stackTraceToString()
+                    check("stored-pin" !in text) { what + " carries the secret: " + text }
+                    check("Login database call failed" in text && e.sqlState != null) { what + " says too little: " + text }
+                }
+                fails("insert") { repo.insert(Login(label = "bad", pinHash = "stored-pin-2")) }
+                fails("update") { repo.update(id, Login(id = id, label = "bad", pinHash = "stored-pin-3")) }
+                fails("patch") { repo.patch(id) { it[LoginTable.label] = "bad" } }
+                check(repo.findById(id)?.label == "a") { "a failed write was not rolled back" }
+                transaction(db) { SchemaUtils.drop(LoginTable) }
+                fails("finder") { repo.findByPinHash("stored-pin-1") }
+                fails("delete") { repo.delete(id) }
+                return "OK"
+            }
+        }
+    """.trimIndent()
+
+    @Test
+    fun `a repository over a table with a credential never throws or logs its value`() {
+        val root = LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME) as Logger
+        val logs = ListAppender<ILoggingEvent>().apply { start() }
+        root.addAppender(logs)
+        try {
+            runRepoScenario(
+                "repo-secret", secretFixture, "LoginRepoDriver", secretDriver,
+                "jdbc:h2:mem:repo_secret;DB_CLOSE_DELAY=-1;MODE=PostgreSQL", mapOf("emitIndexFinders" to "true"),
+            )
+        } finally {
+            root.detachAppender(logs)
+        }
+        val warnings = logs.list.filter { it.level.isGreaterOrEqual(Level.WARN) }
+            .map { it.formattedMessage + " " + (it.throwableProxy?.message ?: "") }
+        assertTrue(warnings.any { "Login database call failed" in it }, "Exposed logged no failed attempt: $warnings")
+        assertTrue(warnings.none { "stored-pin" in it }, warnings.joinToString("\n"))
     }
 
     private fun runRepoScenario(

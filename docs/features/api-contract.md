@@ -784,7 +784,14 @@ Two marks narrow what the generated routes accept and send, in every port (#484)
 | Mark | Create, PATCH, PUT | List, get, and the echo of a write |
 |---|---|---|
 | `@formExclude: true` | the field is **ignored** | returned |
-| a child `view.password` (a credential) | the field is **ignored** | **never returned** (the key is absent, not `null`) |
+| `@secret: true` (or deprecated child `view.password`, a credential) | the field is **ignored** | **never returned** (the key is absent, not `null`) |
+
+Declare credentials on the field with `@secret: true`; keep `view.password` only when a UI form should
+mask an input. Marking a credential through `view.password` alone still works during the deprecation window,
+but every port's `verify` advises `WARN_CREDENTIAL_BY_VIEW` on any field with `view.password` and no
+`@secret: true`, and `meta upgrade --apply` adds `@secret: true` (JSON) / `secret: true` (YAML) beside each
+`view.password`, except on a value object's member, which it reports instead (see
+[value objects](#a-secret-inside-a-value-object)).
 
 A value for an ignored field is dropped, never rejected: the request answers `200` or `201` as if the key
 were absent, and a present `null` does not clear it. That is the rule for every key outside the settable
@@ -863,16 +870,57 @@ and its order leaks it): the allowlist is built without it, so a request that na
 the allowlist does not hold (`400` `invalid_filter_field` or `invalid_sort`, naming the field). On a single-table (TPH) hierarchy the mark holds for the shared column: a column one subtype marks as a credential is on no allowlist of the base or of any subtype. A generated route will not return a credential. If the
 design needs one, record the need as a requirement with a test before you add any route for it. Generated forms and the api docs omit both kinds of field as well.
 
-**Known limit:** a credential (`view.password`) declared on a value-object member is not listed, checked or
-stripped. Only an entity's top-level fields count, and stripping does not recurse into nested objects. Declare
-credentials as top-level entity fields.
+A declared operation is held to the same rule. When its `@outputRef` is an entity, a projection or a report, the
+generated operation route leaves that object's credentials out of the answer, for each row of a `@many` answer.
+
+#### A secret inside a value object
+
+Generated routes leave credentials out of the row's own fields. An object nested in the row, or a value object an
+operation answers with, is sent whole. So every port **refuses to generate** a route whose answer would carry a
+`@secret` member of such an object, at any depth and inside arrays and maps too:
+
+```
+Account would send the @secret member "pin" of "Settings" (settings.pin): an object inside an
+answer, or a value object, is sent whole. Move the secret to the entity, as a field of its own,
+where the generated routes leave it out.
+```
+
+Two ways out: move the secret to the entity, or mark the whole object field `@secret: true` on the entity, which
+leaves the object out. Loading such a model, and generating anything that sends no answer (the entity, its DTO, the
+queries, the `service` shells), stay allowed.
+
+The deprecated mark does not do this. A `view.password` on a value object's member still generates, and **its value
+is sent**: the view only masks a form input. `verify` says so under `WARN_CREDENTIAL_BY_VIEW`, and
+`meta upgrade --apply` does not add `@secret` there, because that would turn a working build into a refusal; it
+names the member so that you can move it.
 
 A served report is covered too. A report column is derived from its `@of` field, and a derived column keeps
 that field's credential mark, so a report that groups by a credential (or takes its `min` or `max`) never
 returns the column, its `report-export` output has no column for it, and it is neither filterable nor sortable
 (a report's other columns all are, so this one is taken out). `count` over a credential is a number and is returned.
 
-`fixtures/api-contract-conformance/secret-fields/` pins this in the generated lane of every port.
+`fixtures/api-contract-conformance/secret-fields/` pins this in the generated lane of every port, and
+`operations/secret-left-out` pins the operation answers.
+
+#### Logs and text
+
+A database error on a table that holds a credential is thrown and logged without the driver's text, because that
+text can quote the row (Postgres adds `Failing row contains (...)`). What is left is the entity, the kind of
+error, the SQLSTATE or driver code, and the original stack trace. In Kotlin the generated controller and
+repository replace the error inside the transaction, because Exposed logs every failed attempt itself; what they
+throw is a `java.sql.SQLException` with the same SQLSTATE, not an `ExposedSQLException`.
+
+The generated types leave credentials out of their text form (Java, Kotlin and C# records, Python models, Rust
+`Debug`), so a logged object does not show one.
+
+Libraries under your own code log for themselves, and the generated code cannot stop them:
+
+- **Java.** Your repository is yours. If its library logs the driver's message, as Hibernate does, set
+  `logServerErrorDetail=false` on the Postgres JDBC URL.
+- **Kotlin.** Exposed prints each statement with its values when its logger is at `DEBUG`. Keep it above that in
+  production.
+- **C#.** EF Core leaves values out unless you call `EnableSensitiveDataLogging()`, and Npgsql leaves the row out
+  unless you set `Include Error Detail=true`. Use neither in production.
 
 ## Defaults on create
 

@@ -382,7 +382,7 @@ public static class SecurityTestsWalk
         {
             if (!CSharpNaming.IsRequired(obj, f)) continue;
             if (pkFields.Contains(f.Name)) continue;
-            if (f.Children().Any(c => (c.Type == "view" && c.SubType == "password") || c.Type == "origin")) continue;
+            if (InstanceArtifacts.IsCredentialField(f) || f.Children().Any(c => c.Type == "origin")) continue;
             if (f.Attr("formExclude") is true || f.Attr("autoSet") is not null) continue;
             var mut = f.Attr("mutability") as string;
             if (mut == "readOnly" || (isUpdate && mut == "writeOnce")) continue;

@@ -45,6 +45,7 @@ import com.metaobjects.generator.spring.SpringNamesGenerator;
 import com.metaobjects.generator.spring.SpringOutputParserGenerator;
 import com.metaobjects.generator.spring.SpringOutputPromptGenerator;
 import com.metaobjects.generator.spring.SpringRecordBuilder;
+import com.metaobjects.generator.spring.SpringRedaction;
 import com.metaobjects.generator.spring.SpringRenderHelperGenerator;
 import com.metaobjects.generator.spring.SpringRepositoryGenerator;
 import com.metaobjects.generator.spring.SpringValueObjectGenerator;
@@ -297,11 +298,14 @@ public final class GeneratorRegistry {
             BaseObjectCodeWriter.class.getName(), JavaCodeWriter.class.getName(),
             PojoAwareCodeWriter.class.getName(), ValueObjectCodeWriter.class.getName());
 
-    /** The shared and externally-provided enum files, the enum declaration's text, and the builder
-     *  a generated record carries: emit code the DTO and value-object generators each call, so each takes a copy. */
+    /** How a controller and the service routes leave credentials out of the rows they send. */
+    private static final List<String> REDACTION_EMIT = List.of(SpringRedaction.class.getName());
+
+    /** The shared and externally-provided enum files, the enum declaration's text, the builder and
+     *  the credential-free {@code toString} a generated record carries: emit code the DTO and value-object generators each call, so each takes a copy. */
     private static final List<String> RECORD_EMIT = List.of(
             Fr019SharedEnum.class.getName(), SpringEnumWriter.class.getName(),
-            SpringRecordBuilder.class.getName());
+            SpringRecordBuilder.class.getName(), SpringRedaction.class.getName());
 
     /** The enum emit the output parser calls. */
     private static final List<String> ENUM_EMIT = List.of(
@@ -406,7 +410,7 @@ public final class GeneratorRegistry {
                 ejectPath(JavaObjectCodeGenerator.class), List.of(), null, ENTITY_EMIT);
         register(m, "routes", SpringControllerGenerator.class.getName(),
                 "Per-entity Spring @RestController endpoint surface.", Tier.NATIVE, Layer.API,
-                ejectPath(SpringControllerGenerator.class), ROUTES_RUNTIME);
+                ejectPath(SpringControllerGenerator.class), ROUTES_RUNTIME, null, REDACTION_EMIT);
         register(m, "output-parser", SpringOutputParserGenerator.class.getName(),
                 "Per-template response parser: a strict parse that rejects a reply not matching the "
                     + "@responseRef shape, plus a tolerant, never-throwing extractLenient. [Emitted code imports "
@@ -491,7 +495,7 @@ public final class GeneratorRegistry {
                     + "and path: reads and validates the input, resolves the actor, calls the <Stem>Service.",
                 Tier.NATIVE, Layer.API, ejectPath(SpringServiceRoutesGenerator.class), List.of("CanonicalDecimal",
                         "PatchValidationException", "RecordComponentNames", "ServiceRefusal", "UnknownBodyKeys", "UnreadableBody",
-                        "ValidationIssues"));
+                        "ValidationIssues"), null, REDACTION_EMIT);
         register(m, "requirement-tests", JUnitRequirementTestsGenerator.class.getName(),
                 "Per-package JUnit Jupiter tests, one per tested requirement, each calling a project-owned "
                     + "witness class through a generated interface; a live test with no witness fails and a "

@@ -45,8 +45,18 @@ import type { RewriteChange, RewriteRefusal, RewriteOpts, RewriteResult } from "
 import { authoredBaseRefusal, defaultExpressionInWindow, hasDefaultExpressionScope } from "../vocabulary-rewrite.js";
 import { FIELD_ATTR_DB_DEFAULT } from "../persistence/db/db-constants.js";
 import { databaseDefaultSpelling } from "../persistence/db/default-expression.js";
-import { TYPE_FIELD } from "../shared/base-types.js";
-import { FIELD_ATTR_DEFAULT } from "./field/field-constants.js";
+import { FIELD_ATTR_DEFAULT, FIELD_ATTR_SECRET } from "./field/field-constants.js";
+import { TYPE_FIELD, TYPE_OBJECT } from "../shared/base-types.js";
+import { RESERVED_KEY_CHILDREN, RESERVED_KEY_NAME } from "../shared/structural.js";
+import {
+  VIEW_PASSWORD_KEY,
+  VIEW_PASSWORD_SECRET_SINCE,
+  declaredNodes,
+  secretNotice,
+  type DeclaredNode,
+  type EnclosingObject,
+  type RewriteNotice,
+} from "../credential-rewrite.js";
 
 /**
  * A rewrite result that can also report "I could not read this file".
@@ -192,19 +202,47 @@ interface NodeBody {
  * value of a `children:` pair, so it is reached by recursion and never mistaken for a
  * sibling.
  */
-function eachNodeBody(node: unknown, visit: (typeKey: string, body: NodeBody) => void): void {
+function eachNodeBody(
+  node: unknown,
+  visit: (typeKey: string, body: NodeBody, owner: EnclosingObject | undefined) => void,
+  owner?: EnclosingObject,
+): void {
   if (isMap(node)) {
     for (const pair of node.items) {
       const k = keyText(pair.key);
       if (k !== undefined && (TYPE_KEY.test(k) || FIELD_TYPE_KEY.test(k)) && isMap(pair.value)) {
-        visit(k.endsWith("[]") ? k.slice(0, -2) : k, { items: pair.value.items as Pair[], flow: pair.value.flow === true });
+        visit(k.endsWith("[]") ? k.slice(0, -2) : k, {
+          items: pair.value.items as Pair[],
+          flow: pair.value.flow === true,
+        }, owner);
       }
-      if (pair.value != null) eachNodeBody(pair.value, visit);
+      const inner = k?.startsWith(`${TYPE_OBJECT}.`) && isMap(pair.value)
+        ? { typeKey: k, name: ownName(pair.value.items as Pair[]) }
+        : owner;
+      if (pair.value != null) eachNodeBody(pair.value, visit, inner);
     }
     return;
   }
   if (isSeq(node)) {
-    for (const item of node.items) eachNodeBody(item as Node, visit);
+    for (const item of node.items) eachNodeBody(item as Node, visit, owner);
+  }
+}
+
+/** The node's own `name`, or "" when it declares none. */
+function ownName(items: readonly Pair[]): string {
+  const value = items.find((p) => keyText(p.key) === RESERVED_KEY_NAME)?.value;
+  return keyText(value) ?? "";
+}
+
+/** What one raw YAML document declares; nothing when it does not parse. */
+export function yamlDeclaredNodes(source: string): DeclaredNode[] {
+  const doc = parseDocument(source);
+  if (doc.errors.length > 0) return [];
+  try {
+    return declaredNodes(doc.toJS());
+  } catch {
+    // An alias that names no anchor is only found here; `meta verify` owns reporting it.
+    return [];
   }
 }
 
@@ -247,6 +285,7 @@ function suppliesText(pair: Pair): boolean {
 export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): YamlRewriteResult {
   const changes: RewriteChange[] = [];
   const refusals: RewriteRefusal[] = [];
+  const notices: RewriteNotice[] = [];
   const edits: { start: number; end: number; text: string }[] = [];
 
   const lineCounter = new LineCounter();
@@ -255,7 +294,7 @@ export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): Yam
   // correct: `meta verify` owns malformed YAML, and guessing at spans in a broken file is
   // how a fixer corrupts one.
   if (doc.errors.length > 0 || doc.contents == null) {
-    return { text: source, changes, refusals, unparseable: true };
+    return { text: source, changes, refusals, notices, unparseable: true };
   }
 
   const lineOf = (offset: number): number => lineCounter.linePos(offset).line;
@@ -274,7 +313,7 @@ export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): Yam
   // IT SEES ONLY THIS NODE'S OWN KEYS. A node declaring `expr` while INHERITING `fields`
   // through `extends` contradicts itself in the loaded model and not on the page; no
   // raw-document rewriter can resolve a super-reference, so that stays the loader's refusal.
-  eachNodeBody(doc.contents, (typeKey, body) => {
+  eachNodeBody(doc.contents, (typeKey, body, owner) => {
     for (const c of ATTR_CONTRADICTIONS) {
       if (opts.maxVersion !== undefined && !atOrBefore(c.since, opts.maxVersion)) continue;
       if (!contradictionScopeMatches(c, typeKey)) continue;
@@ -299,6 +338,51 @@ export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): Yam
           to: `(removed — ${c.keep} keys this node)`,
           line: lineOf(span.keyStart),
         });
+      }
+    }
+
+    // ── Credential marker migration (1.4.0): add `secret: true` beside `view.password` ──
+    if (
+      typeKey.startsWith(`${TYPE_FIELD}.`) &&
+      (opts.maxVersion === undefined || atOrBefore(VIEW_PASSWORD_SECRET_SINCE, opts.maxVersion)) &&
+      !body.items.some((p) => bareKey(p) === FIELD_ATTR_SECRET)
+    ) {
+      const childrenPair = body.items.find((p) => bareKey(p) === RESERVED_KEY_CHILDREN);
+      if (childrenPair !== undefined && isSeq(childrenPair.value)) {
+        let viewPasswordOffset: number | undefined;
+        for (const item of childrenPair.value.items) {
+          if (!isMap(item)) continue;
+          const vp = (item.items as Pair[]).find((p) => keyText(p.key) === VIEW_PASSWORD_KEY);
+          if (vp !== undefined) {
+            viewPasswordOffset = pairSpan(vp)?.keyStart;
+            break;
+          }
+        }
+        const childrenSpan = viewPasswordOffset !== undefined ? pairSpan(childrenPair) : undefined;
+        const notice = viewPasswordOffset !== undefined
+          ? secretNotice(ownName(body.items), owner, opts.valueObjectParts)
+          : undefined;
+        if (viewPasswordOffset !== undefined && notice !== undefined) {
+          notices.push({ ...notice, line: lineOf(viewPasswordOffset) });
+        } else if (viewPasswordOffset !== undefined && childrenSpan !== undefined) {
+          let insertText: string;
+          if (body.flow) {
+            insertText = `${FIELD_ATTR_SECRET}: true, `;
+          } else {
+            let lineStart = childrenSpan.keyStart;
+            while (lineStart > 0 && source[lineStart - 1] !== "\n") lineStart--;
+            const prefix = source.slice(lineStart, childrenSpan.keyStart);
+            const indent = /^[ \t]*$/.test(prefix) ? prefix : " ".repeat(prefix.length);
+            insertText = `${FIELD_ATTR_SECRET}: true\n${indent}`;
+          }
+          edits.push({ start: childrenSpan.keyStart, end: childrenSpan.keyStart, text: insertText });
+          changes.push({
+            attr: FIELD_ATTR_SECRET,
+            from: VIEW_PASSWORD_KEY,
+            to: `${FIELD_ATTR_SECRET}: true`,
+            line: lineOf(viewPasswordOffset),
+          });
+        }
       }
     }
   });
@@ -418,5 +502,5 @@ export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): Yam
   let text = source;
   for (const e of edits) text = text.slice(0, e.start) + e.text + text.slice(e.end);
 
-  return { text, changes, refusals, unparseable: false };
+  return { text, changes, refusals, notices, unparseable: false };
 }

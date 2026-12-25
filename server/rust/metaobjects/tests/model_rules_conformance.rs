@@ -243,10 +243,12 @@ fn the_bundled_providers_register_their_rules_in_order() {
         .iter()
         .map(|r| (r.rule.id(), r.provider_id.as_deref()))
         .collect();
+    let core = Some("metaobjects-core-types");
     let systems = Some("metaobjects-systems-core");
     assert_eq!(
         ids,
         [
+            ("credential-by-view", core),
             ("default-is-expression", Some("metaobjects-db")),
             ("apis", systems),
             ("extracts", systems),
@@ -321,4 +323,61 @@ fn a_panicking_rule_is_reported_and_the_next_rule_runs() {
         ]
     );
     assert_eq!(result.summary.map(|s| (s.rules, s.providers)), Some((2, 1)));
+}
+
+#[test]
+fn credential_by_view_rule_advises_on_view_password_without_secret() {
+    let registry = compose_registry(&core_providers()).unwrap();
+    let model = r#"{
+      "metadata.root": { "package": "acme::auth", "children": [
+        { "field.string": { "name": "LegacyPw", "abstract": true, "children": [ { "view.password": {} } ] } },
+        { "field.string": { "name": "SecretBase", "abstract": true, "@secret": true } },
+        { "object.entity": { "name": "Account", "children": [
+          { "field.long": { "name": "id" } },
+          { "field.string": { "name": "legacyDirect", "children": [ { "view.password": {} } ] } },
+          { "field.string": { "name": "legacyInherited", "extends": "LegacyPw" } },
+          { "field.string": { "name": "migrated", "@secret": true, "children": [ { "view.password": {} } ] } },
+          { "field.string": { "name": "inheritedSecret", "extends": "SecretBase", "children": [ { "view.password": {} } ] } },
+          { "field.string": { "name": "secretOnly", "@secret": true } },
+          { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+        ] } }
+      ] }
+    }"#;
+    let loaded = Loader::new(&registry)
+        .strict(true)
+        .load_sources(&[("meta.auth.json".to_string(), model.to_string())]);
+    assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+    let none = BTreeSet::new();
+    let view = ModelView {
+        tree: &loaded.tree,
+        root: loaded.root,
+        imported_packages: &none,
+        reference_nodes: &none,
+    };
+    let result = check_model_rules(&view, &loaded.model_rules, &ModelRuleContext::default());
+    let paths: Vec<(&str, &str, Option<&str>)> = result
+        .diagnostics
+        .iter()
+        .map(|d| (d.severity.as_str(), d.code.as_str(), d.path.as_deref()))
+        .collect();
+    assert_eq!(
+        paths,
+        vec![
+            (
+                "warn",
+                "WARN_CREDENTIAL_BY_VIEW",
+                Some("acme::auth::LegacyPw")
+            ),
+            (
+                "warn",
+                "WARN_CREDENTIAL_BY_VIEW",
+                Some("acme::auth::Account.legacyDirect")
+            ),
+        ]
+    );
+    assert!(
+        result.diagnostics[1]
+            .message
+            .contains("view.password without @secret: true")
+    );
 }

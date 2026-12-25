@@ -45,11 +45,10 @@ from ..field.field_constants import (
     FIELD_ATTR_PRECISION,
     FIELD_ATTR_REQUIRED,
     FIELD_ATTR_SCALE,
+    FIELD_ATTR_SECRET,
     FIELD_ATTR_STORAGE,
     FIELD_ATTR_VALUES,
 )
-from ...presentation.view.meta_view import MetaView
-from ...presentation.view.view_constants import VIEW_SUBTYPE_PASSWORD
 from ..field.credential import is_credential_field
 from ..field.meta_field import MetaField
 from ..object.meta_object import MetaObject
@@ -100,10 +99,10 @@ def _derived_field(f: ReportField) -> MetaField:
         if src.resolved_is_array():
             field.is_array = True
         # #484: a credential stays one through derivation (resolving read: an inherited
-        # ``view.password`` counts), so every generator and runtime that reads this model
-        # hides the column like an entity credential.
+        # ``@secret`` or ``view.password`` counts), so every generator and runtime that reads
+        # this model hides the column like an entity credential.
         if is_credential_field(src):
-            field.add_child(MetaView(TYPE_VIEW, VIEW_SUBTYPE_PASSWORD, VIEW_SUBTYPE_PASSWORD))
+            field.set_attr(FIELD_ATTR_SECRET, True)
     # Table C (Plan 3): a report author has no node to put @filterable on, so every
     # derived field that has a filter band is filterable. Set on this detached model
     # only; no vocabulary is added and the declared tree is not touched. Imported here

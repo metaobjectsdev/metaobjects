@@ -224,7 +224,7 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo): Gr
       if (credential !== undefined) {
         throw new Error(
           `dataGrid layout "${grid.name}" on entity "${entity.name}" has @filter over credential ` +
-            `field "${credential}" (it declares a view.password). A credential is never filterable: ` +
+            `field "${credential}" (it is marked @secret or declares view.password). A credential is never filterable: ` +
             "remove the clause from @filter.",
         );
       }

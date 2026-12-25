@@ -10,7 +10,7 @@ export const STORE_PRODUCT_INFISICAL = "infisical";
 export const STORE_KEY_PROJECT = "project";
 export const STORE_KEY_ENV = "env";
 
-export const FIELD_ATTR_SECRET = "secret";
+export { FIELD_ATTR_SECRET } from "@metaobjectsdev/metadata";
 export const FIELD_ATTR_ENV_NAME = "envName";
 export const FIELD_ATTR_PHASE = "phase";
 

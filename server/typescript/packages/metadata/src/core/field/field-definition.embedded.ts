@@ -71,6 +71,14 @@ export const FIELD_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "When true, the field gets a column-level UNIQUE constraint."
+        },
+        {
+          "type": "attr",
+          "subType": "boolean",
+          "name": "secret",
+          "min": 0,
+          "max": 1,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
         }
       ]
     },

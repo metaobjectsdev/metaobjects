@@ -303,6 +303,7 @@
                     <include>KotlinExtractSchemaEmitter.kt</include>
                     <include>KotlinOutputFormatSpecEmitter.kt</include>
                     <include>KotlinCrossFieldRules.kt</include>
+                    <include>KotlinRedaction.kt</include>
                   </includes>
                 </resource>
                 <!-- "api-docs": the generator, the page IR, the builder that fills it, the renderer and

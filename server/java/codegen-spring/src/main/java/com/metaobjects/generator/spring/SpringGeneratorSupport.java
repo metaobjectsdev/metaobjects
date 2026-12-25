@@ -112,15 +112,38 @@ public final class SpringGeneratorSupport {
     public static final String ATTR_FORM_EXCLUDE = "formExclude";
 
     /**
-     * #484 — a credential: the field declares (or inherits, ADR-0039) a child {@code view.password}.
-     * A credential is never returned by a generated route and never written through one.
+     * #484 — a credential: the field carries {@code @secret: true} or declares (or inherits,
+     * ADR-0039) a child {@code view.password}. A credential is never returned by a generated
+     * route and never written through one.
      */
     public static boolean isCredentialField(MetaField field) {
-        for (Object child : field.getViews()) {
-            com.metaobjects.view.MetaView view = (com.metaobjects.view.MetaView) child;
-            if (com.metaobjects.view.PresentationView.SUBTYPE_PASSWORD.equals(view.getSubType())) return true;
+        return com.metaobjects.field.CredentialFields.isCredential((MetaField<?>) field);
+    }
+
+    /**
+     * Refuse an answer of {@code entity}'s rows ({@code subject} names who answers) that would carry a
+     * {@code @secret} member the route cannot leave out: one inside an object the DTO carries. The DTO
+     * of a TPH base is the union of its subtypes and carries no {@code field.object}.
+     */
+    public static void refuseSentSecrets(String subject, MetaObject entity, java.util.Collection<String> hidden) {
+        TphPlan.Plan plan = TphPlan.planFor(entity, entity.getLoader());
+        if (plan == null) {
+            com.metaobjects.generator.util.SentSecrets.refuse(subject, List.of(entity), hidden,
+                f -> !(f instanceof ObjectField) || isValueObjectJsonbField(f));
+            return;
         }
-        return false;
+        List<MetaObject> rows = new ArrayList<>(List.of(entity));
+        for (TphPlan.Subtype st : plan.subtypes()) rows.add(st.entity());
+        com.metaobjects.generator.util.SentSecrets.refuse(subject, rows, hidden, f -> !(f instanceof ObjectField));
+    }
+
+    /** The record component names of {@code object}'s credentials, whichever declaration in its hierarchy marks them. */
+    public static java.util.Set<String> credentialComponents(MetaObject object) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        List<String> names = com.metaobjects.generator.util.GeneratorUtil.isReport(object)
+            ? credentialNames(object) : hierarchyCredentialNames(object);
+        for (String name : names) out.add(SpringNaming.recordComponentName(name));
+        return out;
     }
 
     /**

@@ -278,6 +278,18 @@ public static class ServiceInput
 
     /// <summary>The 200 answer: <paramref name="output"/> written with the app's JSON options.</summary>
     public static IResult Ok<T>(HttpContext http, T output) => Results.Json(output, JsonOptions(http));
+
+    /// <summary>The 200 answer without its credentials: the CLR properties named <paramref name="omit"/> are
+    /// left out of the row, or of each row of a list. An answer that cannot be stripped throws
+    /// (<see cref="SerializerKeys"/>) and is never sent.</summary>
+    public static IResult Ok<T>(HttpContext http, T output, IReadOnlyCollection<string> omit)
+    {
+        var options = JsonOptions(http);
+        if (output is null) return Results.Json(output, options);
+        var node = JsonSerializer.SerializeToNode(output, output.GetType(), options);
+        SerializerKeys.StripBody(node, output, envelope: false, options, omit);
+        return Results.Json(node, options);
+    }
 }
 
 /// <summary>

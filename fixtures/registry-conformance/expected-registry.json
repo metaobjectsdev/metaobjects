@@ -714,6 +714,13 @@
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
         },
         {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
+        },
+        {
           "name": "sortable",
           "valueType": "boolean",
           "isArray": false,
@@ -857,6 +864,13 @@
           "isArray": false,
           "required": false,
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
+        },
+        {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
         },
         {
           "name": "sortable",
@@ -1010,6 +1024,13 @@
           "isArray": false,
           "required": false,
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
+        },
+        {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
         },
         {
           "name": "sortable",
@@ -1166,6 +1187,13 @@
           "isArray": false,
           "required": false,
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
+        },
+        {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
         },
         {
           "name": "sortable",
@@ -1328,6 +1356,13 @@
           "description": "Number of digits to the right of the decimal point for decimal-typed fields."
         },
         {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
+        },
+        {
           "name": "sortable",
           "valueType": "boolean",
           "isArray": false,
@@ -1473,6 +1508,13 @@
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
         },
         {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
+        },
+        {
           "name": "sortable",
           "valueType": "boolean",
           "isArray": false,
@@ -1616,6 +1658,13 @@
           "isArray": false,
           "required": false,
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
+        },
+        {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
         },
         {
           "name": "sortable",
@@ -1832,6 +1881,13 @@
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
         },
         {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
+        },
+        {
           "name": "sortable",
           "valueType": "boolean",
           "isArray": false,
@@ -1997,6 +2053,13 @@
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
         },
         {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
+        },
+        {
           "name": "sortable",
           "valueType": "boolean",
           "isArray": false,
@@ -2149,6 +2212,13 @@
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
         },
         {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
+        },
+        {
           "name": "sortable",
           "valueType": "boolean",
           "isArray": false,
@@ -2294,6 +2364,13 @@
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
         },
         {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
+        },
+        {
           "name": "sortable",
           "valueType": "boolean",
           "isArray": false,
@@ -2437,6 +2514,13 @@
           "isArray": false,
           "required": false,
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
+        },
+        {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
         },
         {
           "name": "sortable",
@@ -2594,6 +2678,13 @@
           "isArray": false,
           "required": false,
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
+        },
+        {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
         },
         {
           "name": "sortable",
@@ -2767,6 +2858,13 @@
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
         },
         {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
+        },
+        {
           "name": "sortable",
           "valueType": "boolean",
           "isArray": false,
@@ -2929,6 +3027,13 @@
           "isArray": false,
           "required": false,
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
+        },
+        {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
         },
         {
           "name": "sortable",
@@ -3097,6 +3202,13 @@
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
         },
         {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
+        },
+        {
           "name": "sortable",
           "valueType": "boolean",
           "isArray": false,
@@ -3260,6 +3372,13 @@
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
         },
         {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
+        },
+        {
           "name": "sortable",
           "valueType": "boolean",
           "isArray": false,
@@ -3412,6 +3531,13 @@
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
         },
         {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
+        },
+        {
           "name": "sortable",
           "valueType": "boolean",
           "isArray": false,
@@ -3555,6 +3681,13 @@
           "isArray": false,
           "required": false,
           "description": "When true, the field is NOT NULL. Equivalent to attaching a validator.required child. On a non-array string, generated wire-tier input validation (create/patch) additionally rejects the empty string by default — whitespace is accepted — unless an explicit validator.length @min: 0 opts back to presence-only. In-process read models never enforce this at construction."
+        },
+        {
+          "name": "secret",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
         },
         {
           "name": "sortable",

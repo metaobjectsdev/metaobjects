@@ -56,6 +56,8 @@ def test_the_corpus_operations_are_covered_with_their_routes(tmp_path: Path) -> 
         "clearDrafts": ("DELETE", "/drafts"),
         "renameNote": ("PUT", "/notes/{id}/title"),
         "noteDigest": ("GET", "/notes/{id}/noteDigest"),
+        "noteRecord": ("GET", "/notes/{id}/noteRecord"),
+        "noteRecords": ("GET", "/note-records"),
     }
     assert ops["renameNote"].keyed and ops["renameNote"].input_key_field == "noteId"
     assert ops["noteDigest"].keyed and ops["noteDigest"].input_key_field == "noteId"

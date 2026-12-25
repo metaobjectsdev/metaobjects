@@ -229,6 +229,28 @@ describe("a declared @title reaches the column header", () => {
     });
   });
 
+  describe("credential fields (@secret: true without view.password)", () => {
+    const withSecret = (grid: unknown) => SUBSCRIBER([
+      { "field.string": { name: "apiKey", "@secret": true } },
+      grid,
+    ]);
+
+    test("no @columns: @secret field is not a column", async () => {
+      const meta = await loadObject(withSecret({ "layout.dataGrid": { name: "default" } }), "Subscriber");
+      expect(buildGrid(meta).columns.map((c) => c.field)).toEqual(["id", "firstName", "subscribed", "status"]);
+    });
+
+    test("@columns naming a @secret field drops it and @defaultSortField ignores it", async () => {
+      const meta = await loadObject(
+        withSecret({ "layout.dataGrid": { name: "default", "@columns": ["firstName", "apiKey"], "@defaultSortField": "apiKey" } }),
+        "Subscriber",
+      );
+      const grid = buildGrid(meta);
+      expect(grid.columns.map((c) => c.field)).toEqual(["firstName"]);
+      expect(grid.config.defaultSort).toBeUndefined();
+    });
+  });
+
   test("clamps @pageSize to the default server ceiling (1000) or an explicit maxLimit", async () => {
     const meta = await loadObject(
       SUBSCRIBER([{ "layout.dataGrid": { name: "default", "@pageSize": 5000 } }]),

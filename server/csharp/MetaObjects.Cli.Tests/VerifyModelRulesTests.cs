@@ -92,7 +92,7 @@ public sealed class VerifyModelRulesTests : IDisposable
         var (exitCode, _, stderr) = CliProcess.Run(_tmp, Project(Model("0 2 * * *")));
 
         Assert.True(exitCode == 0, $"exit={exitCode}\nstderr={stderr}");
-        Assert.Equal(["dotnet meta verify — model rules: 5 rule(s) from 2 provider(s)."],
+        Assert.Equal(["dotnet meta verify — model rules: 6 rule(s) from 3 provider(s)."],
             Lines(stderr).Where(l => l.Contains("model rules")).ToList());
         Assert.DoesNotContain("ERR_", stderr);
     }
@@ -119,5 +119,52 @@ public sealed class VerifyModelRulesTests : IDisposable
         Assert.True(exitCode == 0, $"exit={exitCode}\nstderr={stderr}");
         Assert.Contains(Lines(stderr), l => l.StartsWith("WARN_MATVIEW_NEVER_REFRESHED [acme::Parcels.feedJob]: ", StringComparison.Ordinal));
         Assert.DoesNotContain("model rules: 1 error(s)", stderr);
+    }
+
+    [Fact]
+    public void Warn_credential_by_view_advises_on_view_password_without_secret_and_exits_0()
+    {
+        const string yaml = """
+            metadata:
+              package: acme::auth
+              children:
+                - object.entity:
+                    name: Account
+                    children:
+                      - field.long: { name: id }
+                      - field.string:
+                          name: legacyPin
+                          children:
+                            - view.password: {}
+                      - field.string:
+                          name: migratedPin
+                          secret: true
+                          children:
+                            - view.password: {}
+                      - field.string: { name: apiKey, secret: true }
+                      - identity.primary: { name: id, fields: [id] }
+                - object.value:
+                    name: Grant
+                    children:
+                      - field.string:
+                          name: code
+                          children:
+                            - view.password: {}
+            """;
+        var (exitCode, _, stderr) = CliProcess.Run(_tmp, Project(yaml));
+
+        Assert.True(exitCode == 0, $"exit={exitCode}\nstderr={stderr}");
+        Assert.Contains(
+            "WARN_CREDENTIAL_BY_VIEW [acme::auth::Grant.code]: field \"code\" of value object \"Grant\" uses " +
+            "view.password, but its value IS sent: a value object goes into an answer whole, and view.password only " +
+            "masks the form input. Move the secret to the entity, as a field of its own, and mark it @secret: true.",
+            Lines(stderr));
+        Assert.Contains(
+            "WARN_CREDENTIAL_BY_VIEW [acme::auth::Account.legacyPin]: field \"legacyPin\" uses " +
+            "view.password without @secret: true. Marking a credential through a UI view is deprecated " +
+            "and will stop hiding the field at the next major; add @secret: true (or run `meta upgrade --apply`).",
+            Lines(stderr));
+        Assert.DoesNotContain("migratedPin", stderr);
+        Assert.DoesNotContain("apiKey", stderr);
     }
 }

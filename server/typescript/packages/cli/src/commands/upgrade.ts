@@ -22,7 +22,9 @@ import { readFile, writeFile } from "node:fs/promises";
 import { extname, relative } from "node:path";
 import { resolveCollection } from "@metaobjectsdev/sdk";
 import {
+  jsonDeclaredNodes,
   rewriteDocument,
+  valueObjectParts,
   composeRegistry,
   coreProviders,
   SUBTYPE_BASE,
@@ -113,9 +115,16 @@ export async function upgradeCommand(args: string[], cwd: string): Promise<numbe
   // loaded only when the estate actually contains YAML. Importing it eagerly would pull a
   // Node-only dependency into every `meta` invocation.
   const hasYaml = files.some((f) => YAML_EXTENSIONS.has(extname(f).toLowerCase()));
-  const rewriteYaml = hasYaml
-    ? (await import("@metaobjectsdev/metadata/vocabulary-rewrite-yaml")).rewriteYamlDocument
-    : undefined;
+  const yamlArm = hasYaml ? await import("@metaobjectsdev/metadata/vocabulary-rewrite-yaml") : undefined;
+
+  // Whether a field reaches a value object can depend on another file, so every document is read
+  // before the first is rewritten.
+  const texts = new Map<string, string>();
+  for (const file of files) texts.set(file, await readFile(file, "utf8"));
+  const isYaml = (file: string): boolean => YAML_EXTENSIONS.has(extname(file).toLowerCase());
+  const parts = valueObjectParts(
+    [...texts].flatMap(([file, text]) => (isYaml(file) ? (yamlArm?.yamlDeclaredNodes(text) ?? []) : jsonDeclaredNodes(text))),
+  );
 
   // Which types have an ABSTRACT ANCHOR at `<type>.base`, derived from the core registry
   // rather than listed here: `base` is an anchor exactly when the type registers some OTHER
@@ -149,6 +158,7 @@ export async function upgradeCommand(args: string[], cwd: string): Promise<numbe
 
   const opts = {
     abstractAnchorTypes,
+    valueObjectParts: parts,
     ...(flags.maxVersion !== undefined ? { maxVersion: flags.maxVersion } : {}),
   };
 
@@ -160,13 +170,12 @@ export async function upgradeCommand(args: string[], cwd: string): Promise<numbe
   // collapse and two that differ anywhere do not.
   const rules = new Map<string, { why: string; suggestions: string[]; subjects: Set<string> }>();
 
-  for (const file of files) {
+  for (const [file, before] of texts) {
     const rel = relative(projectRoot, file);
-    const before = await readFile(file, "utf8");
 
     let r;
-    if (YAML_EXTENSIONS.has(extname(file).toLowerCase())) {
-      const y = rewriteYaml?.(before, opts);
+    if (isYaml(file)) {
+      const y = yamlArm?.rewriteYamlDocument(before, opts);
       // A document that does not parse was not examined, and must never be counted as clean.
       if (y === undefined || y.unparseable) {
         notChecked.push(rel);
@@ -177,10 +186,13 @@ export async function upgradeCommand(args: string[], cwd: string): Promise<numbe
       r = rewriteDocument(before, opts);
     }
     checked++;
-    if (r.changes.length === 0 && r.refusals.length === 0) continue;
+    if (r.changes.length === 0 && r.refusals.length === 0 && r.notices.length === 0) continue;
 
     log.info(`\n${rel}`);
-    for (const c of r.changes) log.info(`  ${c.line}: @${c.from} → ${c.to}`);
+    for (const c of r.changes) {
+      const lhs = c.from.includes(".") ? c.from : `@${c.from}`;
+      log.info(`  ${c.line}: ${lhs} → ${c.to}`);
+    }
     for (const f of r.refusals) {
       // The occurrence line is per-line information: file, line, subject, the value found.
       // The RATIONALE that goes with it is per RULE and prints once, after the listing —
@@ -201,6 +213,9 @@ export async function upgradeCommand(args: string[], cwd: string): Promise<numbe
         rule.subjects.add(f.subject);
       }
     }
+
+    // The model loads as it stands, so a notice never changes the exit code.
+    for (const n of r.notices) log.warn(`  ${n.line}: ${n.subject} — left as it is: ${n.why}`);
 
     totalChanges += r.changes.length;
     totalRefusals += r.refusals.length;

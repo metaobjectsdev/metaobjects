@@ -12,6 +12,7 @@ import com.metaobjects.generator.kotlin.KotlinCrossFieldRules
 import com.metaobjects.generator.kotlin.KotlinEnumEmitter
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinNaming
+import com.metaobjects.generator.kotlin.KotlinRedaction
 import com.metaobjects.generator.kotlin.KotlinTphPlan
 import com.metaobjects.generator.kotlin.KotlinTypeMapper
 import com.metaobjects.generator.kotlin.PackageMapping
@@ -453,9 +454,15 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         w.doc(GENERATED_DOC)
         for (annotation in classAnnotations) w.line(annotation.write(w))
         val builder = javaBuilderApplies(obj, params)
-        writeConstructor(w, "data class $self(", params, hasBody = crossField.isNotEmpty() || builder)
-        if (crossField.isNotEmpty() || builder) {
-            var first = true
+        val credentials = if (reportRow) KotlinGenUtil.reportCredentialNames(obj)
+        else KotlinTphPlan.hierarchyCredentialNames(obj, loader)
+        val names = params.map { it.name }
+        val hides = KotlinRedaction.hides(names, credentials)
+        val hasBody = hides || crossField.isNotEmpty() || builder
+        writeConstructor(w, "data class $self(", params, hasBody)
+        if (hasBody) {
+            KotlinRedaction.writeToString(w, shortName, names, credentials)
+            var first = !hides
             for (property in crossField) {
                 if (!first) w.blank()
                 first = false

@@ -7,6 +7,8 @@ package com.metaobjects.generator.kotlin
 import com.metaobjects.generator.kotlin.KotlinDecimalWireEmitter
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinNaming
+import com.metaobjects.generator.kotlin.KotlinRedaction
+import com.metaobjects.generator.kotlin.KotlinTphPlan
 import com.metaobjects.generator.kotlin.KotlinTypeMapper
 import com.metaobjects.generator.kotlin.KotlinUnknownBodyKeysEmitter
 import com.metaobjects.generator.kotlin.KotlinValidationIssuesEmitter
@@ -19,9 +21,11 @@ import com.metaobjects.field.MetaField
 import com.metaobjects.generator.FileEmittingGenerator
 import com.metaobjects.generator.FileEmittingGenerator.EmittedFile
 import com.metaobjects.generator.util.OperationWalk
+import com.metaobjects.generator.util.SentSecrets
 import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.OperationWalk.Operation
 import com.metaobjects.loader.MetaDataLoader
+import com.metaobjects.`object`.MetaObject
 import java.util.Locale
 
 /**
@@ -87,6 +91,8 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
         if (pathVars) w.use("org.springframework.web.bind.annotation.PathVariable")
         if (params) w.use("org.springframework.web.bind.annotation.RequestParam")
         if (bodies) w.use("org.springframework.web.bind.annotation.RequestBody")
+
+        if (pkg.operations().any { hiddenOf(it).isNotEmpty() }) KotlinRedaction.writeStripCredentials(w)
 
         val label = if (pkg.pkg().isEmpty()) "the model's root package" else "package ${pkg.pkg()}"
         w.doc(
@@ -178,6 +184,18 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
         return w.toString()
     }
 
+    /**
+     * The credentials an operation's answer leaves out: the ones its output's own CRUD routes leave
+     * out. None of a value object's, which is sent whole.
+     */
+    private fun hiddenOf(op: Operation): Collection<String> =
+        if (op.answersNothing() || op.output().subType == MetaObject.SUBTYPE_VALUE) emptyList()
+        else KotlinTphPlan.hierarchyCredentialNames(op.output(), op.output().loader)
+
+    /** The objects an operation's rows are: its output, and a TPH base's subtypes. */
+    private fun rowsOf(op: Operation): List<MetaObject> =
+        listOf(op.output()) + KotlinTphPlan.planFor(op.output(), op.output().loader)?.subtypes.orEmpty().map { it.entity }
+
     protected open fun writeRoute(w: KotlinWriter, op: Operation) {
         val params = ArrayList<String>()
         val key = if (op.keyed()) op.keyField().shortName else null
@@ -236,7 +254,16 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
             w.line(call)
             w.line("return ResponseEntity.noContent().build()")
         } else {
-            w.line("return ResponseEntity.ok($call)")
+            val hidden = hiddenOf(op)
+            SentSecrets.refuse("operation \"${op.name()}\"", rowsOf(op), hidden) { true }
+            val names = hidden.joinToString(", ") { "\"$it\"" }
+            w.line(
+                when {
+                    hidden.isEmpty() -> "return ResponseEntity.ok($call)"
+                    op.many() -> "return ResponseEntity.ok($call.map { stripCredentials(objectMapper, it, $names) })"
+                    else -> "return ResponseEntity.ok(stripCredentials(objectMapper, $call, $names))"
+                },
+            )
         }
         w.close("}")
     }

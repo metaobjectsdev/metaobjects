@@ -496,7 +496,7 @@ def test_a_model_with_no_requirement_and_no_generators_selected_still_exits_0_an
     note, skipped, model_rules = captured.err.splitlines()
     assert note.startswith("metaobjects verify — running --codegen --templates (default).")
     assert skipped.startswith("metaobjects verify — template gate skipped:")
-    assert model_rules == "metaobjects verify — model rules: 5 rule(s) from 2 provider(s)."
+    assert model_rules == "metaobjects verify — model rules: 6 rule(s) from 3 provider(s)."
 
 
 # ---------------------------------------------------------------------------

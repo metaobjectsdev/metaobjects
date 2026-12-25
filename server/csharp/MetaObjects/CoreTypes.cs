@@ -624,6 +624,7 @@ public static class CoreTypes
         // object defaults to entity, the common case.
         registry.SetDefaultSubType(TYPE_METADATA, SUBTYPE_ROOT);
         registry.SetDefaultSubType(TYPE_OBJECT, OBJECT_SUBTYPE_ENTITY);
+        registry.RegisterModelRule(CredentialByViewRule.Instance);
     }
 
     // -------------------------------------------------------------------------

@@ -22,6 +22,8 @@ Pack releases are tagged `pack-files-v<version>`.
   behavior, now documented); `duplicateKeys: "first"` keeps the first occurrence, and
   `duplicateKeys: "refuse"` rejects the line with a `duplicate_key` issue naming the line and
   the key. Keys are compared decoded, so two spellings of one key count as the same key.
+- A `bad_json` issue names the line or field and never quotes the text it could not read. It used to
+  carry the JSON parser's own message, which repeats part of the file.
 - Added `readAppendOnly(bytes, fromByte, decode, options?)` to `_codec.ts`: the append-only log
   reader — it reads the complete newline-delimited JSON records a file gained after a byte
   position, leaves a last line without a newline for the next read, counts UTF-8 bytes rather

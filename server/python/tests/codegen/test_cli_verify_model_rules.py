@@ -22,7 +22,7 @@ REPOS = Path(__file__).parents[4] / "fixtures" / "systems-conformance" / "quillh
 TIDEWELL = REPOS / "quillhaven-common" / "metaobjects" / "meta.tidewell.yaml"
 NOOP = Path(__file__).parents[4] / "fixtures" / "codegen-noop" / "rules"
 
-SUMMARY = "metaobjects verify — model rules: 5 rule(s) from 2 provider(s)."
+SUMMARY = "metaobjects verify — model rules: 6 rule(s) from 3 provider(s)."
 
 
 def _verify(tmp_path: Path, meta_dir: Path) -> int:
@@ -72,3 +72,77 @@ def test_an_error_finding_exits_1(tmp_path: Path, capsys: pytest.CaptureFixture[
     ) in err
     assert "metaobjects verify — model rules: 1 error(s)." in err
     assert code == 1
+
+
+def test_warn_credential_by_view_advises_without_failing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = tmp_path / "meta"
+    meta.mkdir()
+    (meta / "meta.auth.yaml").write_text(
+        "\n".join(
+            [
+                "metadata:",
+                "  package: acme::auth",
+                "  children:",
+                "    - object.entity:",
+                "        name: Account",
+                "        children:",
+                "          - field.long: { name: id }",
+                "          - field.string:",
+                "              name: legacyPin",
+                "              children:",
+                "                - view.password: {}",
+                "          - field.string:",
+                "              name: migratedPin",
+                "              secret: true",
+                "              children:",
+                "                - view.password: {}",
+                "          - field.string: { name: apiKey, secret: true }",
+                "          - identity.primary: { name: id, fields: [id] }",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    code = _verify(tmp_path, meta)
+    err = capsys.readouterr().err
+    assert code == 0
+    assert (
+        'WARN_CREDENTIAL_BY_VIEW [acme::auth::Account.legacyPin]: field "legacyPin" uses '
+        "view.password without @secret: true. Marking a credential through a UI view is deprecated "
+        "and will stop hiding the field at the next major; add @secret: true (or run `meta upgrade --apply`)."
+    ) in err
+    assert "migratedPin" not in err
+    assert "apiKey" not in err
+
+
+def test_view_password_on_a_value_object_member_says_the_value_is_sent(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = tmp_path / "metaobjects"
+    meta.mkdir()
+    (meta / "meta.auth.yaml").write_text(
+        "\n".join(
+            [
+                "metadata:",
+                "  package: acme::auth",
+                "  children:",
+                "    - object.value:",
+                "        name: Login",
+                "        children:",
+                "          - field.string: { name: pin, children: [ { view.password: {} } ] }",
+                "          - field.string: { name: token, secret: true, children: [ { view.password: {} } ] }",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert _verify(tmp_path, meta) == 0
+    err = capsys.readouterr().err
+    assert (
+        'WARN_CREDENTIAL_BY_VIEW [acme::auth::Login.pin]: field "pin" of value object "Login" uses view.password, '
+        "but its value IS sent: a value object goes into an answer whole, and view.password only masks the form "
+        "input. Move the secret to the entity, as a field of its own, and mark it @secret: true."
+    ) in err
+    assert "Login.token" not in err

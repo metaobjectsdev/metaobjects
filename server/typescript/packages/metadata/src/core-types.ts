@@ -10,6 +10,7 @@ import { rulesProvider } from "./core/rules/rules-provider.js";
 import { viewExpressionsProvider } from "./persistence/view-expressions/view-expressions-provider.js";
 import { reportingProvider } from "./core/reporting/reporting-provider.js";
 import { systemsCoreProvider } from "./core/systems/systems-provider.js";
+import { credentialByViewRule } from "./core/field/credential-by-view-rule.js";
 import { requirementsProvider } from "./core/requirement/requirements-provider.js";
 import { type DataType } from "./data-type.js";
 import type { MetaData } from "./shared/meta-data.js";
@@ -507,6 +508,7 @@ function registerCoreTypeDefs(registry: TypeRegistry): void {
   // writes the full `type.subType`.
   registry.setDefaultSubType(TYPE_METADATA, SUBTYPE_ROOT);
   registry.setDefaultSubType(TYPE_OBJECT, OBJECT_SUBTYPE_ENTITY);
+  registry.registerModelRule(credentialByViewRule);
 }
 
 /**

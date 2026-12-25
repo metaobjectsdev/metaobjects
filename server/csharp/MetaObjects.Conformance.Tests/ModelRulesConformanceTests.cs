@@ -173,7 +173,14 @@ public class ModelRulesConformanceTests
     {
         var root = MetaDataLoader.FromDirectory(Path.Combine(CorpusDir, "no-rules", "input"), strict: true).Root;
         Assert.Equal(
-            [("default-is-expression", "metaobjects-db"), ("apis", "metaobjects-systems-core"), ("extracts", "metaobjects-systems-core"), ("schedules", "metaobjects-systems-core"), ("security", "metaobjects-systems-core")],
+            [
+                ("credential-by-view", "metaobjects-core-types"),
+                ("default-is-expression", "metaobjects-db"),
+                ("apis", "metaobjects-systems-core"),
+                ("extracts", "metaobjects-systems-core"),
+                ("schedules", "metaobjects-systems-core"),
+                ("security", "metaobjects-systems-core"),
+            ],
             root.ModelRules.Select(r => (r.Rule.Id, r.ProviderId)).ToList());
     }
 }

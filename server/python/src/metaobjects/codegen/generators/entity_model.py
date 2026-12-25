@@ -13,6 +13,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
+from metaobjects.meta.core.field.credential import is_credential_field
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.meta_data import MetaData
@@ -325,6 +326,13 @@ def _constraint_parts(constraints: dict[str, object]) -> list[str]:
     return [kw for k in _CONSTRAINT_ORDER if k in constraints for kw in _constraint_source(k, constraints[k])]
 
 
+def _field_parts(field: MetaField, *, wire: bool) -> list[str]:
+    """Every ``Field(...)`` keyword of a member: its constraints, then ``repr=False`` on a
+    credential, so a model printed or logged whole does not show it."""
+    parts = _constraint_parts(_validator_constraints(field, wire=wire))
+    return [*parts, "repr=False"] if is_credential_field(field) else parts
+
+
 def _constraint_source(key: str, value: object) -> list[str]:
     """The keyword argument(s) one constraint becomes."""
     if isinstance(value, _AsciiPattern):
@@ -489,7 +497,7 @@ def _field_line(
     # its required/optional shape). Only literal defaults become Pydantic defaults.
     has_default = has_literal_default(field)
 
-    parts = _constraint_parts(_validator_constraints(field, wire=False))
+    parts = _field_parts(field, wire=False)
     uses_field = bool(parts)
 
     default_expr = _literal_default_expr(field, enum_type_name) if has_default else None
@@ -987,7 +995,7 @@ def _create_field_line(
     # _assigned_pk_field_names) — unless it is server-filled by a default.
     create_required = (required or force_required) and not server_filled
 
-    parts = _constraint_parts(_validator_constraints(field, wire=True))
+    parts = _field_parts(field, wire=True)
     uses_field = bool(parts)
 
     py_name = field.name  # FR-036 #3 — validation models key by the WIRE name (field.name)
@@ -1017,7 +1025,7 @@ def _patch_field_line(
     absent field is left untouched. A ``@default`` is never emitted (a patch does not
     default a column). Returns (member, uses_field)."""
     type_expr, _enum = _type_expr_for_field(field, imports, config, wire=True, scope=scope)
-    parts = _constraint_parts(_validator_constraints(field, wire=True))
+    parts = _field_parts(field, wire=True)
     py_name = field.name  # FR-036 #3 — validation models key by the WIRE name (field.name)
     if parts:
         return _member(py_name, _optional(type_expr), _field_call(parts, "None")), True

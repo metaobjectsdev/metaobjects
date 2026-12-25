@@ -176,13 +176,14 @@ def test_the_bundled_providers_register_their_rules_in_order() -> None:
         result = MetaDataLoader.from_directory(str(CORPUS / "no-rules" / "input"), strict=True)
     rules = model_rules_of(result.root)
     assert [(r.provider_id, r.rule.id) for r in rules] == [
+        ("metaobjects-core-types", "credential-by-view"),
         ("metaobjects-db", "default-is-expression"),
         ("metaobjects-systems-core", "apis"),
         ("metaobjects-systems-core", "extracts"),
         ("metaobjects-systems-core", "schedules"),
         ("metaobjects-systems-core", "security"),
     ]
-    # A model with no system and no old default spelling finds nothing.
+    # A clean model finds nothing.
     assert check_model_rules(result.root).diagnostics == []
 
 

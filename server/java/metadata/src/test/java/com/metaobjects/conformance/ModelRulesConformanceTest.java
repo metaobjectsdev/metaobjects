@@ -268,7 +268,8 @@ public class ModelRulesConformanceTest {
         loader.load(new DirectorySource(CORPUS.resolve("no-rules").resolve("input"), new DirectorySource.Options()).expandToList());
         List<String> got = new ArrayList<>();
         for (RegisteredModelRule r : loader.getRoot().getModelRules()) got.add(r.rule().id() + "@" + r.providerId());
+        String c = com.metaobjects.field.CredentialByViewRule.PROVIDER_ID;
         String p = SystemsTypesMetaDataProvider.LOGICAL_ID;
-        assertEquals(List.of("default-is-expression@metaobjects-db", "apis@" + p, "extracts@" + p, "schedules@" + p, "security@" + p), got);
+        assertEquals(List.of("credential-by-view@" + c, "default-is-expression@metaobjects-db", "apis@" + p, "extracts@" + p, "schedules@" + p, "security@" + p), got);
     }
 }

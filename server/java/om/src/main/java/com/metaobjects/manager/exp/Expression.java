@@ -16,7 +16,6 @@
 
 package com.metaobjects.manager.exp;
 
-import java.util.Date;
 
 public class Expression
 {
@@ -152,20 +151,12 @@ public class Expression
         return "?" + condition + "?";
     }
 
+    /**
+     * The field and the condition, never the compared value: this text goes into log lines and error
+     * messages, and a filter value may be a credential or personal data.
+     */
     public String toString()
     {
-    	StringBuilder sb = new StringBuilder();
-    	
-        sb.append( getField() ).append( " " ).append( condStr( getCondition() )).append( " " );
-        if ( getValue() == null ) {
-        	sb.append( "NULL" );
-        }
-        if ( getValue() instanceof String
-            || getValue() instanceof Date ) {
-        	sb.append( "'" ).append( getValue() ).append( "'" );
-        }
-        else sb.append( getValue() );
-
-        return sb.toString();
+        return getField() + " " + condStr( getCondition() ) + ( getValue() == null ? " NULL" : " ?" );
     }
 }

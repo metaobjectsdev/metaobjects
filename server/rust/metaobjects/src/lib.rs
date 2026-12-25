@@ -8,6 +8,7 @@
 
 pub mod collection;
 pub mod config;
+pub mod credential_rules;
 pub mod default_expression;
 pub mod dependencies;
 pub mod dependency_check;

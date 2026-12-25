@@ -221,6 +221,9 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
     /** Logical uniqueness marker (boolean). */
     public static final String ATTR_UNIQUE = "unique";
 
+    /** Secret / credential marker (boolean). */
+    public static final String ATTR_SECRET = "secret";
+
     /** Storage shape for owned-object data (string: flattened / jsonb / subdocument). */
     public static final String ATTR_STORAGE = "storage";
 
@@ -340,6 +343,8 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
                 def.optionalAttributeWithConstraints(ATTR_SCALE)
                    .ofType(IntAttribute.SUBTYPE_INT).asSingle();
                 def.optionalAttributeWithConstraints(ATTR_UNIQUE)
+                   .ofType(BooleanAttribute.SUBTYPE_BOOLEAN).asSingle();
+                def.optionalAttributeWithConstraints(ATTR_SECRET)
                    .ofType(BooleanAttribute.SUBTYPE_BOOLEAN).asSingle();
                 def.optionalAttributeWithConstraints(ATTR_STORAGE)
                    .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
