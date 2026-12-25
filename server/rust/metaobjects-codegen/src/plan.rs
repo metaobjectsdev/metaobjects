@@ -28,6 +28,7 @@ use crate::generator::{
     ERR_CRATE_CYCLE, ERR_NAME_COLLISION, ERR_UNSUPPORTED, GenContext, GenError,
 };
 use crate::names::{crate_name, field_ident, module_name, pascal, type_ident};
+use crate::sent_secrets::is_credential;
 
 /// The crate every generated model crate takes its wire types and checks from.
 pub const SUPPORT_CRATE: &str = "meta_support";
@@ -66,9 +67,6 @@ const TYPE_IDENTITY: &str = "identity";
 const TYPE_VALIDATOR: &str = "validator";
 const TYPE_ORIGIN: &str = "origin";
 const TYPE_RELATIONSHIP: &str = "relationship";
-const TYPE_VIEW: &str = "view";
-const ATTR_SECRET: &str = "secret";
-const VIEW_PASSWORD: &str = "password";
 const OBJECT_ENTITY: &str = "entity";
 const OBJECT_VALUE: &str = "value";
 const OBJECT_PROJECTION: &str = "projection";
@@ -1115,11 +1113,7 @@ impl Plan {
                     && !matches!(mutability, MUTABILITY_READ_ONLY | MUTABILITY_WRITE_ONCE);
                 // A filter or an order on a secret leaks it, so a credential (a field carrying
                 // `@secret: true` or a `view.password`) is on neither allowlist, whatever the model marks.
-                let credential = bool_attr(tree, f, ATTR_SECRET)
-                    || tree
-                        .children(f)
-                        .iter()
-                        .any(|&c| is_a(tree, c, TYPE_VIEW, VIEW_PASSWORD));
+                let credential = is_credential(tree, f);
                 let filterable = bool_attr(tree, f, ATTR_FILTERABLE)
                     && !credential
                     && !matches!(kind, Kind::Object | Kind::Map);

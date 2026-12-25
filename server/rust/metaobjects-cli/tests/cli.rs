@@ -1243,6 +1243,9 @@ fn verify_advises_credential_by_view_without_failing() {
         { "field.string": { "name": "passwordHash", "children": [ { "view.password": {} } ] } },
         { "field.string": { "name": "apiKey", "@secret": true } },
         { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+      ] } },
+      { "object.value": { "name": "Grant", "children": [
+        { "field.string": { "name": "code", "children": [ { "view.password": {} } ] } }
       ] } }
     ] } }"#;
     let p = Project::new("credential-by-view");
@@ -1258,4 +1261,10 @@ fn verify_advises_credential_by_view_without_failing() {
         "{err}"
     );
     assert!(!err.contains("apiKey"), "{err}");
+    assert!(
+        err.contains(
+            "WARN_CREDENTIAL_BY_VIEW [shop::Grant.code]: field \"code\" of value object \"Grant\" uses view.password, but its value IS sent: a value object goes into an answer whole, and view.password only masks the form input. Move the secret to the entity, as a field of its own, and mark it @secret: true."
+        ),
+        "{err}"
+    );
 }

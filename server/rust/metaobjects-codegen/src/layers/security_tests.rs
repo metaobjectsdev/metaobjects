@@ -24,6 +24,7 @@ use crate::generator::{ERR_UNSUPPORTED, GenContext, GenError};
 use crate::layers::rules::crud_permission_name;
 use crate::layers::service::service_packages_in;
 use crate::plan::{Plan, is_served_read};
+use crate::sent_secrets::is_credential;
 
 /// Default page ceiling when `api.pagination` is absent in `.metaobjects/config.json`.
 pub const DEFAULT_MAX_PAGE_LIMIT: u64 = 1000;
@@ -440,13 +441,6 @@ fn is_generated_primary_field(tree: &Tree, obj: NodeId, field_name: &str) -> boo
     false
 }
 
-fn is_credential_field(tree: &Tree, field: NodeId) -> bool {
-    tree.children(field).iter().any(|&c| {
-        let n = tree.node(c);
-        n.type_name == "view" && n.sub_type == "password"
-    })
-}
-
 fn is_derived_field(tree: &Tree, field: NodeId) -> bool {
     tree.children(field)
         .iter()
@@ -466,7 +460,7 @@ fn sample_payload_for_entity(tree: &Tree, obj: NodeId, is_update: bool) -> Value
             continue;
         }
         if is_generated_primary_field(tree, obj, &n.name)
-            || is_credential_field(tree, c)
+            || is_credential(tree, c)
             || is_derived_field(tree, c)
         {
             continue;

@@ -21,6 +21,7 @@ pub const CREDENTIAL_BY_VIEW_RULE_ID: &str = "credential-by-view";
 const TYPE_FIELD: &str = "field";
 const TYPE_OBJECT: &str = "object";
 const TYPE_VIEW: &str = "view";
+const OBJECT_SUBTYPE_VALUE: &str = "value";
 const VIEW_SUBTYPE_PASSWORD: &str = "password";
 const FIELD_ATTR_SECRET: &str = "secret";
 
@@ -43,6 +44,34 @@ fn owns_password_view(model: &ModelView<'_>, field: NodeId) -> bool {
         let n = model.tree.node(c);
         n.type_name == TYPE_VIEW && n.sub_type == VIEW_SUBTYPE_PASSWORD
     })
+}
+
+/// A value object goes into an answer whole, so a form view there hides nothing.
+fn check_value_member(
+    model: &ModelView<'_>,
+    value: NodeId,
+    field: NodeId,
+    out: &mut Vec<ModelRuleFinding>,
+) {
+    // ADR-0039: both reads resolve — an inherited view or mark counts for the member that is sent.
+    let secret = model.tree.attr(field, FIELD_ATTR_SECRET);
+    if secret.and_then(Value::as_bool) == Some(true)
+        || !model.tree.children(field).iter().any(|&c| {
+            let n = model.tree.node(c);
+            n.type_name == TYPE_VIEW && n.sub_type == VIEW_SUBTYPE_PASSWORD
+        })
+    {
+        return;
+    }
+    let (name, object) = (&model.tree.node(field).name, &model.tree.node(value).name);
+    out.push(ModelRuleFinding::at_node(
+        Severity::Warn,
+        WARN_CREDENTIAL_BY_VIEW,
+        field,
+        format!(
+            "field \"{name}\" of value object \"{object}\" uses view.password, but its value IS sent: a value object goes into an answer whole, and view.password only masks the form input. Move the secret to the entity, as a field of its own, and mark it @secret: true."
+        ),
+    ));
 }
 
 fn check_field(model: &ModelView<'_>, field: NodeId, out: &mut Vec<ModelRuleFinding>) {
@@ -92,8 +121,14 @@ impl ModelRule for CredentialByViewRule {
             if kind == TYPE_FIELD {
                 check_field(model, top, &mut out);
             } else if kind == TYPE_OBJECT {
+                let value = model.tree.node(top).sub_type == OBJECT_SUBTYPE_VALUE;
                 for &child in model.tree.own_children(top) {
-                    if model.tree.node(child).type_name == TYPE_FIELD {
+                    if model.tree.node(child).type_name != TYPE_FIELD {
+                        continue;
+                    }
+                    if value {
+                        check_value_member(model, top, child, &mut out);
+                    } else {
                         check_field(model, child, &mut out);
                     }
                 }
