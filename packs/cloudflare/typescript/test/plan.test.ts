@@ -122,7 +122,7 @@ describe("the settings Cloudflare would refuse are reported together", () => {
     const settings = await edited("waypost", (s) => {
       s.environments.Production.apps["waypost::Trips.sweep"] = { name: "trips-sweep", main: "dist/sweep.js", compatibilityDate: "2026-07-01" };
     });
-    const files = cloudflareTree(await load("waypost"), settings);
+    const files = cloudflareTree(await load("waypost"), settings, "ab".repeat(32));
     const unexpressed = files.find((f) => f.path === "deploy/cloudflare/unexpressed.md")!.content;
     expect(unexpressed).toContain("Worker `trips-sweep` consumes EVENTS through its queue consumer, not by address");
     expect(unexpressed).toContain("there is no `env.EVENTS` binding");
@@ -160,7 +160,7 @@ describe("where the plan reads each fact", () => {
     const settings = await edited("quizbowl", (s) => {
       s.resourceDefaults.cloudflare.keyValue = { product: "valkey" };
     });
-    const files = cloudflareTree(await load("quizbowl"), settings);
+    const files = cloudflareTree(await load("quizbowl"), settings, "ab".repeat(32));
     const unexpressed = files.find((f) => f.path === "deploy/cloudflare/unexpressed.md")!.content;
     expect(unexpressed).toContain("resource.keyValue Quiz.rateLimit is not bound to Worker `quiz`: the settings keep it in valkey, which a Worker has no binding for.");
     expect(unexpressed).toContain("`RATE_LIMIT_HOST` (the host of Quiz.rateLimit)");
@@ -180,7 +180,7 @@ describe("where the plan reads each fact", () => {
     const settings = await edited("quizbowl", (s) => {
       s.environments.Production.apps["quizbowl::Quiz.site"].workerFirst = true;
     });
-    const files = cloudflareTree(await load("quizbowl"), settings);
+    const files = cloudflareTree(await load("quizbowl"), settings, "ab".repeat(32));
     const file = files.find((f) => f.path === "deploy/cloudflare/quiz-site/wrangler.jsonc")!.content;
     expect(file).toContain('"run_worker_first": true');
     expect(file).toContain('"run_worker_first": ["/api/*", "/c/*"]');

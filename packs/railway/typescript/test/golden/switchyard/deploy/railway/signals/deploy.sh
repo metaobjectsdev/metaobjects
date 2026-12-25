@@ -3,17 +3,18 @@
 # Railway project signals (platform railway), from the model and .metaobjects/settings.json.
 #
 # Deploys the project to one environment from the model:
-#   1. copies the keys from their store (sync-secrets.sh),
-#   2. plans and applies `.railway/railway.ts` (`railway config plan`, then `apply`),
-#   3. with --redeploy, deploys each service again and waits for its health path,
-#   4. runs doctor.sh.
+#   1. reads the release from the checkout (deploy/stamp.sh), which refuses production a checkout with uncommitted changes,
+#   2. copies the keys from their store (sync-secrets.sh),
+#   3. plans and applies `.railway/railway.ts` (`railway config plan`, then `apply`),
+#   4. with --redeploy, deploys each service again and waits for its health path,
+#   5. runs doctor.sh.
 # --first is for an environment nothing has been deployed to yet: it applies the file, which creates
 # the services and databases, then sets up the databases (provision.sh --passwords), copies the keys and deploys each service again.
 # A push to a service's GitHub branch also deploys it on Railway; this script is for settings and
 # keys, for a new image tag, and for a deploy that cannot wait for a push. --yes applies without the
 # prompt (never a destructive change: Railway refuses one without --confirm-destructive).
 #
-# Needs: railway (logged in), keys-axi, jq, npm, curl.
+# Needs: railway (logged in), keys-axi, git, jq, npm, curl.
 #
 #   bash deploy/railway/signals/deploy.sh <environment> [--first] [--yes] [--redeploy]
 set -euo pipefail
@@ -57,6 +58,8 @@ settle() {
 
 case "$ENVIRONMENT" in
   production)
+    stamp=$(sh ../../stamp.sh --check production)
+    eval "$stamp"
     [ "$FIRST" = 1 ] || bash sync-secrets.sh production
     settle production
     if [ "$FIRST" = 1 ]; then
@@ -74,6 +77,8 @@ case "$ENVIRONMENT" in
     bash doctor.sh production
     ;;
   staging)
+    stamp=$(sh ../../stamp.sh --check staging)
+    eval "$stamp"
     [ "$FIRST" = 1 ] || bash sync-secrets.sh staging
     settle staging
     if [ "$FIRST" = 1 ]; then

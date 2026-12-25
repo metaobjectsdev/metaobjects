@@ -1,6 +1,6 @@
 // The systemd pack's generator: the host tree, written by `meta gen` from the model and the
 // project's settings file. The settings are read once per run.
-import { type GenContext, type Generator } from "@metaobjectsdev/codegen-ts";
+import { modelHashTree, type GenContext, type Generator } from "@metaobjectsdev/codegen-ts";
 import { projectDirFrom } from "@metaobjectsdev/pack-delivery";
 import { DEFAULT_METAOBJECTS_DIR, loadSettings, type Settings } from "@metaobjectsdev/sdk";
 import { join } from "node:path";
@@ -31,7 +31,7 @@ export function systemdFiles(options: SystemdGeneratorOptions = {}): Generator {
     async generate(ctx) {
       const settings = await load(ctx);
       if (settings === undefined) return [];
-      return systemdTree(ctx.loadedRoot, settings, projectDirFrom(ctx, dir)).map((f) => ({ path: `${dir}${f.path}`, content: f.content }));
+      return systemdTree(ctx.loadedRoot, settings, modelHashTree(ctx.loadedRoot).model, projectDirFrom(ctx, dir)).map((f) => ({ path: `${dir}${f.path}`, content: f.content }));
     },
   };
 }

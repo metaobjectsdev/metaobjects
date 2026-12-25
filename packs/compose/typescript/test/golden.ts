@@ -1,6 +1,6 @@
 // The golden trees and what the tests that hand them to Docker share. It imports no package, so
 // the `estate` lane checks the files as committed and a change to core cannot turn it red.
-import { readdirSync, statSync } from "node:fs";
+import { cpSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const GOLDEN = join(import.meta.dir, "golden");
@@ -21,6 +21,19 @@ export function walk(dir: string): string[] {
     const p = join(dir, f);
     return statSync(p).isDirectory() ? walk(p) : [p];
   });
+}
+
+/**
+ * Copies a golden estate's project and the stamp files its deploy.sh runs into `root`, at their own
+ * paths. `images` puts public images where the estate names ones that no registry has.
+ */
+export function stageProject(root: string, estate: string, project: string, images: Readonly<Record<string, string>>): void {
+  cpSync(join(GOLDEN, estate, project), join(root, project), { recursive: true });
+  for (const f of ["deploy/stamp.sh", "deploy/stamp.model"]) cpSync(join(GOLDEN, estate, f), join(root, f));
+  for (const f of [COMPOSE_FILE, "deploy.sh"]) {
+    const path = join(root, project, f);
+    writeFileSync(path, Object.entries(images).reduce((text, [from, to]) => text.replaceAll(from, to), readFileSync(path, "utf8")));
+  }
 }
 
 /** A Compose project name of this run's own. The lane gives the prefix, so it can remove what a killed run left. */

@@ -17,7 +17,7 @@
  */
 import { posix } from "node:path";
 import { nodeAddress } from "@metaobjectsdev/pack-delivery";
-import { WRANGLER_SCHEMA_REF } from "./constants.js";
+import { VERSION_METADATA_BINDING, WRANGLER_SCHEMA_REF } from "./constants.js";
 import { local, type Binding, type Site, type SiteEnvironment } from "./plan.js";
 
 // ── a small JSONC writer: objects whose entries may carry a comment line ─────
@@ -145,6 +145,7 @@ function environmentEntries(s: Site, e: SiteEnvironment, configPath: string): En
   );
   pushBindings("kv_namespaces", "kv", "KV", (b) => obj(entry("binding", b.binding), b.namespaceId === undefined ? undefined : entry("id", b.namespaceId)));
   pushBindings("r2_buckets", "r2", "R2", (b) => obj(entry("binding", b.binding), entry("bucket_name", b.bucket)));
+  push("version_metadata", obj(entry("binding", VERSION_METADATA_BINDING)), "how the Worker reads its own version id and tag, which deploy.sh sets to the release's version");
   const queues = bindingsOf(e, "queue");
   push(
     "queues",

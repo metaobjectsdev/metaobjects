@@ -28,6 +28,10 @@
 //   Every target in use has a store for generated credentials; a model
 //   that presents a declared credential names a store for it: its own
 //   (credentials.<credential>.store) or the one for adopted keys.          ERR_SECRET_STORE_UNSET
+//   An app in a production environment runs an image by its `digest`, or by
+//   the one the deploy script finds when the settings give neither; a
+//   literal `tag` alone is the finding. Advisory, unless the app's
+//   settings say `requireImageDigest`.                                      WARN_IMAGE_NOT_PINNED
 //
 // "Narrowest" is ordered: a rule naming the environment beats one naming the system, which beats
 // one naming the purpose, which beats one naming only the location; between rules equal on those,
@@ -61,6 +65,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import {
   resolveAdoptedStore,
+  resolveApp,
   resolveGeneratedStore,
   resolveResource,
   type EnvironmentRef,
@@ -96,14 +101,19 @@ import {
   TYPE_ENVIRONMENT,
   TYPE_LOCATION,
   TYPE_PROVISION,
+  WARN_IMAGE_NOT_PINNED,
   WARN_PRODUCT_LIMITATION,
   WARN_TARGET_NO_ZONES,
 } from "./constants.js";
 import { Estate, nodeAddress, regionOf, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
 import { variableClashes } from "./app-settings.js";
 import { contractVariables } from "./names.js";
+import { readBuild } from "./readers.js";
+import { SETTING_DIGEST, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_TAG, isOn } from "./stamp.js";
 import { CAPABILITY_TEXT, productFacts, type ProductCapability } from "./products.js";
 
+/** The purpose whose images are to be pinned. */
+const PRODUCTION: SettingsPurpose = "production";
 /** The country a target may give for a lab or a laptop: accepted for these purposes only. */
 const ANY_COUNTRY = "any";
 /** The purposes a laptop may serve: a target of country `any`, and every region on one target. */
@@ -739,6 +749,28 @@ function checkSecrets(model: Model, settings: Settings, placements: Placements):
 }
 
 // ---------------------------------------------------------------------------------------------
+// WARN_IMAGE_NOT_PINNED
+// ---------------------------------------------------------------------------------------------
+
+/** Which key is given decides, never what a tag looks like: any tag can be moved. */
+function* checkPinned(model: Model, settings: Settings): Iterable<ModelRuleFinding> {
+  const seen = new Set<string>();
+  for (const { app, deployment } of model.estate.placements()) {
+    const { environment } = deployment;
+    const env = envRef(environment);
+    if (env?.purpose !== PRODUCTION) continue;
+    const values = resolveApp(settings, { app: nodeAddress(app), environment: env });
+    const tag = values.get(SETTING_TAG);
+    if (tag === undefined || values.has(SETTING_DIGEST) || readBuild(app)?.repository === undefined) continue;
+    const key = `${environment.resolutionKey()} ${nodeAddress(app)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const message = `${nodeAddress(app)} in ${environment.name} runs its image by the tag ${JSON.stringify(tag.value)}, which can be moved to another image: give the image's digest (${SETTING_DIGEST}), or leave both out and the deploy script runs the digest of the tag it is given`;
+    yield (isOn(values, SETTING_REQUIRE_IMAGE_DIGEST) ? error : warn)(WARN_IMAGE_NOT_PINNED, message, tag.path === undefined ? { node: app } : { path: pointer(tag.path) });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 // What runs on each target: the placement above, read by a platform emitter.
 // ---------------------------------------------------------------------------------------------
 
@@ -804,6 +836,7 @@ export function settingsFindings(root: MetaRoot, settings: Settings | undefined)
     ...placements.findings,
     ...checkProducts(model, settings, placements),
     ...checkSecrets(model, settings, placements),
+    ...checkPinned(model, settings),
   ];
 }
 
@@ -811,6 +844,6 @@ export function settingsFindings(root: MetaRoot, settings: Settings | undefined)
 export const settingsRule: ModelRule = {
   id: "settings",
   description:
-    "ADR-0070's settings rules: keys that name nothing, locations with no target or two, regions sharing a target, targets outside their jurisdiction, products that are unset, cannot do what a provision asks or do not speak a pinned protocol, and secret stores that are unset.",
+    "ADR-0070's settings rules: keys that name nothing, locations with no target or two, regions sharing a target, targets outside their jurisdiction, products that are unset, cannot do what a provision asks or do not speak a pinned protocol, secret stores that are unset, and production images run by a tag.",
   check: (root, context) => settingsFindings(root, settingsOf(context)),
 };

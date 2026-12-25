@@ -23,20 +23,31 @@ import {
 } from "@metaobjectsdev/metadata";
 import {
   BUILD_SUBTYPE_COMMAND,
+  CONTROL_ARGS_SH,
+  CONTROL_NAME,
   ENVIRONMENT_ATTR_LIFESPAN,
   RESTART_ALWAYS,
   RESTART_NEVER,
+  FILE_CONTROL,
   RESTART_ON_FAILURE,
+  STAYS_STOPPED,
   appVariables,
+  controlUsage,
   envRef,
   estateTargets,
+  imageDigest,
+  imageName,
   namesContract,
   type EstateTargets,
   type NamesContract,
   nodeAddress,
+  ownerOf,
   readBuild,
   readProcesses,
   snapshotStep,
+  stampChecks,
+  stampFiles,
+  stampFrom,
   stringAttr,
   type Lifespan,
   type NameVariable,
@@ -54,15 +65,18 @@ import {
   DEFAULT_HEALTH_TIMEOUT_SECONDS,
   DEFAULT_KEEP_RELEASES,
   ENV_FILE,
+  ERR_SYSTEMD_NAME,
   ERR_SYSTEMD_SCHEDULE,
   ERR_SYSTEMD_SETTING,
   ERR_SYSTEMD_UNIT_CLASH,
   HOST_LOCAL,
   BACKUP_SCRIPT,
+  BUILD_INFO_FILE,
   LOOPBACK,
   MIGRATE_ENV_FILE,
   MIGRATE_NAMES_FILE,
   MIN_KEEP_RELEASES,
+  PROCESSES_FILE,
   RELEASE_DIR,
   RELEASE_FILE,
   RELEASE_VARIABLES,
@@ -78,7 +92,7 @@ import {
   type SystemdErrorCode,
 } from "./constants.js";
 import { onCalendar } from "./schedule.js";
-import { DEPLOY_LAST, DEPLOY_MAIN, DEPLOY_SH, HOST_SH, ROLLBACK_NOTE } from "./scripts.js";
+import { CONTROL_SH, DEPLOY_LAST, DEPLOY_MAIN, DEPLOY_SH, HOST_SH, ROLLBACK_NOTE } from "./scripts.js";
 import { assignment, execWord, unitText } from "./unit.js";
 import { clusterOf, hostResources, resourceFacts, resourceFiles, type HostResource } from "./resources.js";
 
@@ -143,13 +157,18 @@ interface Host {
 interface App {
   readonly node: MetaData;
   readonly environment: MetaData;
+  /** The deployment.system or deployment.app that places it. */
+  readonly deployment: MetaData;
   readonly on: Host;
   /** The unit's and the install directory's name: `<system>-<environment>-<app>`. */
   readonly name: string;
   /** The directory of its system's files, and of its own inside that. */
   readonly group: string;
   readonly dir: string;
+  /** An image is named by its tag or its digest; `tag` is the setting, empty when only a digest is given. */
   readonly build: { readonly command: string } | { readonly image: string; readonly tag: string };
+  /** stamp.sh's options for the environment, each with a space before it. */
+  readonly checks: string;
   readonly units: readonly { readonly name: string; readonly process: Process }[];
   readonly calendar?: readonly string[];
   readonly migrate?: string;
@@ -197,12 +216,15 @@ function hosts(settings: Settings, problems: SystemdProblem[]): Map<string, Host
 }
 
 /** How the app is built for a host, or why these files do not deploy it. */
-function buildOf(node: MetaData, tag: unknown): App["build"] | string {
+function buildOf(node: MetaData, values: ReadonlyMap<string, { readonly value: unknown }>): App["build"] | string {
   const build = readBuild(node);
   if (build?.kind === BUILD_SUBTYPE_COMMAND && build.command !== undefined) return { command: build.command };
   if (build?.kind === BUILD_SUBTYPE_IMAGE && build.repository !== undefined) {
+    const digest = imageDigest(values, node);
+    const tag = values.get(APP_SETTING_TAG)?.value;
+    if (digest !== undefined) return { image: `${imageName(node, build.repository)}@${digest}`, tag: tag === undefined ? "" : String(tag) };
     if (tag === undefined) return `the settings give its image no ${APP_SETTING_TAG}. Set environments.<environment>.apps.${nodeAddress(node)}.${APP_SETTING_TAG}`;
-    return { image: build.repository, tag: String(tag) };
+    return { image: imageName(node, build.repository, String(tag)), tag: String(tag) };
   }
   if (build === undefined) return "it declares no build. Give it a build.command or a build.image";
   return `this pack deploys build.command and build.image, and it declares build.${build.kind}. Build and install it by hand, or declare the command that builds it`;
@@ -255,7 +277,7 @@ function apps(
       continue;
     }
 
-    const build = buildOf(node, setting(APP_SETTING_TAG));
+    const build = buildOf(node, values);
     if (typeof build === "string") {
       fact(`is not deployed: ${build}.`);
       continue;
@@ -318,7 +340,7 @@ function apps(
           fact(`has a process${p.name === "" ? "" : `, ${p.name},`} with no @port and @healthPath: a deployment checks only that it stays up for ${STEADY_SECONDS} seconds. Declare both to have its answer checked.`);
         }
         if (p.drainSeconds !== undefined) {
-          fact(`asks for ${p.drainSeconds} seconds in which the old process and the new one both run. One unit runs one process, so the old one stops first, with that long to finish its requests, and the port is closed until the new one listens.`);
+          fact(`is given ${p.drainSeconds} seconds to finish when it is replaced. One unit runs one process, so the old one stops first, with that long to finish what it has in hand, and the port is closed until the new one listens.`);
         }
       }
     } else if (schedule === undefined) fact(`has no schedule, so nothing starts it. Run it by hand: systemctl ${host.scope === "user" ? "--user " : ""}start ${name}.service.`);
@@ -331,11 +353,13 @@ function apps(
     out.push({
       node,
       environment,
+      deployment: placed.deployment,
       on: host,
       name,
       group,
       dir: `${group}/${kebab(node.name)}`,
       build,
+      checks: stampChecks(environment, [values]),
       units: runnable.map((p, i) => ({ name: i === 0 ? name : `${name}-${kebab(p.name)}`, process: p })),
       ...(calendar !== undefined ? { calendar: calendar.onCalendar } : {}),
       ...(migrate !== undefined ? { migrate } : {}),
@@ -365,8 +389,15 @@ function loginsOf(r: HostResource, all: readonly App[]): HostResource["logins"] 
   });
 }
 
-/** One host runs one unit per name, whichever target, environment or system asked for it. */
+/** Every name is one a unit and a script can carry, and one host runs one unit per name, whichever target, environment or system asked for it. */
 function checkClashes(all: readonly App[], resources: readonly HostResource[], problems: SystemdProblem[]): void {
+  for (const a of all) {
+    for (const name of [a.name, ...a.units.flatMap((u) => (u.process.name === "" ? [u.name] : [u.name, u.process.name]))]) {
+      if (CONTROL_NAME.test(name)) continue;
+      problems.push({ code: ERR_SYSTEMD_NAME, message: `${nodeAddress(a.node)} in ${a.environment.name} would be, or have a process called, ${JSON.stringify(name)}: units and scripts carry these names, so spell them with letters, digits, ".", "_" and "-", not beginning with "." or "-"` });
+      break;
+    }
+  }
   const taken = new Map<string, App | HostResource>();
   const of = (x: App | HostResource): string => `${nodeAddress(x.node)} in ${x.environment.name} on target ${x.on.target}`;
   // An app's units and directory share its name; a resource's directory has its name, and its backup units add -backup.
@@ -425,7 +456,9 @@ function exec(a: App, container: string, command: string | undefined, environmen
   // systemd fills in RELEASE_IMAGE, the image by its digest, so a tag moved later changes no release.
   const run = ["/usr/bin/env docker run --rm --network host --log-driver none", `--name ${container}`, ...environment];
   const start = command === undefined ? "${RELEASE_IMAGE}" : `--entrypoint /bin/sh \${RELEASE_IMAGE} -c ${execWord(command)}`;
-  return [`ExecStartPre=-/usr/bin/env docker rm --force ${container}`, `ExecStart=${run.join(" ")} ${start}`];
+  return [`ExecStartPre=-/usr/bin/env docker rm --force ${container}`, `ExecStart=${run.join(" ")} ${start}`,
+    // The unit runs the docker client: one that is cut off leaves its container running.
+    `ExecStopPost=-/usr/bin/env docker rm --force ${container}`];
 }
 
 function description(a: App, what = ""): string {
@@ -449,7 +482,8 @@ function serviceUnit(a: App, unit: string, p: Process): string {
     ...exec(a, unit, p.command),
     // A oneshot that systemd restarted after success would never complete.
     ...(restart === "no" || (job && restart === "always") ? [] : [`Restart=${restart}`, "RestartSec=2"]),
-    ...(p.drainSeconds !== undefined ? [`TimeoutStopSec=${p.drainSeconds}`] : []),
+    // systemd reads 0 as no limit.
+    ...(p.drainSeconds !== undefined ? [`TimeoutStopSec=${p.drainSeconds === 0 ? "1ms" : p.drainSeconds}`] : []),
     ...(job ? [] : ["", "[Install]", `WantedBy=${a.on.scope === "system" ? "multi-user.target" : "default.target"}`]),
   ];
   return `${lines.join("\n")}\n`;
@@ -525,11 +559,12 @@ function healthFile(a: App): string {
 }
 
 // ---------------------------------------------------------------------------------------------
-// deploy.sh, host.sh, README.md and unexpressed.md
+// deploy.sh, control.sh, host.sh, README.md and unexpressed.md
 // ---------------------------------------------------------------------------------------------
 
 function deploySh(a: App, send: SnapshotStep | undefined, project: string): string {
   const image = "image" in a.build ? a.build : undefined;
+  const owner = ownerOf(a.node.parent!);
   return [
     "#!/usr/bin/env bash",
     ...header(a, "deploy.sh"),
@@ -543,10 +578,14 @@ function deploySh(a: App, send: SnapshotStep | undefined, project: string): stri
     `PROJECT=${shell(a.node.parent!.resolutionKey())}`,
     `APP=${shell(nodeAddress(a.node))}`,
     `ENVIRONMENT=${shell(a.environment.name)}`,
+    `STAMP=${stampFrom(a.dir)}`,
+    `CHECKS=(${a.checks.trim()})`,
+    `DEPLOYMENT=${shell(nodeAddress(a.deployment))}`,
+    `IDENTITY=(--system "$PROJECT" --app "$APP" --deployment "$DEPLOYMENT"${owner === undefined ? "" : ` --owner ${shell(owner.name)}`})`,
     // Both kinds of build are assigned, so the body reads no unset variable; only one is non-empty.
     "# shellcheck disable=SC2034 # an app has a build command or an image, and the other is empty",
     `BUILD_COMMAND=${shell("command" in a.build ? a.build.command : "")}`,
-    `IMAGE=${shell(image === undefined ? "" : `${image.image}:${image.tag}`)} IMAGE_TAG=${shell(image?.tag ?? "")}`,
+    `IMAGE=${shell(image?.image ?? "")} IMAGE_TAG=${shell(image?.tag ?? "")}`,
   ].join("\n") + `\n${send === undefined ? DEPLOY_SH : sending(a, send, project)}`;
 }
 
@@ -557,7 +596,7 @@ function sending(a: App, send: SnapshotStep, project: string): string {
     deployed: [a.node],
     environment: a.environment,
     commit: '"$commit"',
-    version: '"${IMAGE_TAG:-$version}"',
+    version: '"$version"',
     refusal: '"$why_not"',
   });
   const last = [
@@ -572,12 +611,39 @@ function sending(a: App, send: SnapshotStep, project: string): string {
   return DEPLOY_SH.replace(DEPLOY_MAIN, () => `${send.definition.join("\n")}\n\n${DEPLOY_MAIN}`).replace(DEPLOY_LAST, () => `${DEPLOY_LAST}${last.join("\n")}\n`);
 }
 
+/** One line per process: what control.sh on this release acts on. */
+function processesFile(a: App): string {
+  const kind = a.node.subType !== APP_SUBTYPE_JOB ? "service" : a.calendar !== undefined ? "timer" : "job";
+  const rows = a.units.map((u) => `${kind} ${u.name} ${u.process.drainSeconds ?? "-"} ${processName(a, u.process)}`);
+  return `${[...header(a, PROCESSES_FILE), "# <service, timer or job> <unit, without its ending> <seconds it is given to finish, or -> <process>", ...rows].join("\n")}\n`;
+}
+
+/** What control.sh calls a process: its name, or the app's when the image declares none. */
+const processName = (a: App, p: Process): string => (p.name === "" ? kebab(a.node.name) : p.name);
+
+function controlSh(a: App): string {
+  return [
+    "#!/usr/bin/env bash",
+    ...header(a, FILE_CONTROL),
+    "# Runs what deploy.sh deployed: start, stop, restart, status, logs. `status` and `logs` only read.",
+    "# Exit 0: running and healthy, or the word worked. 1: not. 2: wrong use, or this host cannot do it.",
+    "set -euo pipefail",
+    `NAME=${shell(a.name)}`,
+    `TARGET=${shell(a.on.target)}`,
+    `HOST=${shell(a.on.host)}`,
+    `SCOPE=${a.on.scope}`,
+    "",
+    `usage() { printf '%s\\n' ${shell(controlUsage("bash control.sh ", "process"))} ${shell(`processes: ${a.units.map((u) => processName(a, u.process)).join(", ")}`)} >&2; exit 2; }`,
+    ...CONTROL_ARGS_SH,
+  ].join("\n") + `\n${CONTROL_SH}`;
+}
+
 function hostSh(a: App): string {
   const tools = ["flock", "tar", ...(healthChecks(a).some((h) => h.url !== undefined) ? ["curl"] : []), ...("image" in a.build ? ["docker"] : [])].sort(cmp);
   return [
     "#!/usr/bin/env bash",
     ...header(a, "host.sh"),
-    "# The host's half of deploy.sh, which hands it to bash over ssh. Nothing else runs it.",
+    "# The host's half of deploy.sh and control.sh, which hand it to bash over ssh. Nothing else runs it.",
     `NAME=${a.name}`,
     `SCOPE=${a.on.scope}`,
     ...(a.on.installRoot.startsWith("~") ? ["# shellcheck disable=SC2088 # the body expands it, to the home of whoever runs it there"] : []),
@@ -610,7 +676,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
   const steps = [
     image === undefined
       ? `Builds: exports the commit to an empty directory and runs \`${("command" in a.build ? a.build.command : "").replace(/\s*\n\s*/g, "; ")}\` there. Uncommitted changes are not in it.`
-      : `Pulls \`${image.image}:${image.tag}\` on the host and pins its digest. The image has to say which commit it was built from (label \`org.opencontainers.image.revision\`).`,
+      : `Pulls \`${image.image}\` on the host and pins its digest. The image has to say which commit it was built from (label \`org.opencontainers.image.revision\`)${a.checks.includes(" production") ? ", and one built from uncommitted changes is refused" : ""}.`,
     `Copies ${image === undefined ? "the built directory" : "the units and the release record"} to \`${dir}/releases/<commit>\`, a new directory. Nothing is ever copied into the running one.`,
     a.migrate === undefined
       ? `Migrates nothing: the settings give no \`${APP_SETTING_MIGRATE}\` command for this app.`
@@ -694,13 +760,30 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
   }
   lines.push(
     "",
-    "## What is running",
-    "",
-    `\`${dir}/current/${RELEASE_DIR}/${RELEASE_FILE}\` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (${RELEASE_VARIABLES.map((v) => `\`${v}\``).join(", ")}).`,
+    "## Start, stop and look",
     "",
     "```bash",
-    `${ctl}status ${a.name}.${a.calendar === undefined ? "service" : "timer"}`,
-    `journalctl ${user ? "--user " : ""}--unit ${a.name}.service`,
+    "bash control.sh status             # each process, its health and the release",
+    "bash control.sh stop               # start and restart too; add a process name for one",
+    "bash control.sh logs [--follow]",
+    "```",
+    "",
+    `The processes are ${a.units.map((u) => `\`${processName(a, u.process)}\``).join(", ")}. It needs only bash${host === HOST_LOCAL ? "" : " and ssh"} here, and nothing on the host that deploy.sh did not. \`status\` and \`logs\` only read. It exits 0 when the app runs and is healthy or the word worked, 1 when not, 2 for wrong use.`,
+    "",
+    ...(service
+      ? [`\`stop\` gives each process ${a.units.some((u) => u.process.drainSeconds !== undefined) ? "its `@drainSeconds`" : "systemd's own 90 seconds"} to finish what it has in hand, says how long it took, and ends it after that. ${STAYS_STOPPED}`]
+      : a.calendar !== undefined
+        ? [`\`stop\` stops the schedule and a run in hand, which gets ${a.units[0]!.process.drainSeconds === undefined ? "systemd's own 90 seconds" : "its `@drainSeconds`"} to finish. No run starts until \`start\` or the next deploy, also after a reboot. \`restart\` restarts the schedule and leaves a run in hand alone.`]
+        : [`Nothing schedules this job, so \`start\` and \`restart\` are refused; \`stop\` ends a run in hand. Run it with \`${ctl}start ${a.name}.service\` on the host.`]),
+    "",
+    "## What is running",
+    "",
+    `\`${dir}/current/${RELEASE_DIR}/${RELEASE_FILE}\` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (${RELEASE_VARIABLES.map((v) => `\`${v}\``).join(", ")}). It also names the deployment (\`RELEASE_DEPLOYMENT\`) and when \`deploy.sh\` last started the release (\`RELEASE_DEPLOYED\`), which \`status\` prints.`,
+    "",
+    `\`${dir}/current/${RELEASE_DIR}/${BUILD_INFO_FILE}\` is the record of what it was built from: the system, app and deployment, the repository, commit, version and the commit's time (\`created\`), and the hash of the model. To see it:`,
+    "",
+    "```bash",
+    host === HOST_LOCAL ? `sh ${stampFrom(a.dir)} show file ${dir}/current/${RELEASE_DIR}` : `ssh ${host} sh -s -- show file ${dir}/current/${RELEASE_DIR} < ${stampFrom(a.dir)}`,
     "```",
   );
   return `${lines.join("\n")}\n`;
@@ -721,13 +804,13 @@ function unexpressedMd(platform: string, facts: Facts): string {
 }
 
 /**
- * Every file of the systemd tree for `root` under `settings`: per app `deploy.sh`, `host.sh`,
+ * Every file of the systemd tree for `root` under `settings`: per app `deploy.sh`, `control.sh`, `host.sh`,
  * `README.md` and `release/` (its units and health checks, which deploy.sh puts in each release);
- * per platform `unexpressed.md`. Empty when no target's platform names the systemd emitter.
+ * per platform `unexpressed.md`; and the two stamp files. Empty when no target's platform names the systemd emitter.
  * Throws one {@link SystemdError} listing every problem: a target without its host, scope or
  * install root, a schedule systemd cannot run exactly, two apps that would share a unit.
  */
-export function systemdTree(root: MetaRoot, settings: Settings, project = "."): HostFile[] {
+export function systemdTree(root: MetaRoot, settings: Settings, modelHash: string, project = "."): HostFile[] {
   const problems: SystemdProblem[] = [];
   const facts: Facts = new Map();
   const on = hosts(settings, problems);
@@ -747,13 +830,15 @@ export function systemdTree(root: MetaRoot, settings: Settings, project = "."): 
   if (first !== undefined) throw new SystemdError([first, ...rest]);
 
   const send = all.length === 0 ? undefined : snapshotStep(settings);
-  const files: HostFile[] = [];
+  const files: HostFile[] = all.length === 0 ? [] : stampFiles(modelHash);
   for (const a of all) {
     const put = (path: string, content: string): void => void files.push({ path: `${a.dir}/${path}`, content });
     put("README.md", readme(a, settings, send));
     put("deploy.sh", deploySh(a, send, project));
+    put(FILE_CONTROL, controlSh(a));
     put("host.sh", hostSh(a));
     put("release/health", healthFile(a));
+    put(`release/${PROCESSES_FILE}`, processesFile(a));
     for (const u of a.units) put(`release/units/${u.name}.service`, serviceUnit(a, u.name, u.process));
     if (a.calendar !== undefined) put(`release/units/${a.name}.timer`, timerUnit(a));
     if (a.migrate !== undefined) put(`release/units/${a.name}-migrate@.service`, migrateUnit(a));

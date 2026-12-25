@@ -10,8 +10,8 @@
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import { type MetaRoot } from "@metaobjectsdev/metadata";
-import { snapshotStep, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
-import type { Settings } from "@metaobjectsdev/sdk";
+import { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_ROW_SH, FILE_CONTROL, envRef, nodeAddress, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
+import { resolveApp, type Settings } from "@metaobjectsdev/sdk";
 import {
   FILE_DEPLOY,
   FILE_DOCTOR,
@@ -23,7 +23,7 @@ import {
   RAILWAY_SDK_VERSION,
   SETTINGS_INPUT,
 } from "./constants.js";
-import { cmp, local, railwayProjects, shellWord as sh, skillName, type Project, type RailwayEnvironment, type Service } from "./plan.js";
+import { cmp, local, railwayProjects, RELEASE_VARIABLES, shellWord as sh, skillName, type Project, type RailwayEnvironment, type Service } from "./plan.js";
 import { renderRailwayTs } from "./railway-ts.js";
 
 /** One file, its path relative to the generator's output directory. */
@@ -40,6 +40,8 @@ const copies = (p: Project): boolean => services(p).some((s) => s.variables.some
 const readsVault = (p: Project): boolean => copies(p) || logins(p).some((l) => l.password.kind === "copy");
 const provisions = (p: Project): boolean => p.environments.some((e) => e.databases.some((d) => d.script !== undefined));
 const uploaded = (s: Service): s is Service & { readonly source: { readonly upload: string } } => s.source !== undefined && "upload" in s.source;
+/** The one script that says which release this is, from a project's directory (`deploy/<platform>/<slug>`). */
+const STAMP = `../../${posix.basename(STAMP_FILE)}`;
 const uploads = (p: Project): boolean => services(p).some(uploaded);
 /** The directory deploy.sh uploads for `s`, from the script's own directory `dir` (relative to the output directory, the repository's root). */
 const uploadPath = (dir: string, s: Service & { readonly source: { readonly upload: string } }): string =>
@@ -260,7 +262,7 @@ function syncSecretsSh(project: Project, dir: string): string {
 function doctorSh(project: Project, dir: string): string {
   const s: Script = { project, file: FILE_DOCTOR, dir, args: "<environment>" };
   const vault = readsVault(project);
-  const kept = (x: Service): string[] => x.variables.filter((v) => v.value === undefined).map((v) => v.name);
+  const kept = (x: Service): string[] => x.variables.filter((v) => v.value === undefined && v.release !== true).map((v) => v.name);
   const anyKept = services(project).some((x) => kept(x).length > 0);
   const fix = [...(copies(project) ? [FILE_SYNC_SECRETS] : []), ...(logins(project).length > 0 ? [`${FILE_PROVISION} --passwords`] : []), `../${FILE_UNEXPRESSED}`];
   return text([
@@ -355,16 +357,21 @@ function doctorSh(project: Project, dir: string): string {
 /** Railway's own default wait for a health check, when the process declares none. */
 const HEALTH_SECONDS = 300;
 
-function deploySh(project: Project, dir: string, send: SnapshotStep | undefined, projectDir: string): string {
+function deploySh(project: Project, dir: string, send: SnapshotStep | undefined, projectDir: string, settings: Settings): string {
   const s: Script = { project, file: FILE_DEPLOY, dir, args: "<environment> [--first] [--yes] [--redeploy]" };
   const sync = copies(project);
   const vault = readsVault(project);
   const provision = provisions(project);
   const upload = uploads(project);
+  const checks = (env: RailwayEnvironment): string => {
+    const ref = envRef(env.node);
+    return stampChecks(env.node, env.services.map((x) => resolveApp(settings, { app: nodeAddress(x.node), ...(ref !== undefined ? { environment: ref } : {}) })));
+  };
   const steps = [
+    `reads the release from the checkout (${STAMP_FILE}), which refuses production a checkout with uncommitted changes,`,
     ...(sync ? [`copies the keys from their store (${FILE_SYNC_SECRETS}),`] : []),
     `plans and applies \`${FILE_RAILWAY_TS}\` (\`railway config plan\`, then \`apply\`),`,
-    ...(upload ? ["uploads each service whose source is an upload (`railway up`), and waits for its health path,"] : []),
+    ...(upload ? ["tells each service whose source is an upload its release, uploads it (`railway up`), and waits for its health path,"] : []),
     `with --redeploy, deploys each ${upload ? "other " : ""}service again and waits for its health path,`,
     `runs ${FILE_DOCTOR}${send === undefined ? "." : ","}`,
     ...(send === undefined ? [] : [`${send.summary}.`]),
@@ -383,7 +390,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
         "prompt (never a destructive change: Railway refuses one without --confirm-destructive).",
         ...(upload ? ["A service whose source is an upload is deployed by this script alone, at every run."] : []),
         "",
-        `Needs: railway (logged in), ${vault ? "keys-axi, " : ""}${upload ? "git, " : ""}jq, npm, curl${send === undefined ? "" : `; ${send.needs}`}.`,
+        `Needs: railway (logged in), ${vault ? "keys-axi, " : ""}git, jq, npm, curl${send === undefined ? "" : `; ${send.needs}`}.`,
       ],
       "set -euo pipefail",
     ),
@@ -410,9 +417,12 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
           "",
           "# upload <service> <environment> <directory>: sends the directory to Railway, which builds and deploys it",
           "upload() {",
-          "  local commit",
-          '  commit=$(git -C "$3" describe --always --dirty 2>/dev/null || echo "no git commit")',
-          '  railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$commit"',
+          "  local pair",
+          `  for pair in ${RELEASE_VARIABLES.map((v) => `"${v}=$${v}"`).join(" ")}; do`,
+          "    # A checkout with no origin has no repository to tell",
+          '    [ -z "${pair#*=}" ] || railway variable set "$pair" --service "$1" --environment "$2" --skip-deploys >/dev/null',
+          "  done",
+          '  railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$RELEASE_VERSION, commit $RELEASE_COMMIT"',
           "}",
         ]
       : []),
@@ -429,7 +439,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
     ...(send === undefined ? [] : [...send.definition, ""]),
     ...perEnvironment(s, (env) => {
       const at = sh(env.name);
-      const body = [...(sync ? [`[ "$FIRST" = 1 ] || bash ${FILE_SYNC_SECRETS} ${at}`] : []), `settle ${at}`];
+      const body = [`stamp=$(sh ${STAMP}${checks(env)})`, 'eval "$stamp"', ...(sync ? [`[ "$FIRST" = 1 ] || bash ${FILE_SYNC_SECRETS} ${at}`] : []), `settle ${at}`];
       if (provision || sync) {
         body.push('if [ "$FIRST" = 1 ]; then', ...(provision ? [`  bash ${FILE_PROVISION} ${at} --passwords`] : []), ...(sync ? [`  bash ${FILE_SYNC_SECRETS} ${at}`] : []), "fi");
       }
@@ -454,13 +464,154 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
           root: sh(posix.join(posix.relative(dir, "."), projectDir)),
           deployed: [...env.services, ...env.databases].map((x) => x.node),
           environment: env.node,
-          commit: '"$(git rev-parse HEAD 2>/dev/null || true)"',
-          version: '"$(git describe --tags --always --dirty 2>/dev/null || true)"',
+          commit: '"$RELEASE_COMMIT"',
+          version: '"$RELEASE_VERSION"',
         }) ?? []),
       );
       return body;
     }),
   ]);
+}
+
+// ── control.sh ───────────────────────────────────────────────────────────────
+
+/** The statuses of a deployment that is still on its way (https://docs.railway.com/deployments/reference). */
+const UNDER_WAY = "INITIALIZING | WAITING | QUEUED | BUILDING | DEPLOYING";
+
+const CONTROL_SH = String.raw`
+for tool in railway jq curl; do
+  command -v "$tool" >/dev/null || { echo "control: $tool is not installed" >&2; exit 2; }
+done
+chosen=() width=7
+for i in "~{!NAMES[@]}"; do
+  if [ -n "$process" ] && [ "$process" != "~{NAMES[$i]}" ]; then continue; fi
+  chosen+=("$i")
+  [ "~{#NAMES[$i]}" -le "$width" ] || width="~{#NAMES[$i]}"
+done
+if [ "~{#chosen[@]}" = 0 ]; then
+  if [ -n "$process" ]; then echo "control: there is no service $process here: ~{NAMES[*]}" >&2; else echo "control: no service runs in $ENVIRONMENT" >&2; fi
+  exit 2
+fi
+if [ "$verb" = logs ] && [ -n "$follow" ] && [ "~{#chosen[@]}" -gt 1 ]; then
+  echo "control: Railway streams one service at a time, name one of: ~{NAMES[*]}" >&2
+  exit 2
+fi
+link "$ENVIRONMENT" || { echo "control: cannot link environment $ENVIRONMENT of Railway project $PROJECT" >&2; exit 1; }
+[ "$verb" = logs ] || printf '%s on Railway, %s\n' "$PROJECT" "$ENVIRONMENT"
+
+# deployments <service>: the status of each on Railway, newest first
+deployments() { railway deployment list --service "$1" --environment "$ENVIRONMENT" --limit 20 --json | jq -r '.[].status'; }
+serves() { grep -qx SUCCESS <<<"$1"; }
+
+# Prints one service as it is. Succeeds when it is deployed and each of its pages answers.
+report() { # <its place in NAMES>
+  local name="~{NAMES[$1]}" all newest detail="" url code=0
+  all="$(deployments "$name")" || { row "$name" unknown "Railway did not list its deployments"; return 1; }
+  newest="~{all%%$'\n'*}"
+  if ! serves "$all"; then
+    case "$newest" in
+      "") row "$name" stopped "it has no deployment: run deploy.sh" ;;
+      ${UNDER_WAY}) row "$name" starting "its deployment is $newest" ;;
+      *) row "$name" stopped "its newest deployment is $newest" ;;
+    esac
+    return 1
+  fi
+  [ "$newest" = SUCCESS ] || detail="its newest deployment is $newest, an older one serves"
+  if [ "~{KINDS[$1]}" = job ]; then row "$name" waiting "~{detail:-its schedule starts it}"; return 0; fi
+  while IFS= read -r url; do
+    [ -n "$url" ] || continue
+    if curl -fsS -o /dev/null --max-time 10 "$url" 2>/dev/null; then detail="~{detail:-health ok}"; else detail="$url does not answer 2xx" code=1; fi
+  done <<<"~{PAGES[$1]}"
+  row "$name" running "$detail"
+  return "$code"
+}
+
+code=0
+case "$verb" in
+  status) for i in "~{chosen[@]}"; do report "$i" || code=1; done ;;
+  logs)
+    for i in "~{chosen[@]}"; do
+      [ "~{#chosen[@]}" = 1 ] || printf '== %s ==\n' "~{NAMES[$i]}"
+      if [ -n "$follow" ]; then
+        railway logs --service "~{NAMES[$i]}" --environment "$ENVIRONMENT" || code=1
+      else
+        railway logs --service "~{NAMES[$i]}" --environment "$ENVIRONMENT" --lines ${CONTROL_LOG_LINES} || code=1
+      fi
+    done
+    ;;
+  stop)
+    for i in "~{chosen[@]}"; do
+      name="~{NAMES[$i]}"
+      all="$(deployments "$name")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
+      case "~{all%%$'\n'*}" in
+        "") row "$name" stopped "it has no deployment: run deploy.sh"; code=1; continue ;;
+        ${UNDER_WAY}) row "$name" starting "a deployment is on its way: stop it again once that has ended"; code=1; continue ;;
+      esac
+      if ! serves "$all"; then row "$name" stopped "it was not running"; continue; fi
+      SECONDS=0
+      if railway down --service "$name" --environment "$ENVIRONMENT" --yes >/dev/null; then
+        row "$name" stopped "Railway removed its deployment in $SECONDS s"
+      else
+        row "$name" running "Railway did not stop it"
+        code=1
+      fi
+    done
+    [ "$code" != 0 ] || echo 'No script here starts it again before "start" or the next deploy. A push to a connected branch is a deploy.'
+    ;;
+  start | restart)
+    for i in "~{chosen[@]}"; do
+      name="~{NAMES[$i]}"
+      all="$(deployments "$name")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
+      if [ -z "$all" ]; then
+        row "$name" stopped "it has no deployment: run deploy.sh"
+        code=1
+        continue
+      elif ! serves "$all"; then
+        railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start it"; code=1; continue; }
+      elif [ "$verb" = restart ] && [ "~{KINDS[$i]}" = service ]; then
+        railway restart --service "$name" --yes >/dev/null || { row "$name" running "Railway did not restart it"; code=1; continue; }
+      fi
+      deadline=$((SECONDS + ~{LIMITS[$i]}))
+      until line="$(report "$i")"; do
+        [ "$SECONDS" -lt "$deadline" ] || { code=1; break; }
+        sleep 5
+      done
+      printf '%s\n' "$line"
+    done
+    ;;
+esac
+exit "$code"`.replaceAll("~{", "${");
+
+function controlSh(project: Project, dir: string): string {
+  const s: Script = { project, file: FILE_CONTROL, dir, args: "<environment> start|stop|restart|status|logs [<service>] [--follow]" };
+  return text([
+    ...head(
+      s,
+      [
+        "Runs what deploy.sh deployed, through Railway's own commands. `status` and `logs` only read; --follow",
+        "goes with `logs`. Exit 0: running and healthy, or the word worked. 1: not. 2: wrong use, or Railway",
+        "cannot do it. These commands follow Railway's documentation and have not been tried on Railway.",
+        "",
+        "Needs: railway (logged in), jq, curl.",
+      ],
+      "set -uo pipefail",
+    ),
+    `usage() { echo ${sh(`usage: ${usage(s)}`)} >&2; exit 2; }`,
+    '[ "$#" -gt 0 ] || usage',
+    "shift",
+    ...CONTROL_ARGS_SH,
+    "",
+    ...LINK,
+    "NAMES=() KINDS=() LIMITS=() PAGES=()",
+    "# has <service> <service or job> <seconds it may take to be healthy> <its health pages, one a line>",
+    'has() { NAMES+=("$1") KINDS+=("$2") LIMITS+=("$3") PAGES+=("$4"); }',
+    ...perEnvironment(s, (env) =>
+      env.services.length === 0
+        ? [":"]
+        : env.services.map((x) => `has ${sh(x.name)} ${x.cron === undefined ? "service" : "job"} ${x.process?.healthTimeoutSeconds ?? HEALTH_SECONDS} ${healthUrls(x).length === 0 ? "''" : sh(healthUrls(x).join("\n"))}`),
+    ),
+    ...CONTROL_ROW_SH,
+  ]) + `${CONTROL_SH}\n`;
 }
 
 // ── the deploy skill ─────────────────────────────────────────────────────────
@@ -494,7 +645,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     "| Environment | Service | Runs | Domains | Variables Railway holds |",
     "|---|---|---|---|---|",
     ...project.environments.flatMap((e) =>
-      e.services.map((s) => `| ${md(e.name)} | ${md(s.name)} | ${sourceText(s)} | ${s.hosts.length === 0 ? "none" : s.hosts.map(md).join(", ")} | ${s.variables.filter((v) => v.value === undefined).map((v) => md(v.name)).join(", ") || "none"} |`),
+      e.services.map((s) => `| ${md(e.name)} | ${md(s.name)} | ${sourceText(s)} | ${s.hosts.length === 0 ? "none" : s.hosts.map(md).join(", ")} | ${s.variables.filter((v) => v.value === undefined && v.release !== true).map((v) => md(v.name)).join(", ") || "none"} |`),
     ),
     "",
     "## Before the first deploy",
@@ -523,6 +674,17 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     "   Add `--redeploy` to deploy again now and wait for the health check.",
     `${sync ? 4 : 3}. \`${script(FILE_DOCTOR)} <environment>\` again. Every line should be \`ok\`.`,
     "",
+    ...(names.length === 0
+      ? []
+      : [
+          "## Start, stop and look",
+          "",
+          `\`${script(FILE_CONTROL)} <environment> start|stop|restart|status|logs [<service>] [--follow]\`. \`status\` and \`logs\``,
+          "only read. It exits 0 when the services run and are healthy or the word worked, 1 when not, 2 for wrong use.",
+          "Its commands follow Railway's documentation and have not been tried on Railway: after `stop` and `start`,",
+          "look at `status`. A push to a connected branch deploys a stopped service again.",
+          "",
+        ]),
     "## Rules",
     "",
     "- Never print a secret value, put one on a command line, or paste one into a file.",
@@ -555,16 +717,17 @@ function unexpressedMd(platform: string, projects: readonly Project[]): string {
  * schedule and name Railway would refuse, and whatever the names contract and the provisioning
  * scripts throw.
  */
-export function railwayTree(root: MetaRoot, settings: Settings, prefix = "", project = "."): RailwayFile[] {
+export function railwayTree(root: MetaRoot, settings: Settings, modelHash: string, prefix = "", project = "."): RailwayFile[] {
   const projects = railwayProjects(root, settings);
   const send = projects.length === 0 ? undefined : snapshotStep(settings);
-  const files: RailwayFile[] = [];
+  const files: RailwayFile[] = projects.length === 0 ? [] : stampFiles(modelHash).map((f) => ({ ...f, path: `${prefix}${f.path}` }));
   for (const p of projects) {
     const dir = `${prefix}deploy/${p.platform}/${p.slug}`;
     const add = (file: string, content: string): void => void files.push({ path: `${dir}/${file}`, content });
     add(FILE_RAILWAY_TS, renderRailwayTs(p, header(p, FILE_RAILWAY_TS, "//")));
-    add(FILE_DEPLOY, deploySh(p, dir, send, project));
+    add(FILE_DEPLOY, deploySh(p, dir, send, project, settings));
     add(FILE_DOCTOR, doctorSh(p, dir));
+    if (services(p).length > 0) add(FILE_CONTROL, controlSh(p, dir));
     if (copies(p)) add(FILE_SYNC_SECRETS, syncSecretsSh(p, dir));
     if (provisions(p)) {
       add(FILE_PROVISION, provisionSh(p, dir));

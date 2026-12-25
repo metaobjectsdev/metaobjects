@@ -14,7 +14,7 @@ bash deploy.sh <commit>   # another commit, tag or branch
 
 The commit has to hold this directory's `release/`, so commit what `meta gen` writes first. It connects with `ssh`, without a password prompt. Every step on the host runs as root: the account connects as root, or may run `sudo` without a password.
 
-1. Pulls `registry.lighthouse.example/beacon/tiles:1.4.0` on the host and pins its digest. The image has to say which commit it was built from (label `org.opencontainers.image.revision`).
+1. Pulls `registry.lighthouse.example/beacon/tiles:1.4.0` on the host and pins its digest. The image has to say which commit it was built from (label `org.opencontainers.image.revision`), and one built from uncommitted changes is refused.
 2. Copies the units and the release record to `/opt/apps/beacon-production-tiles/releases/<commit>`, a new directory. Nothing is ever copied into the running one.
 3. Migrates: first dumps database `beacon_db` (`/opt/apps/beacon-production-db/backup.sh`), then runs `migrate-tiles` in the new release. If it fails, the deployment stops and the running release is not touched.
 4. Points `/opt/apps/beacon-production-tiles/current` at the new release and restarts the service. The old process stops before the new one starts, so the port is closed in between.
@@ -43,11 +43,24 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 |---|---|---|
 | `beacon-production-tiles.service` | `GET http://127.0.0.1:8090/ready` answers 2xx | 60 s |
 
-## What is running
-
-`/opt/apps/beacon-production-tiles/current/.release/release.env` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (`RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT`, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT`).
+## Start, stop and look
 
 ```bash
-systemctl status beacon-production-tiles.service
-journalctl --unit beacon-production-tiles.service
+bash control.sh status             # each process, its health and the release
+bash control.sh stop               # start and restart too; add a process name for one
+bash control.sh logs [--follow]
+```
+
+The processes are `web`. It needs only bash and ssh here, and nothing on the host that deploy.sh did not. `status` and `logs` only read. It exits 0 when the app runs and is healthy or the word worked, 1 when not, 2 for wrong use.
+
+`stop` gives each process systemd's own 90 seconds to finish what it has in hand, says how long it took, and ends it after that. It stays stopped, also after a reboot, until "start" or the next deploy.
+
+## What is running
+
+`/opt/apps/beacon-production-tiles/current/.release/release.env` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (`RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT`, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT`). It also names the deployment (`RELEASE_DEPLOYMENT`) and when `deploy.sh` last started the release (`RELEASE_DEPLOYED`), which `status` prints.
+
+`/opt/apps/beacon-production-tiles/current/.release/build-info.json` is the record of what it was built from: the system, app and deployment, the repository, commit, version and the commit's time (`created`), and the hash of the model. To see it:
+
+```bash
+ssh deploy@beacon-01.lighthouse.example sh -s -- show file /opt/apps/beacon-production-tiles/current/.release < ../../../../../stamp.sh
 ```

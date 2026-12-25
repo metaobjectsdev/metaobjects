@@ -58,6 +58,8 @@ import {
   type KeySource,
   type NameResource,
   type NameVariable,
+  SETTING_REQUIRE_IMAGE_DIGEST,
+  SETTING_REQUIRE_RELEASE_TAG,
 } from "@metaobjectsdev/pack-delivery";
 import { resolveAdoptedStore, resolveApp, resolveCredentialStore, resolveDefaultStore, resolveGeneratedStore, resolveResource, resolveTarget, type Resolved, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
 import {
@@ -784,18 +786,18 @@ class Planner {
     e.vars.sort((a, b) => cmp(a.name, b.name));
     if (e.pagesEnvironment !== undefined) {
       e.facts.push(
-        `${what(p.app)} is told its release (RELEASE_PROJECT, RELEASE_APP, RELEASE_ENVIRONMENT, and RELEASE_VERSION, RELEASE_COMMIT, RELEASE_REPOSITORY, RELEASE_DEPLOY_COMMIT from the checkout) at build time only: deploy.sh exports them for the build, and records the commit on the deployment (\`--commit-hash\`). A Pages Function does not see them at runtime.`,
+        `${what(p.app)} is told its release (RELEASE_PROJECT, RELEASE_APP, RELEASE_ENVIRONMENT, and RELEASE_VERSION, RELEASE_COMMIT, RELEASE_CREATED, RELEASE_REPOSITORY, RELEASE_MODEL, RELEASE_DEPLOY_COMMIT from the checkout) at build time only: deploy.sh exports them for the build, and records the commit on the deployment (\`--commit-hash\`). A Pages Function does not see them at runtime.`,
       );
     } else {
       e.facts.push(
-        `${what(p.app)} is told RELEASE_VERSION, RELEASE_COMMIT, RELEASE_REPOSITORY and RELEASE_DEPLOY_COMMIT by deploy.sh (\`wrangler deploy --var\`, from the checkout it deploys), not by wrangler.jsonc: naming them in the file would change it at every commit. A deploy run some other way leaves them unset.`,
+        `${what(p.app)} is told RELEASE_VERSION, RELEASE_COMMIT, RELEASE_CREATED, RELEASE_REPOSITORY, RELEASE_MODEL and RELEASE_DEPLOY_COMMIT by deploy.sh (\`wrangler deploy --var\`, from the checkout it deploys), not by wrangler.jsonc: naming them in the file would change it at every commit. A deploy run some other way leaves them unset.`,
       );
     }
   }
 
   /** The settings no file here carries, as facts about `subject`. */
   private unused(e: SiteEnvironment, subject: string, values: Values, used: readonly string[]): void {
-    const rest = [...values.entries()].filter(([k, v]) => !used.includes(k) && v.layer !== "generator").sort(([a], [b]) => cmp(a, b));
+    const rest = [...values.entries()].filter(([k, v]) => !used.includes(k) && k !== SETTING_REQUIRE_RELEASE_TAG && k !== SETTING_REQUIRE_IMAGE_DIGEST && v.layer !== "generator").sort(([a], [b]) => cmp(a, b));
     if (rest.length > 0) {
       e.facts.push(`${subject} has ${rest.map(([k, v]) => `\`${k}\` ${JSON.stringify(v.value)}`).join(", ")} in the settings, and the files have no place for ${rest.length === 1 ? "it" : "them"}. Set ${rest.length === 1 ? "it" : "them"} in Cloudflare by hand, where Cloudflare has such a setting.`);
     }

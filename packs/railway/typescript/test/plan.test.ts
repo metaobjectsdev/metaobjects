@@ -23,7 +23,7 @@ function changed(...changes: readonly Change[]): string {
 }
 
 async function tree(settings: string, yaml: string = YAML): Promise<Map<string, string>> {
-  return new Map(railwayTree(await switchyard(yaml), await settingsFrom(settings)).map((f) => [f.path, f.content]));
+  return new Map(railwayTree(await switchyard(yaml), await settingsFrom(settings), "ab".repeat(32)).map((f) => [f.path, f.content]));
 }
 
 async function problems(settings: string, yaml: string = YAML): Promise<string[]> {
@@ -148,16 +148,16 @@ describe("an app reads the same names on every platform", () => {
     expect(wanted).toContain("DB_HOST");
 
     const setupC = await setupSettings("c");
-    const b = railwayTree(root, await setupSettings("b")).find((f) => f.path === "deploy/railway/wayfinder-eu/.railway/railway.ts")!.content;
+    const b = railwayTree(root, await setupSettings("b"), "ab".repeat(32)).find((f) => f.path === "deploy/railway/wayfinder-eu/.railway/railway.ts")!.content;
     const service = b.slice(b.indexOf('service("wayfinder-planner"'));
     const onRailway = [...service.slice(0, service.indexOf("}),")).matchAll(/^ {12}([A-Z_]+): /gm)].map((m) => m[1]!);
     expect(onRailway.filter((n) => !n.startsWith("RELEASE_")).sort()).toEqual(wanted);
 
-    const compose = composeTree(root, setupC).filter((f) => f.path.includes("/production/wayfinder/dc-rotterdam/")).map((f) => f.content).join("\n");
+    const compose = composeTree(root, setupC, "ab".repeat(32)).filter((f) => f.path.includes("/production/wayfinder/dc-rotterdam/")).map((f) => f.content).join("\n");
     const data = structuredClone(setupC.data);
     for (const [name, target] of Object.entries(data.targets ?? {})) Object.assign(target, { host: `${name}.example`, scope: "system", installRoot: "/opt/apps" });
     data.platforms!["docker"]!["emitter"] = "systemd";
-    const onHosts = systemdTree(root, { ...setupC, data })
+    const onHosts = systemdTree(root, { ...setupC, data }, "ab".repeat(32))
       .filter((f) => f.path.includes("/production/wayfinder/dc-rotterdam/planner/") || f.path.includes("/production/wayfinder/dc-rotterdam/units/"))
       .map((f) => f.content)
       .join("\n");

@@ -39,6 +39,16 @@
             "severity": "error",
             "code": "ERR_PRODUCT_CANNOT",
             "at": "quillhaven::estate::rates-db"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ],
         "b": [
@@ -51,6 +61,16 @@
             "severity": "error",
             "code": "ERR_PRODUCT_CANNOT",
             "at": "quillhaven::estate::rates-db"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ],
         "c": [
@@ -58,6 +78,16 @@
             "severity": "error",
             "code": "ERR_PRODUCT_CANNOT",
             "at": "quillhaven::estate::rates-db"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -108,6 +138,16 @@
             "severity": "warn",
             "code": "WARN_PRODUCT_LIMITATION",
             "at": "quillhaven::rates::Rates.db"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ],
         "b": [
@@ -120,6 +160,16 @@
             "severity": "warn",
             "code": "WARN_PRODUCT_LIMITATION",
             "at": "quillhaven::rates::Rates.db"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -170,6 +220,16 @@
             "severity": "error",
             "code": "ERR_PRODUCT_CANNOT",
             "at": "quillhaven::estate::rates-db"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -195,6 +255,16 @@
             "severity": "error",
             "code": "ERR_SETTING_NAMES_NOTHING",
             "at": "/environments/Production/provisions/parcels-db-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -216,6 +286,16 @@
             "severity": "error",
             "code": "ERR_SETTING_NAMES_NOTHING",
             "at": "/resources/quillhaven::rates::Rates.database"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -237,6 +317,16 @@
             "severity": "error",
             "code": "ERR_SETTING_NAMES_NOTHING",
             "at": "/resources/Rates.db"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -258,6 +348,16 @@
             "severity": "error",
             "code": "ERR_SETTING_NAMES_NOTHING",
             "at": "/environments/quillhaven::estate::Production"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -283,6 +383,16 @@
             "severity": "error",
             "code": "ERR_SETTING_NAMES_NOTHING",
             "at": "/placement/6/system"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -303,6 +413,16 @@
             "severity": "error",
             "code": "ERR_LOCATION_UNPLACED",
             "at": "quillhaven::estate::parcels-staging-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -323,6 +443,16 @@
             "severity": "error",
             "code": "ERR_LOCATION_UNPLACED",
             "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -374,6 +504,16 @@
             "severity": "error",
             "code": "ERR_PLACEMENT_AMBIGUOUS",
             "at": "quillhaven::estate::ledger-outbox"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -415,6 +555,16 @@
             "severity": "error",
             "code": "ERR_REGIONS_SHARE_TARGET",
             "at": "quillhaven::estate::ledger-outbox"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -456,6 +606,16 @@
             "severity": "error",
             "code": "ERR_REPLICATION_UNDECLARED",
             "at": "quillhaven::estate::rates-development"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -497,6 +657,16 @@
             "severity": "error",
             "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
             "at": "quillhaven::estate::ledger-outbox"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -571,6 +741,16 @@
             "severity": "error",
             "code": "ERR_REGIONS_SHARE_TARGET",
             "at": "quillhaven::estate::rates-cache"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -636,6 +816,16 @@
             "severity": "error",
             "code": "ERR_REGIONS_SHARE_TARGET",
             "at": "quillhaven::estate::rates-cache"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -656,6 +846,16 @@
             "severity": "error",
             "code": "ERR_PRODUCT_UNSET",
             "at": "/resourceDefaults/aws/keyValue"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -677,6 +877,16 @@
             "severity": "error",
             "code": "ERR_PRODUCT_PROTOCOL_MISMATCH",
             "at": "quillhaven::parcels::Parcels.events"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -702,6 +912,16 @@
             "severity": "error",
             "code": "ERR_SECRET_STORE_UNSET",
             "at": "/secrets/generated/railway"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -722,6 +942,16 @@
             "severity": "error",
             "code": "ERR_SECRET_STORE_UNSET",
             "at": "/secrets/adopted"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -756,7 +986,18 @@
         }
       ],
       "expect": {
-        "c": []
+        "c": [
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
       }
     },
     {
@@ -790,6 +1031,16 @@
             "severity": "error",
             "code": "ERR_SECRET_STORE_UNSET",
             "at": "/secrets/adopted"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -811,6 +1062,16 @@
             "severity": "error",
             "code": "ERR_SETTING_NAMES_NOTHING",
             "at": "/credentials/quillhaven::ledger::Ledger.larkspurKey"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -834,7 +1095,18 @@
         }
       ],
       "expect": {
-        "a": []
+        "a": [
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
       }
     },
     {
@@ -860,6 +1132,16 @@
             "severity": "error",
             "code": "ERR_SECRET_STORE_UNSET",
             "at": "/secrets/adopted"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -886,6 +1168,16 @@
             "severity": "warn",
             "code": "WARN_TARGET_NO_ZONES",
             "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -912,6 +1204,16 @@
             "severity": "warn",
             "code": "WARN_TARGET_NO_ZONES",
             "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -938,6 +1240,16 @@
             "severity": "warn",
             "code": "WARN_TARGET_NO_ZONES",
             "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -964,6 +1276,16 @@
             "severity": "warn",
             "code": "WARN_TARGET_NO_ZONES",
             "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }
@@ -980,7 +1302,9 @@
         {
           "op": "set",
           "pointer": "/environments/Production/variables/corvid::wayfinder::Wayfinder.planner/MAPS_KEY",
-          "value": { "key": "WAYFINDER_MAPS_KEY" }
+          "value": {
+            "key": "WAYFINDER_MAPS_KEY"
+          }
         }
       ],
       "expect": {
@@ -989,6 +1313,101 @@
             "severity": "warn",
             "code": "WARN_TARGET_NO_ZONES",
             "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-production-image-by-its-digest",
+      "about": "The planner's image is pinned by digest, beside its tag; the nightly job has no tag, so its deploy script finds the digest. Neither is a finding.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/digest",
+          "value": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        },
+        {
+          "op": "unset",
+          "pointer": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+        }
+      ],
+      "expect": {
+        "b": [
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-production-image-by-tag-where-a-digest-is-required",
+      "about": "requireImageDigest for every production app makes the advisory an error.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/purposes/production/requireImageDigest",
+          "value": true
+        }
+      ],
+      "expectError": "WARN_IMAGE_NOT_PINNED",
+      "expect": {
+        "b": [
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "error",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "error",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-tag-named-like-a-digest-is-still-a-tag",
+      "about": "Which key is given decides, never what its value looks like.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag",
+          "value": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      ],
+      "expect": {
+        "b": [
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
           }
         ]
       }

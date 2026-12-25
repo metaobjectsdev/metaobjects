@@ -1,6 +1,6 @@
 // systemdTree's refusals and rules that the golden tree does not show on its own.
 import { expect, test } from "bun:test";
-import { ERR_SYSTEMD_SCHEDULE, ERR_SYSTEMD_SETTING, ERR_SYSTEMD_UNIT_CLASH, SystemdError, systemdTree, type HostFile } from "../src/index.js";
+import { ERR_SYSTEMD_NAME, ERR_SYSTEMD_SCHEDULE, ERR_SYSTEMD_SETTING, ERR_SYSTEMD_UNIT_CLASH, SystemdError, systemdTree, type HostFile } from "../src/index.js";
 import { SETTINGS, YAML, lighthouse, settingsFrom } from "./lighthouse.js";
 
 /** `text` with one piece replaced, which has to be there. */
@@ -10,7 +10,7 @@ function edit(text: string, from: string, to: string): string {
 }
 
 async function tree(yaml: string, settings: string): Promise<HostFile[]> {
-  return systemdTree(await lighthouse(yaml), await settingsFrom(settings));
+  return systemdTree(await lighthouse(yaml), await settingsFrom(settings), "ab".repeat(32));
 }
 
 async function refusal(yaml: string, settings: string): Promise<SystemdError> {
@@ -134,4 +134,26 @@ test("a user unit's backup under ~ names the account's home by systemd's %h spec
     const unit = files.find((f) => f.path.endsWith(`units/${name}-backup.service`))!.content;
     expect(unit.split("\n")).toContain(`ExecStart=/bin/bash %h/apps/${name}/backup.sh`);
   }
+});
+
+const script = (files: HostFile[], app: string): string => files.find((f) => f.path.endsWith(`/production/beacon/beacon-01/${app}/deploy.sh`))!.content;
+
+test("an image named by its digest is deployed as that digest, with no tag needed", async () => {
+  const digest = `sha256:${"cd".repeat(32)}`;
+  const sh = script(await tree(YAML, edit(SETTINGS, '"tag": "1.4.0"', `"digest": "${digest}"`)), "tiles");
+  expect(sh).toContain(`IMAGE='registry.lighthouse.example/beacon/tiles@${digest}' IMAGE_TAG=''`);
+});
+
+test("production is checked in every deploy.sh, and a release tag only where the settings ask for one", async () => {
+  const plain = await tree(YAML, SETTINGS);
+  for (const app of ["api", "tidy", "tiles"]) expect(script(plain, app)).toContain("CHECKS=(--check production)");
+  const asked = await tree(YAML, edit(SETTINGS, '"tag": "1.4.0"', '"tag": "1.4.0", "requireReleaseTag": true'));
+  expect(script(asked, "tiles")).toContain("CHECKS=(--check production --require-tag)");
+  expect(script(asked, "api")).toContain("CHECKS=(--check production)");
+});
+
+test.each(["$(touch x)", "a;b", "`id`", "a b", "../x", "-x"])("a process called %p is refused: units and scripts carry its name", async (name) => {
+  const e = await refusal(edit(YAML, "                    name: worker\n", `                    name: ${JSON.stringify(name)}\n`), SETTINGS);
+  expect(e.code).toBe(ERR_SYSTEMD_NAME);
+  expect(e.message).toContain(`${name}": units and scripts carry these names`);
 });

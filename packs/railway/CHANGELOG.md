@@ -4,6 +4,16 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **An uploaded app is told its release.** `deploy.sh` sets the commit, version, commit time, repository and
+  model hash on the service before each `railway up`, and names the version in the deployment's message. For
+  production it refuses a checkout with uncommitted changes, and with `requireReleaseTag` a commit no tag names, so
+  it now needs a git checkout or the `RELEASE_*` variables. An image may be named by `digest`. Tested as text and with a stand-in
+  `railway`; Railway itself was not contacted.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
+- **New: `control.sh`.** `start`, `stop`, `restart`, `status` and `logs` for the services of a project, through
+  Railway's own commands. They follow its documentation and have not been tried on Railway.
+
 - **`deploy.sh` can send the metadata snapshot.** When the settings have a `snapshotServer`, the last step
   sends the [metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
   to it once the deployment has succeeded. Whatever goes wrong there is a warning, and the script still

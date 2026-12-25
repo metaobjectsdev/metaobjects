@@ -39,6 +39,13 @@ them. To change a deployment, change those and run `meta gen`, never the generat
    Add `--redeploy` to deploy again now and wait for the health check.
 3. `bash deploy/railway/wayfinder-us/doctor.sh <environment>` again. Every line should be `ok`.
 
+## Start, stop and look
+
+`bash deploy/railway/wayfinder-us/control.sh <environment> start|stop|restart|status|logs [<service>] [--follow]`. `status` and `logs`
+only read. It exits 0 when the services run and are healthy or the word worked, 1 when not, 2 for wrong use.
+Its commands follow Railway's documentation and have not been tried on Railway: after `stop` and `start`,
+look at `status`. A push to a connected branch deploys a stopped service again.
+
 ## Rules
 
 - Never print a secret value, put one on a command line, or paste one into a file.

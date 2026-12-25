@@ -8,15 +8,13 @@
 // process's arguments or in anything printed.
 
 import {
-  SYSTEM_ATTR_OWNER,
-  TYPE_ORGANIZATION,
   TYPE_SYSTEM,
   topLevelNodeOf,
   type MetaData,
 } from "@metaobjectsdev/metadata";
 import { resolveSnapshotStore, type Settings } from "@metaobjectsdev/sdk";
 import { relative, resolve, sep } from "node:path";
-import { refList, resolveIn } from "./refs.js";
+import { ownerOf } from "./stamp.js";
 
 /** How long one try to send may take, in seconds. */
 export const SNAPSHOT_SEND_SECONDS = 10;
@@ -81,7 +79,7 @@ export function snapshotStep(settings: Settings): SnapshotStep | undefined {
     neededTools: "`meta` (from the project's `node_modules` or the path), `keys-axi` with an identity that may read the token, and `curl`",
     definition: definition(address, loopback, server.key, place),
     calls: ({ root, deployed, environment, commit, version, refusal }) =>
-      [...new Set(deployed.map(topLevelNodeOf))].filter((n) => n.type === TYPE_SYSTEM).map((system) => `send_snapshot ${[root, word(system.name), word(organizationOf(system)), word(environment.resolutionKey()), commit, version, ...(refusal === undefined ? [] : [refusal])].join(" ")} || true`),
+      [...new Set(deployed.map(topLevelNodeOf))].filter((n) => n.type === TYPE_SYSTEM).map((system) => `send_snapshot ${[root, word(system.name), word(ownerOf(system)?.name ?? ""), word(environment.resolutionKey()), commit, version, ...(refusal === undefined ? [] : [refusal])].join(" ")} || true`),
   };
 }
 
@@ -129,13 +127,6 @@ function tokenPlace(settings: Settings): { project: string; env: string } {
     throw new SnapshotServerError(`secrets.stores.${store.name}.project is not set: give the Infisical project its keys are in`);
   }
   return { project, env: env ?? store.name };
-}
-
-/** The organization that runs `system`; empty when the model names none, and `meta` then says so. */
-function organizationOf(system: MetaData): string {
-  const ref = refList(system, SYSTEM_ATTR_OWNER)[0];
-  const owner = ref === undefined ? undefined : resolveIn(system, SYSTEM_ATTR_OWNER, ref, [TYPE_ORGANIZATION]);
-  return owner === undefined ? "" : topLevelNodeOf(owner).name;
 }
 
 /** A word for bash: bare when safe, else single-quoted. */

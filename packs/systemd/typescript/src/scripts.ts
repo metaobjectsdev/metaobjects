@@ -1,8 +1,9 @@
-// The bodies of deploy.sh (runs where the repository is) and host.sh (runs on the host, handed to
-// bash over ssh). They are the same for every app: what differs is the block of variables the tree
-// writes above each. Neither copies into a directory a release runs from. In these templates a
-// shell `\${` is written with its backslash, and a bare one is this module's.
-import { BACKUP_SCRIPT, ENV_FILE, HOST_LOCAL, MIGRATE_ENV_FILE, RELEASE_DIR, RELEASE_FILE, STEADY_SECONDS } from "./constants.js";
+// The bodies of deploy.sh and control.sh (run where the repository is) and host.sh (runs on the
+// host, handed to bash over ssh by either). They are the same for every app: what differs is the
+// block of variables the tree writes above each. None copies into a directory a release runs from.
+// In these templates a shell `\${` is written with its backslash, and a bare one is this module's.
+import { CONTROL_LOG_LINES, CONTROL_ROWS_SH, STAYS_STOPPED } from "@metaobjectsdev/pack-delivery";
+import { BACKUP_SCRIPT, BUILD_INFO_FILE, ENV_FILE, HOST_LOCAL, MIGRATE_ENV_FILE, PROCESSES_FILE, RELEASE_DIR, RELEASE_FILE, STEADY_SECONDS } from "./constants.js";
 
 export const ROLLBACK_NOTE = "A rollback swaps code only: the database schema stays as the migration left it.";
 
@@ -10,13 +11,8 @@ export const ROLLBACK_NOTE = "A rollback swaps code only: the database schema st
 export const DEPLOY_MAIN = "main() {\n";
 export const DEPLOY_LAST = '  on_host bash -s -- activate "$commit" "$staging" < "$here/host.sh"\n';
 
-export const DEPLOY_SH = String.raw`
-set -euo pipefail
-
-say() { printf '%s: %s\n' "$NAME" "$*"; }
-stop() { printf '%s: %s\n' "$NAME" "$*" >&2; exit 1; }
-
-# Runs one command on the host, its input and output passed through, as root when the units are the system's.
+/** How both scripts that run where the repository is reach the host. */
+const ON_HOST_SH = `# Runs one command on the host, its input and output passed through, as root when the units are the system's.
 as_root=""
 on_host() {
   local words
@@ -27,13 +23,39 @@ on_host() {
     # shellcheck disable=SC2029 # the words are quoted here for the shell there
     ssh -o BatchMode=yes "$HOST" "$words"
   fi
-}
+}`;
+
+/** control.sh, from its parsed words on: the host's half of each word is `control` in host.sh. */
+export const CONTROL_SH = `
+${ON_HOST_SH}
+
+here="$(cd "$(dirname "$0")" && pwd)"
+if [ "$SCOPE" = system ] && [ "$(on_host id -u)" != 0 ]; then as_root="sudo -n "; fi
+[ "$verb" = logs ] || printf '%s on %s\\n' "$NAME" "$TARGET"
+code=0
+on_host bash -s -- "$verb" "$process" "$follow" < "$here/host.sh" || code=$?
+case "$code" in
+  0 | 1 | 2) exit "$code" ;;
+  *) printf '%s: the command on host %s ended with status %s\\n' "$NAME" "$HOST" "$code" >&2; exit 1 ;;
+esac
+`;
+
+export const DEPLOY_SH = String.raw`
+set -euo pipefail
+
+say() { printf '%s: %s\n' "$NAME" "$*"; }
+stop() { printf '%s: %s\n' "$NAME" "$*" >&2; exit 1; }
+
+${ON_HOST_SH}
+
+# One label of the image, or nothing.
+image_label() { on_host docker image inspect --format "{{with .Config.Labels}}{{index . \"$1\"}}{{end}}" "$IMAGE"; }
 
 # A value for ${RELEASE_FILE}: systemd reads that file, so nothing it would quote or expand stays in.
 plain() { printf '%s' "$1" | tr -c 'A-Za-z0-9._/@:+-' '_'; }
 
 main() {
-  local here repo prefix commit version source_commit repository image="" facts dir running staging="-" tree
+  local here repo prefix commit version source_commit repository image="" stamp created model facts dir running staging="-" tree
   here="$(cd "$(dirname "$0")" && pwd)"
   repo="$(git -C "$here" rev-parse --show-toplevel)"
   prefix="$(git -C "$here" rev-parse --show-prefix)"
@@ -41,9 +63,16 @@ main() {
   git -C "$repo" cat-file -e "$commit:\${prefix}release" 2>/dev/null ||
     stop "commit $commit does not hold \${prefix}release/: commit the generated files, then deploy"
   [ -z "$(git -C "$repo" status --porcelain)" ] || say "note: uncommitted changes are not deployed; this deploys commit $commit"
-  version="$(git -C "$repo" describe --tags --always "$commit")"
+  # What is deployed is a commit, so no uncommitted change is ever in it. An image is checked once it is pulled.
+  if [ -n "$IMAGE" ]; then
+    stamp="$(sh "$here/$STAMP" --commit "$commit")"
+  else
+    stamp="$(sh "$here/$STAMP" "\${CHECKS[@]}" --commit "$commit")"
+  fi
+  eval "$stamp"
+  version="\${IMAGE_TAG:-$RELEASE_VERSION}"
   source_commit="$commit"
-  repository="$(git -C "$repo" remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\1#' || true)"
+  repository="$RELEASE_REPOSITORY"
 
   if [ "$SCOPE" = system ] && [ "$(on_host id -u)" != 0 ]; then as_root="sudo -n "; fi
   facts="$(on_host bash -s -- check < "$here/host.sh")"
@@ -61,12 +90,15 @@ main() {
     if [ -n "$IMAGE" ]; then
       tree="$work/empty"
       on_host docker pull --quiet "$IMAGE" >/dev/null
-      image="$(on_host docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
-      source_commit="$(on_host docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")"
+      image="$(on_host sh -s -- pin "\${CHECKS[@]}" "$IMAGE" < "$here/$STAMP")"
+      source_commit="$(image_label org.opencontainers.image.revision)"
       [ -n "$source_commit" ] ||
         stop "image $IMAGE does not say which commit it was built from: build it with --label org.opencontainers.image.revision=<commit>"
-      repository="$(on_host docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$IMAGE")"
-      version="$IMAGE_TAG"
+      repository="$(image_label org.opencontainers.image.source)"
+      version="$(image_label org.opencontainers.image.version)"
+      version="\${version:-\${IMAGE_TAG:-$image}}"
+      created="$(image_label org.opencontainers.image.created)"
+      model="$(image_label dev.metaobjects.model)"
     else
       tree="$work/source"
       [ ! -e "$tree/${RELEASE_DIR}" ] || stop "the repository holds ${RELEASE_DIR}, the name a release keeps its own record under"
@@ -74,10 +106,19 @@ main() {
       (cd "$tree" && bash -c "$BUILD_COMMAND")
     fi
     cp -R "$work/source/\${prefix}release" "$tree/${RELEASE_DIR}"
+    if [ -z "$image" ]; then
+      sh "$here/$STAMP" build-info "\${IDENTITY[@]}" --commit "$commit" > "$tree/${RELEASE_DIR}/${BUILD_INFO_FILE}"
+    elif ! RELEASE_COMMIT="$source_commit" RELEASE_VERSION="$version" RELEASE_CREATED="$created" RELEASE_REPOSITORY="$repository" RELEASE_MODEL="$model" \
+      sh "$here/$STAMP" build-info "\${IDENTITY[@]}" -C "$work" > "$work/${BUILD_INFO_FILE}"; then
+      say "note: the image's labels do not hold the whole record, so this release has no ${BUILD_INFO_FILE}; ${RELEASE_FILE} holds what they say"
+    else
+      cp "$work/${BUILD_INFO_FILE}" "$tree/${RELEASE_DIR}/"
+    fi
     {
       printf 'RELEASE_PROJECT=%s\n' "$PROJECT"
       printf 'RELEASE_APP=%s\n' "$APP"
       printf 'RELEASE_ENVIRONMENT=%s\n' "$ENVIRONMENT"
+      printf 'RELEASE_DEPLOYMENT=%s\n' "$DEPLOYMENT"
       printf 'RELEASE_VERSION=%s\n' "$(plain "$version")"
       printf 'RELEASE_COMMIT=%s\n' "$(plain "$source_commit")"
       printf 'RELEASE_REPOSITORY=%s\n' "$(plain "$repository")"
@@ -179,6 +220,9 @@ start_release() { # <release> <the release it replaces, or nothing>
   done
 }
 
+# Prints the status a URL answers with: 000 when nothing answers.
+ask() { curl --silent --noproxy '*' --max-time 5 --output /dev/null --write-out '%{http_code}' "$1" || true; }
+
 # Waits until a service answers 2xx on its health URL, or, with none, until one process of it has stayed up ${STEADY_SECONDS} seconds.
 wait_for() { # <unit> <seconds> <url or ->
   local deadline=$((SECONDS + $2)) pid last="" steady=0 code
@@ -186,7 +230,7 @@ wait_for() { # <unit> <seconds> <url or ->
     pid="$(systemctl show --property=MainPID --value "$1")"
     if systemctl is-active --quiet "$1" && [ "$pid" != 0 ]; then
       if [ "$3" != - ]; then
-        code="$(curl --silent --noproxy '*' --max-time 5 --output /dev/null --write-out '%{http_code}' "$3" || true)"
+        code="$(ask "$3")"
         # The same process is still there, so it was this release that answered.
         case "$code" in 2??) [ "$(systemctl show --property=MainPID --value "$1")" != "$pid" ] || return 0 ;; esac
       elif [ "$pid" = "$last" ]; then
@@ -249,7 +293,7 @@ prune() {
 activate() { # <release> <where its files were copied, or -, when it is the running one>
   local sha="$1" staging="$2" previous migration="$NAME-migrate@.service" unit name
   exec 9> "$dir/.lock"
-  flock -n 9 || stop "another deployment of this app is running"
+  flock -n 9 || stop "another deployment of this app, or its control.sh, is at work"
   previous="$(release_at current)"
   if [ "$staging" != - ]; then
     if [ "$sha" = "$previous" ]; then
@@ -279,6 +323,8 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
     say "no migration command is set, so none ran. $ROLLBACK_NOTE"
   fi
 
+  sed -i '/^RELEASE_DEPLOYED=/d' "$releases/$sha/${RELEASE_DIR}/${RELEASE_FILE}"
+  printf 'RELEASE_DEPLOYED=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$releases/$sha/${RELEASE_DIR}/${RELEASE_FILE}"
   say "starting release $sha"
   if start_release "$sha" "$([ "$sha" = "$previous" ] || printf '%s' "$previous")" && healthy "$sha"; then
     [ -z "$previous" ] || [ "$sha" = "$previous" ] || ln -sfn "releases/$previous" "$dir/previous"
@@ -306,12 +352,159 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
   stop "THE ROLLBACK FAILED TOO: release $previous is installed and is not healthy."
 }
 
+# ---- What control.sh asks for ----
+
+${CONTROL_ROWS_SH.join("\n")}
+
+refuse() { printf '%s: %s\n' "$NAME" "$*" >&2; exit 2; }
+prop() { TZ=UTC systemctl show --property="$2" --value "$1"; } # <unit> <property>
+# A time as systemd prints it, "Thu 2026-12-24 17:43:02 UTC", to the minute.
+when() {
+  local date time
+  read -r _ date time _ <<<"$1"
+  printf '%s %s UTC' "$date" "\${time%:*}"
+}
+
+# The processes asked for, one index each: what the running release says of them.
+kinds=() bases=() limits=() names=()
+processes() { # <one name, or nothing for all>
+  local file="$dir/current/${RELEASE_DIR}/${PROCESSES_FILE}" kind base limit name known=""
+  [ -L "$dir/current" ] || stop "nothing is deployed: run deploy.sh first"
+  [ -f "$file" ] || stop "the running release was deployed before there was a control.sh: run deploy.sh once"
+  while read -r kind base limit name; do
+    [ "$kind" != "#" ] || continue
+    known="$known $name"
+    [ -z "$1" ] || [ "$1" = "$name" ] || continue
+    kinds+=("$kind") bases+=("$base") limits+=("$limit") names+=("$name")
+    [ "\${#name}" -le "$width" ] || width="\${#name}"
+  done < "$file"
+  [ "\${#names[@]}" -gt 0 ] || refuse "there is no process $1 here:$known"
+}
+
+# Prints one process as it is. Succeeds when it is running and healthy, or waits for its schedule.
+report() { # <index>
+  local name="\${names[$1]}" kind="\${kinds[$1]}" base="\${bases[$1]}" state since url code
+  state="$(prop "$base.service" ActiveState)"
+  since="since $(when "$(prop "$base.service" StateChangeTimestamp)")"
+  if [ "$state" = deactivating ]; then row "$name" stopping "$since"; return 1; fi
+  if [ "$kind" != service ]; then
+    if [ "$state" = activating ]; then row "$name" running "$since"; return 0; fi
+    if [ "$kind" = job ]; then
+      if [ "$state" = failed ]; then row "$name" failed "its last run, $since"; return 1; fi
+      row "$name" idle "it has no schedule: nothing starts it but systemctl start $base.service"
+      return 0
+    fi
+    if ! systemctl is-active --quiet "$base.timer"; then row "$name" stopped ""; return 1; fi
+    since="next run $(when "$(prop "$base.timer" NextElapseUSecRealtime)")"
+    if [ "$state" = failed ]; then row "$name" scheduled "$since, but its last run failed"; return 1; fi
+    row "$name" scheduled "$since"
+    return 0
+  fi
+  case "$state" in
+    active) ;;
+    activating) row "$name" starting "$since"; return 1 ;;
+    failed) row "$name" failed "$since ($(prop "$base.service" Result))"; return 1 ;;
+    *) row "$name" stopped ""; return 1 ;;
+  esac
+  url="$(sed -n "s/^$base\.service [0-9]* //p" "$dir/current/${RELEASE_DIR}/health")"
+  case "$url" in
+    "" | -) row "$name" running "$since"; return 0 ;;
+  esac
+  code="$(ask "$url")"
+  case "$code" in
+    2??) row "$name" running "$since  health ok" ;;
+    000) row "$name" running "$since  health: no answer"; return 1 ;;
+    *) row "$name" running "$since  health: answers $code"; return 1 ;;
+  esac
+}
+
+# Prints how a process that was told to stop ended.
+ended() { # <index> <the state it was in> <when it was told>
+  local base="\${bases[$1]}" at took status
+  case "$2" in
+    inactive | failed)
+      if [ "\${kinds[$1]}" = service ]; then row "\${names[$1]}" stopped "it was not running"; else row "\${names[$1]}" stopped "no run was in hand"; fi
+      return 0 ;;
+  esac
+  case "$(prop "$base.service" ActiveState)" in
+    inactive | failed) ;;
+    *) report "$1" || true; return 1 ;;
+  esac
+  at="$(prop "$base.service" InactiveEnterTimestamp)"
+  at="$(if [ -n "$at" ]; then date -d "$at" +%s; else date +%s; fi)"
+  took=$((at > $3 ? at - $3 : 0))
+  status="$(prop "$base.service" ExecMainStatus)"
+  [ "$(prop "$base.service" ExecMainCode)" = 1 ] || status=$((128 + status))
+  [ "$(prop "$base.service" Result)" != timeout ] || status=137
+  row "\${names[$1]}" stopped "$(ending "$took" "$status" "\${limits[$1]}")"
+}
+
+control() { # <word> <one process, or nothing> <1 to follow the logs, or nothing>
+  local i base code=0 began own=() stopping=() was=() seconds url width=7
+  if [ "$SCOPE" = user ]; then systemctl show-environment >/dev/null 2>&1 || stop "the account's service manager is not running"; fi
+  processes "$2"
+  for i in "\${!bases[@]}"; do
+    base="\${bases[$i]}"
+    stopping+=("$base.service")
+    # The units a boot starts: a job's service is started by its timer, or by hand.
+    case "\${kinds[$i]}" in
+      service) own+=("$base.service") ;;
+      timer) own+=("$base.timer") stopping+=("$base.timer") ;;
+    esac
+  done
+
+  case "$1" in
+    logs)
+      own=()
+      for base in "\${bases[@]}"; do own+=(--unit "$base.service"); done
+      if [ -n "$3" ]; then own+=(--follow); fi
+      journal --lines=${CONTROL_LOG_LINES} --utc --output=with-unit "\${own[@]}"
+      return ;;
+    status)
+      for i in "\${!bases[@]}"; do report "$i" || code=1; done
+      local record="$dir/current/${RELEASE_DIR}/${RELEASE_FILE}" at by
+      at="$(sed -n 's/^RELEASE_DEPLOYED=//p' "$record")"
+      by="$(sed -n 's/^RELEASE_DEPLOYMENT=//p' "$record")"
+      row release "$(sed -n 's/^RELEASE_VERSION=//p' "$record")" "\${at:+deployed $at}\${by:+  deployment $by}"
+      return "$code" ;;
+  esac
+
+  exec 9> "$dir/.lock"
+  flock -n 9 || stop "a deployment of this app, or another control.sh, is at work"
+  if [ "$1" = stop ]; then
+    for i in "\${!bases[@]}"; do was+=("$(prop "\${bases[$i]}.service" ActiveState)"); done
+    began="$(date +%s)"
+    systemctl stop "\${stopping[@]}" || code=1
+    # Read before the units are disabled: systemd forgets a stopped unit that nothing refers to.
+    for i in "\${!bases[@]}"; do ended "$i" "\${was[$i]}" "$began" || code=1; done
+    if [ "\${#own[@]}" -gt 0 ]; then
+      systemctl disable --quiet "\${own[@]}" || code=1
+      [ "$code" -ne 0 ] || echo ${"'" + STAYS_STOPPED + "'"}
+    fi
+    systemctl reset-failed "\${stopping[@]}" 2>/dev/null || true
+    return "$code"
+  fi
+
+  [ "\${#own[@]}" -gt 0 ] || refuse "a job with no schedule is not a process to $1. To run it once: systemctl start \${bases[0]}.service"
+  systemctl reset-failed "\${own[@]}" 2>/dev/null || true
+  systemctl enable --quiet "\${own[@]}" || code=1
+  systemctl "$1" "\${own[@]}" || code=1
+  while read -r base seconds url; do
+    for i in "\${!bases[@]}"; do
+      [ "$base" != "\${bases[$i]}.service" ] || wait_for "$base" "$seconds" "$url" || code=1
+    done
+  done < "$dir/current/${RELEASE_DIR}/health"
+  for i in "\${!bases[@]}"; do report "$i" || code=1; done
+  return "$code"
+}
+
 # Read whole before it runs, and given no input, so nothing it starts can read the script that follows.
 main() {
   case "$1" in
     check) check ;;
     activate) activate "$2" "$3" ;;
-    *) stop "host.sh takes check or activate" ;;
+    start | status | stop | restart | logs) control "$1" "$2" "$3" ;;
+    *) stop "host.sh takes check, activate or a word of control.sh" ;;
   esac
 }
 main "$@" < /dev/null

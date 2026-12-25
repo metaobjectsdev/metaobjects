@@ -11,11 +11,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# The release: the checkout's commit, and its remote with any login dropped.
-RELEASE_COMMIT=$(git rev-parse HEAD)
+# The release: the checkout's commit, its version and its remote with any login dropped. Uncommitted changes never go to production.
+stamp=$(sh ../../../../stamp.sh --check production)
+eval "$stamp"
 RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"
-RELEASE_VERSION=$(git describe --tags --always --dirty)
-RELEASE_REPOSITORY=$(git remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\1#' || true)
 export RELEASE_VERSION RELEASE_COMMIT RELEASE_REPOSITORY RELEASE_DEPLOY_COMMIT
 
 bash provision.sh

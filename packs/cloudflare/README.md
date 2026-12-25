@@ -67,6 +67,7 @@ there. `cloudflareFiles({ dir })` puts the tree in a subdirectory.
 | app `main`, `compatibilityDate`, `compatibilityFlags`, `workersDev` | A Worker's `main`, `compatibility_date`, `compatibility_flags`, `workers_dev`. A Worker needs a compatibility date, and a `main` unless it only serves files |
 | app `assetsBinding`, `notFound`, `workerFirst` | A Worker's `assets.binding`, `.not_found_handling` (`single-page-application`, `404-page`, `none`) and `.run_worker_first` (`true`, or route patterns separated by spaces) |
 | app `branch` | A Pages project's branch for this environment. Its production branch serves the `production` environment and any other branch `preview` |
+| app `requireReleaseTag` | For production, `deploy.sh` also refuses a commit no tag names: [what production refuses](../delivery/README.md#what-production-refuses) |
 | `resourceDefaults.cloudflare.<kind>.product` | `cloudflare-d1` (`rdb`), `cloudflare-kv` (`keyValue`), `cloudflare-r2` (`objectStore`), `cloudflare-queues` (`queue`). Any other product is not bound |
 | provision `databaseName`, `databaseId`, `migrationsDir` | A D1 database's name, id and migration directory |
 | provision `namespaceId`, `bucket`, `queue` | A KV namespace's id, an R2 bucket's name, a queue's name. A name absent is the provision's name |
@@ -97,6 +98,7 @@ deploy/<platform>/
     ├── wrangler.sh               wrangler as the narrow deploy token, the global-key variables unset
     ├── deploy.sh                 bash deploy.sh <environment>
     ├── sync-secrets.sh           copies each secret from its Infisical store to Cloudflare
+    ├── control.sh                status and logs; not tried on Cloudflare
     └── doctor.sh                 keys, secrets, the configuration and the hosts, by name only
 .claude/skills/<platform>-<system>-<app>/SKILL.md   how an agent deploys with them
 ```
@@ -126,14 +128,41 @@ schema.
 `placement`, a service binding, a second custom domain) is added by hand to the block it applies to;
 `meta gen` keeps it by its three-way merge, and `unexpressed.md` lists each with the step.
 
+## Look
+
+`bash control.sh <environment> status` says whether the Worker or Pages project is deployed and whether each of
+its domains answers. `bash control.sh <environment> logs --follow` shows its log while it is written. Both only
+read, through `wrangler.sh` ([deployments](https://developers.cloudflare.com/workers/wrangler/commands/workers/),
+[tail](https://developers.cloudflare.com/workers/observability/logs/real-time-logs/)). Exit 0 means it is
+deployed and healthy or the word worked, 1 that it is not, 2 wrong use or that Cloudflare cannot do it.
+
+**Neither has been tried on Cloudflare.** They follow its documentation, and the tests run them against a stand-in.
+
+`start`, `stop` and `restart` say that Cloudflare does this itself, and exit 2. Nothing there is a process:
+Cloudflare runs the code when a request, a queue or a schedule calls it, for as long as it is deployed. A
+Worker's cron job therefore keeps its schedule. `logs` without `--follow` exits 2 too, because `wrangler` shows
+a log only while it is written.
+
 ## Which release is running
 
 As under systemd and Railway, a Worker has `RELEASE_PROJECT`, `RELEASE_APP` and `RELEASE_ENVIRONMENT`
-in its `vars`. `deploy.sh` adds `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY` and
-`RELEASE_DEPLOY_COMMIT` from the checkout with `wrangler deploy --var` and names the version in the
-deployment's `--message`: naming them in the file would change it at every commit. A Pages project
-is told all seven at build time (`deploy.sh` exports them for the build) and records the commit on the
-deployment (`--commit-hash`); a Pages Function does not see them at runtime.
+in its `vars`. `deploy.sh` adds `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_CREATED`,
+`RELEASE_REPOSITORY`, `RELEASE_MODEL` and `RELEASE_DEPLOY_COMMIT`, as
+[`deploy/stamp.sh`](../delivery/README.md#the-record-of-what-is-deployed) reads them from the checkout, with
+`wrangler deploy --var`: naming them in the file would change it at every commit. It gives the version as the
+deployment's `--tag` (the commit when the version is longer than the 100 bytes Cloudflare takes) and names it in
+the `--message`. A Worker reads that tag from its `CF_VERSION_METADATA` binding
+([version metadata](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/)). A Pages project
+is told them all at build time (`deploy.sh` exports them for the build) and records the commit on the
+deployment (`--commit-hash`); a Pages Function does not see them at runtime. No
+`build-info.json` is written into uploaded files, since they are public.
+
+When an app was deployed is in Cloudflare's deployment history; `RELEASE_CREATED` is the commit's time.
+
+For production `deploy.sh` refuses a checkout with uncommitted changes, and no setting allows one.
+
+The record has not been tried on Cloudflare: the tests read the generated files as text and run `deploy.sh`
+with a stand-in `wrangler`, and contact no host.
 
 ## Sending the metadata snapshot
 

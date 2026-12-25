@@ -2,7 +2,7 @@
 // `railway`, `keys-axi`, `npm` and `curl` are small scripts that write what they were given to a
 // log. Nothing here calls Railway or a key store. It checks order, what each command is told, and
 // that no secret value is ever on a command line or printed.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +24,12 @@ printf 'railway' >> "$LOG"; printf ' %s' "$@" >> "$LOG"; printf '\\n' >> "$LOG"
 if [ -n "$stdin" ]; then printf '%s\\n' "$stdin" >> "$STDIN_LOG"; fi
 case "$1 $2" in
   "config plan") if [ "\${3:-}" = --detailed-exit-code ]; then exit "\${PLAN_EXIT:-0}"; fi ;;
+  "deployment list")
+    status=SUCCESS
+    [ ! -e "$STATE/$4" ] || status=$(cat "$STATE/$4")
+    if [ "$status" = NONE ]; then printf '[]'; else printf '[{"status":"%s"}]' "$status"; fi ;;
+  "down --service") printf REMOVED > "$STATE/$3" ;;
+  "redeploy --service") printf SUCCESS > "$STATE/$3" ;;
   "variable list") printf '%s' "\${VARIABLES:-{\\}}" ;;
 esac
 `;
@@ -41,12 +47,22 @@ let dir = "";
 beforeAll(() => {
   dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-railway-scripts-"));
   mkdirSync(join(dir, "bin"));
-  for (const [name, text] of Object.entries({ railway: RAILWAY, "keys-axi": KEYS_AXI, npm: LOGGED("npm"), curl: LOGGED("curl") })) {
+  mkdirSync(join(dir, "state"));
+  for (const [name, text] of Object.entries({ railway: RAILWAY, "keys-axi": KEYS_AXI, npm: LOGGED("npm"), curl: `${LOGGED("curl")}exit "\${CURL_EXIT:-0}"\n` })) {
     writeFileSync(join(dir, "bin", name), text, { mode: 0o755 });
   }
   for (const p of [SIGNALS, WAYFINDER, TOLLS]) cpSync(join(GOLDEN, p), join(dir, p), { recursive: true });
+  for (const p of [SIGNALS, WAYFINDER, TOLLS]) for (const f of ["stamp.sh", "stamp.model"]) cpSync(join(GOLDEN, p, "../..", f), join(dir, p, "../..", f));
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+/** The release, as CI passes it where there is no git checkout: the scripts run outside one here. */
+const RELEASE = {
+  RELEASE_COMMIT: "1".repeat(40),
+  RELEASE_VERSION: "1.2.3",
+  RELEASE_CREATED: "2026-01-31T09:30:00Z",
+  RELEASE_REPOSITORY: "https://git.example.com/tolls.git",
+};
 
 interface Run {
   readonly status: number | null;
@@ -64,7 +80,7 @@ function run(project: string, script: string, args: readonly string[], env: Read
   const r = spawnSync("bash", [join(dir, project, script), ...args], {
     encoding: "utf8",
     input: "",
-    env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, LOG: log, STDIN_LOG: stdinLog, SECRET, ...env },
+    env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, LOG: log, STDIN_LOG: stdinLog, STATE: join(dir, "state"), SECRET, ...RELEASE, ...env },
   });
   const read = (f: string): string => (existsSync(f) ? readFileSync(f, "utf8") : "");
   return { status: r.status, output: r.stdout + r.stderr, calls: read(log).split("\n").filter((l) => l !== ""), piped: read(stdinLog) };
@@ -154,6 +170,21 @@ describe("deploy.sh", () => {
   const VAULT = JSON.stringify({ secrets: [] });
   const steps = (r: Run): string[] => r.calls.map((c) => c.split(" ").slice(0, 3).join(" ")).filter((c, i, all) => c !== all[i - 1]);
 
+  test("a checkout with uncommitted changes never reaches production, and nothing is called", () => {
+    const refused = run(TOLLS, "deploy.sh", ["production"], { RELEASE_VERSION: "1.2.3-dirty" });
+    expect({ status: refused.status === 0, calls: refused.calls }).toEqual({ status: false, calls: [] });
+    expect(refused.output).toContain("has uncommitted changes (version 1.2.3-dirty): that never goes to production");
+    const unsaid = run(TOLLS, "deploy.sh", ["production"], { RELEASE_COMMIT: "" });
+    expect({ status: unsaid.status === 0, calls: unsaid.calls }).toEqual({ status: false, calls: [] });
+  });
+
+  test("a version a shell would act on reaches Railway as it is", () => {
+    const version = `1.0$(touch "$HOME/pwned")'"\`id\`;x`;
+    const r = run(TOLLS, "deploy.sh", ["production"], { VARIABLES: JSON.stringify({ DB_PASSWORD: SECRET }), RELEASE_VERSION: version });
+    expect(r.calls).toContain(`railway variable set RELEASE_VERSION=${version} --service tolls-kiosk --environment production --skip-deploys`);
+    expect(existsSync(join(dir, "pwned"))).toBe(false);
+  });
+
   test("copies the keys, plans, applies, then checks", () => {
     const r = run(SIGNALS, "deploy.sh", ["staging"], { VAULT });
     const at = (text: string): number => r.calls.findIndex((c) => c.startsWith(text));
@@ -189,8 +220,14 @@ describe("deploy.sh", () => {
       const r = run(TOLLS, "deploy.sh", args, { VARIABLES: JSON.stringify({ DB_PASSWORD: SECRET }) });
       expect(r.status).toBe(0);
       const at = (text: string): number => r.calls.findIndex((c) => c.startsWith(text));
-      expect(r.calls).toContain("railway up ../../../kiosk --path-as-root --service tolls-kiosk --environment production --ci --message no git commit");
+      expect(r.calls).toContain(`railway up ../../../kiosk --path-as-root --service tolls-kiosk --environment production --ci --message 1.2.3, commit ${RELEASE.RELEASE_COMMIT}`);
       expect(at("railway up")).toBeGreaterThan(at("railway config apply"));
+      // Told before the upload that runs with it, and after the apply, which keeps what the file names.
+      const told = r.calls.filter((c) => c.startsWith("railway variable set RELEASE_"));
+      expect(told.slice(0, 4)).toEqual(Object.entries(RELEASE).map(([k, v]) => `railway variable set ${k}=${v} --service tolls-kiosk --environment production --skip-deploys`));
+      expect(told[4]).toMatch(/^railway variable set RELEASE_MODEL=sha256:[0-9a-f]{64} --service tolls-kiosk /);
+      expect(at("railway variable set RELEASE_COMMIT")).toBeGreaterThan(at("railway config apply"));
+      expect(at("railway up")).toBeGreaterThan(at("railway variable set RELEASE_MODEL"));
       expect(r.calls[at("railway up") + 1]).toBe("curl -fsS -o /dev/null --max-time 10 https://kiosk.tollbridge.example/ready");
       // The upload deployed it: --redeploy deploys the others again, and never it.
       expect(r.calls.filter((c) => c.startsWith("railway redeploy"))).toEqual(args.length === 1 ? [] : ["railway redeploy --service tolls-gate --yes", "railway redeploy --service tolls-ledger --yes"]);
@@ -223,5 +260,78 @@ describe("doctor.sh", () => {
     expect(r.output).toContain("FAIL SIGNALS_CONSOLE_DB_PASSWORD is read from the vault and is not in it (signals/prod)");
     expect(r.output).toContain("FAIL DB_PASSWORD is not listed on service console (production)");
     expect(r.output).toContain("FAIL .railway/railway.ts differs from Railway (production): run deploy.sh production");
+  });
+});
+
+describe("control.sh", () => {
+  const LINK = "railway link --project signals --environment production";
+  const list = (service: string): string => `railway deployment list --service ${service} --environment production --limit 20 --json`;
+  const is = (service: string, status: string): void => writeFileSync(join(dir, "state", service), status);
+  const control = (args: readonly string[], env: Readonly<Record<string, string>> = {}): Run => run(SIGNALS, "control.sh", args, env);
+  beforeEach(() => {
+    rmSync(join(dir, "state"), { recursive: true });
+    mkdirSync(join(dir, "state"));
+  });
+
+  test("wrong use, an unknown environment and a service that is not there end with 2, before Railway is asked", () => {
+    const wrong = [[], ["production"], ["production", "pause"], ["production", "stop", "--follow"], ["production", "stop", "console", "signals-yard"], ["prod", "status"], ["production", "stop", "$(touch pwned)"], ["production", "logs", "--follow"]];
+    for (const args of wrong) {
+      const r = control(args);
+      expect({ args, status: r.status, calls: r.calls }).toEqual({ args, status: 2, calls: [] });
+    }
+    expect(existsSync(join(dir, SIGNALS, "pwned"))).toBe(false);
+  });
+
+  test("status only reads: it lists deployments, asks the health page, and says 1 when the page does not answer", () => {
+    const up = control(["production", "status", "console"]);
+    expect(up.status).toBe(0);
+    expect(up.output).toMatch(/console +running +health ok/);
+    expect(up.calls).toEqual([LINK, list("console"), "curl -fsS -o /dev/null --max-time 10 https://signals.switchyard.example/health"]);
+    const down = control(["production", "status", "console"], { CURL_EXIT: "22" });
+    expect(down.status).toBe(1);
+    expect(down.output).toContain("https://signals.switchyard.example/health does not answer 2xx");
+  });
+
+  test("status of every service is 1 when one of them is stopped", () => {
+    is("signals-yard", "CRASHED");
+    const r = control(["production", "status"]);
+    expect(r.status).toBe(1);
+    expect(r.output).toMatch(/signals-yard +stopped +its newest deployment is CRASHED/);
+    expect(r.output).toMatch(/signals-tidy +waiting +its schedule starts it/);
+  });
+
+  test("stop, status, stop again and start of one service", () => {
+    const stop = control(["production", "stop", "signals-yard"]);
+    expect({ status: stop.status, calls: stop.calls }).toEqual({ status: 0, calls: [LINK, list("signals-yard"), "railway down --service signals-yard --environment production --yes"] });
+    expect(control(["production", "status", "signals-yard"]).status).toBe(1);
+    const again = control(["production", "stop", "signals-yard"]);
+    expect({ status: again.status, calls: again.calls }).toEqual({ status: 0, calls: [LINK, list("signals-yard")] });
+    expect(again.output).toContain("it was not running");
+    const start = control(["production", "start", "signals-yard"]);
+    expect(start.status).toBe(0);
+    expect(start.calls).toEqual([LINK, list("signals-yard"), "railway redeploy --service signals-yard --yes", list("signals-yard")]);
+  });
+
+  test("restart restarts each service that runs and leaves a scheduled job alone; start does nothing to one that runs", () => {
+    const restarted = control(["production", "restart"]).calls.filter((c) => c.startsWith("railway restart"));
+    expect(restarted).toEqual(["console", "signals-lamps", "signals-seed", "signals-yard"].map((s) => `railway restart --service ${s} --yes`));
+    expect(control(["production", "start", "signals-yard"]).calls).toEqual([LINK, list("signals-yard"), list("signals-yard")]);
+  });
+
+  test("nothing deployed, and a deployment on its way, are not called stopped", () => {
+    is("signals-yard", "NONE");
+    for (const verb of ["start", "stop", "restart"]) {
+      const r = control(["production", verb, "signals-yard"]);
+      expect({ status: r.status, calls: r.calls }).toEqual({ status: 1, calls: [LINK, list("signals-yard")] });
+      expect(r.output).toContain("it has no deployment: run deploy.sh");
+    }
+    is("signals-yard", "BUILDING");
+    const r = control(["production", "stop", "signals-yard"]);
+    expect({ status: r.status, calls: r.calls }).toEqual({ status: 1, calls: [LINK, list("signals-yard")] });
+  });
+
+  test("logs shows the last lines, and --follow streams one service", () => {
+    expect(control(["production", "logs", "console"]).calls).toEqual([LINK, "railway logs --service console --environment production --lines 200"]);
+    expect(control(["production", "logs", "console", "--follow"]).calls).toEqual([LINK, "railway logs --service console --environment production"]);
   });
 });

@@ -39,7 +39,7 @@ test("a project with no settings file, or no Railway target, gets no tree", asyn
 
 test("`dir` moves the deploy tree and every path the files name, and leaves the skill where agents look", async () => {
   const files = await render(await switchyard(), SETTINGS, { dir: "ops/" });
-  expect([...files.keys()].filter((p) => !p.startsWith("ops/deploy/railway/"))).toEqual([".claude/skills/railway-signals/SKILL.md"]);
+  expect([...files.keys()].filter((p) => !p.startsWith("ops/deploy/railway/"))).toEqual([".claude/skills/railway-signals/SKILL.md", "ops/deploy/stamp.model", "ops/deploy/stamp.sh"]);
   expect(files.get(".claude/skills/railway-signals/SKILL.md")).toContain("bash ops/deploy/railway/signals/deploy.sh");
   expect(files.get("ops/deploy/railway/signals/deploy.sh")).toContain("bash ops/deploy/railway/signals/deploy.sh <environment>");
 });
