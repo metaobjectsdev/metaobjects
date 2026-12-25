@@ -1,0 +1,83 @@
+# How processes run, which neither of the other estates says: a service with a web part and a worker
+# in one image, each with its own start command, stop time and restart rule; a service whose
+# process has a port and no health page; and a job with a process. It has no resource, so it needs no password.
+metadata:
+  package: pilot
+  children:
+
+    - organization.company:
+        name: Pilotage
+
+    - location.jurisdiction:
+        name: Coast
+        countries:
+          - NL
+        children:
+          - location.region:
+              name: North
+
+    - environment.stage:
+        name: Production
+        owner: Pilotage
+        purpose: production
+
+    - system.software:
+        name: Pilot
+        owner: Pilotage
+        children:
+
+          - app.service:
+              name: board
+              public: true
+              children:
+                - build.image:
+                    repository: registry.pilotage.example/pilot/board
+                - runtime.process:
+                    name: web
+                    command: exec python3 -u /app/server.py 8080
+                    port: 8080
+                    healthPath: /health
+                    healthTimeoutSeconds: 10
+                    drainSeconds: 5
+                - runtime.process:
+                    name: worker
+                    command: exec python3 -u /app/worker.py "100%" "$RELEASE_APP"
+                    drainSeconds: 20
+                    restart: onFailure
+
+          # Its image starts it by itself.
+          - app.service:
+              name: gauge
+              children:
+                - build.image:
+                    repository: registry.pilotage.example/pilot/gauge
+                - runtime.process:
+                    name: listen
+                    port: 8081
+                    restart: never
+
+          - app.job:
+              name: log
+              schedule: "0 4 * * *"
+              children:
+                - build.image:
+                    repository: registry.pilotage.example/pilot/log
+                - runtime.process:
+                    name: run
+                    command: exec python3 /app/log.py
+                    drainSeconds: 30
+                    restart: onFailure
+
+    # meta gen runs no generator for a model without an object, so the estate holds one.
+    - object.value:
+        name: Berth
+        children:
+          - field.string:
+              name: name
+
+    - deployment.system:
+        name: pilot-production
+        system: Pilot
+        environment: Production
+        locations:
+          - Coast.North
