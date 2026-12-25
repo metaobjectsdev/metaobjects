@@ -678,7 +678,7 @@ export const screens = defineScreens<ScreensModel>({
       );
       expect(container.querySelector('[data-surface="list"] span[data-badge="completed"]')?.textContent).toBe("completed");
       expect(container.querySelector('[data-surface="record"] span[data-badge="completed"]')?.textContent).toBe("completed");
-      const select = container.querySelector('[data-surface="form"] select[data-badge="completed"]') as HTMLSelectElement | null;
+      const select = container.querySelector('[data-surface="form"] select[data-badge="completed"]') as unknown as { value: string } | null;
       expect(select).not.toBeNull();
       expect(select!.value).toBe("completed");
     } finally {
@@ -1001,8 +1001,8 @@ export const screens = defineScreens<ScreensModel>({
         }),
       );
 
-      const enabledInput = container.querySelector('input[name="enabled"]') as HTMLInputElement;
-      const tagsInput = container.querySelector('input[name="tags"]') as HTMLInputElement;
+      const enabledInput = container.querySelector('input[name="enabled"]') as unknown as { value: string };
+      const tagsInput = container.querySelector('input[name="tags"]') as unknown as { value: string };
       expect(enabledInput.value).toBe("true");
       fireEvent.change(enabledInput, { target: { value: "false" } });
       fireEvent.change(tagsInput, { target: { value: "one, two" } });
