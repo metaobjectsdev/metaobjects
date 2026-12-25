@@ -163,6 +163,11 @@ test.skipIf(!LIVE)("pause holds the marked services and only those, over a deplo
     expect(control("status")).toMatchObject({ status: 1, out: expect.stringMatching(/board-worker +running +but the pause says stopped/) });
     expect(control("pause").status).toBe(0);
     expect(states()).toBe("true false true");
+    run("docker", ["compose", "up", "--detach", "--no-recreate"]);
+    run("docker", ["update", "--restart", "on-failure", run("docker", ["compose", "ps", "--all", "--quiet", "board-worker"]).out.trim()]);
+    deploy();
+    expect(states()).toBe("true false true");
+    expect(inspect("board-worker", "{{.HostConfig.RestartPolicy.Name}}")).toBe("no");
 
     // A Docker that does not say whether there is a pause is not taken for "not paused".
     const before = inspect("board", "{{.Id}}");

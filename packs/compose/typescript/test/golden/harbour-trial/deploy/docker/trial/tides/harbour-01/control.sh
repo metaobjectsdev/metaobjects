@@ -77,6 +77,18 @@ read_pause() {
   held="$marked $(docker volume inspect --format '{{index .Labels "dev.metaobjects.held"}}' "$pause_volume")"
 }
 is_held() { case " $held " in *" $1 "*) return 0 ;; esac; return 1; }
+# Docker starts an "always" container again after a reboot, and an "on-failure" one that ended with an error, even one stopped by hand.
+forget_restarts() { # <container id>...
+  local id rule code=0
+  for id in "$@"; do
+    rule="$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$id")" || code=1
+    case "$rule" in
+      always) docker update --restart unless-stopped "$id" >/dev/null || code=1 ;;
+      on-failure) docker update --restart no "$id" >/dev/null || code=1 ;;
+    esac
+  done
+  return "$code"
+}
 since() { # <the record's time and name>: how a person reads them
   local at="${1%% *}"
   echo "since ${at:0:10} ${at:11:5} UTC by ${1#* }"
@@ -100,16 +112,11 @@ ending() { # <seconds it took> <its exit status, or - when that is not known> <t
 }
 
 # Stops one service, or a job's run in hand, and says how it ended.
-stop_one() { # <service or job> <name> <restart rule, or -> <seconds it is given, or ->
+stop_one() { # <service or job> <name> <seconds it is given, or ->
   local ids id code=0 ended status="" waiting
   SECONDS=0
   ids="$(containers "$1" "$2")"
-  # Docker starts an "always" container again after a reboot, even one stopped by hand.
-  for id in $ids; do
-    [ "$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$id")" != always ] || docker update --restart unless-stopped "$id" >/dev/null || code=1
-  done
-  # Docker starts an on-failure container again after a reboot when it ended with an error, even one stopped by hand.
-  if [ "$3" != - ] && [ -n "$ids" ]; then docker update --restart no $ids >/dev/null || code=1; fi
+  forget_restarts $ids || code=1
   ids="$(for id in $ids; do docker inspect --format '{{if or .State.Running .State.Restarting}}{{.Id}}{{end}}' "$id"; done | sed '/^$/d')"
   if [ -z "$ids" ]; then
     if [ "$1" = job ]; then row "$2" idle "no run was in hand"; else row "$2" "$stopped_as" "it was not running"; fi
@@ -124,17 +131,17 @@ stop_one() { # <service or job> <name> <restart rule, or -> <seconds it is given
     [ "$ended" = 137 ] || [ "${status:-0}" = 0 ] || continue
     [ "$status" = 137 ] || status="$ended"
   done < "$work/$2:ended"
-  row "$2" "$stopped_as" "$(ending "$SECONDS" "${status:--}" "$4")"
+  row "$2" "$stopped_as" "$(ending "$SECONDS" "${status:--}" "$3")"
   return "$code"
 }
 
 # Stops what is chosen. Each is told at the same moment, and answers in its own time.
 stop_chosen() {
-  local kind service rule limit pid pids="" code=0
+  local kind service limit pid pids="" code=0
   work="$(mktemp -d)"
   trap 'rm -rf "${work:?}"' EXIT
-  while read -r kind service _ rule limit _ <&3; do
-    stop_one "$kind" "$service" "$rule" "$limit" > "$work/$service" 3<&- &
+  while read -r kind service _ _ limit _ <&3; do
+    stop_one "$kind" "$service" "$limit" > "$work/$service" 3<&- &
     pids="$pids $service:$!"
   done 3<<<"$chosen"
   for pid in $pids; do

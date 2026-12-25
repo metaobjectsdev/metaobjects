@@ -33,6 +33,18 @@ read_pause() {
   held="$marked $(docker volume inspect --format '{{index .Labels "dev.metaobjects.held"}}' "$pause_volume")"
 }
 is_held() { case " $held " in *" $1 "*) return 0 ;; esac; return 1; }
+# Docker starts an "always" container again after a reboot, and an "on-failure" one that ended with an error, even one stopped by hand.
+forget_restarts() { # <container id>...
+  local id rule code=0
+  for id in "$@"; do
+    rule="$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$id")" || code=1
+    case "$rule" in
+      always) docker update --restart unless-stopped "$id" >/dev/null || code=1 ;;
+      on-failure) docker update --restart no "$id" >/dev/null || code=1 ;;
+    esac
+  done
+  return "$code"
+}
 since() { # <the record's time and name>: how a person reads them
   local at="${1%% *}"
   echo "since ${at:0:10} ${at:11:5} UTC by ${1#* }"
@@ -55,6 +67,9 @@ else
   # A held service gets this release's container, which control.sh resume starts.
   if [ "${#left[@]}" -gt 0 ]; then
     docker compose up --no-start --no-deps "${left[@]}"
+    ids="$(docker compose ps --all --quiet "${left[@]}")"
+    # shellcheck disable=SC2086 # container ids are split into words on purpose
+    forget_restarts $ids
     docker compose stop "${left[@]}"
   fi
   [ "${#going[@]}" -eq 0 ] || docker compose up -d "${going[@]}"

@@ -18,4 +18,16 @@ read_pause() {
   paused="$(docker volume inspect --format '{{index .Labels "${PAUSED_LABEL}"}}' "$pause_volume")"
   held="$marked $(docker volume inspect --format '{{index .Labels "${HELD_LABEL}"}}' "$pause_volume")"
 }
-is_held() { case " $held " in *" $1 "*) return 0 ;; esac; return 1; }`.split("\n").concat(CONTROL_PAUSE_SH);
+is_held() { case " $held " in *" $1 "*) return 0 ;; esac; return 1; }
+# Docker starts an "always" container again after a reboot, and an "on-failure" one that ended with an error, even one stopped by hand.
+forget_restarts() { # <container id>...
+  local id rule code=0
+  for id in "$@"; do
+    rule="$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$id")" || code=1
+    case "$rule" in
+      always) docker update --restart unless-stopped "$id" >/dev/null || code=1 ;;
+      on-failure) docker update --restart no "$id" >/dev/null || code=1 ;;
+    esac
+  done
+  return "$code"
+}`.split("\n").concat(CONTROL_PAUSE_SH);
