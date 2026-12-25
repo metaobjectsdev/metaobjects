@@ -22,6 +22,7 @@ import com.google.gson.JsonParser;
 import com.metaobjects.MetaRoot;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.loader.DirectorySource;
+import com.metaobjects.loader.InMemoryStringSource;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.modelrules.ModelRule;
@@ -29,6 +30,7 @@ import com.metaobjects.modelrules.ModelRuleContext;
 import com.metaobjects.modelrules.ModelRuleFinding;
 import com.metaobjects.modelrules.ModelRulesCheck;
 import com.metaobjects.modelrules.RegisteredModelRule;
+import com.metaobjects.object.AppendOnlyCascadeDeleteRule;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.registry.MetaDataRegistry;
 import com.metaobjects.registry.MetaDataTypeProvider;
@@ -271,5 +273,22 @@ public class ModelRulesConformanceTest {
         String c = com.metaobjects.field.CredentialByViewRule.PROVIDER_ID;
         String p = SystemsTypesMetaDataProvider.LOGICAL_ID;
         assertEquals(List.of("append-only-cascade-delete@" + c, "credential-by-view@" + c, "default-is-expression@metaobjects-db", "apis@" + p, "extracts@" + p, "schedules@" + p, "security@" + p), got);
+    }
+
+    @Test
+    public void theAppendOnlyCascadeDeleteRuleFlagsExactlyTheSharedCases() throws IOException {
+        JsonObject shared = readJson(CORPUS.resolve("append-only-cascade-delete.json"));
+        MetaDataLoader loader = new MetaDataLoader(LoaderOptions.create(false, false, true),
+            MetaDataLoader.SUBTYPE_MANUAL, "model_rules_append_only_" + name.replace('-', '_'));
+        loader.init();
+        loader.load(List.of(new InMemoryStringSource(shared.get("model").toString(), "append-only.json")));
+        assertTrue("expected a clean strict load, got: " + loader.getErrors(), loader.getErrors().isEmpty());
+        List<String> wanted = new ArrayList<>();
+        for (JsonElement el : shared.getAsJsonArray("findings")) wanted.add(el.getAsString());
+        List<String> actual = AppendOnlyCascadeDeleteRule.INSTANCE.check(loader.getRoot(), ModelRuleContext.EMPTY).stream()
+            .map(f -> f.node().getParent().getShortName() + "." + f.node().getShortName())
+            .sorted()
+            .toList();
+        assertEquals(wanted, actual);
     }
 }

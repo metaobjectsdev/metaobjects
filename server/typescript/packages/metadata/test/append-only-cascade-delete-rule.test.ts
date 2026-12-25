@@ -2,6 +2,7 @@
 // advises (never errors) when a relationship or reference delete rule would cascade-delete
 // rows of an append-only object (ADR-0074).
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { MetaDataLoader } from "../src/loader/meta-data-loader.js";
 import { InMemoryStringSource } from "../src/loader/meta-data-source.js";
 import {
@@ -157,5 +158,13 @@ describe(`core model rule ${APPEND_ONLY_CASCADE_DELETE_RULE_ID}`, () => {
       },
     ]);
     expect(findings).toEqual([]);
+  });
+
+  test("flags exactly the shared cross-port cases", async () => {
+    const shared = JSON.parse(
+      readFileSync(new URL("../../../../../fixtures/model-rules-conformance/append-only-cascade-delete.json", import.meta.url), "utf8"),
+    );
+    const findings = await check(shared.model["metadata.root"].children);
+    expect(findings.map((f) => `${f.node!.parent!.name}.${f.node!.name}`).sort()).toEqual(shared.findings);
   });
 });

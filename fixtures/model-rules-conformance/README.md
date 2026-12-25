@@ -111,6 +111,9 @@ model's top-level `object.*` nodes, in load order.
 | `path-finding` | A finding about a path rather than a node. |
 | `rule-throws` | A rule that throws becomes `ERR_MODEL_RULE_FAILED`, and the next rule still runs. |
 
+`append-only-cascade-delete.json` is not a hook case. It holds one model and the `<object>.<node>`
+names that the core `append-only-cascade-delete` rule must flag, and every port's runner checks it.
+
 ## Fixture format
 
 Each case is a directory:

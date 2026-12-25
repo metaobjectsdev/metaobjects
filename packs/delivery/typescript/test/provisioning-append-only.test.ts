@@ -68,4 +68,26 @@ describe("provisioningSql with @appendOnly tables", () => {
     // Explicitly revokes UPDATE, DELETE, TRUNCATE on app.audit_entry from non-owner roles + PUBLIC.
     expect(sql).toContain("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE app.audit_entry FROM PUBLIC, ledger_api, ledger_reader;");
   });
+
+  test("revokes on an append-only table from a role that owns only another schema", async () => {
+    const model = structuredClone(MODEL);
+    const [system] = model["metadata.root"].children as any[];
+    const children = system["system.software"].children;
+    children[0]["resource.rdb"]["@schemas"] = ["app", "jobs"];
+    children.push({
+      "role.service": {
+        name: "worker",
+        children: [
+          { "grant.rdb": { "@resource": "db", "@access": "owner", "@schema": "jobs" } },
+          { "grant.rdb": { "@resource": "db", "@access": "readWrite", "@schema": "app" } },
+        ],
+      },
+    });
+    const loaded = await new MetaDataLoader({ registry: composeRegistry([...coreProviders, deliveryProvider]), strict: true }).load([
+      new InMemoryStringSource(JSON.stringify(model), { id: "ledger.json", format: "json" }),
+    ]);
+    expect(loaded.errors).toEqual([]);
+    const sql = provisioningSql(loaded.root as MetaRoot)[0]!.sql;
+    expect(sql).toContain("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE app.audit_entry FROM PUBLIC, ledger_api, ledger_reader, ledger_worker;");
+  });
 });

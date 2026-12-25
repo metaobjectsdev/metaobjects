@@ -37,6 +37,9 @@ const ATTR_RESOURCE: &str = "resource";
 const ATTR_ON_DELETE: &str = "onDelete";
 const ATTR_OBJECT_REF: &str = "objectRef";
 const ATTR_REFERENCES: &str = "references";
+const ATTR_ENFORCE: &str = "enforce";
+const ATTR_CARDINALITY: &str = "cardinality";
+const ATTR_THROUGH: &str = "through";
 const REFERENTIAL_ACTION_CASCADE: &str = "cascade";
 
 fn has_append_only_attr(tree: &Tree, obj: NodeId) -> bool {
@@ -149,6 +152,153 @@ fn is_own_top_level(model: &ModelView<'_>, top: NodeId) -> bool {
     !model.imported_packages.contains(package_of_key(&key)) && !model.reference_nodes.contains(&key)
 }
 
+fn references_to(
+    tree: &Tree,
+    index: &ObjectIndex,
+    child: NodeId,
+    parent: NodeId,
+) -> Vec<NodeId> {
+    // ADR-0039: resolving, an inherited `identity.reference` is a foreign key too.
+    tree.children(child)
+        .iter()
+        .copied()
+        .filter(|&c| {
+            let n = tree.node(c);
+            n.type_name == TYPE_IDENTITY
+                && n.sub_type == IDENTITY_SUBTYPE_REFERENCE
+                && tree.attr(c, ATTR_ENFORCE).and_then(Value::as_bool) != Some(false)
+                && index.ref_target(tree, c, ATTR_REFERENCES) == Some(parent)
+        })
+        .collect()
+}
+
+/// True when every enforced FK from `child` to `parent` overrides `@onDelete` away from cascade.
+fn overridden_away_from_cascade(
+    tree: &Tree,
+    index: &ObjectIndex,
+    child: NodeId,
+    parent: NodeId,
+) -> bool {
+    let refs = references_to(tree, index, child, parent);
+    !refs.is_empty()
+        && refs.iter().all(|&r| {
+            tree.attr(r, ATTR_ON_DELETE)
+                .and_then(Value::as_str)
+                .is_some_and(|a| !a.is_empty() && a != REFERENTIAL_ACTION_CASCADE)
+        })
+}
+
+fn check_relationship(
+    tree: &Tree,
+    root: NodeId,
+    index: &ObjectIndex,
+    owner: NodeId,
+    rel: NodeId,
+    out: &mut Vec<ModelRuleFinding>,
+) {
+    // M:N relationships delegate FKs to the junction entity's own references.
+    if tree.attr(rel, ATTR_THROUGH).is_some() {
+        return;
+    }
+    let n = tree.node(rel);
+    let explicit = tree
+        .attr(rel, ATTR_ON_DELETE)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty());
+    let effective = explicit.or((n.sub_type == RELATIONSHIP_SUBTYPE_COMPOSITION)
+        .then_some(REFERENTIAL_ACTION_CASCADE));
+    if effective != Some(REFERENTIAL_ACTION_CASCADE) {
+        return;
+    }
+    let Some(target) = index.ref_target(tree, rel, ATTR_OBJECT_REF) else {
+        return;
+    };
+    if tree.node(target).sub_type != OBJECT_SUBTYPE_ENTITY {
+        return;
+    }
+
+    let card = tree
+        .attr(rel, ATTR_CARDINALITY)
+        .and_then(Value::as_str)
+        .map(str::to_lowercase);
+    let to_one = matches!(card.as_deref(), Some("one" | "many-to-one" | "one-to-one"));
+    let to_many = matches!(card.as_deref(), Some("many" | "one-to-many"));
+    let owner_holds_fk = !references_to(tree, index, owner, target).is_empty();
+    let target_holds_fk = !references_to(tree, index, target, owner).is_empty();
+    let owner_name = &tree.node(owner).name;
+    let target_name = &tree.node(target).name;
+
+    // Parent-side relationship: deleting `owner` would cascade-delete rows of append-only `target`.
+    let parent_to_child =
+        to_many || (target_holds_fk && !owner_holds_fk) || (!to_one && !owner_holds_fk);
+    if parent_to_child
+        && is_append_only(tree, root, target)
+        && !overridden_away_from_cascade(tree, index, target, owner)
+    {
+        out.push(ModelRuleFinding::at_node(
+            Severity::Warn,
+            WARN_APPEND_ONLY_CASCADE_DELETE,
+            rel,
+            format!(
+                "relationship \"{}\" on \"{owner_name}\" has delete rule \"cascade\" targeting append-only entity \"{target_name}\", which would delete rows of \"{target_name}\" when a \"{owner_name}\" is deleted. Set @onDelete: restrict (or no-action) instead.",
+                n.name
+            ),
+        ));
+        return;
+    }
+
+    // Child-side relationship: deleting `target` would cascade-delete rows of append-only `owner`.
+    let child_to_parent =
+        (to_one && (!target_holds_fk || owner_holds_fk)) || (owner_holds_fk && !to_many);
+    if child_to_parent
+        && is_append_only(tree, root, owner)
+        && !overridden_away_from_cascade(tree, index, owner, target)
+    {
+        out.push(ModelRuleFinding::at_node(
+            Severity::Warn,
+            WARN_APPEND_ONLY_CASCADE_DELETE,
+            rel,
+            format!(
+                "relationship \"{}\" on append-only entity \"{owner_name}\" has delete rule \"cascade\" to \"{target_name}\", which would delete rows of \"{owner_name}\" when a \"{target_name}\" is deleted. Set @onDelete: restrict (or no-action) instead.",
+                n.name
+            ),
+        ));
+    }
+}
+
+fn check_reference(
+    tree: &Tree,
+    index: &ObjectIndex,
+    owner: NodeId,
+    reference: NodeId,
+    out: &mut Vec<ModelRuleFinding>,
+) {
+    if tree.attr(reference, ATTR_ENFORCE).and_then(Value::as_bool) == Some(false)
+        || tree.attr(reference, ATTR_ON_DELETE).and_then(Value::as_str)
+            != Some(REFERENTIAL_ACTION_CASCADE)
+    {
+        return;
+    }
+    let target_name = index
+        .ref_target(tree, reference, ATTR_REFERENCES)
+        .map(|t| tree.node(t).name.as_str())
+        .or_else(|| {
+            tree.attr(reference, ATTR_REFERENCES)
+                .and_then(Value::as_str)
+        })
+        .unwrap_or("");
+    let owner_name = &tree.node(owner).name;
+    out.push(ModelRuleFinding::at_node(
+        Severity::Warn,
+        WARN_APPEND_ONLY_CASCADE_DELETE,
+        reference,
+        format!(
+            "reference \"{}\" on append-only entity \"{owner_name}\" sets @onDelete: cascade to \"{target_name}\", which would delete rows of \"{owner_name}\" when a \"{target_name}\" is deleted. Set @onDelete: restrict (or no-action) instead.",
+            tree.node(reference).name
+        ),
+    ));
+}
+
 struct AppendOnlyCascadeDeleteRule;
 
 impl ModelRule for AppendOnlyCascadeDeleteRule {
@@ -171,69 +321,21 @@ impl ModelRule for AppendOnlyCascadeDeleteRule {
             if !is_own_top_level(model, top) {
                 continue;
             }
-            if tree.node(top).type_name != TYPE_OBJECT {
+            let tn = tree.node(top);
+            if tn.type_name != TYPE_OBJECT || tn.sub_type != OBJECT_SUBTYPE_ENTITY {
                 continue;
             }
-            let owner_name = &tree.node(top).name;
             let owner_append_only = is_append_only(tree, root, top);
 
             for &child in tree.own_children(top) {
                 let cn = tree.node(child);
                 if cn.type_name == TYPE_RELATIONSHIP {
-                    let explicit = tree.attr(child, ATTR_ON_DELETE).and_then(Value::as_str);
-                    let effective = match explicit {
-                        Some(v) => Some(v),
-                        None if cn.sub_type == RELATIONSHIP_SUBTYPE_COMPOSITION => {
-                            Some(REFERENTIAL_ACTION_CASCADE)
-                        }
-                        None => None,
-                    };
-                    if effective != Some(REFERENTIAL_ACTION_CASCADE) {
-                        continue;
-                    }
-                    let Some(target) = index.ref_target(tree, child, ATTR_OBJECT_REF) else {
-                        continue;
-                    };
-                    if !is_append_only(tree, root, target) {
-                        continue;
-                    }
-                    let target_name = &tree.node(target).name;
-                    let why = if explicit.is_some() {
-                        "declares @onDelete: \"cascade\""
-                    } else {
-                        "is a relationship.composition (default @onDelete: \"cascade\")"
-                    };
-                    out.push(ModelRuleFinding::at_node(
-                        Severity::Warn,
-                        WARN_APPEND_ONLY_CASCADE_DELETE,
-                        child,
-                        format!(
-                            "relationship \"{}\" on \"{owner_name}\" {why} targeting @appendOnly entity \"{target_name}\"; deleting a parent row would cascade-delete append-only rows. Set @onDelete: \"restrict\" or \"setNull\" (or use relationship.association).",
-                            cn.name
-                        ),
-                    ));
-                } else if cn.type_name == TYPE_IDENTITY
+                    check_relationship(tree, root, &index, top, child, &mut out);
+                } else if owner_append_only
+                    && cn.type_name == TYPE_IDENTITY
                     && cn.sub_type == IDENTITY_SUBTYPE_REFERENCE
-                    && owner_append_only
                 {
-                    if tree.attr(child, ATTR_ON_DELETE).and_then(Value::as_str)
-                        != Some(REFERENTIAL_ACTION_CASCADE)
-                    {
-                        continue;
-                    }
-                    let target = tree
-                        .attr(child, ATTR_REFERENCES)
-                        .and_then(Value::as_str)
-                        .unwrap_or("its parent");
-                    out.push(ModelRuleFinding::at_node(
-                        Severity::Warn,
-                        WARN_APPEND_ONLY_CASCADE_DELETE,
-                        child,
-                        format!(
-                            "identity.reference \"{}\" on @appendOnly entity \"{owner_name}\" declares @onDelete: \"cascade\" to \"{target}\"; deleting a parent row would cascade-delete append-only rows. Set @onDelete: \"restrict\" or \"setNull\".",
-                            cn.name
-                        ),
-                    ));
+                    check_reference(tree, &index, top, child, &mut out);
                 }
             }
         }

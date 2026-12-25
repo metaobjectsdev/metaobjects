@@ -108,7 +108,7 @@ public sealed class AppendOnlyCascadeDeleteRule : IModelRule
             return;
         }
 
-        var childToParent = IsToOne(card) || (ownerHoldsFk && !IsToMany(card));
+        var childToParent = (IsToOne(card) && (!targetHoldsFk || ownerHoldsFk)) || (ownerHoldsFk && !IsToMany(card));
         if (childToParent && AppendOnly.IsAppendOnly(owner, root) && !OverriddenAwayFromCascade(owner, targetObj))
         {
             outList.Add(new ModelRuleFinding(

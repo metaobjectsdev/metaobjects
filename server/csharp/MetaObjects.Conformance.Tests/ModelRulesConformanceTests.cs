@@ -184,4 +184,18 @@ public class ModelRulesConformanceTests
             ],
             root.ModelRules.Select(r => (r.Rule.Id, r.ProviderId)).ToList());
     }
+
+    [Fact]
+    public void The_append_only_cascade_delete_rule_flags_exactly_the_shared_cases()
+    {
+        using var shared = JsonDocument.Parse(File.ReadAllText(Path.Combine(CorpusDir, "append-only-cascade-delete.json")));
+        var loaded = MetaDataLoader.FromString(shared.RootElement.GetProperty("model").GetRawText(), MetaDataFormat.Json);
+        Assert.Empty(loaded.Errors);
+        Assert.Equal(
+            shared.RootElement.GetProperty("findings").EnumerateArray().Select(e => e.GetString()!).ToList(),
+            MetaObjects.Core.Object.AppendOnlyCascadeDeleteRule.Instance.Check(loaded.Root, ModelRuleContext.Empty)
+                .Select(f => $"{f.Node!.Parent!.Name}.{f.Node.Name}")
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList());
+    }
 }

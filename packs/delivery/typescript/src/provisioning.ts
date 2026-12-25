@@ -438,10 +438,10 @@ function write(p: Plan, roleNames: ReadonlyMap<MetaData, string>): string {
     }
   }
   if (p.appendOnlyBySchema.size > 0) {
-    const nonOwners = p.roles.filter((r) => r !== p.databaseOwner && ![...p.schemaOwners.values()].includes(r));
-    const grantees = ["PUBLIC", ...nonOwners.map(role)].join(", ");
     lines.push("", "-- Append-only tables (ADR-0074): no non-owner role holds UPDATE, DELETE or TRUNCATE.");
     for (const [s, aoTables] of p.appendOnlyBySchema) {
+      const nonOwners = p.roles.filter((r) => r !== p.databaseOwner && r !== p.schemaOwners.get(s));
+      const grantees = ["PUBLIC", ...nonOwners.map(role)].join(", ");
       for (const t of aoTables) {
         const qualified = `${sqlIdent(s)}.${sqlIdent(t)}`;
         lines.push(

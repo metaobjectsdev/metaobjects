@@ -27,6 +27,7 @@ import com.metaobjects.systems.SystemsRules;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Core model rule — {@code WARN_APPEND_ONLY_CASCADE_DELETE}: advises when a relationship or
@@ -63,43 +64,105 @@ public final class AppendOnlyCascadeDeleteRule implements ModelRule {
         // ADR-0039 sanctioned own: report each relationship / reference once on the object that declares it.
         for (MetaData top : root.getChildren(MetaData.class, false)) {
             if (!SystemsRules.isOwnTopLevel(root, top)) continue;
-            if (!(top instanceof MetaObject obj)) continue;
+            if (!(top instanceof MetaObject obj) || !MetaObject.SUBTYPE_ENTITY.equals(obj.getSubType())) continue;
 
             for (MetaRelationship rel : obj.getChildren(MetaRelationship.class, false)) {
-                String explicit = rel.getOnDeleteRaw();
-                String effective = explicit != null ? explicit
-                    : "composition".equals(rel.getSubType()) ? REFERENTIAL_ACTION_CASCADE : null;
-                if (!REFERENTIAL_ACTION_CASCADE.equals(effective)) continue;
-                MetaObject target = References.refTarget(rel, MetaRelationship.ATTR_OBJECT_REF);
-                if (target == null || !AppendOnly.isAppendOnly(target, root)) continue;
-                String why = explicit != null
-                    ? "declares @onDelete: \"cascade\""
-                    : "is a relationship.composition (default @onDelete: \"cascade\")";
-                out.add(ModelRuleFinding.at(
-                    ModelRuleFinding.WARN,
-                    WARN_APPEND_ONLY_CASCADE_DELETE,
-                    rel,
-                    "relationship \"" + rel.getShortName() + "\" on \"" + obj.getShortName() + "\" " + why
-                        + " targeting @appendOnly entity \"" + target.getShortName()
-                        + "\"; deleting a parent row would cascade-delete append-only rows. "
-                        + "Set @onDelete: \"restrict\" or \"setNull\" (or use relationship.association)."));
+                checkRelationship(obj, rel, root, out);
             }
 
             if (AppendOnly.isAppendOnly(obj, root)) {
                 for (ReferenceIdentity ref : obj.getChildren(ReferenceIdentity.class, false)) {
-                    if (!REFERENTIAL_ACTION_CASCADE.equals(ref.getOnDeleteRaw())) continue;
-                    String target = ref.getTargetEntity() != null ? ref.getTargetEntity() : "its parent";
-                    out.add(ModelRuleFinding.at(
-                        ModelRuleFinding.WARN,
-                        WARN_APPEND_ONLY_CASCADE_DELETE,
-                        ref,
-                        "identity.reference \"" + ref.getShortName() + "\" on @appendOnly entity \""
-                            + obj.getShortName() + "\" declares @onDelete: \"cascade\" to \"" + target
-                            + "\"; deleting a parent row would cascade-delete append-only rows. "
-                            + "Set @onDelete: \"restrict\" or \"setNull\"."));
+                    checkReference(obj, ref, out);
                 }
             }
         }
         return out;
+    }
+
+    private static List<ReferenceIdentity> referencesTo(MetaObject child, MetaObject parent) {
+        return child.getChildren(ReferenceIdentity.class).stream()
+            .filter(ref -> ref.isEnforced() && References.refTarget(ref, ReferenceIdentity.ATTR_REFERENCES) == parent)
+            .toList();
+    }
+
+    /** True when every enforced FK from {@code child} to {@code parent} overrides {@code @onDelete} away from cascade. */
+    private static boolean overriddenAwayFromCascade(MetaObject child, MetaObject parent) {
+        List<ReferenceIdentity> refs = referencesTo(child, parent);
+        return !refs.isEmpty() && refs.stream().allMatch(ref -> {
+            String explicit = ref.getOnDeleteRaw();
+            return explicit != null && !explicit.isEmpty() && !REFERENTIAL_ACTION_CASCADE.equals(explicit);
+        });
+    }
+
+    private static void checkRelationship(MetaObject owner, MetaRelationship rel, MetaRoot root,
+                                          List<ModelRuleFinding> out) {
+        // M:N relationships delegate FKs to the junction entity's own references.
+        if (rel.getThrough() != null) return;
+        String explicit = rel.getOnDeleteRaw();
+        String effective = explicit != null && !explicit.isEmpty() ? explicit
+            : "composition".equals(rel.getSubType()) ? REFERENTIAL_ACTION_CASCADE : null;
+        if (!REFERENTIAL_ACTION_CASCADE.equals(effective)) return;
+        MetaObject target = References.refTarget(rel, MetaRelationship.ATTR_OBJECT_REF);
+        if (target == null || !MetaObject.SUBTYPE_ENTITY.equals(target.getSubType())) return;
+
+        // getCardinality() defaults an absent @cardinality to "one"; the rule needs the declared value.
+        String card = rel.hasMetaAttr(MetaRelationship.ATTR_CARDINALITY) ? rel.getCardinality() : null;
+        boolean toOne = isToOneCardinality(card);
+        boolean toMany = isToManyCardinality(card);
+        boolean ownerHoldsFk = !referencesTo(owner, target).isEmpty();
+        boolean targetHoldsFk = !referencesTo(target, owner).isEmpty();
+
+        // Parent-side relationship: deleting `owner` would cascade-delete rows of append-only `target`.
+        boolean parentToChild = toMany || (targetHoldsFk && !ownerHoldsFk) || (!toOne && !ownerHoldsFk);
+        if (parentToChild && AppendOnly.isAppendOnly(target, root) && !overriddenAwayFromCascade(target, owner)) {
+            out.add(ModelRuleFinding.at(
+                ModelRuleFinding.WARN,
+                WARN_APPEND_ONLY_CASCADE_DELETE,
+                rel,
+                "relationship \"" + rel.getShortName() + "\" on \"" + owner.getShortName()
+                    + "\" has delete rule \"cascade\" targeting append-only entity \"" + target.getShortName()
+                    + "\", which would delete rows of \"" + target.getShortName() + "\" when a \""
+                    + owner.getShortName() + "\" is deleted. Set @onDelete: restrict (or no-action) instead."));
+            return;
+        }
+
+        // Child-side relationship: deleting `target` would cascade-delete rows of append-only `owner`.
+        boolean childToParent = (toOne && (!targetHoldsFk || ownerHoldsFk)) || (ownerHoldsFk && !toMany);
+        if (childToParent && AppendOnly.isAppendOnly(owner, root) && !overriddenAwayFromCascade(owner, target)) {
+            out.add(ModelRuleFinding.at(
+                ModelRuleFinding.WARN,
+                WARN_APPEND_ONLY_CASCADE_DELETE,
+                rel,
+                "relationship \"" + rel.getShortName() + "\" on append-only entity \"" + owner.getShortName()
+                    + "\" has delete rule \"cascade\" to \"" + target.getShortName()
+                    + "\", which would delete rows of \"" + owner.getShortName() + "\" when a \""
+                    + target.getShortName() + "\" is deleted. Set @onDelete: restrict (or no-action) instead."));
+        }
+    }
+
+    private static void checkReference(MetaObject owner, ReferenceIdentity ref, List<ModelRuleFinding> out) {
+        if (!ref.isEnforced() || !REFERENTIAL_ACTION_CASCADE.equals(ref.getOnDeleteRaw())) return;
+        MetaObject target = References.refTarget(ref, ReferenceIdentity.ATTR_REFERENCES);
+        String targetName = target != null ? target.getShortName() : ref.getTargetEntity();
+        out.add(ModelRuleFinding.at(
+            ModelRuleFinding.WARN,
+            WARN_APPEND_ONLY_CASCADE_DELETE,
+            ref,
+            "reference \"" + ref.getShortName() + "\" on append-only entity \"" + owner.getShortName()
+                + "\" sets @onDelete: cascade to \"" + targetName + "\", which would delete rows of \""
+                + owner.getShortName() + "\" when a \"" + targetName
+                + "\" is deleted. Set @onDelete: restrict (or no-action) instead."));
+    }
+
+    private static boolean isToOneCardinality(String card) {
+        if (card == null) return false;
+        String c = card.toLowerCase(Locale.ROOT);
+        return c.equals("one") || c.equals("many-to-one") || c.equals("one-to-one");
+    }
+
+    private static boolean isToManyCardinality(String card) {
+        if (card == null) return false;
+        String c = card.toLowerCase(Locale.ROOT);
+        return c.equals("many") || c.equals("one-to-many");
     }
 }

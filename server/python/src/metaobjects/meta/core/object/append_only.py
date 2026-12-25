@@ -15,10 +15,15 @@ from .object_constants import (
     OBJECT_ATTR_DISCRIMINATOR,
     OBJECT_SUBTYPE_ENTITY,
 )
-from ..identity.identity_constants import IDENTITY_SUBTYPE_REFERENCE
+from ..identity.identity_constants import (
+    IDENTITY_REFERENCE_ATTR_ENFORCE,
+    IDENTITY_SUBTYPE_REFERENCE,
+)
 from ..relationship.relationship_constants import (
+    RELATIONSHIP_ATTR_CARDINALITY,
     RELATIONSHIP_ATTR_OBJECT_REF,
     RELATIONSHIP_ATTR_ON_DELETE,
+    RELATIONSHIP_ATTR_THROUGH,
     RELATIONSHIP_SUBTYPE_COMPOSITION,
 )
 from ...persistence.source.source_constants import (
@@ -140,6 +145,126 @@ def is_append_only(obj: "MetaObject", root: "MetaData | None" = None) -> bool:
     return False
 
 
+def _references_to(child: "MetaData", parent: "MetaData") -> list["MetaData"]:
+    # ADR-0039: resolving, an inherited identity.reference is a foreign key too.
+    return [
+        ref
+        for ref in child.children()
+        if ref.type == TYPE_IDENTITY
+        and ref.sub_type == IDENTITY_SUBTYPE_REFERENCE
+        and ref.get_meta_attr(IDENTITY_REFERENCE_ATTR_ENFORCE) is not False
+        and ref_target(ref, _IDENTITY_ATTR_REFERENCES) is parent
+    ]
+
+
+def _overridden_away_from_cascade(child: "MetaData", parent: "MetaData") -> bool:
+    """True when every enforced FK from *child* to *parent* overrides ``@onDelete`` away from cascade."""
+    actions = [ref.get_meta_attr(_IDENTITY_ATTR_ON_DELETE) for ref in _references_to(child, parent)]
+    return bool(actions) and all(
+        isinstance(a, str) and a and a != _REFERENTIAL_ACTION_CASCADE for a in actions
+    )
+
+
+def _is_to_one(card: object) -> bool:
+    return isinstance(card, str) and card.lower() in ("one", "many-to-one", "one-to-one")
+
+
+def _is_to_many(card: object) -> bool:
+    return isinstance(card, str) and card.lower() in ("many", "one-to-many")
+
+
+def _check_relationship(
+    owner: "MetaData", rel: "MetaData", root: "MetaData", out: list[ModelRuleFinding]
+) -> None:
+    # M:N relationships delegate FKs to the junction entity's own references.
+    if rel.get_meta_attr(RELATIONSHIP_ATTR_THROUGH) is not None:
+        return
+    explicit = rel.get_meta_attr(RELATIONSHIP_ATTR_ON_DELETE)
+    if isinstance(explicit, str) and explicit:
+        effective: str | None = explicit
+    elif rel.sub_type == RELATIONSHIP_SUBTYPE_COMPOSITION:
+        effective = _REFERENTIAL_ACTION_CASCADE
+    else:
+        effective = None
+    if effective != _REFERENTIAL_ACTION_CASCADE:
+        return
+    target = ref_target(rel, RELATIONSHIP_ATTR_OBJECT_REF)
+    if target is None or target.type != TYPE_OBJECT or target.sub_type != OBJECT_SUBTYPE_ENTITY:
+        return
+
+    card = rel.get_meta_attr(RELATIONSHIP_ATTR_CARDINALITY)
+    owner_holds_fk = bool(_references_to(owner, target))
+    target_holds_fk = bool(_references_to(target, owner))
+
+    # Parent-side relationship: deleting `owner` would cascade-delete rows of append-only `target`.
+    parent_to_child = (
+        _is_to_many(card)
+        or (target_holds_fk and not owner_holds_fk)
+        or (not _is_to_one(card) and not owner_holds_fk)
+    )
+    if (
+        parent_to_child
+        and is_append_only(target, root)  # type: ignore[arg-type]
+        and not _overridden_away_from_cascade(target, owner)
+    ):
+        out.append(
+            ModelRuleFinding(
+                severity=MODEL_RULE_SEVERITY_WARN,
+                code=WARN_APPEND_ONLY_CASCADE_DELETE,
+                node=rel,
+                message=(
+                    f'relationship "{rel.name}" on "{owner.name}" has delete rule "cascade" targeting '
+                    f'append-only entity "{target.name}", which would delete rows of "{target.name}" when '
+                    f'a "{owner.name}" is deleted. Set @onDelete: restrict (or no-action) instead.'
+                ),
+            )
+        )
+        return
+
+    # Child-side relationship: deleting `target` would cascade-delete rows of append-only `owner`.
+    child_to_parent = (_is_to_one(card) and (not target_holds_fk or owner_holds_fk)) or (
+        owner_holds_fk and not _is_to_many(card)
+    )
+    if (
+        child_to_parent
+        and is_append_only(owner, root)  # type: ignore[arg-type]
+        and not _overridden_away_from_cascade(owner, target)
+    ):
+        out.append(
+            ModelRuleFinding(
+                severity=MODEL_RULE_SEVERITY_WARN,
+                code=WARN_APPEND_ONLY_CASCADE_DELETE,
+                node=rel,
+                message=(
+                    f'relationship "{rel.name}" on append-only entity "{owner.name}" has delete rule '
+                    f'"cascade" to "{target.name}", which would delete rows of "{owner.name}" when a '
+                    f'"{target.name}" is deleted. Set @onDelete: restrict (or no-action) instead.'
+                ),
+            )
+        )
+
+
+def _check_reference(owner: "MetaData", ref: "MetaData", out: list[ModelRuleFinding]) -> None:
+    if ref.get_meta_attr(IDENTITY_REFERENCE_ATTR_ENFORCE) is False:
+        return
+    if ref.get_meta_attr(_IDENTITY_ATTR_ON_DELETE) != _REFERENTIAL_ACTION_CASCADE:
+        return
+    target = ref_target(ref, _IDENTITY_ATTR_REFERENCES)
+    target_name = target.name if target is not None else ref.get_meta_attr(_IDENTITY_ATTR_REFERENCES) or ""
+    out.append(
+        ModelRuleFinding(
+            severity=MODEL_RULE_SEVERITY_WARN,
+            code=WARN_APPEND_ONLY_CASCADE_DELETE,
+            node=ref,
+            message=(
+                f'reference "{ref.name}" on append-only entity "{owner.name}" sets @onDelete: cascade to '
+                f'"{target_name}", which would delete rows of "{owner.name}" when a "{target_name}" is '
+                'deleted. Set @onDelete: restrict (or no-action) instead.'
+            ),
+        )
+    )
+
+
 class _AppendOnlyCascadeDeleteRule:
     """Core model rule: advises when a relationship or reference delete rule would cascade-delete
     rows of an ``@appendOnly`` entity."""
@@ -154,65 +279,19 @@ class _AppendOnlyCascadeDeleteRule:
         for top in root.own_children():
             if not is_own_top_level(root, top):
                 continue
-            if top.type != TYPE_OBJECT:
+            if top.type != TYPE_OBJECT or top.sub_type != OBJECT_SUBTYPE_ENTITY:
                 continue
+            append_only = is_append_only(top, root)  # type: ignore[arg-type]
 
             for child in top.own_children():
                 if child.type == TYPE_RELATIONSHIP:
-                    explicit = child.get_meta_attr(RELATIONSHIP_ATTR_ON_DELETE)
-                    effective = (
-                        explicit
-                        if isinstance(explicit, str)
-                        else (
-                            _REFERENTIAL_ACTION_CASCADE
-                            if child.sub_type == RELATIONSHIP_SUBTYPE_COMPOSITION
-                            else None
-                        )
-                    )
-                    if effective != _REFERENTIAL_ACTION_CASCADE:
-                        continue
-                    target = ref_target(child, RELATIONSHIP_ATTR_OBJECT_REF)
-                    if target is None or not is_append_only(target, root):  # type: ignore[arg-type]
-                        continue
-                    why = (
-                        'declares @onDelete: "cascade"'
-                        if isinstance(explicit, str)
-                        else 'is a relationship.composition (default @onDelete: "cascade")'
-                    )
-                    out.append(
-                        ModelRuleFinding(
-                            severity=MODEL_RULE_SEVERITY_WARN,
-                            code=WARN_APPEND_ONLY_CASCADE_DELETE,
-                            node=child,
-                            message=(
-                                f'relationship "{child.name}" on "{top.name}" {why} targeting '
-                                f'@appendOnly entity "{target.name}"; deleting a parent row would '
-                                'cascade-delete append-only rows. Set @onDelete: "restrict" or '
-                                '"setNull" (or use relationship.association).'
-                            ),
-                        )
-                    )
+                    _check_relationship(top, child, root, out)
                 elif (
-                    child.type == TYPE_IDENTITY
+                    append_only
+                    and child.type == TYPE_IDENTITY
                     and child.sub_type == IDENTITY_SUBTYPE_REFERENCE
-                    and is_append_only(top, root)  # type: ignore[arg-type]
                 ):
-                    on_delete = child.get_meta_attr(_IDENTITY_ATTR_ON_DELETE)
-                    if on_delete != _REFERENTIAL_ACTION_CASCADE:
-                        continue
-                    target_name = child.get_meta_attr(_IDENTITY_ATTR_REFERENCES) or "its parent"
-                    out.append(
-                        ModelRuleFinding(
-                            severity=MODEL_RULE_SEVERITY_WARN,
-                            code=WARN_APPEND_ONLY_CASCADE_DELETE,
-                            node=child,
-                            message=(
-                                f'identity.reference "{child.name}" on @appendOnly entity "{top.name}" '
-                                f'declares @onDelete: "cascade" to "{target_name}"; deleting a parent row '
-                                'would cascade-delete append-only rows. Set @onDelete: "restrict" or "setNull".'
-                            ),
-                        )
-                    )
+                    _check_reference(top, child, out)
         return out
 
 

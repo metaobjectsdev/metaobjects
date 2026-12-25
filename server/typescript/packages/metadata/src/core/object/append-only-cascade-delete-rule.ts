@@ -103,7 +103,7 @@ function checkRelationship(owner: MetaObject, rel: MetaRelationship, root: MetaR
 
   // Child-side relationship: deleting `targetObj` would cascade-delete rows of append-only `owner`.
   const childToParent =
-    isToOneCardinality(card) ||
+    (isToOneCardinality(card) && (!targetHoldsFk || ownerHoldsFk)) ||
     (ownerHoldsFk && !isToManyCardinality(card));
   if (childToParent && isAppendOnly(owner, root) && !overriddenAwayFromCascade(owner, targetObj)) {
     out.push({
