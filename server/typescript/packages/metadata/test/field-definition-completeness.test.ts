@@ -17,7 +17,7 @@
 //   - the "any attr" wildcard is gone; a misplaced attr is now ERR_UNKNOWN_ATTR.
 //
 // The concern providers (composed in coreProviders) layer on:
-//   - metaobjects-db: @column/@db.indexed/@dbColumnType on EVERY field;
+//   - metaobjects-db: @column/@db.indexed/@dbColumnType/@dbDefault on EVERY field;
 //     @storage on field.object ONLY; @autoSet on date/time/timestamp ONLY.
 //   - metaobjects-ui: @filterable/@sortable/@sortableDefaultOrder on every field.
 //   - metaobjects-prompt: @xmlText/@example/@instruction on every field; the
@@ -68,6 +68,7 @@ const UNIVERSAL: Record<string, AttrExp> = {
   column: { valueType: "string", required: false },
   "db.indexed": { valueType: "boolean", required: false },
   dbColumnType: { valueType: "string", required: false },
+  dbDefault: { valueType: "string", required: false },
   // metaobjects-ui — presentation + query surface (legitimately any field)
   filterable: { valueType: "boolean", required: false },
   sortable: { valueType: "boolean", required: false },

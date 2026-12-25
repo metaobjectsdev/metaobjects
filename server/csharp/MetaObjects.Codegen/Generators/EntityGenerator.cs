@@ -17,8 +17,10 @@
 using MetaObjects.Codegen.Writer;
 using MetaObjects.Codegen.Docs;
 using MetaObjects.Meta;
+using MetaObjects.Persistence.Db;
 using MetaObjects.Persistence.Origin;
 using static MetaObjects.Core.Field.FieldConstants;
+using static MetaObjects.Core.Object.ObjectConstants;
 using static MetaObjects.Core.Validator.ValidatorConstants;
 using static MetaObjects.Core.Query.QueryConstants;
 using static MetaObjects.Persistence.Origin.OriginConstants;
@@ -810,7 +812,7 @@ public class EntityGenerator : IGenerator
             WriteStringValidatorAttributes(w, field);
         else
             WriteNumericValidatorAttributes(w, field);
-        var required = CSharpNaming.IsRequired(entity, field);
+        var required = CSharpNaming.PropertyIsRequired(entity, field);
         ContractMembers.WriteDecimalConverterAttribute(w, field, nullable: !required, _wire, Fx);
         ContractMembers.WriteDurationConverterAttribute(w, field, _wire);
         // Mirrors WriteScalarProperty's own initializer handling (its non-TPH sibling): a
@@ -2513,7 +2515,7 @@ public static class MetaNetValidation
     /// </summary>
     protected virtual string PropertyClrType(MetaObject owner, MetaField field, GenContext ctx)
     {
-        var required = CSharpNaming.IsRequired(owner, field);
+        var required = CSharpNaming.PropertyIsRequired(owner, field);
         if (CSharpNaming.ScalarFor(field.SubType) is not null)
         {
             var baseType = ScalarBaseType(field);
@@ -2560,7 +2562,7 @@ public static class MetaNetValidation
     /// </summary>
     protected virtual string? PropertyInitializer(MetaObject owner, MetaField field, GenContext ctx)
     {
-        var required = CSharpNaming.IsRequired(owner, field);
+        var required = CSharpNaming.PropertyIsRequired(owner, field);
         if (CSharpNaming.ScalarFor(field.SubType) is not null)
         {
             var baseType = ScalarBaseType(field);
@@ -2630,18 +2632,21 @@ public static class MetaNetValidation
     // column-mapper, where notNull = isRequired || originGuaranteedNonNull). A TPH subtype's own
     // scalar follows @required alone.
     private bool ScalarIsNonNull(MetaObject owner, MetaField field) =>
-        CSharpNaming.IsRequired(owner, field) || (!_site.TphSubtype && OriginGuaranteedNonNull(field));
+        CSharpNaming.PropertyIsRequired(owner, field) || (!_site.TphSubtype && OriginGuaranteedNonNull(field));
 
     // A NON-required decimal array is nullable (no initializer) so PATCH null / an omitted POST value
     // stays a NULL column instead of failing as a required collection; so is a NON-required
     // value-object array under `wire.nullMembers: omit`, so a null member is omitted on the wire.
+    // An array the database fills is nullable too: an empty list would be written as one.
     private bool ArrayIsNullable(MetaObject owner, MetaField field) =>
-        (ContractMembers.IsDecimalWireField(field) || (_site.ValueObject && _wire.NullMembers == NullMemberForm.Omit))
+        CSharpNaming.IsDatabaseFilledProperty(owner, field) || (ContractMembers.IsDecimalWireField(field) || (_site.ValueObject && _wire.NullMembers == NullMemberForm.Omit))
         && !CSharpNaming.IsRequired(owner, field);
 
-    // A NON-required int-backed enum array (@intValueMap, read resolving) is nullable.
+    // A NON-required int-backed enum array (@intValueMap, read resolving) is nullable, and so is
+    // one the database fills.
     private static bool EnumArrayIsNullable(MetaObject owner, MetaField field) =>
-        field.Attr(FIELD_ATTR_INT_VALUE_MAP) is not null && !CSharpNaming.IsRequired(owner, field);
+        CSharpNaming.IsDatabaseFilledProperty(owner, field)
+        || (field.Attr(FIELD_ATTR_INT_VALUE_MAP) is not null && !CSharpNaming.IsRequired(owner, field));
 
     /// <summary>
     /// Hook — the argument list of the one <c>[Column(...)]</c> attribute a mapped property carries
@@ -2777,6 +2782,12 @@ public static class MetaNetValidation
                 w.Line(column);
             }
         }
+        // A field the database fills carries no [Required]: null is "not supplied", and the column
+        // stays NOT NULL (from the non-nullable property, or the DbContext's IsRequired()). A value
+        // that is sent still meets every other rule.
+        var demanded = required
+            && (owner.SubType != OBJECT_SUBTYPE_ENTITY || DatabaseDefault.Expression(field) is null);
+
         // Validation DataAnnotations — mapped entities AND value-object POCOs (a VO's
         // own members are validated on POST/PATCH; Program D), never an attribute-free
         // abstract shape.
@@ -2789,14 +2800,14 @@ public static class MetaNetValidation
                 // instead allow empty strings at [Required] and enforce non-empty via a length
                 // floor of 1, folded into the length validator (see AppendStringValidatorAttributes)
                 // so a validator.length @min is not double-emitted.
-                if (required)
+                if (demanded)
                     w.Line("[Required(AllowEmptyStrings = true)]");
                 WriteStringValidatorAttributes(w, field, requiredMinFloor: required ? 1 : 0);
             }
             else
             {
                 WriteNumericValidatorAttributes(w, field);
-                if (required && !isValue)
+                if (demanded && !isValue)
                     w.Line("[Required]");
             }
         }
@@ -2865,7 +2876,7 @@ public static class MetaNetValidation
     // The expression of that initializer (the text after `=`), or null for none.
     private static string? DefaultInitializerValue(MetaField field, string baseType)
     {
-        var raw = field.Default;
+        var raw = DatabaseDefault.Plain(field);
         if (raw is null)
         {
             return null;

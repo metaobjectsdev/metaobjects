@@ -93,28 +93,28 @@ provider owns. This is the ownership lens over the same vocabulary
 <li><code>validator.requiredWhen</code>: <code>@condition</code>, <code>@equals</code>, <code>@field</code>, <code>@when</code></li>
 </ul>
 <h2>metaobjects-db</h2>
-<p>DB-domain attributes — @column / @db.indexed / @dbColumnType on every field, @storage on field.object, @autoSet on temporal fields, @table/@kind/@role/@schema on source.rdb.</p>
+<p>DB-domain attributes — @column / @db.indexed / @dbColumnType / @dbDefault on every field, @storage on field.object, @autoSet on temporal fields, @table/@kind/@role/@schema on source.rdb.</p>
 <p><strong>Contributes attributes:</strong></p>
 <ul>
-<li><code>field.base</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.boolean</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.currency</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.date</code>: <code>@autoSet</code>, <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.decimal</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.double</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.duration</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.enum</code>: <code>@column</code>, <code>@constraintName</code>, <code>@db.indexed</code>, <code>@dbCheck</code>, <code>@dbColumnType</code></li>
-<li><code>field.float</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.inet</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.int</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.long</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.map</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.object</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@flattenedColumnPrefix</code>, <code>@storage</code></li>
-<li><code>field.string</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.time</code>: <code>@autoSet</code>, <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.timestamp</code>: <code>@autoSet</code>, <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@localTime</code></li>
-<li><code>field.uri</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
-<li><code>field.uuid</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code></li>
+<li><code>field.base</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.boolean</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.currency</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.date</code>: <code>@autoSet</code>, <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.decimal</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.double</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.duration</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.enum</code>: <code>@column</code>, <code>@constraintName</code>, <code>@db.indexed</code>, <code>@dbCheck</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.float</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.inet</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.int</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.long</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.map</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.object</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code>, <code>@flattenedColumnPrefix</code>, <code>@storage</code></li>
+<li><code>field.string</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.time</code>: <code>@autoSet</code>, <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.timestamp</code>: <code>@autoSet</code>, <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code>, <code>@localTime</code></li>
+<li><code>field.uri</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
+<li><code>field.uuid</code>: <code>@column</code>, <code>@db.indexed</code>, <code>@dbColumnType</code>, <code>@dbDefault</code></li>
 <li><code>identity.primary</code>: <code>@sequenceName</code>, <code>@sequenceStart</code></li>
 <li><code>identity.reference</code>: <code>@constraintName</code>, <code>@onDelete</code>, <code>@onUpdate</code></li>
 <li><code>identity.secondary</code>: <code>@expr</code>, <code>@orders</code>, <code>@using</code>, <code>@where</code></li>

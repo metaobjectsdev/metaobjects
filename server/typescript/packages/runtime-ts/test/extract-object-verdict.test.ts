@@ -312,3 +312,19 @@ describe("extractObject — verdict oracle (dirty XML → typed object graph)", 
     expect(result.report.hasLostRequired()).toBe(false);
   });
 });
+
+describe("extractSchemaFor — a default the database works out", () => {
+  test("fills nothing, whichever attribute holds it; text that looks like a call is a value", async () => {
+    const { root } = await new MetaDataLoader().load([new InMemoryStringSource(JSON.stringify({ "metadata.root": {
+      package: PKG,
+      children: [{ "object.value": { name: "Note", children: [
+        { "field.string": { name: "stamp", "@default": "now()" } },
+        { "field.string": { name: "token", "@dbDefault": "gen_random_uuid()" } },
+        { "field.string": { name: "title", "@default": "Untitled()" } },
+      ] } }],
+    } }))]);
+    const note = root.objects().find((o) => o.name === "Note")!;
+    const defaults = extractSchemaFor(note, Format.JSON).fields.map((f) => f.defaultValue ?? null);
+    expect(defaults).toEqual([null, null, "Untitled()"]);
+  });
+});

@@ -31,6 +31,7 @@ from ..meta.core.object.object_constants import OBJECT_SUBTYPE_VALUE
 from ..meta.core.validator import validator_constants as vc
 from ..meta.meta_data import MetaData
 from ..meta.persistence.db import db_constants as dbc
+from ..meta.persistence.db.default_expression import has_starting_value
 from ..naming_refs import ref_target
 from ..shared.base_types import TYPE_FIELD, TYPE_VALIDATOR
 
@@ -132,9 +133,9 @@ def run_validators(
         if (required or name in assigned_pk) and value is None:
             if partial and not present:
                 continue
-            # A @default (ADR-0039: resolving) exempts an ABSENT field only — the store
+            # A @default or @dbDefault (ADR-0039: resolving) exempts an ABSENT field only — the store
             # fills it. An explicit null is a deliberate clear the default cannot cover.
-            if not present and field.get_meta_attr(fc.FIELD_ATTR_DEFAULT) is not None:
+            if not present and has_starting_value(field):
                 continue
             if not present and name in store_filled:
                 continue

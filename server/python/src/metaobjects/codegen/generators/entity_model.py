@@ -38,6 +38,7 @@ from metaobjects.meta.core.identity.identity_constants import (
 )
 from metaobjects.meta.core.validator import validator_constants as vc
 from metaobjects.meta.persistence.db import db_constants as dbc
+from metaobjects.meta.persistence.db.default_expression import has_starting_value
 from metaobjects.wire import WIRE_DURATIONS_ISO, wire_of
 from metaobjects.meta.persistence.origin.origin_constants import (
     AGG_ALL,
@@ -491,7 +492,7 @@ def _field_line(
     """Return (member, uses_field). Collects required imports into *imports*."""
     type_expr, enum_type_name = _type_expr_for_field(field, imports, config, wire=False, scope=scope)
     required = field.attrs().get(fc.FIELD_ATTR_REQUIRED) is True
-    # A server-side expression default (now(), gen_random_uuid(), CURRENT_TIMESTAMP)
+    # A default the database works out (@dbDefault, or a listed old spelling of @default)
     # is filled by the DB — the Python model carries no default for it (the field keeps
     # its required/optional shape). Only literal defaults become Pydantic defaults.
     has_default = has_literal_default(field)
@@ -972,27 +973,26 @@ def _create_field_line(
     """A CREATE-model member (FR-036): keyed by the WIRE name (``field.name``) and
     carrying the WIRE-TIER per-field constraints (#224 — includes FR-036 Pin 1
     non-empty-string; the read model does NOT carry Pin 1). A ``@required`` field
-    that is SERVER-FILLED — it has ANY ``@default`` (a literal OR a SQL expression such
-    as ``now()`` / ``gen_random_uuid()`` / ``CURRENT_TIMESTAMP``) or an ``@autoSet`` — is
+    that is SERVER-FILLED — it has a ``@default`` or a ``@dbDefault`` (a SQL
+    expression the database works out), or an ``@autoSet`` — is
     emitted OPTIONAL, because the DB / trigger provides it and a POST that omits it must
     not 400 (mirrors the TS InsertSchema ``fieldWillBeOptional``). A literal ``@default``
-    is preserved as the Python default; a SQL-expression default / ``@autoSet`` carries
+    is preserved as the Python default; a ``@dbDefault`` / ``@autoSet`` carries
     no Python default (the server fills it). Also used, unchanged, to emit an
     ``object.value``'s own ``<Name>Create`` wire model (#224) — the PK/TPH/derived-field
     guards in the caller no-op for a VO carrying none of those. Returns (member,
     uses_field)."""
     type_expr, enum_type_name = _type_expr_for_field(field, imports, config, wire=True, scope=scope)
     required = field.attrs().get(fc.FIELD_ATTR_REQUIRED) is True
-    default_raw = field.attrs().get(fc.FIELD_ATTR_DEFAULT)
     literal_default = has_literal_default(field)
     auto_set = field.attrs().get(fc.FIELD_ATTR_AUTO_SET)
     is_auto_set = auto_set in (fc.AUTO_SET_ON_CREATE, fc.AUTO_SET_ON_UPDATE)
     # A field is required in the CREATE shape only when @required AND not server-filled:
-    # ANY @default (literal or SQL-expr) or @autoSet means the DB fills it, so the wire
+    # a @default, a @dbDefault or an @autoSet means the DB fills it, so the wire
     # body may omit it (the FR-036 #1 regression fix).
-    server_filled = default_raw is not None or is_auto_set
+    server_filled = has_starting_value(field) or is_auto_set
     # An assigned PK is create-REQUIRED whatever @required says (see
-    # _assigned_pk_field_names) — unless it is server-filled by a @default.
+    # _assigned_pk_field_names) — unless it is server-filled by a default.
     create_required = (required or force_required) and not server_filled
 
     parts = _field_parts(field, wire=True)

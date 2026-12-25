@@ -951,24 +951,29 @@ public class DbContextGenerator : IGenerator
     }
 
     /// <summary>
-    /// Core <c>@default</c> as the column default EF knows about, so a database EF creates carries
+    /// A field's starting value as the column default EF knows about, so a database EF creates carries
     /// it and the model agrees with the schema <c>meta migrate</c> builds:
     /// <list type="bullet">
-    ///   <item>A literal the property's CLR type can hold (bool, string, a number, an enum member)
+    ///   <item><c>@dbDefault</c> is <c>HasDefaultValueSql(...)</c> with the expression as written. The
+    ///   property is nullable (<see cref="CSharpNaming.IsDatabaseFilledProperty"/>), so null is "not
+    ///   supplied" and any value the app set is stored; a <c>@required</c> one adds
+    ///   <c>IsRequired()</c>, which keeps the column NOT NULL. On an optional field the app cannot
+    ///   insert an explicit NULL: it gets the database's value.</item>
+    ///   <item>A plain <c>@default</c> the property's CLR type can hold (bool, string, a number, an enum member)
     ///   is <c>HasDefaultValue(v).HasSentinel(v)</c>. The sentinel is the load-bearing half. EF
     ///   leaves a property with a database default out of the INSERT when its value equals the
     ///   sentinel, which is otherwise the CLR default — so a bool defaulting to <c>true</c> would
     ///   store <c>true</c> when the app set <c>false</c>, and a nullable one its explicit NULL.
     ///   With the declared default as the sentinel, EF omits only the value the database would
     ///   write anyway, for nullable and non-nullable properties alike.</item>
-    ///   <item>A SQL expression (<c>now()</c>, anything function-like, <c>current_timestamp</c>;
-    ///   a bare <c>now</c> is <c>now()</c>, as migrate reads it) or a literal of a type with no
+    ///   <item>One of the old expression spellings of <c>@default</c>
+    ///   (<see cref="DatabaseDefault.Spellings"/>) or a literal of a type with no
     ///   C# literal here (a timestamp, date, uuid) is <c>HasDefaultValueSql(...)</c>, on a
     ///   REQUIRED property only. Its sentinel stays the CLR default, which on a non-nullable
     ///   property means "not supplied"; on a nullable one it is NULL, and an app that set NULL on
     ///   purpose would get the default instead, so those are left out.</item>
     /// </list>
-    /// Not configured: primary-key fields, arrays, value objects, maps and durations.
+    /// Not configured for <c>@default</c>: primary-key fields, arrays, maps and durations. For either: value objects.
     /// </summary>
     private void EmitDefaultValueConfig(
         MetaObject entity, IEnumerable<MetaField> fields, GenContext ctx, List<string> modelLines)
@@ -983,7 +988,7 @@ public class DbContextGenerator : IGenerator
     /// Hook — the column-default configuration lines for one field (see the summary above):
     /// <c>HasDefaultValue/HasSentinel</c>, <c>HasDefaultValueSql</c>, or none. Called for EVERY field
     /// of a configured entity, so an override can add a default the metadata does not carry;
-    /// the base returns nothing for a primary-key field, an array, a field with no <c>@default</c>
+    /// the base returns nothing for a primary-key field, an array, a field with no starting value
     /// and a <c>@dbColumnType</c> override. The emitted class is the entity's own name.
     /// </summary>
     protected virtual void DefaultValueConfig(CsWriter w, MetaObject entity, MetaField f, GenContext ctx) =>
@@ -994,6 +999,19 @@ public class DbContextGenerator : IGenerator
     {
         var className = ValueObjectNames.Ref(entity, ctx.Config);
         var pk = entity.PrimaryIdentity()?.Fields ?? [];
+        var lhs = $"modelBuilder.Entity<{className}>().Property(x => x.{PropertyName(f)})";
+        if (DatabaseDefault.Declared(f) is { } expression)
+        {
+            // A key's property stays non-null, so EF's own sentinel for it (null, 0, Guid.Empty) applies.
+            var isKey = pk.Contains(f.Name);
+            if (!isKey && !CSharpNaming.IsDatabaseFilledProperty(entity, f))
+            {
+                return [];
+            }
+            // The nullable property would otherwise make the column nullable.
+            var notNull = !isKey && CSharpNaming.IsRequired(entity, f) ? ".IsRequired()" : "";
+            return [$"{lhs}{notNull}.HasDefaultValueSql(\"{CSharpNaming.CSharpStringLiteral(expression)}\");"];
+        }
         if (f.Default is not { } raw || f.ResolvedIsArray() || pk.Contains(f.Name))
         {
             return [];
@@ -1002,7 +1020,6 @@ public class DbContextGenerator : IGenerator
         {
             return [];
         }
-        var lhs = $"modelBuilder.Entity<{className}>().Property(x => x.{PropertyName(f)})";
         if (DefaultLiteral(className, entity, f, raw, ctx.Config) is { } literal)
         {
             return [$"{lhs}.HasDefaultValue({literal}).HasSentinel({literal});"];
@@ -1533,12 +1550,6 @@ public class DbContextGenerator : IGenerator
         }
     }
 
-    // The SQL expressions migrate treats as an expression default (expected-schema.ts
-    // EXPR_DEFAULT_PATTERNS): the rest of a string default is a literal.
-    private static readonly System.Text.RegularExpressions.Regex ExprDefault = new(
-        @"^(current_timestamp|now\(\)|current_date|current_time)$|\(\)",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
     /// <summary>A C# literal of the property's own CLR type for a <c>@default</c>, or <c>null</c>
     /// when the default is a SQL expression or its type has no literal form here.</summary>
     private static string? DefaultLiteral(string className, MetaObject entity, MetaField f, object raw, GenConfig config)
@@ -1554,9 +1565,7 @@ public class DbContextGenerator : IGenerator
         }
         var clr = CSharpNaming.ScalarForField(f);
         if (clr == "string")
-            return text.Length > 0 && (ExprDefault.IsMatch(text) || text.Equals("now", StringComparison.OrdinalIgnoreCase))
-                ? null
-                : $"\"{CSharpNaming.CSharpStringLiteral(text)}\"";
+            return DatabaseDefault.Spelling(text) is null ? $"\"{CSharpNaming.CSharpStringLiteral(text)}\"" : null;
         if (clr == "bool")
             return raw is bool b ? (b ? "true" : "false")
                 : bool.TryParse(text, out var pb) ? (pb ? "true" : "false") : null;
@@ -1574,14 +1583,12 @@ public class DbContextGenerator : IGenerator
     }
 
     /// <summary>The SQL a <c>@default</c> that has no C# literal stands for: the expression as
-    /// declared (a bare <c>now</c> as <c>now()</c>), or a quoted SQL literal.</summary>
+    /// declared (<see cref="DatabaseDefault.Spelling"/>), or a quoted SQL literal.</summary>
     private static string? DefaultSql(MetaField f, object raw)
     {
         if (raw is not string text || f.SubType is FIELD_SUBTYPE_DURATION or FIELD_SUBTYPE_MAP or FIELD_SUBTYPE_OBJECT)
             return null;
-        if (text.Equals("now", StringComparison.OrdinalIgnoreCase)) return "now()";
-        if (text.Length > 0 && ExprDefault.IsMatch(text)) return text;
-        return "'" + text.Replace("'", "''") + "'";
+        return DatabaseDefault.Spelling(text) ?? "'" + text.Replace("'", "''") + "'";
     }
 
     /// <summary>
@@ -2117,7 +2124,7 @@ public class DbContextGenerator : IGenerator
         // converter's nullability annotation always matches the property it converts: EF Core
         // 8's nullability-aware HasConversion signature checks the converter's model type
         // against the property's own annotation, and a mismatch is a CS8620 warning.
-        var converter = CSharpNaming.IsRequired(owner, f)
+        var converter = CSharpNaming.PropertyIsRequired(owner, f)
             ? $"{MapJsonbHelperName}.RequiredConverter<{valueType}>()"
             : $"{MapJsonbHelperName}.Converter<{valueType}>()";
         return $".HasColumnType(\"jsonb\").HasConversion("

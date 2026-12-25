@@ -234,6 +234,8 @@ class ErrorCode(str, Enum):
     ERR_CONSTRAINT_NAME_WITHOUT_CHECK = "ERR_CONSTRAINT_NAME_WITHOUT_CHECK"
     # A cross-field validator (enforced only by its CHECK) sets @dbCheck: false.
     ERR_CROSS_FIELD_WITHOUT_CHECK = "ERR_CROSS_FIELD_WITHOUT_CHECK"
+    # A field sets both @default (a plain value) and @dbDefault (a SQL expression).
+    ERR_DEFAULT_AND_DB_DEFAULT = "ERR_DEFAULT_AND_DB_DEFAULT"
     ERR_FLATTENED_COLUMN_PREFIX_WITHOUT_FLATTENED_STORAGE = (
         "ERR_FLATTENED_COLUMN_PREFIX_WITHOUT_FLATTENED_STORAGE"
     )

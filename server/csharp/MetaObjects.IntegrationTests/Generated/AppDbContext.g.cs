@@ -57,6 +57,7 @@ public class AppDbContext : DbContext
     public DbSet<Tag> Tags { get; set; } = default!;
     public DbSet<Week> Weeks { get; set; } = default!;
     public DbSet<WeekShapes> WeekShapes { get; set; } = default!;
+    public DbSet<Worksheet> Worksheets { get; set; } = default!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -133,6 +134,9 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Program>().HasIndex(x => new { x.Title, x.Status }, ProgramNames.IndexIdxProgramsTitleStatusIndex).HasDatabaseName(ProgramNames.IndexIdxProgramsTitleStatusIndex);
         modelBuilder.Entity<Session>().HasOne<Week>().WithMany().HasForeignKey(e => e.WeekId).OnDelete(DeleteBehavior.NoAction);
         modelBuilder.Entity<Week>().HasOne<Program>().WithMany().HasForeignKey(e => e.ProgramId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<Worksheet>().Property(x => x.Title).HasDefaultValue("Untitled()").HasSentinel("Untitled()");
+        modelBuilder.Entity<Worksheet>().Property(x => x.Region).IsRequired().HasDefaultValueSql("upper('eu')");
+        modelBuilder.Entity<Worksheet>().Property(x => x.Priority).IsRequired().HasDefaultValueSql("2 + 3");
     }
 
     /// <summary>

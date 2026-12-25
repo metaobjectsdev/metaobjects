@@ -97,7 +97,7 @@ public static class ReverseFinderBuilder
         // Nullability follows the FK property the entity class declares: a value type
         // gets `?` when the FK column is not required (reference types are already
         // nullable in the property and need no suffix).
-        var fkRequired = entity.FindField(fk.FkField) is { } f && CSharpNaming.IsRequired(entity, f);
+        var fkRequired = entity.FindField(fk.FkField) is { } f && CSharpNaming.PropertyIsRequired(entity, f);
         return !fkRequired && CSharpNaming.IsValueType(baseType) ? baseType + "?" : baseType;
     }
 

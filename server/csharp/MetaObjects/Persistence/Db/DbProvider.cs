@@ -1,5 +1,5 @@
 // DbMetaDataProvider — the DB-domain IMetaDataTypeProvider. Registers the DB-domain
-// field attributes (@column / @db.indexed / @dbColumnType) by EXTENDING the
+// field attributes (@column / @db.indexed / @dbColumnType / @dbDefault) by EXTENDING the
 // core-registered field types. Mirrors Java's CoreDBMetaDataProvider
 // (com.metaobjects.database) and TS's dbProvider (db-provider.ts).
 //
@@ -14,8 +14,8 @@ using MetaObjects.Core.Index;
 namespace MetaObjects.Persistence.Db;
 
 /// <summary>
-/// DB-domain provider: registers <c>@column</c> / <c>@db.indexed</c> / <c>@dbColumnType</c>
-/// on every field subtype via <see cref="TypeRegistry.Extend"/>. Depends on the core
+/// DB-domain provider: registers <c>@column</c> / <c>@db.indexed</c> / <c>@dbColumnType</c> /
+/// <c>@dbDefault</c> on every field subtype via <see cref="TypeRegistry.Extend"/>. Depends on the core
 /// types being registered first.
 /// </summary>
 public sealed class DbMetaDataProvider : IMetaDataTypeProvider
@@ -26,7 +26,7 @@ public sealed class DbMetaDataProvider : IMetaDataTypeProvider
     public string Id => "metaobjects-db";
 
     public string? Description =>
-        "DB-domain attributes — @column / @db.indexed / @dbColumnType on every field subtype.";
+        "DB-domain attributes — @column / @db.indexed / @dbColumnType / @dbDefault on every field subtype.";
 
     public IReadOnlyList<string> Dependencies => ["metaobjects-core-types"];
 
@@ -40,8 +40,10 @@ public sealed class DbMetaDataProvider : IMetaDataTypeProvider
             registry.Extend(
                 MetaObjects.Shared.BaseTypes.TYPE_FIELD,
                 subType,
-                attributes: [DbSchema.ColumnSchema, DbSchema.DbIndexedSchema, DbSchema.DbColumnTypeSchema]);
+                attributes: [DbSchema.ColumnSchema, DbSchema.DbIndexedSchema, DbSchema.DbColumnTypeSchema, DbSchema.DbDefaultSchema]);
         }
+
+        registry.RegisterModelRule(DefaultIsExpressionRule.Instance);
 
         // ADR-0036 Wave 2 — @localTime (the naive-timestamp opt-out) is field.timestamp-ONLY
         // (it has no meaning on any other subtype), mirroring db.json's field.timestamp extends

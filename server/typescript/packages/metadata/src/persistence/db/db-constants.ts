@@ -43,6 +43,10 @@ export const IDENTITY_ATTR_SEQUENCE_NAME = "sequenceName";
  */
 export const FIELD_ATTR_DB_COLUMN_TYPE = "dbColumnType";
 
+/** `@dbDefault` — a SQL expression the database fills the column with on insert. A plain
+ *  starting value is `@default`; one field takes one of the two (ERR_DEFAULT_AND_DB_DEFAULT). */
+export const FIELD_ATTR_DB_DEFAULT = "dbDefault";
+
 /** `@dbColumnType: uuid` — native Postgres `uuid` column (legal on field.string). */
 export const DB_COLUMN_TYPE_UUID = "uuid";
 /** `@dbColumnType: jsonb` — genuinely-open `jsonb` column (legal on field.string). */

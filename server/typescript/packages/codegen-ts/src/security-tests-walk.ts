@@ -23,7 +23,7 @@ import {
   API_GUARD_REQUIRED,
   DB_COLUMN_TYPE_JSONB,
   DEFAULT_MAX_PAGE_LIMIT,
-  FIELD_ATTR_DB_COLUMN_TYPE, FIELD_ATTR_DEFAULT, FIELD_ATTR_OBJECT_REF, FIELD_ATTR_PRECISION, FIELD_ATTR_SCALE,
+  FIELD_ATTR_DB_COLUMN_TYPE, hasStartingValue, FIELD_ATTR_OBJECT_REF, FIELD_ATTR_PRECISION, FIELD_ATTR_SCALE,
   FIELD_ATTR_STRING_FORMAT,
   FIELD_SUBTYPE_BOOLEAN,
   FIELD_SUBTYPE_CURRENCY,
@@ -383,7 +383,7 @@ function synthesizeSamplePayload(
   for (const f of input.fields()) {
     if (f.name === excludeKeyField) continue;
     const b = fieldBounds(f);
-    if (!b.isRequired || f.attr(FIELD_ATTR_DEFAULT) !== undefined) continue;
+    if (!b.isRequired || hasStartingValue(f)) continue;
     if (f.resolvedIsArray() && f.subType !== FIELD_SUBTYPE_MAP) {
       if (b.arrMin !== undefined && b.arrMax !== undefined && b.arrMin > b.arrMax) { note(`field "${f.name}" has array min ${b.arrMin} > max ${b.arrMax}`); out[f.name] = []; continue; }
       if (b.arrMax === 0) { out[f.name] = []; continue; }

@@ -1,0 +1,189 @@
+{
+  "spellings": [
+    "now",
+    "now()",
+    "current_timestamp",
+    "current_date",
+    "current_time",
+    "gen_random_uuid()"
+  ],
+  "fields": [
+    {
+      "field": "titleLooksLikeACall",
+      "expression": null,
+      "plain": "Untitled()",
+      "startingValue": true
+    },
+    {
+      "field": "titlePlain",
+      "expression": null,
+      "plain": "Untitled",
+      "startingValue": true
+    },
+    {
+      "field": "quotedNow",
+      "expression": null,
+      "plain": "now()()",
+      "startingValue": true
+    },
+    {
+      "field": "sentenceWithNow",
+      "expression": null,
+      "plain": "now or never",
+      "startingValue": true
+    },
+    {
+      "field": "paddedNow",
+      "expression": null,
+      "plain": " now() ",
+      "startingValue": true
+    },
+    {
+      "field": "otherFunction",
+      "expression": null,
+      "plain": "uuid_generate_v4()",
+      "startingValue": true
+    },
+    {
+      "field": "withPrecision",
+      "expression": null,
+      "plain": "CURRENT_TIMESTAMP(3)",
+      "startingValue": true
+    },
+    {
+      "field": "plainCount",
+      "expression": null,
+      "plain": 3,
+      "startingValue": true
+    },
+    {
+      "field": "enumMemberNow",
+      "expression": null,
+      "plain": "now",
+      "startingValue": true
+    },
+    {
+      "field": "bareNow",
+      "expression": "now()",
+      "plain": null,
+      "startingValue": true
+    },
+    {
+      "field": "nowCall",
+      "expression": "now()",
+      "plain": null,
+      "startingValue": true
+    },
+    {
+      "field": "nowUpper",
+      "expression": "NOW()",
+      "plain": null,
+      "startingValue": true
+    },
+    {
+      "field": "currentTimestamp",
+      "expression": "CURRENT_TIMESTAMP",
+      "plain": null,
+      "startingValue": true
+    },
+    {
+      "field": "currentTimestampLower",
+      "expression": "current_timestamp",
+      "plain": null,
+      "startingValue": true
+    },
+    {
+      "field": "currentDate",
+      "expression": "CURRENT_DATE",
+      "plain": null,
+      "startingValue": true
+    },
+    {
+      "field": "currentTime",
+      "expression": "CURRENT_TIME",
+      "plain": null,
+      "startingValue": true
+    },
+    {
+      "field": "randomUuid",
+      "expression": "gen_random_uuid()",
+      "plain": null,
+      "startingValue": true
+    },
+    {
+      "field": "declaredWithArgument",
+      "expression": "CURRENT_TIMESTAMP(3)",
+      "plain": null,
+      "startingValue": true
+    },
+    {
+      "field": "declaredText",
+      "expression": "'a' || 'b'",
+      "plain": null,
+      "startingValue": true
+    },
+    {
+      "field": "declaredOnEnum",
+      "expression": "'later'",
+      "plain": null,
+      "startingValue": true
+    },
+    {
+      "field": "noDefault",
+      "expression": null,
+      "plain": null,
+      "startingValue": false
+    },
+    {
+      "field": "inheritedNow",
+      "expression": "now()",
+      "plain": null,
+      "startingValue": true
+    },
+    {
+      "field": "inheritedDeclared",
+      "expression": "now()",
+      "plain": null,
+      "startingValue": true
+    }
+  ],
+  "advisoryCode": "WARN_DEFAULT_IS_EXPRESSION",
+  "advisories": [
+    {
+      "field": "Stamped.inheritedNow",
+      "message": "field \"Stamped.inheritedNow\" sets @default: \"now()\", which is read as a database expression. @default is for a plain value; write @dbDefault: \"now()\" (or run `meta upgrade --apply`)."
+    },
+    {
+      "field": "Sample.bareNow",
+      "message": "field \"Sample.bareNow\" sets @default: \"now\", which is read as a database expression. @default is for a plain value; write @dbDefault: \"now()\" (or run `meta upgrade --apply`)."
+    },
+    {
+      "field": "Sample.nowCall",
+      "message": "field \"Sample.nowCall\" sets @default: \"now()\", which is read as a database expression. @default is for a plain value; write @dbDefault: \"now()\" (or run `meta upgrade --apply`)."
+    },
+    {
+      "field": "Sample.nowUpper",
+      "message": "field \"Sample.nowUpper\" sets @default: \"NOW()\", which is read as a database expression. @default is for a plain value; write @dbDefault: \"NOW()\" (or run `meta upgrade --apply`)."
+    },
+    {
+      "field": "Sample.currentTimestamp",
+      "message": "field \"Sample.currentTimestamp\" sets @default: \"CURRENT_TIMESTAMP\", which is read as a database expression. @default is for a plain value; write @dbDefault: \"CURRENT_TIMESTAMP\" (or run `meta upgrade --apply`)."
+    },
+    {
+      "field": "Sample.currentTimestampLower",
+      "message": "field \"Sample.currentTimestampLower\" sets @default: \"current_timestamp\", which is read as a database expression. @default is for a plain value; write @dbDefault: \"current_timestamp\" (or run `meta upgrade --apply`)."
+    },
+    {
+      "field": "Sample.currentDate",
+      "message": "field \"Sample.currentDate\" sets @default: \"CURRENT_DATE\", which is read as a database expression. @default is for a plain value; write @dbDefault: \"CURRENT_DATE\" (or run `meta upgrade --apply`)."
+    },
+    {
+      "field": "Sample.currentTime",
+      "message": "field \"Sample.currentTime\" sets @default: \"CURRENT_TIME\", which is read as a database expression. @default is for a plain value; write @dbDefault: \"CURRENT_TIME\" (or run `meta upgrade --apply`)."
+    },
+    {
+      "field": "Sample.randomUuid",
+      "message": "field \"Sample.randomUuid\" sets @default: \"gen_random_uuid()\", which is read as a database expression. @default is for a plain value; write @dbDefault: \"gen_random_uuid()\" (or run `meta upgrade --apply`)."
+    }
+  ]
+}

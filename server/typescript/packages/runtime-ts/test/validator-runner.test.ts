@@ -41,6 +41,19 @@ describe("runValidators — required", () => {
     expect(result.ok).toBe(false);
   });
 
+  test("a required field the database fills may be left out, whichever attribute says so", () => {
+    for (const [attr, value] of [["default", "Untitled()"], ["dbDefault", "CURRENT_TIMESTAMP(3)"]] as const) {
+      const e = makeEntity((post) => {
+        const field = meta(new TypeId(TYPE_FIELD, FIELD_SUBTYPE_STRING), "stamp");
+        field.setAttr("required", true);
+        field.setAttr(attr, value);
+        post.addChild(field);
+      });
+      expect(runValidators(e, {}).ok).toBe(true);
+      expect(runValidators(e, { stamp: null }).ok).toBe(false);
+    }
+  });
+
   test("required + provided → ok", () => {
     const e = makeEntity((post) => {
       const title = meta(new TypeId(TYPE_FIELD, FIELD_SUBTYPE_STRING), "title");

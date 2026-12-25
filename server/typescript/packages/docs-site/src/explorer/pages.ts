@@ -10,6 +10,7 @@
 
 import {
   FIELD_ATTR_COLUMN,
+  FIELD_ATTR_DB_DEFAULT,
   FIELD_ATTR_DEFAULT,
   FIELD_ATTR_FILTERABLE,
   FIELD_ATTR_MAX_LENGTH,
@@ -453,6 +454,7 @@ export class Pages {
     if (f.attrs[FIELD_ATTR_SORTABLE] === true) flags.push("sortable");
     if (f.attrs[FIELD_ATTR_MAX_LENGTH] !== undefined) flags.push(`max ${String(f.attrs[FIELD_ATTR_MAX_LENGTH])}`);
     if (f.attrs[FIELD_ATTR_DEFAULT] !== undefined) flags.push(`default ${fmt(f.attrs[FIELD_ATTR_DEFAULT])}`);
+    if (f.attrs[FIELD_ATTR_DB_DEFAULT] !== undefined) flags.push(`database default ${fmt(f.attrs[FIELD_ATTR_DB_DEFAULT])}`);
     if (this.ix.children(f.id).some((c) => c.type === TYPE_ORIGIN)) flags.push("derived");
     const claims = this.ix.claims(owner.id).filter((c) => c.member !== undefined && c.member.split(".")[0] === f.name);
     return {
