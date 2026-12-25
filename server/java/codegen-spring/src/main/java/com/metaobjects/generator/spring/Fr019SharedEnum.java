@@ -173,7 +173,9 @@ public final class Fr019SharedEnum {
      */
     public static List<SharedEnum> collectSharedEnums(MetaDataLoader loader) {
         Map<String, SharedEnum> out = new LinkedHashMap<>();
-        for (MetaObject owner : GeneratorUtil.ownMetaObjects(loader)) {
+        List<MetaObject> owners = new ArrayList<>(GeneratorUtil.ownMetaObjects(loader));
+        owners.addAll(GeneratorUtil.reachedImportedValueObjects(loader));
+        for (MetaObject owner : owners) {
             if (GeneratorUtil.isAbstract(owner)) continue;
             String subType = owner.getSubType();
             if (!MetaObject.SUBTYPE_ENTITY.equals(subType)

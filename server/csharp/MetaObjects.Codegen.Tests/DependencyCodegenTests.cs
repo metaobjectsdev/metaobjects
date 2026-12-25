@@ -1,7 +1,12 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using MetaObjects.Config;
+using MetaObjects.Codegen.Generators;
 using MetaObjects.Meta;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
 namespace MetaObjects.Codegen.Tests;
@@ -41,9 +46,11 @@ public sealed class DependencyCodegenTests : IDisposable
     /// Lays out the corpus's one-dependency project (a local <c>app::Order</c>, an imported
     /// <c>acme::common</c> with Address / Audited / Customer), plus an optional extra local file.
     /// </summary>
-    private void Project(string? extraLocalFile = null)
+    private void Project(string? extraLocalFile = null) =>
+        Project(Case("a-dependency-adds-its-artifact-to-the-resolved-set"), extraLocalFile);
+
+    private void Project(JsonElement c, string? extraLocalFile = null)
     {
-        var c = Case("a-dependency-adds-its-artifact-to-the-resolved-set");
         foreach (var f in c.GetProperty("tree").EnumerateObject())
             Write(f.Name, f.Value.GetString()!);
         foreach (var f in c.GetProperty("treeFiles").EnumerateObject())
@@ -170,6 +177,31 @@ public sealed class DependencyCodegenTests : IDisposable
     }
 
     [Fact]
+    public void A_dependency_prompt_emits_nothing_and_reaches_no_value_object()
+    {
+        Project();
+        var artifactPath = Path.Combine(_tmp, ".metaobjects", "deps", "acme-common", "acme-common.metaobjects.json");
+        var artifact = JsonNode.Parse(File.ReadAllText(artifactPath))!;
+        artifact["metadata.root"]!["children"]!.AsArray().Add(JsonNode.Parse("""
+        { "template.prompt": { "name": "AddressCheck", "package": "acme::common", "@payloadRef": "acme::common::Address",
+          "@responseRef": "acme::common::Address", "@textRef": "address-check.mustache", "@format": "json" } }
+        """));
+        File.WriteAllText(artifactPath, artifact.ToJsonString());
+        var lockPath = Path.Combine(_tmp, ".metaobjects", "deps.lock.json");
+        var depsLock = JsonNode.Parse(File.ReadAllText(lockPath))!;
+        var entry = depsLock["dependencies"]!["acme-common"]!;
+        entry["integrity"] = "sha256-" + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(artifactPath))).ToLowerInvariant();
+        entry["nodes"]!.AsArray().Insert(1, "acme::common::AddressCheck");
+        File.WriteAllText(lockPath, depsLock.ToJsonString());
+
+        var output = GenerateAll();
+
+        Assert.Contains(output, kv => kv.Key.Contains("Order"));
+        Assert.False(DeclaresClass(output, "Address"));
+        Assert.DoesNotContain(output, kv => kv.Key.Contains("AddressCheck") || kv.Value.Contains("AddressCheck"));
+    }
+
+    [Fact]
     public void Naming_the_package_in_scope_include_generates_it()
     {
         Project();
@@ -179,5 +211,54 @@ public sealed class DependencyCodegenTests : IDisposable
 
         var output = GenerateAll();
         Assert.Contains(output, kv => kv.Key.Contains("Customer"));
+    }
+
+    private static string Short(string fqn) => fqn[(fqn.LastIndexOf(':') + 1)..];
+
+    /// <summary>The corpus cases that carry <c>expectGenerated</c>: which types a run writes, and that they compile.</summary>
+    [Theory]
+    [InlineData("a-dependency-value-object-an-own-entity-reaches-is-generated")]
+    [InlineData("a-scope-include-naming-the-package-still-generates-all-of-it")]
+    public void A_reached_dependency_value_object_is_generated_and_compiles(string name)
+    {
+        var c = Case(name);
+        Project(c);
+        var output = GenerateAll();
+
+        bool Declares(string fqn) => output.Any(kv => kv.Key.EndsWith(".cs", StringComparison.Ordinal)
+            && Regex.IsMatch(kv.Value, $@"\b(class|enum) {Short(fqn)}\b"));
+        foreach (var n in c.GetProperty("expectGenerated").EnumerateArray())
+            Assert.True(Declares(n.GetString()!), $"{n} is generated; saw {string.Join(", ", output.Keys)}");
+        if (c.TryGetProperty("expectNotGenerated", out var absent))
+            foreach (var n in absent.EnumerateArray())
+                Assert.DoesNotContain(output, kv => kv.Key.Contains(Short(n.GetString()!)) || kv.Value.Contains(Short(n.GetString()!)));
+
+        // The routes need the ASP.NET shared framework, which this in-memory compile has not (CodegenCompileConformanceTests).
+        var load = MetadataLocation.Resolve(null, _tmp).Load();
+        var ctx = new GenContext
+        {
+            Entities = load.Root.Objects().Where(load.Root.InScope).ToList(),
+            Root = load.Root,
+            Config = new GenConfig { OutDir = OutDir, Namespace = "Acme.Generated", IncludeNames = true },
+        };
+        IGenerator[] generators = [new EntityGenerator(), new DbContextGenerator(), new FilterAllowlistGenerator(), new NamesGenerator()];
+        var comp = CSharpCompilation.Create(
+            "dep_vo_" + Guid.NewGuid().ToString("N"),
+            generators.SelectMany(g => g.Generate(ctx)).Select(f => CSharpSyntaxTree.ParseText(f.Content, new CSharpParseOptions(LanguageVersion.CSharp12))),
+            DbContextCompileTests.BuildReferences(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.Empty(comp.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()));
+    }
+
+    [Fact]
+    public void A_reached_dependency_value_object_that_scope_excludes_stops_generation()
+    {
+        var c = Case("a-reached-dependency-value-object-that-scope-excludes-stops-generation");
+        Project(c);
+        var want = c.GetProperty("expectGenerateError");
+        var ex = Record.Exception(() => GenerateAll());
+        Assert.True(ex is not null, "generation should stop, but wrote " + (Directory.Exists(OutDir) ? string.Join(", ", Directory.EnumerateFiles(OutDir).Select(Path.GetFileName)) : "nothing"));
+        foreach (var part in want.EnumerateObject())
+            Assert.Contains(part.Value.GetString()!, ex!.Message);
     }
 }

@@ -15,6 +15,8 @@ cases.json          # { cases: [ { name, tree, treeFiles?, config, lock?,
                      #             expectLoadError?, expectErrorFiles?, expectError?,
                      #             expectLedger?, expectCoverageMeasured?,
                      #             expectRules?,
+                     #             expectGenerated?, expectNotGenerated?,
+                     #             expectGenerateError?,
                      #             expectCheck? } ] }
 transport-cases.json # the npm / python / maven / nuget transport arm (Node `meta deps sync` only — see below)
 README.md
@@ -24,6 +26,7 @@ artifacts/           # pinned dependency artifacts, referenced by cases via `tre
   acme-common-v1-rules.json
   acme-common-v1-widened.json
   acme-common-v2-email-removed.json
+  acme-shapes-v1.json
 ```
 
 ## Case schema
@@ -49,6 +52,9 @@ artifacts/           # pinned dependency artifacts, referenced by cases via `tre
   "expectLedger": { "<pkg>::<path>": "<status>" }, // OPTIONAL: the LEDGER arm, EXHAUSTIVE (see below)
   "expectCoverageMeasured": true,    // OPTIONAL with expectLedger: default false
   "expectRules": [ { "severity", "code", "path", "message" } ], // OPTIONAL: the RULES arm (see below)
+  "expectGenerated": ["<fqn>"],      // OPTIONAL: the CODEGEN arm — types/enums that must be generated (see below)
+  "expectNotGenerated": ["<fqn>"],   // OPTIONAL with expectGenerated: dependency types/enums that must not be emitted
+  "expectGenerateError": { "field": "…", "valueObject": "…", "setting": "scope.exclude" }, // OPTIONAL: codegen stops naming all three
   "expectError": "ERR_*",            // resolution itself fails with this code
   "expectCheck": { "<name>": "current" | "drifted" | "unresolved" }  // the CHECK arm
 } ] }
@@ -121,6 +127,15 @@ belong to the other.
   operation, and the command derived from a dependency's transition for a dependency's entity, is
   never reported. An operation or transition the project adds by overlay, and the command derived
   for a project entity extending a dependency's entity, still is.
+- **`expectGenerated` / `expectNotGenerated` / `expectGenerateError`** — OPTIONAL, alongside
+  `expectFiles`: the CODEGEN arm. Pins cross-port parity when an application's own entity holds
+  a dependency's `object.value` (transitively through nested value objects and shared enums):
+  under the default scope, the reached value objects and their shared enums are generated with
+  the application's own code and compile, while unreached value objects and dependency entities
+  are not emitted (`expectNotGenerated`); when `scope.exclude` rules out a reached dependency
+  value object, generation stops before writing code and names the referencing field, the value
+  object and `scope.exclude` (`expectGenerateError`); when `scope.include` names the package,
+  all of it is still generated and compiles.
 
 - **`expectCheck`** — the check arm (`meta deps check` / `verify --deps`): for each declared
   dependency, resolve its `path` against the config's directory, read and validate the
@@ -156,6 +171,10 @@ with `requirements: true`: `requirement.functional Customers` (live, claiming `C
 a `status` lifecycle on `Customer` (`close`, `reopen`) and an `api.operational CustomerApi` with
 an `operation.query customerById`. Under `require` they would each be an error if the gate
 judged them.
+`acme-shapes-v1.json` is the value-object reachability artifact (`acme::shapes`): `Address`
+(holding `GeoPoint`, an enum extending abstract `AddressKind`, and a string extending abstract
+`PostalText`), `GeoPoint`, an unreached value object `Unreached` (using abstract `UnreachedTier`),
+and entity `Customer`.
 
 Verify the bytes from the repo root:
 
@@ -171,6 +190,7 @@ sha256-4a812237fec408e10eaf1dfa25550cc642c9b3c0e41dc72581db8ba93c87eb57 fixtures
 sha256-a478dccb64aa2ff1805b2417e4a7c85768caa657abde9f49d3d3b93795792f08 fixtures/dependency-conformance/artifacts/acme-common-v1-rules.json
 sha256-fa00b9f3c54a2c302cf269af051589afc0a3217999ac82c54c77e33494638c36 fixtures/dependency-conformance/artifacts/acme-common-v1-widened.json
 sha256-c4ba364bff0071b164b127326c095d6d32915b57781271e0be64a7003c27ce7a fixtures/dependency-conformance/artifacts/acme-common-v2-email-removed.json
+sha256-aae23866c9f2cf43ec367147778804ab878a52e0b6592bb454781928f41cd8b6 fixtures/dependency-conformance/artifacts/acme-shapes-v1.json
 ```
 
 If a hash differs, fix the bytes (whitespace, trailing newline, CRLF) — never change the
@@ -308,6 +328,13 @@ package are `ERR_DEPENDENCY_UNRESOLVED`; a `dir` that exists but holds no `metao
 - **The rules arm** (`expectRules`) runs in the same ports, for the same reason: TypeScript
   `cli/test/dependency-rules-conformance.test.ts`, and Python, Java, C# and Rust in their
   resolution runners.
+- **The codegen arm** (`expectGenerated` / `expectNotGenerated` / `expectGenerateError`, 3 cases)
+  runs in all six ports with a real compile/type-check proof: TypeScript
+  (`cli/test/dependency-codegen-conformance.test.ts`, `ts.createProgram`), C#
+  (`DependencyCodegenTests`, Roslyn), Java (`DependencyImportExclusionTest`, `javac`), Kotlin
+  (`KotlinDependencyImportExclusionTest`, `KotlinCompilation`), Python
+  (`tests/codegen/test_cli_dependencies.py`, module import + `ruff F821`) and Rust
+  (`metaobjects-codegen/tests/imported_nodes.rs`, `cargo check`).
 - **C#** — the resolution arm: resolution, load-time failure, lock/snapshot integrity, on the
   neutral source ladder and again through the explicit metadata directory (C# has no native
   config surface, so `.metaobjects/config.json` is where a dependency is declared at every

@@ -2343,6 +2343,230 @@
       "expectMigrateGoverned": [
         "app::Order"
       ]
+    },
+    {
+      "name": "a-dependency-value-object-an-own-entity-reaches-is-generated",
+      "tree": {
+        "metaobjects/meta.app.json": "{\"metadata.root\":{\"package\":\"app\",\"children\":[{\"object.entity\":{\"name\":\"Order\",\"children\":[{\"source.rdb\":{\"@table\":\"orders\"}},{\"field.long\":{\"name\":\"id\"}},{\"field.object\":{\"name\":\"shipTo\",\"@objectRef\":\"acme::shapes::Address\",\"@storage\":\"jsonb\"}},{\"identity.primary\":{\"name\":\"pk\",\"@fields\":[\"id\"]}}]}}]}}"
+      },
+      "treeFiles": {
+        ".metaobjects/deps/acme-shapes/acme-shapes.metaobjects.json": "artifacts/acme-shapes-v1.json"
+      },
+      "config": {
+        "schema_version": 1,
+        "sources": [],
+        "dependencies": [
+          {
+            "name": "acme-shapes",
+            "path": "../acme-shapes/metaobjects"
+          }
+        ]
+      },
+      "lock": {
+        "schema_version": 1,
+        "dependencies": {
+          "acme-shapes": {
+            "version": "1.0.0",
+            "metamodelVersion": "1.0",
+            "resolvedFrom": {
+              "path": "../acme-shapes/metaobjects"
+            },
+            "artifact": "acme-shapes.metaobjects.json",
+            "integrity": "sha256-aae23866c9f2cf43ec367147778804ab878a52e0b6592bb454781928f41cd8b6",
+            "packages": [
+              "acme::shapes"
+            ],
+            "nodes": [
+              "acme::shapes::Address",
+              "acme::shapes::AddressKind",
+              "acme::shapes::Customer",
+              "acme::shapes::GeoPoint",
+              "acme::shapes::PostalText",
+              "acme::shapes::Unreached",
+              "acme::shapes::UnreachedTier"
+            ]
+          }
+        }
+      },
+      "expectFiles": [
+        ".metaobjects/deps/acme-shapes/acme-shapes.metaobjects.json",
+        "metaobjects/meta.app.json"
+      ],
+      "expectImported": [
+        "acme::shapes::Address",
+        "acme::shapes::Customer",
+        "acme::shapes::GeoPoint",
+        "acme::shapes::Unreached"
+      ],
+      "expectSelected": [
+        "app::Order"
+      ],
+      "expectMigrateGoverned": [
+        "app::Order"
+      ],
+      "expectGenerated": [
+        "app::Order",
+        "acme::shapes::Address",
+        "acme::shapes::AddressKind",
+        "acme::shapes::GeoPoint"
+      ],
+      "expectNotGenerated": [
+        "acme::shapes::Customer",
+        "acme::shapes::Unreached",
+        "acme::shapes::UnreachedTier"
+      ]
+    },
+    {
+      "name": "a-reached-dependency-value-object-that-scope-excludes-stops-generation",
+      "tree": {
+        "metaobjects/meta.app.json": "{\"metadata.root\":{\"package\":\"app\",\"children\":[{\"object.entity\":{\"name\":\"Order\",\"children\":[{\"source.rdb\":{\"@table\":\"orders\"}},{\"field.long\":{\"name\":\"id\"}},{\"field.object\":{\"name\":\"shipTo\",\"@objectRef\":\"acme::shapes::Address\",\"@storage\":\"jsonb\"}},{\"identity.primary\":{\"name\":\"pk\",\"@fields\":[\"id\"]}}]}}]}}"
+      },
+      "treeFiles": {
+        ".metaobjects/deps/acme-shapes/acme-shapes.metaobjects.json": "artifacts/acme-shapes-v1.json"
+      },
+      "config": {
+        "schema_version": 1,
+        "sources": [],
+        "dependencies": [
+          {
+            "name": "acme-shapes",
+            "path": "../acme-shapes/metaobjects"
+          }
+        ],
+        "scope": {
+          "exclude": [
+            "acme::shapes::GeoPoint"
+          ]
+        }
+      },
+      "lock": {
+        "schema_version": 1,
+        "dependencies": {
+          "acme-shapes": {
+            "version": "1.0.0",
+            "metamodelVersion": "1.0",
+            "resolvedFrom": {
+              "path": "../acme-shapes/metaobjects"
+            },
+            "artifact": "acme-shapes.metaobjects.json",
+            "integrity": "sha256-aae23866c9f2cf43ec367147778804ab878a52e0b6592bb454781928f41cd8b6",
+            "packages": [
+              "acme::shapes"
+            ],
+            "nodes": [
+              "acme::shapes::Address",
+              "acme::shapes::AddressKind",
+              "acme::shapes::Customer",
+              "acme::shapes::GeoPoint",
+              "acme::shapes::PostalText",
+              "acme::shapes::Unreached",
+              "acme::shapes::UnreachedTier"
+            ]
+          }
+        }
+      },
+      "expectFiles": [
+        ".metaobjects/deps/acme-shapes/acme-shapes.metaobjects.json",
+        "metaobjects/meta.app.json"
+      ],
+      "expectImported": [
+        "acme::shapes::Address",
+        "acme::shapes::Customer",
+        "acme::shapes::GeoPoint",
+        "acme::shapes::Unreached"
+      ],
+      "expectSelected": [
+        "app::Order"
+      ],
+      "expectMigrateGoverned": [
+        "app::Order"
+      ],
+      "expectGenerateError": {
+        "field": "acme::shapes::Address.location",
+        "valueObject": "acme::shapes::GeoPoint",
+        "setting": "scope.exclude"
+      }
+    },
+    {
+      "name": "a-scope-include-naming-the-package-still-generates-all-of-it",
+      "tree": {
+        "metaobjects/meta.app.json": "{\"metadata.root\":{\"package\":\"app\",\"children\":[{\"object.entity\":{\"name\":\"Order\",\"children\":[{\"source.rdb\":{\"@table\":\"orders\"}},{\"field.long\":{\"name\":\"id\"}},{\"field.object\":{\"name\":\"shipTo\",\"@objectRef\":\"acme::shapes::Address\",\"@storage\":\"jsonb\"}},{\"identity.primary\":{\"name\":\"pk\",\"@fields\":[\"id\"]}}]}}]}}"
+      },
+      "treeFiles": {
+        ".metaobjects/deps/acme-shapes/acme-shapes.metaobjects.json": "artifacts/acme-shapes-v1.json"
+      },
+      "config": {
+        "schema_version": 1,
+        "sources": [],
+        "dependencies": [
+          {
+            "name": "acme-shapes",
+            "path": "../acme-shapes/metaobjects"
+          }
+        ],
+        "scope": {
+          "include": [
+            "app::**",
+            "acme::shapes::**"
+          ]
+        }
+      },
+      "lock": {
+        "schema_version": 1,
+        "dependencies": {
+          "acme-shapes": {
+            "version": "1.0.0",
+            "metamodelVersion": "1.0",
+            "resolvedFrom": {
+              "path": "../acme-shapes/metaobjects"
+            },
+            "artifact": "acme-shapes.metaobjects.json",
+            "integrity": "sha256-aae23866c9f2cf43ec367147778804ab878a52e0b6592bb454781928f41cd8b6",
+            "packages": [
+              "acme::shapes"
+            ],
+            "nodes": [
+              "acme::shapes::Address",
+              "acme::shapes::AddressKind",
+              "acme::shapes::Customer",
+              "acme::shapes::GeoPoint",
+              "acme::shapes::PostalText",
+              "acme::shapes::Unreached",
+              "acme::shapes::UnreachedTier"
+            ]
+          }
+        }
+      },
+      "expectFiles": [
+        ".metaobjects/deps/acme-shapes/acme-shapes.metaobjects.json",
+        "metaobjects/meta.app.json"
+      ],
+      "expectImported": [
+        "acme::shapes::Address",
+        "acme::shapes::Customer",
+        "acme::shapes::GeoPoint",
+        "acme::shapes::Unreached"
+      ],
+      "expectSelected": [
+        "acme::shapes::Address",
+        "acme::shapes::Customer",
+        "acme::shapes::GeoPoint",
+        "acme::shapes::Unreached",
+        "app::Order"
+      ],
+      "expectMigrateGoverned": [
+        "app::Order"
+      ],
+      "expectGenerated": [
+        "app::Order",
+        "acme::shapes::Address",
+        "acme::shapes::AddressKind",
+        "acme::shapes::Customer",
+        "acme::shapes::GeoPoint",
+        "acme::shapes::Unreached",
+        "acme::shapes::UnreachedTier"
+      ],
+      "expectNotGenerated": []
     }
   ]
 }

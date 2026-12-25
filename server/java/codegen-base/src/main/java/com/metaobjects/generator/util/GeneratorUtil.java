@@ -54,6 +54,75 @@ public class GeneratorUtil {
         return out;
     }
 
+    /**
+     * FR-023 — concrete {@code object.value} shapes owned by a dependency that an own generated
+     * object (or template) reaches through {@code @objectRef} / {@code @parameterRef} /
+     * {@code @payloadRef} / {@code @responseRef}, transitively through nested value objects.
+     *
+     * <p>If {@code scope.exclude} rules out any reached dependency value object, throws
+     * {@link com.metaobjects.generator.GeneratorException} naming the referencing field, the
+     * value object and {@code scope.exclude} so generation stops before writing broken code.</p>
+     */
+    public static List<MetaObject> reachedImportedValueObjects(MetaDataLoader loader) {
+        com.metaobjects.config.DependencySet deps = loader.getRoot().getDependencySet();
+        if (deps.isEmpty()) return List.of();
+        java.util.Set<String> refNodes = loader.getRoot().getReferenceNodes();
+        List<MetaObject> own = ownMetaObjects(loader);
+        java.util.Set<String> ownKeys = new java.util.HashSet<>();
+        for (MetaObject o : own) ownKeys.add(o.getName());
+
+        java.util.Set<String> visited = new java.util.HashSet<>(ownKeys);
+        java.util.Deque<MetaObject> queue = new java.util.ArrayDeque<>(own);
+        java.util.LinkedHashMap<String, MetaObject> reached = new java.util.LinkedHashMap<>();
+
+        java.util.function.BiConsumer<String, MetaObject> reach = (via, target) -> {
+            if (target == null) return;
+            if (!MetaObject.SUBTYPE_VALUE.equals(target.getSubType())) return;
+            if (target.getChildren(com.metaobjects.source.MetaSource.class, true).stream()
+                    .anyMatch(com.metaobjects.source.MetaSource::isRdb)) return;
+            String fqn = target.getName();
+            if (refNodes.contains(fqn)) return;
+            if (deps.imported(fqn) && deps.excludes(fqn)) {
+                throw new com.metaobjects.generator.GeneratorException(
+                        "field \"" + via + "\" reaches value object \"" + fqn + "\", which is ruled out by "
+                        + "scope.exclude — remove \"" + fqn + "\" from scope.exclude in .metaobjects/config.json "
+                        + "so the generated code can compile.");
+            }
+            if (!ownKeys.contains(fqn) && deps.imported(fqn) && !isAbstract(target)) {
+                reached.putIfAbsent(fqn, target);
+                if (visited.add(fqn)) queue.add(target);
+            } else if (visited.add(fqn) && !isImported(target)) {
+                queue.add(target);
+            }
+        };
+
+        for (MetaData child : loader.getRoot().getChildren()) {
+            if (!"template".equals(child.getType())) continue;
+            if (!deps.inScope(child.getName()) || refNodes.contains(child.getName())) continue;
+            for (String attr : new String[] { "payloadRef", "responseRef" }) {
+                MetaObject target = com.metaobjects.loader.References.refTarget(child, attr);
+                reach.accept(child.getName() + "." + attr, target);
+            }
+        }
+
+        while (!queue.isEmpty()) {
+            MetaObject curr = queue.poll();
+            for (com.metaobjects.field.MetaField<?> field : curr.getMetaFields()) {
+                if (!field.hasMetaAttr(MetaObject.ATTR_OBJECT_REF)) continue;
+                MetaObject target = com.metaobjects.util.MetaDataUtil.getObjectRef(field);
+                reach.accept(curr.getName() + "." + field.getShortName(), target);
+            }
+            for (com.metaobjects.source.MetaSource src : curr.getChildren(com.metaobjects.source.MetaSource.class, true)) {
+                MetaObject target = com.metaobjects.loader.References.refTarget(src, "parameterRef");
+                if (target != null) reach.accept(curr.getName() + "." + src.getShortName(), target);
+            }
+        }
+
+        List<MetaObject> out = new ArrayList<>(reached.values());
+        out.sort(java.util.Comparator.comparing(MetaObject::getName));
+        return out;
+    }
+
     public static <T extends MetaData> Collection<T> getFilteredMetaData(MetaDataLoader loader, Class<T> clazz, MetaDataFilters filters ) {
         // FR-044: no generator that selects its objects here emits for an object.report, with
         // or without a view source. Dropped here because every direct per-object generator

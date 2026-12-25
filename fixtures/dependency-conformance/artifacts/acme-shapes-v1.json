@@ -1,0 +1,125 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "field.enum": {
+          "name": "AddressKind",
+          "package": "acme::shapes",
+          "abstract": true,
+          "@values": [
+            "HOME",
+            "WORK"
+          ]
+        }
+      },
+      {
+        "field.string": {
+          "name": "PostalText",
+          "package": "acme::shapes",
+          "abstract": true,
+          "@maxLength": 12
+        }
+      },
+      {
+        "field.enum": {
+          "name": "UnreachedTier",
+          "package": "acme::shapes",
+          "abstract": true,
+          "@values": [
+            "GOLD",
+            "BASIC"
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "GeoPoint",
+          "package": "acme::shapes",
+          "children": [
+            {
+              "field.double": {
+                "name": "latitude"
+              }
+            },
+            {
+              "field.double": {
+                "name": "longitude"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Address",
+          "package": "acme::shapes",
+          "children": [
+            {
+              "field.string": {
+                "name": "city"
+              }
+            },
+            {
+              "field.string": {
+                "name": "postalCode",
+                "extends": "acme::shapes::PostalText"
+              }
+            },
+            {
+              "field.enum": {
+                "name": "kind",
+                "extends": "acme::shapes::AddressKind"
+              }
+            },
+            {
+              "field.object": {
+                "name": "location",
+                "@objectRef": "acme::shapes::GeoPoint"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Unreached",
+          "package": "acme::shapes",
+          "children": [
+            {
+              "field.enum": {
+                "name": "tier",
+                "extends": "acme::shapes::UnreachedTier"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Customer",
+          "package": "acme::shapes",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "customers"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

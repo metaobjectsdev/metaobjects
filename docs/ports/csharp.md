@@ -123,7 +123,8 @@ A model published from another repository is declared under `dependencies` in
 reads both, at every rung of the source ladder, and never writes them: a snapshot that no longer
 matches the lock fails with `ERR_DEPENDENCY_SNAPSHOT_STALE`. The snapshot loads first, so your
 own metadata can `extends`, overlay or reference its nodes, but an imported node is not generated
-unless `scope.include` names its package, and an imported requirement is not counted by the
+unless `scope.include` names its package or your own code reaches it as a value object (generated
+alongside your code; see the metadata-dependencies doc), and an imported requirement is not counted by the
 requirement gate unless `requirements.inherit` names it. What C#
 does and does not do is in
 [Metadata dependencies](../features/metadata-dependencies.md).

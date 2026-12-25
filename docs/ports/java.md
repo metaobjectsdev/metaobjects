@@ -217,7 +217,8 @@ directory). `meta deps sync` (Node) is the only writer of the snapshot and `deps
 the Maven build reads them offline and refuses a stale or hand-edited snapshot with
 `ERR_DEPENDENCY_SNAPSHOT_STALE`. Your own entities can `extends` and reference the imported
 ones; the generators emit nothing for an imported object unless `scope.include` names its
-package, an imported requirement counts toward the gate only when `requirements.inherit` names
+package or your own code reaches it as a value object (those are generated; see
+[Reached dependency value objects](../features/metadata-dependencies.md#whats-excluded-by-default-and-how-to-opt-a-package-back-in)), an imported requirement counts toward the gate only when `requirements.inherit` names
 its package, and a new top-level node declared into a package a dependency owns fails with
 `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`. Kotlin builds inherit all of this. See
 [`metadata-dependencies.md`](../features/metadata-dependencies.md).

@@ -95,7 +95,7 @@ public class RenderHelperGenerator : IGenerator
         // Filtering TEMPLATE_SUBTYPE_OUTPUT here left a prompt with no generated render
         // helper on this port at all.
         var outputs = ctx.Root.Children()
-            .Where(c => IsRenderable(c))
+            .Where(c => IsRenderable(c) && ctx.Root.InScope(c))
             .OrderBy(t => t.Name, StringComparer.Ordinal)
             .ToList();
 

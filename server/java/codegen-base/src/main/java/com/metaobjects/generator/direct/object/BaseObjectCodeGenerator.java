@@ -146,6 +146,15 @@ public abstract class BaseObjectCodeGenerator extends MultiFileDirectGeneratorBa
     }
 
     @Override
+    protected Collection<MetaObject> selectMetaData(MetaDataLoader loader) {
+        java.util.List<MetaObject> out = new java.util.ArrayList<>(super.selectMetaData(loader));
+        for (MetaObject vo : com.metaobjects.generator.util.GeneratorUtil.reachedImportedValueObjects(loader)) {
+            if (com.metaobjects.generator.util.GeneratorUtil.passesFilters(vo, getMetaDataFilters())) out.add(vo);
+        }
+        return out;
+    }
+
+    @Override
     protected GeneratorIOWriter getSingleWriter(MetaDataLoader loader, MetaObject md, PrintWriter pw) throws GeneratorIOException {
         // Initialize global context with loader if not already done
         if (currentLoader == null) {

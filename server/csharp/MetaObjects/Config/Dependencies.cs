@@ -436,6 +436,10 @@ public sealed class ImportScope
     /// <summary>The project's declared <c>scope.include</c>, for the explicit-include rule.</summary>
     public IReadOnlyList<string> ScopeInclude { get; }
 
+    /// <summary>The project's declared <c>scope.exclude</c>, read only to stop codegen when it rules out a
+    /// dependency's value object that generated code reaches.</summary>
+    public IReadOnlyList<string> ScopeExclude { get; }
+
     /// <summary>The project's declared <c>migrate.scope</c>, or null when it declares none.</summary>
     public IReadOnlyList<string>? MigrateScope { get; }
 
@@ -443,17 +447,20 @@ public sealed class ImportScope
     public IReadOnlyList<string> RequirementsInherit { get; private init; } = [];
 
     private readonly CompiledScope? _migrate;
+    private readonly IReadOnlyList<System.Text.RegularExpressions.Regex> _scopeExclude;
 
-    private ImportScope(IReadOnlyList<ResolvedDependency> dependencies, IReadOnlyList<string> scopeInclude, IReadOnlyList<string>? migrateScope)
+    private ImportScope(IReadOnlyList<ResolvedDependency> dependencies, IReadOnlyList<string> scopeInclude, IReadOnlyList<string>? migrateScope, IReadOnlyList<string>? scopeExclude = null)
     {
         Dependencies = dependencies;
         ImportedPackages = dependencies.SelectMany(d => d.Packages).ToHashSet(StringComparer.Ordinal);
         ImportedNodes = dependencies.SelectMany(d => d.Nodes).ToHashSet(StringComparer.Ordinal);
         ScopeInclude = scopeInclude;
+        ScopeExclude = scopeExclude ?? [];
         MigrateScope = migrateScope;
         // `migrate.scope` is compiled up front so a malformed pattern is a config error here, not a
         // surprise at the first predicate call. Undefined (no `migrate.scope`, no dependency) admits all.
         _migrate = migrateScope is null && dependencies.Count == 0 ? null : Scope.CompileScope(migrateScope);
+        _scopeExclude = ScopeExclude.Count == 0 ? [] : Scope.CompileScope(null, ScopeExclude).Exclude;
     }
 
     /// <summary>
@@ -466,13 +473,14 @@ public sealed class ImportScope
     {
         var specs = config?.Dependencies ?? [];
         var scopeInclude = config?.ScopeInclude ?? [];
+        var scopeExclude = config?.ScopeExclude ?? [];
         var migrateScope = config?.MigrateScope;
 
         var lockEntries = DependencyResolver.ReadLock(configDir);
         var resolved = specs.Count == 0 && lockEntries is null
             ? []
             : DependencyResolver.VerifySnapshot(configDir, specs, lockEntries);
-        return new ImportScope(resolved, scopeInclude, migrateScope)
+        return new ImportScope(resolved, scopeInclude, migrateScope, scopeExclude)
         {
             RequirementsInherit = config?.RequirementsInherit ?? [],
         };
@@ -480,6 +488,9 @@ public sealed class ImportScope
 
     /// <summary>Is <paramref name="fqn"/> in a package one of this project's dependencies owns?</summary>
     public bool Imported(string fqn) => ImportedPackages.Contains(DependencyResolver.PackageOf(fqn));
+
+    /// <summary>Does <c>scope.exclude</c> match <paramref name="fqn"/>?</summary>
+    public bool Excludes(string fqn) => _scopeExclude.Count > 0 && _scopeExclude.Any(re => re.IsMatch(fqn));
 
     /// <summary>
     /// The output filter for codegen: an object this project imports is not its own to generate, unless

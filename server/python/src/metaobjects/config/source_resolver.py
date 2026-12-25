@@ -177,6 +177,7 @@ def _collection_from_own_files(
     """
     dependency_specs: list[dict[str, str]] = cfg.dependencies if cfg is not None else []
     scope_include: list[str] = cfg.scope_include if cfg is not None else []
+    scope_exclude: list[str] = cfg.scope_exclude if cfg is not None else []
     migrate_scope: list[str] | None = cfg.migrate_scope if cfg is not None else None
     libraries: list[str] = cfg.libraries if cfg is not None else []
     naming: NamingRules = cfg.naming if cfg is not None else NamingRules()
@@ -206,6 +207,13 @@ def _collection_from_own_files(
     file_ids.update(reference_file_ids)
     own_files_t = tuple(own_files)
 
+    compiled_exclude = compile_scope(exclude=scope_exclude) if scope_exclude else None
+    excluded_by_scope_fn: Callable[[str], bool] | None = (
+        None
+        if compiled_exclude is None
+        else (lambda fqn, _c=compiled_exclude: not matches_scope(fqn, _c))
+    )
+
     return Collection(
         files=tuple(dep_paths) + own_files_t,
         own_files=own_files_t,
@@ -214,6 +222,8 @@ def _collection_from_own_files(
         imported_packages=imported_packages,
         imported_nodes=imported_nodes,
         scope_include=tuple(scope_include),
+        scope_exclude=tuple(scope_exclude),
+        excluded_by_scope_fn=excluded_by_scope_fn,
         in_migrate_scope=_make_in_migrate_scope(
             migrate_scope, imported_packages, has_dependencies=bool(dependencies)
         ),

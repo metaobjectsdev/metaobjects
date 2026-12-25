@@ -57,7 +57,8 @@ public static class FindInbound
         root.Children()
             .Where(c => c.Type == TYPE_TEMPLATE
                         && c.SubType == TEMPLATE_SUBTYPE_PROMPT
-                        && c.Attr(TEMPLATE_ATTR_RESPONSE_REF) is string)
+                        && c.Attr(TEMPLATE_ATTR_RESPONSE_REF) is string
+                        && ((root as MetaRoot)?.InScope(c) ?? true))
             .OrderBy(t => t.Name, StringComparer.Ordinal)
             .ToList();
 

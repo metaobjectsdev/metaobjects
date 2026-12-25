@@ -9,7 +9,11 @@ import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync } from "node:fs";
 import type { MetaData, MetaObject } from "@metaobjectsdev/metadata";
 import {
-  isMetaRoot, FIELD_SUBTYPE_TIMESTAMP, FIELD_ATTR_FILTERABLE,
+  isMetaRoot, isMetaObject, refTarget,
+  FIELD_SUBTYPE_TIMESTAMP, FIELD_ATTR_FILTERABLE,
+  FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_MAP, FIELD_ATTR_OBJECT_REF,
+  OBJECT_SUBTYPE_VALUE, TYPE_SOURCE, SOURCE_ATTR_PARAMETER_REF,
+  TYPE_TEMPLATE, TEMPLATE_ATTR_PAYLOAD_REF, TEMPLATE_ATTR_RESPONSE_REF,
   composeRegistry, coreProviders, physicalNamingOf,
 } from "@metaobjectsdev/metadata";
 import { assertNoCollectionNameCollisions } from "./naming/collection-name-collision.js";
@@ -165,7 +169,7 @@ export interface RunGenOpts {
    * `Collection` already exposes exactly this predicate as `inScope`, which
    * they pass straight through.
    */
-  scope?: (fqn: string) => boolean;
+  scope?: ((fqn: string) => boolean) & { excluded?: (fqn: string) => boolean };
   /** Is this object a dependency's (`Collection.imported`)? Such an object is not the
    *  project's own: a model holding only those still runs its generators. */
   imported?: (fqn: string) => boolean;
@@ -614,8 +618,35 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     return { files: [], warnings, conflicts: [] };
   }
 
+  const objs = entityNarrowed ? generatableObjects(wholeModel, root) : generatable;
+  let select = scope;
+  if (opts.imported) {
+    const imp = opts.imported;
+    const reached = new Set<string>();
+    const visit = (via: string, n: MetaData, a: string): void => {
+      const t = refTarget(n, a);
+      if (!t || !isMetaObject(t) || t.subType !== OBJECT_SUBTYPE_VALUE || hasAnyRdbSource(t)) return;
+      const k = t.resolutionKey();
+      if (referenceNodes.has(k) || !imp(k)) return;
+      if (opts.scope?.excluded?.(k)) throw new Error(`field "${via}" reaches "${k}" (ruled out by scope.exclude)`);
+      if (reached.has(k) || objs.includes(t)) return;
+      reached.add(k);
+      objs.push(t);
+    };
+    for (const c of root.children()) if (c.type === TYPE_TEMPLATE) {
+      const p = c.resolutionKey();
+      if (!scope || scope(p)) for (const a of [TEMPLATE_ATTR_PAYLOAD_REF, TEMPLATE_ATTR_RESPONSE_REF]) visit(`${p}.${a}`, c, a);
+    }
+    for (const o of objs) {
+      const p = o.resolutionKey();
+      for (const f of o.fields()) if (f.subType === FIELD_SUBTYPE_OBJECT || f.subType === FIELD_SUBTYPE_MAP) visit(`${p}.${f.name}`, f, FIELD_ATTR_OBJECT_REF);
+      for (const s of o.children()) if (s.type === TYPE_SOURCE) visit(`${p}.${s.name}`, s, SOURCE_ATTR_PARAMETER_REF);
+    }
+    if (scope && reached.size) select = (k) => scope(k) || reached.has(k);
+  }
+
   const safeEntities: MetaObject[] = [];
-  for (const entity of entityNarrowed ? generatableObjects(wholeModel, root) : generatable) {
+  for (const entity of objs) {
     if (!VALID_ENTITY_NAME.test(entity.name)) {
       if (isSelected(entity)) {
         warnings.push(
@@ -1118,7 +1149,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       // WHOLE loaded root (the shared-enums module, so far the only one) rather
       // than per matched entity, where `matches` never runs. Absent scope ⇒ no
       // `select` at all, byte-identical to a project with no `scope` declared.
-      ...(scope !== undefined && { select: scope }),
+      ...(select !== undefined && { select }),
       ...(opts.inLedger !== undefined && { inLedger: opts.inLedger }),
       config: {
         outDir: selfTarget.outDir,

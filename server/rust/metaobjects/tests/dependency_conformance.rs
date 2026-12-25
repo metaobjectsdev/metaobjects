@@ -327,9 +327,9 @@ fn every_resolution_case_resolves_and_loads_as_in_every_port() {
         .iter()
         .filter(|c| c.get("expectCheck").is_none())
         .collect();
-    // The corpus README counts 37 resolution cases, 7 of them with a ledger arm and 1
-    // with a rules arm: a silently shrunk corpus is a failed gate, not a pass.
-    assert_eq!(cases.len(), 37, "the resolution arm's case count");
+    // The corpus README counts 40 resolution cases, 7 of them with a ledger arm, 1
+    // with a rules arm and 3 with a codegen arm: a silently shrunk corpus is a failed gate, not a pass.
+    assert_eq!(cases.len(), 40, "the resolution arm's case count");
     assert_eq!(
         cases
             .iter()

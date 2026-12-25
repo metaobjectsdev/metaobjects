@@ -86,7 +86,8 @@ reads what it runs:
 
 - **Python** reads `dependencies`, `scope.include` (only for the dependency
   explicit-include rule — this port has never applied `scope` to its own
-  output), `migrate.scope`, `libraries`, `naming`, `wire`, `rules`/`verify`,
+  output), `scope.exclude` (only to refuse a reached dependency value object),
+  `migrate.scope`, `libraries`, `naming`, `wire`, `rules`/`verify`,
   `requirements.inherit`, `api` and `enums`; a separate read of `migrate.dialect`
   — whether the project chose a `meta migrate` dialect (`meta init --dialect`
   writes it) — decides whether the agent files and the model-only schema page
@@ -124,7 +125,7 @@ same Maven plugin and so the same `<filters>`). (The pattern grammar itself is p
 corpus-gated in the other ports as a library ([`CONFORMANCE.md`](../CONFORMANCE.md)); no
 command in those ports applies `scope` to its own generated output yet — the
 neutral-subset reads above (`scope.include`, `migrate.scope`) serve the dependency
-rules only.)
+rules only, and `scope.exclude` serves only the reached-value-object refusal in the ports that read it.)
 
 **Two things are deliberately not cross-port contracts**, because the corpus
 that gates this feature says so explicitly:
@@ -801,8 +802,8 @@ Design rationale and the full phase plan:
 - [`fixtures/scope-conformance/`](../../fixtures/scope-conformance/) — 10 cases
   pinning `*` / `**`, include-union, exclude-after-include, literal metacharacters,
   and case sensitivity. Only the Node CLI applies `scope` to its own output — the other
-  ports read `scope.include` and `migrate.scope` for the dependency rules alone (see the
-  neutral subset above). Which ports run the corpus:
+  ports read `scope.include` and `migrate.scope` for the dependency rules alone, and
+  `scope.exclude` for the reached-value-object refusal (see the neutral subset above). Which ports run the corpus:
   [`CONFORMANCE.md`](../CONFORMANCE.md).
 
 **TypeScript gates**
