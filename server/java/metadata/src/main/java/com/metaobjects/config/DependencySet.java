@@ -44,21 +44,24 @@ public final class DependencySet {
 
     /** The set of a project that declares no dependencies. */
     public static final DependencySet EMPTY =
-            new DependencySet(List.of(), List.of(), null, List.of());
+            new DependencySet(List.of(), List.of(), List.of(), null, List.of());
 
     private final List<Dependencies.ResolvedDependency> dependencies;
     private final List<String> scopeInclude;
+    private final List<String> scopeExclude;
     private final List<String> migrateScope;
     private final List<String> requirementsInherit;
     private final Set<String> importedPackages;
     private final Set<String> importedNodes;
     private final Scope.Compiled declaredMigrateScope;
+    private final Scope.Compiled compiledScopeExclude;
 
     private DependencySet(List<Dependencies.ResolvedDependency> dependencies, List<String> scopeInclude,
-                          List<String> migrateScope, List<String> requirementsInherit) {
+                          List<String> scopeExclude, List<String> migrateScope, List<String> requirementsInherit) {
         this.dependencies = List.copyOf(dependencies);
         this.requirementsInherit = List.copyOf(requirementsInherit);
         this.scopeInclude = List.copyOf(scopeInclude);
+        this.scopeExclude = List.copyOf(scopeExclude);
         this.migrateScope = migrateScope == null ? null : List.copyOf(migrateScope);
         Set<String> packages = new HashSet<>();
         Set<String> nodes = new HashSet<>();
@@ -69,6 +72,7 @@ public final class DependencySet {
         this.importedPackages = Set.copyOf(packages);
         this.importedNodes = Set.copyOf(nodes);
         this.declaredMigrateScope = this.migrateScope == null ? null : Scope.compileScope(this.migrateScope, null);
+        this.compiledScopeExclude = this.scopeExclude.isEmpty() ? null : Scope.compileScope(null, this.scopeExclude);
     }
 
     /**
@@ -85,12 +89,13 @@ public final class DependencySet {
     public static DependencySet of(Path configDir, Optional<NeutralConfig> config) {
         List<java.util.Map<String, String>> specs = config.map(NeutralConfig::getDependencies).orElse(List.of());
         List<String> include = config.map(NeutralConfig::getScopeInclude).orElse(List.of());
+        List<String> exclude = config.map(NeutralConfig::getScopeExclude).orElse(List.of());
         List<String> migrate = config.map(NeutralConfig::getMigrateScope).orElse(null);
         Optional<java.util.Map<String, Dependencies.LockEntry>> lock = Dependencies.readLock(configDir);
         List<Dependencies.ResolvedDependency> resolved = specs.isEmpty() && lock.isEmpty()
                 ? List.of()
                 : Dependencies.verifySnapshot(configDir, specs, lock);
-        return new DependencySet(resolved, include, migrate,
+        return new DependencySet(resolved, include, exclude, migrate,
                 config.map(NeutralConfig::getRequirementsInherit).orElse(List.of()));
     }
 
@@ -113,11 +118,12 @@ public final class DependencySet {
             declared.addAll(lock.get().keySet());
         }
         List<String> include = config.map(NeutralConfig::getScopeInclude).orElse(List.of());
+        List<String> exclude = config.map(NeutralConfig::getScopeExclude).orElse(List.of());
         List<String> migrate = config.map(NeutralConfig::getMigrateScope).orElse(null);
         List<Dependencies.ResolvedDependency> resolved = declared.isEmpty() && lock.isEmpty()
                 ? List.of()
                 : Dependencies.verifySnapshot(declared, lock, reader);
-        return new DependencySet(resolved, include, migrate,
+        return new DependencySet(resolved, include, exclude, migrate,
                 config.map(NeutralConfig::getRequirementsInherit).orElse(List.of()));
     }
 
@@ -154,6 +160,11 @@ public final class DependencySet {
     /** Is {@code fqn} in a package one of this project's dependencies owns? */
     public boolean imported(String fqn) {
         return importedPackages.contains(Dependencies.packageOf(fqn));
+    }
+
+    /** Does {@code scope.exclude} match {@code fqn}? */
+    public boolean excludes(String fqn) {
+        return compiledScopeExclude != null && !Scope.matchesScope(fqn, compiledScopeExclude);
     }
 
     /**

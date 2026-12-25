@@ -65,7 +65,7 @@ public class MetaRoot(TypeId typeId, string name) : MetaData(typeId, name)
     /// ledger's denominator)? False for an object a dependency owns, unless the project's
     /// <c>scope.include</c> names its package. Always true when nothing is imported.
     /// </summary>
-    public bool InScope(MetaObject obj) => !IsReference(obj) && (ImportScope?.InScope(obj.ResolutionKey()) ?? true);
+    public bool InScope(MetaData obj) => !IsReference(obj) && (ImportScope?.InScope(obj.ResolutionKey()) ?? true);
 
     /// <summary>
     /// The resolution keys of the top-level nodes only REFERENCE sources declare

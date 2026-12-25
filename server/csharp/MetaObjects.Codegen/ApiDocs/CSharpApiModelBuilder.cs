@@ -73,7 +73,7 @@ public sealed class CSharpApiModelBuilder
         }
 
         // Templates: one unit per template.* node under the model root.
-        foreach (var tmpl in root.RootTemplates())
+        foreach (var tmpl in root.RootTemplates().Where(root.InScope))
             units.Add(BuildTemplateUnit(tmpl, root));
 
         return new CSharpApiModel(project, units);

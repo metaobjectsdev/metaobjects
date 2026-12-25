@@ -51,7 +51,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/reference-source-conformance/`](../fixtures/reference-source-conformance/) | 6 cases | ✓ (reference implementation) | ✓ | inherits via Java (plus its own codegen exclusion test) | ✓ | ✓ | ✓ |
 | [`fixtures/response-verify-conformance/`](../fixtures/response-verify-conformance/) | 7 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/scope-conformance/`](../fixtures/scope-conformance/) | 10 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | ✓ (`scope_conformance.rs`) |
-| [`fixtures/dependency-conformance/`](../fixtures/dependency-conformance/) | 48 cases (37 resolution, 7 of them with a ledger arm and 1 with a rules arm, + 11 check) + 32 transport cases | ✓ (reference implementation; all five arms) | ✓ (resolution arm, all 37, ledger and rules included; check arm, all 11) | inherits via Java | ✓ (resolution arm, all 37, ledger and rules included; check arm, all 11, as `verify --deps`) | ✓ (resolution arm, all 37 identically, ledger and rules included; check arm, all 11, as `deps check` and `verify --deps`; the transport arm is Node-only) | ✓ (resolution arm, all 37, rules included, and the ledger through its scan: no requirement gate yet, RS-V2; check arm, all 11, as `verify --deps`) |
+| [`fixtures/dependency-conformance/`](../fixtures/dependency-conformance/) | 51 cases (40 resolution, 7 of them with a ledger arm, 1 with a rules arm and 3 with a codegen arm, + 11 check) + 32 transport cases | ✓ (reference implementation; all six arms) | ✓ (resolution arm, all 40, ledger, rules and codegen included; check arm, all 11) | inherits via Java (plus its own 3-case codegen arm) | ✓ (resolution arm, all 40, ledger, rules and codegen included; check arm, all 11, as `verify --deps`) | ✓ (resolution arm, all 40 identically, ledger, rules and codegen included; check arm, all 11, as `deps check` and `verify --deps`; the transport arm is Node-only) | ✓ (resolution arm, all 40, rules and codegen included, and the ledger through its scan: no requirement gate yet, RS-V2; check arm, all 11, as `verify --deps`) |
 | [`fixtures/shared-model-conformance/`](../fixtures/shared-model-conformance/) | 15 cases (9 publish + 6 refusal) | ✓ (reference implementation) | ✓ (all 15; `SharedModelConformanceTest`) | inherits via Java (`KotlinSharedModelGeneratorTest` pins the generator) | ✓ (all 15; `SharedModelConformanceTests`) | ✓ (all 15; `test_shared_model_conformance.py`) | ✓ (all 15; `shared_model_conformance.rs`) |
 | [`fixtures/systems-conformance/`](../fixtures/systems-conformance/) (ADR-0070: the Quillhaven systems half, six repositories loaded each from its own root) | 6 repositories, 7 publishes, 45 cases (20 `verify`, 2 `rules`, 1 known gap) | ✓ (reference implementation; `cli/test/systems-conformance.test.ts`) | partial: the rules arm, the 20 `verify` and the 2 `rules` cases (`SystemsRulesConformanceTest`); the rest planned (F1-java) | inherits via Java (the same `metaobjects:verify` goal) | partial: the rules arm, the 20 `verify` and the 2 `rules` cases (`SystemsRulesConformanceTests.cs`); the rest planned (F1-cs) | partial: the rules arm, the 20 `verify` and the 2 `rules` cases (`test_systems_rules_conformance.py`); the rest planned (F1-py) | partial: the rules arm, the 20 `verify` and the 2 `rules` cases (`systems_rules_conformance.rs`); the rest planned (F1-rs) |
 | [`fixtures/agent-context-conformance/`](../fixtures/agent-context-conformance/) (the static agent files each port's `agent-docs` writes; every port runs all 6 stacks, not only its own) | 6 | ✓ (reference) | ✓ (`metaobjects:agent-docs`) | inherits via Java (the same Maven goal) | ✓ (`dotnet meta agent-docs`) | ✓ | ✓ (`cargo meta agent-docs`) |
@@ -682,18 +682,18 @@ and its unit tests pin the invalid-pattern refusals. Kotlin has no runner of its
 the Java loader. Each of those two guards is pinned by a test beside the corpus, since
 the corpus asserts matches only and carries no invalid-pattern case.
 
-### `fixtures/dependency-conformance/` (48 cases + 32 transport cases)
+### `fixtures/dependency-conformance/` (51 cases + 32 transport cases)
 
-All 48 cases → [features/metadata-dependencies.md](features/metadata-dependencies.md)
+All 51 cases → [features/metadata-dependencies.md](features/metadata-dependencies.md)
 (declaring a dependency, `meta deps sync`, the committed snapshot + lock, default
-exclusion of imported metadata, overlay/extends across the boundary, every load-
+exclusion of imported metadata, reached dependency value objects, overlay/extends across the boundary, every load-
 and resolution-time failure, the upstream check, and which imported requirements are the
 project's own ledger, and which operations the business-rules gate judges). File-shaped like `scope-conformance/` above: one committed `cases.json`,
-no per-port fixture. The corpus has five arms:
+no per-port fixture. The corpus has six arms:
 
-- **Resolution (37 cases).** Every case's `expectFiles`/`expectImported`/`expectSelected`/
+- **Resolution (40 cases).** Every case's `expectFiles`/`expectImported`/`expectSelected`/
   `expectMigrateGoverned`/`expectLoadError` assertions. **TypeScript (the reference
-  implementation), Python, Java, C# and Rust all run all 37, identically**, with no exemption. The two
+  implementation), Python, Java, C# and Rust all run all 40, identically**, with no exemption. The two
   overlay cases that need a view child as incidental content use `view.currency` (the one
   concrete `view.*` subtype registered cross-port), not `view.text` — a prior revision used
   `view.text`, which Python did not register then, and carried a since-discharged allowlist
@@ -715,6 +715,18 @@ no per-port fixture. The corpus has five arms:
   project's own with the same missing `@permission` still are. TypeScript runs it in
   `cli/test/dependency-rules-conformance.test.ts`, the other ports, Rust included, in their
   resolution runner.
+- **Codegen (3 of the resolution cases, `expectGenerated` / `expectNotGenerated` /
+  `expectGenerateError`).** An own entity holding a dependency's `object.value` (transitively
+  through nested value objects and shared enums): under the default scope the reached value
+  objects and their shared enums are generated and compile while unreached value objects and
+  dependency entities are left out; when `scope.exclude` rules out a reached dependency value
+  object, generation stops naming the field, value object and `scope.exclude`; when
+  `scope.include` names the package, all of it is generated and compiles. Run in all six ports
+  with a real compile/type-check proof: TypeScript
+  (`cli/test/dependency-codegen-conformance.test.ts`), C# (`DependencyCodegenTests`), Java
+  (`DependencyImportExclusionTest`), Kotlin (`KotlinDependencyImportExclusionTest`), Python
+  (`tests/codegen/test_cli_dependencies.py`) and Rust
+  (`metaobjects-codegen/tests/imported_nodes.rs`).
 - **Check (11 cases, `expectCheck`).** For each declared dependency, `current`, `drifted` or
   `unresolved` (a missing path, a bad manifest, a hash mismatch, or not yet in the lock). Run
   by TypeScript, in `cli/test/dependency-check-conformance.test.ts`, by Java in
@@ -1075,7 +1087,7 @@ shared input.
 
 The fixtures in the nine corpora mapped above (metamodel 650 + yaml 19 + verify 45
 + render 26 + persistence 71 + api-contract 258 + source-resolution 30 + scope 10 +
-dependency 48) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, the
+dependency 51) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
 composition, agent context, docs emit) rather than user-facing metamodel behaviour,

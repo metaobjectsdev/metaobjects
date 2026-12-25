@@ -174,7 +174,7 @@ export interface Collection {
    * precisely because the compiled form cannot be shown to a human.
    * `compileScope`/`matchesScope` stay exported for the conformance corpus.
    */
-  readonly inScope: (fqn: string) => boolean;
+  readonly inScope: ((fqn: string) => boolean) & { excluded?: (fqn: string) => boolean };
   /**
    * Requirement-coverage filter: only the dependency-import rule of `inScope`.
    * An entity from a dependency's snapshot is not this project's to claim unless
@@ -542,7 +542,10 @@ export async function resolveCollection(
     // (DESIGN §11.1 item 2): a dependency's node survives only when the
     // project's own `scope.include` NAMES its package. A wildcard reaches it
     // and does not name it — see `explicitlyIncludes`.
-    inScope: (fqn: string): boolean => matchesScope(fqn, scope) && inCoverage(fqn),
+    inScope: Object.assign(
+      (fqn: string): boolean => matchesScope(fqn, scope) && inCoverage(fqn),
+      { excluded: (fqn: string) => scope.exclude.some((r) => r.test(fqn)) },
+    ),
     inCoverage,
     // An imported requirement joins the ledger only when `requirements.inherit` names its
     // package; a wildcard reaches it and does not name it, as for `scope.include`.
