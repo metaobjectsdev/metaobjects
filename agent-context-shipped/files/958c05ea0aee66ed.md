@@ -95,6 +95,8 @@ projections):
 Query hooks return `UseQueryResult`; mutation hooks return `UseMutationResult` and
 invalidate the entity's query keys so lists re-fetch after writes.
 
+For drop-downs, totals, refresh intervals, list limits, and proxy compression, see `docs/features/keeping-lists-small.md`.
+
 `routesFile({ expose })` does not change the hooks. A verb left out of `expose` has no
 generated route, so its hook works only if the application serves that path itself.
 
