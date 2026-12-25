@@ -65,7 +65,7 @@ public sealed class MetamodelDocsTests
         {
             Entities = load.Root.Objects(), Root = load.Root, Config = new GenConfig { OutDir = "/tmp", Namespace = "Acme" },
         }).ToList();
-        Assert.Equal(31, files.Count);
+        Assert.Equal(32, files.Count);
         Assert.All(files, f => Assert.StartsWith("metamodel/", f.Path));
     }
 }
