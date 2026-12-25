@@ -39,6 +39,12 @@ export interface ConstraintFailure {
   body: { error: string; constraint?: ConstraintKind };
 }
 
+/** What a write that breaks a constraint of `kind` answers. */
+export function constraintFailure(kind: ConstraintKind): ConstraintFailure {
+  const status = kind === "foreign_key" || kind === "unique" ? 409 : 400;
+  return { status, body: { error: "constraint_violation", constraint: kind } };
+}
+
 /**
  * Recognise a constraint violation across the drivers this package supports.
  *
@@ -87,8 +93,7 @@ export function classifyConstraintError(err: unknown): ConstraintFailure | undef
 
   // 409 for referential/uniqueness conflicts with existing state; 400 for a value the
   // request itself got wrong. Both are client errors — neither is a 500.
-  const status = kind === "foreign_key" || kind === "unique" ? 409 : 400;
-  return { status, body: { error: "constraint_violation", constraint: kind } };
+  return constraintFailure(kind);
 }
 
 /**

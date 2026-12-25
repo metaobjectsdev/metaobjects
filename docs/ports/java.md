@@ -65,7 +65,7 @@ requirement gate) and `eject -Dlist` (owned-copy status) are the diagnostics the
 
 ## Install
 
-Set `${metaobjects.version}` to the current Maven Central release (`8.2.0`) — both
+Set `${metaobjects.version}` to the current Maven Central release (`8.3.5`) — both
 the dependency and plugin blocks below resolve it from one `<properties>` entry. The
 artifacts and the generated records need Java 21, so set the compiler level here too (Maven
 defaults to Java 8, where `mvn compile` fails with "records are not supported in -source 8"):
@@ -73,7 +73,7 @@ defaults to Java 8, where `mvn compile` fails with "records are not supported in
 ```xml
 <!-- pom.xml -->
 <properties>
-  <metaobjects.version>8.2.0</metaobjects.version>
+  <metaobjects.version>8.3.5</metaobjects.version>
   <spring-boot.version>3.3.5</spring-boot.version>
   <maven.compiler.release>21</maven.compiler.release>
   <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -116,6 +116,10 @@ defaults to Java 8, where `mvn compile` fails with "records are not supported in
 ```
 
 For Spring integration: add `metaobjects-core-spring`.
+
+The plugin does not ship the Kotlin parser. A project that generates only Java never downloads it;
+one that generates Kotlin fetches it on first use (see
+[the Kotlin page](kotlin.md#the-kotlin-parser-is-fetched-on-first-use)).
 
 ## Configure
 
@@ -325,6 +329,77 @@ to need longer sets `-Dmeta.loaderTimeoutMs=120000` (or `<loaderTimeoutMs>` in t
 loader argument `initTimeoutMs`, or the system property `metaobjects.loader.initTimeoutMs`.
 The timeout error names all three.
 
+### Without Maven (Ant, Gradle, plain `java`)
+
+A project that does not build with Maven runs the Java generators from a runnable jar:
+`metaobjects-codegen-spring-<version>-cli.jar`, published to Maven Central beside the plain
+jar with the classifier `cli` (from 8.3.6). It holds the generators and everything they need,
+so it is the only file to fetch. It needs a JDK 21 or later, because it checks the syntax of
+the Java it writes with `javac`.
+
+```bash
+# the model, as one file (any port's CLI, or `meta export --out build/meta.json`)
+java -jar metaobjects-codegen-spring-8.3.6-cli.jar gen \
+  --model build/meta.json --generators names,value-object,dto --out src-gen
+```
+
+It runs the same generators the same way as `mvn metaobjects:generate` (the generator list,
+the `requires` check, the model refusals, the settings in `.metaobjects/config.json`, the
+codegen hash manifest, writing only changed bytes, and refusing to overwrite a hand-edited
+file). The same model and generators give byte-identical files both ways.
+
+| Option | Meaning |
+|---|---|
+| `--model <file>[,<file>...]` | the model: canonical JSON or YAML, one or more files. Required |
+| `--generators <a,b,...>` | the generators to run, by the stable names `--list` prints or by class name. Required. Like `<generators>` in a pom, it is the complete list |
+| `--out <dir>` | every generator's `outputDir` (default `src/main/java`) |
+| `--project <dir>` | the project root: `.metaobjects/config.json` is read there, the hash manifest is kept under its `.metaobjects/.gen-state/.hashes/`, and relative paths resolve against it (default: the current directory) |
+| `--arg key=value` / `--arg <name>.key=value` | a generator arg (the pom's `<args>`) for every generator, or for the generator `<name>` only. Repeatable |
+| `--entities <A,B,...>` | regenerate only these objects, as `-Dmeta.entities` does |
+| `--allow-unmet-requires` | warn rather than fail when a generator's required generator is not in the list |
+| `--lax` | load without strict metadata provenance |
+
+`java -jar ... --list` prints each generator's name, what it writes, and which generators it needs beside it. The
+exit code is 0 on success, 1 when the model or the run fails, and 2 for a usage error. A file
+it refuses to overwrite because someone edited it is a warning naming the file, as in Maven.
+It does not fail the run.
+
+**Constants.** `names` writes `<Entity>Names` (the physical names, below) and nothing else
+in the list needs to come with it. `dto` needs `value-object` beside it: a DTO uses the record
+that generator writes for each value object, and a model with no value object gets no file
+from it. A shared `field.enum` (a root-level abstract one that fields `extend`) is written by
+`dto` as one Java `enum` per package. An inline enum is nested in its DTO.
+
+**Compiling the output.** `<Entity>Names` and the shared enums compile with nothing on the
+classpath. The DTO records need `com.fasterxml.jackson.core:jackson-annotations` and
+`jakarta.validation:jakarta.validation-api`. The `<Entity>Patch` that `dto` writes beside each
+DTO also needs `jackson-databind` and the helper classes in
+`com.metaobjects.generator.spring.runtime`, which ship in the plain
+`com.metaobjects:metaobjects-codegen-spring` jar (put it on the compile classpath, or pass
+`--arg dto.runtimePackage=<your package>` and keep copies of those classes there).
+
+**Ant.** Fetch the jar (by hand, or with Ivy:
+`<dependency org="com.metaobjects" name="metaobjects-codegen-spring" rev="8.3.6"><artifact name="metaobjects-codegen-spring" type="jar" maven:classifier="cli"/></dependency>`)
+and call it from a target that runs before `javac`:
+
+```xml
+<target name="constants">
+  <java jar="lib/metaobjects-codegen-spring-8.3.6-cli.jar" fork="true" failonerror="true">
+    <arg value="gen"/>
+    <arg value="--project"/><arg file="${basedir}"/>
+    <arg value="--model"/><arg value="build/meta.json"/>
+    <arg value="--out"/><arg value="src-gen"/>
+    <arg value="--generators"/><arg value="names,value-object,dto"/>
+  </java>
+</target>
+```
+
+Commit `.metaobjects/.gen-state/.hashes/` as a Maven project does. It is how the next run, on
+any machine, tells its own output from a hand edit. The jar runs the Java generators only.
+Kotlin generators and the `verify`, `init`, `eject` and `fmt` goals still need Maven. A run
+that names only some of the generators that write into a directory removes stale files of
+the generators it ran, never another generator's, so two Ant targets may share one `--out`.
+
 ## Verify
 
 ```bash
@@ -459,6 +534,7 @@ name in every port.
 | `service-routes` | `SpringServiceRoutesGenerator` | `metaobjects-codegen-spring` | One `<Stem>ServiceRoutes<A>` `@RestController` per package `service` covers, mounting each declared operation at its `binding.rest` method and path under `/api`: it reads and validates the input, resolves the actor through your `Actors<A>`, and calls `<Stem>Service`. Needs `service` in the run. |
 | `names` | `SpringNamesGenerator` | `metaobjects-codegen-spring` | One `<Entity>Names.java` per object with a declared/inherited primary `source.rdb` — `public static final` physical database name constants (table/view name, schema, per-field columns). See "`<Entity>Names`" below. |
 | `requirement-tests` | `JUnitRequirementTestsGenerator` | `metaobjects-codegen-spring` | Per metamodel package that holds a tested requirement, two files in `testPackage`: `Requirements_<pkgKey>_Witnesses.java` (an interface with one default member per non-skipped test, failing with `unimplemented requirement: ...`) and `Requirements_<pkgKey>_Test.java` (one JUnit Jupiter `@Test` per requirement, calling that member on your `witnessClass`; a planned or retired requirement is `@Disabled`). Args: `testPackage` and `witnessClass` (required), `grain` (`concern` or `member`), `filter` and `renderer` (class names on your project classpath), `warnUncovered`. Your test classpath needs `org.junit.jupiter:junit-jupiter-api`. A model with no requirement writes nothing. See "Requirement tests" below. |
+| `security-tests` | `JUnitSecurityTestsGenerator` | `metaobjects-codegen-spring` | One `GeneratedSecurityTest.java` (JUnit Jupiter) in `testPackage` proving over Spring `MockMvc` and `RequestMappingHandlerMapping` (with zero MetaObjects imports) that every guarded route answers `401` with no actor, `403` without its named permission, non-`401`/`403` with it, `400 limit_too_large` above `maxLimit` on paginated list routes, and that every route in `RequestMappingHandlerMapping.getHandlerMethods()` is declared in the model or listed in `harness.allow()`. Args: `testPackage` (default `security`), `harnessClass` (default `<testPackage>.SecurityHarness`), `apiPrefix` (default `/api`), `expose`, `surface`. Ejectable. |
 | `shared-model` | `SharedModelGenerator` | `metaobjects-codegen-base` | FR-023 publishing: writes `<name>.metaobjects.json` (the shared model artifact) and `metaobjects.pkg.json` (its manifest) into `outputDir`, from the top-level nodes your `include` (and optional `exclude`) scope selects out of `files`. Args: `outputDir`, `name`, `include` and `files` (comma-separated paths, resolved against the module basedir) are required; `version` is optional and defaults to the Maven project's `<version>`. A selection that is empty, not closed over `extends` and reference attributes, or that uses vocabulary outside the core set is refused with the reason, and nothing is written. See "Publishing a shared model" below. |
 | `entity` | `JavaObjectCodeGenerator` | `metaobjects-codegen-base` | Flavor-selected via the `flavor` generator arg (`com.metaobjects.generator.direct.object.javacode`). `flavor=pojoAware` emits `class <Name> extends PojoObject` — a concrete `MetaObjectAware` class whose inherited `getMetaData()` back-reference breaks a default Jackson/Gson mapper (see [Serializing generated objects](#serializing-generated-objects) below). `flavor=valueObject` emits a map-backed `class <Name> extends ValueObject` instead. Either flavor also emits a self-registering `ObjectClassBindingProvider`. It writes no `<Name>Extractor`: list `extractor` for those (8.0 wrote them from `entity` when no `extractor` was listed; see [the migration](../features/migrations/docs-are-generators.md#java-and-kotlin)). For a plain default-Jackson-friendly type, use the `codegen-spring` record surface instead — never `pojoAware`. |
 | `output-parser` | `SpringOutputParserGenerator` | `metaobjects-codegen-spring` | One `<Template>Parser` per **responding** `template.prompt` (ADR-0052: one carrying `@responseRef`) — a Jackson-backed throw-only parser returning the `@responseRef` value object's own record (ADR-0056). FR-006 / ADR-0010; the Java sibling of TS's `outputParser()`. See [FR-006 — response parsing](#fr-006--response-parsing) below. |
@@ -517,7 +593,8 @@ and you hold the bodies:
 2. An undeclared key answers `400 {"error": "unknown_fields"}`; a failed constraint answers
    `400 {"error": "validation", "issues": [...]}`.
 3. The service asks your `<Stem>Policy` (`allows(PermissionRequest)`) unless the operation is
-   `@public`; a refusal answers `403 {"error": "forbidden"}`.
+   `@public`; a refusal answers `401 {"error": "unauthenticated"}` when no actor is present and
+   `403 {"error": "forbidden"}` when an actor is present (ADR-0066 Amendment 1).
 4. Your body runs. `ctx.refuse(code)` answers one of the operation's `@errors` as 409;
    `ctx.notFound()` answers 404. A command with no `@outputRef` answers 204.
 
@@ -529,6 +606,32 @@ NotesServiceRoutes<Actor> routes = new NotesServiceRoutes<>(service,
 
 Register the routes object as a bean (or build it in a `@Configuration`) with Spring's
 `ObjectMapper` and `Validator`.
+
+### Guarded CRUD routes (`api.guard: required`)
+
+`mvn metaobjects:init` writes `"api": { "guard": "required" }` into `.metaobjects/config.json`.
+Under `api.guard: required` (ADR-0066 Amendment 1):
+
+- Every generated `<Entity>Controller<A>` (entities, M:N traversals, read-only projections,
+  view-backed reports, and TPH bases/subtypes) injects the package's `<Stem>Policy<A>` (emitted by
+  `SpringServiceGenerator`, even when the package declares no operations) and `Actors<A>` (emitted
+  per package by `SpringControllerGenerator` and `SpringServiceRoutesGenerator`). The Spring
+  context fails to start until both beans are registered.
+- Every derived CRUD route asks `<Stem>Policy` for `<package>.<Entity>.<verb>` (`PUT` asks
+  `update`, M:N traversal asks the target's `list`, projections/reports ask under their own names
+  with write verbs answering `405 method_not_allowed` before any permission check, TPH subtypes
+  ask under their own concrete names), passing the permission name and actor with no row. Refusal
+  answers `401 {"error": "unauthenticated"}` when no actor is present and `403 {"error": "forbidden"}`
+  when an actor is present.
+- `mvn metaobjects:generate` requires `SpringServiceGenerator` (`service`) in the same
+  `<generators>` list alongside `SpringControllerGenerator` (`routes`) when `api.guard: required`.
+- Existing projects without `api.guard` keep open routes and receive the non-failing
+  `WARN_ROUTES_UNGUARDED` advisory from `mvn metaobjects:verify`; explicit `"api": { "guard": "open" }`
+  silences it. Gated by `fixtures/api-contract-conformance/guarded/` in the generated lane.
+- With `tenancy` set in `.metaobjects/config.json`, every generator that writes data access refuses to run: this port
+  does not scope generated data access to a tenant yet ([tenant scoping](../features/tenancy.md#other-languages)).
+- With `appendOnly` naming any object in the same file, the same generators refuse: this port does not leave the
+  update and delete of a listed object out yet ([append-only objects](../features/audit.md#append-only-objects)).
 
 **What is not there yet.** The JVM ports have no service layer: no row loaded under a lock, no
 state check, no guarded update. So a keyed body gets the key (`ctx.key()`) and reads its own
@@ -556,6 +659,12 @@ applies only when the project configures one, so an unconfigured project's route
 The api-docs, report export and collision check read the same segment. Reverse finders are named
 by the foreign-key field (`findByAuthorId`), so a collection name does not change them. The Kotlin
 generators share this rule.
+
+### Copying a value object (`emitToBuilder`)
+
+A generated value-object record has a static `builder()`. Set `<emitToBuilder>true</emitToBuilder>` in
+the `<args>` of `SpringValueObjectGenerator` to add `toBuilder()`, a builder that starts from the
+record's own values. It is off by default. A record with a component named `toBuilder` gets none.
 
 ### Shared and `@provided` enums
 
@@ -674,10 +783,9 @@ carries `naming` and `wire` (`NeutralConfig.getApiSettings()`, carried on the lo
 { "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" } }
 ```
 
-What each setting answers, and the default with no block, are in
+What each setting answers, and the default with no block (50 rows, ceiling 1000), are in
 [api-contract](../features/api-contract.md) ([page size](../features/api-contract.md#sort--pagination), [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)).
-Java-specific: with no `api.pagination`, `mvn metaobjects:verify` warns (`unbounded-list-pages`,
-advisory, never fails the build). The body keys are read off the raw `JsonNode`
+Java-specific: the body keys are read off the raw `JsonNode`
 (`UnknownBodyKeys`, shipped with the generated runtime) before the body is bound, so under
 `reject` the generated create handler takes `@RequestBody JsonNode body` rather than the DTO.
 

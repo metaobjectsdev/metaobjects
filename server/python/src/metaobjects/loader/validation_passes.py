@@ -668,6 +668,24 @@ def _validate_attr_schema(
                         )
 
 
+def strict_unknown_attr_errors(root: MetaData, registry: TypeRegistry) -> list[MetaError]:
+    """The ERR_UNKNOWN_ATTR findings a STRICT load of this tree would raise, computed
+    IN MEMORY from an already-loaded root — Check 0 re-run, no second parse.
+
+    Mirrors the TS ``loadMemoryWithFindings`` derivation (``sdk/src/memory.ts``): a strict
+    load adds nothing over a lenient one for an ``@attr`` except Check 0's rejection of an
+    own attr no registered provider declares, and Check 0 is a pure function of the tree and
+    the registry — so a command that loaded leniently (``metaobjects gen``) can name what a strict
+    load (``verify``) would reject from its ONE load instead of parsing the model twice.
+    The whole Check-0-adjacent pass runs (required attrs, allowed values, …); everything
+    except ERR_UNKNOWN_ATTR is filtered out, which is exactly what a strict load's findings
+    channel keeps.
+    """
+    errors: list[MetaError] = []
+    _validate_attr_schema(root, registry, errors, strict=True)
+    return [e for e in errors if e.code == ErrorCode.ERR_UNKNOWN_ATTR]
+
+
 # ---------------------------------------------------------------------------
 # Pass: field.enum @values content validation (cross-language contract)
 # ---------------------------------------------------------------------------
@@ -4594,25 +4612,30 @@ def _validate_subtype_rules(
 # ---------------------------------------------------------------------------
 # Pass: filterable-without-index
 # ---------------------------------------------------------------------------
-# For each field with @filterable: true that is NOT part of any identity (@fields)
-# on its owning object AND has no @db.indexed: true → warning.
+# For each field with @filterable: true or @sortable: true that is NOT part of any
+# identity (@fields) on its owning object, leads no index.lookup, AND has no
+# @db.indexed: true → warning. @db.indexed creates no index, so the message does not
+# suggest it.
 
 
-def _identity_field_names(obj: MetaObject) -> set[str]:
-    """Return the set of field names covered by ANY identity on *obj* (effective)."""
+def _indexed_field_names(obj: MetaObject) -> set[str]:
+    """The fields of *obj* (effective) in any identity, and those an index.lookup starts with.
+
+    A later field of an index does not help a query that names it alone.
+    """
     covered: set[str] = set()
     # ADR-0039: identities iterated via the resolving obj.children() (inherited
     # identities included); each identity's @fields is read resolving too, since an
     # identity may inherit @fields via extends (mirrors the TS
     # validateFilterableHasIndex `identity.attr`, which resolves — validation-passes.ts:291).
     for child in obj.children():
-        if child.type != TYPE_IDENTITY:
+        if child.type not in (TYPE_IDENTITY, TYPE_INDEX):
             continue
         fields_val = child.get_meta_attr(IDENTITY_ATTR_FIELDS)
-        if isinstance(fields_val, list):
-            covered.update(str(f) for f in fields_val)
-        elif isinstance(fields_val, str):
-            covered.add(fields_val)
+        names = [str(f) for f in fields_val] if isinstance(fields_val, list) else []
+        if isinstance(fields_val, str):
+            names = [f.strip() for f in fields_val.split(",")]
+        covered.update(names[:1] if child.type == TYPE_INDEX else names)
     return covered
 
 
@@ -4626,19 +4649,21 @@ def _validate_filterable_has_index(
         if not isinstance(node, MetaObject):
             continue
 
-        covered = _identity_field_names(node)
+        covered = _indexed_field_names(node)
 
         for field in node.fields():
-            if field.attrs().get("filterable") is not True:
+            filterable = field.attrs().get("filterable") is True
+            if not filterable and field.attrs().get("sortable") is not True:
                 continue
+            mark, use = ("filterable", "Filtering") if filterable else ("sortable", "Sorting")
             if field.name in covered:
                 continue
             if field.attrs().get("db.indexed") is True:
                 continue
             warnings.append(
-                f'[filterable-without-index] field "{node.name}.{field.name}" has @filterable: true '
-                f"but is not part of any identity. Filtering on this field will sequential-scan. "
-                f"Add @db.indexed: true to the field (when supported), or remove @filterable: true."
+                f'[filterable-without-index] field "{node.name}.{field.name}" has @{mark}: true but is not '
+                f"part of any identity and leads no index.lookup. {use} on this field will sequential-scan. "
+                f"Add an index.lookup whose first field is this one, or remove @{mark}: true."
             )
 
 

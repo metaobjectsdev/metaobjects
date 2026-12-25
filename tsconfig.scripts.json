@@ -148,6 +148,10 @@
     "scripts/lib/release-ci.mjs",
     "scripts/lib/rust-release.mjs",
     "scripts/check-release-tag.mjs",
+    "scripts/lock-versions.mjs",
+    "scripts/npm-tarballs.mjs",
+  "scripts/npm-dist-tag.mjs",
+    "scripts/check-release-ci.mjs",
     "scripts/check-export-surface.mjs"
   ]
 }

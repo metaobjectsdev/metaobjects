@@ -84,5 +84,6 @@ formatCurrency(1599, "USD", "en-US");   // "$15.99"
 
 React forms submit through whatever data layer you wire. For list/query + mutation
 hooks against the REST contract, add the TanStack client
-(`@metaobjectsdev/tanstack` + `codegen-ts-tanstack`) — see `tanstack.md`. Both sit
-on the single `EntityFetcher` seam your app supplies at its root.
+(`@metaobjectsdev/tanstack` + `codegen-ts-tanstack`), whose reference `tanstack.md`
+installs with that client. Both sit on the single `EntityFetcher` seam your app supplies
+at its root (the skill's "The web client: one fetcher, one base URL").

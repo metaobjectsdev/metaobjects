@@ -1,5 +1,7 @@
 // Zod validators template — emits InsertSchema (for create) and UpdateSchema (for update).
 // Auto-generated PKs are EXCLUDED from InsertSchema (caller doesn't provide them).
+// InsertWithNullsSchema is the insert schema plus an explicit null for the fields a create may clear;
+// it is what the generated create paths parse with, and exists only where a field takes null.
 // @autoSet fields: INSERT → .optional().transform(() => new Date().toISOString())
 //                 UPDATE → onCreate fields omitted entirely; onUpdate gets same transform
 //
@@ -27,7 +29,7 @@ import {
   FIELD_ATTR_STRING_FORMAT, FIELD_ATTR_LENIENT, FIELD_ATTR_LOCAL_TIME, STRING_FORMAT_EMAIL, STRING_FORMAT_HOSTNAME,
   FIELD_ATTR_REQUIRED, FIELD_ATTR_MAX_LENGTH, FIELD_ATTR_DEFAULT,
   FIELD_ATTR_AUTO_SET, FIELD_ATTR_OBJECT_REF, FIELD_ATTR_VALUE_TYPE,
-  isReadOnlyMutability, isWriteOnceMutability,
+  isReadOnlyMutability, isWriteOnceMutability, tenantOwnerFieldOf,
   FIELD_ATTR_DB_COLUMN_TYPE, DB_COLUMN_TYPE_JSONB,
   AUTO_SET_ON_CREATE, AUTO_SET_ON_UPDATE,
   VALIDATOR_ATTR_MAX, VALIDATOR_ATTR_MIN, VALIDATOR_ATTR_PATTERN,
@@ -64,7 +66,8 @@ import { valueObjectFieldImport } from "../import-path.js";
 // drives the UpdateSchema's .nullable() exclusion — shared so they cannot drift.
 import { isRequired } from "../column-mapper.js";
 import { effectivePackage } from "../docs-paths.js";
-import { isTphSubtype, tphDiscriminatorBase, tphDiscriminatorPin } from "../tph.js";
+import { hasWritableRdbSource } from "../source-detect.js";
+import { isTphSubtype, tphDiscriminatorBase, tphDiscriminatorPin, tphStorageObject } from "../tph.js";
 /** @deprecated Moved to the engine module `tph.ts` (ADR-0034 Amendment 8). Import these from `@metaobjectsdev/codegen-ts`. */
 export {
   declaresTphDiscriminator,
@@ -266,7 +269,7 @@ function primaryKeyFieldNames(obj: MetaObject): Set<string> {
  *      legal and forcing it required would make callers repeat the default.
  *  Mirrors primaryKeyFieldNames' reasoning for the UpdateSchema: a PK column is
  *  never NULL, so PK optionality can never be read off @required alone. */
-function assignedPkFieldNames(obj: MetaObject): Set<string> {
+export function assignedPkFieldNames(obj: MetaObject): Set<string> {
   const autoGen = autoGenPkFieldNames(obj);
   const out = new Set<string>();
   for (const name of primaryIdentityFieldNames(obj)) {
@@ -279,7 +282,7 @@ function assignedPkFieldNames(obj: MetaObject): Set<string> {
 /** True when this field is an assigned PK with no @default — see
  *  assignedPkFieldNames. Kept as one predicate so the emitters and the
  *  documented-shape function (insertSchemaFields) cannot drift. */
-function isInsertRequiredPk(field: MetaField, assignedPk: Set<string>): boolean {
+export function isInsertRequiredPk(field: MetaField, assignedPk: Set<string>): boolean {
   if (!assignedPk.has(field.name)) return false;
   return field.attr(FIELD_ATTR_DEFAULT) === undefined;
 }
@@ -344,10 +347,11 @@ function crossComparable(left: MetaField, right: MetaField, opName: string): boo
 /** Names of the fields the INSERT-shaped schemas carry (same skip rules as the emitters). */
 function insertSchemaFieldNameSet(obj: MetaObject): Set<string> {
   const autoGen = autoGenPkFieldNames(obj);
+  const tenantOwner = tenantOwnerFieldOf(obj);
   const out = new Set<string>();
   for (const f of flatSurfaceFields(obj)) {
     if (autoGen.has(f.name)) continue;
-    if (isReadOnlyMutability(f) || f.isDerived()) continue;
+    if (isReadOnlyMutability(f) || f.isDerived() || f.name === tenantOwner) continue;
     out.add(f.name);
   }
   return out;
@@ -365,9 +369,8 @@ function crossFieldLiteral(raw: unknown, when: MetaField): { lit: string; numeri
 
 /** Does this object declare at least one cross-field validator that will be enforced
  *  on its insert schema? Exported so the route, query and form emitters can tell a refined
- *  schema (which Zod will not `.omit()` or `.partial()`) from a plain object; a refined TPH
- *  subtype also exports `<Name>InsertBaseSchema` (unrefined) and `<Name>InsertBodySchema`
- *  (refined, pinned discriminator omitted). */
+ *  schema (which Zod will not `.omit()` or `.partial()`) from a plain object. What a refined
+ *  object's module declares beside its insert schema: {@link writeInsertSchemas}. */
 export function hasInsertRefinements(obj: MetaObject): boolean {
   return crossFieldRefinement(obj).rules.length > 0;
 }
@@ -387,7 +390,7 @@ function compareKind(f: MetaField | undefined): CompareKind {
 }
 
 /** The local helpers a refinement body uses, declared once at its top when needed. */
-type RefinementHelper = "cmp" | "tri" | "micros";
+export type RefinementHelper = "cmp" | "tri" | "micros";
 
 /** Each helper's declaration, in the fixed order they are declared in. */
 const REFINEMENT_HELPERS: ReadonlyArray<readonly [RefinementHelper, (w: CodeWriter) => void]> = [
@@ -429,18 +432,25 @@ const REFINEMENT_HELPERS: ReadonlyArray<readonly [RefinementHelper, (w: CodeWrit
 ];
 
 /** One rule of the refinement body, written into the writer at the body's indent. */
-type Rule = (w: CodeWriter) => void;
+export type Rule = (w: CodeWriter) => void;
 
-interface RefinementBuild { rules: Rule[]; helpers: Set<RefinementHelper> }
+export interface RefinementBuild { rules: Rule[]; helpers: Set<RefinementHelper> }
 
-function crossFieldRefinement(obj: MetaObject): RefinementBuild {
-  const inSchema = insertSchemaFieldNameSet(obj);
+/**
+ * The cross-field rules enforceable over `inSchema`, the fields the body carries: the whole
+ * insert schema unless the caller checks fewer (a create form checks only what it shows).
+ */
+export function crossFieldRefinement(
+  obj: MetaObject,
+  inSchema?: ReadonlySet<string>,
+): RefinementBuild {
   const byName = new Map(flatSurfaceFields(obj).map((f) => [f.name, f] as const));
+  const carried = insertSchemaFieldNameSet(obj);
   // A reference must name a field that exists AND is in the insert schema; otherwise skip
   // the validator (migrate skips on a missing field; a readOnly/derived/auto-PK field is
   // never in the body, so enforcing on it would reject every create).
   const ref = (name: unknown): MetaField | undefined => {
-    if (typeof name !== "string" || !inSchema.has(name)) return undefined;
+    if (typeof name !== "string" || !carried.has(name) || inSchema?.has(name) === false) return undefined;
     return byName.get(name);
   };
   // A TPH subtype's discriminator is pinned to one literal, so the rule reads that literal:
@@ -634,7 +644,7 @@ function crossFieldRefinement(obj: MetaObject): RefinementBuild {
 
 /** The refinement body: the helpers its rules use, in a fixed order (so the output does not
  *  depend on which rule needed one first), then each rule. */
-function writeRefinementBody(w: CodeWriter, { rules, helpers }: RefinementBuild): void {
+export function writeRefinementBody(w: CodeWriter, { rules, helpers }: RefinementBuild): void {
   for (const [name, write] of REFINEMENT_HELPERS) if (helpers.has(name)) write(w);
   for (const rule of rules) rule(w);
 }
@@ -675,7 +685,9 @@ function writeRefinedAlias(w: TsWriter, name: string, base: string, obj: MetaObj
 /**
  * Emit ONLY the `<Name>InsertSchema`. Used by the value-object file emitter
  * for metaobjects with no writable source.rdb — those have no PATCH/update
- * semantics, so emitting an UpdateSchema would be misleading.
+ * semantics, so emitting an UpdateSchema would be misleading — and for a stored
+ * entity in a contract-only target, which also gets the with-nulls schema the full
+ * file has.
  *
  * The schema name is kept as `<Name>InsertSchema` even for pure value objects
  * so consumer imports don't churn. A future polish PR could add a `<Name>Schema`
@@ -692,9 +704,13 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
   const usesBefore = helperUses();
   const autoGenPkFields = autoGenPkFieldNames(obj);
   const assignedPkFields = assignedPkFieldNames(obj);
+  const pkFields = primaryKeyFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
 
+  // ADR-0072: the server stamps the owner of a tenant's row, so no input shape carries it.
+  const tenantOwner = tenantOwnerFieldOf(obj);
   const insertFieldLines: Frag[] = [];
+  const nullFields: MetaField[] = [];
   for (const child of flatSurfaceFields(obj)) {
     if (autoGenPkFields.has(child.name)) continue;
     // FR-037 R1: an @mutability:"readOnly" field is populated by DB / replication /
@@ -703,7 +719,7 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
     // the whole point of the mode: settable on create, frozen after.)
     // #213 — a derived (origin-bearing) field is read-only (FR-024 §7 / ADR-0028):
     // excluded from the Insert/Update/preserving schemas, exactly like readOnly.
-    if (isReadOnlyMutability(child) || child.isDerived()) continue;
+    if (isReadOnlyMutability(child) || child.isDerived() || child.name === tenantOwner) continue;
 
     // FR-017 Tier 1: TPH subtype pins its discriminator field to z.literal(...).
     if (tphPin !== undefined && child.name === tphPin.fieldName) {
@@ -714,17 +730,11 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
     }
 
     const autoSet = child.attr(FIELD_ATTR_AUTO_SET);
+    // A stored entity in a contract-only target (runtime: false) is written here too.
+    if (takesNullOnCreate(obj, child, pkFields)) nullFields.push(child);
 
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
-      insertFieldLines.push(
-        ctx?.timestampMode === "date"
-          // CRITICAL 1: these schemas validate raw JSON request bodies (wire
-          // timestamps are ISO strings), never a live `Date` — z.coerce.date()
-          // (not z.date()) so a string round-trips; z.date() rejects every JSON
-          // wire value outright (verified: z.date().safeParse(isoString) is false).
-          ? frag(child.name, ": z.coerce.date().optional().transform(() => new Date())")
-          : frag(child.name, ": z.string().optional().transform(() => new Date().toISOString())"),
-      );
+      insertFieldLines.push(frag(child.name, ": ", autoSetStampExpr(ctx)));
     } else {
       insertFieldLines.push(
         frag(child.name, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields))),
@@ -736,11 +746,92 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
   // (bare when unique in the run, package-qualified on a cross-package short-name
   // collision) so importers (entity/extract tiers) resolve the same symbol.
   const objName = ctx ? ctx.valueObjectEmittedName(obj) : obj.name;
-  const insertSchemaName = `${objName}InsertSchema`;
 
+  w.use("z", "zod");
   writeHelpersSince(w, usesBefore);
-  writeDocsFor(w, obj);
-  writeInsertObject(w, `export const ${insertSchemaName} = ${w.use("z", "zod")}.object(`, insertFieldLines, obj);
+  writeInsertSchemas(w, obj, objName, insertFieldLines, nullFields, ctx);
+}
+
+/**
+ * An @autoSet column in a create or update shape: whatever the caller sends, the column is
+ * stamped. `orNull` puts `.nullable()` before the stamp, so a sent null is stamped too.
+ */
+function autoSetStampExpr(ctx: RenderContext | undefined, orNull = ""): string {
+  return ctx?.timestampMode === "date"
+    // CRITICAL 1: these schemas validate raw JSON request bodies (wire
+    // timestamps are ISO strings), never a live `Date` — z.coerce.date()
+    // (not z.date()) so a string round-trips; z.date() rejects every JSON
+    // wire value outright (verified: z.date().safeParse(isoString) is false).
+    ? `z.coerce.date().optional()${orNull}.transform(() => new Date())`
+    : `z.string().optional()${orNull}.transform(() => new Date().toISOString())`;
+}
+
+/**
+ * Write `<Name>InsertSchema` and, where a create takes more than it, the schema a create is parsed with.
+ *
+ * `<Name>InsertSchema` never takes null: a project builds on it (`.shape.x.unwrap()` makes a field
+ * required), and a null wrapper outside the optional one would change what that yields. The null
+ * lives in `<Name>InsertWithNullsSchema`, which extends the insert schema's object with only the
+ * fields that take null, so every other rule is written once:
+ *
+ *   • no field takes null: `<Name>InsertSchema` alone;
+ *   • cross-field rules: Zod will not `.extend()`, `.omit()` or `.partial()` a refined object, so
+ *     the unrefined shape is `<Name>InsertBaseSchema` and each schema refines it;
+ *   • a TPH subtype: the route's path names the discriminator, so the schema with nulls omits it,
+ *     and `<Name>InsertWithNullsBaseSchema` is the unrefined shape that still has it (the subtype's
+ *     create and update functions). A refined subtype also exports `<Name>InsertBodySchema`, its
+ *     insert schema without the discriminator, which takes no null either.
+ */
+function writeInsertSchemas(
+  w: TsWriter,
+  obj: MetaObject,
+  objName: string,
+  fieldLines: readonly Frag[],
+  nullFields: readonly MetaField[],
+  ctx: RenderContext | undefined,
+): void {
+  const z = w.use("z", "zod");
+  const tphPin = tphDiscriminatorPin(obj);
+  const refined = hasInsertRefinements(obj);
+  const insert = `${objName}InsertSchema`;
+  const withNulls = `${objName}InsertWithNullsSchema`;
+  let shape = insert;
+  if (refined && (tphPin !== undefined || nullFields.length > 0)) {
+    shape = `${objName}InsertBaseSchema`;
+    writeZodObject(w, [`${tphPin !== undefined ? "export " : ""}const ${shape} = ${z}.object(`], fieldLines, "});");
+    w.blank();
+    writeDocsFor(w, obj);
+    writeRefinedAlias(w, insert, shape, obj);
+  } else {
+    writeDocsFor(w, obj);
+    writeInsertObject(w, `export const ${insert} = ${z}.object(`, fieldLines, obj);
+  }
+
+  const omitPin = tphPin === undefined ? "" : `.omit({ ${tphPin.fieldName}: true })`;
+  if (refined && tphPin !== undefined) {
+    w.blank();
+    w.doc(`${insert} without the pinned \`${tphPin.fieldName}\` — the body a per-subtype route accepts.`);
+    writeRefinedAlias(w, `${objName}InsertBodySchema`, `${shape}${omitPin}`, obj);
+  }
+  if (nullFields.length === 0) return;
+
+  const nullLines = nullFields.map((f) =>
+    f.attr(FIELD_ATTR_AUTO_SET) === undefined
+      ? frag(f.name, `: ${shape}.shape.${f.name}.nullable()`)
+      : frag(f.name, ": ", autoSetStampExpr(ctx, ".nullable()")));
+  w.blank();
+  if (tphPin === undefined) {
+    w.doc(`What a create of ${objName} accepts: ${insert}, and an explicit null where the column may hold none.`);
+    writeInsertObject(w, `export const ${withNulls} = ${shape}.extend(`, nullLines, obj);
+    return;
+  }
+  const withNullsBase = `${objName}InsertWithNullsBaseSchema`;
+  w.doc(`${shape}, and an explicit null where the column may hold none.`);
+  writeZodObject(w, [`export const ${withNullsBase} = ${shape}.extend(`], nullLines, "});");
+  w.blank();
+  w.doc(`What a create of ${objName} accepts: ${withNullsBase} without the pinned \`${tphPin.fieldName}\`.`);
+  if (refined) writeRefinedAlias(w, withNulls, `${withNullsBase}${omitPin}`, obj);
+  else w.line(`export const ${withNulls} = ${withNullsBase}${omitPin};`);
 }
 
 /** One documented field in an Insert/Update schema's accepted shape. */
@@ -755,10 +846,23 @@ export interface SchemaFieldShape {
   /** True for @autoSet timestamp fields the schema fills server-side
    *  (`z.string().optional().transform(...)`). */
   autoSet?: boolean;
+  /** In a create shape: whether an explicit null is accepted ({@link takesNullOnCreate}). */
+  nullable?: boolean;
 }
 
 /**
- * The field SET (name + optionality) the `<Name>InsertSchema` accepts — derived
+ * Whether a create accepts an explicit null for `field` and stores NULL. True for a field that is
+ * neither required nor part of the key, including one with a `@default`: leaving the key out asks
+ * for the default, and null asks for no value, as an update already has it. Only for an object
+ * whose rows MetaObjects stores: a value object and a sourceless entity have no column to clear,
+ * and their own type gives such a member no null.
+ */
+function takesNullOnCreate(obj: MetaObject, field: MetaField, pkFields: ReadonlySet<string>): boolean {
+  return hasWritableRdbSource(tphStorageObject(obj)) && !isRequired(field) && !pkFields.has(field.name);
+}
+
+/**
+ * The field SET (name + optionality) a create of `<Name>` accepts — derived
  * by the SAME iteration + skip rules `renderInsertSchemaOnly` /
  * `renderZodValidators` use to EMIT that schema, so a documented create-payload
  * shape can never drift from the real schema:
@@ -769,34 +873,60 @@ export interface SchemaFieldShape {
  *   • an ASSIGNED primary key with no @default is required (see
  *     assignedPkFieldNames — its Drizzle column has no default);
  *   • every other field's optionality is `fieldWillBeOptional` (not required, or
- *     carries a @default).
+ *     carries a @default);
+ *   • a stored object's field that is not required also takes an explicit null
+ *     (`nullable`), which `<Name>InsertWithNullsSchema` adds and `<Name>InsertSchema` does not have.
  */
 export function insertSchemaFields(obj: MetaObject): SchemaFieldShape[] {
   const autoGenPkFields = autoGenPkFieldNames(obj);
   const assignedPkFields = assignedPkFieldNames(obj);
+  const pkFields = primaryKeyFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
+  // ADR-0072: the server stamps the owner of a tenant's row, so no input shape carries it.
+  const tenantOwner = tenantOwnerFieldOf(obj);
   const out: SchemaFieldShape[] = [];
   for (const child of flatSurfaceFields(obj)) {
     if (autoGenPkFields.has(child.name)) continue;
     // #213 — a derived (origin-bearing) field is read-only (FR-024 §7 / ADR-0028):
     // excluded from the Insert/Update/preserving schemas, exactly like readOnly.
     // "writeOnce" stays IN the create shape — it is settable exactly once.
-    if (isReadOnlyMutability(child) || child.isDerived()) continue;
+    if (isReadOnlyMutability(child) || child.isDerived() || child.name === tenantOwner) continue;
     if (tphPin !== undefined && child.name === tphPin.fieldName) {
       out.push({ name: child.name, optional: false, pinnedLiteral: tphPin.value });
       continue;
     }
     const autoSet = child.attr(FIELD_ATTR_AUTO_SET);
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
-      out.push({ name: child.name, optional: true, autoSet: true });
+      out.push({ name: child.name, optional: true, autoSet: true, nullable: takesNullOnCreate(obj, child, pkFields) });
     } else {
       out.push({
         name: child.name,
         optional: isInsertRequiredPk(child, assignedPkFields) ? false : fieldWillBeOptional(child),
+        nullable: takesNullOnCreate(obj, child, pkFields),
       });
     }
   }
   return out;
+}
+
+/** Whether a create of `obj` takes an explicit null for some field, so its module declares
+ *  `<Name>InsertWithNullsSchema` for it (see {@link writeInsertSchemas}). */
+export function createTakesNull(obj: MetaObject): boolean {
+  return insertSchemaFields(obj).some((f) => f.nullable === true);
+}
+
+/**
+ * The schema a generated create parses its body with, as an expression: `<Name>InsertWithNullsSchema`
+ * where the entity's module has one, else `<Name>InsertSchema`, without the pinned discriminator
+ * for a TPH subtype. `use` imports a name from that module. `withNulls: false` says the module comes
+ * from a generator that writes no null-taking schema (`RenderContext.entityCreateBody`).
+ */
+export function createBodySchema(obj: MetaObject, use: (name: string) => string, withNulls = true): string {
+  if (withNulls && createTakesNull(obj)) return use(`${obj.name}InsertWithNullsSchema`);
+  const tphPin = tphDiscriminatorPin(obj);
+  if (tphPin === undefined) return use(`${obj.name}InsertSchema`);
+  if (hasInsertRefinements(obj)) return use(`${obj.name}InsertBodySchema`);
+  return `${use(`${obj.name}InsertSchema`)}.omit({ ${tphPin.fieldName}: true })`;
 }
 
 /**
@@ -813,12 +943,14 @@ export function updateSchemaFields(obj: MetaObject): SchemaFieldShape[] {
   const autoGenPkFields = autoGenPkFieldNames(obj);
   const pkFields = primaryKeyFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
+  // ADR-0072: the server stamps the owner of a tenant's row, so no input shape carries it.
+  const tenantOwner = tenantOwnerFieldOf(obj);
   const out: SchemaFieldShape[] = [];
   for (const child of flatSurfaceFields(obj)) {
     if (autoGenPkFields.has(child.name)) continue;
     // #213 — a derived (origin-bearing) field is read-only (FR-024 §7 / ADR-0028):
     // excluded from the Insert/Update/preserving schemas, exactly like readOnly.
-    if (isReadOnlyMutability(child) || child.isDerived()) continue;
+    if (isReadOnlyMutability(child) || child.isDerived() || child.name === tenantOwner) continue;
     // FR-037 R1 — "writeOnce" leaves the UPDATE shape, and only the update shape.
     // Omitted, not rejected: a key absent from the settable set is STRIPPED on this
     // path today (D1), and the generated edit form submits EVERY registered field
@@ -872,6 +1004,9 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
   // transform). Only emitted when the entity declares @autoSet fields.
   const preservingFieldLines: Frag[] = [];
   const emitPreserving = hasAutoSetFields(obj);
+  // ADR-0072: the server stamps the owner of a tenant's row, so no input shape carries it.
+  const tenantOwner = tenantOwnerFieldOf(obj);
+  const nullFields: MetaField[] = [];
   for (const child of flatSurfaceFields(obj)) {
     if (autoGenPkFields.has(child.name)) continue;
     // FR-037 R1: an @mutability:"readOnly" field appears in neither InsertSchema
@@ -880,7 +1015,7 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
     // contract at the boundary with a 400 response).
     // #213 — a derived (origin-bearing) field is read-only (FR-024 §7 / ADR-0028):
     // excluded from the Insert/Update/preserving schemas, exactly like readOnly.
-    if (isReadOnlyMutability(child) || child.isDerived()) continue;
+    if (isReadOnlyMutability(child) || child.isDerived() || child.name === tenantOwner) continue;
 
     // FR-017 Tier 1: TPH subtype pins its discriminator field to z.literal(...).
     // The discriminator is implicit on subtype rows (controlled by URL / insert
@@ -894,18 +1029,11 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
     }
 
     const autoSet = child.attr(FIELD_ATTR_AUTO_SET);
+    if (takesNullOnCreate(obj, child, pkFields)) nullFields.push(child);
 
     // Insert schema: @autoSet fields use transform (always override client input).
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
-      insertFieldLines.push(
-        ctx?.timestampMode === "date"
-          // CRITICAL 1: these schemas validate raw JSON request bodies (wire
-          // timestamps are ISO strings), never a live `Date` — z.coerce.date()
-          // (not z.date()) so a string round-trips; z.date() rejects every JSON
-          // wire value outright (verified: z.date().safeParse(isoString) is false).
-          ? frag(child.name, ": z.coerce.date().optional().transform(() => new Date())")
-          : frag(child.name, ": z.string().optional().transform(() => new Date().toISOString())"),
-      );
+      insertFieldLines.push(frag(child.name, ": ", autoSetStampExpr(ctx)));
       // Preserving schema: the @autoSet column is validated verbatim (its natural
       // field expr) so an import/restore keeps the caller's original timestamp.
       preservingFieldLines.push(frag(child.name, ": ", zodFieldExpr(child, obj, ctx)));
@@ -930,15 +1058,7 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
     if (autoSet === AUTO_SET_ON_CREATE) {
       // Omit: creation timestamps cannot be changed after creation
     } else if (autoSet === AUTO_SET_ON_UPDATE) {
-      updateFieldLines.push(
-        ctx?.timestampMode === "date"
-          // CRITICAL 1: these schemas validate raw JSON request bodies (wire
-          // timestamps are ISO strings), never a live `Date` — z.coerce.date()
-          // (not z.date()) so a string round-trips; z.date() rejects every JSON
-          // wire value outright (verified: z.date().safeParse(isoString) is false).
-          ? frag(child.name, ": z.coerce.date().optional().transform(() => new Date())")
-          : frag(child.name, ": z.string().optional().transform(() => new Date().toISOString())"),
-      );
+      updateFieldLines.push(frag(child.name, ": ", autoSetStampExpr(ctx)));
     } else {
       // All non-autoSet fields are optional in the update schema (PATCH semantics).
       // zodFieldExpr already appends .optional() when the field is non-required
@@ -961,30 +1081,12 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
   const objName = ctx ? ctx.valueObjectEmittedName(obj) : obj.name;
   const insertSchemaName = `${objName}InsertSchema`;
   const updateSchemaName = `${objName}UpdateSchema`;
-  const preservingSchemaName = `${objName}InsertPreservingSchema`;
   const { create: createName, patch: patchName } = entityTypeNames(obj, { name: objName });
 
   const z = w.use("z", "zod");
   writeHelpersSince(w, usesBefore);
 
-  // A Zod object carrying refinements cannot be `.omit()`ed or `.partial()`ed, and a TPH
-  // subtype's route and form omit the pinned discriminator while its update query takes a
-  // partial. So when both apply, the unrefined shape is exported as `<Name>InsertBaseSchema`
-  // and refined twice: as `<Name>InsertSchema` and, discriminator omitted, as
-  // `<Name>InsertBodySchema`.
-  if (tphPin !== undefined && hasInsertRefinements(obj)) {
-    const base = `${objName}InsertBaseSchema`;
-    writeZodObject(w, [`export const ${base} = ${z}.object(`], insertFieldLines, "});");
-    w.blank();
-    writeDocsFor(w, obj);
-    writeRefinedAlias(w, insertSchemaName, base, obj);
-    w.blank();
-    w.doc(`${insertSchemaName} without the pinned \`${tphPin.fieldName}\` — the body a per-subtype route accepts.`);
-    writeRefinedAlias(w, `${objName}InsertBodySchema`, `${base}.omit({ ${tphPin.fieldName}: true })`, obj);
-  } else {
-    writeDocsFor(w, obj);
-    writeInsertObject(w, `export const ${insertSchemaName} = ${z}.object(`, insertFieldLines, obj);
-  }
+  writeInsertSchemas(w, obj, objName, insertFieldLines, nullFields, ctx);
 
   w.blank();
   writeDocsFor(w, obj);
@@ -1014,11 +1116,47 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
       `${insertSchemaName}, but the @autoSet timestamp columns are written VERBATIM`,
       "(no create-time now() stamp) so the caller's original values are preserved.",
     );
-    writeInsertObject(w, `export const ${preservingSchemaName} = ${z}.object(`, preservingFieldLines, obj);
+    writePreservingSchemas(w, obj, objName, preservingFieldLines, nullFields);
     w.blank();
-    w.doc(`Typed input of \`insertPreserving${objName}\` — ${preservingSchemaName}'s pre-transform shape.`);
-    w.line(`export type ${objName}CreatePreserving = ${z}.input<typeof ${preservingSchemaName}>;`);
+    w.doc(`Typed input of \`insertPreserving${objName}\` — ${objName}InsertPreservingSchema's pre-transform shape.`);
+    w.line(`export type ${objName}CreatePreserving = ${z}.input<typeof ${objName}InsertPreservingSchema>;`);
   }
+}
+
+/**
+ * Write `<Name>InsertPreservingSchema` and, when a field takes null, the
+ * `<Name>InsertPreservingWithNullsSchema` that `insertPreserving<Name>` parses with, built as
+ * {@link writeInsertSchemas} builds a create's. A null @autoSet column counts as left out, as a
+ * create's stamp has it.
+ */
+function writePreservingSchemas(
+  w: TsWriter,
+  obj: MetaObject,
+  objName: string,
+  fieldLines: readonly Frag[],
+  nullFields: readonly MetaField[],
+): void {
+  const z = w.use("z", "zod");
+  const preserving = `${objName}InsertPreservingSchema`;
+  if (nullFields.length === 0) {
+    writeInsertObject(w, `export const ${preserving} = ${z}.object(`, fieldLines, obj);
+    return;
+  }
+  let shape = preserving;
+  if (hasInsertRefinements(obj)) {
+    shape = `${objName}InsertPreservingBaseSchema`;
+    writeZodObject(w, [`const ${shape} = ${z}.object(`], fieldLines, "});");
+    w.blank();
+    writeRefinedAlias(w, preserving, shape, obj);
+  } else {
+    writeInsertObject(w, `export const ${preserving} = ${z}.object(`, fieldLines, obj);
+  }
+  const withNulls = `${objName}InsertPreservingWithNullsSchema`;
+  w.blank();
+  w.doc(`What \`insertPreserving${objName}\` accepts: ${preserving}, and an explicit null where the column may hold none.`);
+  writeInsertObject(w, `export const ${withNulls} = ${shape}.extend(`, nullFields.map((f) =>
+    frag(f.name, `: ${shape}.shape.${f.name}.nullable()`,
+      f.attr(FIELD_ATTR_AUTO_SET) === undefined ? "" : ".transform((value) => value ?? undefined)")), obj);
 }
 
 /**
@@ -1029,11 +1167,11 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
  * truth is this one expression. RFC 1123 labels: 1–63 chars each, alphanumeric
  * + internal hyphens, dot-separated; total form anchored.
  */
-const HOSTNAME_REGEX_LITERAL =
+export const HOSTNAME_REGEX_LITERAL =
   "/^(?=.{1,253}$)([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/";
 
 /** The wire shape of a `field.uuid` value: 8-4-4-4-12 hex, either case. */
-const UUID_REGEX_LITERAL = "/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/";
+export const UUID_REGEX_LITERAL = "/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/";
 
 /** Zod expression for a scalar value subtype (used for a field.map's @valueType). */
 function zodScalarFor(subType: string): string {
@@ -1272,25 +1410,38 @@ function zodFieldExpr(
 
 /** Mirrors the optional-or-not decision inside appendValidatorChain so the update-schema
  *  caller can avoid stacking a second `.optional()` onto an already-optional expression. */
-function fieldWillBeOptional(field: MetaField): boolean {
+export function fieldWillBeOptional(field: MetaField): boolean {
   const hasDefault = field.attr(FIELD_ATTR_DEFAULT) !== undefined;
   return !isRequired(field) || hasDefault;
 }
 
 /** Numeric field subtypes whose Zod base is `z.number()` — value bounds apply. */
-const NUMERIC_FIELD_SUBTYPES = new Set<string>([
+export const NUMERIC_FIELD_SUBTYPES = new Set<string>([
   FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT,
 ]);
 
-/** Append .min/.max/.regex/.optional() based on field-level validators + required state.
- *
- * Bound semantics by field shape:
- *  - string (scalar)        → .min/.max = character count (validator.length + @maxLength)
- *  - numeric (scalar)       → .min/.max = numeric value     (validator.numeric)
- *  - array (any element)    → .min/.max = element count     (validator.array)
- */
-function appendValidatorChain(base: Frag, field: MetaField, forceRequired = false): Frag {
+/** What a field's validators and attributes require of its value, folded once for every emitter
+ *  that enforces them (the Zod chain below, and the plain-contracts readers). */
+export interface FieldBounds {
+  /** `@required`, or a validator.required. */
+  readonly isRequired: boolean;
+  /** Character bounds of a scalar string; the implicit floor of a required one included. */
+  readonly minLen: number | undefined;
+  readonly maxLen: number | undefined;
+  /** The full-match pattern source (`^(?:…)$`) of a scalar string. */
+  readonly pattern: string | undefined;
+  /** Value bounds of a scalar number. */
+  readonly numMin: number | undefined;
+  readonly numMax: number | undefined;
+  /** Element-count bounds of an array. */
+  readonly arrMin: number | undefined;
+  readonly arrMax: number | undefined;
+}
+
+/** The {@link FieldBounds} that apply to `field`'s own shape: an array has only its element
+ *  counts, a scalar string its lengths and pattern, a scalar number its range. */
+export function fieldBounds(field: MetaField): FieldBounds {
   let isRequired = field.attr(FIELD_ATTR_REQUIRED) === true;
   let maxLen: number | undefined = field.attr(FIELD_ATTR_MAX_LENGTH) as number | undefined;
   let minLen: number | undefined;
@@ -1337,32 +1488,47 @@ function appendValidatorChain(base: Frag, field: MetaField, forceRequired = fals
   // logic below). A jsonb ARRAY still gets element-count bounds via the array branch.
   const isJsonbBag = field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB;
 
+  const isArray = field.resolvedIsArray();
+  const isText = !isArray && field.subType === FIELD_SUBTYPE_STRING && !isJsonbBag;
+  const isNumber = !isArray && NUMERIC_FIELD_SUBTYPES.has(field.subType);
+  // FR-036 Pin 1: a @required string is non-empty by default (implicit floor of
+  // 1) — but an explicitly authored `validator.length @min` is ALWAYS
+  // authoritative over that floor (#224 / ADR-0044): `@min: 0` opts back to
+  // presence-only, restoring "must be provided, may be empty". The floor
+  // applies only when no @min was authored at all. A non-required field keeps
+  // its authored @min unchanged (undefined -> 0, i.e. no minimum).
+  const effectiveMin = minLen !== undefined ? minLen : isRequired ? 1 : 0;
+  return {
+    isRequired,
+    minLen: isText && effectiveMin > 0 ? effectiveMin : undefined,
+    maxLen: isText ? maxLen : undefined,
+    // FR-036 Pin 2: validator.regex @pattern is FULL-MATCH — the whole value
+    // must match. JS RegExp.test searches, so anchor as ^(?:…)$ (always-wrap;
+    // a redundant anchor on an already-anchored pattern still matches identically).
+    pattern: isText && pattern !== undefined ? `^(?:${pattern})$` : undefined,
+    numMin: isNumber ? numMin : undefined,
+    numMax: isNumber ? numMax : undefined,
+    arrMin: isArray ? arrMin : undefined,
+    arrMax: isArray ? arrMax : undefined,
+  };
+}
+
+/** Append .min/.max/.regex/.optional() based on field-level validators + required state.
+ *
+ * Bound semantics by field shape:
+ *  - string (scalar)        → .min/.max = character count (validator.length + @maxLength)
+ *  - numeric (scalar)       → .min/.max = numeric value     (validator.numeric)
+ *  - array (any element)    → .min/.max = element count     (validator.array)
+ */
+function appendValidatorChain(base: Frag, field: MetaField, forceRequired = false): Frag {
+  const b = fieldBounds(field);
   let chain: Frag = base;
-  // Array element-count bounds apply to the z.array(...) wrapper regardless of element type.
-  if (field.resolvedIsArray()) {
-    if (arrMin !== undefined) chain = frag(chain, ".min(", arrMin, ")");
-    if (arrMax !== undefined) chain = frag(chain, ".max(", arrMax, ")");
-  } else if (field.subType === FIELD_SUBTYPE_STRING && !isJsonbBag) {
-    // FR-036 Pin 1: a @required string is non-empty by default (implicit floor of
-    // 1) — but an explicitly authored `validator.length @min` is ALWAYS
-    // authoritative over that floor (#224 / ADR-0044): `@min: 0` opts back to
-    // presence-only, restoring "must be provided, may be empty". The floor
-    // applies only when no @min was authored at all. A non-required field keeps
-    // its authored @min unchanged (undefined -> 0, i.e. no minimum).
-    const effectiveMin = minLen !== undefined ? minLen : isRequired ? 1 : 0;
-    if (effectiveMin > 0) chain = frag(chain, ".min(", effectiveMin, ")");
-    if (maxLen !== undefined) chain = frag(chain, ".max(", maxLen, ")");
-    if (pattern !== undefined) {
-      // FR-036 Pin 2: validator.regex @pattern is FULL-MATCH — the whole value
-      // must match. JS RegExp.test searches, so anchor as ^(?:…)$ (always-wrap;
-      // a redundant anchor on an already-anchored pattern still matches identically).
-      const anchored = `^(?:${pattern})$`;
-      chain = frag(chain, ".regex(new RegExp(", JSON.stringify(anchored), "))");
-    }
-  } else if (NUMERIC_FIELD_SUBTYPES.has(field.subType)) {
-    if (numMin !== undefined) chain = frag(chain, ".min(", numMin, ")");
-    if (numMax !== undefined) chain = frag(chain, ".max(", numMax, ")");
+  // A bound is set only where it applies, so at most one of these pairs is.
+  for (const [min, max] of [[b.arrMin, b.arrMax], [b.minLen, b.maxLen], [b.numMin, b.numMax]]) {
+    if (min !== undefined) chain = frag(chain, ".min(", min, ")");
+    if (max !== undefined) chain = frag(chain, ".max(", max, ")");
   }
+  if (b.pattern !== undefined) chain = frag(chain, ".regex(new RegExp(", JSON.stringify(b.pattern), "))");
 
   // An assigned PK is insert-REQUIRED whatever @required says — its Drizzle
   // column has no default, so an optional value cannot typecheck into
@@ -1374,6 +1540,6 @@ function appendValidatorChain(base: Frag, field: MetaField, forceRequired = fals
   // can omit them and the DB will fill in. Otherwise required-with-default
   // would force callers to repeat the default at every call site.
   const hasDefault = field.attr(FIELD_ATTR_DEFAULT) !== undefined;
-  if (!isRequired || hasDefault) chain = frag(chain, ".optional()");
+  if (!b.isRequired || hasDefault) chain = frag(chain, ".optional()");
   return chain;
 }

@@ -13,6 +13,7 @@ reference helper (ADR-0015); EF Core is pure data-access at runtime.
 - Query + persist with EF Core
 - Return-type contract
 - Serving the REST contract
+- Guarding generated routes and declaring access rules
 - Physical names below LINQ
 
 ## The generated persistence layer
@@ -103,6 +104,28 @@ handler calls the `ListQueryParser` / `EfCoreFilterDispatch` runtime helpers in 
 `Codegen.Runtime`) instead: compile that folder into the app and the reference goes away. The same
 universal TS/Angular web client consumes those routes unchanged — the wire format matches
 the Java, Kotlin, and Python backends byte-for-byte.
+
+### Guarding generated routes and declaring access rules
+
+Stock CRUD endpoints are unauthenticated. Guard the mount with ASP.NET Core authorization —
+no edit to the generated file is needed:
+
+```csharp
+app.MapGroup("").RequireAuthorization().MapAuthorRoutes("/api");
+```
+
+**For any rule beyond "is the caller signed in", declare it.** A named action or read is an
+`operation.command` or `operation.query` under an `api.operational` with `@permission`, served
+by `service` and `service-routes` (`I<Stem>Bodies<TActor>`, `I<Stem>Policy<TActor>`,
+`Map<Stem>ServiceRoutes<TActor>(actorOf, prefix)`). The generated shell validates the input,
+asks your policy for `@permission` (answering 403 on refusal), and then runs your body. Never
+type a permission check into a handler.
+
+**For owner-scoped rows**, omit stock CRUD for that entity (do not wire it, or exclude it in
+`RoutesGenerator`) and declare an owner-scoped `operation.query` or `operation.command` with
+`@permission`. Its route, input validation and permission point are generated, and the body
+reads `ctx.Actor` to filter or enforce ownership. A non-API response (an HTML page, SSE) may
+be hand-written, and asks the same policy.
 
 ## Physical names below LINQ
 

@@ -178,6 +178,7 @@ public class ModelRulesConformanceTests
                 ("apis", "metaobjects-systems-core"),
                 ("extracts", "metaobjects-systems-core"),
                 ("schedules", "metaobjects-systems-core"),
+                ("security", "metaobjects-systems-core"),
             ],
             root.ModelRules.Select(r => (r.Rule.Id, r.ProviderId)).ToList());
     }

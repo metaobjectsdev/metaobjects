@@ -281,9 +281,7 @@ public class Issue203AutoSetStampingTests
     private static Assembly CompileAndLoad(string source)
     {
         var tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.CSharp12));
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator).Where(p => p.Length > 0)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+        var refs = SharedReferences.TrustedPlatform();
         var comp = CSharpCompilation.Create("issue203_behavior_" + System.Guid.NewGuid().ToString("N"),
             [tree], refs, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var ms = new MemoryStream();

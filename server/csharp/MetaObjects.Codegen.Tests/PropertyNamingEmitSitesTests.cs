@@ -230,7 +230,7 @@ public class PropertyNamingEmitSitesTests
         paths.Add(typeof(Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions).Assembly.Location);
         paths.Add(typeof(Microsoft.EntityFrameworkCore.PrimaryKeyAttribute).Assembly.Location);
         paths.Add(typeof(MetaObjects.AspNetCore.ListQueryParser).Assembly.Location);
-        var refs = paths.Where(File.Exists).Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+        var refs = paths.Where(File.Exists).Select(SharedReferences.FromFile).ToList();
         var comp = CSharpCompilation.Create("all_sites_" + Guid.NewGuid().ToString("N"), trees, refs,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         return comp.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)

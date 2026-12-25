@@ -306,10 +306,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -757,7 +758,10 @@
             "maxLength": 100
           },
           "bio": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 1000
           },
           "createdAt": {
@@ -766,7 +770,10 @@
             "description": "An instant. A value with no offset is read as UTC."
           },
           "issuedCurrency": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 3
           }
         },

@@ -1,0 +1,19 @@
+name: owned-list-or
+description: >
+  The tenant term stands outside the caller's `or`: no branch of it reaches another tenant's
+  rows.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/projects?filter[or][0][name][eq]=Comet&filter[or][1][category][eq]=app&sort=id:asc"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { ids: [2] }
+  - id: r2
+    method: GET
+    path: "/api/projects?filter[or][0][name][eq]=Comet&filter[or][1][name][eq]=Apollo%20Two"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { empty: true }

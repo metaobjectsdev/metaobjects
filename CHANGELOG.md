@@ -10,7 +10,312 @@ here.**
 
 ## [Unreleased]
 
-### Added
+- **sdk: a `snapshotServer` block in `.metaobjects/settings.json`.** It names the server the generated
+  deploy scripts send the metadata snapshot to: its `address`, the name of the `key` its token is kept
+  under, and optionally the `store` that keeps the key. `resolveSnapshotStore(settings)` returns that
+  store. Settings without the block mean what they did.
+- **docs: how a snapshot is sent.** The format page now states what a server that reads snapshots
+  receives (one HTTPS `POST` of the file with a bearer token, any 2xx is success), with the plain
+  command for a pipeline ([Sending a snapshot](docs/features/metadata-snapshot-format.md#sending-a-snapshot)).
+
+## [1.3.6] — 2026-12-24
+
+_npm `1.3.6` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.6`, NuGet `1.3.6`, Maven Central `8.3.6` and crates.io `1.3.6`._
+
+**A one-off exception to the patch rule.** The compatibility policy puts a new command or a new
+public API in a MINOR release, and it still does. By the owner's decision of 2026-12-23, this patch
+ships the runnable Java jar below (a new command, and the `metaobjects-codegen-base` and
+`metaobjects-metadata` classes its runner moved into), together with
+`metaobjects generator new` and `route_surface` (Python), `GenContext.generators` (TypeScript
+codegen) and the `viewSelectsStar` export of `migrate-ts`. This does not change the rule or set a
+precedent. `metamodelVersion` stays `1.3`: nothing in this release adds, removes or changes
+modelling vocabulary.
+
+- **java: Java codegen without Maven, from a runnable jar.** `metaobjects-codegen-spring` now
+  publishes a second jar, classifier `cli` (`metaobjects-codegen-spring-8.3.6-cli.jar`), that runs
+  the Java generators on a model file: `java -jar ...-cli.jar gen --model build/meta.json
+  --generators names,value-object,dto --out src-gen`. A project that builds with Ant, Gradle or
+  plain `javac` gets its `<Entity>Names` constants, DTOs and shared enums without a `pom.xml`. It
+  is the Maven plugin's runner, moved where both can call it (the `requires` check, the model
+  refusals, `.metaobjects/config.json`, the hash manifest and the hand-edit refusal), so one model
+  gives byte-identical files through `mvn metaobjects:generate` and through the jar. The plugin
+  behaves as before. The jar runs the Java generators only and is published to Maven Central only.
+  Usage, the compile classpath of the output and an Ant target:
+  [docs/ports/java.md](docs/ports/java.md#without-maven-ant-gradle-plain-java).
+
+- **python: `metaobjects generator new` scaffolds a generator you own.**
+  `metaobjects generator new <name> [--scope entity|package|model] [--force] [--no-wire]` writes a
+  working generator under `codegen/generators/` and prints the config entry to add, as
+  `meta generator new` does in TypeScript.
+
+- **python: `route_surface(entity, api_prefix)` gives the routes generated code serves.** It returns
+  an entity's collection path, item path, id field and verbs, so your own generator can name the
+  routes without re-deriving them. For a served `object.report` it returns the path the router
+  serves, which follows the default naming rule and not the report's `@collectionName`. Python
+  only; TypeScript has no equivalent.
+
+- **python, C#: `metaobjects gen` and `dotnet meta gen` load the model once.** They loaded it twice
+  in the default (lenient) mode. The unknown-attribute warnings now come from the one load, and
+  errors, warnings, their order and exit codes are unchanged. On a 200-entity model a run takes
+  between a third and a half less time in Python and about a seventh less in C#.
+
+- **verify: `rules.permissions.names` no longer judges a dependency's operations.** Under `advise`
+  or `require`, the business-rules gate reported an operation with no `@permission`, or a
+  transition's derived command, even when it came from a dependency package the project loads but
+  does not own. The project cannot edit a publisher's contract, so under `require` it could never
+  pass. The check now skips an operation a dependency declares, and the command derived from a
+  dependency's transition for a dependency's entity, in TypeScript, Python, Java, Kotlin and C#.
+  The project's own are still reported, including what it adds by overlay. The lifecycle warnings
+  are unchanged. Rust does not load dependency snapshots, so it was never affected. A new rules arm
+  in `fixtures/dependency-conformance/` pins it.
+
+- **cli: `meta verify --templates` and `meta prompt-snapshot` read the template directory from
+  `templates` in `metaobjects.config.ts`.** They always looked in `prompts/`, while the Python port
+  reads the same `templates` key from `metaobjects.config.yaml`, so a project whose bodies live
+  elsewhere failed only in TypeScript. The key is relative to the config file. An explicit
+  `--prompts <dir>` still wins, and with neither the default stays `prompts/`. An unresolved ref's
+  or partial's `ERR_PARTIAL_UNRESOLVED` names the directory it searched and where that directory
+  came from.
+
+- **cli: `meta init --server python|java|kotlin|csharp|rust` no longer writes a TypeScript
+  project.** The full scaffold (`metaobjects.config.ts`, `codegen/generators/`) is read by nothing
+  those ports run, so a `--server` list with no TypeScript server now exits 2, writes nothing, and
+  names that port's own init (`metaobjects init`, `mvn metaobjects:init`, `dotnet meta init`,
+  `cargo meta init`) or `meta init --docs-only --server <port>` for the agent context alone.
+  `--docs-only` and `--config-only` are unchanged, as is a stack that includes `typescript`.
+
+- **`meta gen` merges a hand edit on a fresh clone.** The snapshot bodies in
+  `.metaobjects/.gen-state/` are gitignored, so a clone or a CI runner had nothing to merge an
+  edited generated file against and refused it. `meta gen` now rebuilds the last generated text
+  from the metadata committed at HEAD, in memory, and merges when that text hashes to the committed
+  `.hashes/` record. It reads HEAD only, so a shallow clone works. The file is still refused, with
+  the same message, when there is no git repository or commit, when the generators or the config
+  differ from HEAD, or when the hash does not match. TypeScript only.
+
+- **TypeScript (`cli`): `meta verify` advises against `SELECT *` in a hand-written view.** Postgres
+  expands `*` when the view is created, so a column added to a table later makes the live view
+  drift. `meta verify` now names each `@sql` view whose column list has `*` or `alias.*` (rule
+  `view-selects-star`) and says to list the columns. It never changes the exit code, and is not
+  given for SQLite or D1, which expand `*` on read. `migrate-ts` exports `viewSelectsStar`.
+
+- **TypeScript (`cli`): `meta verify --db` builds the Postgres scratch schema once per run.** The
+  drift comparison and the committed-snapshot check now share one scratch catalog when both ask for
+  the same expected schema; a different schema still builds its own. Results and messages do not
+  change.
+
+- **TypeScript: a create stores an explicit null.** The generated routes, create functions and service
+  now take `null` for a field that is not required, and the create stores NULL, even when the field has a
+  `@default`. Leaving the field out still gives the default, a required field still refuses null, and an
+  `@autoSet` timestamp is still stamped. The generated `node:sqlite` module does the same. Before this,
+  null was a 400 on the routes and was read as "left out" by the SQLite module.
+  **What your code already imports does not change.** `<Entity>InsertSchema`, `<Entity>Create` and the
+  generated form are as in 1.3.5 and take no null. A required field made with
+  `<Entity>InsertSchema.shape.status.unwrap()` still refuses a missing value and a null, and a value typed
+  `<Entity>Create` still goes into `create<Entity>`.
+  An entity with a field that takes null also gets **`<Entity>InsertWithNullsSchema`**: the insert schema
+  plus null for those fields. The generated code parses a create with it; use it where your own code should
+  take null too. For an entity with an `@autoSet` field, `<Entity>InsertPreservingWithNullsSchema` is the
+  same thing for `insertPreserving<Entity>`. For a subtype of a single-table hierarchy,
+  `<Subtype>InsertWithNullsSchema` leaves out the discriminator and `<Subtype>InsertWithNullsBaseSchema`
+  keeps it. The plain contracts and the `node:sqlite` module name the type `<Entity>CreateWithNulls`, and
+  the plain contracts add `parse<Entity>CreateWithNulls`.
+  An owned generator from an earlier release (`meta eject`) keeps working, and what it writes refuses null
+  as in 1.3.5. If you own the entity generator, or give `entityFile()` a `writer` that overrides
+  `writeValidators`, `compose`, `writeTableModule` or `writeShape`, even one that calls `super`, the
+  packaged generators beside it also refuse null on a create, as in 1.3.5.
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+  The Python port does not store the null yet.
+- **cli: `meta eject` and `meta gen` warn when a tsconfig's `rootDir` leaves out `codegen/runtime/`.**
+  An ejected `entity` or `routes` generator imports the owned HTTP adapter from there, so a project
+  that compiles with `rootDir: "src"` generated and verified green while its own `tsc` failed with
+  `TS6059`. The warning names the tsconfig and the way out: `runtimeImport:
+  "@metaobjectsdev/runtime-ts"` on those generators, plus `npm i -D @types/qs`. It never changes an
+  exit code. The settings are read with the project's own `typescript`, so comments and `extends`
+  count, and nothing is said when they cannot be read. `meta eject --format json` and `toon` carry it
+  in a new `warnings` list. The
+  [1.2 to 1.3 guide](docs/features/migrations/owned-generators-1.2-to-1.3.md) covers the case.
+- **codegen-ts-react, react: a generated form's number inputs submit numbers.** An integer,
+  long, double, float or currency input submitted its text, so the generated Zod schema refused
+  every value typed into it. It now submits a number. An emptied optional input is still omitted
+  on create and sent as `null` on edit, never 0 or NaN, and a decimal still submits text. The fix
+  for a form's ordinary inputs is in `useEntityForm`; inputs inside a nested value object, and
+  numeric fields shown with another view such as `view.textarea`, are fixed in the generated
+  form. Generated-output change — regenerate to pick it
+  up; three-way merge preserves hand edits.
+  (See Upgrading.)
+
+- **codegen-ts-react: a create form is checked against the fields it shows.** A required field the
+  form leaves out (`@formExclude`, a credential, an assigned primary key) made every create fail
+  in the browser with no message. The form's create check now covers only the fields it holds,
+  and the cross-field rules that read only those. The server's check is unchanged: it still
+  refuses a create without the field, and the generated form's doc comment names each one.
+  Generated-output change — regenerate to pick it
+  up; three-way merge preserves hand edits.
+  (See Upgrading.)
+
+- **tanstack: a grid no longer treats a total of 0 as known while it is loading.** A generated
+  grid hook returns `rowCount: 0` until the first response, and `<EntityGrid>` took that as the
+  real total. While `isLoading` is true it now treats a `rowCount` of 0 as not known yet: a user
+  who has paged forward keeps the pager, which reads "Total unknown" until the page arrives. A 0
+  after loading is still a real 0. `rowCount` also accepts `undefined`, for a grid whose state you
+  own. Generated code does not change.
+
+- **TypeScript: the generated `node:sqlite` queries find a row by its unique key, and sorted pages are
+  stable.** `nodeSqliteQueriesFile()` (preview) now writes a `find<Entity>By<Key>` for each
+  `identity.secondary`, for example `findUserByEmail(db, email)`. A key with a `@where` or an `@expr`
+  gets none. A list given a `sort` orders rows with equal values by primary key, so a page never
+  repeats or skips one. Lists filter and sort by the fields marked `@filterable` and `@sortable`, which
+  the TypeScript guide now explains. `node-sqlite-support.ts` and every `<Entity>.sqlite.ts` change.
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+- **codegen-ts: the shared enums module exports its members without zod.** `enums.ts` now emits
+  `export const <E>Values = [...] as const;` beside each shared enum and builds `<E>Enum` from it,
+  marked `/* @__PURE__ */`. A browser bundle that imports only `<E>Values` carries no zod.
+  `<E>Enum` and the union type are unchanged. Regenerate to pick it up; an ejected `enums-file.ts`
+  keeps its own output.
+
+- **codegen-ts: the strict contract schema lists a small integer range as a closed set.** With
+  `jsonSchemaFile({ profile: "strict" })`, a `field.int` whose declared range (`@min` and `@max` on a
+  `validator.numeric`) holds at most 16 values is written as an integer `enum` instead of
+  "Minimum: … Maximum: …" prose, so a structured-output host can enforce it. Wider ranges are
+  unchanged, and `maxIntegerEnumValues` moves the limit (`0` turns it off). **Regenerated strict
+  schemas change** for such fields: commit the new files, or `meta verify --codegen` reports drift.
+
+- **C#: a list can be limited to the fields you mark sortable.** By default a generated C# list sorts on
+  every scalar field that is not a credential, and a sort on a column with no index reads the whole
+  table. With `new RoutesGenerator { Sort = RoutesSort.Declared }` it accepts only fields with
+  `@sortable: true`, or `@filterable: true` and no `@sortable`, and answers any other with
+  `400 invalid_sort`, as the TypeScript routes do. The default is unchanged.
+
+- **Every port: the `[filterable-without-index]` warning covers sorting and knows `index.lookup`.** A
+  field with `@sortable: true` and no index now gets the warning too. A field that an `index.lookup`
+  starts with no longer gets it. The message now recommends an `index.lookup`; it used to recommend
+  `@db.indexed`, which silences the warning but creates no index. You may see new warnings on fields
+  you sort by. They fail nothing.
+
+- **A project that has written only requirements can publish them as a shared model.** On a model
+  with no object, `meta gen` stopped before any generator ran, so `sharedModelFile()` with
+  `requirements: true` wrote nothing and the run still exited 0; `meta verify --codegen` could not
+  see an out-of-date artifact either. Generators that need no entity now run on such a model, and
+  the drift gate covers what they write. The generators that render entities still write nothing,
+  and a run that generates nothing still says "No entities to generate". `metaobjects gen` (Python)
+  already published such a model but printed that warning beside the files; it no longer does.
+
+- **The skills' first pages are shorter.** Seven passages that repeated a page's own Essentials or
+  a reference are gone, and long examples moved to the reference they belong with: the JSON-column
+  lines, the prompt payload example (now one page that every stack installs) and the CI ratchet scripts. An
+  agent reads less before it starts, and no rule changed.
+
+- **codegen-ts: a filtered `rulesNamesFile()` no longer writes an operation it cannot place into
+  every file.** An operation with no target to derive (a query from one `object.value` to another,
+  no `@objectRef`) passed every entry's filter, so splitting the names across targets wrote it into
+  each of them. It now goes with its package: a filtered entry writes it when its filter keeps an
+  object of that package, and when every entry is filtered and none keeps one, `meta gen` warns
+  once and names the operation. An unfiltered entry's output is unchanged. `GenContext` gains
+  `generators`, the run's configured list, so a generator can see its peers.
+
+- **Kotlin (`codegen-kotlin`): generated controllers and repositories run fewer queries and check a
+  request before they open a transaction.** On PostgreSQL a create is one `INSERT … RETURNING`, not
+  an `INSERT` and then a `SELECT`; on another database, and for an entity read through a view, it
+  still reads the row back. A many-to-many read selects the target's columns only, not the
+  junction's. A request refused with a 400 (a bad body, filter, sort or limit) no longer opens a
+  transaction. Response bodies, status codes and error text are unchanged. Generated-output change —
+  regenerate to pick it up; three-way merge preserves hand edits. (See Upgrading.)
+
+- **Kotlin (`codegen-kotlin`): four optional additions to the generated repository.** In the
+  `<args>` of `KotlinRepositoryGenerator`: `emitIndexFinders` writes one `findBy…` per key and
+  lookup index the model declares, `emitFindAll` writes `findAll()`, `emitColumnWriter` writes a
+  public `writeColumns(stmt, dto)` for your own inserts and upserts, and `emitTransactionHook` runs
+  every method in an `inTransaction` you can override. Each is off by default, and generated output
+  is unchanged when all are off. See `docs/ports/kotlin.md`.
+
+- **Kotlin (`codegen-kotlin`): the entity generator can write a builder on a projection.** Set
+  `<emitProjectionBuilder>true</emitProjectionBuilder>` in the `<args>` of `KotlinEntityGenerator`
+  and each `object.projection` data class gets the nested `Builder` and `builder()` that entities
+  and value objects already have, for a Java caller that builds one itself. Off by default, and
+  generated output is unchanged when it is off. The row of an `object.report` never has one.
+
+- **Kotlin (`codegen-kotlin`): the repository of an entity with a field that is both `@required`
+  and `@autoSet` compiles.** Its `applyAutoSetColumns` wrote a nullable value into a non-null
+  column. `insertPreserving` now refuses a missing value for such a field by name.
+
+- **Java (`codegen-spring`): the value-object generator can write `toBuilder()`.** Set
+  `<emitToBuilder>true</emitToBuilder>` in its `<args>` and each generated value-object record that
+  has a `builder()` also has `toBuilder()`, a builder that starts from the record's own values. Off
+  by default, and generated output is unchanged when it is off. A record with a component named
+  `toBuilder` keeps its `builder()` and gets no copy method.
+
+- **Java (`codegen-spring`): `mvn metaobjects:eject` hands over the text of an enum declaration.**
+  `dto`, `value-object` and `output-parser` now copy `SpringEnumWriter`, which writes every enum
+  those generators emit: a shared enum's own file and an enum nested in a record. Before, the text
+  stayed in the packaged `SpringTypeMapper`, so an owned generator could not change it. Generated
+  output is unchanged. `SpringTypeMapper.writeEnumDeclaration` is deprecated and still works, so a
+  copy ejected earlier compiles as it is.
+
+- **Maven plugin: the Kotlin parser is downloaded only when there is Kotlin to check.** Since the
+  `ERR_GEN_SYNTAX` check arrived, `metaobjects-maven-plugin` pulled in the Kotlin compiler (61 MB)
+  for every project, Java-only ones included. The check still runs by default, but the parser,
+  `org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.24`, is now fetched through Maven the first
+  time `generate` or `verify` has a `.kt` file to check, using your `settings.xml`, mirrors and
+  local repository. A first install of the plugin goes from about 73 MB to about 9 MB.
+  `metaobjects-metadata` also no longer depends on `xercesImpl`, `xml-apis` or
+  `commons-collections4`, which it did not use. (See Upgrading.)
+
+- **rust: a provider subtype with `extendsBase` may no longer redeclare a base attribute under its
+  own name.** The Rust registry exempted every attribute that shared a name with `<type>.base` from
+  the ADR-0062 ownership check once `extendsBase` was set, so it accepted a provider definition
+  TypeScript and C# refuse with `ERR_PROVIDER_ATTR_SHADOW`. Reading a provider definition now
+  refuses a subtype that redeclares an attribute of a base another provider registered, identical
+  or not, and the registry exempts only an attribute identical to the base's. A plain fold
+  registers as before. `TypeDefinition` is unchanged.
+
+- **metamodel: the `operation.*`, `transition.action` and `api.operational` descriptions no longer
+  say "no shell is generated yet".** `meta types --detail` repeated it for `@permission`, `@public`,
+  `@errors` and `@condition`, though the `service` generator writes that shell. Wording only:
+  `metamodelVersion` does not move.
+
+### Upgrading from 1.3.5
+
+- **Generated forms:** upgrade `@metaobjectsdev/react` together with the generators. A form of your
+  own that uses `useEntityForm` now receives a number from `form.input.<field>` for integer, long,
+  double, float and currency fields, so remove any conversion that expects a string. When a form's
+  doc comment lists fields under "Not shown here", add their values in `onSubmit` before you send
+  the create.
+- **Strict JSON schemas:** a small declared integer range is now an `enum`. Commit the regenerated
+  files, or `meta verify --codegen` reports drift.
+- **Kotlin, regenerated controllers and repositories:** the new code calls Exposed's
+  `insertReturning`, which the documented version (0.55.0) and 1.x have. On an older 0.x without
+  it, move Exposed up before you regenerate.
+- **Maven plugin, offline Kotlin builds:** a Kotlin project whose build runs offline must have the
+  parser in its local repository first
+  (`mvn dependency:get -Dartifact=org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.24`); without
+  it the goal fails and names the artifact.
+- **`metaobjects-metadata` dependencies:** an application that used Xerces, `xml-apis` or Commons
+  Collections 4 only because `metaobjects-metadata` brought it in must now declare it itself.
+- **Coming from 1.3.4: a generated list route refuses `?limit=` above 1,000.** Since 1.3.5 it answers
+  `400 limit_too_large` unless `api.pagination.maxLimit` is set higher (see the 1.3.5 entry).
+
+## [1.3.5] — 2026-12-22
+
+_npm `1.3.5` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.5`, NuGet `1.3.5`, Maven Central `8.3.5` and crates.io `1.3.5`._
+
+- **cli: `meta migrate --db` and `meta verify --db` open a local SQLite file on Node with no driver
+  installed.** When `@libsql/kysely-libsql` is not installed and the URL is a `file:` path or
+  `:memory:`, the CLI now uses Node's built-in `node:sqlite` (Node 22.13 or later). An installed
+  libsql driver still wins, and a remote `libsql:` URL still needs it. On an older Node the
+  missing-driver error is the same and now also names the Node version that needs no driver.
+  `meta verify --replay` still needs the libsql driver.
+
+- **codegen-ts: a run with no project no longer fills the scratch directory.** `runGen` without a
+  `projectRoot` keeps its gen-state in `$DEV_SCRATCH` (else the system temp directory) as
+  `meta-gen-state-<pid>`, and removed it only on the process's `exit` event. A `bun test` process
+  never fires `exit`, and neither does a killed one, so every test process that generated with no
+  project left up to ~120 MiB behind; on a shared RAM-backed scratch area they ran it out of space.
+  The first such run in a process now also removes leftover `meta-gen-state-<pid>` directories,
+  and the first `runGen` of any kind in a process removes leftover `meta-gen-untracked-<pid>-…`
+  ones: those that the current user owns, whose processes no longer exist and that have not
+  changed for 15 minutes. `scripts/ci-local.sh` also gives each run its own `$DEV_SCRATCH`
+  subdirectory and deletes it at the end, removing those of earlier runs that were killed.
 
 - **C#: routes for declared operations (`service` and `service-routes`).** A command or query
   under an `api.operational` (ADR-0066) is now mounted by the C# port, as TypeScript's
@@ -30,6 +335,171 @@ here.**
   at generation with a message that names it, as on the JVM and in Python. The api-contract
   `operations/` sub-corpus now runs in the C# generated lane too. See `docs/ports/csharp.md`,
   "Declared operations". No metadata vocabulary changes.
+
+- **C#: guarded CRUD routes (`api.guard`), the 401 refusal rule, `init` default and `verify` advisory.**
+  `NeutralConfig` reads `api.guard` (`"required"` | `"open"`, refusing any other value). Under
+  `api.guard: required`, `service` emits `I<Stem>Policy<TActor>` and `<Stem>Service.Permissions`
+  for every package with served CRUD routes (even with no declared operations), and `routes`
+  requires `service` in the same run and emits `Map<Entity>Routes<TActor>(actorOf, prefix)`,
+  failing at startup (`RouteGuard.EnsurePolicyRegistered`) if the policy is not registered in DI
+  and asking per verb for `<package>.<Entity>.<verb>` (PUT asks `update`, M:N asks the target's
+  `list`, projections/reports keep `405 method_not_allowed` before permission, TPH subtypes ask
+  their own concrete names, never passing a row). `ServiceRefusal.Denied` in `MetaObjects.AspNetCore`
+  answers `401 {"error": "unauthenticated"}` when no actor is present and `403 {"error": "forbidden"}`
+  when an actor is present across both declared operations and derived CRUD. `dotnet meta init`
+  writes `"api": { "guard": "required" }`, and `dotnet meta verify` emits the non-failing advisory
+  `WARN_ROUTES_UNGUARDED` when `api.guard` is absent and `routes` or `service-routes` is wired.
+  Gated by the 12-scenario `fixtures/api-contract-conformance/guarded/` sub-corpus in the C#
+  generated lane and the Roslyn compile gate under `api.guard: required`. Generated-output change —
+  regenerate to pick it up; `dotnet meta gen` has no three-way merge and refuses to overwrite a
+  hand-edited file, naming it.
+
+- **Default page ceiling of 1000 across all six ports, OpenAPI `maximum`, and server-paged grids.**
+  A generated entity or projection list route in a project that sets no `api.pagination` now
+  enforces a default maximum of 1000 rows (alongside the existing default page size of 50) in
+  TypeScript (`@metaobjectsdev/runtime-ts` Fastify, Hono, ObjectManager and service mounts), C#,
+  Java, Kotlin, Python and Rust (`DEFAULT_MAX_PAGE_LIMIT = 1000` / `DEFAULT_MAX_LIMIT = 1000`):
+  an explicit `?limit=` above 1000 answers `400 { "error": "limit_too_large", "maxLimit": 1000 }`,
+  reusing the existing `api.pagination` refusal path, and negative limits are refused with
+  `400 pagination.invalid_value` in every port. The OpenAPI document now always writes `maximum`
+  and the `limit_too_large` description on every non-report list `limit` parameter (1000 by
+  default, or `api.pagination.maxLimit` when configured). The retired `unbounded-list-pages`
+  advisory is removed from Python (`metaobjects verify`) and Maven (`mvn metaobjects:verify`),
+  matching TypeScript and C#. On the UI tier: generated TanStack and Angular grids and
+  `@metaobjectsdev/runtime-web`'s `buildGrid()` clamp their page size to the server ceiling;
+  `@metaobjectsdev/tanstack`'s `<EntityGrid>` displays the total row count beside its pager;
+  `@metaobjectsdev/angular`'s `<mo-entity-grid>` adds server-driven page controls (`pageIndex`,
+  `pageSize`, `pageChange`, Prev/Next and total count), `codegen-ts-angular`'s generated services
+  add `listPage()` (`withCount=1`) and generated `<Entity>GridComponent` loads pages from the
+  server by default; and `examples/dynamic-grid` enforces the 50/1000 defaults when `api.pagination`
+  is absent. Pinned across all six ports by the new `api-contract-conformance` core scenario
+  `list-limit-over-default-max`. Generated-output change — regenerate to pick it up; three-way
+  merge preserves hand edits. No metadata vocabulary changes.
+
+- **codegen-ts: an entity with a filterable field named `limit`, `offset` or `sort` compiles.** Its
+  generated filter type declared the name twice. Filter on such a field inside `and` or `or`; at the
+  top level the name is still the list option.
+
+- **The fit assessment no longer has a "do not adopt" answer** (assessment prompt v3). It
+  recommends how far to take MetaObjects: metadata only (the model declared beside the code, for
+  generated documentation, with no application code changed), a contract
+  spine, generators, or full. It counts seams inside one app as fit: a file one program writes and
+  another reads, JSON a server sends to a page, JSON a command prints for scripts, a file or
+  event-log store, and messages built from objects. A project needs no database, no second
+  service and no drift history. Something MetaObjects does not ship is reported as a sized work
+  item, and capability claims stay capped to what ships. The JSON twin's `recommended_scope` is
+  now `recommended_tier` (`metadata-only | contract-spine | generators | full`), `partial` is
+  `generators`, and gaps are listed under `work_items`. The docs say that a new app should start
+  its object model in MetaObjects, and `examples/small-app/` is a worked example with no
+  database: a shell script writing JSON lines, a TypeScript server, a browser page and a
+  command, on one declared model (`docs/recipes/small-app-file-store.md`).
+
+- **Contract: derived CRUD permission points, `api.guard` and the 401 rule.**
+  [ADR-0066 Amendment 1](spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md#amendment-1-2026-12-19-derived-crud-permission-points-apiguard-and-the-401-rule)
+  and [ADR-0067 §7](spec/decisions/ADR-0067-layering-and-the-service-seam.md#7-the-actor) specify
+  the language-neutral contract for `api.guard: required | open` (no new vocabulary;
+  `metamodelVersion` unchanged), derived CRUD permission points (`<package>.<Entity>.<verb>`,
+  `PUT` asking `update`, M:N traversals asking the target's `list`, projections and reports under
+  their own names with writes staying `405 method_not_allowed` before permission, TPH subtypes
+  under their own names, no row passed to the policy), and the 401 `unauthenticated` vs. 403
+  `forbidden` refusal rule across every permission point. Pinned by the new 12-scenario
+  `fixtures/api-contract-conformance/guarded/` sub-corpus (each port wires `api.guard`, the 401
+  rule and its runner in its own PR).
+
+- **TypeScript: guarded CRUD routes, `api.guard`, and the 401 rule.** Implements
+  [ADR-0066 Amendment 1](spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md#amendment-1-2026-12-19-derived-crud-permission-points-apiguard-and-the-401-rule)
+  in the TypeScript port:
+  - `.metaobjects/config.json` accepts `api.guard: "required" | "open"` (refusing any other value
+    or type); `meta init` writes `"guard": "required"`; `meta verify` emits the advisory
+    `WARN_ROUTES_UNGUARDED` when a routes or service-routes generator is wired and `api.guard` is
+    absent.
+  - `checkPermission` in `@metaobjectsdev/runtime-ts/service` answers `401 {"error": "unauthenticated"}`
+    when no actor is present and `403 {"error": "forbidden"}` when an actor is refused.
+  - Under `api.guard: required`, `serviceFile` calls `checkPermission` with `<package>.<Entity>.<verb>`
+    (and target `list` on M:N traversals, passing no row) and lists all CRUD permission names in
+    `<Pkg>Permission`; `serviceRoutesFile` and `serviceRoutesHonoFile` require `getActor`.
+  - Under `api.guard: required`, flat `routesFile`, `routesFileHono`, and `routes.index` require
+    `policy` and `getActor` at compile time, enforced per verb by `@metaobjectsdev/runtime-ts`
+    (`drizzle-fastify` and `hono`, keeping read-only write verbs at `405` before permission checks).
+  - `openApiFile` documents `security` (default bearer scheme, overridable via `securitySchemes`
+    and `security`), `401`, and `403` on every guarded route, pinned by
+    `fixtures/contract-conformance/guarded/`.
+  - TypeScript generated lanes (flat Fastify, flat Hono, service Fastify, service Hono) pass
+    `fixtures/api-contract-conformance/guarded/`, plus positive and negative compile gates.
+
+- **`meta init --with-plain-contracts`: a scaffold for a package that ships no added dependency.** This
+  is the one new `init` flag in this patch. It wires `plainContracts()` into a target of its own
+  (`runtime: false`), declares the MetaObjects packages in `devDependencies` only, and adds no ORM, zod,
+  runtime package or database driver. TypeScript only. See
+  [Business rules](docs/features/business-rules.md#contracts-with-no-run-time-dependency-typescript).
+
+- **Java and Kotlin: routes for declared operations (`service` and `service-routes`).** A command or
+  query under an `api.operational` (ADR-0066) is now mounted by both JVM ports, as TypeScript's
+  `service-routes` mounts it, at its `binding.rest` method and path (or the derived one). Per metadata
+  package the `service` generator writes `<Stem>Bodies` (the interface you implement, one method per
+  operation), `<Stem>Policy` (when an operation asks a permission) and the generated `<Stem>Service`,
+  which asks the policy and then calls your body. `service-routes` writes a Spring `<Stem>ServiceRoutes`
+  over it: it reads the input from the body, or from the query string for a GET or DELETE, fills a
+  keyed operation's key from the path, and refuses an undeclared key (`400 unknown_fields`) or a failed
+  constraint (`400 validation`, every issue listed) before the permission point (`403 forbidden`). A
+  body refuses with one of the operation's `@errors` as `409`, and a command with no output answers
+  `204`. Both generators are ejectable. The JVM ports have no service layer yet, so an operation that
+  needs one (`@transitions`, or a command that answers its target's row) is refused at generation with
+  a message that names it, and a keyed body reads its own row. The service layer will sit under
+  `<Stem>Service` without changing the interfaces you implement. Kotlin's generator registry gains the
+  `service` layer to match. Gated by the new api-contract `operations/` sub-corpus (9 scenarios), run
+  in the TypeScript, Java and Kotlin generated lanes. See `docs/ports/java.md` and
+  `docs/ports/kotlin.md`, "Declared operations". No metadata vocabulary changes.
+
+- **Java and Kotlin: guarded CRUD routes (`api.guard: required`) and the 401 rule.**
+  `NeutralConfig` and `ApiSettings` now parse `api.guard` (`"required"` | `"open"`, refusing any
+  other value). Under `api.guard: required`, `SpringServiceGenerator` and `KotlinServiceGenerator`
+  emit `<Stem>Policy<A>` (with every derived CRUD permission point in `PERMISSIONS`, even for
+  packages with no declared operations), `SpringControllerGenerator` and
+  `KotlinSpringControllerGenerator` emit per-package `Actors<A>` and inject `<Stem>Policy<A>` and
+  `Actors<A>` into every generated controller (Spring fails to start without both beans), checking
+  `<package>.<Entity>.<verb>` on every verb (`PUT` asks `update`, M:N asks target `list`,
+  projections/reports keep `405 method_not_allowed` before permission, TPH subtypes use their own
+  concrete names) with no row passed. All Java and Kotlin permission points now answer
+  `401 {"error": "unauthenticated"}` when refused with no actor and `403 {"error": "forbidden"}`
+  with an actor. `mvn metaobjects:init` writes `"api": { "guard": "required" }`, `metaobjects:generate`
+  requires `service` alongside `routes` under `required`, and `metaobjects:verify` emits the
+  non-failing `WARN_ROUTES_UNGUARDED` advisory when `api.guard` is absent. Both Java and Kotlin
+  generated lanes pass `fixtures/api-contract-conformance/guarded/`.
+
+- **`meta validate <Object> [file]` (preview): check JSON against the model from a shell script.** This
+  is the one new command in this patch, in the Node CLI only. It reads one document from a file or
+  stdin, or one per line with `--jsonl`, and holds it to the rules the model declares for the object,
+  in the TypeScript port's wire form. Each problem is one `<file>:<line>: <path>: <reason>` line on
+  stderr; the exit code is 0 for valid, 1 for invalid and 2 when nothing was checked, such as an unknown
+  object name. See [Business rules](docs/features/business-rules.md#the-same-rules-from-a-shell-script).
+
+- **codegen-ts: `nodeSqliteQueriesFile()` writes the query functions for Node's built-in
+  `node:sqlite`, with no package to install.** It is a new, opt-in generator (`node-sqlite-queries`)
+  in preview, for `dialect: "sqlite"`. Each `<Entity>.sqlite.ts` has functions named as
+  `queriesFile()` names them, as parameterised SQL over a `DatabaseSync` you pass in. Its list
+  functions also apply the filters, sorts and page ceiling of the generated routes, where
+  `queriesFile()`'s take only `limit` and `offset`. `meta eject node-sqlite-queries` copies it into your repo.
+
+- **`openApiFile` documents declared operations (TypeScript).** The commands and queries of an
+  `api.operational` are in `openapi.json` at the method and path the `service-routes` generator
+  mounts them on, with their input (query parameters for a `GET` or `DELETE`, else the body; a key
+  the input borrows is the path parameter, and the body is `<Operation>Request` without it), their
+  output (`204` for a command with none), and their refusals: `400`, `403` when a `@permission` is
+  declared, `404` when keyed, and for every command a `409` whose examples are its transition codes
+  and its `@errors`. An operation bound to a route the document already holds stops the run
+  with `ERR_CONTRACT_NAME_COLLISION`. A model with no `api.operational` gets the same bytes as
+  before. New contract-conformance cases `rules`, `operations-bearer` and
+  `error-operation-route-collision`, each validated against the OpenAPI 3.1 schema.
+
+- **TypeScript (preview): contracts with no run-time dependency.** The new generator `plainContracts()` (stable
+  name `plain-contracts`, ejectable) writes an interface and a `parse<Name>()` validator for each
+  entity, projection, value object and discriminator base, and no generated file imports a package.
+  The parsers enforce the rules the Zod contracts enforce and list every problem with its path; a
+  differential test holds the two to the same verdict. A value object's absent members follow the
+  project's `wire.nullMembers`. Opt-in: no existing generator's output changes. See
+  [Business rules](docs/features/business-rules.md#contracts-with-no-run-time-dependency-typescript).
+
 - **Python: routes for declared operations (`service` and `service-routes`).** A command or query
   under an `api.operational` (ADR-0066) is now mounted by the Python port, as TypeScript's
   `service-routes` and the JVM shells mount it, at its `binding.rest` method and path (or the derived
@@ -49,23 +519,100 @@ here.**
   owned generators that each emit the same file into the shared `_runtime/` package write it once
   instead of failing on a path collision. See `docs/ports/python.md`, "Declared operations". No metadata
   vocabulary changes.
-- **Java and Kotlin: routes for declared operations (`service` and `service-routes`).** A command or
-  query under an `api.operational` (ADR-0066) is now mounted by both JVM ports, as TypeScript's
-  `service-routes` mounts it, at its `binding.rest` method and path (or the derived one). Per metadata
-  package the `service` generator writes `<Stem>Bodies` (the interface you implement, one method per
-  operation), `<Stem>Policy` (when an operation asks a permission) and the generated `<Stem>Service`,
-  which asks the policy and then calls your body. `service-routes` writes a Spring `<Stem>ServiceRoutes`
-  over it: it reads the input from the body, or from the query string for a GET or DELETE, fills a
-  keyed operation's key from the path, and refuses an undeclared key (`400 unknown_fields`) or a failed
-  constraint (`400 validation`, every issue listed) before the permission point (`403 forbidden`). A
-  body refuses with one of the operation's `@errors` as `409`, and a command with no output answers
-  `204`. Both generators are ejectable. The JVM ports have no service layer yet, so an operation that
-  needs one (`@transitions`, or a command that answers its target's row) is refused at generation with
-  a message that names it, and a keyed body reads its own row. The service layer will sit under
-  `<Stem>Service` without changing the interfaces you implement. Kotlin's generator registry gains the
-  `service` layer to match. Gated by the new api-contract `operations/` sub-corpus (9 scenarios), run
-  in the TypeScript, Java and Kotlin generated lanes. See `docs/ports/java.md` and
-  `docs/ports/kotlin.md`, "Declared operations". No metadata vocabulary changes.
+
+- **Python: guarded derived CRUD routes (`api.guard: required`) and the 401 rule.**
+  `metaobjects.config.neutral_config` now parses and validates `api.guard` (`"required"` |
+  `"open"`), `metaobjects init` writes `"api": {"guard": "required"}` for new projects, and
+  `metaobjects verify` emits the non-failing `WARN_ROUTES_UNGUARDED` advisory when `routes` or
+  `service-routes` is wired and `api.guard` is absent. Under `api.guard: required`, `service`
+  emits `<Stem>Policy` and `<STEM>_PERMISSIONS` for every package with routed objects (even
+  without declared operations), `routes` requires `service` in the same run, and each generated
+  router exposes `include(app, *, policy, get_actor)` (both keywords required) and checks the
+  derived CRUD permission (`<package>.<Entity>.<verb>`, `PUT` asking `update`, M:N asking the
+  target's `list`, projections/reports under their own names with writes staying 405 before
+  permission, TPH subtypes under their own names, no row passed). `service_runtime.py` and the
+  generated service and router shells answer `401 {"error": "unauthenticated"}` when no actor is
+  present and `403 {"error": "forbidden"}` when an actor is refused. Gated by
+  `fixtures/api-contract-conformance/guarded/` in both output layouts. Generated-output change —
+  regenerate to pick it up.
+
+- **Python: `security_tests_generator` honors the project's `apiPrefix`.** The `api_prefix`
+  argument now defaults to `None`, so the prefix from `.metaobjects/config.json` applies unless
+  you pass one. Before, the generator used a fixed default prefix, so projects with a different
+  `apiPrefix` got security tests that targeted the wrong paths. Generated-output change for
+  projects that set a non-default `apiPrefix`: regenerate to pick it up.
+
+- **The four Rust crates require each other at exactly their own version.** A crate asked for
+  its sibling crates at that version or newer, so `cargo` could pair it with a later patch it was
+  never built against. The publish check on `main` did exactly that once 1.3.2 was on crates.io,
+  and failed. The crates are released together, and now resolve together.
+
+- **Rust: guarded CRUD routes (`api.guard`), the 401 rule, `init` default and `verify` advisory.**
+  `metaobjects` now parses and validates `api.guard: "required" | "open"` in
+  `.metaobjects/config.json`. Under `api.guard: "required"`, `rules-names` emits a `<pkg>_rules`
+  crate with derived CRUD `Permission` variants (`<package>.<Entity>.<verb>` for entities,
+  projections, reports and TPH subtypes, plus `<targetPackage>.<TargetEntity>.list` for M:N
+  traversals, exempt from `rules.permissions.names: require`), `service` requires `<Stem>Policy`
+  at compile time and checks the permission on every derived CRUD method with no row passed, and
+  `service-routes` passes the resolved actor into every guarded route handler. Across every
+  permission point (derived CRUD, derived transition commands and declared operations), a refusal
+  with no actor now answers `401 {"error": "unauthenticated"}` (`ServiceError::Unauthenticated`,
+  `ErrorCode::Unauthenticated`) and a refusal with an actor answers `403 {"error": "forbidden"}`.
+  `cargo meta init` writes `"api": { "guard": "required" }` for new projects, and `cargo meta
+  verify` emits the non-failing advisory `WARN_ROUTES_UNGUARDED` when `service-routes` is wired
+  and `api.guard` is absent (`"open"` is silent). The Rust API-contract runner now runs all 12
+  scenarios of `fixtures/api-contract-conformance/guarded/`.
+
+- **codegen-ts: `schemaModuleFile()` writes the model's SQLite DDL as a module your package can
+  import.** It is a new, opt-in generator (`schema-module`), in preview, for `dialect: "sqlite"`, the
+  only dialect it supports so far. It writes
+  `schema-module.ts` with `SCHEMA_SQL`, the text `meta schema --dialect sqlite` prints, and the table
+  and view names. Run it once on an empty database; use `meta migrate` to change an existing one.
+  `package`, `file` and `prefix` narrow and name the output. `@metaobjectsdev/migrate-ts/offline` now
+  also exports `planOffline` and `emit`.
+
+- **Agent context, route comments and repository integrity gate: declare operations instead of
+  hand-writing routes or authorization checks.** Rewrote the shipped skills
+  (`metaobjects-runtime-ui` in every port fragment, `metaobjects-codegen` and `choosing-layers`,
+  `metaobjects-audit`), the always-on rules block (`.metaobjects/AGENTS.md`), the five ports'
+  generated route doc comments (TypeScript Fastify/Hono and `routes.index`, C#, Java, Kotlin,
+  Python) and `docs/recipes/guarding-generated-routes.md` so none of them tell an agent to
+  hand-write routes, endpoints or authorization checks. For any rule beyond "is the caller signed
+  in" — including owner-scoped rows — they now direct agents to narrow or omit stock CRUD and
+  declare an `operation.command` or `operation.query` with `@permission` (served by `service` and
+  `service-routes` across all six ports), reading the actor (`ctx.actor` / `ctx.Actor` /
+  `ctx.actor()`) in the operation body. `metaobjects-audit` keeps authentication mechanisms bespoke
+  and flags typed handler authorization checks as `handwritten-authorization-check`. Extended the
+  shipped agent-context build check (`build-shipped-agent-context.ts --check`) with a
+  guidance-integrity check covering `agent-context/`, the shipped trees and the route-doc helpers:
+  it fails on forbidden hand-write phrasing near route, endpoint, verb, controller, auth or
+  permission-check terms (with `agent-context/shared/guidance-allowlist.yaml` for true negatives)
+  and on invisible or bidirectional Unicode (`U+200B`–`U+200F`, `U+202A`–`U+202E`, `U+2066`–`U+2069`, `U+FEFF`).
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits. No
+  metadata vocabulary changes.
+
+- **Rust, C#, Java, Kotlin, Python: new `security-tests` generator.** All five remaining ports now
+  ship the ejectable `security-tests` generator gated by `fixtures/security-tests-conformance/`,
+  mirroring TypeScript's HTTP security suite with zero MetaObjects runtime imports: xUnit over
+  ASP.NET Core + `EndpointDataSource` (C#), JUnit Jupiter over Spring `MockMvc` +
+  `RequestMappingHandlerMapping` (Java and Kotlin), pytest over FastAPI `TestClient` + `app.routes`
+  (Python), and `meta_security_tests` over axum `tower::ServiceExt::oneshot` (Rust; omits route
+  inventory because axum exposes no route table). New opt-in generator only: nothing changes for
+  projects that do not declare it.
+
+- **codegen-ts: new `security-tests` generator.** `securityTests()` (ejectable) and its cross-port
+  conformance corpus (`fixtures/security-tests-conformance/`) generate a runnable HTTP security test
+  file (`security/security.test.ts`, for `bun:test`, `vitest` or `jest`, with zero MetaObjects runtime
+  imports) that runs against an adopter-owned harness (`createApp`, `as`, `allow`). It proves every
+  guarded route answers `401` without an actor, `403` without the named permission, and neither with
+  it; every paginated list refuses `limit = maxLimit + 1` with `400 limit_too_large`; and the
+  framework serves no undeclared route (`onRoute` for Fastify, `app.routes` for Hono). New output
+  only: nothing changes for a project that does not declare the generator.
+
+- **TypeScript (`migrate-ts`): batch Postgres shadow view application under a single savepoint.**
+  `postgresShadowSchema` now applies all expected views together under one `SAVEPOINT` / `RELEASE SAVEPOINT` (3 statements per shadow pass on a clean schema instead of 3 per view) and falls back to the per-view savepoint loop only when the batch throws, keeping views that reference live-only relations isolated with identical shadow catalogs and drift results.
+
+- **C#: the YAML parser is `YamlDotNet` 18.1.2**, which fixes GHSA-r5w3-c3gf-w53h (a small YAML document with a self-aliasing anchored sequence used as a mapping key overflowed the stack and ended the process; versions before 18.1.2 are affected). No change to what authors' YAML means.
 
 ## [1.3.4] — 2026-12-13
 
@@ -411,11 +958,12 @@ there is described in full here. This list is where to start.
 - **Deprecated: `tsOnly` in `meta types --format json`.** It is still emitted through 1.3.x,
   derived from the new `implementedIn`, and is removed in 1.4. Read `implementedIn` instead.
 - **A template that names a variable not on its payload now raises at render time** instead of
-  rendering the variable as empty. Regenerate, and fix the name the error reports. The generated
-  render helpers change on regenerate: they pass the payload's field tree to the renderer (in
-  Python, a `verify=[PayloadField(...)]` argument and one new import), which is what makes the
-  check possible. An inline `render()` call that is not given the field tree is unchanged and
-  still renders an unknown variable as empty.
+  rendering the variable as empty. Regenerate, and fix the name the error reports. Both the
+  generated render helpers (which pass the payload's field tree to the renderer — in Python, a
+  `verify=[PayloadField(...)]` argument and one new import — so the whole template is checked
+  against declared fields) and direct inline `render()` calls without `verify` raise
+  `ERR_VAR_NOT_ON_PAYLOAD` when an interpolated variable is absent from the payload; a present
+  `null` still renders empty, and a section over an absent name renders nothing.
 - **C#, EF Core migrations.** The first `dotnet ef migrations add` after upgrading scaffolds the
   indexes, comments and CHECK constraints the context now declares. A Postgres context gets
   generated design-time services that scaffold a changed `@sequenceStart` safely; in EF's default

@@ -130,6 +130,15 @@ public sealed class NeutralConfig
     /// The project's `api` block (`api.pagination`, `api.unknownFields`). Never null: absent is the default.
     public ApiSettings Api { get; private init; } = ApiSettings.Default;
 
+    /// ADR-0072 — whether the project sets `tenancy`. This port does not scope generated data access to a
+    /// tenant yet, so it reads only that the key is there, and codegen refuses the generators that read and
+    /// write rows (`TenancyRefusal`); the block itself is the TypeScript port's to validate.
+    public bool TenancySet { get; private init; }
+
+    /// ADR-0074 — whether `appendOnly` lists an object. This port does not leave a listed object's update and
+    /// delete out yet, so codegen refuses the same generators; anything but an empty list counts as set.
+    public bool AppendOnlySet { get; private init; }
+
     /// The project's enum storage defaults (`enums` in config.json). Never null: an absent
     /// block is no default, same as an empty `enums: {}`.
     public EnumDefaults Enums { get; private init; } = EnumDefaults.Default;
@@ -186,7 +195,7 @@ public sealed class NeutralConfig
     public static readonly IReadOnlyList<string> TopLevelKeys =
     [
         "schema_version", "pending_in_git", "confidence_thresholds", "sources", "dependencies", "libraries",
-        "scope", "extract", "migrate", "verify", "requirements", "naming", "wire", "api", "enums", "rules", "csharp",
+        "scope", "extract", "migrate", "verify", "requirements", "naming", "wire", "api", "tenancy", "appendOnly", "enums", "rules", "csharp",
     ];
 
     /// <summary>Where an unknown-key warning goes: standard error unless a host replaces it.</summary>
@@ -445,6 +454,9 @@ public sealed class NeutralConfig
                 Enums = ReadEnums(root, path),
                 Rules = ReadRules(root, path),
                 Api = ReadApi(root, path),
+                TenancySet = root.TryGetProperty("tenancy", out _),
+                AppendOnlySet = root.TryGetProperty("appendOnly", out var appendOnly)
+                    && !(appendOnly.ValueKind == JsonValueKind.Array && appendOnly.GetArrayLength() == 0),
                 RequirementsInherit = ReadRequirementsInherit(root, path),
                 OutputLayout = ReadOutputLayout(root, path),
                 PackageNamespaces = ReadPackageNamespaces(root, path),
@@ -721,6 +733,8 @@ public sealed class NeutralConfig
                     Choice(p.Value, "verify.handEdits", HandEditsPolicies, path);
                     continue;
                 }
+                // `verify.tenancy` (ADR-0072) is the TypeScript `meta verify` advisories' setting.
+                if (p.Name == "tenancy") continue;
                 if (p.Name == "requirements")
                 {
                     foreach (var q in Block(p.Value, "verify.requirements", path))
@@ -730,7 +744,7 @@ public sealed class NeutralConfig
                     }
                     continue;
                 }
-                if (p.Name != "lifecycle") throw Unknown(path, "verify", p.Name, "\"handEdits\", \"lifecycle\" and/or \"requirements\"");
+                if (p.Name != "lifecycle") throw Unknown(path, "verify", p.Name, "\"handEdits\", \"lifecycle\", \"requirements\" and/or \"tenancy\"");
                 foreach (var q in Block(p.Value, "verify.lifecycle", path))
                 {
                     if (q.Name != "unreachable") throw Unknown(path, "verify.lifecycle", q.Name, "\"unreachable\"");
@@ -798,7 +812,8 @@ public sealed class NeutralConfig
     }
 
     /// The `api` block: `pagination` takes both `defaultLimit` and `maxLimit` as positive integers with
-    /// `defaultLimit <= maxLimit`; `unknownFields` is "reject" (the default) or "drop". Anything else is refused.
+    /// `defaultLimit <= maxLimit`; `unknownFields` is "reject" (the default) or "drop"; `guard` is
+    /// "required" or "open" (absent stays open with a verify advisory). Anything else is refused.
     private static ApiSettings ReadApi(JsonElement root, string path)
     {
         if (!root.TryGetProperty("api", out var api)) return ApiSettings.Default;
@@ -807,6 +822,7 @@ public sealed class NeutralConfig
 
         ApiPagination? pagination = null;
         var unknown = UnknownFieldsMode.Reject;
+        ApiGuardMode? guard = null;
         foreach (var p in api.EnumerateObject())
         {
             switch (p.Name)
@@ -823,13 +839,22 @@ public sealed class NeutralConfig
                             $"{path}: \"api.unknownFields\" must be \"reject\" or \"drop\"", ErrorCode.ERR_BAD_ATTR_VALUE),
                     };
                     break;
+                case "guard":
+                    guard = (p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : null) switch
+                    {
+                        "required" => ApiGuardMode.Required,
+                        "open" => ApiGuardMode.Open,
+                        _ => throw new MetaModelException(
+                            $"{path}: \"api.guard\" must be \"required\" or \"open\"", ErrorCode.ERR_BAD_ATTR_VALUE),
+                    };
+                    break;
                 default:
                     throw new MetaModelException(
-                        $"{path}: \"api\" has an unknown key \"{p.Name}\" (expected \"pagination\" and/or \"unknownFields\")",
+                        $"{path}: \"api\" has an unknown key \"{p.Name}\" (expected \"pagination\", \"unknownFields\" and/or \"guard\")",
                         ErrorCode.ERR_BAD_ATTR_VALUE);
             }
         }
-        return new ApiSettings(pagination, unknown);
+        return new ApiSettings(pagination, unknown, guard);
     }
 
     private static ApiPagination ReadPagination(JsonElement block, string path)

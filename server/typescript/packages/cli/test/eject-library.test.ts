@@ -32,12 +32,12 @@ function project(libraries: string[] = ["iam"]): string {
 }
 
 describe("meta eject <library>", () => {
-  test("copies every layer into the project's own DECLARED source root", async () => {
+  test("copies the base layers into the project's own DECLARED source root", async () => {
     const root = project();
     try {
       const result = await ejectLibrary({ cwd: root, name: "iam" });
       expect(result.root).toBe(join(root, "model"));
-      // Every ref, core and db — you eject the library, not a layer of it.
+      // Core and db. The sign-in layers are add-ons, copied only when asked for.
       expect(result.files.map((f) => f.ref).sort()).toEqual([
         "iam/db", "iam/model", "iam/requirements",
       ]);
@@ -50,6 +50,59 @@ describe("meta eject <library>", () => {
       expect(readdirSync(join(root, "model")).sort()).toEqual([
         "meta.iam.db.yaml", "meta.iam.model.yaml", "meta.iam.requirements.yaml", "mine.yaml",
       ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  const REFS = ["iam/model", "iam/requirements", "iam/db"];
+  const SIGN_IN_REFS = ["iam/signin", "iam/signin-requirements", "iam/signin-db"];
+
+  test("an add-on layer nobody asked for is left out, and named", async () => {
+    const root = project();
+    try {
+      const result = await ejectLibrary({ cwd: root, name: "iam" });
+      expect(result.notCopied).toEqual(["iam/signin", "iam/signin-db"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("an add-on layer is copied when it is named, or when the project uses it", async () => {
+    for (const [libraries, name] of [[[], "iam/signin-db"], [["iam/signin-db"], "iam"]] as const) {
+      const root = project([...libraries]);
+      try {
+        const result = await ejectLibrary({ cwd: root, name });
+        expect(result.library).toBe("iam");
+        expect(result.files.map((f) => f.ref).sort()).toEqual([...REFS, ...SIGN_IN_REFS].sort());
+        expect(result.notCopied).toEqual([]);
+        // Finish the eject, and the copy loads by itself.
+        writeFileSync(
+          join(root, ".metaobjects", "config.json"),
+          JSON.stringify({ schema_version: 1, sources: [{ path: "model" }] }),
+        );
+        expect((await libraryStaleness(root))[0]!.verdict).toBe("identical");
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  });
+
+  test("the command takes a layer, and refuses one that does not exist", async () => {
+    const root = project([]);
+    try {
+      expect(await ejectCommand(["iam/signin-db"], root, "json")).toBe(0);
+      expect(existsSync(join(root, "model", "meta.iam.signin-db.yaml"))).toBe(true);
+      const logged: string[] = [];
+      const log = console.log;
+      console.log = (...a: unknown[]) => { logged.push(a.join(" ")); };
+      try {
+        expect(await ejectCommand(["--list"], root, "text")).toBe(0);
+      } finally {
+        console.log = log;
+      }
+      expect(logged.join("\n")).toContain("iam  (add-ons, copied when named: iam/signin, iam/signin-db)");
+      expect(await ejectCommand(["iam/nosuch"], root, "json")).not.toBe(0);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

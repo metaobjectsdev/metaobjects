@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use metaobjects::collection::{discover_collection_root, resolve_collection};
 use metaobjects::config::{
-    DependencyTransport, HandEditsPolicy, LoadedConfig, UnknownFieldsMode, WireDecimals,
-    WireDurations, WireNullMembers, parse_config, parse_config_text,
+    ApiGuardMode, DependencyTransport, HandEditsPolicy, LoadedConfig, UnknownFieldsMode,
+    WireDecimals, WireDurations, WireNullMembers, parse_config, parse_config_text,
 };
 use metaobjects::errors::{
     ERR_BAD_ATTR_VALUE, ERR_COLLECTION_NOT_FOUND, ERR_MALFORMED_JSON, ERR_SOURCE_UNRESOLVED,
@@ -115,6 +115,36 @@ fn api_block_corpus() {
         let name = c["name"].as_str().unwrap();
         let err = parse("api", &c["api"]).expect_err(name);
         assert_eq!(err.code, ERR_BAD_ATTR_VALUE, "{name}");
+    }
+}
+
+#[test]
+fn api_guard_accepts_required_and_open_and_refuses_anything_else() {
+    assert_eq!(parse("api", &json!({})).unwrap().config.api_guard(), None);
+    assert_eq!(
+        parse("api", &json!({"guard": "required"}))
+            .unwrap()
+            .config
+            .api_guard(),
+        Some(ApiGuardMode::Required)
+    );
+    assert_eq!(
+        parse("api", &json!({"guard": "open"}))
+            .unwrap()
+            .config
+            .api_guard(),
+        Some(ApiGuardMode::Open)
+    );
+    for bad in [
+        json!({"guard": "strict"}),
+        json!({"guard": ""}),
+        json!({"guard": true}),
+        json!({"guard": 1}),
+        json!({"guard": null}),
+    ] {
+        let err = parse("api", &bad).expect_err(&bad.to_string());
+        assert_eq!(err.code, ERR_BAD_ATTR_VALUE, "{bad}");
+        assert!(err.message.contains("api.guard"), "{bad}: {}", err.message);
     }
 }
 
@@ -384,7 +414,7 @@ fn a_verify_typo_names_both_keys_it_accepts() {
     .unwrap_err();
     assert!(
         err.message.contains(
-            "\"verify\" has an unknown key \"lifecycles\" (expected \"handEdits\", \"lifecycle\" or \"requirements\")"
+            "\"verify\" has an unknown key \"lifecycles\" (expected \"handEdits\", \"lifecycle\", \"requirements\" or \"tenancy\")"
         ),
         "{}",
         err.message
@@ -487,7 +517,7 @@ fn collection_carries_the_declared_settings() {
     s.config(&json!({
         "schema_version": 1, "sources": [{"path": "model"}],
         "naming": {"columns": "literal"}, "wire": {"decimals": "string"},
-        "api": {"unknownFields": "drop"}, "enums": {"maxLength": 16},
+        "api": {"unknownFields": "drop", "guard": "required"}, "enums": {"maxLength": 16},
         "migrate": {"conventions": "efcore", "checks": {"skipRedundant": true}, "foreignKeyIndexes": true, "scope": ["a::**"]},
         "verify": {"handEdits": "fail"}, "foo": 1
     }));
@@ -495,6 +525,7 @@ fn collection_carries_the_declared_settings() {
     assert_eq!(c.physical_naming.columns, "literal");
     assert_eq!(c.wire_format.decimals, WireDecimals::String);
     assert_eq!(c.api_unknown_fields, Some(UnknownFieldsMode::Drop));
+    assert_eq!(c.api_guard, Some(ApiGuardMode::Required));
     assert_eq!(c.enum_defaults.max_length, Some(16));
     assert_eq!(c.schema_conventions.as_deref(), Some("efcore"));
     assert!(c.skip_redundant_checks && c.foreign_key_indexes);
@@ -625,7 +656,19 @@ fn a_missing_declared_path_is_unresolved_even_beside_a_default_directory() {
 
 #[test]
 fn the_shipped_tokens_and_manifests_are_embedded() {
-    assert_eq!(known_library_tokens(), ["ai", "ai/db", "iam", "iam/db"]);
+    assert_eq!(
+        known_library_tokens(),
+        [
+            "ai",
+            "ai/db",
+            "audit",
+            "audit/db",
+            "iam",
+            "iam/db",
+            "iam/signin",
+            "iam/signin-db"
+        ]
+    );
     assert_eq!(library_manifests()["iam"].name, "iam");
     assert!(library_packages().contains("metaobjects::iam"));
     assert_eq!(split_layer_token("iam/db"), ("iam", "db"));
@@ -696,7 +739,9 @@ fn an_unknown_library_in_a_config_is_refused_with_the_available_tokens() {
     let e = resolve_collection(&s.0, Some(&s.0), &NamingRegistry::builtin()).unwrap_err();
     assert_eq!(e.code, ERR_UNKNOWN_LIBRARY);
     assert!(e.message.contains("\"iam/database\""));
-    assert!(e.message.contains("[\"ai\",\"ai/db\",\"iam\",\"iam/db\"]"));
+    assert!(e.message.contains(
+        "[\"ai\",\"ai/db\",\"audit\",\"audit/db\",\"iam\",\"iam/db\",\"iam/signin\",\"iam/signin-db\"]"
+    ));
 }
 
 #[test]

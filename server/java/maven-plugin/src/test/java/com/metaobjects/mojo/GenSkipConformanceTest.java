@@ -221,16 +221,19 @@ public class GenSkipConformanceTest {
     public void verifyLeavesNoTempFiles() throws Exception {
         gen(false);
         Path scratch = tmp.newFolder("scratch").toPath();
-        Path sysTmp = Path.of(System.getProperty("java.io.tmpdir"));
-        long before = countVerifyTemps(sysTmp);
+        // The system-temp fallback is pointed at the test's OWN directory through the mojo's
+        // systemTempDir seam. Counting entries in the shared system temp dir instead raced with
+        // every other test rendering or verifying at the same time: a concurrent temp tree that
+        // was created before this run and deleted during it dropped the count and failed the test.
+        Path ownSysTmp = tmp.newFolder("system-tmp").toPath();
         ci = "true";                                   // CI always renders
-        verifyWithScratch(null);
-        verifyWithScratch(scratch.toString());
+        verifyWithScratch(null, ownSysTmp);
+        verifyWithScratch(scratch.toString(), ownSysTmp);
         Files.writeString(project.resolve("gen/Out.java"), "// drifted\n");
-        verifyWithScratch(scratch.toString());          // the drift failure path
+        verifyWithScratch(scratch.toString(), ownSysTmp);   // the drift failure path
         ci = null;
         assertEquals("nothing left under DEV_SCRATCH", 0, countVerifyTemps(scratch));
-        assertEquals("nothing left under the system temp dir", before, countVerifyTemps(sysTmp));
+        assertEquals("nothing left under the system temp dir", 0, countVerifyTemps(ownSysTmp));
     }
 
     private static long countVerifyTemps(Path dir) throws IOException {
@@ -239,7 +242,7 @@ public class GenSkipConformanceTest {
         }
     }
 
-    private void verifyWithScratch(String scratch) {
+    private void verifyWithScratch(String scratch, Path ownSysTmp) {
         MetaDataVerifyMojo m = new MetaDataVerifyMojo() {
             @Override
             protected List<Path> engineClasspath() {
@@ -251,6 +254,11 @@ public class GenSkipConformanceTest {
                 if ("CI".equals(name)) return ci;
                 if ("DEV_SCRATCH".equals(name)) return scratch;
                 return super.getEnv(name);
+            }
+
+            @Override
+            Path systemTempDir() {
+                return ownSysTmp;
             }
         };
         m.project = mavenProject();

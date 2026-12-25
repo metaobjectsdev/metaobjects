@@ -1,7 +1,7 @@
 # Local CI via self-hosted runner — design
 
 **Date:** 2026-07-02
-**Status:** approved (brainstorm)
+**Status:** superseded 2026-12-23: `local-ci.yml` runs on GitHub-hosted runners
 
 ## Problem
 

@@ -44,9 +44,9 @@ objects you keep sourceless.
 
 ## Install
 
-Published to [NuGet](https://www.nuget.org/packages/MetaObjects) at `1.2.0` — four
+Published to [NuGet](https://www.nuget.org/packages/MetaObjects) at `1.3.5` — five
 packages, version-locked to the C# port version: `MetaObjects` (loader), `MetaObjects.Codegen`,
-`MetaObjects.Render` and the `MetaObjects.Cli` tool.
+`MetaObjects.Render`, `MetaObjects.AspNetCore` and the `MetaObjects.Cli` tool.
 
 Install the CLI as a .NET tool, then scaffold the generator list:
 
@@ -72,7 +72,7 @@ SQLite so it runs with nothing else installed; the same generated code runs on P
   </PropertyGroup>
   <ItemGroup>
     <!-- the helpers the generated routes call; before 1.3.0 they were in MetaObjects.Codegen -->
-    <PackageReference Include="MetaObjects.AspNetCore" Version="1.3.0" />
+    <PackageReference Include="MetaObjects.AspNetCore" Version="1.3.5" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.11" />
   </ItemGroup>
   <ItemGroup>
@@ -508,8 +508,8 @@ The codegen emits:
   (`MapGet` list, `MapPost` answering 405, no `{id}` route) and
   `<Report>FilterAllowlist.g.cs`, with every derived field that has filter operators
   filterable and sortable (on a report an enum dimension sorts too; an entity's enum field
-  does not). A derived field that can be null is a nullable member (`long?`, `decimal?`); a
-  measure with `@default`, and in a `@spine` report a key or `@required` column of the spine
+  does only when marked, under `RoutesSort.Declared`). A derived field that can be null is a
+  nullable member (`long?`, `decimal?`); a measure with `@default`, and in a `@spine` report a key or `@required` column of the spine
   entity, is not (`long`, `decimal`). No names artifact. An enum dimension reaches the wire
   as its string symbol only when the host serializes enums as strings (`ConfigureHttpJsonOptions` with a
   `JsonStringEnumConverter`): the routes return the row object and the host owns serialization.
@@ -522,9 +522,30 @@ The codegen emits:
   than storing another member's integer. On an `isArray` enum that pair is the element converter
   of an EF Core primitive collection; see
   [Int-backed enum arrays](../features/field-types.md#int-backed-enum-arrays).
-- `AuthorRoutes.g.cs` — CRUD minimal-API endpoints.
+- `AuthorRoutes.g.cs` — CRUD minimal-API endpoints. Which fields a list sorts on is a generator
+  option, [`Sort`](#which-fields-a-list-sorts-on).
 - `AuthorFilterAllowlist.g.cs` — the server-side filter/sort allowlist feeding the
   generated list handler.
+
+### Which fields a list sorts on
+
+By default a generated list accepts `?sort=` on every scalar field that is not a credential, marked
+or not. A sort on a column with no index reads the whole table, so on a large table limit the list
+to the fields the metadata marks sortable, in `codegen/Generators.cs`:
+
+```csharp
+new RoutesGenerator { Sort = RoutesSort.Declared }
+```
+
+A field is then sortable when it says `@sortable: true`, or `@filterable: true` with no `@sortable`.
+Any other field answers `400 {"error": "invalid_sort"}`, which is what the TypeScript routes do. An
+enum field sorts too when it is marked. This applies to entities, projections and single-table
+hierarchies; a report still sorts on every derived field that has filter operators.
+
+Give each sortable field an index: an `index.lookup` that starts with it. The loader warns
+(`[filterable-without-index]`) about a marked field that has none. Before you turn this on for a live
+API, check which fields its clients sort by: a grid that sorts on an unmarked column starts getting
+the `400`.
 
 ### Entity and DbContext generator options
 
@@ -903,16 +924,16 @@ state and refuses a change on the generic update with `409 state_managed` (ADR-0
 to see the member. This is a layer generator, separate from the flat ones (ADR-0067 §5), so adding
 it changes no other generator's output. Eject hands `ContractMembers` over with either generator.
 
-### Declared operations — `service` and `service-routes`
+### Declared operations and guarded CRUD — `service`, `service-routes` and `api.guard`
 
 A declared operation (`operation.command` or `operation.query` under an `api.operational`,
-ADR-0066) is mounted by these two generators, the ASP.NET Core counterpart of TypeScript's
+ADR-0066) is mounted by `service` and `service-routes`, the ASP.NET Core counterpart of TypeScript's
 `service-routes` and of the Java, Kotlin and Python shells. Per metadata package with a declared
 operation, `service` writes `<Stem>Service.g.cs` (`acme::notes` gives `NotesService.g.cs`):
 `INotesBodies<TActor>`, the interface you implement with one method per operation;
-`INotesPolicy<TActor>`, when an operation asks a permission; and the generated
-`NotesService<TActor>`, which asks the policy and then calls your body (its `Permissions` list
-names every permission the package asks). `service-routes` writes `NotesServiceRoutes.g.cs`, a
+`INotesPolicy<TActor>`, when an operation asks a permission (or under `api.guard: required`); and the
+generated `NotesService<TActor>`, which asks the policy and then calls your body (its `Permissions`
+list names every permission the package asks). `service-routes` writes `NotesServiceRoutes.g.cs`, a
 `MapNotesServiceRoutes<TActor>(actorOf, prefix)` extension on `IEndpointRouteBuilder` that mounts
 each operation as a minimal-API endpoint at its `binding.rest` method and path (else GET for a
 query and POST for a command at the derived path). Both need `entity` in the run, for the input
@@ -924,7 +945,8 @@ holds the order of the checks and you hold the bodies:
 2. An undeclared key answers `400 {"error": "unknown_fields"}` (under `api.unknownFields: reject`);
    a failed constraint answers `400 {"error": "validation", "issues": [...]}`, every issue listed.
 3. The service asks your policy (`AllowsAsync(PermissionRequest<TActor>, CancellationToken)`)
-   unless the operation is `@public`; a refusal answers `403 {"error": "forbidden"}`.
+   unless the operation is `@public`; a refusal with no actor answers `401 {"error": "unauthenticated"}`,
+   and with an actor `403 {"error": "forbidden"}` (ADR-0066 Amendment 1).
 4. Your body runs. `throw ctx.Refuse(code)` answers one of the operation's `@errors` as 409 (an
    undeclared code throws `ArgumentException`); `throw ctx.NotFound()` answers 404. A command with
    no `@outputRef` answers 204.
@@ -937,29 +959,56 @@ builder.Services.AddSingleton<NotesService<User>>();
 app.MapNotesServiceRoutes<User>(http => UserFrom(http), "/api");
 ```
 
-The routes resolve `NotesService<TActor>` from the request's services, so it is registered like
-any other service, and `actorOf` reads the caller from the request (`null` for none). ASP.NET
-Core ranks a literal segment above a route parameter, so an operation at `/notes/<name>` and the
-derived `GET /notes/{id}` coexist in any mapping order. An operation mounted on the same method
-and path as a derived CRUD route, two operations on one route, and an operation whose PascalCase
-name is not a C# identifier or equals another operation's in its package are refused at
-generation, naming both.
+**Guarded CRUD routes (`api.guard: required`, ADR-0066 Amendment 1).** Set
+`"api": { "guard": "required" }` in `.metaobjects/config.json` (what `dotnet meta init` writes for
+new projects) and list `service` alongside `routes` in `codegen/Generators.cs` (`routes` refuses
+generation naming `service` otherwise):
 
-`ServiceRefusal`, `BodyContext<TActor>`, `PermissionRequest<TActor>` and `ServiceInput` come from
-`MetaObjects.AspNetCore` (`ServiceRuntime.cs`); an owned copy writes them into the project's
-`Codegen.Runtime` helper runtime with the routes' helpers.
+- `service` emits `I<Stem>Policy<TActor>` and `<Stem>Service.Permissions` for every package with
+  served CRUD routes, even when the package declares no operations (merging derived CRUD permissions
+  with operation permissions when both exist).
+- `routes` emits `Map<Entity>Routes<TActor>(this IEndpointRouteBuilder app, Func<HttpContext, TActor?> actorOf, string prefix = "/api")`:
+  omitting `actorOf` fails at compile time, and a missing `I<Stem>Policy<TActor>` DI registration
+  fails at startup (`RouteGuard.EnsurePolicyRegistered`).
+- Every derived CRUD verb asks `I<Stem>Policy<TActor>` about `<package>.<Entity>.<verb>` (with no
+  row; `PUT` asks `update`; M:N traversals ask the target's `list`; projections and reports ask
+  under their own names while writes stay `405 {"error": "method_not_allowed"}` before any
+  permission check; TPH subtypes ask under their own concrete names). Refusal answers
+  `401 {"error": "unauthenticated"}` with no actor and `403 {"error": "forbidden"}` with an actor.
+- When `api.guard` is absent from `.metaobjects/config.json` and `routes` or `service-routes` is
+  wired, `dotnet meta verify --codegen` emits the non-failing advisory `WARN_ROUTES_UNGUARDED`.
+  Set `"api": { "guard": "open" }` to keep routes open without the warning.
+- Gated by the api-contract `guarded/` sub-corpus in the generated lane
+  (`MetaObjects.IntegrationTests/Api/ApiContractGuardedConformanceTest.cs`) and the Roslyn compile
+  gate (`MetaObjects.Codegen.Tests/GuardedRoutesCompileTests.cs`).
+- With `tenancy` set in `.metaobjects/config.json`, every generator that writes data access refuses to run: this port
+  does not scope generated data access to a tenant yet ([tenant scoping](../features/tenancy.md#other-languages)).
+- With `appendOnly` naming any object in the same file, the same generators refuse: this port does not leave the
+  update and delete of a listed object out yet ([append-only objects](../features/audit.md#append-only-objects)).
+
+The routes resolve `NotesService<TActor>` (and `I<Stem>Policy<TActor>` for guarded CRUD) from the
+request's services, so they are registered like any other service (singleton, scoped, or transient),
+and `actorOf` reads the caller from the request (`null` for none). ASP.NET Core ranks a literal
+segment above a route parameter, so an operation at `/notes/<name>` and the derived
+`GET /notes/{id}` coexist in any mapping order. An operation mounted on the same method and path as
+a derived CRUD route, two operations on one route, and an operation whose PascalCase name is not a
+C# identifier or equals another operation's in its package are refused at generation, naming both.
+
+`ServiceRefusal`, `BodyContext<TActor>`, `PermissionRequest<TActor>`, `ServiceInput` and
+`RouteGuard` come from `MetaObjects.AspNetCore` (`ServiceRuntime.cs`); an owned copy writes them
+into the project's `Codegen.Runtime` helper runtime with the routes' helpers.
 
 **What is not there yet.** The C# port has no service layer: no row loaded under a lock, no
 state check, no guarded update. So a keyed body gets the key (`ctx.Key`, or the typed key
 argument) and reads its own row, the policy is asked before that read (a key that names no row
-answers 403 to an actor without the permission, where TypeScript answers 404), and an operation
+answers 401/403 to a caller without the permission, where TypeScript answers 404), and an operation
 with `@transitions`, or a command answering its target's row, is refused at generation with the
 follow-up named. Derived CRUD stays on `routes`. When the service layer lands it sits under
 `NotesService`: the bodies and policy signatures stay, and `BodyContext` and `PermissionRequest`
 gain the loaded row. Under `rules.permissions.names: require` an operation that declares no
 `@permission` and is not `@public` is refused at generation, naming the permission it would
-derive. Gated by the api-contract `operations/` sub-corpus in the generated lane
-(`MetaObjects.IntegrationTests/Api/ApiContractOperationsConformanceTest.cs`).
+derive (derived CRUD permission names are exempt). Gated by the api-contract `operations/`
+sub-corpus in the generated lane (`MetaObjects.IntegrationTests/Api/ApiContractOperationsConformanceTest.cs`).
 
 ### Report export
 
@@ -1032,7 +1081,7 @@ EF Core does the rest — the generated entities and `AppDbContext` are plain EF
 no MetaObjects types in them. Note the one exception: generated **routes** emit
 `using MetaObjects.AspNetCore;` for the shared filter/sort helpers, so a project that
 generates routes with the packaged generator references the `MetaObjects.AspNetCore` package
-(`<PackageReference Include="MetaObjects.AspNetCore" Version="1.3.0" />`). Entities-and-DbContext-only
+(`<PackageReference Include="MetaObjects.AspNetCore" Version="1.3.5" />`). Entities-and-DbContext-only
 projects do not. `MetaObjects.Codegen` and the `dotnet meta` tool carry no EF Core or ASP.NET Core
 dependency; before 1.3.0 the helpers lived in `MetaObjects.Codegen` under
 `MetaObjects.Codegen.Runtime`, and `dotnet meta gen` / `verify` warn when generated routes import
@@ -1350,15 +1399,16 @@ The `api` block of `.metaobjects/config.json` reaches the generated routes throu
 the route binds the body (the app's System.Text.Json options). What each setting answers is in
 [api-contract](../features/api-contract.md) ([page size](../features/api-contract.md#sort--pagination), [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)).
 `dotnet meta init` writes `.metaobjects/config.json` with the same new-project settings as `meta init`:
-`api.pagination` 50/1000, `api.unknownFields: reject`, `verify.handEdits: fail` and
-`migrate.foreignKeyIndexes: true`; an existing config is left alone. A project that sets no `api.pagination`
+`api.pagination` 50/1000, `api.unknownFields: reject`, `api.guard: required` (see
+[guarded CRUD routes](#declared-operations-and-guarded-crud--service-service-routes-and-apiguard)),
+`verify.handEdits: fail` and `migrate.foreignKeyIndexes: true`; an existing config is left alone. A project that sets no `api.pagination`
 still pages: a list with no `limit` answers the first 50 rows (`ApiSettings.DefaultPageLimit`, the default of
-every port) and an explicit `limit` is served as asked, with no maximum. A bound that is not a non-negative
+every port) and a `limit` above 1000 (`ApiSettings.DefaultMaxPageLimit`) is refused with `400 limit_too_large`. A bound that is not a non-negative
 integer is `400 pagination.invalid_value` with or without the setting.
 
 **Known gaps** (full list with workarounds in
 [KNOWN_GAPS.md](https://github.com/metaobjectsdev/metaobjects/blob/main/server/csharp/MetaObjects.Codegen/Generators/KNOWN_GAPS.md)):
-a single sort key only (`G3`); the sort set is wider than the contract's sortable set (`G10`); the `<Entity>View` / `<Entity>Views` names are reserved for a
+a single sort key only (`G3`); by default the sort set is wider than the contract's sortable set (`G10`; [`RoutesSort.Declared`](#which-fields-a-list-sorts-on) narrows it); the `<Entity>View` / `<Entity>Views` names are reserved for a
 write-through entity's generated read model; an `EmitMappedClass` override does not reach that
 read model; M:N traversal on a write-through entity is not routed through the replica view; there is no metadata-driven runtime tier (EF Core output is
 generated code), and no `migrate` surface (EF Core Migrations, or the Node `meta migrate` reference helper).
@@ -1381,8 +1431,9 @@ generated code), and no `migrate` surface (EF Core Migrations, or the Node `meta
 | Model explorer | Yes, with no Node — a `DocsSiteGenerator` entry in `codegen/Generators.cs` (registry name `docs-site`): under `<OutDir>/<SubDir>` (default `site`) it writes the explorer app (`index.html` and `assets/`, the same bytes in every port, embedded in `MetaObjects.Codegen`), `explorer.json` (the docs view, built from the loaded model by `MetaObjects.DocsView`; byte-identical to TypeScript's for the same inputs, gated by `fixtures/explorer-conformance/`), `explorer-model.js` and `explorer-stamp.js`. Each object lists the files generated for it, recorded under each generator's registry name: this run's, laid over what the committed hash manifest records outside the directories the run's orphan sweep clears, so it never lists a file the run deletes. The runner runs it after every other entry, so `gen` and `verify --codegen` list the same files. Options: `SubDir`, `Title` (default: the project directory's name), `Stamp` (footer text), `Prompts` (a directory of prompt `.mustache` sources beside the metadata and `templates/`), `VerifyFile` (a `verify --format json` payload from the Node CLI, for the requirement verdicts), `RoutesFile` (`[{ node, method, path }]`, `node` a resolution key). An owned theme under `codegen/docs-site/` (`assets/explorer.css`, `assets/explorer.js`, `templates/explorer-*.mustache`) wins over the embedded one. Not ejectable: the builder is engine, the theme is what you own. The page-per-screen static export and the classic site stay TypeScript's |
 | Docs view endpoint | `MetaEndpoint.MetaDocsRoutePath` (`/_meta/docs`), `MetaDocsJson(root, routes)` and `MetaDocs(root, routes)` (like `/_meta`, a helper you mount, not a mount): the body is the docs view of the loaded model alone, byte-identical to every other port's (`fixtures/explorer-conformance/model-alone/`); `MetaDocs` builds it once with a strong `ETag` and `Matches(ifNoneMatch)` for the `304`. Contract: [metadata-api.md](../features/metadata-api.md#the-docs-view-endpoint-get-_metadocs) |
 | Requirement gate + requirement tests | Yes (`dotnet meta verify`, on every run; `requirement-tests` emits xUnit and is ejectable) |
+| Security tests | Yes (`security-tests` / `SecurityTestsGenerator`, ejectable: emits xUnit `SecurityTests.g.cs` with zero MetaObjects imports proving 401/403/granted, `400 limit_too_large` above `maxLimit`, and ASP.NET Core `EndpointDataSource` route inventory) |
 | Business-rules gate (ADR-0066, experimental) | Yes (`dotnet meta verify`, on every run; see [business rules](../features/business-rules.md)) |
-| Declared operations (ADR-0066, experimental) | Yes — `service` and `service-routes` (ASP.NET Core minimal APIs) mount each declared command and query over a body you write; `@transitions` is refused until the C# service layer lands ([declared operations](#declared-operations--service-and-service-routes)) |
+| Declared operations (ADR-0066, experimental) | Yes — `service` and `service-routes` (ASP.NET Core minimal APIs) mount each declared command and query over a body you write; `@transitions` is refused until the C# service layer lands ([declared operations](#declared-operations-and-guarded-crud--service-service-routes-and-apiguard)) |
 | Runtime metadata | Loader API + render engine; ObjectManager-style runtime tier on the roadmap |
 
 ## Conformance status

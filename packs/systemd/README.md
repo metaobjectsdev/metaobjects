@@ -3,7 +3,9 @@
 An app as a systemd service on a Linux host (plan row HS1): a server, or the workstation itself.
 For every target whose platform's `emitter` setting is `systemd`, the pack writes each app's unit
 files and a `deploy.sh` that builds a commit, copies it to a release directory of its own, migrates,
-swaps a symlink, checks health and rolls back when the check fails. Preview, TypeScript only
+swaps a symlink, checks health and rolls back when the check fails. The resources kept on such a
+target get a directory of their own with a `provision.sh` (plan row HS3): a database in the PostgreSQL
+cluster already running on the host, a SQLite file, or a volume. Preview, TypeScript only
 (ADR-0069). It registers no vocabulary of its own.
 
 ```ts
@@ -40,6 +42,22 @@ export default defineConfig({ providers: [deliveryProvider, systemdProvider], ge
 `host`, `scope` and `installRoot` have no default: a target without one is refused
 (`ERR_SYSTEMD_SETTING`).
 
+A resource's block (`resourceDefaults.<platform>.<kind>`, `resources.<pkg::System.resource>`, or a
+provision's block under `environments`) chooses what is set up for it:
+
+| Setting | Means |
+|---|---|
+| `product` | For a `resource.rdb`: `postgres`, a database in the PostgreSQL cluster already on the host, or `sqlite`, a file. Any other product is listed as unexpressed, to set up by hand. A `resource.volume` is a directory and needs none |
+| `version` | For `postgres`: below 16 the database is unexpressed, since its provisioning script grants `WITH INHERIT, SET` |
+| `port` | For `postgres`: the port the cluster listens on, 5432 unless set. A host may run several clusters |
+| `admin` | For `postgres`: the account psql runs as, and the role it connects as, over the local socket; `postgres` unless set |
+| `backup` | For a file or a volume: when its timer backs it up, a five-field cron expression in UTC; `0 3 * * *` unless set |
+| `keepBackups` | How many backups the host keeps of it: 7 unless set |
+| `user` | For a file or a volume on system units: the account that owns its `data/` directory |
+
+A resource is kept on a target when an app deployed there uses it (a `grant.*`), or when a
+`provision.resource` places it there.
+
 ## One source for each fact
 
 | Fact | From |
@@ -49,6 +67,7 @@ export default defineConfig({ providers: [deliveryProvider, systemdProvider], ge
 | The build, start command, port, health path, time limits and restart rule | the model's `build.command` or `build.image`, and `runtime.process` |
 | The schedule | `app.job @schedule` |
 | The store each key is read from | the settings' secret stores, and a declared credential's own (`credentials`) |
+| A database's roles, schemas and grants | the delivery pack's provisioning script (`provisioningSql`), copied byte for byte |
 | Version, commit and repository of a release | git; for an image, its tag and its `org.opencontainers.image.revision` and `.source` labels |
 
 ## What is written
@@ -64,6 +83,13 @@ deploy/<platform>/
         ├── health                               what each service has to answer, and by when
         ├── migrate.names                        for a build.image that migrates: the variables Docker passes on
         └── units/                               <system>-<environment>-<app>.service, .timer, -migrate@.service
+└── <environment>/<system>/<target>/<resource>/
+    ├── provision.sh                             run it where the repository is: bash provision.sh; running it again changes nothing
+    ├── host.sh                                  its half on the host, sent over ssh
+    ├── backup.sh                                installed on the host; makes one backup
+    ├── README.md                                the steps, each login and where its password comes from, how to restore
+    ├── <database>.sql                           for postgres: the delivery pack's provisioning script
+    └── units/                                   for a file or a volume: <system>-<environment>-<resource>-backup.service and .timer
 ```
 
 On the host:
@@ -75,6 +101,10 @@ On the host:
 ├── current -> releases/<commit>
 ├── previous -> releases/<commit>                the release the running one replaced
 └── releases/<commit>/                           the built files, and .release/release.env
+<install root>/<system>-<environment>-<resource>/
+├── backup.sh
+├── backups/                                     mode 700: the newest keepBackups backups
+└── data/                                        a SQLite file (<database>.sqlite3) or a volume's files
 ```
 
 systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.image` Docker reads
@@ -95,21 +125,62 @@ systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.
   values that elapse at the same minutes; when both day fields are restricted cron runs on either, so
   there are two. What has no one meaning in cron (`5/15`, `22-2`, `0 0 */2 * 1`) is refused
   (`ERR_SYSTEMD_SCHEDULE`).
-- **Two apps never share a unit on a host** (`ERR_SYSTEMD_UNIT_CLASH`).
+- **Two apps never share a unit on a host** (`ERR_SYSTEMD_UNIT_CLASH`), and no resource's directory
+  or backup unit shares an app's name.
+
+When the settings name a `snapshotServer`, `deploy.sh` ends by sending the
+[metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
+to it. A failure there is a warning and never a failed deployment. It sends only when the
+checkout is the deployed commit and has no changes, because the model is read from the checkout; a
+rollback to an older commit therefore warns and sends nothing.
+
+## Resources on the host
+
+Nothing here installs a server. A `postgres` database goes into the cluster the host already runs,
+which may serve other apps' databases; the shared cluster is the case it is built for.
+
+- **`provision.sh` creates what is missing and nothing else.** It checks that the cluster answers on its
+  port to its administrator over the local socket, then runs the delivery pack's provisioning script
+  for the database: roles created only when missing, the database and its schemas with their owners,
+  and the model's grants. The script names no other database and removes no privilege, so the
+  cluster's other databases are never touched. Run again, it changes nothing: not a role, grant or
+  password hash, and not a file.
+- **A login's password comes from the app that runs as it.** For each login, `provision.sh` reads the
+  password variable from the `app.env` of the app on the same host that runs as that role, through
+  systemd, so it gets the value the unit gets. It sets the password only when the login cannot already log
+  in with it over `127.0.0.1`. No password is written to a file or a command line. A login no app on the
+  host runs as, such as a schema owner that only migrations use, is listed with the command to set it
+  by hand.
+- **An app reaches the database on `127.0.0.1`, at the cluster's port.** Those two values are written in
+  its units, so `app.env` holds only the password. The cluster's `pg_hba.conf` has to accept a password
+  login from there; configuring the cluster is left to whoever runs it.
+- **The database is dumped before each migration.** A deployment of an app that migrates it runs the
+  database's `backup.sh` first, a `pg_dump -Fc` of that database alone. If the dump fails, nothing is
+  migrated. The README says how to restore with `pg_restore`.
+- **A SQLite file or a volume gets a directory and a backup timer.** `provision.sh` creates `data/`
+  (owned by `user` on system units) and `backups/`, installs the timer and starts it. A SQLite file is
+  backed up with SQLite's own `.backup`, safe while it is in use; a volume as a tar archive. The model
+  does not say which app uses a volume or where a file is, so its path is given to the app by hand, as
+  `unexpressed.md` says.
 
 ## Not yet
 
 Listed in `unexpressed.md` with the manual step: writing `app.env` from the key store, a public
-address and certificate, databases and other resources on the host, `build.dockerfile` and
-`build.static`, `app.client`, a second replica.
+address and certificate, a resource in any other product (and installing a server for one),
+`build.dockerfile` and `build.static`, `app.client`, a second replica.
 
 ## Tests
 
 `bun test` in `typescript/` holds the golden tree to the generator, checks the schedules against
-systemd's own calendar, and runs `systemd-analyze verify` and shellcheck on every generated file.
+systemd's own calendar, and runs `systemd-analyze verify` and shellcheck on every generated file. With a stand-in for `ssh` it also runs a
+`deploy.sh` that sends the metadata snapshot to a server that answers and to one that is down.
 `scripts/ci-local.sh --only estate` also deploys the golden apps for real, to a throwaway container
-whose PID 1 is systemd: a first release, a swap, a rollback, pruning, a timer, user units, and one app
-that writes and reads a PostgreSQL container as its own role, with a password only `app.env` holds. The
+whose PID 1 is systemd: a first release, a swap, a rollback, pruning, a timer and user units. The container
+runs a PostgreSQL 18 cluster on a tmpfs that already serves another app's database: the resources'
+`provision.sh` scripts add the estate's database to it, and a SQLite file and a volume beside the
+apps, each run twice. The second run changes nothing, and the other database is not touched. The app then
+writes and reads its database as its own role, with a password only `app.env` holds, and every
+migration is dumped first. The
 container gets no privilege and no mount from the machine; it needs Docker's
 `writable-cgroups` option (Docker 28 or later). Two things are not run there: `DynamicUser=`, which
 needs a privilege the container is not given, and a real image, for which a script stands in for Docker.

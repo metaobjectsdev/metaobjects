@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Run log</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 52rem; padding: 0 1rem; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { border-bottom: 1px solid #ddd; padding: 0.4rem 0.6rem; text-align: left; }
+      tr[data-status="failed"] td { color: #a40000; }
+      #error { color: #a40000; }
+    </style>
+  </head>
+  <body>
+    <h1>Run log</h1>
+    <p id="error"></p>
+    <table id="runs">
+      <thead>
+        <tr><th>Job</th><th>Status</th><th>Started</th><th>Finished</th><th>Exit</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <script type="module" src="/page.js"></script>
+  </body>
+</html>

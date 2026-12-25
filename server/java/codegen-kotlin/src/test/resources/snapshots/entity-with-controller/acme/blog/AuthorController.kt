@@ -19,9 +19,13 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.insertReturning
 import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
+import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.currentDialect
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -282,7 +286,11 @@ private fun rowToAuthor(row: ResultRow): Author = Author(
  * Auth: these endpoints are unauthenticated. In your Spring Security config, require
  * authentication for `/api/authors` and every path under it (`requestMatchers` + `authenticated()`).
  * A row-ownership rule ("only the owner may read this row") can't be expressed in path
- * config — eject this generator with `mvn metaobjects:eject` and hand-write those endpoints.
+ * config — declare an owner-scoped `operation.query` or `operation.command` with
+ * `@permission` (served by `service` and `service-routes`) whose body filters by `ctx.actor`.
+ * Component scan mounts this controller even if nothing wires it. Exclude the entity in
+ * this generator's pom `<filters>` (e.g. `<filter>!pkg::Entity</filter>`), regenerate,
+ * and delete this file if it is still on disk.
  */
 @RestController
 @RequestMapping("/api/authors")
@@ -294,30 +302,34 @@ class AuthorController(private val objectMapper: ObjectMapper, private val valid
         @RequestParam(required = false) sort: String?,
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
-    ): ResponseEntity<Any> = transaction {
+    ): ResponseEntity<Any> {
+        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         // FR-009 filter operators — short-circuit 400 on invalid field/op/value.
         val filterResult = parseAuthorFilter(request.queryString)
         if (filterResult.error != null) {
-            return@transaction ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
+            return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
         }
-        val whereOp = AuthorWhereOp(filterResult.predicates)
-        var q = if (whereOp != null) AuthorTable.selectAll().where { whereOp } else AuthorTable.selectAll()
-        if (sort != null) {
-            val parsed = parseAuthorSort(sort)
-                ?: return@transaction ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
-            val (field, dir) = parsed
-            q = q.orderBy(when (field) {
-                "id" -> AuthorTable.id
-                "name" -> AuthorTable.name
-                else -> error("Author: sort field has no column (generator drift): " + field)
-            } to dir)
+        val parsedSort = if (sort == null) null else parseAuthorSort(sort)
+            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        return transaction {
+            val whereOp = AuthorWhereOp(filterResult.predicates)
+            var q = if (whereOp != null) AuthorTable.selectAll().where { whereOp } else AuthorTable.selectAll()
+            if (parsedSort != null) {
+                val (field, dir) = parsedSort
+                q = q.orderBy(when (field) {
+                    "id" -> AuthorTable.id
+                    "name" -> AuthorTable.name
+                    else -> error("Author: sort field has no column (generator drift): " + field)
+                } to dir)
+            }
+            val total: Long = if (withCount == 1) q.count() else -1L
+            val effectiveLimit = limit ?: 50
+            val effectiveOffset = (offset ?: 0).toLong()
+            val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToAuthor(it) }
+            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
+            else ResponseEntity.ok(rows as Any)
         }
-        val total: Long = if (withCount == 1) q.count() else -1L
-        val effectiveLimit = limit ?: 50
-        val effectiveOffset = (offset ?: 0).toLong()
-        val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToAuthor(it) }
-        if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-        else ResponseEntity.ok(rows as Any)
     }
 
     @GetMapping("/{id}")
@@ -328,11 +340,11 @@ class AuthorController(private val objectMapper: ObjectMapper, private val valid
     }
 
     @PostMapping
-    fun create(@RequestBody body: JsonNode): ResponseEntity<Any> = transaction {
+    fun create(@RequestBody body: JsonNode): ResponseEntity<Any> {
         val issues = MetaValidationIssues.Collector()
-        if (!body.isObject) return@transaction ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
+        if (!body.isObject) return ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
         val unknownKeys = MetaUnknownBodyKeys.refusal(body, AuthorKnownFields)
-        if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)
+        if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)
         val dto: Author = try {
             objectMapper.treeToValue(body, Author::class.java)
         } catch (e: Exception) {
@@ -342,39 +354,47 @@ class AuthorController(private val objectMapper: ObjectMapper, private val valid
                 if (vName != null) issues.addAt(validator.validateValue(Author::class.java, "name", vName), "name")
             }
             issues.addFailure(e)
-            return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
+            return ResponseEntity.badRequest().body(issues.body() as Any)
         }
         issues.addViolations(validator.validate(dto))
-        if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
-        val newId = AuthorTable.insert {
-            it[AuthorTable.name] = dto.name
-        }[AuthorTable.id]
-        val saved = AuthorTable.selectAll().where { AuthorTable.id eq newId }.single()
-        ResponseEntity.status(HttpStatus.CREATED).body(rowToAuthor(saved) as Any)
+        if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)
+        return transaction {
+            val values: AuthorTable.(InsertStatement<Number>) -> Unit = {
+                it[AuthorTable.name] = dto.name
+            }
+            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
+            val saved = if (currentDialect is PostgreSQLDialect) {
+                AuthorTable.insertReturning(body = values).single()
+            } else {
+                val newId = AuthorTable.insert(values)[AuthorTable.id]
+                AuthorTable.selectAll().where { AuthorTable.id eq newId }.single()
+            }
+            ResponseEntity.status(HttpStatus.CREATED).body(rowToAuthor(saved) as Any)
+        }
     }
 
     @RequestMapping(value = ["/{id}"], method = [RequestMethod.PATCH, RequestMethod.PUT])
-    fun update(@PathVariable id: Long, @RequestBody body: JsonNode): ResponseEntity<Any> = transaction {
+    fun update(@PathVariable id: Long, @RequestBody body: JsonNode): ResponseEntity<Any> {
         val issues = MetaValidationIssues.Collector()
-        if (!body.isObject) return@transaction ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
+        if (!body.isObject) return ResponseEntity.badRequest().body(issues.add("invalid_type", emptyList(), "request body must be a JSON object").body() as Any)
         val unknownKeys = MetaUnknownBodyKeys.refusal(body, AuthorKnownFields)
-        if (unknownKeys != null) return@transaction ResponseEntity.badRequest().body(unknownKeys as Any)
+        if (unknownKeys != null) return ResponseEntity.badRequest().body(unknownKeys as Any)
         if (body.has("name") && body.get("name").isNull) issues.add("invalid_type", listOf("name"), "field 'name' cannot be null")
-        if (listOf("name").any { body.has(it) }) {
-            run {
-                val hasName = body.has("name")
-                val nullName = hasName && body.get("name").isNull
-                val vName: kotlin.String? = if (hasName && !nullName) issues.bind<kotlin.String>("name") { objectMapper.treeToValue(body.get("name"), object : TypeReference<kotlin.String>() {}) } else null
-                if (vName != null) issues.addAt(validator.validateValue(Author::class.java, "name", vName), "name")
-                if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)
+        val hasName = body.has("name")
+        val nullName = hasName && body.get("name").isNull
+        val vName: kotlin.String? = if (hasName && !nullName) issues.bind<kotlin.String>("name") { objectMapper.treeToValue(body.get("name"), object : TypeReference<kotlin.String>() {}) } else null
+        if (vName != null) issues.addAt(validator.validateValue(Author::class.java, "name", vName), "name")
+        if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)
+        return transaction {
+            if (listOf("name").any { body.has(it) }) {
                 AuthorTable.update({ AuthorTable.id eq id }) {
                     if (hasName) it[AuthorTable.name] = vName!!
                 }
             }
+            val row = AuthorTable.selectAll().where { AuthorTable.id eq id }.singleOrNull()
+            if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "not_found") as Any)
+            else ResponseEntity.ok(rowToAuthor(row) as Any)
         }
-        val row = AuthorTable.selectAll().where { AuthorTable.id eq id }.singleOrNull()
-        if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf("error" to "not_found") as Any)
-        else ResponseEntity.ok(rowToAuthor(row) as Any)
     }
 
     @DeleteMapping("/{id}")

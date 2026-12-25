@@ -380,6 +380,25 @@ model, beside the table check.
 
 No vocabulary changes; `metamodelVersion` is unchanged.
 
+### Amendment 8 (2026-12-23): the security rules
+
+The systems provider registers a fourth model rule, `security`, beside `apis`, `extracts` and
+`schedules` (Amendment 5). The total is now four model rules, and `meta verify` runs all of them
+through the same hook. The rule has four codes:
+
+- **`ERR_CLIENT_STORE_GRANT`** (error): a browser or device client (`app.client`) holds a grant on a
+  backing resource, directly or through a `@memberOf` group. A client that holds a store grant can
+  reach the store without the API in front of it.
+- **`WARN_SERVICE_RUNS_AS_OWNER`** (warning): a running service (`app.service`) runs as a role with
+  `grant.rdb @access: owner`, directly or through a `@memberOf` group. Keep `owner` on a migration
+  role.
+- **`WARN_CREDENTIAL_SHARED`** (warning): one declared credential is presented by two or more
+  distinct roles of its system (`role @credential` or `grant.api @credential`).
+- **`WARN_GRANT_ALL_OPERATIONS`** (warning): a `grant.api` on an API with more than one operation
+  omits `@operations`, so it grants every operation.
+
+The rule is read-only. It adds no vocabulary and changes no `metamodelVersion`.
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names

@@ -10,6 +10,7 @@
 //           clear it (FR-035).
 
 import {
+  isAppendOnly,
   type MetaField,
   type MetaObject,
   type MetaRoot,
@@ -46,7 +47,8 @@ function isWritableResource(obj: MetaObject, root: MetaRoot): boolean {
 /** The shapes an object has: a read shape always, the write shapes where something can write it. */
 export function shapesOf(obj: MetaObject, root: MetaRoot): readonly ContractShape[] {
   if (isValueObject(obj)) return ["read", "create"];
-  return isWritableResource(obj, root) ? ["read", "create", "update"] : ["read"];
+  if (!isWritableResource(obj, root)) return ["read"];
+  return isAppendOnly(obj, root) ? ["read", "create"] : ["read", "create", "update"];
 }
 
 /** The objects a contract covers. An abstract object has no rows of its own, unless it is a TPH base. */
@@ -119,7 +121,9 @@ function createSchema(obj: MetaObject, env: ObjectSchemaEnv, wire: WireFormat): 
     const field = fieldByName.get(shape.name);
     // A TPH subtype's discriminator is injected from the URL, not read from the body.
     if (shape.pinnedLiteral !== undefined || !isClientWritten(field, shape.autoSet, denied)) continue;
-    properties[shape.name] = fieldSchema(field, "create", env.refFor, wire);
+    const schema = fieldSchema(field, "create", env.refFor, wire);
+    // A present null on a create stores NULL, whatever the field's default.
+    properties[shape.name] = shape.nullable === true ? withNull(schema) : schema;
     if (!shape.optional) required.push(shape.name);
   }
   return objectBody(properties, required);

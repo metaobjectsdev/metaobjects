@@ -1,6 +1,7 @@
 // The cloudflare pack's generator: the files that deploy Workers and Pages projects, written by
 // `meta gen` from the model and the project's settings file.
 import { type GenContext, type Generator } from "@metaobjectsdev/codegen-ts";
+import { projectDirFrom } from "@metaobjectsdev/pack-delivery";
 import { DEFAULT_METAOBJECTS_DIR, loadSettings, type Settings } from "@metaobjectsdev/sdk";
 import { join } from "node:path";
 import { SETTINGS_INPUT } from "./constants.js";
@@ -32,7 +33,7 @@ export function cloudflareFiles(options: CloudflareGeneratorOptions = {}): Gener
     inputs: [SETTINGS_INPUT],
     async generate(ctx) {
       const settings = await load(ctx);
-      return settings === undefined ? [] : cloudflareTree(ctx.loadedRoot, settings, dir).map((f) => ({ ...f }));
+      return settings === undefined ? [] : cloudflareTree(ctx.loadedRoot, settings, dir, projectDirFrom(ctx)).map((f) => ({ ...f }));
     },
   };
 }

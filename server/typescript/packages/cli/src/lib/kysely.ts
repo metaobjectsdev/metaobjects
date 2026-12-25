@@ -1,5 +1,11 @@
 import { Kysely } from "kysely";
 import { BunSqliteDialect, isBun } from "./bun-sqlite-dialect.js";
+import {
+  hasNodeSqlite,
+  isLocalSqliteUrl,
+  NODE_SQLITE_MIN_VERSION,
+  NodeSqliteDialect,
+} from "./node-sqlite-dialect.js";
 import { sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { installCommand } from "./pm-detect.js";
@@ -36,6 +42,28 @@ async function missingDriver(dialect: string, pkg: string): Promise<Error> {
   const root = cliInstallRoot(import.meta.url);
   const cmd = await installCommand(pkg, root ?? process.cwd());
   return new Error(missingDriverMessage(dialect, pkg, root, cmd));
+}
+
+/** The missing-driver error for a SQLite URL, naming the Node version that needs no driver. */
+async function missingSqliteDriver(url: string): Promise<Error> {
+  const err = await missingDriver("sqlite", LIBSQL_DRIVER);
+  if (!isLocalSqliteUrl(url)) return err;
+  return new Error(
+    `${err.message}. Or run on Node ${NODE_SQLITE_MIN_VERSION} or later, whose built-in node:sqlite ` +
+      `opens a local file with no driver installed (this is Node ${process.versions.node})`,
+  );
+}
+
+const LIBSQL_DRIVER = "@libsql/kysely-libsql";
+
+/**
+ * True when `err` says the libsql driver itself is not installed. A driver that IS installed but
+ * fails to load (its native addon is missing, say) is a broken install to report, not a reason to
+ * open the database another way.
+ */
+export function isLibsqlNotInstalled(err: unknown): boolean {
+  const { code, message } = err as { code?: unknown; message?: unknown };
+  return code === "ERR_MODULE_NOT_FOUND" && String(message).includes(`package '${LIBSQL_DRIVER}'`);
 }
 
 export type Dialect = "sqlite" | "postgres" | "d1";
@@ -82,7 +110,8 @@ export function redactUrl(url: string): string {
 /**
  * Construct a Kysely instance from a URL.
  *
- * For sqlite/libsql, requires `@libsql/kysely-libsql` peer dep.
+ * For sqlite/libsql, uses the `@libsql/kysely-libsql` peer dep; when it is not installed, a local
+ * file or `:memory:` opens through Node's built-in `node:sqlite` instead.
  * For postgres, requires `pg` peer dep.
  *
  * Surfaces an install hint if the peer dep is missing.
@@ -106,20 +135,22 @@ export async function buildKyselyFromUrl(
     // so — unlike `@libsql/kysely-libsql`, whose platform-native `.node` addon
     // can't be bundled into a single-file binary — it works in the compiled
     // `meta` binary with no on-disk dependency. The Node/npm distribution falls
-    // through to libsql below.
+    // through to libsql below, and to Node's own `node:sqlite` when libsql is
+    // not installed and the database is local.
     let sqliteDialect: ConstructorParameters<typeof Kysely<Record<string, unknown>>>[0]["dialect"];
     if (isBun()) {
       sqliteDialect = new BunSqliteDialect(url);
     } else {
       type LibsqlDialectCtor = new (opts: { url: string }) => ConstructorParameters<typeof Kysely<Record<string, unknown>>>[0]["dialect"];
-      let LibsqlDialect: LibsqlDialectCtor;
+      let LibsqlDialect: LibsqlDialectCtor | undefined;
       try {
         const mod = await import("@libsql/kysely-libsql");
         LibsqlDialect = mod.LibsqlDialect as unknown as LibsqlDialectCtor;
-      } catch {
-        throw await missingDriver("sqlite", "@libsql/kysely-libsql");
+      } catch (err) {
+        if (!isLibsqlNotInstalled(err)) throw await missingDriver("sqlite", LIBSQL_DRIVER);
+        if (!isLocalSqliteUrl(url) || !(await hasNodeSqlite())) throw await missingSqliteDriver(url);
       }
-      sqliteDialect = new LibsqlDialect({ url });
+      sqliteDialect = LibsqlDialect !== undefined ? new LibsqlDialect({ url }) : new NodeSqliteDialect(url);
     }
     const db = new Kysely<Record<string, unknown>>({ dialect: sqliteDialect });
     let closed = false;

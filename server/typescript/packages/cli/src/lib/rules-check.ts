@@ -38,6 +38,11 @@
 //
 // A command claims a transition NODE for its target entity and every entity that extends the
 // target: a command acting on an abstract base claims the inherited transition of each child.
+//
+// The permission-name check judges only what the project owns (FR-023). An operation a
+// dependency declared, or the command derived from a dependency's transition for a dependency's
+// entity, is the publisher's contract: `require` could never be met. Ownership is read from each
+// node's own source files, so what the project adds by overlay is the project's own.
 
 import {
   OPERATION_ATTR_PERMISSION,
@@ -62,6 +67,7 @@ import {
   type MetaData,
   type RulesSettings,
 } from "@metaobjectsdev/metadata";
+import { DEPENDENCY_SOURCE_ID_PREFIX } from "@metaobjectsdev/sdk";
 import type { Diagnostic, Severity } from "./requirement-check.js";
 
 export const WARN_LIFECYCLE_UNREACHABLE_STATE = "WARN_LIFECYCLE_UNREACHABLE_STATE";
@@ -224,6 +230,12 @@ function checkDerivedBypassesDeclared(root: MetaData, settings: RulesSettings, o
   }
 }
 
+/** A dependency's file declared the node. An overlay only adds files, so it stays declared. */
+function declaredByDependency(node: MetaData): boolean {
+  const source = node.source;
+  return "files" in source && source.files.some((f) => f.startsWith(DEPENDENCY_SOURCE_ID_PREFIX));
+}
+
 function checkPermissionNames(root: MetaData, settings: RulesSettings, out: Diagnostic[]): void {
   if (settings.permissionNames === "derive") return;
   const severity: Severity = settings.permissionNames === "require" ? "error" : "warn";
@@ -234,6 +246,7 @@ function checkPermissionNames(root: MetaData, settings: RulesSettings, out: Diag
     const claimed = claimedTransitions(root);
     for (const entity of commandEntities(root)) {
       for (const t of entityTransitions(entity)) {
+        if (declaredByDependency(entity) && declaredByDependency(t)) continue;
         if (!derivesCommand(claimed, settings, entity, t)) continue;
         if (!needsPermissionName(t)) continue;
         out.push({
@@ -250,6 +263,7 @@ function checkPermissionNames(root: MetaData, settings: RulesSettings, out: Diag
 
   for (const op of modelOperations(root)) {
     if (!needsPermissionName(op)) continue;
+    if (declaredByDependency(op)) continue;
     out.push({
       severity,
       code: WARN_PERMISSION_DERIVED_NAME,

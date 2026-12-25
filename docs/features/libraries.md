@@ -50,6 +50,11 @@ declared is `ERR_OVERLAY_NO_TARGET`. A token whose LAYER is unknown is dropped W
 rather than reduced to its core — implying the core from a mistyped `iam/database` would
 hand you an inert core and no tables, with no diagnostic.
 
+A library may also ship an **add-on layer**: a capability beside its core design, which you
+opt into by name and which nothing else brings in. `iam` has one, the
+[sign-in records](#iam-the-sign-in-records), in the same two halves: `iam/signin` is inert
+and `iam/signin-db` adds the tables.
+
 An unknown library name is refused by the config reader with the tokens this build
 actually ships (`ERR_UNKNOWN_LIBRARY`). Skipping it silently would resurface later as
 `ERR_UNRESOLVED_SUPER` pointing at your own metadata — the wrong place to go looking.
@@ -90,10 +95,14 @@ repo because you own your code. Metadata is no different.
 meta eject iam
 ```
 
-copies every layer into your project's **first declared source root** (resolved through
-your `sources` — never a hard-coded directory name), as `meta.iam.model.yaml`,
+copies the core and db layers into your project's **first declared source root** (resolved
+through your `sources` — never a hard-coded directory name), as `meta.iam.model.yaml`,
 `meta.iam.db.yaml`, `meta.iam.requirements.yaml`, each stamped with a provenance header.
 It does not edit your config, and it never overwrites a file without `--force`.
+
+An add-on layer is copied too when your project already opts into it, or when you name it:
+`meta eject iam/signin-db` copies the library with its sign-in records. Otherwise the command
+says which ones it left out.
 
 **One step remains, and the loader enforces it: remove the library from `libraries`.**
 Left there, the shipped tree and your copy both load and merge — and the merge is
@@ -163,7 +172,7 @@ MetaObjects ships four kinds of package. They differ in who owns the result:
 | kind | what it is | ownership |
 |---|---|---|
 | **Vocabulary** | metamodel types and attributes | core or a provider pack, not ejectable: the metadata you write with it is already yours |
-| **Library** | `library/<name>/` with a `library.json`: metadata and requirements (`iam`, `ai`) | `meta eject <library>` (above) |
+| **Library** | `library/<name>/` with a `library.json`: metadata and requirements (`iam`, `ai`, `audit`) | `meta eject <library>` (above) |
 | **Catalog generator** | a row in `meta gen --list` | import it as shipped, or eject it, except `template` and the package-only rows ([ADR-0034](../../spec/decisions/ADR-0034-codegen-scaffold-and-own.md), Amendment 5). A library may imply one only when it anchors on a library node (above). |
 | **Runtime helper** | an Apache-2.0 per-port package that generated code imports | copied by the route generator's eject, helper runtime included ([ADR-0034](../../spec/decisions/ADR-0034-codegen-scaffold-and-own.md), Amendment 3) |
 
@@ -190,12 +199,207 @@ not wire: `cube-model` ships today, a dashboard generator does not exist yet.
 
 | library | what it is | stability |
 |---|---|---|
-| `iam` | Users, nestable typed groups, roles as permission bundles, grants global or scoped to a group. Nine entities; grants are two junctions rather than one with a nullable scope, because a NULL in a unique key is distinct from every other NULL in SQL. | `preview` |
+| `iam` | Users, nestable typed groups inside organisations, built-in and per-organisation roles as permission bundles, grants global or scoped to a group. Groups and roles can belong to an [organisation](#iam-organisations-memberships-and-permission-keys). An optional add-on layer holds the [sign-in records](#iam-the-sign-in-records). Nine entities, and six more in the add-on; grants are two junctions rather than one with a nullable scope, because a NULL in a unique key is distinct from every other NULL in SQL. | `preview` |
 | `ai` | The LLM-call trace envelope: what was asked, what came back, what it cost, how long it took. | `stable` |
+| `audit` | One append-only record of who changed what, in which organisation, with the values before and after and an optional reason. The `audit-events` generator writes the rows, in TypeScript. See [audit.md](audit.md). | `preview` |
 
 `preview` means the SHAPE may change within a MINOR; `stable` means additive-only. See
 [compatibility-policy.md](../compatibility-policy.md). Copy-and-own is the real answer
 to both: a later change to a library reaches only the adopters who chose to track it.
+
+## `iam`: organisations, memberships and permission keys
+
+**An organisation is a `Group` row that names itself.** Every group carries a required
+`organisationId`. A team names its organisation; the organisation's own row carries its own
+`id`. A group's key is unique within its organisation, so two customers can each have a
+`finance` group.
+
+```sql
+-- the organisation: organisation_id is its own id
+INSERT INTO iam_group (id, group_type_id, organisation_id, key, name)
+VALUES ('0190…a1', '<tenant type>', '0190…a1', 'acme', 'Acme');
+-- a team inside it
+INSERT INTO iam_group (id, group_type_id, organisation_id, key, name)
+VALUES ('0190…b2', '<team type>',   '0190…a1', 'finance', 'Finance');
+```
+
+Because the row names itself, your application chooses the organisation's `id` before the insert.
+A generated create route cannot do that, since it drops a client-sent generated key
+([api-contract.md](api-contract.md)): create organisations in your own code, and teams through
+either. An organisation's own key is unique only within itself, so if you look organisations up by
+key, for example from a subdomain, check that key yourself.
+
+**An application without tenants** creates one organisation row when it is set up and puts that id
+in every group. Keys are then unique across the application, as before, and every role leaves
+`organisationId` empty.
+
+**A role is built in or belongs to one organisation.** An empty `organisationId` means a built-in
+role that every organisation sees. The roles to offer an organisation are those with its id plus
+those with none. A role's key is unique among one organisation's roles, and an organisation may
+reuse a built-in role's key.
+
+Two built-in roles sharing a key is a separate case, because empty owners count as different values
+in a unique key. `iam/db` adds a partial unique key for it, `uqBuiltInRoleKey`, on Postgres, SQLite
+and D1. **MySQL has no partial indexes, so there the library cannot state the rule.** The generated
+Drizzle mapping widens that key to the whole table, and a schema created from it stops an
+organisation reusing any other role's key. On MySQL, run `meta eject iam`, delete `uqBuiltInRoleKey`
+from your copy, and check the key when you write a built-in role.
+
+**A membership has a status and a source.** `status` is `invited`, `active` or `suspended`;
+`source` is `manual`, `invitation`, `sign_in` or `provisioning`. They default to `active` and
+`manual`, so adding someone by hand still needs only the user and the group. `User.groups` returns
+every membership whatever its status, so a permission check must also require `status = 'active'`,
+as [the generated policy](#iam-the-generated-policy) does.
+
+**A permission key is a dotted name** such as `purchasing.approve`: letters, digits and underscores
+between dots. That is the form `@permission` accepts, so one text is both the row's `key` and the
+value on the operation it guards. A key with a colon or a hyphen is refused by `@permission`.
+
+The schema does not check that a parent group, or a role granted in a group, belongs to the same
+organisation. The library's ledger records that as an accepted gap (`organisationOwnership`) for
+your own code to close.
+
+## `iam`: the generated policy
+
+The generated service and guarded routes ask a `policy` whether the caller may do something
+([business rules](business-rules.md)). In TypeScript, `iamPolicyFile()` writes that policy: it reads
+the roles the actor holds in the current organisation and the permissions those roles hold. It
+needs the tables (`"libraries": ["iam/db"]`) and is opt-in, so a project that does not list it gets
+the same output as before.
+
+```ts
+import { entityFile, iamPolicyFile, securityTests, serviceFile } from "@metaobjectsdev/codegen-ts/generators";
+
+generators: [entityFile(), serviceFile(), iamPolicyFile(), securityTests() /* ... */],
+```
+
+| File | What it holds |
+|---|---|
+| `security/permissions.ts` | `Permissions`: every permission the model asks about, sorted, with the type `Permission`. Both the declared `@permission` names and the names derived where a point declares none. |
+| `security/policy.ts` | `iamPolicy()`, `missingPermissions()` and `seedPermissions()` |
+| `security/policy.test.ts` | Proves the policy on your test database. Written by `securityTests()` when both generators run. |
+
+```ts
+import { iamPolicy, seedPermissions } from "./generated/security/policy.js";
+
+const organisationOf = (actor: Actor) => actor.organisationId;
+const policy = iamPolicy({ db, userOf: (actor: Actor) => actor.userId, organisationOf });
+
+await seedPermissions(db); // when you deploy, after the migrations
+const service = createAcmeService({ db, policy, tenantOf: organisationOf });
+```
+
+**What counts**
+
+| Role | Counts when |
+|---|---|
+| Granted in a group (`GroupMemberRole`) | The group belongs to the current organisation, the user's membership of that group is `active`, and the role is built in or belongs to that organisation. A role limited to a group type counts only in groups of that type. |
+| Granted to the user (`UserRole`) | The role is built in and not limited to a group type. It then counts in every organisation, because the grant names none. |
+
+An organisation's own roles count the same as the built-in ones. To give someone a role across a
+whole organisation, grant it in the organisation's own `Group` row. A role held in a team counts for
+the organisation, not only for that team's things, and it does not pass down through `parentId`.
+
+**What is refused:** no actor, a user who does not exist or is not `active`, a permission the model
+does not declare, no current organisation (for a role held in a group), and a membership that is
+missing, `invited` or `suspended`. When the user's membership of the organisation itself is not
+active, no role held in its teams counts either. A database read that fails throws, so the request
+fails; it never allows.
+
+**There is no administrator role and no bypass.** The library ships no roles. A role that may do
+everything is a role you create and give every permission, for example from the list
+`seedPermissions` returns.
+
+**Which organisation?** `organisationOf` is yours and answers the id of the `Group` row that names
+itself:
+
+- With [`tenancy`](tenancy.md) set to `metaobjects::iam::Group`, pass the function you pass as
+  `tenantOf`. If your tenant is an entity of your own, return the id of its `iam` organisation.
+- Without `tenancy`, return the organisation the user picked, for example from the session. You need
+  not check that they belong to it: with no active membership, no role held there counts.
+- An application without tenants returns the id of its one organisation row.
+
+**Permission rows follow the model.** A role can hold a permission only when `iam_permission` has a
+row for its key. `seedPermissions(db)` adds the missing rows and returns their names. It grants
+nothing, and it changes and removes no row, so a permission the model no longer declares keeps its
+row until you delete it. `missingPermissions(db)` reports without writing; check it at start-up if
+something else fills the table. A permission longer than the key column stops generation.
+
+**What is acted on.** `policy.allows(permission, actor, row, input, tx)` receives the row and the
+input wherever the generated code has them, and reads in the caller's transaction when there is one.
+This policy answers from roles alone. For a finer limit, wrap it, and no caller changes:
+
+```ts
+const limited = {
+  allows: async (...ask: Parameters<typeof policy.allows>) =>
+    (await policy.allows(...ask)) && withinLimit(ask[0], ask[2]),
+};
+```
+
+**Testing it.** `securityTests()` writes `policy.test.ts` beside the suite. It covers a role with
+and without the permission, a customer's own role, a role held in a team, another organisation's
+role, a membership that is not active, and an unknown permission. It inserts rows with new ids, so
+give it a migrated test database, from the harness file the suite already uses:
+
+```ts
+// security/security.harness.ts, beside `harness`
+export const policyHarness: PolicyHarness = { db: () => testDatabase };
+```
+
+`policyHarness.extra` gives values for required columns you added to the library's entities.
+
+Nothing is cached: each check reads the tables, so a role taken away stops counting on the next
+request. The other languages do not generate this policy yet.
+
+## `iam`: the sign-in records
+
+Signing people in needs more rows than users and roles. They are an add-on, so an application
+that names only `iam` or `iam/db` gets none of them:
+
+| token | what it adds |
+|---|---|
+| `iam/signin` | the six records below and their requirements, with no tables. Implies `iam`. |
+| `iam/signin-db` | six tables for them. Implies `iam/signin` and `iam/db`, because the new tables have foreign keys to the users, groups and roles. |
+
+| record | what it holds |
+|---|---|
+| `Invitation` | an offer to join one organisation: the address, the role it grants, who sent it, its expiry, and whether it is pending, accepted or revoked |
+| `Session` | one signed-in device of a user: expiry, last use, revocation |
+| `ApiToken` | a named token that acts as one user in one organisation: expiry, last use, revocation, who created it |
+| `SignInConnection` | how one organisation signs in through an outside provider: OpenID Connect or SAML, the issuer, the client id |
+| `EmailDomain` | a domain an organisation claims, the DNS text that proves it, and when that was verified |
+| `UserIdentity` | the link from a user to their id at a provider (`subject`) and at a provisioning service (`externalId`, as in SCIM), each unique within one connection |
+
+The library declares the records. Signing in, sending the invitation and answering a
+provisioning service are your application's code.
+
+**No secret is stored readable.** An invitation, session or API token row holds `tokenHash`, a
+hash, and `tokenPrefix`, the first few characters, so a person can tell two tokens apart. You
+show the token once and never store it. A token is long and random, so SHA-256 is enough and
+lets you find the row by its hash. A connection holds `clientSecretKeyName`, the **name** of the
+key in your own key store, and never the client secret. `User` still has no credential field.
+
+**What your code must check**, because a schema cannot. The library's ledger records each one as
+an accepted gap:
+
+- A row found by its hash counts only while `revokedAt` is empty and `expiresAt` has not passed;
+  an invitation must also be `pending`.
+- `organisationId` must name an organisation, a group that names itself, and not a team. A role
+  an invitation grants must be built in or belong to that organisation, and a sign-in or a
+  provisioning call may only touch its connection's organisation.
+- **A generated read route returns every field, `tokenHash` included**, because no vocabulary marks
+  a field as stored but never served. Leave `Invitation`, `Session` and `ApiToken` out of your route
+  generator with its `filter`, and serve an `object.projection` without the hash where a screen
+  needs the list.
+
+**One organisation holds a domain verified.** Any organisation may claim a domain, or the first to
+type it would block its real owner. `iam/signin-db` adds a partial unique key over verified rows,
+`uqVerifiedEmailDomain`, on Postgres, SQLite and D1. **MySQL has no partial indexes**, and the
+generated Drizzle mapping widens the key to the whole table, so there a claim alone would block
+the owner. On MySQL, run `meta eject iam/signin-db`, delete `uqVerifiedEmailDomain` from your copy,
+and check the rule when you verify a domain.
+
+Compare domains and email addresses in lower case; the keys compare text as it is stored.
 
 ## Scope, stated plainly
 

@@ -37,6 +37,7 @@ import java.io.OutputStream
 import java.io.PrintWriter
 import java.nio.file.Files
 import java.nio.file.Paths
+import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.GeneratedFileWriter
 
 /**
@@ -109,6 +110,7 @@ open class KotlinStoredProcGenerator : MultiFileDirectGeneratorBase<MetaObject>(
     override fun getFilterClass(): Class<MetaObject> = MetaObject::class.java
 
     override fun execute(loader: MetaDataLoader) {
+        TenancyRefusal.refuseDataAccess(this, loader)
         parseArgs()
         // ADR-0058 — the pom generator arg is REMOVED; refuse by name.
         if (hasArg(KotlinGenUtil.ARG_COLUMN_NAMING)) {

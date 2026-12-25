@@ -54,7 +54,7 @@ test("a schedule with no exact systemd form is refused", async () => {
 test("two apps that would be one unit on a host are refused, and the same app in two environments is not", async () => {
   const clash = await refusal(edit(YAML, "              name: reindex\n", "              name: apiWorker\n"), SETTINGS);
   expect(clash.code).toBe(ERR_SYSTEMD_UNIT_CLASH);
-  expect(clash.message).toContain('would both be unit "beacon-production-api-worker"');
+  expect(clash.message).toContain('would both be unit or directory "beacon-production-api-worker"');
   const oneHost = edit(SETTINGS, '"location": "Coast.North", "target": "workstation"', '"location": "Coast.North", "target": "beacon-01"');
   const units = (await tree(YAML, oneHost)).map((f) => f.path.split("/").pop());
   expect(units).toContain("beacon-production-api.service");
@@ -80,4 +80,58 @@ test("an app's own variables in the settings join the ones its grants give it: a
   const unit = files.find((f) => f.content.includes("LOG_LEVEL"))!;
   expect(unit.content).toContain("LOG_LEVEL=info");
   expect(files.some((f) => f.path.endsWith("README.md") && f.content.includes("BEACON_MAPS_KEY"))).toBe(true);
+});
+
+test("a resource is a directory beside the apps: one named like an app is refused", async () => {
+  const clash = await refusal(edit(edit(YAML, "              name: media\n", "              name: tidy\n"), "resource: Beacon.media", "resource: Beacon.tidy"), SETTINGS);
+  expect(clash.code).toBe(ERR_SYSTEMD_UNIT_CLASH);
+  expect(clash.message).toContain('would both be unit or directory "beacon-production-tidy"');
+});
+
+test.each([
+  ['"keepBackups": 3', '"keepBackups": 0', "resources.lighthouse::Beacon.ledger.keepBackups"],
+  ['"user": "beacon" }\n  },', '"user": "a b" }\n  },', "resources.lighthouse::Beacon.ledger.user"],
+  ['"version": "18" }', '"version": "18", "port": 70000 }', "resourceDefaults.host.rdb.port"],
+  ['"version": "18" }', '"version": "18", "admin": "-oProxy" }', "resourceDefaults.host.rdb.admin"],
+])("a resource's %s as %s is refused, naming the setting", async (from, to, setting) => {
+  const e = await refusal(YAML, edit(SETTINGS, from, to));
+  expect(e.code).toBe(ERR_SYSTEMD_SETTING);
+  expect(e.message).toContain(setting);
+});
+
+test("a backup schedule with no exact systemd form is refused", async () => {
+  const e = await refusal(YAML, edit(SETTINGS, '"backup": "30 2 * * *"', '"backup": "@daily"'));
+  expect(e.code).toBe(ERR_SYSTEMD_SCHEDULE);
+  expect(e.message).toContain("resource.rdb Beacon.ledger");
+});
+
+test("a database in a product this pack does not set up, or in a PostgreSQL older than its grants, is a fact and gets no directory", async () => {
+  for (const [to, says] of [
+    ['"product": "mysql", "version": "8"', "the settings keep it in mysql"],
+    ['"product": "postgres", "version": "15"', "needs PostgreSQL 16 or later"],
+  ] as const) {
+    const files = await tree(YAML, edit(SETTINGS, '"product": "postgres", "version": "18"', to));
+    expect(files.some((f) => f.path.includes("/db/"))).toBe(false);
+    expect(files.find((f) => f.path.endsWith("unexpressed.md"))!.content).toContain(says);
+    // An app that migrates it backs nothing up, and its host keeps it at the address the operator gives.
+    const host = files.find((f) => f.path.endsWith("beacon-01/api/host.sh"))!.content;
+    expect(host).toContain("BACKUPS=()");
+    expect(host).toContain("REQUIRED=(DB_HOST DB_PASSWORD DB_PORT)");
+  }
+});
+
+test("an app reaches a database in the cluster on its own host on 127.0.0.1, at the cluster's port", async () => {
+  const files = await tree(YAML, edit(SETTINGS, '"version": "18" }', '"version": "18", "port": 5433 }'));
+  const unit = files.find((f) => f.path.endsWith("units/beacon-production-api.service"))!.content;
+  expect(unit).toContain('Environment="DB_HOST=127.0.0.1"');
+  expect(unit).toContain('Environment="DB_PORT=5433"');
+  expect(files.find((f) => f.path.endsWith("beacon-01/db/host.sh"))!.content).toContain("PORT=5433 ADMIN=postgres DATABASE=beacon_db");
+});
+
+test("a user unit's backup under ~ names the account's home by systemd's %h specifier, not a literal %%h", async () => {
+  const files = await tree(YAML, edit(SETTINGS, '"scope": "system", "installRoot": "/opt/apps"', '"scope": "user", "installRoot": "~/apps"'));
+  for (const name of ["beacon-production-ledger", "beacon-production-media"]) {
+    const unit = files.find((f) => f.path.endsWith(`units/${name}-backup.service`))!.content;
+    expect(unit.split("\n")).toContain(`ExecStart=/bin/bash %h/apps/${name}/backup.sh`);
+  }
 });

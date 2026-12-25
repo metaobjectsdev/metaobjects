@@ -28,7 +28,7 @@ use metaobjects::model_rules::{
     ModelRuleContext, ModelRulesCheckResult, ModelView, check_model_rules,
 };
 use metaobjects::requirement_check::ledger_empty_diagnostic;
-use metaobjects::rules_check::{Diagnostic, RulesCheckResult, check_rules};
+use metaobjects::rules_check::{Diagnostic, RulesCheckResult, Severity, check_rules};
 use metaobjects::sources::{CONFIG_FILE, DEFAULT_METAOBJECTS_DIR};
 use metaobjects::timing::LoadTimings;
 use metaobjects::validate::util::ObjectIndex;
@@ -39,8 +39,8 @@ use crate::fingerprint::{
     hash_tree_except,
 };
 use crate::generator::{
-    ERR_GEN_STRINGIFIED_OBJECT, ERR_OUT_DIR, ERR_PATH_COLLISION, EmittedFile, GenContext, GenError,
-    Generator,
+    ERR_APPEND_ONLY_UNSUPPORTED, ERR_GEN_STRINGIFIED_OBJECT, ERR_OUT_DIR, ERR_PATH_COLLISION,
+    ERR_TENANCY_UNSUPPORTED, EmittedFile, GenContext, GenError, Generator,
 };
 use crate::generator_list;
 use crate::hashes::{HASHES_DIR, HashManifest, content_hash};
@@ -56,6 +56,10 @@ pub const STAGE_COMPARE: &str = "compare";
 
 /// The gen-state directory beneath a project's `.metaobjects`.
 pub const GEN_STATE_DIR: &str = ".gen-state";
+
+/// Advisory code emitted by `verify` when `service-routes` is wired and `api.guard` is absent
+/// in `.metaobjects/config.json` (ADR-0066 Amendment 1 §1).
+pub const WARN_ROUTES_UNGUARDED: &str = "WARN_ROUTES_UNGUARDED";
 
 /// The hash of this engine's own sources and the loader's, taken when it was built.
 pub const ENGINE_SOURCE_HASH: &str = env!("METAOBJECTS_ENGINE_SOURCE_HASH");
@@ -548,6 +552,8 @@ struct Prepared<'g> {
     gen_state: PathBuf,
     manifest: HashManifest,
     selected: Vec<Selected<'g>>,
+    /// Whether `service-routes` is wired in the project's list or this run's selection.
+    transport_wired: bool,
     cacheable: bool,
     key: String,
     stored: Option<StoredFingerprint>,
@@ -669,6 +675,12 @@ fn prepare<'g>(
             selected.push(chosen);
         }
     }
+    let transport_wired = listed
+        .as_ref()
+        .is_some_and(|l| l.iter().any(|n| n == generator_list::TRANSPORT))
+        || selected
+            .iter()
+            .any(|g| g.name() == generator_list::TRANSPORT);
     let out_dir = normalize(&if opts.out_dir.is_absolute() {
         opts.out_dir.clone()
     } else {
@@ -768,6 +780,7 @@ fn prepare<'g>(
         gen_state,
         manifest,
         selected,
+        transport_wired,
         cacheable,
         key,
         stored,
@@ -782,11 +795,54 @@ struct Rendered {
     generated_by: String,
 }
 
+/// The generators whose output reads or writes rows. The others (types, names, the client, prompts,
+/// docs) keep running, because nothing they emit reads or writes a row.
+const DATA_ACCESS_GENERATORS: &[&str] = &["repository", "service", "service-routes"];
+
+/// ADR-0072 section 6: a project that sets `tenancy` gets no unscoped data access from this port.
+/// ADR-0074: one that lists `appendOnly` objects gets no update or delete it asked to leave out.
+fn refuse_data_access(p: &Prepared<'_>) -> Result<(), RunError> {
+    let config = &p.loaded.collection.config;
+    if !config.tenancy_set && !config.append_only_set {
+        return Ok(());
+    }
+    let named: Vec<&str> = p
+        .selected
+        .iter()
+        .map(|g| g.name())
+        .filter(|n| DATA_ACCESS_GENERATORS.contains(n))
+        .collect();
+    if named.is_empty() {
+        return Ok(());
+    }
+    if !config.tenancy_set {
+        return Err(RunError::Generator(GenError::new(
+            ERR_APPEND_ONLY_UNSUPPORTED,
+            format!(
+                "`appendOnly` lists objects in .metaobjects/config.json, and the Rust port does not leave \
+                 the update and delete of a listed object out yet, so it refuses to run: {}. Generate data \
+                 access with the TypeScript port, or take these generators out of the run.",
+                named.join(", ")
+            ),
+        )));
+    }
+    Err(RunError::Generator(GenError::new(
+        ERR_TENANCY_UNSUPPORTED,
+        format!(
+            "`tenancy` is set in .metaobjects/config.json, and the Rust port does not scope generated \
+             data access to a tenant yet, so it refuses to run: {}. Generate data access with the \
+             TypeScript port, or take these generators out of the run.",
+            named.join(", ")
+        ),
+    )))
+}
+
 /// Run the selected generators in memory. Two files claiming one path is an error. A
 /// generator that reads the run's output runs after every other, and sees what they
 /// emitted plus what the manifest records outside this run.
 fn render(p: &mut Prepared<'_>, opts: &RunOptions) -> Result<Vec<Rendered>, RunError> {
     let start = Instant::now();
+    refuse_data_access(p)?;
     let mut ctx = GenContext {
         tree: &p.loaded.result.tree,
         root: p.loaded.result.root,
@@ -1119,6 +1175,9 @@ pub struct VerifyReport {
     /// The requirement advisories the port computes (only `WARN_REQUIREMENT_LEDGER_EMPTY`
     /// until the requirement gate lands, RS-V2). A warning: it never changes the exit code.
     pub requirements: Vec<Diagnostic>,
+    /// Advisory emitted when `service-routes` is wired and `api.guard` is absent in
+    /// `.metaobjects/config.json` (ADR-0066 Amendment 1 §1). Never changes the exit code.
+    pub routes_unguarded: Option<Diagnostic>,
     /// The model-rules gate (round 2 call 16(a)): each whole-model rule a provider registered
     /// (the bundled systems provider registers three, ADR-0070 Amendment 5), run once over the
     /// loaded model. Like the rules gate, part of every `verify`, rendered or not.
@@ -1174,6 +1233,7 @@ pub fn verify(
                 timings: p.timings,
                 rules: rules_of(&p.loaded),
                 requirements: requirements_of(&p.loaded),
+                routes_unguarded: routes_unguarded_of(&p.loaded, p.transport_wired),
                 model_rules: model_rules_of(&p.loaded),
                 warnings: p.warnings,
                 project_root: p.project_root,
@@ -1226,6 +1286,7 @@ pub fn verify(
         timings: p.timings,
         rules: rules_of(&p.loaded),
         requirements: requirements_of(&p.loaded),
+        routes_unguarded: routes_unguarded_of(&p.loaded, p.transport_wired),
         model_rules: model_rules_of(&p.loaded),
         warnings: p.warnings,
         project_root: p.project_root,
@@ -1276,6 +1337,21 @@ fn requirements_of(loaded: &LoadedProject) -> Vec<Diagnostic> {
     )
     .into_iter()
     .collect()
+}
+
+/// The unguarded-routes advisory (ADR-0066 Amendment 1 §1): `Some` (always `warn`, no path)
+/// when `service-routes` is wired and `api.guard` is absent in `.metaobjects/config.json`.
+/// Explicit `"open"` is silent.
+fn routes_unguarded_of(loaded: &LoadedProject, transport_wired: bool) -> Option<Diagnostic> {
+    if !transport_wired || loaded.collection.config.api_guard().is_some() {
+        return None;
+    }
+    Some(Diagnostic {
+        severity: Severity::Warn,
+        code: WARN_ROUTES_UNGUARDED,
+        path: String::new(),
+        message: "service-routes is configured and \"api.guard\" is not set in .metaobjects/config.json, so derived CRUD routes are unguarded. Set \"api\": { \"guard\": \"required\" } to require a policy on every CRUD route, or \"api\": { \"guard\": \"open\" } to silence this warning.".to_string(),
+    })
 }
 
 /// Remove the now-empty directories above `path`, stopping at (and keeping) `stop`.

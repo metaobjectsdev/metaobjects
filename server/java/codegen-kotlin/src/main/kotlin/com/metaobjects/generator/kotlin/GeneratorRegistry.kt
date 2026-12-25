@@ -403,6 +403,17 @@ val GENERATOR_REGISTRY: Map<String, GeneratorInfo> = linkedMapOf(
         factory = ::KotlinRequirementTestsGenerator,
         ejectResourcePath = ejectPath("KotlinRequirementTestsGenerator"),
     ),
+    "security-tests" to GeneratorInfo(
+        name = "security-tests",
+        description = "Generated JUnit Jupiter HTTP security suite over Spring MockMvc and " +
+            "RequestMappingHandlerMapping: proves 401 with no actor, 403 without the named permission, " +
+            "non-401/403 with it, 400 limit_too_large above maxLimit on paginated lists, and a " +
+            "route-inventory check failing on undeclared routes.",
+        tier = GeneratorTier.NATIVE,
+        layer = GeneratorLayer.CAPABILITY,
+        factory = ::KotlinSecurityTestsGenerator,
+        ejectResourcePath = ejectPath("KotlinSecurityTestsGenerator"),
+    ),
 )
 
 /** All entries, native-first then neutral, alphabetical within tier. */

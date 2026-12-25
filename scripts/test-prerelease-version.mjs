@@ -14,12 +14,13 @@
 //     made a cut after 1.2.0 propose 7.20.12.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { assembleChangelog, readFragments, unfoldedFragmentsProblem } from "./lib/changelog-fragments.mjs";
 import {
-  CANDIDATE_LOG_HEADER, appendCandidateLog, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase,
+  CANDIDATE_LOG_HEADER, appendCandidateLog, candidateFragmentMessage, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase,
   candidateChangelog, latestReleaseTag, releasedVersion, run,
 } from "./prerelease-version.mjs";
 
@@ -168,6 +169,9 @@ await test("P3: SIGTERM during a running step stops the step and the run, then r
 await test("a step resolves to its stdout and rejects on a non-zero exit", async () => {
   assert.equal(await run("printf 'a\\nb'"), "a\nb");
   await assert.rejects(run("echo boom >&2; exit 3"), /exit 3.*\n.*boom/s);
+  await assert.rejects(run("echo only-stdout; exit 3"), /exit 3.*\n.*only-stdout/s);
+  await assert.rejects(run("(echo merged >&2) 2>&1; exit 4"), /exit 4.*\n.*merged/s);
+  await assert.rejects(run("exit 5"), /Command failed \(exit 5\): exit 5$/);
 });
 
 await test("a candidate row names the commit, the date and the registries, and never a host", () => {
@@ -222,6 +226,41 @@ await test("a candidate's CHANGELOG is the unreleased sections plus a link to th
   assert.equal(candidateChangelog(log, "1.2.9"), log);
   // A dot in the version is a dot, not any character.
   assert.equal(candidateChangelog("## [1x2y3]\n", "1.2.3"), "## [1x2y3]\n");
+});
+
+await test("fragments with no prepared section assemble in memory into the candidate's CHANGELOG", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mo-candidate-fragments-"));
+  try {
+    const logPath = join(dir, "CHANGELOG.md");
+    const fragDir = join(dir, "changelog.d");
+    mkdirSync(fragDir);
+    const log = "# Changelog\n\n## [Unreleased]\n\n## [1.3.4] — 2026-12-13\n\n- old\n";
+    writeFileSync(logPath, log);
+    writeFileSync(join(fragDir, "a-fix.md"), "- **Fix one.** Detail.\n");
+    writeFileSync(join(fragDir, "b-feature.md"), "- **Feature two.** More detail.\n");
+    const fragments = readFragments(fragDir);
+    assert.equal(unfoldedFragmentsProblem(log, "1.3.5", fragments), null);
+    const out = candidateChangelog(assembleChangelog(log, fragments), "1.3.4");
+    assert.ok(out.includes("## [Unreleased]\n\n- **Fix one.** Detail.\n\n- **Feature two.** More detail.\n\n## Earlier releases\n"));
+    assert.ok(!out.includes("- old"));
+    assert.match(out, /https:\/\/github\.com\/metaobjectsdev\/metaobjects\/blob\/v1\.3\.4\/CHANGELOG\.md\n$/);
+    // In memory only: CHANGELOG.md and the fragment files stay untouched on disk.
+    assert.equal(readFileSync(logPath, "utf8"), log);
+    assert.ok(existsSync(join(fragDir, "a-fix.md")));
+    assert.ok(existsSync(join(fragDir, "b-feature.md")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await test("the fragment gate message claims folded only when a prepared section has no unfolded fragments", () => {
+  const prepared = "# Changelog\n\n## [Unreleased]\n\n## [1.3.5] — unreleased\n\n- prepared\n";
+  const unprepared = "# Changelog\n\n## [Unreleased]\n\n## [1.3.4] — 2026-12-13\n\n- old\n";
+  const two = [{ name: "a.md", text: "- a\n" }, { name: "b.md", text: "- b\n" }];
+  assert.equal(candidateFragmentMessage(prepared, "1.3.5", []), "changelog fragments folded into the prepared section");
+  assert.equal(candidateFragmentMessage(unprepared, "1.3.5", two), "changelog: 2 fragment(s) carried under [Unreleased]");
+  assert.equal(candidateFragmentMessage(unprepared, "1.3.5", []), "changelog: 0 fragment(s) carried under [Unreleased]");
+  assert.ok(unfoldedFragmentsProblem(prepared, "1.3.5", two)?.includes("a.md"));
 });
 
 if (fails) { console.error(`${fails} failure(s)`); process.exit(1); }

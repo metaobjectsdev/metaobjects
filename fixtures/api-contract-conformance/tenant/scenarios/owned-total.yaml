@@ -1,0 +1,32 @@
+name: owned-total
+description: >
+  The total counts what the list would hold: the caller's rows under the caller's filter.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/projects?withCount=1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { envelope: true, rowsLength: 2, total: 2 }
+  - id: r2
+    method: GET
+    path: "/api/projects?withCount=1&limit=1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { envelope: true, rowsLength: 1, total: 2 }
+  - id: r3
+    method: GET
+    path: "/api/projects?withCount=1&filter[category][eq]=web"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { envelope: true, rowsLength: 1, total: 1 }
+  - id: r4
+    method: GET
+    path: "/api/projects?withCount=1&filter[category][eq]=kiosk"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { envelope: true, rowsLength: 0, total: 0 }

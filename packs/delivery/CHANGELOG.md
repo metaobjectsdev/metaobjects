@@ -4,6 +4,10 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **New: the step that sends the metadata snapshot.** `snapshotStep(settings)` returns the last step of a
+  generated deploy script, or nothing when the settings have no `snapshotServer`; `projectDirFrom` says how
+  a script reaches the project's directory. The compose, systemd, railway and cloudflare packs place it.
+
 - **Provisioning revokes PUBLIC on every schema (plan row P2).** Each script adds `REVOKE ALL ON SCHEMA <schema> FROM PUBLIC`
   for every schema of the database, `public` included, whether a grant owns it or not, beside the `REVOKE ALL ON DATABASE`
   it already wrote. PostgreSQL gives `PUBLIC` `USAGE` on `public`, which `meta verify --db` reports as a privilege the model

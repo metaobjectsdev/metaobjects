@@ -70,6 +70,8 @@ describe("meta export — stdout", () => {
     ) => {
       const chunk = args[0] as string | Buffer;
       chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+      const done = args.at(-1);
+      if (typeof done === "function") done();
       return true;
     };
     try {

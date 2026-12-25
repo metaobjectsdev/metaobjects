@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # Select the ci-local lanes a change must run, from scripts/ci-lane-map.txt.
 #
-# Two callers share this file and the map, so the gate and the hosted workflows cannot
-# disagree about what a path affects:
-#   scripts/ci-local.sh --affected   sources it and runs the selected lanes
-#   scripts/ci-affected-ports.sh     sources it and prints the ports those lanes belong to
+# Two callers share this file and the map. They differ in one thing, what a SHARED path runs:
+#   scripts/ci-local.sh --affected   a local run: select_validation_lanes, SHARED = ts-fast
+#   scripts/ci-affected-ports.sh     hosted workflows: select_lanes, SHARED = every lane,
+#                                    printed as the ports those lanes belong to
 #
-# Run directly it explains a selection, which is how a reviewer sees what a change skips:
+# Run directly it explains the local run's selection, which is how a reviewer sees what a change skips:
 #   scripts/ci-select-lanes.sh [<base-ref>]   # the diff against the merge base with <base-ref>
 #   git diff --name-only main | scripts/ci-select-lanes.sh -   # paths on stdin
 # It prints the rule each path matched and a final `lanes:` line. With no base it uses the
-# one the gate uses: MO_CI_AFFECTED_BASE, else default_base (below), else origin/main.
+# one --affected uses: MO_CI_AFFECTED_BASE, else default_base (below), else origin/main.
 #
-# Fail-open policy, the one rule that matters: this may only shrink what runs when it is
-# certain. An unreadable map, an unknown lane name, an unresolvable base, a git failure and
-# any path no rule claims all select every lane. "Unknown" never means "skip".
+# Fail-open policy: an unreadable map, an unknown lane name, an unresolvable base and a git
+# failure select every lane, for both callers. A path no rule claims is SHARED: every lane on
+# the pull request, ts-fast in the local run. It is never skipped by both.
 set -uo pipefail
 
 CI_SELECT_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,6 +25,11 @@ CI_LANE_MAP="${MO_CI_LANE_MAP:-$CI_SELECT_HERE/ci-lane-map.txt}"
 # against core's working tree, so the lane belongs to the ts port and runs after it.
 CI_SELECTABLE_LANES="ts-fast ts-unit java-slow python csharp rust packs"
 
+# What the map's SHARED runs. The default is the hosted answer, so a caller that says nothing
+# gets the wide one; select_validation_lanes narrows it.
+CI_SHARED_LANES="$CI_SELECTABLE_LANES"
+CI_VALIDATION_SHARED_LANES="ts-fast"
+
 # The port each lane belongs to, for callers that think in ports (the hosted workflows).
 lane_to_port() {
   case "$1" in
@@ -33,6 +38,29 @@ lane_to_port() {
     python)          echo python ;;
     csharp)          echo csharp ;;
     rust)            echo rust ;;
+  esac
+}
+
+# lanes_to_ports <lane>...: the ports those lanes belong to, each once, in lane order.
+lanes_to_ports() {
+  local lane port out=""
+  for lane in "$@"; do
+    port="$(lane_to_port "$lane")"
+    case " $out " in *" $port "*) ;; *) out="$out $port" ;; esac
+  done
+  echo "${out# }"
+}
+
+# The language a lane tests, for the line that tells a person what was skipped.
+lane_language() {
+  case "$1" in
+    ts-fast)   echo "TypeScript build and conformance" ;;
+    ts-unit)   echo "TypeScript unit tests" ;;
+    java-slow) echo "Java and Kotlin" ;;
+    python)    echo "Python" ;;
+    csharp)    echo "C#" ;;
+    rust)      echo "Rust" ;;
+    packs)     echo "packs" ;;
   esac
 }
 
@@ -64,14 +92,14 @@ lane_map_problems() {
     [ -n "$lanes" ] || echo "rule '$pat' names no lanes (write NONE for none)"
     [ -n "$why" ]   || echo "rule '$pat' has no reason"
     for l in $lanes; do
-      case " ALL NONE $CI_SELECTABLE_LANES " in
+      case " ALL SHARED NONE $CI_SELECTABLE_LANES " in
         *" $l "*) ;;
         *) echo "rule '$pat' names '$l', which is not a selectable lane" ;;
       esac
     done
     last="$pat"
   done <<<"$rules"
-  [ "$last" = "*" ] || echo "the last rule must be '*' (unmapped -> ALL), found '$last'"
+  [ "$last" = "*" ] || echo "the last rule must be '*' (unmapped -> SHARED), found '$last'"
 }
 
 # select_lanes <path>...
@@ -121,6 +149,7 @@ select_lanes() {
     [ "${count_of[$hit]}" -le 4 ] && paths_of[$hit]+="${paths_of[$hit]:+, }$p"
     case " ${lanes_of[$hit]} " in
       *" ALL "*)  want=" $CI_SELECTABLE_LANES " ;;
+      *" SHARED "*) want+="$CI_SHARED_LANES " ;;
       *" NONE "*) ;;
       *)          want+="${lanes_of[$hit]} " ;;
     esac
@@ -129,7 +158,8 @@ select_lanes() {
   for i in "${!pats[@]}"; do
     [ -n "${count_of[$i]:-}" ] || continue
     local more=""; [ "${count_of[$i]}" -gt 4 ] && more=", and $(( count_of[$i] - 4 )) more"
-    SELECTION_REPORT+="  ${lanes_of[$i]} <- ${pats[$i]} (${why_of[$i]}): ${paths_of[$i]}$more"$'\n'
+    local label="${lanes_of[$i]}"; [ "$label" = SHARED ] && label="SHARED ($CI_SHARED_LANES)"
+    SELECTION_REPORT+="  $label <- ${pats[$i]} (${why_of[$i]}): ${paths_of[$i]}$more"$'\n'
   done
   SELECTION_REPORT="${SELECTION_REPORT%$'\n'}"
 
@@ -138,8 +168,14 @@ select_lanes() {
   done
 }
 
+# select_validation_lanes <path>... — select_lanes as a local run (`--affected`) reads the map.
+select_validation_lanes() {
+  local CI_SHARED_LANES="$CI_VALIDATION_SHARED_LANES"
+  select_lanes "$@"
+}
+
 # default_base — the base ref a change is measured against, empty when none resolves. The one
-# definition: the gate's mutation scope and --affected both call it, so they cannot disagree.
+# definition: the mutation scope and --affected both call it, so they cannot disagree.
 # MO_CI_MUTATION_BASE and GITHUB_BASE_REF name it outright; otherwise it is whichever of
 # origin/main and origin/release/* is closest to HEAD (a release-branch change has main as a
 # distant ancestor).
@@ -180,6 +216,6 @@ else
   _list="$(changed_paths "$_mb")" || { echo "git could not list the change: every lane runs" >&2; echo "lanes: $CI_SELECTABLE_LANES"; exit 0; }
 fi
 mapfile -t _paths < <(printf '%s\n' "$_list" | sed '/^$/d')
-select_lanes "${_paths[@]}"
+select_validation_lanes "${_paths[@]}"
 echo "$SELECTION_REPORT"
 echo "lanes: $SELECTED_LANES"

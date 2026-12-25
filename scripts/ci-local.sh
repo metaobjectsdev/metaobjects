@@ -10,8 +10,8 @@
 # drift apart. Add or change a check HERE, never in a workflow. When GitHub
 # Actions is off, this script is the only thing that runs them, including the
 # public-repo leak scan. Run it before opening or merging a PR, so nothing red
-# leaves your machine. The no-mistakes validation gate runs it automatically —
-# see .no-mistakes.yaml.
+# leaves your machine. The no-mistakes validation gate runs only its quick checks
+# (see .no-mistakes.yaml); the language tests run on the pull request.
 #
 # Usage:
 #   scripts/ci-local.sh              # FULL parity: all-port conformance + full Java
@@ -117,10 +117,12 @@
 #                                    #   `--only <lane> ... --no-integration` would. The
 #                                    #   selectable lanes are ts-fast, ts-unit, java-slow,
 #                                    #   python, csharp, rust and packs; a change confined to one port
-#                                    #   selects that port, anything shared, any path the map
-#                                    #   does not claim, or no resolvable base selects all of
-#                                    #   them, and a change to only the root prose files
-#                                    #   selects none. It never
+#                                    #   selects that port. A shared path (fixtures/, spec/,
+#                                    #   docs/, scripts/ and any path the map does not claim)
+#                                    #   adds ts-fast only: the pull request checks run every
+#                                    #   language for it. A change to only the root prose files
+#                                    #   selects none. No resolvable base, a git failure or a
+#                                    #   broken map selects all of them. It never
 #                                    #   runs `gates`: that lane has its own command
 #                                    #   (`--only gates`), which the no-mistakes gate runs as
 #                                    #   its Lint step, after this one's build.
@@ -149,7 +151,7 @@
 # THE FULL RUN IS PARALLEL (see "Lanes" below). The flagless run does the steps that
 # write into the tree first, in order: install, the drift gates, one workspace build.
 # Then it runs the rest as independent LANES side by side, at most MO_CI_JOBS at once
-# (default 8): java (the reactor, which already holds every java/kotlin conformance
+# (default 3, or fewer when MO_CI_CPUS is below 3): java (the reactor, which already holds every java/kotlin conformance
 # class), python, mutation, csharp, rust, ts, ts-integ, java-integ and kotlin-integ (both
 # after java, which installs the jars they read), showcase (after java and csharp), cube,
 # estate and gates. Each lane writes to its own log; the log prints as one block when the lane
@@ -161,10 +163,30 @@
 # lane into a machine that is already short. The first lane always starts. Without this a
 # run on a busy machine drove memory to earlyoom's limit, and the SIGTERMs it sent showed
 # up as a crashed C# test host and SIGTERMed bun workers, not as a memory problem.
-# Worker counts inside the runners: MO_CI_PY_WORKERS (pytest-xdist, default 8),
-# MO_CI_TS_WORKERS (bun test --parallel for the integration suite and the codegen-ts suite
-# in conformance: typescript, default 6) and
-# MO_CI_JVM_FORKS (surefire forkCount for the JVM integration modules, default 3).
+#
+# ONE CPU LIMIT FOR THE WHOLE RUN. MO_CI_CPUS is how many processor cores a run may keep busy:
+# default 8, never more than the machine has, and never more than the validation tool's own
+# limit (NM_BUILD_JOBS) when that is set. A step that runs alone gets all of it. Lanes that run
+# together split it: each lane takes its share when it starts (3, 3 and 2 of 8) and gives it
+# back when it ends. The share sets each tool's own limit:
+#   MO_CI_PY_WORKERS   pytest-xdist workers, at most 8
+#   MO_CI_TS_WORKERS   bun test --parallel, for the integration suite and the codegen-ts suite
+#                      in conformance: typescript, at most 6
+#   MO_CI_JVM_FORKS    surefire forkCount for the JVM integration modules, at most 3
+#   Stryker's --concurrency, at most 6
+#   CARGO_BUILD_JOBS, RUST_TEST_THREADS   Rust compile jobs and test threads
+#   DOTNET_PROCESSOR_COUNT   MSBuild nodes, compiler and test threads; a lower limit a
+#                      project sets for itself stands
+#   -XX:ActiveProcessorCount   Maven's JVM and the reactor's test JVMs. Maven gets it through
+#                      MAVEN_DEBUG_OPTS, which mvn appends to MAVEN_OPTS, because a ~/.mavenrc
+#                      that sets MAVEN_OPTS replaces the exported one
+# The three MO_CI_* counts and MO_CI_JOBS win over the share when you set them, even past the
+# limit. A value already set for the Rust, .NET or Maven settings is an upper bound: the lower
+# of it and the share applies. A share is never below 1, so MO_CI_JOBS above MO_CI_CPUS goes
+# over the limit. These are worker counts, not a quota: a tool can pass its share for a moment.
+# Docker containers (the Postgres sidecar) are not counted.
+# On GitHub's runners (GITHUB_ACTIONS=true) there is no limit unless MO_CI_CPUS is set: one job
+# runs one lane there, with the counts above at their maximum and each tool's own default.
 #
 # POSTGRES SIDECAR (see ensure_pg_sidecar below). Any lane that runs integration
 # tests shares ONE Postgres container instead of booting a Testcontainers instance
@@ -184,6 +206,11 @@
 # JaCoCo ON in the Java reactor, which local-ci skips — conformance.yml's nightly sets
 # it, because the second, instrumented environment is why that schedule exists.
 #
+# MO_CI_METRICS_DIR=<dir> records every conformance runner's wall time, peak RSS and per-test
+# times into <dir>/conformance-metrics.json (record only; see conf_metric and
+# scripts/bench-load/README.md). The CI jobs that run a conformance gate set it and upload
+# the directory as the conformance-metrics-* artifact.
+#
 # Set MO_CI_LIST_ONLY=1 to print the steps that would run (given the current
 # flags) and exit 0 without running anything — useful for verifying section
 # selection without waiting for tests to complete.
@@ -193,16 +220,21 @@
 # fall back on, so the full pre-release run (docs/RELEASING.md) must happen on a
 # machine with every toolchain. --strict-toolchains promotes every SKIP to a FAIL,
 # so use it wherever a skip would mean a real gap rather than an absent toolchain:
-# the pre-release run, and the no-mistakes gate's two commands (.no-mistakes.yaml).
+# the pre-release run, and the no-mistakes gate's lint command (.no-mistakes.yaml).
 #
 # Called by: hygiene.yml (--only leak-scan) · pr-ci.yml (the touched ports' lanes, with
 # --no-integration only for the lanes that have no docker half) · conformance.yml (--only gates /
-# ts-fast / csharp / java-fast / python, and java-slow for the reactor, all with
+# ts-fast / csharp / java-fast / python / rust, and java-slow for the reactor, all with
 # --no-integration) · integration-tests.yml (--integration-only, one job per lane) ·
 # local-ci.yml (one job per lane; its packs job also runs estate).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Absolute before the cd below, since the runners it records run from their own directories
+# (conf_metric). A directory that cannot be made turns recording off, never the run.
+if [ -n "${MO_CI_METRICS_DIR:-}" ]; then
+  MO_CI_METRICS_DIR="$(mkdir -p "$MO_CI_METRICS_DIR" 2>/dev/null && cd "$MO_CI_METRICS_DIR" && pwd)" || MO_CI_METRICS_DIR=""
+fi
 cd "$ROOT"
 
 QUICK=0; STRICT=0; ONLY=""; NO_INTEG=0; INTEG_ONLY=0; AFFECTED=0
@@ -226,9 +258,66 @@ done
 [ "$AFFECTED" -eq 1 ] && { [ -n "$ONLY" ] || [ "$QUICK" -eq 1 ] || [ "$INTEG_ONLY" -eq 1 ]; } && { echo "--affected selects the lanes itself; it cannot be combined with --only, --quick or --integration-only" >&2; exit 2; }
 [ "$INTEG_ONLY" -eq 1 ] && [ "$QUICK" -eq 1 ] && { echo "--integration-only and --quick are mutually exclusive" >&2; exit 2; }
 [ "$INTEG_ONLY" -eq 1 ] && [ "$NO_INTEG" -eq 1 ] && { echo "--integration-only and --no-integration are mutually exclusive" >&2; exit 2; }
-MO_CI_JOBS="${MO_CI_JOBS:-8}"
+
+# ── One CPU limit for the run (MO_CI_CPUS, see the header) ────────────────────
+machine_cpus() { getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1; }
+cpu_min() { local m="$1" v; shift; for v in "$@"; do [ "$v" -lt "$m" ] && m="$v"; done; echo "$m"; }
+
+# cpu_budget — the run's limit in cores, or 0 for none (a GitHub runner with MO_CI_CPUS unset).
+cpu_budget() {
+  local want="${MO_CI_CPUS:-}"
+  if [ -z "$want" ]; then
+    [ "${GITHUB_ACTIONS:-}" = "true" ] && { echo 0; return; }
+    want=8
+  fi
+  case "${NM_BUILD_JOBS:-}" in ''|*[!0-9]*|0) ;; *) want="$(cpu_min "$want" "$NM_BUILD_JOBS")" ;; esac
+  cpu_min "$want" "$(machine_cpus)"
+}
+
+# cpu_lane_share <free> <slots> — the share of a lane that starts now: <free> cores split over
+# the <slots> lanes that can still start beside the running ones, rounded up, at least 1.
+cpu_lane_share() {
+  local share=$((($1 + $2 - 1) / $2))
+  [ "$share" -ge 1 ] || share=1
+  echo "$share"
+}
+
+# cpu_remember — keep what the caller set, before the first share overwrites it.
+cpu_remember() {
+  CPU_SET_PY="${MO_CI_PY_WORKERS:-}"; CPU_SET_TS="${MO_CI_TS_WORKERS:-}"; CPU_SET_JVM="${MO_CI_JVM_FORKS:-}"
+  CPU_MAX_CARGO="${CARGO_BUILD_JOBS:-}"; CPU_MAX_RUST_TEST="${RUST_TEST_THREADS:-}"
+  CPU_MAX_DOTNET="${DOTNET_PROCESSOR_COUNT:-}"; CPU_SET_MAVEN="${MAVEN_DEBUG_OPTS:-}"
+  CPU_MAX_JVM="$(printf '%s' "${MAVEN_OPTS:-} $CPU_SET_MAVEN" | sed -n 's/.*-XX:ActiveProcessorCount=\([0-9][0-9]*\).*/\1/p')"
+}
+
+# cpu_cap <share> <upper bound, or anything that is not a positive integer for none>
+cpu_cap() { case "$2" in ''|*[!0-9]*|0) echo "$1" ;; *) cpu_min "$1" "$2" ;; esac; }
+
+# cpu_apply_share <cores> — hold every tool this shell starts from now on to <cores>. A run of
+# this script inside a lane (the reaper test) reads the lane's MO_CI_CPUS.
+cpu_apply_share() {
+  export MO_CI_CPUS="$1"
+  export MO_CI_PY_WORKERS="${CPU_SET_PY:-$(cpu_min "$1" 8)}"
+  export MO_CI_TS_WORKERS="${CPU_SET_TS:-$(cpu_min "$1" 6)}"
+  export MO_CI_JVM_FORKS="${CPU_SET_JVM:-$(cpu_min "$1" 3)}"
+  CARGO_BUILD_JOBS="$(cpu_cap "$1" "$CPU_MAX_CARGO")"; export CARGO_BUILD_JOBS
+  RUST_TEST_THREADS="$(cpu_cap "$1" "$CPU_MAX_RUST_TEST")"; export RUST_TEST_THREADS
+  DOTNET_PROCESSOR_COUNT="$(cpu_cap "$1" "$CPU_MAX_DOTNET")"; export DOTNET_PROCESSOR_COUNT
+  CPU_JVM="$(cpu_cap "$1" "$CPU_MAX_JVM")"   # the last flag on a java command line wins
+  export MAVEN_DEBUG_OPTS="${CPU_SET_MAVEN:+$CPU_SET_MAVEN }-XX:ActiveProcessorCount=$CPU_JVM"
+  CPU_STRYKER="$(cpu_min "$1" 6)"
+}
+
+case "${MO_CI_CPUS:-8}" in
+  *[!0-9]*|0) echo "MO_CI_CPUS must be a positive integer (got '${MO_CI_CPUS}')" >&2; exit 2 ;;
+esac
+CPU_BUDGET="$(cpu_budget)"; CPU_JVM=""; CPU_STRYKER=""
+cpu_remember
+[ "$CPU_BUDGET" -eq 0 ] || cpu_apply_share "$CPU_BUDGET"
+
+[ -n "${MO_CI_JOBS:-}" ] || { MO_CI_JOBS=3; [ "$CPU_BUDGET" -eq 0 ] || MO_CI_JOBS="$(cpu_min 3 "$CPU_BUDGET")"; }
 case "$MO_CI_JOBS" in
-  ''|*[!0-9]*|0) echo "MO_CI_JOBS must be a positive integer (got '${MO_CI_JOBS}')" >&2; exit 2 ;;
+  *[!0-9]*|0) echo "MO_CI_JOBS must be a positive integer (got '${MO_CI_JOBS}')" >&2; exit 2 ;;
 esac
 MO_CI_LANE_MIN_FREE_MB="${MO_CI_LANE_MIN_FREE_MB:-8192}"
 case "$MO_CI_LANE_MIN_FREE_MB" in
@@ -365,7 +454,7 @@ gate_leak_scan() {
 gate_pom_versions() { scripts/check-pom-versions.sh; }
 
 # ── toolchain drift: local bun must not lag the hosted workflows' pin ─────────
-# The self-hosted lanes use the runner-PATH bun while hosted workflows pin one via
+# A local run uses the bun on PATH while the workflows pin one via
 # setup-bun; nothing keeps them in sync, and a stale bun has crashed/stalled these
 # lanes with no failing test name. See scripts/check-bun-version.sh.
 gate_bun_version() { scripts/check-bun-version.sh; }
@@ -378,9 +467,10 @@ gate_bun_version() { scripts/check-bun-version.sh; }
 # them as installable. Offline check; see scripts/check-publish-intent.sh.
 gate_publish_intent() { scripts/check-publish-intent.sh; }
 
-# ── publish set: the two publish paths must agree on WHICH packages ship ──────
-# `bun run release` and .github/workflows/publish-npm.yml both publish the npm
-# lockstep set. release.mjs DERIVED it; the workflow HARDCODED 13 directories — and
+# ── publish set: the publish paths must agree on WHICH packages ship ──────────
+# `bun run release` (staging) and .github/workflows/publish-npm.yml (manual
+# fallback) both move the npm lockstep set. release.mjs DERIVED it; the workflow
+# HARDCODED 13 directories — and
 # they drifted. @metaobjectsdev/docs-site is a runtime dependency of
 # @metaobjectsdev/cli and was absent from the workflow's list, so a release cut
 # through the workflow would have published a cli pinning a docs-site version that
@@ -422,15 +512,15 @@ gate_uv_lock_version() { scripts/check-uv-lock-version.sh; }
 
 # ── the lane selector decides what CI runs, so nothing may run it untested ────
 # That now covers three things: the port mapping the hosted workflows use, the lane
-# history that widens it, and scripts/ci-lane-map.txt as `--affected` reads it (what the
-# no-mistakes gate's Test step runs).
+# history that widens it, and scripts/ci-lane-map.txt as `--affected` reads it.
 # Both selector tests existed-but-unwired at some point: test-ci-affected-ports.sh was
 # referenced by no lane at all, so the mapping that decides which ports get tested was
 # itself the one thing nothing tested. That is the worst place in the tree for an unrun
 # test — a wrong answer here does not fail, it silently stops testing a port.
 gate_ci_port_selection() {
   scripts/test-ci-affected-ports.sh && scripts/test-ci-ports-to-run.sh && scripts/test-ci-lane-selection.sh \
-    && scripts/test-ci-lane-memory.sh && scripts/test-ci-checkout-claim.sh
+    && scripts/test-ci-lane-memory.sh && scripts/test-ci-cpu-budget.sh && scripts/test-ci-checkout-claim.sh && scripts/test-ci-rust-cache.sh \
+    && scripts/test-ci-mutation-scope.sh && scripts/test-rust-publish-dry-run.sh
 }
 
 # ── the no-magic-physical-names gate is wired in all five ports ───────────────
@@ -440,6 +530,11 @@ gate_ci_port_selection() {
 # it from a lane that selects tests by name, and the other four go on passing while the
 # sentence stops being true. This checks the wiring itself.
 gate_no_magic_coverage() { scripts/check-no-magic-gate-coverage.sh; }
+
+# The conformance metrics recorder (conf_metric) wraps every conformance runner in CI, so its
+# promise — the runner's own exit status whatever happens to the recording — is tested here,
+# where a regression would otherwise show up as a red conformance lane.
+gate_conformance_metrics() { python3 -I scripts/bench-load/test-conformance-metrics.py; }
 
 # ── a comment that names a test file must name one that exists ────────────────
 # Several load-bearing comments delegate a guarantee to a test in ANOTHER package ("the two
@@ -650,7 +745,7 @@ gate_site_reference() { bun_install && bun scripts/build-site-reference.ts --che
 # exercised) are the ones worth a test at all. See scripts/maven-coordinate.mjs.
 # And the publish workflows' tag check (scripts/check-release-tag.mjs), whose test also reads
 # each real manifest, so a layout change fails here rather than on a release tag.
-gate_release_tag() { bun test scripts/finish-release.test.ts scripts/eject-release-gate.test.ts && node scripts/test-maven-coordinate.mjs && node scripts/test-prerelease-version.mjs && node scripts/test-check-release-tag.mjs && node scripts/test-changelog-promote.mjs && node scripts/test-release-branch.mjs && node scripts/test-release-ci.mjs && node scripts/test-rust-release.mjs && bash tools/prerelease/test-prerelease-link.sh && bash tools/prerelease/test-estate-run.sh; }
+gate_release_tag() { bun test scripts/finish-release.test.ts scripts/eject-release-gate.test.ts && node scripts/test-maven-coordinate.mjs && node scripts/test-prerelease-version.mjs && node scripts/test-check-release-tag.mjs && node scripts/test-changelog-promote.mjs && node scripts/test-release-branch.mjs && node scripts/test-release-ci.mjs && node scripts/test-lock-versions.mjs && node scripts/test-npm-tarballs.mjs && node scripts/test-npm-dist-tag.mjs && node scripts/test-check-release-ci.mjs && node scripts/test-rust-release.mjs && bash tools/prerelease/test-prerelease-link.sh && bash tools/prerelease/test-estate-run.sh; }
 
 # ── repo-root scripts/ typechecks ─────────────────────────────────────────────
 # `bun test` transpiles per file and never typechecks, and `bun run
@@ -839,26 +934,42 @@ gate_brownfield_pg() {
 }
 
 # ── conformance.yml — per-port conformance corpora (exact CI commands) ────────
+# conf_metric <port> <suite> <cmd...> runs one conformance runner. With MO_CI_METRICS_DIR set
+# (the CI jobs that run a conformance gate set it and upload the directory as an artifact) it
+# also records the runner's wall time, peak RSS and per-test times into
+# $MO_CI_METRICS_DIR/conformance-metrics.json — scripts/bench-load/README.md, "Conformance run
+# times and memory". Record only: the status is always the runner's own, and a recording
+# failure is a warning, so metrics can never fail a conformance run.
+conf_metric() {
+  local port="$1" suite="$2"; shift 2
+  if [ -n "${MO_CI_METRICS_DIR:-}" ] && have python3; then
+    MO_METRICS_LANE="${MO_METRICS_LANE:-${ONLY# }}" \
+      python3 -I "$ROOT/scripts/bench-load/conformance_metrics.py" measure \
+        --out "$MO_CI_METRICS_DIR" --port "$port" --suite "$suite" -- "$@"
+  else
+    "$@"
+  fi
+}
 gate_conf_ts() {
   bun_install || return 1
-  ( cd server/typescript/packages/metadata && bun test test/conformance.test.ts test/yaml-conformance.test.ts test/object-model-conformance.test.ts \
-      && bun test test/registry-conformance.test.ts test/registry-coverage.test.ts ) || return 1
-  ( cd server/typescript/packages/render && bun test test/render-conformance.test.ts test/verify-conformance.test.ts test/extract/extract-conformance.test.ts test/output-prompt-conformance.test.ts ) || return 1
-  ( cd server/typescript/packages/integration-tests && bun test test/validation-conformance.test.ts test/validation-conformance-runtime.test.ts ) || return 1
-  ( cd server/typescript/packages/migrate-ts && bun test ) || return 1
+  ( cd server/typescript/packages/metadata && conf_metric typescript metadata-corpora bun test test/conformance.test.ts test/yaml-conformance.test.ts test/object-model-conformance.test.ts \
+      && conf_metric typescript metadata-registry bun test test/registry-conformance.test.ts test/registry-coverage.test.ts ) || return 1
+  ( cd server/typescript/packages/render && conf_metric typescript render bun test test/render-conformance.test.ts test/verify-conformance.test.ts test/extract/extract-conformance.test.ts test/output-prompt-conformance.test.ts ) || return 1
+  ( cd server/typescript/packages/integration-tests && conf_metric typescript validation bun test test/validation-conformance.test.ts test/validation-conformance-runtime.test.ts ) || return 1
+  ( cd server/typescript/packages/migrate-ts && conf_metric typescript migrate-ts bun test ) || return 1
   # --parallel: the suite is many independent files (each builds its own model and writes
   # into its own mkdtemp directory), so serially they spent minutes waiting on each other.
   # Same worker count as the integration suite (scripts/integration-test.sh); MO_CI_TS_WORKERS
   # overrides it. The cli suite below stays serial on purpose: under --parallel its tests
   # that spawn prisma starved and timed out on the small hosted runner (pr-ci ts-fast).
-  ( cd server/typescript/packages/codegen-ts && bun test --timeout 30000 --parallel="${MO_CI_TS_WORKERS:-6}" ) || return 1
+  ( cd server/typescript/packages/codegen-ts && conf_metric typescript codegen-ts bun test --timeout 30000 --parallel="${MO_CI_TS_WORKERS:-6}" ) || return 1
   # --timeout 30000: the cli suite invokes full `meta`/run() dispatch, which lazily
   # imports each command's (sometimes heavy: codegen, migrate-ts) module on first
-  # use. On a cold/contended self-hosted runner that first cold-start import can
+  # use. On a cold or contended machine that first cold-start import can
   # exceed bun's default 5s per-test timeout, flaking otherwise-instant exit-code /
   # --format tests (bunfig.toml `[test] timeout` is NOT honored by bun, so it must
   # be the CLI flag). 30s keeps a real hang loud while removing the timing flake.
-  ( cd server/typescript/packages/cli && bun test --timeout 30000 ) || return 1
+  ( cd server/typescript/packages/cli && conf_metric typescript cli bun test --timeout 30000 ) || return 1
 }
 # The per-package TS unit suites that no lane gated until 2026-07-19: the ts-fast
 # conformance gate runs only NAMED conformance files in metadata/render, so the rest
@@ -872,7 +983,7 @@ gate_conf_ts() {
 # csharp/fixtures and takes many minutes.
 # --timeout 30000 (same reasoning as gate_cli above; bunfig.toml `[test] timeout`
 # is NOT honored by bun, so it must be the CLI flag): this lane has repeatedly
-# stalled on the self-hosted runner until the job's 20-minute cap, at a DIFFERENT
+# stalled on a self-hosted runner until the job's 20-minute cap, at a DIFFERENT
 # file each time (metadata/index.test.ts, react/currency-input.test.tsx,
 # tanstack/grid-from-metadata.test.ts) and never with a failing assertion — so the
 # stall is environmental, not one bad test. The whole lane measures ~5s, so any
@@ -884,7 +995,7 @@ gate_conf_ts() {
 # `Illegal instruction (core dumped)` on one run and wedged past the 20-minute
 # job cap on others. A per-test timer cannot fire when the runtime itself is
 # gone. If a lane is cancelled at the job timeout with no named test, this flag
-# is not the thing that failed — look at the bun runtime on the runner.
+# is not the thing that failed — look at the bun runtime on the lane's machine.
 gate_ts_unit() {
   bun_install || return 1
   # The client/web browser-bundleability gates (#287) bundle each package's BUILT
@@ -948,10 +1059,10 @@ gate_ts_unit() {
 gate_conf_csharp() {
   # The minimal console logger prints a failing test's message; plain `--verbosity quiet` names the test and nothing else.
   ( cd server/csharp \
-      && dotnet test MetaObjects.Conformance.Tests/MetaObjects.Conformance.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" \
-      && dotnet test MetaObjects.Render.Tests/MetaObjects.Render.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" \
-      && dotnet test MetaObjects.Codegen.Tests/MetaObjects.Codegen.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" \
-      && dotnet test MetaObjects.Cli.Tests/MetaObjects.Cli.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" )
+      && conf_metric csharp conformance dotnet test MetaObjects.Conformance.Tests/MetaObjects.Conformance.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" \
+      && conf_metric csharp render dotnet test MetaObjects.Render.Tests/MetaObjects.Render.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" \
+      && conf_metric csharp codegen dotnet test MetaObjects.Codegen.Tests/MetaObjects.Codegen.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" \
+      && conf_metric csharp cli dotnet test MetaObjects.Cli.Tests/MetaObjects.Cli.Tests.csproj --nologo --verbosity quiet --logger "console;verbosity=minimal" )
 }
 # NOTE: these -Dtest= lists are a CHERRY-PICK, so a new test class that is not named here
 # runs in NO per-push lane and reports green. Adding a test to this module means adding its
@@ -975,7 +1086,7 @@ gate_conf_java() {
   tests+=",$t.generator.spring.IllegalRecordComponentNameTest,$t.generator.spring.SpringIllegalNameCompileRunTest"
   tests+=",$t.mojo.EjectContractTest"
   ( cd server/java \
-      && mvn -pl metadata,render,codegen-base,codegen-spring,maven-plugin -am test -q \
+      && conf_metric java conformance mvn -pl metadata,render,codegen-base,codegen-spring,maven-plugin -am test -q \
            -Dsurefire.failIfNoSpecifiedTests=false -Dtest="$tests" )
 }
 gate_conf_python() {
@@ -1002,10 +1113,57 @@ gate_conf_python() {
   #
   # -n: pytest-xdist. The suite is ~4,000 independent tests, many of which shell out to a
   # formatter or compile generated code, so it is wall-clock bound, not CPU bound; serial it
-  # was the longest step in the full run. MO_CI_PY_WORKERS overrides the worker count.
+  # was the longest step in the full run. MO_CI_PY_WORKERS sets the worker count.
   local skip_integ="--ignore=tests/integration"
   if [ "$NO_INTEG" -eq 1 ] || ! docker info >/dev/null 2>&1; then skip_integ=""; fi
-  ( cd server/python && uv run --extra integration pytest tests/ $skip_integ -q -n "${MO_CI_PY_WORKERS:-8}" )
+  ( cd server/python && conf_metric python pytest uv run --extra integration pytest tests/ $skip_integ -q -n "${MO_CI_PY_WORKERS:-8}" )
+}
+# A compile cache for the Rust lane, when sccache is installed. Every checkout builds into its
+# own target/, so a new one compiled every dependency again. sccache keeps compiled crates in
+# one folder for all of them, keyed by the content of the sources and the compiler's
+# arguments, so a changed file is always compiled. It is optional: without it, or when its
+# server does not start, the lane compiles as before (--strict-toolchains included).
+#
+# Each run has a server of its own, on a socket in $CI_TMP; only the folder is shared. A
+# server shared between runs would compile one run's crates under the CPU limits and
+# environment of whichever run started it, and would take the others down with it. sccache
+# writes an entry to a temporary file and renames it, so two servers can use one folder. The
+# server stops with the lane (rust_cache_stop), or after ten idle minutes when the run is killed;
+# a compile that cannot reach it runs without it (SCCACHE_IGNORE_SERVER_IO_ERROR).
+#
+# SCCACHE_BASEDIRS drops this checkout's path from the keys. A crate that compiles its
+# checkout's path INTO itself must not be shared that way, or it would name another checkout:
+# every variable read with `env!` that holds such a path is listed in
+# SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS, and a new one belongs there too
+# (METAOBJECTS_ENGINE_CRATE_DIRS is server/rust/metaobjects-codegen/build.rs's). sccache reads
+# that list from 0.20.0, so an older one keeps whole paths and shares less.
+rust_cache_start() {
+  if ! have sccache; then
+    echo "  Rust compile cache: off (sccache is not installed; it is optional)"; return 0
+  fi
+  local version; version="$(sccache --version 2>/dev/null)"; version="${version##* }"
+  export SCCACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/metaobjects-ci/sccache"
+  export SCCACHE_CACHE_SIZE=10G SCCACHE_IDLE_TIMEOUT=600 SCCACHE_IGNORE_SERVER_IO_ERROR=1
+  export SCCACHE_SERVER_UDS="$CI_TMP/sccache.sock"
+  case "$version" in
+    0.[0-9].*|0.1[0-9].*) unset SCCACHE_BASEDIRS ;;
+    *) SCCACHE_BASEDIRS="$(cd "$ROOT" && pwd -P)"; export SCCACHE_BASEDIRS
+       export SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS=CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH,CARGO_BIN_EXE_cargo-meta,METAOBJECTS_ENGINE_CRATE_DIRS ;;
+  esac
+  if ! sccache --start-server </dev/null >/dev/null 2>&1; then
+    echo "  Rust compile cache: off (the sccache server did not start)"; return 0
+  fi
+  # sccache cannot cache an incremental compile.
+  export RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0
+  echo "  Rust compile cache: on (sccache $version, at most $SCCACHE_CACHE_SIZE in $SCCACHE_DIR)"
+}
+rust_cache_stop() { # rust_cache_stop [report] — also called by ci_cleanup, for an interrupted lane
+  [ -S "$CI_TMP/sccache.sock" ] || return 0
+  if [ "${1:-}" = report ]; then
+    SCCACHE_SERVER_UDS="$CI_TMP/sccache.sock" sccache --show-stats 2>/dev/null
+  fi
+  SCCACHE_SERVER_UDS="$CI_TMP/sccache.sock" sccache --stop-server >/dev/null 2>&1
+  return 0
 }
 # The Rust port (ADR-0065). The whole workspace suite, not a cherry-pick: the
 # registry-conformance and metamodel corpora, the unit tests, and the codegen tests (which run
@@ -1013,10 +1171,16 @@ gate_conf_python() {
 # so a stale Cargo.lock fails here instead of being rewritten. The build goes to the
 # workspace's own target/ (gitignored); never a CARGO_TARGET_DIR shared between checkouts.
 gate_conf_rust() {
+  ( rust_cache_start
+    rust_lane; rc=$?
+    rust_cache_stop report
+    exit "$rc" )
+}
+rust_lane() {
   ( cd server/rust \
       && cargo fmt --all --check \
       && cargo clippy --locked --all-targets -q -- -D warnings \
-      && cargo test --locked -q -- --nocapture \
+      && conf_metric rust cargo-test cargo test --locked -q -- --nocapture \
       && gate_rust_load_bench \
       && gate_rust_gen_bench \
       && gate_rust_publish_dry_run ) \
@@ -1034,9 +1198,10 @@ gate_rust_example() {
 # The crates are publishable (ADR-0065 Amendment 3), so a change that would make `cargo publish`
 # refuse them fails here, not on the day somebody publishes: package all four, build each
 # from its packaged copy, and stop short of uploading. --allow-dirty because this checks the
-# packaging, not the working tree; nothing is uploaded, ever, by this gate. Stale unpacked
-# copies and stale builds of our own crates are cleared first: cargo reuses both for the same
-# version and would verify against old source (scripts/rust-publish-dry-run.sh says how).
+# packaging, not the working tree; nothing is uploaded, ever, by this gate. Our own crates are
+# unpacked into this checkout's target/ and stale builds of them are cleared first: cargo reuses
+# both for the same version and would verify against old source, and a shared unpacked copy would
+# let two checkouts break each other (scripts/rust-publish-dry-run.sh says how).
 gate_rust_publish_dry_run() {
   "$ROOT/scripts/rust-publish-dry-run.sh" "$PWD"
 }
@@ -1062,20 +1227,21 @@ gate_conf_kotlin() {
   # A reactor build, like gate_conf_java: nothing installed, every name fully qualified.
   local k=com.metaobjects.generator.kotlin
   ( cd server/java \
-      && mvn -pl codegen-kotlin -am test -q -Dsurefire.failIfNoSpecifiedTests=false \
+      && conf_metric kotlin conformance mvn -pl codegen-kotlin -am test -q -Dsurefire.failIfNoSpecifiedTests=false \
            -Dtest="$k.ObjectModelConformanceTest,$k.OutputPromptConformanceTest,$k.ValidationConformanceTest,$k.GeneratorRegistryConformanceTest,$k.RegistryManifestConformanceTest,$k.NoMagicPhysicalNamesTest,$k.CodegenCompileConformanceTest,$k.EjectContractTest,$k.writer.KotlinWriterConformanceTest,$k.writer.layout.KotlinLayoutRatchetTest" )
 }
 
 # ── conformance.yml — full reactor + drift/mutation gates ─────────────────────
 # JaCoCo is skipped here: its coverage gate is haltOnFailure=false (pom.xml), so it
 # never fails the build — it is pure instrumentation overhead for a pass/fail CI
-# signal. `clean` stays: self-hosted workspaces persist and actions/checkout wipes
-# only git-tracked state, so a stale target/ can otherwise leak between runs.
+# signal. `clean` stays: a local checkout persists, so a stale target/ can otherwise
+# leak between runs.
 # MO_CI_JACOCO=1 keeps it ON — conformance.yml's hosted nightly, whose header says why.
 gate_java_reactor() {
   local jacoco="-Djacoco.skip=true"
   [ "${MO_CI_JACOCO:-0}" = "1" ] && jacoco=""
-  ( cd server/java && mvn -q clean verify $jacoco )
+  # Maven's own JVM options do not reach the test JVMs surefire forks. With JaCoCo on, argLine is its own.
+  ( cd server/java && mvn -q clean verify $jacoco ${jacoco:+${CPU_JVM:+-DargLine=-XX:ActiveProcessorCount=$CPU_JVM}} )
 }
 # The full run's JVM integration modules live outside the reactor, so they — alone — need
 # the tree installed. This installs it without tests into THIS run's private repository
@@ -1083,6 +1249,9 @@ gate_java_reactor() {
 # integration lanes read it side by side, and installing there too would race them over
 # the same jars. No `clean`: it reuses the reactor step's compiled classes.
 gate_java_install() { ( cd server/java && mvn -q -DskipTests -Djacoco.skip=true install ); }
+# The shaded `cli` jar of codegen-spring, booted with `java -jar` (and by Ant when it is on
+# PATH): the reactor's `verify` packaged it, so nothing is built here.
+gate_java_cli_smoke() { scripts/java-cli-smoke.sh --no-build; }
 # ── The mutation (completeness) gate: two scopes over ONE file list ───────────
 # Stryker mutates the files listed in `mutate` in server/typescript/packages/metadata/
 # stryker.conf.mjs — the ONLY copy of that list; both scopes read it from there.
@@ -1092,8 +1261,7 @@ gate_java_install() { ( cd server/java && mvn -q -DskipTests -Djacoco.skip=true 
 #     and on demand), and wherever MO_CI_MUTATION_SCOPE=full is set — conformance.yml does,
 #     so its tag (`v*`, the release gate), nightly and dispatch runs mutate everything.
 #   DIFF (gate_completeness_diff): only the listed files this change touches. This is
-#     the step in ts-fast / --quick / --only ts, and so in the no-mistakes gate's Test
-#     step (.no-mistakes.yaml). It used to run the full pass on every gate round, which
+#     the step in ts-fast / --quick / --only ts. It used to run the full pass on every gate round, which
 #     was most of that step's wall time and most of the machine's load.
 #
 # "Touches" = differs between the merge base with the base branch and the working tree.
@@ -1101,7 +1269,10 @@ gate_java_install() { ( cd server/java && mvn -q -DskipTests -Djacoco.skip=true 
 # else whichever of origin/main and origin/release/* HEAD is fewest commits ahead of (a
 # branch cut from release/1.2 diffs against release/1.2, not main). When no base resolves
 # (a shallow checkout, no remote refs) the step says so and runs the FULL pass — it never
-# guesses a smaller scope. A change to stryker.conf.mjs itself also runs the full pass.
+# guesses a smaller scope. The one exception is not a guess: the no-mistakes gate's
+# base-comparison copy (is_base_comparison_copy) holds the base commit itself, so there is no
+# change to mutate and the step SKIPs. MO_CI_MUTATION_SCOPE=full still mutates everything
+# there. A change to stryker.conf.mjs itself also runs the full pass.
 # When none of the listed files changed it prints a SKIP banner naming the base and the
 # reason, and passes: there is nothing new to mutate, and the full lane still covers the
 # whole list. Thresholds and concurrency come from stryker.conf.mjs unchanged.
@@ -1110,29 +1281,49 @@ gate_java_install() { ( cd server/java && mvn -q -DskipTests -Djacoco.skip=true 
 # results file between runs, and a cache shared across branches and worktrees can report
 # a mutant killed by tests another branch has. The diff scope keeps no state at all.
 #
-# Sandboxes: when DEV_SCRATCH names a directory (a RAM scratch area), Stryker's sandbox
-# goes there instead of the package's .stryker-tmp/, and is removed when the step ends.
+# Sandboxes: scripts/run-stryker.sh (the package's conformance:mutation script) picks the
+# directory and removes it when the run ends.
 MUTATION_PKG="server/typescript/packages/metadata"
-stryker_run() { # stryker_run [stryker args...] — in the metadata package, sandbox in DEV_SCRATCH when set
-  local tmp="" rc
-  if [ -n "${DEV_SCRATCH:-}" ] && [ -d "${DEV_SCRATCH}" ]; then
-    tmp="${DEV_SCRATCH%/}/stryker/metaobjects-$(printf '%s' "$ROOT" | cksum | cut -d' ' -f1)-$$"
-    mkdir -p "$tmp" || return 1
-  fi
-  ( cd "$MUTATION_PKG" && bun run conformance:mutation ${tmp:+--tempDirName "$tmp"} "$@" ); rc=$?
-  [ -n "$tmp" ] && rm -rf "$tmp"
-  return "$rc"
+stryker_run() { # stryker_run [stryker args...] — in the metadata package
+  ( cd "$MUTATION_PKG" && bun run conformance:mutation ${CPU_STRYKER:+--concurrency "$CPU_STRYKER"} "$@" )
 }
 gate_completeness() { bun_install || return 1; stryker_run; }
 # The base-ref rule is shared with --affected and lives in ci-select-lanes.sh (default_base).
 MO_SELECT_LIB=1 source "$ROOT/scripts/ci-select-lanes.sh"
 mutation_base() { default_base; }
+# is_base_comparison_copy — is this the copy in which the no-mistakes gate reruns a failed test
+# command on the base commit, to see whether the failure was there before the change?
+# The gate sets no variable for it, so this recognises the copy by how it is made, and needs
+# EVERY fact below; anything else is an ordinary checkout with an unresolved base (FULL):
+#   - the checkout is <tmp>/no-mistakes-test-base-<n>/base
+#   - origin is a local path to one of the gate's worktrees (.../.no-mistakes/worktrees/<repo>/<run>)
+#   - it has neither origin/main nor any origin/release/*, and is not shallow
+#   - HEAD is detached, and is contained in an origin ref (the branch under validation)
+#   - no tracked file is modified
+is_base_comparison_copy() {
+  local top origin
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
+  [[ "$top" =~ /no-mistakes-test-base-[0-9]+/base$ ]] || return 1
+  origin="$(git config --get remote.origin.url)" || return 1
+  [[ "$origin" =~ ^/(.*/)?\.no-mistakes/worktrees/[^/]+/[^/]+/?$ ]] || return 1
+  [ -z "$(git for-each-ref refs/remotes/origin/main refs/remotes/origin/release)" ] || return 1
+  [ "$(git rev-parse --is-shallow-repository)" = "false" ] || return 1
+  ! git symbolic-ref -q HEAD >/dev/null || return 1
+  [ -n "$(git for-each-ref --contains HEAD refs/remotes/origin)" ] || return 1
+  git diff --quiet HEAD --
+}
 gate_completeness_diff() {
   if [ "${MO_CI_MUTATION_SCOPE:-diff}" = "full" ]; then
     echo "  mutation scope: FULL (MO_CI_MUTATION_SCOPE=full)"; gate_completeness; return
   fi
   local base mb files changed
   base="$(mutation_base)"
+  if [ -z "$base" ] && is_base_comparison_copy; then
+    echo ""
+    echo "  ⊘ SKIP mutation: this is the no-mistakes base-comparison copy: HEAD ($(git rev-parse --short=12 HEAD)) is the base itself, so there are no changed files to mutate."
+    echo "    The full pass runs in the flagless run's mutation lane, in --only mutation, and in conformance.yml."
+    return 0
+  fi
   if [ -z "$base" ] || ! mb="$(git merge-base HEAD "$base" 2>/dev/null)"; then
     echo "  mutation scope: FULL — no merge base with '${base:-origin/main or origin/release/*}' resolves here (shallow checkout or no remote refs), so the changed files cannot be computed"
     gate_completeness; return
@@ -1491,7 +1682,8 @@ run_integration_for() { # run_integration_for "<label>" <runner...>
 #     the sidecar, or starts its own container on a random host port. Only the lanes that run
 #     an integration suite are given the sidecar's URL (use_pg_sidecar).
 #
-# MO_CI_JOBS caps how many lanes run at once (default 8); MO_CI_JOBS=1 runs them one after
+# MO_CI_JOBS caps how many lanes run at once (default 3), and the lanes running together split
+# the run's CPU limit (cpu_lane_share, MO_CI_CPUS); MO_CI_JOBS=1 runs them one after
 # another, in the order they are declared.
 LANE_NAMES=(); LANE_AFTER=(); LANE_FNS=(); LANE_PID=()
 lane() { LANE_NAMES+=("$1"); LANE_AFTER+=("$2"); LANE_FNS+=("$3"); }  # lane <name> <after,...> <fn>
@@ -1511,12 +1703,13 @@ lane_report() { # lane_report <name> — print a finished lane's log as one bloc
   : > "$CI_TMP/lane-$name.done"
 }
 
-lane_start() { # lane_start <index>
+lane_start() { # lane_start <index> <cores, or 0 for no limit>
   local name="${LANE_NAMES[$1]}" fn="${LANE_FNS[$1]}"
   (
     trap - EXIT INT TERM
     CI_RESULTS="$CI_TMP/lane-$name.tsv"; : > "$CI_RESULTS"
     t0=$SECONDS
+    [ "$2" -eq 0 ] || cpu_apply_share "$2"
     "$fn"
     echo $((SECONDS - t0)) > "$CI_TMP/lane-$name.secs"
   ) > "$CI_TMP/lane-$name.log" 2>&1 < /dev/null &
@@ -1543,7 +1736,8 @@ lane_has_memory() {
 
 run_lanes() {
   local max="$MO_CI_JOBS" n=${#LANE_NAMES[@]} i d ready running=0 left held=0 now recent t
-  local -a st=() started_at=()
+  local free="$CPU_BUDGET" share waiting
+  local -a st=() started_at=() cores=()
   left=$n
   for ((i = 0; i < n; i++)); do st[i]=wait; done
   while [ "$left" -gt 0 ]; do
@@ -1551,7 +1745,7 @@ run_lanes() {
       [ "${st[i]}" = run ] || continue
       kill -0 "${LANE_PID[i]}" 2>/dev/null && continue
       wait "${LANE_PID[i]}" 2>/dev/null
-      st[i]=done; running=$((running - 1)); left=$((left - 1))
+      st[i]=done; running=$((running - 1)); left=$((left - 1)); free=$((free + cores[i]))
       lane_report "${LANE_NAMES[i]}"
     done
     for ((i = 0; i < n; i++)); do
@@ -1566,8 +1760,15 @@ run_lanes() {
         held=1; break
       fi
       held=0
-      lane_start "$i"; st[i]=run; running=$((running + 1)); started_at+=("$now")
-      echo "  ▸ lane ${LANE_NAMES[i]} started${LANE_AFTER[i]:+ (after ${LANE_AFTER[i]})}"
+      share=0
+      if [ "$CPU_BUDGET" -gt 0 ]; then
+        waiting=$((left - running))
+        share="$(cpu_lane_share "$free" "$(cpu_min "$((max - running))" "$waiting")")"
+      fi
+      cores[i]=$share; free=$((free - share))
+      lane_start "$i" "$share"; st[i]=run; running=$((running + 1)); started_at+=("$now")
+      [ "$share" -eq 0 ] && share="" || share=", $share of $CPU_BUDGET cores"
+      echo "  ▸ lane ${LANE_NAMES[i]} started${LANE_AFTER[i]:+ (after ${LANE_AFTER[i]})}$share"
     done
     [ "$left" -gt 0 ] && sleep 1
   done
@@ -1576,6 +1777,7 @@ run_lanes() {
 kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill "$1" 2>/dev/null; }
 ci_cleanup() {
   local p; for p in "${LANE_PID[@]:-}"; do [ -n "$p" ] && kill -0 "$p" 2>/dev/null && kill_tree "$p"; done
+  rust_cache_stop
   stop_pg_sidecar
   [ -n "${CI_CLAIM:-}" ] && rm -f "$CI_CLAIM"
   rm -rf "$CI_TMP" ${CI_M2_OWNED:+"$CI_M2_OWNED"} ${CI_SCRATCH:+"$CI_SCRATCH"}
@@ -1598,6 +1800,7 @@ run_gates_offline() {
   if want gates; then step    "extract field kinds"              gate_extract_field_kinds;    fi
   if want gates; then step    "no-magic gate wired (5 ports)"    gate_no_magic_coverage;      fi
   if want gates; then step    "test-file references resolve"     gate_test_references;        fi
+  if want gates; then step_if python3 "conformance metrics recorder" gate_conformance_metrics; fi
   if want gates; then step    "metamodel-version bump"           gate_metamodel_version;      fi
   if want gates; then step    "positioning claims"               gate_positioning_claims;     fi
   if want gates; then step    "hosted assess prompt builds"      gate_assess_prompt;          fi
@@ -1695,6 +1898,7 @@ lane_java() {
   if want java; then
     echo "  (conformance: java / kotlin run inside java-reactor — every class they name is in a reactor module)"
     step_if mvn "java-reactor" gate_java_reactor
+    run_java_cli_smoke
     step_if mvn "export surface (jvm)" gate_export_surface_jvm
     # The reactor installs nothing, so the integration lanes get their jars HERE, whether
     # the reactor passed or not: a red module still leaves them their own verdict.
@@ -1732,25 +1936,37 @@ lane_showcase() { want gates && run_showcase; return 0; }
 
 # ── --affected: choose the lanes from what changed ────────────────────────────
 # The rules are scripts/ci-lane-map.txt, evaluated by scripts/ci-select-lanes.sh (also what
-# the hosted workflows' port detection uses). This only decides ONLY; the lanes then run
-# exactly as `--only <lane> ... --no-integration` runs them. Every uncertainty widens: no
-# resolvable base, a failed git call, an unmapped path all select every selectable lane.
+# the hosted workflows' port detection uses, with a wider answer for a SHARED path). This only
+# decides ONLY; the lanes then run exactly as `--only <lane> ... --no-integration` runs them.
+# Every failure widens: no resolvable base, a failed git call or a broken map selects every
+# selectable lane.
 # MO_CI_FULL=1 selects them all on purpose, for a caller that cannot drop the flag.
+#
+# THE BASE-COMPARISON COPY (test.base_attribution in .no-mistakes.yaml) reruns this command on
+# the base commit, where nothing has changed and no base ref resolves. Its origin is the
+# worktree under validation, so the change and the map are read from there: both sides run the
+# same lanes. Without that it ran every lane to judge a failure in one.
 resolve_affected_lanes() {
-  local base mb paths why="" lane
+  local base mb paths why="" lane src="$ROOT" hosted=""
+  if is_base_comparison_copy; then
+    src="$(git config --get remote.origin.url)"
+    CI_LANE_MAP="$src/scripts/ci-lane-map.txt"
+    echo "  base-comparison copy: selecting the lanes of the change under validation"
+  fi
   if [ "${MO_CI_FULL:-0}" = "1" ]; then
     SELECTED_LANES="$CI_SELECTABLE_LANES"; why="MO_CI_FULL=1: the full run was asked for"
   else
-    base="${MO_CI_AFFECTED_BASE:-$(default_base)}"
-    if [ -z "$base" ] || ! mb="$(git merge-base HEAD "$base" 2>/dev/null)"; then
+    base="${MO_CI_AFFECTED_BASE:-$(cd "$src" && default_base)}"
+    if [ -z "$base" ] || ! mb="$(git -C "$src" merge-base HEAD "$base" 2>/dev/null)"; then
       SELECTED_LANES="$CI_SELECTABLE_LANES"
       why="no merge base with '${base:-origin/main or origin/release/*}' resolves here (shallow checkout or no remote refs), so what changed is unknown"
-    elif ! paths="$(changed_paths "$mb")"; then
+    elif ! paths="$(cd "$src" && changed_paths "$mb")"; then
       SELECTED_LANES="$CI_SELECTABLE_LANES"; why="git could not list the change since $base"
     else
       local -a list=()
       mapfile -t list < <(printf '%s\n' "$paths" | sed '/^$/d')
-      select_lanes "${list[@]}"
+      select_lanes "${list[@]}"; hosted="$(lanes_to_ports $SELECTED_LANES)"
+      select_validation_lanes "${list[@]}"
       why="${#list[@]} changed path(s) since $base (merge base ${mb:0:12})"
     fi
   fi
@@ -1759,10 +1975,10 @@ resolve_affected_lanes() {
   [ -n "${SELECTION_REPORT:-}" ] && echo "$SELECTION_REPORT"
   local skipped=""
   for lane in $CI_SELECTABLE_LANES; do
-    case " $SELECTED_LANES " in *" $lane "*) ;; *) skipped="$skipped $lane" ;; esac
+    case " $SELECTED_LANES " in *" $lane "*) ;; *) skipped="$skipped, $(lane_language "$lane")" ;; esac
   done
   echo "  selected: ${SELECTED_LANES:-(none)}"
-  if [ -n "$skipped" ]; then echo "  skipped:  ${skipped# } (not affected by this change)"; else echo "  skipped:  (none)"; fi
+  if [ -n "$skipped" ]; then echo "  skipped:  ${skipped#, }. The pull request checks cover them: they run every language this change can affect (${hosted:-only the gates})."; else echo "  skipped:  (none)"; fi
   echo "  gates:    not part of this selection; run them with --only gates. Force every lane with MO_CI_FULL=1."
   if [ -z "$SELECTED_LANES" ]; then
     echo "  nothing to run: no selectable lane is affected."
@@ -1804,9 +2020,16 @@ run_python_steps()  {
   if want python; then step_if uv "export surface (python)" gate_export_surface_python; fi
 }
 run_rust_steps()    { if want rust; then step_if cargo "conformance: rust" gate_conf_rust; fi; }
+# Only on a green reactor: a red one may have packaged no jar, and says why already.
+run_java_cli_smoke() {
+  if [ "${MO_CI_LIST_ONLY:-0}" = "1" ] || step_passed "java-reactor"; then
+    step_if mvn "java cli jar smoke" gate_java_cli_smoke
+  fi
+}
 run_java_reactor_steps() {
   if want_any java java-slow; then
     step_if mvn "java-reactor" gate_java_reactor
+    run_java_cli_smoke
     step_if mvn "export surface (jvm)" gate_export_surface_jvm
   fi
 }
@@ -1840,6 +2063,7 @@ fi
 [ "$AFFECTED" -eq 1 ] && _mode="affected lanes — $_mode"
 [ "$NO_INTEG" -eq 1 ] && _mode="$_mode, no integration"
 [ "$INTEG_ONLY" -eq 1 ] && _mode="$_mode, integration only"
+[ "$CPU_BUDGET" -eq 0 ] || _mode="$_mode, at most $CPU_BUDGET cores"
 echo "metaobjects local CI  (mode: $_mode)"
 
 # ── Optional dry-run listing ──────────────────────────────────────────────────

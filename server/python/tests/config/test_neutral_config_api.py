@@ -23,12 +23,23 @@ def _read(tmp_path: Path, api: object | None) -> ApiSettings:
 
 
 def test_absent_block_is_unpaged_and_rejects(tmp_path: Path) -> None:
-    assert _read(tmp_path, None) == ApiSettings(pagination=None, unknown_fields="reject")
+    assert _read(tmp_path, None) == ApiSettings(pagination=None, unknown_fields="reject", guard=None)
+    assert not _read(tmp_path, None).guarded
 
 
 def test_a_full_block_is_read(tmp_path: Path) -> None:
-    api = _read(tmp_path, {"pagination": {"defaultLimit": 50, "maxLimit": 1000}, "unknownFields": "drop"})
-    assert api == ApiSettings(pagination=ApiPagination(50, 1000), unknown_fields="drop")
+    api = _read(
+        tmp_path,
+        {"pagination": {"defaultLimit": 50, "maxLimit": 1000}, "unknownFields": "drop", "guard": "required"},
+    )
+    assert api == ApiSettings(pagination=ApiPagination(50, 1000), unknown_fields="drop", guard="required")
+    assert api.guarded
+
+
+def test_explicit_open_guard_is_distinguished_from_absent(tmp_path: Path) -> None:
+    open_api = _read(tmp_path, {"guard": "open"})
+    assert open_api.guard == "open"
+    assert not open_api.guarded
 
 
 @pytest.mark.parametrize(
@@ -40,6 +51,9 @@ def test_a_full_block_is_read(tmp_path: Path) -> None:
         ({"pagination": {"defaultLimit": 11, "maxLimit": 10}}, '"api.pagination.defaultLimit" must not exceed "api.pagination.maxLimit"'),
         ({"pagination": {"defaultLimit": 5}}, 'needs both "defaultLimit" and "maxLimit"'),
         ({"unknownFields": "ignore"}, '"api.unknownFields" must be "reject" or "drop"'),
+        ({"guard": "strict"}, '"api.guard" must be "required" or "open"'),
+        ({"guard": True}, '"api.guard" must be "required" or "open"'),
+        ({"guard": None}, '"api.guard" must be "required" or "open"'),
         ({"paging": {}}, '"api" has an unknown key "paging"'),
         ([], '"api" must be an object'),
     ],

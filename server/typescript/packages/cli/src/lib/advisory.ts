@@ -116,6 +116,10 @@ export const RULE_LIBRARY_PREFIX = "library-prefix-unprovenanced";
 export const RULE_UNINDEXED_FK = "unindexed-foreign-key";
 export const RULE_REFERENTIAL_ACTION_CONFLICT = "overridden-referential-action";
 export const RULE_UNENFORCED_LIFECYCLE = "unenforced-lifecycle";
+export const RULE_ROUTES_UNGUARDED = "WARN_ROUTES_UNGUARDED";
+export const RULE_HIDDEN_FIELD_WRITABLE = "WARN_HIDDEN_FIELD_WRITABLE";
+export const RULE_TENANCY_PREFIX = "WARN_TENANT_";
+export const RULE_VIEW_SELECTS_STAR = "view-selects-star";
 // The self-cleanup rows (cleanup-advisory.ts). Spelled here too so the help lines below need
 // no import from the scanner.
 export const RULE_UNCONSUMED_GENERATOR = "unconsumed-generator";
@@ -138,6 +142,26 @@ const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (
     matches: (r) => r === RULE_UNENFORCED_LIFECYCLE,
     line: (n) =>
       `${n} entit(ies) with a lifecycle no service generator enforces — see antiPatterns.rows[] (rule "${RULE_UNENFORCED_LIFECYCLE}")`,
+  },
+  {
+    matches: (r) => r === RULE_ROUTES_UNGUARDED,
+    line: () =>
+      `generated routes are unguarded because "api.guard" is absent — see antiPatterns.rows[] (rule "${RULE_ROUTES_UNGUARDED}")`,
+  },
+  {
+    matches: (r) => r === RULE_HIDDEN_FIELD_WRITABLE,
+    line: (n) =>
+      `${n} view.hidden field(s) still accepted on API write — see antiPatterns.rows[] (rule "${RULE_HIDDEN_FIELD_WRITABLE}")`,
+  },
+  {
+    matches: (r) => r.startsWith(RULE_TENANCY_PREFIX),
+    line: (n) =>
+      `${n} key(s) that tie tenants to one database — see antiPatterns.rows[] (rule "${RULE_TENANCY_PREFIX}<name>")`,
+  },
+  {
+    matches: (r) => r === RULE_VIEW_SELECTS_STAR,
+    line: (n) =>
+      `${n} hand-written view(s) that select * — see antiPatterns.rows[] (rule "${RULE_VIEW_SELECTS_STAR}"); list the columns`,
   },
   {
     matches: (r) => r === RULE_MISSING_BASE_URL,
@@ -283,6 +307,59 @@ export function unenforcedLifecycleRows(
     file: f.file,
     line: 0,
     rule: RULE_UNENFORCED_LIFECYCLE,
+    construct: f.construct,
+    message: f.message,
+  }));
+}
+
+/**
+ * Generated routes mounted without `api.guard` (ADR-0066 Amendment 1 §1), in the same row shape.
+ */
+export function routesUnguardedRows(
+  findings: readonly { file: string; construct: string; message: string }[],
+): AdvisoryFindingRow[] {
+  return findings.map((f) => ({
+    file: f.file,
+    line: 0,
+    rule: RULE_ROUTES_UNGUARDED,
+    construct: f.construct,
+    message: f.message,
+  }));
+}
+
+/** Keys that tie tenants to one database (ADR-0072 section 4), in the same row shape. */
+export function tenancyRows(
+  findings: readonly { rule: string; file: string; construct: string; message: string }[],
+): AdvisoryFindingRow[] {
+  return findings.map((f) => ({ file: f.file, line: 0, rule: f.rule, construct: f.construct, message: f.message }));
+}
+
+/**
+ * `view.hidden` fields that the generated API still accepts on write, in the same row shape.
+ */
+export function hiddenFieldWritableRows(
+  findings: readonly { file: string; construct: string; message: string }[],
+): AdvisoryFindingRow[] {
+  return findings.map((f) => ({
+    file: f.file,
+    line: 0,
+    rule: RULE_HIDDEN_FIELD_WRITABLE,
+    construct: f.construct,
+    message: f.message,
+  }));
+}
+
+/**
+ * Hand-written views that select `*`, in the same row shape. `construct` is
+ * `<object FQN>.<view name>`.
+ */
+export function starViewRows(
+  findings: readonly { file: string; construct: string; message: string }[],
+): AdvisoryFindingRow[] {
+  return findings.map((f) => ({
+    file: f.file,
+    line: 0,
+    rule: RULE_VIEW_SELECTS_STAR,
     construct: f.construct,
     message: f.message,
   }));

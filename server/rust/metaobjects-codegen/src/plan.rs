@@ -55,6 +55,8 @@ pub const SERVICE_SUFFIX: &str = "_service";
 pub const HTTP_CRATE: &str = "meta_http";
 /// The suffix of a package's transport crate: `shop`'s routes are in `shop_http`.
 pub const HTTP_SUFFIX: &str = "_http";
+/// The crate the `security-tests` generator writes.
+pub const SECURITY_TESTS_CRATE: &str = "meta_security_tests";
 
 // ---- metamodel names -------------------------------------------------------------------
 
@@ -1365,6 +1367,7 @@ impl Plan {
             STORE_CRATE,
             SERVICE_CRATE,
             HTTP_CRATE,
+            SECURITY_TESTS_CRATE,
         ] {
             claim_crate(
                 shared.to_string(),

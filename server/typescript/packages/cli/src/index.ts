@@ -21,7 +21,7 @@ const VERSION = cliVersion();
  * human text. It is named ONCE and used by both the warning below and the help
  * text above, so the two cannot drift apart.
  */
-const FORMAT_AWARE_COMMANDS: readonly string[] = ["gen", "verify", "migrate", "types", "deps", "eject"];
+const FORMAT_AWARE_COMMANDS: readonly string[] = ["gen", "verify", "migrate", "types", "deps", "eject", "validate"];
 
 const HELP_TEXT = `meta — MetaObjects CLI (v${VERSION})
 
@@ -32,6 +32,9 @@ COMMANDS:
   init                  Scaffold a MetaObjects project in the current repo
   init --refresh-docs   Refresh .metaobjects/AGENTS.md and the skills after CLI upgrades
   init --with-docs      Scaffold with documentation wired (docsSiteFile(), apiDocsFile()) so the first \`meta gen\` writes it
+  init --with-plain-contracts
+                        Scaffold with plainContracts() wired: TypeScript contracts that import no
+                        package, MetaObjects in devDependencies only
   init --config-only    Write only .metaobjects/config.json — for a Maven- or pip-rooted project
   agent-docs            Scaffold only the agent-context (.metaobjects/AGENTS.md + skills) — canonical redirect target for all language ports
   gen [<entity>...]     Codegen TS targets from your declared metadata
@@ -45,8 +48,11 @@ COMMANDS:
   deps list             One line per locked dependency: name, version, hash, node/package summary
   types [query]         Search the metadata vocabulary (types, subtypes, @attrs) by name or description
   export                Flatten loaded metadata to one canonical JSON artifact
+  metadata-snapshot     Write the model, its vocabulary and build facts to one file a server can read
   fmt [<file>...]       Rewrite metadata files into canonical form; --check lists drift, exits non-zero
   verify                Drift gate — subverbs: --templates / --db / --codegen / --deps (bare = --codegen --templates)
+  validate <Object> [<file>]
+                        Check a JSON document (a file, or stdin) against an object of the model (preview)
   upgrade               Rewrite retired metadata vocabulary (previews; --apply writes)
   prompt-snapshot       Snapshot rendered template.* output; --check gates drift
   schema                Print the expected schema: DDL for a dialect, or --as json for the neutral document
@@ -94,6 +100,14 @@ GEN FLAGS:
 
 EXPORT FLAGS:
   --out <file>          Write output to a file (default: stdout)
+
+METADATA-SNAPSHOT FLAGS:
+  --out <file>          Write output to a file (default: stdout)
+  --application <name>  Which application this is (default: the project's declared system)
+  --organization <name> Who runs it (default: that system's owner)
+  --environment <name>  Which declared environment this is about (default: none)
+  --checks <file>       Add a saved \`meta verify --format json\` result
+  (run \`meta metadata-snapshot --help\` for the build flags)
 
 FMT FLAGS:
   [<file>...]           Optional explicit file(s) to format — must be members of this
@@ -538,6 +552,60 @@ FLAGS:
                         are merged either way). The input the explorer builder reads.
   --help, -h            Print this help
 `,
+  "metadata-snapshot": `meta metadata-snapshot — write the project's metadata snapshot
+
+USAGE:
+  meta metadata-snapshot [flags]
+
+Writes one JSON file for a server that reads snapshots: who sent it, the model, the
+definition of every type this build knows (your own providers' types included), and facts
+about the build and the environments the project declares. It sends nothing. A model with errors is not written. No value from an
+environment's settings is in the file. The format: docs/features/metadata-snapshot-format.md
+
+FLAGS:
+  --out <file>          Write output to a file (default: stdout)
+  --application <name>  Which application this is. Default: the one system this project
+                        declares. Required when it declares none, or more than one.
+  --organization <name> Who runs the application. Default: the organization that owns that
+                        system. Required when the model does not say.
+                        For both names, the command line wins over the model.
+  --environment <name>  Which environment this is about: the short or full name of one the
+                        project declares (Staging, acme::estate::Staging). Adds its purpose,
+                        lifespan and owner. A project that declares none may pass any name;
+                        its purpose is then recorded as not declared. Without this flag the
+                        file is about the repository, not a deployment.
+  --checks <file>       Add a saved result of \`meta verify --format json\`. This command does
+                        not run verify. Texts in it that can quote a setting, a host name or
+                        stored data are withheld; every check's result is kept.
+  --build <id>          Your own identifier for the build (a version, a number or a commit)
+  --commit <sha>        The commit the build was made from
+  --build-version <v>   The application's version
+  --built-at <time>     When it was built, in UTC (2026-12-23T09:00:00Z)
+  --help, -h            Print this help
+
+The dependencies in .metaobjects/deps.lock.json are added when that file exists, and every
+environment the project declares is listed, with or without --environment.
+`,
+  validate: `meta validate — check a JSON document against an object of the model (preview)
+
+USAGE:
+  meta validate <Object> [<file>] [--jsonl]
+
+Checks the JSON in <file>, or on stdin when no file (or -) is named, against the rules the
+model declares for <Object>: a short name, or a full one (acme::shop::Order). A stored entity
+is checked as a create. The rules are those of the validators plainContracts() generates, so
+the JSON is the form the generated TypeScript reads and writes.
+
+Each problem is one <file>:<line>: <path>: <reason> line on stderr. Exit 0 when every document
+is valid, 1 when one is not, 2 when nothing was checked (an unknown object, no file, a model
+that does not load). An empty --jsonl input is valid and exits 0. --format json prints the
+same as one document on stdout.
+
+FLAGS:
+  --jsonl               One JSON document per line
+  --lax                 Load the model with undeclared @attrs allowed, as meta verify --lax does
+  --help, -h            Print this help
+`,
   fmt: `meta fmt — rewrite metadata files into canonical form
 
 USAGE:
@@ -608,6 +676,11 @@ FLAGS:
   --with-services       Wire the recommended service list (entityFile(), rulesNamesFile(),
                         contractTypes(), serviceFile(), serviceRoutesFile()) instead of an
                         empty one: one transaction per write, the declared rules enforced
+  --with-plain-contracts
+                        For a package that ships no added dependency: wire plainContracts()
+                        (interfaces and parse<Name>() validators that import no package) into
+                        a target of its own, add MetaObjects to devDependencies only, and no
+                        ORM, zod or database driver
   --help, -h            Print this help
 `,
   "agent-docs": `meta agent-docs — scaffold the agent-context (.metaobjects/AGENTS.md + the metaobjects-* skills)
@@ -740,7 +813,8 @@ export async function run(argv: string[]): Promise<number> {
     const failure = await registerProjectNamingStrategies(cwd);
     if (failure !== undefined) {
       log.error(failure);
-      return 1;
+      // For `validate`, 1 says the document is wrong; here it was never read.
+      return cmd === "validate" ? 2 : 1;
     }
   }
 
@@ -837,6 +911,10 @@ export async function run(argv: string[]): Promise<number> {
       const { exportCommand } = await import("./commands/export.js");
       return exportCommand(rest, cwd);
     }
+    case "metadata-snapshot": {
+      const { metadataSnapshotCommand } = await import("./commands/metadata-snapshot.js");
+      return metadataSnapshotCommand(rest, cwd);
+    }
     case "fmt": {
       const { fmtCommand } = await import("./commands/fmt.js");
       return fmtCommand(rest, cwd);
@@ -852,6 +930,10 @@ export async function run(argv: string[]): Promise<number> {
     case "verify": {
       const { verifyCommand } = await import("./commands/verify.js");
       return verifyCommand(rest, cwd, undefined, fmt);
+    }
+    case "validate": {
+      const { validateCommand } = await import("./commands/validate.js");
+      return validateCommand(rest, cwd, fmt);
     }
     case "upgrade": {
       const { upgradeCommand } = await import("./commands/upgrade.js");

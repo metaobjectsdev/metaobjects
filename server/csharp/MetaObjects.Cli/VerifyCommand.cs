@@ -128,6 +128,12 @@ public static class VerifyCommand
         public MetaObjects.Config.RulesSettings Rules { get; init; } = MetaObjects.Config.RulesSettings.Default;
         /// <summary>The project's <c>api</c> block, set on the loaded root beside <see cref="Wire"/>.</summary>
         public MetaObjects.Meta.ApiSettings Api { get; init; } = MetaObjects.Meta.ApiSettings.Default;
+
+        /// <summary>ADR-0072 — whether the project sets <c>tenancy</c>.</summary>
+        public bool TenancySet { get; init; }
+
+        /// <summary>ADR-0074 — whether the project lists <c>appendOnly</c> objects.</summary>
+        public bool AppendOnlySet { get; init; }
         /// <summary>Templates root for the <c>--templates</c> gate (<c>--templates &lt;root&gt;</c>).</summary>
         public string? TemplatesRoot { get; init; }
         /// <summary>The committed output dir for the <c>--codegen</c> gate (<c>--out &lt;dir&gt;</c>).</summary>
@@ -280,7 +286,7 @@ public static class VerifyCommand
         // The same load `gen` runs (ResolvedMetadata.Load): libraries, then the dependency snapshots, then the
         // project's own files; ADR-0058 naming and the wire format set on the root; the imports recorded on it.
         return new MetaObjects.Config.ResolvedMetadata(
-            opts.MetadataDir, opts.MetadataFiles, opts.Libraries, opts.Naming, opts.Wire, null, opts.Imports, null, opts.Providers) { Api = opts.Api, ReferenceFiles = opts.ReferenceFiles }
+            opts.MetadataDir, opts.MetadataFiles, opts.Libraries, opts.Naming, opts.Wire, null, opts.Imports, null, opts.Providers) { Api = opts.Api, TenancySet = opts.TenancySet, AppendOnlySet = opts.AppendOnlySet, ReferenceFiles = opts.ReferenceFiles }
             .Load(opts.Strict);
     }
 
@@ -555,6 +561,9 @@ public static class VerifyCommand
         // Object-typed fields the entity generator leaves off a view-mapped class: said once, here.
         advisories.AddRange(Codegen.Generators.EntityGenerator.UnemittedObjectFields(load.Root, generators.Select(g => g.Unwrap()))
             .Select(w => $"warning: {w}"));
+        // Advisory (ADR-0066 Amendment 1): routes or service-routes wired with no api.guard setting.
+        if (Codegen.CodegenCli.UnguardedRoutesWarning(load.Root, generators) is { } guardWarning)
+            advisories.Add($"warning: {guardWarning}");
         return Codegen.CodegenDrift.Compute(config, load.Root, generators);
     }
 

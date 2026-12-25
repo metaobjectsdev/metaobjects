@@ -1,6 +1,6 @@
 # TypeScript port
 
-The reference implementation. Published to npm at `1.2.0` as 14
+The reference implementation. Published to npm at `1.3.5` as 13
 `@metaobjectsdev/*` packages on the `latest` tag. Targets Node-compatible
 runtimes: the generated code and the CLI run on stock Node (via `tsx` or after a `tsc`
 build), and Bun is simply the fastest dev workflow in this repo.
@@ -11,8 +11,9 @@ build), and Bun is simply the fastest dev workflow in this repo.
 
 Three-way merge is a TypeScript feature: on the machine that generated a file, `meta gen`
 merges your edits into regenerated output. On a fresh clone or in CI the snapshot bodies are
-not present, so an edited file is refused by name rather than merged (commit
-`.metaobjects/.gen-state/.hashes/`). The other ports do not merge at all.
+not present, so it rebuilds the last output from the metadata at HEAD and merges against that.
+An edited file is refused by name when the generators or config changed since HEAD, or when the
+rebuilt output does not match the committed hash (commit `.metaobjects/.gen-state/.hashes/`). The other ports do not merge at all.
 
 ## Keep your ORM (Prisma, TypeORM, Drizzle you already have)
 
@@ -52,6 +53,56 @@ export default defineConfig({
 });
 ```
 
+**Ship a package with no added dependency (preview).** `nodeSqliteQueriesFile()` (SQLite only)
+writes query functions as plain SQL over Node's built-in `node:sqlite`. They have the names
+`queriesFile()` gives them, and the lists do more: they also filter, sort and cap the page, where
+`queriesFile()`'s take only `limit` and `offset`. Each
+`<Entity>.sqlite.ts` declares its own types and imports only `node:sqlite`'s `DatabaseSync` type
+and the generated `node-sqlite-support.ts` beside it, so MetaObjects stays a development
+dependency. `schemaModuleFile()` (SQLite only) writes `schema-module.ts`, the DDL `meta schema --dialect sqlite`
+prints, so the package can create its own tables. Both need Node 22.13 or later when they run.
+
+```ts
+export default defineConfig({
+  outDir: "src/generated",
+  dialect: "sqlite",
+  generators: [nodeSqliteQueriesFile(), schemaModuleFile()],
+});
+```
+
+```ts
+import { DatabaseSync } from "node:sqlite";
+import { listPosts } from "./generated/Post.sqlite.js";
+import { SCHEMA_SQL } from "./generated/schema-module.js";
+
+const db = new DatabaseSync(":memory:");
+db.exec(SCHEMA_SQL);
+const posts = listPosts(db, { title: { like: "sqlite%" }, sort: "createdAt:desc", limit: 20 });
+```
+
+`SCHEMA_SQL` only creates, so run it once, on an empty database; `meta migrate` changes one that
+exists. Its options are `package`, `file` and `prefix`. SQLite is the only dialect it supports so far.
+
+Each `identity.secondary` also gives a `find<Entity>By<Key>` that returns the one row or null:
+`findUserByEmail(db, "a@example.com")`, or `findSeatByRowAndNumber(db, 4, 12)` for a key of two fields.
+A key with a `@where` or an `@expr` gets none, because its fields alone do not name one row.
+
+**Mark the fields a list may filter and sort by.** `@filterable: true` on a field opens it to filters,
+and to sorting unless it says `@sortable: false`; `@sortable: true` opens sorting alone. A field with
+neither is refused, in the list functions as in the routes. A mark opens the field on the web API only
+if the project also generates routes for that entity. Index the fields you mark (`index.lookup`), or
+the query reads the whole table. When a sort is given, rows with equal values follow the primary key,
+so paging neither repeats nor skips a row.
+
+The list functions apply the generated routes' rules: an unknown filter field or operator, an
+unsortable field, or a `limit` above the page ceiling throws before any SQL runs. A `field.decimal`
+is a string and a `field.long` outside JavaScript's safe integers throws. The functions check
+column types and required values; they do not run the Zod schemas' format and length checks. A field
+named `limit`, `offset` or `sort` is filtered inside `and` or `or`, since beside them the name is the
+list option: `{ and: [{ sort: 3 }], sort: "sort:desc" }`.
+
+Both generators are **preview**: their names, options and output may change in a minor release.
+
 Already on drizzle-kit and want to keep its migrations? Re-export the generated tables from your own
 schema file: [drizzle-kit migrations](../recipes/drizzle-kit-migrations.md).
 
@@ -63,6 +114,9 @@ A model of only value objects and sourceless projections needs no `dialect`. A s
 object generates its type and nothing else: no table, no migration, no routes. See
 [Own your codegen](../features/own-your-codegen.md) for ejecting a generator, and the
 [fit assessment](https://metaobjects.dev/assess.md) for deciding which pieces to adopt.
+[A small app with no database](../recipes/small-app-file-store.md) shows the whole of it
+working: a file a shell script writes, a server, a browser page and a command, all on one
+declared model.
 
 ## Install
 
@@ -146,8 +200,12 @@ back to the package's. There is no `meta doctor`: `meta eject --list` is the rep
 A copy you changed stays yours.
 
 `meta gen` loads leniently, so an attribute the registry does not know (a typo such as
-`@sensitve`) is a warning and the run goes on. `meta gen --strict` makes it an error, as
-`meta verify` does: it exits 1 and writes nothing.
+`@sensitve`) is a warning and the run goes on. The unquoted comma is the same gap from
+the value side: `description: hello, world` in a one-line YAML record splits the value,
+the trailing `world` becomes an attribute that cannot convert — `meta gen` names it
+(`ERR_BAD_ATTR_VALUE`, with the file) and goes on, `meta verify` refuses the same file.
+`meta gen --strict` makes either an error, as `meta verify` does: it exits 1 and writes
+nothing.
 
 Documentation is generated the same way, from the same list: there is no docs command
 (ADR-0034 Amendment 9). `apiDocsFile()`, `requirementsFile()`,
@@ -273,7 +331,7 @@ export default defineConfig({
 
 Every `meta` command that loads metadata reads the list: `gen` (with the docs
 generators and the docs site), `verify`, `migrate`, `fmt`, `types`, `export`,
-`deps`, `upgrade` and `prompt-snapshot`. A config that fails to load is reported
+`metadata-snapshot`, `deps`, `upgrade` and `prompt-snapshot`. A config that fails to load is reported
 as its own error, never as an unknown subtype. If another port's tools load the
 same metadata, that port needs its own copy of the provider. At the SDK level
 the same list is accepted directly:
@@ -496,12 +554,34 @@ mounts (`mountCrudRoutes` in `@metaobjectsdev/runtime-ts/drizzle-fastify` and `/
 { "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" } }
 ```
 
+Under `api.guard: "required"` the same block also makes each generated route ask the project's policy
+per verb: `routesFile()`, `routesFileHono()` and the service routes then require a `policy` and a
+`getActor` option at compile time ([api-contract](../features/api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1)).
+
 `api.pagination` becomes the mount's `pagination` option, and under `api.unknownFields: reject` the
 generated mount passes the entity's declared field names as `knownFields`, checked before Zod runs; a
 hand-written mount given no `knownFields` ignores an undeclared key. What each setting answers, and
 the default with no block, are in [api-contract](../features/api-contract.md) ([page size](../features/api-contract.md#sort--pagination),
 [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)); the per-port defaults are in
 [What differs by language](../features/language-differences.md).
+
+### Keeping each tenant's rows apart
+
+`tenancy` in the same file makes `serviceFile()` and `queriesFile()` carry the signed-in actor's
+tenant in every read and write, and makes `routesFile()` and `routesFileHono()` refuse a tenant's
+objects, because they issue queries of their own. See [tenant scoping](../features/tenancy.md).
+
+### Rows that are only ever added
+
+`appendOnly` in the same file (preview) lists objects whose rows are never changed: every generator
+that writes data access leaves out their update, delete and transitions, and `routesFile()` and
+`routesFileHono()` refuse them. See [append-only objects](../features/audit.md#append-only-objects).
+
+### Who changed what
+
+`auditEvents()` (stable name `audit-events`, preview) writes the service's write hook that records
+each change in the `audit` library's table, in the transaction of the change. It needs `entity` and
+`service`, and the table listed under `appendOnly`. See [audit history](../features/audit.md).
 
 ### Decimals and null members on the wire
 
@@ -541,7 +621,7 @@ need not rebuild them from the entity name.
 | `<Entity>` | the Drizzle table, `InferSelectModel` | a row read back from the database: what `find<Entity>ById` and `create<Entity>` return |
 | `<Entity>Insert` | the Drizzle table, `InferInsertModel` | a row as the database accepts it, before validation |
 | `<Entity>Update` | `Partial<<Entity>Insert>` | the same, every column optional |
-| `<Entity>Create` | `z.input` of `<Entity>InsertSchema` | **the argument of `create<Entity>`**, and what a client posts |
+| `<Entity>Create` | `z.input` of `<Entity>InsertSchema` | a create's input with no null. **The argument of `create<Entity>`** is `z.input` of `<Entity>InsertWithNullsSchema`, which also takes an explicit null for a field that is not required, and so does what a client posts |
 | `<Entity>Patch` | `z.input` of `<Entity>UpdateSchema` | **the argument of `update<Entity>`**, and what a client patches |
 | `<Entity>Filter` | the `@filterable` and `@sortable` fields | the `filter`, `sort`, `limit` and `offset` options of `list<Entity>` and the generated hooks |
 
@@ -751,6 +831,14 @@ imports `zod` only. It is not scaffolded; add it to `generators` or `meta eject 
 and give it its own `target` to put the layer in a package the transport and clients share. See
 [Business rules](../features/business-rules.md#the-contract-types-layer-typescript).
 
+### `*.plain.ts` — contracts that need no package at run time (preview)
+
+`plainContracts()` (stable name `plain-contracts`) writes interfaces and `parse<Name>()` validators for
+the same objects, plus sourceless entities and discriminator bases, for a package that may not ship
+`zod` or any other added dependency. The rules are the Zod contracts' rules. It is not scaffolded; add
+it to `generators` or `meta eject plain-contracts`. See
+[Business rules](../features/business-rules.md#contracts-with-no-run-time-dependency-typescript).
+
 ### `service/` and `transport/` — the service layer and its Fastify or Hono transport
 
 `serviceFile()` (stable name `service`, layer `service`) is layer 4 of ADR-0067. It writes one
@@ -770,6 +858,9 @@ same target. None is scaffolded; add them to `generators` or `meta eject` them. 
 service takes a sync or an async Drizzle driver. A store that holds no transaction across
 application code (Cloudflare D1) takes `serviceFile({ interactiveTransactions: false })`, and a
 report's row cap is `serviceFile({ reportMaxRows })`, as `routesFile` takes it.
+`apiClientFile()` (stable name `api-client`) writes a typed `fetch` client per `api.operational`,
+`<pkg path>/client/<Api>Client.ts`, that calls each declared operation at the route the service
+serves and answers its output or its typed error; it needs `contract-types` in the same target.
 See [Business rules](../features/business-rules.md#the-service-layer-typescript).
 
 ### Prove it works
@@ -859,7 +950,7 @@ Generated `Author.routes.hono.ts`:
 import {
   Author,
   authors,
-  AuthorInsertSchema,
+  AuthorInsertWithNullsSchema,
   AuthorUpdateSchema,
   AuthorFilterAllowlist,
   AuthorSortAllowlist,
@@ -876,7 +967,7 @@ export function registerAuthorRoutes(
     path: `/api${Author.$path}`,
     db: deps.db,
     table: authors,
-    insertSchema: AuthorInsertSchema,
+    insertSchema: AuthorInsertWithNullsSchema,
     updateSchema: AuthorUpdateSchema,
     filterAllowlist: AuthorFilterAllowlist,
     sortAllowlist: AuthorSortAllowlist,
@@ -1059,6 +1150,35 @@ See [Generated requirement tests and witnesses](../features/requirements.md#gene
 project's verify script or pre-push hook. See
 [Requiring implementers](../features/requirements.md#requiring-implementers).
 
+## Security tests
+
+`securityTests()` (stable name `security-tests`, ejectable via `meta eject security-tests`) emits
+`security/security.test.ts` — a runnable HTTP test suite over your generated routes with zero
+MetaObjects runtime imports (it imports only `bun:test`, `vitest`, or `@jest/globals` and your
+adopter-owned `security.harness.ts`):
+
+- every guarded route answers `401` with no actor (`harness.as(null)`);
+- every guarded route answers `403` with an actor holding no permissions (`harness.as([])`);
+- every guarded route answers anything other than `401` or `403` with its exact permission (`harness.as([permission])`);
+- every paginated list route refuses `limit = maxLimit + 1` with `400 { "error": "limit_too_large" }`;
+- a route-inventory check fails whenever the framework serves a route not declared in the model or listed in `harness.allow` (Fastify via an `onRoute` hook attached before registration; Hono via `app.routes`).
+
+| Option | Purpose |
+|---|---|
+| `harnessImport` | Module specifier for the adopter-owned harness file (`createApp`, `as`, optional `allow` and `sampleId`). Default `./security.harness.js` (or `./security.harness` under `extStyle: "none"`). |
+| `framework` | `"bun"`, `"vitest"`, or `"jest"`. Absent, auto-detected from `package.json`. |
+| `surface` | `"auto"` (default: matches sibling `routes`, `routes-hono`, or `service-routes` generators in the run, else `"all"`), `"all"`, `"routes"`, `"routes-hono"`, or `"service"`. |
+| `expose`, `filter`, `path`, `target` | Narrow covered verbs or objects, or move the emitted test file. |
+
+## Permission policy over `iam`
+
+`iamPolicyFile()` (stable name `iam-policy`, ejectable via `meta eject iam-policy`) writes the
+`policy` the generated service and guarded routes ask, answered from the
+[`iam` library](../features/libraries.md#iam-the-generated-policy)'s roles, and the list of every
+permission the model asks about. With it in the run, `securityTests()` also emits
+`security/policy.test.ts`, which proves the policy on your test database. Its one option, `target`,
+must name the target that holds the entity modules. TypeScript only.
+
 ## Known gaps
 
 TypeScript is the reference port and has no separate gaps file; the capability snapshot below is
@@ -1067,8 +1187,8 @@ cover Postgres, SQLite and D1 only (MySQL gets codegen and runtime, not migratio
 SQL Server are not supported targets: `meta migrate` will not manage their schema, and the generated
 Drizzle tier does not target them. The contract-only output of the other ports (Java records, sourceless
 C# POCOs, Pydantic models) never touches the database, so a team on Oracle or SQL Server can
-still use it, and manages its schema itself. Hand edits survive regeneration through the
-three-way merge only on the machine that generated the file. The other ports' gaps are listed on
+still use it, and manages its schema itself. On a fresh clone, a hand edit merges on
+regeneration only when the last output can be rebuilt from HEAD; otherwise the file is refused. The other ports' gaps are listed on
 their own pages: [C#](csharp.md), [Java](java.md#known-gaps),
 [Kotlin](kotlin.md), [Python](python.md).
 
@@ -1084,7 +1204,9 @@ their own pages: [C#](csharp.md), [Java](java.md#known-gaps),
 | Output parser codegen (FR-006) | Yes (`outputParser()` — Zod dual API) |
 | Requirement gate + requirement tests | Yes (`meta verify`; `requirementTests()`, ejectable) |
 | Business-rules gate (ADR-0066, experimental) | Yes (`meta verify`; see [business rules](../features/business-rules.md)) |
+| Permission policy over the `iam` library | Yes (`iamPolicyFile()`, ejectable; TypeScript only) |
 | Cube export (FR-044) | Yes (`cubeModel()`, ejectable; TypeScript only) |
+| Audit history | Yes (`auditEvents()`, ejectable; TypeScript only) |
 | Payload-VO codegen | Yes (via projection codegen) |
 | Migrations | `meta migrate` (Postgres / SQLite / D1) |
 | Drift verify | `meta verify` (`--codegen` generated code and docs, `--db` schema, `--templates` prompts) |

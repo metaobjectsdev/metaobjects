@@ -1,0 +1,17 @@
+# Repository: quillhaven-common. Published to every Quillhaven repository as the dependency "quillhaven-common".
+metadata:
+  package: quillhaven
+  children:
+
+    - organization.company:
+        name: Quillhaven
+        children:
+
+          - organization.unit:
+              name: ParcelOps
+
+          - organization.unit:
+              name: Finance
+
+          - organization.unit:
+              name: Platform

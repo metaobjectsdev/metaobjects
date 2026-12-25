@@ -40,6 +40,8 @@ pub const CONFIG_TOP_LEVEL_KEYS: &[&str] = &[
     "naming",
     "wire",
     "api",
+    "tenancy",
+    "appendOnly",
     "enums",
     "rules",
     "csharp",
@@ -100,6 +102,10 @@ string_enum!(
 string_enum!(
     /// `api.unknownFields`.
     UnknownFieldsMode { Reject => "reject", Drop => "drop" }
+);
+string_enum!(
+    /// `api.guard`: whether derived CRUD routes require a policy check.
+    ApiGuardMode { Required => "required", Open => "open" }
 );
 string_enum!(
     /// `verify.handEdits`.
@@ -190,6 +196,7 @@ pub struct ApiPagination {
 pub struct ApiConfig {
     pub pagination: Option<ApiPagination>,
     pub unknown_fields: Option<UnknownFieldsMode>,
+    pub guard: Option<ApiGuardMode>,
 }
 
 /// The string-stored enum defaults (`enums`); none when absent.
@@ -330,6 +337,13 @@ pub struct Config {
     pub naming: Option<NamingConfig>,
     pub wire: Option<WireConfig>,
     pub api: Option<ApiConfig>,
+    /// Whether the project sets `tenancy` (ADR-0072). This port does not scope generated data access
+    /// to a tenant yet, so it reads only that the key is there, and the generators that read and
+    /// write rows refuse; the block itself is the TypeScript port's to validate.
+    pub tenancy_set: bool,
+    /// Whether `appendOnly` lists an object (ADR-0074). This port does not leave a listed object's
+    /// update and delete out yet, so the same generators refuse; anything but an empty list counts.
+    pub append_only_set: bool,
     pub enums: Option<EnumDefaults>,
     /// `rules.*` and `verify.lifecycle.*`, each absent key at its default.
     pub rules: RulesSettings,
@@ -354,6 +368,8 @@ impl Default for Config {
             naming: None,
             wire: None,
             api: None,
+            tenancy_set: false,
+            append_only_set: false,
             enums: None,
             rules: RulesSettings::default(),
             csharp: None,
@@ -397,6 +413,11 @@ impl Config {
     /// `api.unknownFields`; `None` when absent (the default, `reject`).
     pub fn api_unknown_fields(&self) -> Option<UnknownFieldsMode> {
         self.api.and_then(|a| a.unknown_fields)
+    }
+
+    /// `api.guard`; `None` when absent (keeps open behaviour; `verify` advises `WARN_ROUTES_UNGUARDED`).
+    pub fn api_guard(&self) -> Option<ApiGuardMode> {
+        self.api.and_then(|a| a.guard)
     }
 }
 
@@ -932,12 +953,12 @@ fn parse_api(v: &Value, issues: &mut Issues) -> Option<ApiConfig> {
     };
     if let Some(k) = o
         .keys()
-        .find(|k| !["pagination", "unknownFields"].contains(&k.as_str()))
+        .find(|k| !["pagination", "unknownFields", "guard"].contains(&k.as_str()))
     {
         issues.add(
             "api",
             format!(
-                "\"api\" has an unknown key \"{k}\" (expected \"pagination\" or \"unknownFields\")"
+                "\"api\" has an unknown key \"{k}\" (expected \"pagination\", \"unknownFields\" or \"guard\")"
             ),
         );
     }
@@ -985,6 +1006,11 @@ fn parse_api(v: &Value, issues: &mut Issues) -> Option<ApiConfig> {
             issues,
         )
         .and_then(|s| UnknownFieldsMode::parse(&s));
+    }
+    if let Some(g) = o.get("guard") {
+        let message = "\"api.guard\" must be \"required\" or \"open\"".to_string();
+        cfg.guard = enum_of(g, "api.guard", ApiGuardMode::ALL, Some(message), issues)
+            .and_then(|s| ApiGuardMode::parse(&s));
     }
     Some(cfg)
 }
@@ -1236,12 +1262,13 @@ pub fn parse_config(
                     None => issues.add("verify", "\"verify\" must be an object"),
                     Some(vo) => {
                         if let Some(k) = vo.keys().find(|k| {
-                            !["handEdits", "lifecycle", "requirements"].contains(&k.as_str())
+                            !["handEdits", "lifecycle", "requirements", "tenancy"]
+                                .contains(&k.as_str())
                         }) {
                             issues.add(
                                 "verify",
                                 format!(
-                                    "\"verify\" has an unknown key \"{k}\" (expected \"handEdits\", \"lifecycle\" or \"requirements\")"
+                                    "\"verify\" has an unknown key \"{k}\" (expected \"handEdits\", \"lifecycle\", \"requirements\" or \"tenancy\")"
                                 ),
                             );
                         }
@@ -1308,6 +1335,10 @@ pub fn parse_config(
             if let Some(v) = o.get("api") {
                 cfg.api = parse_api(v, &mut issues);
             }
+            cfg.tenancy_set = o.contains_key("tenancy");
+            cfg.append_only_set = o
+                .get("appendOnly")
+                .is_some_and(|v| v.as_array().is_none_or(|names| !names.is_empty()));
             if let Some(v) = o.get("enums") {
                 cfg.enums = parse_enums(v, &mut issues);
             }

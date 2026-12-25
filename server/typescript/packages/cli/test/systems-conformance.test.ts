@@ -125,6 +125,7 @@ function rulesFindings(root: MetaRoot, repoDir: string): Finding[] {
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, "utf8")) as T;
 const publishes = readJson<{ publishes: Publish[] }>(join(CORPUS, "publish.json")).publishes;
 const cases = readJson<{ cases: Case[] }>(join(CORPUS, "cases.json")).cases;
+const baseFindings = readJson<Record<string, readonly Finding[]>>(join(CORPUS, "expected", "base-findings.json"));
 const repos = readdirSync(REPOS).sort();
 
 function dependenciesOf(repoDir: string): DependencySpec[] {
@@ -351,9 +352,11 @@ describe("systems conformance (Quillhaven)", () => {
   }
 
   for (const repo of repos) {
-    test(`rules: ${repo} raises no model-rule finding and no rules-gate finding`, async () => {
+    test(`rules: ${repo} raises no error and matches expected base findings`, async () => {
       const root = await load(join(REPOS, repo));
-      expect(findings(root)).toEqual([]);
+      const got = findings(root);
+      expect(got.filter((f) => f.severity === "error")).toEqual([]);
+      expect(got).toEqual([...(baseFindings[repo] ?? [])]);
       expect(rulesFindings(root, join(REPOS, repo))).toEqual([]);
     });
   }

@@ -14,13 +14,15 @@
 
 import "./setup.js";
 import { describe, test, expect } from "bun:test";
-import { Injector } from "@angular/core";
+import { Injector, runInInjectionContext } from "@angular/core";
 import {
   EntityFetcherToken,
   provideEntityFetcher,
   CellRendererRegistry,
   CurrencyInputComponent,
+  EntityGridComponent,
   formatCurrency,
+  type EntityGridPageChange,
 } from "../src/index.js";
 import type { EntityFetcher } from "../src/index.js";
 
@@ -166,5 +168,45 @@ describe("CurrencyInputComponent — formatting logic", () => {
     c.writeValue(1500);
     // German EUR format: "15,00 €" or "15,00 €" (with NBSP)
     expect(c.displayText()).toMatch(/15,00/);
+  });
+});
+
+describe("EntityGridComponent — server-driven pagination", () => {
+  function makeGrid(): EntityGridComponent {
+    const injector = Injector.create({
+      providers: [{ provide: CellRendererRegistry, useValue: new CellRendererRegistry() }],
+    });
+    return runInInjectionContext(injector, () => new EntityGridComponent());
+  }
+
+  test("derives pageCount from rowCount and grid.pageSize, and emits pageChange on next/prev", () => {
+    const grid = makeGrid();
+    grid.grid = { name: "default", pageSize: 25, filterable: false };
+    grid.rowCount = 60;
+    grid.pageIndex = 0;
+
+    expect(grid.pageCount()).toBe(3);
+    expect(grid.canPreviousPage()).toBe(false);
+    expect(grid.canNextPage()).toBe(true);
+
+    const events: EntityGridPageChange[] = [];
+    grid.pageChange.subscribe((e) => events.push(e));
+    grid.previousPage(); // no-op at page 0
+    expect(events).toEqual([]);
+
+    grid.nextPage();
+    expect(events).toEqual([{ pageIndex: 1, pageSize: 25 }]);
+
+    grid.pageIndex = 2;
+    expect(grid.canPreviousPage()).toBe(true);
+    expect(grid.canNextPage()).toBe(false);
+    grid.nextPage(); // no-op on last page
+    expect(events).toHaveLength(1);
+
+    grid.previousPage();
+    expect(events).toEqual([
+      { pageIndex: 1, pageSize: 25 },
+      { pageIndex: 1, pageSize: 25 },
+    ]);
   });
 });

@@ -79,6 +79,8 @@ public final class NeutralConfig {
     private final WireFormat wireFormat;
     private EnumDefaults enumDefaults = EnumDefaults.DEFAULT;
     private ApiSettings apiSettings = ApiSettings.DEFAULT;
+    private boolean tenancySet;
+    private boolean appendOnlySet;
     private MigrateSettings migrateSettings = MigrateSettings.DEFAULT;
     private List<String> requirementsInherit = List.of();
     private RulesSettings rulesSettings = RulesSettings.DEFAULT;
@@ -177,6 +179,23 @@ public final class NeutralConfig {
      */
     public ApiSettings getApiSettings() {
         return apiSettings;
+    }
+
+    /**
+     * Whether the project sets {@code tenancy} (ADR-0072). This port does not scope generated data
+     * access to a tenant yet, so it reads only that the key is there, and the generators that read
+     * and write rows refuse; the block itself is the TypeScript port's to validate.
+     */
+    public boolean isTenancySet() {
+        return tenancySet;
+    }
+
+    /**
+     * Whether {@code appendOnly} lists an object (ADR-0074). This port does not leave a listed object's
+     * update and delete out yet, so the same generators refuse; anything but an empty list counts as set.
+     */
+    public boolean isAppendOnlySet() {
+        return appendOnlySet;
     }
 
     /** The schema settings a mapping generator agrees with ({@code migrate.foreignKeyIndexes} and friends). */
@@ -411,6 +430,10 @@ public final class NeutralConfig {
                 wireFormat);
         cfg.enumDefaults = parseEnums(root.get("enums"), origin);
         cfg.apiSettings = parseApi(root.get("api"), origin);
+        cfg.tenancySet = root.has("tenancy");
+        JsonElement appendOnly = root.get("appendOnly");
+        cfg.appendOnlySet = appendOnly != null
+            && !(appendOnly.isJsonArray() && appendOnly.getAsJsonArray().isEmpty());
         cfg.migrateSettings = parseMigrateSettings(root.get("migrate"));
         cfg.requirementsInherit = parseRequirementsInherit(root.get("requirements"), origin);
         cfg.rulesSettings = parseRulesSettings(root.get("rules"), root.get("verify"), origin);
@@ -419,15 +442,17 @@ public final class NeutralConfig {
 
     /**
      * The {@code api} block: {@code pagination} ({@code defaultLimit} and {@code maxLimit}, both
-     * positive integers, {@code defaultLimit <= maxLimit}) and {@code unknownFields}
-     * ({@code "reject"} | {@code "drop"}). Refused like {@code naming}: an unknown key, a
-     * wrong-typed value or a non-object block. The messages match the TypeScript reader's.
+     * positive integers, {@code defaultLimit <= maxLimit}), {@code unknownFields}
+     * ({@code "reject"} | {@code "drop"}) and {@code guard} ({@code "required"} | {@code "open"}).
+     * Refused like {@code naming}: an unknown key, a wrong-typed value or a non-object block.
+     * The messages match the TypeScript reader's.
      */
     private static ApiSettings parseApi(JsonElement api, String origin) {
         if (api == null) return ApiSettings.DEFAULT;
         if (!api.isJsonObject()) throw bad(origin + ": \"api\" must be an object");
         ApiSettings.Pagination pagination = null;
         ApiSettings.UnknownFields unknownFields = ApiSettings.UnknownFields.REJECT;
+        ApiSettings.Guard guard = null;
         JsonObject obj = api.getAsJsonObject();
         for (String key : obj.keySet()) {
             JsonElement v = obj.get(key);
@@ -440,11 +465,18 @@ public final class NeutralConfig {
                         throw bad(origin + ": \"api.unknownFields\" must be \"reject\" or \"drop\"");
                     }
                 }
+                case "guard" -> {
+                    guard = v.isJsonPrimitive() && v.getAsJsonPrimitive().isString()
+                            ? ApiSettings.guardOf(v.getAsString()) : null;
+                    if (guard == null) {
+                        throw bad(origin + ": \"api.guard\" must be \"required\" or \"open\"");
+                    }
+                }
                 default -> throw bad(origin + ": \"api\" has an unknown key \"" + key
-                        + "\" (expected \"pagination\" or \"unknownFields\")");
+                        + "\" (expected \"pagination\", \"unknownFields\" or \"guard\")");
             }
         }
-        return new ApiSettings(pagination, unknownFields);
+        return new ApiSettings(pagination, unknownFields, guard);
     }
 
     private static ApiSettings.Pagination parsePagination(JsonElement el, String origin) {
@@ -630,6 +662,9 @@ public final class NeutralConfig {
 
     /** The {@code verify.handEdits} key and its values (read by the TypeScript {@code meta verify}). */
     private static final String VERIFY_KEY_HAND_EDITS = "handEdits";
+
+    /** {@code verify.tenancy} (ADR-0072): the TypeScript {@code meta verify} advisories' setting, not read here. */
+    private static final String VERIFY_KEY_TENANCY = "tenancy";
     private static final List<String> HAND_EDITS_POLICIES = List.of("fail", "notice");
 
     /** ADR-0066 — the {@code rules} and {@code verify} blocks; see {@link #getRulesSettings()}. */
@@ -661,8 +696,9 @@ public final class NeutralConfig {
             if (!verify.isJsonObject()) throw bad(origin + ": \"verify\" must be an object");
             JsonObject verifyObj = verify.getAsJsonObject();
             for (String k : verifyObj.keySet()) {
-                if (!k.equals("lifecycle") && !k.equals("requirements") && !k.equals(VERIFY_KEY_HAND_EDITS)) {
-                    throw bad(origin + ": \"verify\" has unknown key \"" + k + "\"; expected \"handEdits\", \"lifecycle\" and/or \"requirements\"");
+                if (!k.equals("lifecycle") && !k.equals("requirements") && !k.equals(VERIFY_KEY_HAND_EDITS)
+                        && !k.equals(VERIFY_KEY_TENANCY)) {
+                    throw bad(origin + ": \"verify\" has unknown key \"" + k + "\"; expected \"handEdits\", \"lifecycle\", \"requirements\" and/or \"tenancy\"");
                 }
             }
             // `verify.handEdits` is read by the TypeScript `meta verify` only (this port's verify

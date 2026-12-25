@@ -113,6 +113,9 @@ sections:
   - id: client
     title: "Client tier — forms, grids, hooks"
     layers: [client]
+  - id: security
+    title: "Security — guards, operation permissions and credentials"
+    layers: [api, service]
   - id: crosscutting
     title: Cross-cutting
 
@@ -272,7 +275,8 @@ rows:
       `@dbColumnType` (hand native-type override), `@example` / `@instruction` (hand prompt
       hints), `@xmlText` (hand XML-text mapping). The `@db.indexed` attr suppresses the
       *`@filterable`-without-index* Loader warning (you assert the column is indexed by other
-      means); it is a dotted attr name but canonical JSON still authors it WITH the sigil:
+      means; it creates no index, which `index.lookup` does); it is a dotted
+      attr name but canonical JSON still authors it WITH the sigil:
       `"@db.indexed": true`.
   - id: field-cut-stubs
     capability: The cut field stubs
@@ -746,6 +750,23 @@ rows:
     whenMissing: >-
       The vocabulary still loads and `verify` still checks it; a hand-written endpoint is expected
       in a port with no service generator, and is not an adopter defect.
+  - id: api-client
+    capability: A typed client of an API's declared operations
+    requirements: [apiOperational, bindingRest]
+    section: rules
+    types: [api.operational, operation.command, operation.query, binding.rest]
+    generators: [api-client]
+    evidence: [server/typescript/packages/integration-tests/test/api-client-roundtrip.test.ts]
+    aliases: [API client, typed client]
+    hunt: |-
+      **API clients** (`api.operational` with its operations) — hunt a hand-written `fetch` wrapper
+      for a declared API: per-operation URL building, input in the query string or body, a status
+      switch onto the operation's error codes, and the base URL and bearer token read from
+      hand-named variables. The generated client takes them from the operation model the routes are
+      mounted from, and its variables from the names contract (`<API>_ADDRESS`, `<API>_CREDENTIAL`).
+    whenMissing: >-
+      Only TypeScript generates it today; the other ports' clients are planned. A hand-written
+      client in another port is expected, and is not an adopter defect.
   - id: rules-contract-types
     capability: Business-rule names and persistence-free contract types
     requirements: [transitionAction, operationCommand, operationQuery]
@@ -1094,6 +1115,104 @@ rows:
     requirements: [apiSurface]
     generators: [client, commands]
 
+  # ── Security ──────────────────────────────────────────────────────────────
+  - id: operation-permissions
+    capability: Declared permission points on operations instead of typed handler checks
+    requirements: [operationCommand, operationQuery]
+    section: security
+    types: [operation.command, operation.query]
+    generators: [service, service-routes, service-routes-hono]
+    evidence: [fixtures/api-contract-conformance/operations]
+    hunt: |-
+      **Authorization typed into a handler (`handwritten-authorization-check`)** — hunt
+      permission or role checks (`if (user.role !== …)`, `requirePermission(…)`) written inside a
+      route or controller, and hand-coded API handlers added for owner-scoped or permissioned
+      actions instead of declaring an `operation.command` or `operation.query` with `@permission`
+      (served by `service` and `service-routes`). Authentication mechanisms (token or session
+      verification, resolving the actor) stay bespoke; authorization points belong on declared
+      operations so the generated shell asks the policy and only the body (reading the actor)
+      stays project code.
+  - id: stock-route-guards
+    capability: Guarded stock CRUD mounts and owner-scoped operations
+    requirements: [apiSurface]
+    section: security
+    ports: [typescript, csharp, java, kotlin, python, rust]
+    evidence: [docs/recipes/guarding-generated-routes.md]
+    hunt: |-
+      **Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a
+      framework authentication guard when the model does not intend them to be public, and hunt
+      stock CRUD mounted open over user-owned rows (narrowing to `list` and `get` still
+      leaks them) instead of excluding the entity from the stock routes and service generators
+      (and regenerating) and declaring an owner-scoped `operation.query` or
+      `operation.command` with `@permission` whose body filters by the actor.
+  - id: credential-exclusion
+    capability: Credentials excluded from generated routes and secrets kept out of code
+    requirements: [noCredentialSurface]
+    section: security
+    ports: [typescript, csharp, java, kotlin, python, rust]
+    evidence: [fixtures/api-contract-conformance]
+    hunt: |-
+      **Credentials on the wire and secrets in code** — hunt password or credential fields
+      returned by an API, accepted on create/update, or filtered/sorted in project code (generated
+      routes exclude `view.password` fields automatically), and hunt secret values stored in code,
+      settings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.
+  - id: security-tests
+    capability: Generated HTTP security test suite for guarded routes and route inventory
+    requirements: [apiSurface]
+    section: security
+    generators: [security-tests]
+    evidence:
+      - fixtures/security-tests-conformance
+      - server/typescript/packages/integration-tests/test/security-tests-e2e.test.ts
+      - server/csharp/MetaObjects.Codegen.Tests/SecurityTestsGeneratorTests.cs
+      - server/java/codegen-spring/src/test/java/com/metaobjects/generator/spring/JUnitSecurityTestsGeneratorTest.java
+      - server/java/codegen-kotlin/src/test/kotlin/com/metaobjects/generator/kotlin/KotlinSecurityTestsGeneratorTest.kt
+      - server/python/tests/codegen/test_security_tests_generator.py
+      - server/rust/metaobjects-codegen/tests/security_tests.rs
+    aliases: [security tests, route inventory test]
+    hunt: |-
+      **Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or
+      route-inventory coverage on guarded generated routes: the `security-tests` generator derives
+      one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
+      the exact permission), a `400 limit_too_large` check on every paginated list, and a
+      route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
+      exposes no route table).
+    whenMissing: >-
+      All six ports ship the `security-tests` generator against `fixtures/security-tests-conformance/`;
+      wire it whenever guarded routes are generated.
+  - id: audit-history
+    capability: Audit history of the generated services' writes
+    requirements: [apiSurface]
+    section: security
+    generators: [audit-events]
+    evidence:
+      - server/typescript/packages/integration-tests/test/audit-events-e2e.test.ts
+    aliases: [audit log, audit trail, change history]
+    hunt: |-
+      **Audit history** (`audit-events`) — hunt a hand-written audit or change-log table, a trigger that
+      copies rows into a history table, and service code that inserts an audit row after each write: with
+      `libraries: ["audit/db"]` the `audit-events` generator writes one row per write, in the write's
+      own transaction, with the actor, the organisation and the values before and after.
+    whenMissing: >-
+      Only TypeScript generates the rows. On another port the library's table is available and the
+      application writes to it; check that it does so in the transaction of the change.
+  - id: iam-policy
+    capability: Generated authorization policy over the iam library's roles
+    requirements: [apiSurface]
+    section: security
+    generators: [iam-policy]
+    evidence:
+      - server/typescript/packages/integration-tests/test/iam-policy-e2e.test.ts
+    aliases: [permission policy, role-based access policy]
+    hunt: |-
+      **Generated permission policy** (`iam-policy`) — hunt an application's own `policy` that joins
+      users, roles and permissions to answer the generated service, and a hand-kept list of
+      permission names: with `libraries: ["iam/db"]` the `iam-policy` generator writes both, reading
+      the roles the actor holds in the current organisation.
+    whenMissing: >-
+      Only TypeScript generates it. On another port the application's own policy behind the generated guard is
+      expected; a hand-kept permission list is still worth checking against the generated code.
+
   # ── Cross-cutting ─────────────────────────────────────────────────────────
   - id: entity-barrel
     notAGap: true
@@ -1221,6 +1340,19 @@ rows:
     capability: A Prisma schema from the model
     requirements: [entityAndSchema]
     generators: [prisma-schema]
+  - id: plain-contracts
+    capability: Contracts and parsers with no run-time dependency
+    requirements: [entityAndSchema]
+    generators: [plain-contracts]
+    whenMissing: >-
+      Not generated in that port yet; its generated types and validators are the contract, and some
+      ports' validators need a validation library at run time. A hand-written parser in a package that
+      may not ship one is expected there.
+  - id: node-sqlite
+    notAGap: true
+    capability: SQLite queries and DDL with no added package (`node:sqlite`)
+    requirements: [entityAndSchema]
+    generators: [node-sqlite-queries, schema-module]
   - id: kotlin-spring-startup
     notAGap: true
     capability: Spring wiring for the generated surface
@@ -1266,6 +1398,13 @@ rows:
       The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1);
       no other port has a migrate command, and the project's own migration tool is equally
       first-class. `meta migrate` is correct in a non-TypeScript estate.
+  - id: validate-document
+    notAGap: true
+    capability: Checking a JSON document against an object from the command line (`meta validate`)
+    requirements: [entityAndSchema]
+    ports: [typescript]
+    evidence: [server/typescript/packages/cli/src/commands/validate.ts]
+    aliases: [meta validate]
   - id: mysql-codegen
     capability: MySQL as a codegen dialect
     requirements: [entityAndSchema]
@@ -1317,7 +1456,6 @@ uncoveredRequirements:
   generatedCodeRunsStandalone: "A promise about all generated output, stated as a principle, not one capability."
   scaffoldAndOwn: "Ejecting is a command in the codegen skill's generated command table, not a capability row."
   failClosedLoading: "The loader's behaviour on every load; not a capability an audit hunts for."
-  noCredentialSurface: "A negative promise: nothing generated holds a credential, so there is no capability to name."
   browserBundleBudget: "A build property of the web client packages, not a capability an adopter uses."
   actionableLoaderErrors: "Every loader error's shape; not a capability an audit hunts for."
   agentContextAccuracy: "What this check itself enforces on the skills; not a capability they describe."

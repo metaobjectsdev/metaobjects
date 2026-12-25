@@ -58,6 +58,36 @@ export { RELEASE_VARIABLES } from "@metaobjectsdev/pack-delivery";
 /** In each release of an image that migrates: the names Docker fills from the unit's environment. */
 export const MIGRATE_NAMES_FILE = "migrate.names";
 
+/**
+ * A resource kept on a host target (plan row HS3). `product` is the settings' (`resourceDefaults`,
+ * `resources`): `postgres` is a database in the PostgreSQL cluster already running on the host,
+ * `sqlite` a database file; a `resource.volume` is a directory. None of them installs a server.
+ */
+export const PRODUCT_POSTGRES = "postgres";
+export const PRODUCT_SQLITE = "sqlite";
+/** The provisioning SQL grants with INHERIT and SET, which PostgreSQL 16 added. */
+export const POSTGRES_PROVISION_SINCE = 16;
+/** The cluster's port: a host may run several. */
+export const RESOURCE_SETTING_PORT = "port";
+export const DEFAULT_POSTGRES_PORT = 5432;
+/** The cluster's administrator: the account psql runs as over the local socket, and the role it connects as. */
+export const RESOURCE_SETTING_ADMIN = "admin";
+export const DEFAULT_POSTGRES_ADMIN = "postgres";
+/** When a volume or SQLite file is backed up: a five-field cron expression in UTC, as a timer. */
+export const RESOURCE_SETTING_BACKUP = "backup";
+export const DEFAULT_BACKUP_SCHEDULE = "0 3 * * *";
+/** How many backups the host keeps of each resource: scheduled ones, and a database's dumps before a migration. */
+export const RESOURCE_SETTING_KEEP_BACKUPS = "keepBackups";
+export const DEFAULT_KEEP_BACKUPS = 7;
+/** The account that owns a volume's or SQLite file's directory, on system units. */
+export const RESOURCE_SETTING_USER = "user";
+/** Where an app on the host reaches the cluster: over TCP on the loopback address, as a password login. */
+export const LOOPBACK = "127.0.0.1";
+/** In a resource's directory on the host: what it keeps, its backups, and the script that makes one. */
+export const DATA_DIR = "data";
+export const BACKUPS_DIR = "backups";
+export const BACKUP_SCRIPT = "backup.sh";
+
 /** A target leaves out its host, scope or install root, or a setting this pack reads has a value it cannot use. */
 export const ERR_SYSTEMD_SETTING = "ERR_SYSTEMD_SETTING";
 /** A job's schedule is not a five-field cron expression that systemd can run at exactly the same times. */

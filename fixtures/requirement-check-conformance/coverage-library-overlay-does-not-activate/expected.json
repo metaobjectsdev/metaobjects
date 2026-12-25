@@ -1,12 +1,12 @@
 {
   "diagnostics": [],
   "summary": {
-    "total": 12,
-    "functional": 8,
+    "total": 19,
+    "functional": 15,
     "architectural": 4,
     "byStatus": {
-      "live": 9,
-      "partial": 3
+      "live": 13,
+      "partial": 6
     },
     "undecided": 0,
     "deferredUntracked": 0

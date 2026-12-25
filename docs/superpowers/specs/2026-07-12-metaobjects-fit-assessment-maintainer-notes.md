@@ -10,12 +10,53 @@ validation are in [2026-07-12-metaobjects-fit-assessment-design.md](2026-07-12-m
 code reads it. The skill is excluded from `meta init` because it is absent from the SDK's
 `SKILL_NAMES`.
 
-The skill splits its capability sheet and its JSON contract into `references/`, under the 500-line
+The skill splits its capability sheet, its JSON contract, the drift-ledger detail and the
+vocabulary hunt into `references/`, under the 500-line
 limit for a skill body. The hosted prompt (`https://metaobjects.dev/assess.md`) must still be one
 file, so `node scripts/build-assess-prompt.mjs` writes it: it drops the front-matter, the
 skill-form-only reference table and any text above the first top-level heading, and replaces each
 `<!-- inline: references/<file>.md -->` line with that file's body. The site deploy uses that output;
 `scripts/test-build-assess-prompt.mjs` gates it.
+
+## No decline verdict (ruling, 2026-12-20; assessment prompt v3)
+
+**The assessment never answers "do not adopt".** Its answer is a tier, and the lowest tier is
+METADATA ONLY: the model declared beside an existing app, with no application code changed,
+for the generated documentation and the view of the system. The ruling, in the owner's words:
+"I don't think it should reject as even if it just did metadata around an existing app, it gives
+documentation and a systems view", and "there is no reason for anyone not to use this". Do not
+put a decline verdict back, under any name (`NOT WORTH IT`, `NOT A FIT`, a "marginal" pillar
+reading, a disqualifier row). The first self-check item and the eval rubrics hold this.
+
+What prompted it: on 2026-12-19 the v2 prompt returned NOT WORTH IT for a small TypeScript tool
+that plainly had seams. Bash scripts wrote JSON Lines and status files that TypeScript parsed
+into objects; the server sent those objects to a browser page as JSON; a command printed the
+same JSON for scripts. The prompt made five mistakes there, and v3 reverses each:
+
+| What v2 did | What v3 does |
+|---|---|
+| Looked for past drift and for a "second compiled consumer", and found neither | Counts seams. A shape that leaves one program and enters another is fit by itself, with both sides in one repository, one side a shell script, and no incident yet. The drift ledger is evidence that orders the first wave; an empty one changes nothing |
+| Treated "no database" as disqualifying | A file store or an event log is a store. Its records are sourceless entities and value objects |
+| Treated MetaObjects' own gaps as reasons not to adopt | Rule M9: each gap is a sized MetaObjects work item in the output, with what the app does until it lands. No gap lowers the tier |
+| Measured leverage in generated lines only | Reports four counts: seams declared once, validation points, documentation and the systems view, and the line ratio. The ratio alone never ranks a project |
+| Wrote in a tone that discourages adoption | The stance is adoption. A new app starts its object model in MetaObjects |
+
+**What did not change, and must not.** The stance moved; the honesty rules did not. Every fact
+about the target is still cited or cut. Every capability claim is still capped by the capability
+sheet (M3, M4), "What you will NOT get today" is still mandatory, and the drift ledger still
+carries the 15% false-positive limit. An assessment that recommends a tier by promising
+something unshipped is the failure this skill has always existed to avoid: the answer to a
+missing capability is a work item, never a promise. P5-c (below) is unchanged.
+
+**The second pass.** v3 describes what ships on `main` at the time of writing. Generated file
+readers and writers, and the route-security work, are in progress and are deliberately absent
+from the capability sheet. When they ship, add them to the sheet's "Seams inside one app"
+section and to `agent-context/shared/capabilities.yaml`, and remove the matching work-item
+wording from the seam table in `SKILL.md`. The working example the prompt cites is
+`examples/small-app/`, run by `small-app-example.test.ts`.
+
+The tiers were renamed with the ruling: `PARTIAL` is now `GENERATORS` (it names what is added),
+and the JSON key is `recommended_tier` with no value for declining.
 
 ## Notes carried over from the skill file
 

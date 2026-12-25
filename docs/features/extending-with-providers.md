@@ -320,8 +320,8 @@ export default defineConfig({ generators: [/* ... */], providers: [vocabulary] }
 ```
 
 **Loaded by:** `meta gen` (including the docs generators and the docs site), `meta verify`
-(every mode), `meta migrate`, `meta fmt`, `meta types`, `meta export`, `meta deps`,
-`meta upgrade` and `meta prompt-snapshot`. A config that fails to load is reported as its own
+(every mode), `meta migrate`, `meta fmt`, `meta types`, `meta export`,
+`meta metadata-snapshot`, `meta deps`, `meta upgrade` and `meta prompt-snapshot`. A config that fails to load is reported as its own
 error, never misreported as an unknown subtype. Programmatic loads pass the list:
 `loadMemory(root, { providers: [vocabulary] })` composes the default core set plus yours;
 `replaceDefaults: true` composes yours alone (rare).
@@ -766,6 +766,7 @@ root-level), so you do **not** hand-walk the tree in a `validate` hook.
 ## See also
 
 - [`semantic-modelling.md`](semantic-modelling.md) — how to shape vocabulary of your own before registering it
+- [`metadata-snapshot-format.md`](metadata-snapshot-format.md) — how a model that uses your own vocabulary is read where your provider is not installed (`providerFromManifest`, TypeScript)
 - [`../recipes/extending-metaobjects-with-providers.md`](../recipes/extending-metaobjects-with-providers.md) — hands-on walkthrough
 - [`../ports/typescript.md`](../ports/typescript.md), [`../ports/csharp.md`](../ports/csharp.md), [`../ports/python.md`](../ports/python.md), [`../ports/java.md`](../ports/java.md), [`../ports/kotlin.md`](../ports/kotlin.md) — per-port quickstarts
 - [`templates-and-payloads.md`](templates-and-payloads.md) — the core

@@ -19,6 +19,8 @@ import {
   type PhysicalNaming,
   type WireFormat,
   type EnumDefaults,
+  type ApiGuardMode,
+  type TenancySettings,
   type ApiPagination,
   type UnknownFieldsMode,
   type RulesSettings,
@@ -134,6 +136,12 @@ export interface LoadMemoryOptions {
   apiPagination?: ApiPagination | undefined;
   /** `api.unknownFields`; on the no-`files` arm the collection supplies it. */
   apiUnknownFields?: UnknownFieldsMode | undefined;
+  /** `api.guard`; on the no-`files` arm the collection supplies it. */
+  apiGuard?: ApiGuardMode | undefined;
+  /** Tenant scoping (`tenancy`, ADR-0072), set on the loaded root. */
+  tenancy?: TenancySettings | undefined;
+  /** The append-only objects (`appendOnly`, ADR-0074), set on the loaded root. */
+  appendOnly?: readonly string[] | undefined;
   /** The business-rules settings (`rules`, `verify.lifecycle`); on the no-`files` arm the collection supplies them. */
   rulesSettings?: RulesSettings | undefined;
 }
@@ -204,7 +212,12 @@ export async function loadMemory(
  * Otherwise the attribute-schema check runs strictly over the lenient tree, which is all
  * a strict load adds for an `@attr`. A bare key (`isAbstrakt`) is the one thing the lenient
  * tree cannot locate (the parser drops it, warning without a file), so only when the load
- * reported one is the collection parsed strictly again, for the file and path.
+ * reported one is the collection parsed strictly again, for the file and path. The same
+ * holds for a downgraded attribute conversion — an unquoted comma in a one-line YAML
+ * record (`description: hello, world`) splits the value, and the trailing fragment becomes
+ * an attr whose value cannot convert: the lenient load drops it behind a WARN_LEGACY
+ * warning, the strict load refuses it (`ERR_BAD_ATTR_VALUE`), and only the strict re-parse
+ * locates it with a file.
  */
 export async function loadMemoryWithFindings(
   repoRoot: string,
@@ -229,7 +242,7 @@ type RawLoad = Awaited<ReturnType<typeof loadCollectionRaw>>;
 
 /** The checks {@link loadMemory} makes after the loader, and the root they leave. */
 function finishLoad(run: RawLoad): MetaRoot {
-  const { result, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, rulesSettings } = run;
+  const { result, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, tenancy, appendOnly, rulesSettings } = run;
 
   if (result.errors.length > 0) {
     const first = result.errors[0]!;
@@ -258,6 +271,9 @@ function finishLoad(run: RawLoad): MetaRoot {
   if (enumDefaults !== undefined) result.root.enumDefaults = enumDefaults;
   if (apiPagination !== undefined) result.root.apiPagination = apiPagination;
   if (apiUnknownFields !== undefined) result.root.apiUnknownFields = apiUnknownFields;
+  if (apiGuard !== undefined) result.root.apiGuard = apiGuard;
+  if (tenancy !== undefined) result.root.tenancy = tenancy;
+  if (appendOnly !== undefined) result.root.appendOnly = appendOnly;
   if (rulesSettings !== undefined) result.root.rulesSettings = rulesSettings;
   return result.root;
 }
@@ -279,18 +295,34 @@ export async function loadErrors(
 /** The ADR-0009 code a strict load raises for an authored attribute no provider declares. */
 const ERR_UNKNOWN_ATTR = "ERR_UNKNOWN_ATTR";
 
+/** The ADR-0009 code a strict load raises for an attr whose value cannot be converted —
+ *  the code a lenient load downgrades to a WARN_LEGACY warning. The comma case: an
+ *  unquoted comma in a one-line YAML record (`description: hello, world`) splits the
+ *  value, and the trailing fragment materializes as an attr with no convertible value. */
+const ERR_BAD_ATTR_VALUE = "ERR_BAD_ATTR_VALUE";
+
+/** The message prefix parser-core's `reportProblem` gives a failed attribute conversion —
+ *  the trace a lenient load leaves, and what the strict-reparse gate keys off (the legacy
+ *  warning channel carries no code, so the message is the only handle). */
+const CONVERT_ATTR_WARNING = "Failed to convert attribute";
+
 /**
  * The ADR-0023 unknown-attribute findings a STRICT load of the same collection raises —
- * for a command that loads LENIENTLY (`meta gen`) and must not stay silent about them.
+ * for a command that loads LENIENTLY (`meta gen`) and must not stay silent about them —
+ * plus the attr conversions a strict load refuses and the lenient one downgrades
+ * (`ERR_BAD_ATTR_VALUE`; the unquoted-comma case).
  *
  * A lenient load accepts `@requird: true` or a bare `isAbstrakt: true` without a word,
  * while `meta verify` rejects the very same file with `ERR_UNKNOWN_ATTR`; the typo then
- * quietly changes what is generated (an abstract base gets a table). This runs the load
- * again with `strict: true` and returns only those findings, each with the loader's own
- * envelope (message naming the attribute and node, `source.files`, `jsonPath`), so the
- * caller can print them as warnings. It never throws for them; a load that fails for any
- * OTHER reason has already been reported by the caller's own lenient load, so every other
- * error is ignored here.
+ * quietly changes what is generated (an abstract base gets a table). An unquoted comma in
+ * a one-line YAML record is the same gap from the value side: the lenient load drops the
+ * unconvertible attr behind a WARN_LEGACY warning, the strict load refuses it.
+ * `unknownAttributeFindings` runs the load again with `strict: true` (only when the
+ * lenient load left a trace of either kind) and returns those findings, each with the
+ * loader's own envelope (message naming the attribute and node, `source.files`,
+ * `jsonPath`), so the caller can print them as warnings. It never throws for them; a load
+ * that fails for any OTHER reason has already been reported by the caller's own lenient
+ * load, so every other error is ignored here.
  */
 export async function unknownAttributeFindings(
   repoRoot: string,
@@ -314,11 +346,17 @@ async function findingsFrom(
   lenientRun: RawLoad,
 ): Promise<readonly (Error & LoaderError)[]> {
   const bareKey = lenientRun.result.warnings.some((w) => w.message.startsWith(UNKNOWN_BARE_KEY));
-  const strictErrors = bareKey ? (await loadCollectionRaw(repoRoot, options, true)).result.errors : [];
+  // The comma case, second gate: a lenient load downgrades a failed attribute conversion
+  // to a WARN_LEGACY warning and DROPS the attr, so neither the schema check nor the
+  // lenient tree can locate it — the strict re-parse is what locates it with a file.
+  const downgradedAttr = lenientRun.result.warnings.some((w) => w.message.startsWith(CONVERT_ATTR_WARNING));
+  const strictErrors = (bareKey || downgradedAttr)
+    ? (await loadCollectionRaw(repoRoot, options, true)).result.errors
+    : [];
   const found = [
     ...strictErrors,
     ...validateAttrSchema(lenientRun.result.root, lenientRun.registry, true).errors,
-  ].filter(isUnknownAttrError);
+  ].filter(isAttrRejection);
   const seen = new Set<string>();
   return found.filter((e) => {
     const key = `${e.message}\u0000${JSON.stringify(e.source)}`;
@@ -328,8 +366,13 @@ async function findingsFrom(
   });
 }
 
-function isUnknownAttrError(e: Error): e is Error & LoaderError {
-  return (e as { code?: unknown }).code === ERR_UNKNOWN_ATTR;
+/** The two rejections a lenient load downgrades: an authored attr no provider declares
+ *  (`ERR_UNKNOWN_ATTR`), and an attr whose value cannot be converted (`ERR_BAD_ATTR_VALUE`
+ *  — the unquoted-comma case). Everything else a strict load raises is the caller's own
+ *  lenient load's problem, already reported. */
+function isAttrRejection(e: Error): e is Error & LoaderError {
+  const code = (e as { code?: unknown }).code;
+  return code === ERR_UNKNOWN_ATTR || code === ERR_BAD_ATTR_VALUE;
 }
 
 /** The shared load behind {@link loadMemory} and {@link unknownAttributeFindings}. */
@@ -349,6 +392,9 @@ async function loadCollectionRaw(
   enumDefaults: EnumDefaults | undefined;
   apiPagination: ApiPagination | undefined;
   apiUnknownFields: UnknownFieldsMode | undefined;
+  apiGuard: ApiGuardMode | undefined;
+  tenancy: TenancySettings | undefined;
+  appendOnly: readonly string[] | undefined;
   rulesSettings: RulesSettings | undefined;
 }> {
   const extra = options?.providers ?? [];
@@ -382,6 +428,9 @@ async function loadCollectionRaw(
   let enumDefaults: EnumDefaults | undefined = options?.enumDefaults;
   let apiPagination: ApiPagination | undefined = options?.apiPagination;
   let apiUnknownFields: UnknownFieldsMode | undefined = options?.apiUnknownFields;
+  let apiGuard: ApiGuardMode | undefined = options?.apiGuard;
+  let tenancy: TenancySettings | undefined = options?.tenancy;
+  let appendOnly: readonly string[] | undefined = options?.appendOnly;
   let rulesSettings: RulesSettings | undefined = options?.rulesSettings;
   if (options?.files !== undefined) {
     paths = [...options.files];
@@ -408,6 +457,9 @@ async function loadCollectionRaw(
     enumDefaults ??= collection.enumDefaults;
     apiPagination ??= collection.apiPagination;
     apiUnknownFields ??= collection.apiUnknownFields;
+    apiGuard ??= collection.apiGuard;
+    tenancy ??= collection.tenancy;
+    appendOnly ??= collection.appendOnly;
     rulesSettings ??= collection.rulesSettings;
   }
 
@@ -434,7 +486,7 @@ async function loadCollectionRaw(
       return id === undefined ? new FileSource(p) : new FileSource(p, { id });
     }),
   ]);
-  return { result, registry, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, rulesSettings };
+  return { result, registry, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, tenancy, appendOnly, rulesSettings };
 }
 
 /** Every source file that contributed to a node, across the envelope variants that

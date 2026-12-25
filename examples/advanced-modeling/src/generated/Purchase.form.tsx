@@ -8,7 +8,7 @@ import { Controller, type SubmitHandler } from "react-hook-form";
 import { z } from "zod";
 import { Purchase, PurchaseInsertSchema, type Purchase as PurchaseRow, PurchaseUpdateSchema } from "./Purchase";
 
-const BLANK_OPTIONAL_FIELDS = ["status", "purchasedAt"] as const;
+const BLANK_OPTIONAL_FIELDS = ["amountCents", "status", "purchasedAt"] as const;
 
 /**
  * Normalize blank optional inputs on the way out of the form (#223).
@@ -18,7 +18,7 @@ const BLANK_OPTIONAL_FIELDS = ["status", "purchasedAt"] as const;
 function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = { ...values };
   for (const key of BLANK_OPTIONAL_FIELDS) {
-    if (out[key] !== "") {
+    if (out[key] !== "" && (isEdit || out[key] !== undefined)) {
       continue;
     }
     if (isEdit) {

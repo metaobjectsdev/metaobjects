@@ -1,33 +1,42 @@
 package com.metaobjects.generator.spring;
 
+import com.metaobjects.config.ApiSettings;
 import com.metaobjects.generator.FileEmittingGenerator;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.SpringNaming;
 import com.metaobjects.generator.spring.SpringTypeMapper;
+import com.metaobjects.generator.util.CrudPermissions;
 import com.metaobjects.generator.util.OperationWalk;
 import com.metaobjects.generator.util.OperationWalk.Operation;
+import com.metaobjects.generator.util.TenancyRefusal;
 import com.metaobjects.generator.writer.CodeWriter;
 import com.metaobjects.loader.MetaDataLoader;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
- * The service shells of a model's declared operations (ADR-0066 §1, ADR-0067 layer 4), one set per
- * metadata package with an {@code operation.command} or {@code operation.query}: the JVM twin of
- * the declared-operation half of TypeScript's {@code service} generator.
+ * The service shells of a model's declared operations (ADR-0066 §1, ADR-0067 layer 4) and, under
+ * {@code api.guard: required} (ADR-0066 Amendment 1), the per-package {@code <Stem>Policy<A>} for
+ * derived CRUD permission points: the JVM twin of the declared-operation half of TypeScript's
+ * {@code service} generator.
  *
  * <ul>
  *   <li>{@code <Stem>Bodies<A>} — the interface the project implements: one method per operation,
  *       taking its validated input, the list query of a {@code @many} query, and a
  *       {@code BodyContext<A>} (the actor, the addressed key, {@code refuse(code)}).</li>
- *   <li>{@code <Stem>Policy<A>} — written when an operation asks a permission: the project's
+ *   <li>{@code <Stem>Policy<A>} — written when an operation asks a permission or, under
+ *       {@code api.guard: required}, when the package has REST-served objects: the project's
  *       answer to whether the actor may pass a permission point.</li>
  *   <li>{@code <Stem>Service<A>} — generated, never hand-edited: each operation asks the policy
- *       (403 {@code forbidden}; a {@code @public} operation asks nothing), then calls its body
- *       with the errors it may refuse with (409). The {@code service-routes} generator mounts it.</li>
+ *       (401 {@code unauthenticated} with no actor, 403 {@code forbidden} with an actor; a
+ *       {@code @public} operation asks nothing), then calls its body with the errors it may refuse
+ *       with (409). The {@code service-routes} generator mounts it.</li>
  * </ul>
  *
  * <p>Derived CRUD and lifecycle transitions are not served here: the JVM ports have no service
@@ -52,21 +61,41 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
 
     @Override
     protected List<EmittedFile> generate(MetaDataLoader loader) {
+        TenancyRefusal.refuseDataAccess(this, loader);
         String runtime = getArg(ARG_RUNTIME_PACKAGE, RUNTIME_PACKAGE);
-        List<EmittedFile> files = new ArrayList<>();
+        boolean guardRequired = ApiSettings.of(loader.getRoot()).isGuardRequired();
+        Map<String, OperationWalk.Package> opPackages = new TreeMap<>();
         for (OperationWalk.Package pkg : OperationWalk.packagesOf(loader.getRoot())) {
-            String javaPkg = SpringNaming.toJavaPackage(pkg.pkg());
-            String stem = OperationWalk.serviceStem(pkg.pkg());
+            opPackages.put(pkg.pkg(), pkg);
+        }
+        Map<String, Set<String>> crudByPackage = guardRequired
+            ? CrudPermissions.permissionsByPackage(loader) : Map.of();
+
+        Set<String> allPackages = new TreeSet<>(opPackages.keySet());
+        allPackages.addAll(crudByPackage.keySet());
+
+        List<EmittedFile> files = new ArrayList<>();
+        for (String pkgName : allPackages) {
+            OperationWalk.Package pkg = opPackages.get(pkgName);
+            String javaPkg = SpringNaming.toJavaPackage(pkgName);
+            String stem = OperationWalk.serviceStem(pkgName);
             String dir = javaPkg.isEmpty() ? "" : javaPkg.replace('.', '/') + "/";
-            for (Operation op : pkg.operations()) {
-                if (op.input() != null) SpringNaming.requireReferenceable(javaPkg, op.input(), "operation " + op.name());
-                if (op.output() != null) SpringNaming.requireReferenceable(javaPkg, op.output(), "operation " + op.name());
+            Set<String> policyPerms = new LinkedHashSet<>();
+            if (pkg != null) {
+                for (Operation op : pkg.operations()) {
+                    if (op.input() != null) SpringNaming.requireReferenceable(javaPkg, op.input(), "operation " + op.name());
+                    if (op.output() != null) SpringNaming.requireReferenceable(javaPkg, op.output(), "operation " + op.name());
+                }
+                policyPerms.addAll(permissions(pkg));
+                files.add(new EmittedFile(dir + stem + "Bodies.java", bodies(pkg, javaPkg, stem, runtime)));
             }
-            files.add(new EmittedFile(dir + stem + "Bodies.java", bodies(pkg, javaPkg, stem, runtime)));
-            if (!permissions(pkg).isEmpty()) {
-                files.add(new EmittedFile(dir + stem + "Policy.java", policy(pkg, javaPkg, stem, runtime)));
+            policyPerms.addAll(crudByPackage.getOrDefault(pkgName, Set.of()));
+            if (!policyPerms.isEmpty()) {
+                files.add(new EmittedFile(dir + stem + "Policy.java", policy(pkgName, policyPerms, javaPkg, stem, runtime)));
             }
-            files.add(new EmittedFile(dir + stem + "Service.java", service(pkg, javaPkg, stem, runtime)));
+            if (pkg != null) {
+                files.add(new EmittedFile(dir + stem + "Service.java", service(pkg, javaPkg, stem, runtime)));
+            }
         }
         return files;
     }
@@ -99,8 +128,12 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
         return w;
     }
 
+    private static String label(String pkg) {
+        return pkg.isEmpty() ? "the model's root package" : "package " + pkg;
+    }
+
     private static String label(OperationWalk.Package pkg) {
-        return pkg.pkg().isEmpty() ? "the model's root package" : "package " + pkg.pkg();
+        return label(pkg.pkg());
     }
 
     /** {@code <Stem>Bodies<A>}: the interface the project implements. */
@@ -141,18 +174,24 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
 
     /** {@code <Stem>Policy<A>}: whether the actor may pass a permission point. */
     protected String policy(OperationWalk.Package pkg, String javaPkg, String stem, String runtime) {
+        return policy(pkg.pkg(), permissions(pkg), javaPkg, stem, runtime);
+    }
+
+    /** {@code <Stem>Policy<A>}: whether the actor may pass a permission point. */
+    protected String policy(String pkgName, Set<String> policyPerms, String javaPkg, String stem, String runtime) {
         SpringJavaWriter w = newWriter(javaPkg);
         String request = w.use(runtime + ".PermissionRequest");
-        w.doc("GENERATED — the policy of " + label(pkg) + " (ADR-0066 §1). Do not hand-edit; regenerated from",
-            "metadata. Implement it: who holds a permission is data, and what the policy decides is code.",
-            "Asked before an operation's body runs; refusing answers 403 {@code forbidden}.",
+        w.doc("GENERATED — the policy of " + label(pkgName) + " (ADR-0066 §1, Amendment 1). Do not hand-edit;",
+            "regenerated from metadata. Implement it: who holds a permission is data, and what the policy decides",
+            "is code. Refusing answers 401 {@code unauthenticated} when no actor is present and 403",
+            "{@code forbidden} when an actor is present.",
             "",
             "@param <A> the actor type the project resolves from a request");
         w.line("@FunctionalInterface");
         try (CodeWriter.Block cls = w.block("public interface " + stem + "Policy<A> {")) {
-            w.doc("Every permission an operation of the package asks about.");
+            w.doc("Every permission point of the package.");
             List<String> names = new ArrayList<>();
-            for (String p : permissions(pkg)) names.add(SpringJavaWriter.str(p));
+            for (String p : policyPerms) names.add(SpringJavaWriter.str(p));
             w.line("java.util.Set<String> PERMISSIONS = java.util.Set.of(" + String.join(", ", names) + ");");
             w.blank();
             w.doc("Whether {@code request.actor()} may pass {@code request.permission()}.");
@@ -189,12 +228,12 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
             }
             if (hasPolicy) {
                 w.blank();
-                w.doc("Ask the policy; refused, the operation answers 403 {@code forbidden}.");
+                w.doc("Ask the policy; refused, the operation answers 401 {@code unauthenticated} with no actor or 403 {@code forbidden} with one.");
                 try (CodeWriter.Block m = w.block(
                         "protected void check(String permission, A actor, Object key, Object input) {")) {
                     try (CodeWriter.Block i = w.block(
                             "if (!policy.allows(new " + request + "<>(permission, actor, key, input))) {")) {
-                        w.line("throw " + refusal + ".forbidden();");
+                        w.line("throw actor == null ? " + refusal + ".unauthenticated() : " + refusal + ".forbidden();");
                     }
                 }
             }

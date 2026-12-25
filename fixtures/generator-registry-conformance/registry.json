@@ -76,6 +76,22 @@
       "eject": "full",
       "ports": ["typescript"]
     },
+    "node-sqlite-queries": {
+      "concept": "The query helpers as plain parameterised SQL over a node:sqlite DatabaseSync the caller passes in, importing no package.",
+      "tier": "native",
+      "layer": "persistence",
+      "note": "TYPESCRIPT ONLY by design: node:sqlite is a Node.js built-in module, and the generator is a reference helper (ADR-0034 Amendment 3).",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
+    "schema-module": {
+      "concept": "The model's SQLite DDL as one importable module, so a shipped package can create its own tables.",
+      "tier": "native",
+      "layer": "persistence",
+      "note": "TYPESCRIPT ONLY by design: the DDL is the Node schema helper's (ADR-0015), written for a TypeScript package that ships it, and the generator is a reference helper (ADR-0034 Amendment 3).",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "callable": {
       "concept": "Per-entity callable wrapper for a callable source (storedProc / tableFunction); in TS it also covers the service surface wrapping the query helpers.",
       "tier": "native",
@@ -117,6 +133,14 @@
       "layer": "model",
       "eject": "full",
       "ports": ["typescript", "csharp", "rust"]
+    },
+    "plain-contracts": {
+      "concept": "Contracts with no run-time dependency: a type and a parser per shape of each entity, projection, value object and discriminated union, in files that import nothing but each other. The parsers enforce the rules the port's other validators do and report every problem with its path.",
+      "tier": "native",
+      "layer": "model",
+      "note": "TYPESCRIPT ONLY so far, an open gap rather than a design limit: the generated validators of Python (Pydantic), Java and Kotlin (Jakarta Validation) also need a third-party library, so a package in those languages that may not ship one has no counterpart yet. C# validates with DataAnnotations, which is part of .NET.",
+      "eject": "full",
+      "ports": ["typescript"]
     },
     "service": {
       "concept": "The service layer (ADR-0067 layer 4): one module per metadata package, a function per operation, and a factory that binds them to the dependencies passed in. Each store-backed entity gets its derived list, get, create, update and delete; every write runs in one transaction (a savepoint inside a caller's) with the declared write rules (ADR-0045). TypeScript, behind its own transport (`service-routes`), and Rust (over the `repository` store crates, its write running inside a caller's transaction through its `_in` twin). Java, Kotlin, Python and C# cover the declared operations only (a body interface the project implements, the policy and the generated service that asks it), until their service layer lands: an operation that needs that layer (`@transitions`, a command answering its target's row) is refused at generation.",
@@ -282,6 +306,14 @@
       "eject": "full",
       "ports": ["rust"]
     },
+    "api-client": {
+      "concept": "A typed client per `api.operational` for the routes its declared operations are served on: one method per operation at the method and path `service-routes` mounts it on, answering the operation's output or its typed error body (a code the shell, the REST contract or the operation's `@errors` may answer). The base URL defaults to the API's address variable (`<API>_ADDRESS`) and, when a `grant.api` gives a role the API, the bearer token to its credential variable (`<API>_CREDENTIAL`), the names the delivery pack's names contract gives them.",
+      "tier": "native",
+      "layer": "client",
+      "note": "TypeScript only for now (a `fetch` client on the contract types). The Python, JVM, C# and Rust clients are planned 1.4.0 work; each port adds itself to `ports` when it ships one.",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "commands": {
       "concept": "clap command groups, one per metadata package, that call the generated `client`.",
       "tier": "native",
@@ -296,6 +328,30 @@
       "layer": "capability",
       "eject": "full",
       "ports": ["typescript", "java", "kotlin", "python", "csharp"]
+    },
+    "security-tests": {
+      "concept": "Generated HTTP security test suite proving each guarded route answers 401 with no actor, 403 without the named permission, and non-401/403 with it, plus 400 limit_too_large above maxLimit on paginated lists and a route-inventory check that fails on undeclared routes (no route inventory on Rust/axum).",
+      "tier": "native",
+      "layer": "capability",
+      "note": "Ships in all six ports (TypeScript, C#, Java, Kotlin, Python, Rust), gated by fixtures/security-tests-conformance/. Rust/axum omits route_inventory because axum exposes no route table.",
+      "eject": "full",
+      "ports": ["typescript", "java", "kotlin", "python", "csharp", "rust"]
+    },
+    "audit-events": {
+      "concept": "The write hook that records who changed what in the audit library's table: one row for each write of the generated services, in the write's own transaction, with the actor, the organisation and the values before and after. A field the model marks as a credential, and any field the project names, never reaches a row.",
+      "tier": "native",
+      "layer": "capability",
+      "note": "TypeScript only for now. Needs libraries: [\"audit/db\"] and the audit table listed under appendOnly. Implied by the audit library.",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
+    "iam-policy": {
+      "concept": "The authorization policy the generated service and routes ask, answered from the iam library's tables (roles of the current organisation and the permissions they hold), plus the list of every permission the model asks about and the functions that keep the permission table in step with it.",
+      "tier": "native",
+      "layer": "capability",
+      "note": "TypeScript only for now. Needs libraries: [\"iam/db\"]. With it in the run, security-tests also emits policy.test.ts, which proves the policy on a real database.",
+      "eject": "full",
+      "ports": ["typescript"]
     },
     "report-export": {
       "concept": "Per-report export module (CSV, JSON and XML writers over a served object.report's derived fields) plus one shared writer module per project; wires the ?format= branch into the report list routes. Standalone catalog generator, never implied by a library (ADR-0034 Amendment 5).",
@@ -401,6 +457,7 @@
           "codegen-ts-tanstack/src/data-grid-gate.ts",
           "codegen-ts-tanstack/src/record-admin-gate.ts",
           "codegen-ts/src/api-surface.ts",
+          "codegen-ts/src/audit-events-walk.ts",
           "codegen-ts/src/client-directive.ts",
           "codegen-ts/src/column-mapper.ts",
           "codegen-ts/src/constants.ts",
@@ -416,6 +473,7 @@
           "codegen-ts/src/generator.ts",
           "codegen-ts/src/generators/agent-schema-input.ts",
           "codegen-ts/src/generators/api-label.ts",
+          "codegen-ts/src/iam-policy-walk.ts",
           "codegen-ts/src/import-path.ts",
           "codegen-ts/src/instance-artifacts.ts",
           "codegen-ts/src/metaobjects-config.ts",
@@ -439,6 +497,9 @@
           "codegen-ts/src/requirement-walk.ts",
           "codegen-ts/src/routes-expose.ts",
           "codegen-ts/src/rules-walk.ts",
+          "codegen-ts/src/security-tests-walk.ts",
+          "codegen-ts/src/service-tenancy.ts",
+          "codegen-ts/src/append-only.ts",
           "codegen-ts/src/service-walk.ts",
           "codegen-ts/src/source-detect.ts",
           "codegen-ts/src/templates/entity-ui-descriptor.ts",
@@ -487,6 +548,7 @@
           "MetaObjects.Codegen.ReportRows",
           "MetaObjects.Codegen.RequirementTestArgs",
           "MetaObjects.Codegen.RequirementTestClaim",
+          "MetaObjects.Codegen.SecurityTestsWalk",
           "MetaObjects.Codegen.SourceNames",
           "MetaObjects.Codegen.SuperNames",
           "MetaObjects.Codegen.ValueObjectNames",
@@ -529,11 +591,14 @@
           "com.metaobjects.generator.spring.SpringNaming",
           "com.metaobjects.generator.spring.SpringTypeMapper",
           "com.metaobjects.generator.spring.TphPlan",
+          "com.metaobjects.generator.util.CrudPermissions",
           "com.metaobjects.generator.util.GeneratedFileWriter",
           "com.metaobjects.generator.util.GeneratorUtil",
           "com.metaobjects.generator.util.JavaIdentifiers",
           "com.metaobjects.generator.util.OperationWalk",
           "com.metaobjects.generator.util.RestSurfaceGate",
+          "com.metaobjects.generator.util.SecurityTestsWalk",
+          "com.metaobjects.generator.util.TenancyRefusal",
           "com.metaobjects.generator.writer.CodeWriter",
           "com.metaobjects.generator.writer.JavaWriter",
           "com.metaobjects.generator.writer.WriterException",
@@ -572,10 +637,13 @@
           "com.metaobjects.generator.requirement.RenderedTest",
           "com.metaobjects.generator.requirement.RequirementTestArgs",
           "com.metaobjects.generator.requirement.RequirementTestRenderer",
+          "com.metaobjects.generator.util.CrudPermissions",
           "com.metaobjects.generator.util.GeneratedFileWriter",
           "com.metaobjects.generator.util.GeneratorUtil",
           "com.metaobjects.generator.util.OperationWalk",
           "com.metaobjects.generator.util.RestSurfaceGate",
+          "com.metaobjects.generator.util.SecurityTestsWalk",
+          "com.metaobjects.generator.util.TenancyRefusal",
           "com.metaobjects.generator.writer.CodeWriter",
           "com.metaobjects.generator.writer.Group",
           "com.metaobjects.generator.writer.WriterOptions"
@@ -600,6 +668,7 @@
           "metaobjects.codegen.project_config",
           "metaobjects.codegen.requirement_hooks",
           "metaobjects.codegen.requirement_walk",
+          "metaobjects.codegen.security_tests_walk",
           "metaobjects.codegen.type_map",
           "metaobjects.codegen.value_objects",
           "metaobjects.codegen.writer",

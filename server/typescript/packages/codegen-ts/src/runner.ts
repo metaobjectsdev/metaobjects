@@ -28,6 +28,7 @@ import { refusedOrphanMessage } from "./reconcile-orphans.js";
 import { effectivePackage } from "./docs-paths.js";
 import {
   decideAndWrite,
+  lacksMergeBase,
   previewWriteStatus,
   hasHashManifest,
   listGeneratedPaths,
@@ -49,6 +50,7 @@ import {
 import { generatorsOffNote, generatorsOffUnmatchedWarning, partitionGeneratorsOff } from "./generators-off.js";
 import { libraryManifests, splitLayerToken } from "@metaobjectsdev/metadata/library";
 import { generatorRegistry, type GeneratorRegistryEntry } from "./generator-registry.js";
+import { IAM_POLICY_STABLE_NAME } from "./iam-policy-walk.js";
 import { DOCS_TARGET_NAME, docsRunFacts, onceAgentSchema, type DocsRunFacts } from "./docs-run.js";
 import type { AgentSchemaInput } from "./generators/agent-schema-input.js";
 
@@ -101,6 +103,14 @@ export interface RunGenOpts {
    *  different). "fresh" → overwrite and re-baseline (the `--baseline=fresh`
    *  CLI flag). */
   baseline?: BaselineMode;
+  /**
+   * Rebuilds the last generated output, by absolute path, for a machine with no snapshot
+   * bodies (a fresh clone, CI). Called at most once, and only when a hand-edited file would
+   * otherwise be refused for want of a merge base. Each text is used only if it hashes to
+   * the committed manifest's record for that file; `undefined`, a missing path or any other
+   * text leaves the refusal as it is. The CLI supplies it (it needs git and the loader).
+   */
+  rebuildMergeBase?: () => Promise<ReadonlyMap<string, string> | undefined>;
   /**
    * Preview only — render and report, touching NOTHING on disk (no output files,
    * no `.gen-state/` snapshot). Backs `meta gen --dry-run`.
@@ -156,6 +166,9 @@ export interface RunGenOpts {
    * they pass straight through.
    */
   scope?: (fqn: string) => boolean;
+  /** Is this object a dependency's (`Collection.imported`)? Such an object is not the
+   *  project's own: a model holding only those still runs its generators. */
+  imported?: (fqn: string) => boolean;
   /**
    * FR-023 — which requirements are this project's ledger, read with `<package>::<path>`
    * (`Collection.inLedger`, passed straight through like `scope`). Threaded onto
@@ -447,6 +460,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   };
   let untrackedCount = 0;
   const outsidePaths: string[] = [];
+  let rebuiltBases: ReadonlyMap<string, string> | undefined;
   const policyFor = (fullPath: string, handEdits?: HandEdits): DecideAndWriteOpts => {
     if (outsideProject(fullPath)) {
       untrackedCount++;
@@ -460,6 +474,8 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     const o: DecideAndWriteOpts = { strategy, genStateDir, baseline };
     if (handEdits !== undefined) o.handEdits = handEdits;
     if (projectRoot !== undefined) o.outputRelPath = relative(projectRoot, fullPath);
+    const rebuiltBase = rebuiltBases?.get(fullPath);
+    if (rebuiltBase !== undefined) o.rebuiltBase = rebuiltBase;
     return o;
   };
   const noteUntracked = (): void => {
@@ -531,6 +547,8 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const filtered = scope
     ? afterEntityFilter.filter((o) => scope(o.resolutionKey()))
     : afterEntityFilter;
+  // Set when the run carries on with no entities (below).
+  let noEntities: string | undefined;
   if (filtered.length === 0) {
     // Name the REAL cause. When `scope` is absent, this is byte-identical to
     // the pre-scope two-way branch (kept as its own arm, rather than folded
@@ -561,8 +579,16 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     } else {
       reason = "no object children match the configured scope";
     }
-    warnings.push(`No entities to generate — ${reason}.`);
-    return { files: [], warnings, conflicts: [] };
+    noEntities = `No entities to generate — ${reason}.`;
+    // A model with no object of the project's own can still hold what some generator
+    // publishes: requirements, for one, through sharedModelFile(). That run carries on, and
+    // says "no entities" only if nothing was generated (below the generator loop). A run whose
+    // own objects the filter or the scope left out stops here, and so does an empty model.
+    const isOwn = (fqn: string): boolean => !referenceNodes.has(fqn) && !(opts.imported?.(fqn) ?? false);
+    if (entityFilter !== undefined || root.children().length === 0 || allObjects.some((o) => isOwn(o.resolutionKey()))) {
+      warnings.push(noEntities);
+      return { files: [], warnings, conflicts: [] };
+    }
   }
 
   // FR-044: a served report (Table A) is generated from its read model, which the
@@ -579,7 +605,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const selectedKeys = new Set([...filtered, ...generatable].map((o) => o.resolutionKey()));
   const isSelected = (o: MetaObject): boolean => selectedKeys.has(o.resolutionKey());
   const wholeModel = scope ? allObjects.filter((o) => scope(o.resolutionKey())) : allObjects;
-  if (generatable.length === 0) {
+  if (generatable.length === 0 && noEntities === undefined) {
     warnings.push(
       "No entities to generate — every selected object is an object.report that is not " +
         "served (it is abstract, or its read source is not a `source.rdb @kind: view`), " +
@@ -602,7 +628,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   }
   // The entities this run writes per-entity output for: all of them, or the ones named.
   const selectedEntities = entityNarrowed ? safeEntities.filter(isSelected) : safeEntities;
-  if (selectedEntities.length === 0) {
+  if (selectedEntities.length === 0 && noEntities === undefined) {
     return { files: [], warnings, conflicts: [] };
   }
 
@@ -747,6 +773,14 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
 
   const entityGens = config.generators.filter((g) => providesOf(g).entityModule === true);
   const entityGen = entityGens[0];
+  const services = config.generators.flatMap((g) => providesOf(g).service ?? []);
+  // Which modules declare `<Entity>InsertWithNullsSchema`. An owned entity or contract generator from
+  // before it existed declares nothing, and what imports from its modules keeps `InsertSchema`.
+  const entityCreateBody = entityGens.length > 0 && entityGens.every((g) => providesOf(g).createBody === true);
+  const contractCreateBody = config.generators.some((g) => {
+    const p = providesOf(g);
+    return p.createBody === true && p.entityModule !== true;
+  });
   // The entity modules this run writes, as the union of the entity-module generators' filters.
   const entityModuleCovers = (e: MetaObject): boolean => entityGens.some((g) => g.filter?.(e) ?? true);
   // A generator whose output imports the entity module (the queries and the CRUD routes) covers
@@ -825,6 +859,10 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const includeEntityModule = config.includeEntityModule ?? runEmitsEntityModule(config.generators);
   const includeQueries = config.includeQueries ?? runEmitsQueries(config.generators);
   const includeRestRoutes = config.includeRestRoutes ?? runEmitsRestRoutes(config.generators);
+  const includeServiceRoutes = config.generators.some(
+    (g) => g.name === "service-routes" || g.name === "service-routes-hono",
+  );
+  const includeIamPolicy = config.generators.some((g) => g.name === IAM_POLICY_STABLE_NAME);
 
   // Same auto-detection for the CLIENT UI tier. `agent/ui.md` describes forms, grids
   // and the endpoints their hooks call; whether any of that is emitted is a generator
@@ -1062,6 +1100,8 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       relationMap,
       selfTarget,
       entityModuleTarget,
+      entityCreateBody,
+      contractCreateBody,
       ...(config.providedEnumModule !== undefined && { providedEnumModule: config.providedEnumModule }),
       ...(opts.schemaSettings !== undefined && { schemaSettings: opts.schemaSettings }),
     });
@@ -1072,6 +1112,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       matches: matchesFor(generator),
       // The run-level fact a service-layer generator reads: the entity modules this run writes.
       ...(entityGens.length > 0 && { entityModuleCovers }),
+      services,
       // FR-023 §11.1 item 2 — the SAME `scope` predicate that already narrowed
       // `entities` above, re-exposed for a template that renders once over the
       // WHOLE loaded root (the shared-enums module, so far the only one) rather
@@ -1089,6 +1130,8 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
         includeEntityModule,
         includeQueries,
         includeRestRoutes,
+        ...(includeServiceRoutes && { includeServiceRoutes }),
+        ...(includeIamPolicy && { includeIamPolicy }),
         includeNames: namesTargets.has(selfTarget.name),
         includeReportExport: reportExportTargets.has(selfTarget.name),
         reportExportInRun: reportExportTargets.size > 0,
@@ -1110,6 +1153,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       ...(requirementLedger !== undefined && { requirementLedger }),
       claim: (scope, name, claimant, remedy) => claims.claim(scope, name, claimant, remedy),
       entryLabel: `#${config.generators.indexOf(generator) + 1}`,
+      generators: config.generators,
       warn: (msg) => warnings.push(`[${generator.name}] ${msg}`),
     };
 
@@ -1191,6 +1235,13 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
         ...(file.sourceNode !== undefined && { sourceNode: file.sourceNode }),
       });
     }
+  }
+
+  // Nothing in a model with no object of its own was for any wired generator: the answer an
+  // empty model gets, and no write phase, so what an earlier run wrote is left alone.
+  if (noEntities !== undefined && emitted.length === 0) {
+    warnings.push(noEntities);
+    return { files: [], warnings, conflicts: [] };
   }
 
   // One line for every wired generator that matched nothing — see the note at the
@@ -1497,6 +1548,13 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       );
     }
   };
+
+  // Asked here, before either branch below, so a preview and the run it previews decide alike.
+  if (opts.rebuildMergeBase !== undefined) {
+    const refusedForWantOfBase = emitted.some((f) =>
+      !outsideProject(f.fullPath) && lacksMergeBase(f.fullPath, f.content, policyFor(f.fullPath, f.handEdits)));
+    if (refusedForWantOfBase) rebuiltBases = await opts.rebuildMergeBase();
+  }
 
   // --dry-run: report what WOULD be written and touch nothing — no output files
   // and no .gen-state/ snapshot (writing the snapshot would silently re-baseline

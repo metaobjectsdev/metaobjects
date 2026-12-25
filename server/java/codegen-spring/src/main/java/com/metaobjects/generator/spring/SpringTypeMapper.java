@@ -422,49 +422,17 @@ public final class SpringTypeMapper {
     }
 
     /**
-     * Write the Java {@code enum} declaration for an enum type at the writer's current indent:
-     * {@code public enum <Name> { A, B, C }} for a string-backed enum. With {@code @intValueMap}
-     * (FR-020) each member carries its stored integer ({@code dbValue()}) and the reverse lookup
-     * {@code fromDbValue(int)}, which throws on an unmapped one; with only a
-     * {@code @stringValueMap} (rc.21) the same, keyed by the stored string.
+     * The former home of {@link SpringEnumWriter#write}, kept so an owned generator copied before
+     * that class existed still compiles.
+     *
+     * @deprecated call {@link SpringEnumWriter#write}, which {@code mvn metaobjects:eject} copies
+     *     beside the generator that calls it.
      */
+    @Deprecated
     public static void writeEnumDeclaration(CodeWriter w, String typeName, List<String> values,
                                             java.util.Map<String, Integer> intValueMap,
                                             java.util.Map<String, String> stringValueMap) {
-        if (intValueMap == null && stringValueMap == null) {
-            w.line("public enum " + typeName + " { " + String.join(", ", values) + " }");
-            return;
-        }
-        boolean ints = intValueMap != null;
-        String stored = ints ? "int" : "String";
-        try (CodeWriter.Block b = w.block("public enum " + typeName + " {")) {
-            for (int i = 0; i < values.size(); i++) {
-                String v = values.get(i);
-                String arg = ints
-                    ? String.valueOf(intValueMap.get(v))
-                    : "\"" + stringValueMap.getOrDefault(v, v).replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
-                w.line(v + "(" + arg + ")" + (i < values.size() - 1 ? "," : ";"));
-            }
-            w.blank();
-            w.line("private final " + stored + " dbValue;");
-            w.blank();
-            w.line(typeName + "(" + stored + " dbValue) { this.dbValue = dbValue; }");
-            w.blank();
-            w.line(ints
-                ? "/** The stored integer this member maps to, from the declared @intValueMap. */"
-                : "/** The stored string this member maps to, from the declared @stringValueMap. */");
-            w.line("public " + stored + " dbValue() { return dbValue; }");
-            w.blank();
-            w.line(ints
-                ? "/** The member a stored integer maps to; throws on a value the map does not declare. */"
-                : "/** The member a stored string maps to; throws on a value the map does not declare. */");
-            try (CodeWriter.Block m = w.block("public static " + typeName + " fromDbValue(" + stored + " value) {")) {
-                w.line("for (" + typeName + " e : values()) if ("
-                    + (ints ? "e.dbValue == value" : "e.dbValue.equals(value)") + ") return e;");
-                w.line("throw new IllegalArgumentException(\"unmapped stored value \" + value + \" for "
-                    + typeName + "\");");
-            }
-        }
+        SpringEnumWriter.write(w, typeName, values, intValueMap, stringValueMap);
     }
 
     /** rc.21 — the declared member → stored string ({@code @stringValueMap}, resolving), or null. */

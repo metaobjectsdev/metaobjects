@@ -25,12 +25,20 @@ import {
   warnAdvisory,
   referentialActionConflictRows,
   unenforcedLifecycleRows,
+  routesUnguardedRows,
+  hiddenFieldWritableRows,
+  tenancyRows,
+  starViewRows,
   advisoryHelpLines,
 } from "../lib/advisory.js";
 import { scanForUnprovenancedLibraryPrefix } from "../lib/library-prefix-advisory.js";
 import { scanForUnindexedForeignKeys, summarizeUnindexedFks, type UnindexedFkFinding } from "../lib/fk-index-advisory.js";
 import { scanForReferentialActionConflicts, type ReferentialActionConflictFinding } from "../lib/referential-action-advisory.js";
 import { scanForUnenforcedLifecycles, type GeneratorEntry, type UnenforcedLifecycleFinding } from "../lib/unenforced-lifecycle-advisory.js";
+import { scanForStarViews, type ViewStarFinding } from "../lib/view-star-advisory.js";
+import { scanForUnguardedRoutes, type UnguardedRoutesFinding } from "../lib/routes-unguarded-advisory.js";
+import { scanForTenancy, type TenancyFinding } from "../lib/tenancy-advisory.js";
+import { scanForWritableHiddenFields, type WritableHiddenFieldFinding } from "../lib/hidden-field-writable-advisory.js";
 import { warnIfAgentContextMissesRequirements, warnIfAgentContextStale } from "../lib/agent-context-staleness.js";
 import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
 import { scanSourceForAntiPatterns } from "../lib/anti-patterns.js";
@@ -174,12 +182,11 @@ import {
 import { describeLoadError, reportLoadError } from "../lib/load-error.js";
 import { describeError } from "../lib/error-text.js";
 import { governedBy } from "../lib/migrate-owner.js";
+import { promptsDirOrigin, resolvePromptsDir } from "../lib/prompts-dir.js";
 import {
   scanUuidPlaces, uuidPlacesOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumnResult, type UuidScanDialect,
 } from "../lib/uuid-values-check.js";
 import { sql } from "kysely";
-
-const DEFAULT_PROMPTS_DIR = "prompts";
 
 // Loader error code (from @metaobjectsdev/metadata's ERROR_CODES) raised by the
 // ADR-0023 strict-attr check for an undeclared/typo'd own @attr. Not individually
@@ -469,7 +476,9 @@ export async function verifyCommand(
   // loaded, which is every project that declares no scope.
   const schemaScope = collection.inMigrateScope;
 
-  const promptsDir = join(projectRoot, flags.prompts ?? DEFAULT_PROMPTS_DIR);
+  // `--prompts`, else `templates` in metaobjects.config.ts, else `prompts/` (lib/prompts-dir.ts).
+  const { dir: promptsDir, source: promptsDirSource } =
+    resolvePromptsDir(projectRoot, genConfigDir, flags.prompts, forgeConfig?.templates);
   const provider = new FileProvider(promptsDir);
   /** What the codegen gate's fresh render produced, by generator: the self-cleanup advisory
    *  groups output into categories from it. Unset when the gate did not render. */
@@ -1271,6 +1280,18 @@ export async function verifyCommand(
       // advisory only — a model the schema builder refuses is migrate's to report.
     }
 
+    // A hand-written view that selects `*`: the database expands it at CREATE VIEW, so a column
+    // added to a table later reads as drift in the view.
+    let starViews: ViewStarFinding[] = [];
+    try {
+      starViews = scanForStarViews(root, {
+        dialect: flags.dialect ?? collection.migrateDialect ?? forgeConfig?.dialect ?? "postgres",
+        skip: collection.imported,
+      });
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
     // ADR-0067 §6 — a lifecycle in a project whose generators include no service for that
     // entity: the flat routes enforce nothing. Only with a loaded config, since the generator
     // list is what it reads; a project without one (a non-TypeScript port's) has its own list.
@@ -1283,6 +1304,41 @@ export async function verifyCommand(
           { skip: collection.imported },
         );
       }
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
+    // ADR-0066 Amendment 1 §1 — routes or service-routes wired with `api.guard` absent from
+    // `.metaobjects/config.json`: derived CRUD routes stay open on upgrade, and verify advises
+    // setting `required` or explicit `open`. Advisory only — never fails the build.
+    let unguardedRoutes: UnguardedRoutesFinding[] = [];
+    try {
+      if (forgeConfig !== undefined) {
+        unguardedRoutes = scanForUnguardedRoutes(
+          collection.apiGuard,
+          declaredGeneratorNames(forgeConfig, composeCatalog()),
+        );
+      }
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
+    // ADR-0072 section 4 — keys that tie a tenant's rows to one database. Advisory only.
+    let tenancyFindings: TenancyFinding[] = [];
+    try {
+      tenancyFindings = scanForTenancy(root, {
+        globalKeys: collection.tenancyGlobalKeys ?? [],
+        skip: collection.imported,
+      });
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
+    // A `view.hidden` field on a writable entity that the generated API still accepts on write.
+    // Advisory only — never fails the build.
+    let writableHiddenFields: WritableHiddenFieldFinding[] = [];
+    try {
+      writableHiddenFields = scanForWritableHiddenFields(root, { skip: collection.imported });
     } catch {
       // advisory only — never breaks verify.
     }
@@ -1366,7 +1422,11 @@ export async function verifyCommand(
         rows: referentialActionConflictRows(actionConflicts),
         header: (n) => `${n} foreign key(s) whose two sides declare relationships that disagree on its referential action`,
       },
+      { rows: starViewRows(starViews), header: (n) => `${n} hand-written view(s) select \`*\` instead of listing their columns` },
       { rows: unenforcedLifecycleRows(unenforcedLifecycles), header: (n) => `${n} entit(ies) declare a lifecycle no service generator enforces` },
+      { rows: routesUnguardedRows(unguardedRoutes), header: () => `generated routes have no "api.guard" setting` },
+      { rows: tenancyRows(tenancyFindings), header: (n) => `${n} key(s) tie the tenants of this project to one database` },
+      { rows: hiddenFieldWritableRows(writableHiddenFields), header: (n) => `${n} view.hidden field(s) are still accepted on API write` },
       {
         rows: unconsumed,
         header: (n) => `${n} generator categor(ies) whose output nothing outside generated code and tests imports`,
@@ -1559,7 +1619,8 @@ export async function verifyCommand(
         if (text === undefined) {
           log.error(
             `[${tmpl.name}] (${label}) ${ERR_PARTIAL_UNRESOLVED}: ref "${ref}" did not resolve under ${promptsDir}` +
-              ` — create ${join(promptsDir, `${ref}.mustache`)} (or .jinja, .j2, .txt), or point --prompts at the directory that holds it`,
+              ` (${promptsDirOrigin(promptsDirSource)})` +
+              ` — create ${join(promptsDir, `${ref}.mustache`)} (or .jinja, .j2, .txt), or point \`templates\` in metaobjects.config.ts (or --prompts) at the directory that holds it`,
           );
           errorCount++;
           anyErrorHere = true;
@@ -1583,7 +1644,11 @@ export async function verifyCommand(
             log.warn(`[${tmpl.name}] (${label}) ${e.code}: ${e.path}${where(e.path)}`);
             warnCount++;
           } else {
-            log.error(`[${tmpl.name}] (${label}) ${e.code}: ${e.path}${where(e.path)}`);
+            const searched =
+              e.code === ERR_PARTIAL_UNRESOLVED
+                ? ` did not resolve under ${promptsDir} (${promptsDirOrigin(promptsDirSource)})`
+                : "";
+            log.error(`[${tmpl.name}] (${label}) ${e.code}: ${e.path}${searched}${where(e.path)}`);
             errorCount++;
             anyErrorHere = true;
           }
@@ -2211,6 +2276,7 @@ export async function verifyCommand(
         schemaSettings: codegenSchema,
         requirementLedger,
         inLedger: genCollection.inLedger,
+        imported: genCollection.imported,
       });
       codegenRenderedBy = result.renderedBy;
     } catch (err) {
@@ -2237,6 +2303,7 @@ export async function verifyCommand(
               schemaSettings: codegenSchema,
               requirementLedger,
               inLedger: genCollection.inLedger,
+              imported: genCollection.imported,
             });
           return probe.error === undefined && probe.clean;
         } finally {

@@ -34,7 +34,7 @@ which answers the same shared API tests ([Rust port](../ports/rust.md)). It also
 shell per declared command and query, and enforces at run time what this page declares: the
 permission point, the state check, the guarded update, `state_managed` and the declared errors, held to the shared API tests' `rules/` corpus. Java, Kotlin, Python and C# mount the declared
 commands and queries alone: their `service` writes a bodies interface, a policy and a service that
-asks it, behind a Spring, FastAPI or ASP.NET Core `service-routes` ([Java port](../ports/java.md#declared-operations--service-and-service-routes), [Python port](../ports/python.md#declared-operations--service-and-service-routes), [C# port](../ports/csharp.md#declared-operations--service-and-service-routes)),
+asks it, behind a Spring, FastAPI or ASP.NET Core `service-routes` ([Java port](../ports/java.md#declared-operations--service-and-service-routes), [Python port](../ports/python.md#declared-operations--service-and-service-routes), [C# port](../ports/csharp.md#declared-operations-and-guarded-crud--service-service-routes-and-apiguard)),
 held to the shared API tests' `operations/` corpus, and refuses an operation that needs the service
 layer they do not have yet (`@transitions`). The other ports' services are later 1.3.0 work. A lifecycle in a project that wires no service generator covering it is
 named by Node `meta verify` as an advisory (rule `unenforced-lifecycle`, never an exit code); the
@@ -252,6 +252,12 @@ is derived and includes its owner:
 A package prefix may use `::`, so a derived name can be declared as it is. A derived name
 changes when the operation, transition or entity is renamed, which silently moves access. The
 setting `rules.permissions.names` makes `verify` warn about derived names, or fail on them.
+The setting judges only what the project owns. An operation that one of the project's
+[dependencies](metadata-dependencies.md) declares is the publisher's contract, which the project
+cannot change, so `verify` never reports it. The same applies to the command derived from a
+dependency's transition for a dependency's entity. An operation or transition that the project
+adds by overlay is the project's own and is reported. So is the command derived for a project
+entity that extends a dependency's entity.
 
 ## What the loader refuses
 
@@ -345,7 +351,12 @@ setting behaves as it does today.
 `rulesNamesFile()` (stable name `rules-names`, ejectable like any reference generator) writes one
 `rules.names.ts` per metadata package that declares a lifecycle or an operation, under the
 package's directory (`acme/purchasing/rules.names.ts`) in either output layout. A package without
-the vocabulary gets no file. Hand-written code (a command body, a policy, a grant table) imports
+the vocabulary gets no file. With a `filter`, an entry writes the operations whose target its filter
+keeps (the target derived from the operation's input, output or `@objectRef`, as the service layer
+derives it). An operation with no target to derive, such as a query from one `object.value` to
+another, goes with its package: a filtered entry writes it when its filter keeps an object of that
+package, and when every entry is filtered and none does, `meta gen` warns and names it. An unfiltered
+entry writes every operation, as before. Hand-written code (a command body, a policy, a grant table) imports
 these instead of writing a state, a transition, a permission or an error code as a string, so a
 rename in the model stops it compiling:
 
@@ -425,6 +436,76 @@ export type OpenRequestsError = ErrorBody<ShellErrorCode | ContractErrorCode | O
 `constraint` kind (see [API contract](api-contract.md)). It gives no status for a business error a
 command declares; that is the service shell's to answer. A key a derived command or a keyed query
 takes is not here either: the service generator decides its parameters.
+
+## Contracts with no run-time dependency (TypeScript)
+
+`plainContracts()` (stable name `plain-contracts`, ejectable; **preview**) is for a package that uses MetaObjects
+at development time only and may not add a dependency to what it ships. It writes TypeScript
+interfaces and parsers, and no generated file imports a package, `zod` included:
+
+- `<Name>.plain.ts` for each entity (with a store or without), projection, value object and
+  discriminator base. Each shape gets an interface and a `parse<Name>()`: a stored entity has
+  `<Entity>` (a row), `<Entity>Create` and `<Entity>Patch`; a value object has `<Name>` (as it is read)
+  and `<Name>Create` (as it is sent); a discriminator base is the union of its subtypes, told apart
+  by the discriminator;
+- `plain-contracts.ts`, the readers the modules share, and `enums.plain.ts` when objects share an
+  enum, both at the target root.
+
+Two packages that each declare an object of the same short name need `outputLayout: "package"`, since
+in the flat layout both would write one `<Name>.plain.ts`; `meta gen` refuses the run.
+
+```ts
+import { parseOrderCreate } from "./generated/acme/shop/Order.plain.js";
+
+const order = parseOrderCreate(JSON.parse(text));
+if (order.ok) save(order.value);
+else for (const p of order.problems) console.error(p.path.join("."), p.message);
+```
+
+The parsers enforce the rules the Zod contracts enforce (required members, enums, lengths, patterns,
+ranges, formats, nested objects, arrays, maps and cross-field rules) and list every problem with its
+path. A test holds the two to the same verdict on the same inputs. A member the model does not declare
+is ignored. Three things differ from the Zod contracts: a create or patch parser does not fill in
+`@autoSet` members, a discriminator base's create shape names its subtype, and operations, reports and
+wire error bodies are not written.
+
+How a value object's optional member reads when it has no value follows the project's
+[`wire.nullMembers`](api-contract.md#the-wire-setting), as the JSON Schema output does: absent with
+`omit`, always there and nullable with `emit`, and absent or `null` by default. `<Name>Create` does not
+follow the setting; it accepts what the Zod `<Name>InsertSchema` accepts, which is an absent member
+and never a `null` one. An entity stored in a table with a member that is not required also gets
+`<Entity>CreateWithNulls` and `parse<Entity>CreateWithNulls`, which take `null` for those members, as a
+create does.
+
+`meta init --with-plain-contracts` scaffolds a project of this kind: `plainContracts()` writing to
+`src/contracts` in a target with `runtime: false`, the MetaObjects packages in `devDependencies` only,
+and no ORM, zod or database driver.
+
+### The same rules from a shell script
+
+`meta validate <Object> [file]` (Node `meta` only; **preview**) checks a JSON document against one
+object of the model. It runs the parser `plainContracts()` writes for that object, whether or not the
+project generates it. With no file, or `-`, it reads stdin; `--jsonl` checks one document per line.
+
+```bash
+set -o pipefail
+jq -c '.orders[]' export.json | meta validate Order --jsonl || exit 1
+```
+
+Each problem is one `<file>:<line>: <path>: <reason>` line on stderr, for example
+`stdin:3: lines[1].sku: is required (a string)`. stdout carries the result as one document in the `--format` chosen
+(TOON by default in a pipe, `--format json` for `jq`). The command exits 0 when every document is
+valid, 1 when one is not, and 2 when nothing was checked: an unknown object, a file that cannot be
+read, a model that does not load. A `--jsonl` input with no documents is valid and exits 0, so keep
+`pipefail`: without it, a failed `jq` passes the check.
+
+A stored entity is checked as a create (`<Entity>Create`), and any other object as itself. Use the full
+name (`acme::shop::Order`) when two packages have an object of that name.
+
+It checks the form the TypeScript port puts on the wire, with the project's `wire.nullMembers`
+applied. Another port's default JSON can differ, a C# decimal written as a number for one. To check
+JSON that another language writes or reads, generate JSON Schema instead
+([contract emitters](contract-emitters.md)).
 
 ## The service layer (TypeScript)
 
@@ -517,6 +598,11 @@ The service also writes what the rules on this page declare:
   `binding.rest` method and path, or at the derived path (`<collection>/{id}/<operation>` when it
   addresses a row, `<collection>/<operation>` when it does not; a query is a `GET`, a command a
   `POST`). Two routes on one method and path are refused when the transport is generated.
+  An operation served on `GET` or `DELETE` reads its input from the query string. Each member that
+  is not a lone string is read as its type before the input schema checks it: a number subtype as
+  a number, a boolean as `true`/`false`, an array member as every occurrence of its key, and an
+  object, a map or a jsonb bag as its JSON text. A value that does not read as its type reaches
+  the schema as text, which refuses it with `400 validation`.
 
 Each one runs ADR-0066 §6's checks in this order, in one transaction unless the store has none (a query in the read scope):
 load the row (`not_found`), validate the input, the permission point (403 `forbidden`), the state
@@ -534,7 +620,7 @@ What you write is passed to `create<Pkg>Service(deps)`; there is no base class t
 | `policy` | `<Pkg>Policy<A>` | `allows(permission, actor, row, input, tx)`: a refusal is 403 `forbidden`. Required when the package has a permission point. `<Pkg>Permission` lists every name it is asked about. |
 | `bodies` | `<Pkg>Bodies<A>` | One per declared operation. A command with `@transitions` returns the move to make, or `"none"`; `ctx.refuse(code)` answers one of its `@errors` (409). Required when the package declares an operation. |
 | `hooks` | `<Pkg>Hooks<A>` | Optional `before`/`after` hooks on each derived create, update and delete. A before hook may return a replacement input. |
-| `events` | `<Pkg>Events<A>` | Optional `onWrite(event, ctx)`, told about every create, update, delete, transition and command, in its transaction, with the actor. An outbox, a history table or an audit log is written here. |
+| `events` | `<Pkg>Events<A>` | Optional `onWrite(event, ctx)`, told about every create, update, delete, transition and command, in its transaction, with the actor. An outbox or a history table is written here. For an audit log, the [`audit` library](audit.md) generates the hook. |
 
 By default every hook, body and event runs in the write's transaction (`ctx.tx`), and any of them may refuse
 with `ctx.refuse(code)`, which answers 409 with that code and rolls the whole write back. A code the
@@ -553,7 +639,7 @@ const service = createPurchasingService<Actor>({
     decide: (input, ctx) => (input.approve ? "approve" : "reject"),
     requestTotals: async (ctx) => totalsOf(ctx.tx),
   },
-  events: { onWrite: (event, ctx) => writeAudit(ctx.tx, event) },
+  events: { onWrite: (event, ctx) => writeOutbox(ctx.tx, event) },
 });
 await app.register(purchasingServiceRoutes, { service, getActor: (req) => actorFromSession(req) });
 // or, on Hono:
@@ -582,6 +668,50 @@ The service covers every object the flat routes serve, with the same answers:
 The `projection/`, `report/`, `write-through/`, `tph/`, `m2m/`, `decimal/` and `secret-fields/`
 corpora run on the service lanes as well as the routes lane. An entity with a composite key has no
 derived operations.
+
+## The API client (TypeScript)
+
+`apiClientFile()` (stable name `api-client`, layer `client`) writes a typed `fetch` client for each
+`api.operational`, `<pkg path>/client/<Api>Client.ts`, from the operation model the service's
+routes are mounted from. So it calls every declared operation of the API that the routes serve, at
+the same method and path, `binding.rest` or derived, with `apiPrefix` in front. It needs
+`contract-types` in the same target and imports nothing else: no MetaObjects package, no framework.
+
+`create<Api>Client(options)` answers a `<Api>Client` with one method per operation:
+
+- A keyed operation takes the key first (`renameNote(2, { title })`), fills it into the path, and
+  does not ask for the input member that holds it again.
+- The input is sent where the routes read it: the query string for `GET` and `DELETE`, a JSON body
+  otherwise. A `@many` query takes the list query too (`limit`, `offset`, `sort`, `filter[...]`). On a
+  `GET` or `DELETE`, the input and the list query each receive their own keys, and a list-query key
+  the input declares goes to both.
+- Each method answers `{ ok: true, status, value }` or `{ ok: false, status, error }`. The value is
+  the operation's `<Op>Output` (the entity's contract type when a command answers its target row;
+  `void` for a command with no output). The error is the operation's `<Op>Error`, typed by the
+  shell's and the REST contract's codes and the operation's own `@errors`. A response the contract
+  does not describe (not JSON, or not an error body) throws `<Api>ClientError`.
+
+The base URL is `options.baseUrl`, or else the API's address variable, `<API>_ADDRESS` (the API's
+name in upper snake case, as the delivery pack's
+[names contract](../../packs/delivery/README.md#names-and-addresses) gives it). The client sends
+`options.token`, when given, as `Authorization: Bearer <key>`. Without it, and when a `grant.api`
+gives a role the API, the key is read from the API's credential variable, `<API>_CREDENTIAL`, which
+the same contract names. Headers every call sends (such as the caller's own session) go
+in `options.headers`, and per call in the method's last argument.
+
+```ts
+import { createNotesClient } from "./generated/acme/notes/client/NotesClient.js";
+
+const notes = createNotesClient(); // NOTES_ADDRESS, and NOTES_CREDENTIAL when the API is granted
+const renamed = await notes.renameNote(2, { title: "Plan the retreat" });
+if (renamed.ok) show(renamed.value);
+else if (renamed.error.error === "title_unchanged") keepEditing();
+```
+
+A test generates the operations corpus's service, transport and client in one run and calls every
+operation through the client against the running routes, on Fastify and on Hono
+(`integration-tests/test/api-client-roundtrip.test.ts`); the service compile gate builds the client
+with the rest of the tier. Clients for the other ports are planned.
 
 ## Requirements can claim operations and transitions
 

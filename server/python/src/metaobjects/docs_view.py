@@ -327,9 +327,13 @@ class _Builder:
 
     def ref_link(self, owner: MetaData | None, value: str) -> Json:
         """The link a reference value lands on: the owner's row for the member its dotted tail
-        names, else the owner the loader bound."""
+        names, else the owner the loader bound. A nested node the loader bound is the target
+        itself: its tail is used up."""
         if owner is None:
             return _unresolved(value)
+        bound = self.canonical.get(id(owner))
+        if bound is not None and bound is not bound.top:
+            return self.link(bound)
         _, tail = split_child_tail(value)
         row = None if tail == "" else self.by_plain.get(f"{owner.resolution_key()}{tail}")
         return self.link(row) if row is not None else self.link_to(owner, value)
@@ -352,9 +356,11 @@ def _attrs_of(b: _Builder, md: MetaData) -> tuple[list[Json], list[tuple[str, Js
         if name in ("isAbstract", "isArray"):
             continue
         value = _canonical_value(_normalize(m[name]))
-        is_ref = is_ref_bearing_attr(md, name)
-        da = _declaring_attr(md, name) if is_ref else None
+        # Whatever the loader resolved is a reference, whatever the attribute is called. The names
+        # only add the references that did NOT resolve, which the view shows as unresolved.
+        da = _declaring_attr(md, name)
         resolved = getattr(da, "resolved_target", None) if da is not None else None
+        is_ref = is_ref_bearing_attr(md, name) or resolved is not None
         values: list[Json] = []
         if isinstance(value, str):
             link = b.ref_link(None if isinstance(resolved, list) else resolved, value) if is_ref else None

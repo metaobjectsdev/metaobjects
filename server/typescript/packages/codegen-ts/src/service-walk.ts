@@ -17,6 +17,19 @@
 // declared operations that act on a covered entity or on none.
 
 import {
+  CONFIG_KEY_APPEND_ONLY,
+  API_GUARD_REQUIRED,
+  API_SUBTYPE_OPERATIONAL,
+  DB_COLUMN_TYPE_JSONB,
+  FIELD_ATTR_DB_COLUMN_TYPE,
+  FIELD_SUBTYPE_BOOLEAN,
+  FIELD_SUBTYPE_CURRENCY,
+  FIELD_SUBTYPE_DOUBLE,
+  FIELD_SUBTYPE_FLOAT,
+  FIELD_SUBTYPE_INT,
+  FIELD_SUBTYPE_LONG,
+  FIELD_SUBTYPE_MAP,
+  FIELD_SUBTYPE_OBJECT,
   BINDING_ATTR_METHOD,
   BINDING_ATTR_PATH,
   IDENTITY_ATTR_FIELDS,
@@ -25,19 +38,33 @@ import {
   OPERATION_ATTR_INPUT_REF,
   OPERATION_ATTR_MANY,
   OPERATION_ATTR_OUTPUT_REF,
+  OPERATION_ATTR_PERMISSION,
   OPERATION_ATTR_TRANSITIONS,
   OPERATION_SUBTYPE_COMMAND,
   TRANSITION_ATTR_CONDITION,
   BINDING_SUBTYPE_REST,
+  GRANT_ATTR_API,
+  GRANT_ATTR_CREDENTIAL,
+  GRANT_SUBTYPE_API,
+  ROLE_ATTR_CREDENTIAL,
+  TYPE_API,
   TYPE_BINDING,
+  TYPE_CREDENTIAL,
   TYPE_FIELD,
+  TYPE_GRANT,
+  TYPE_OPERATION,
+  TYPE_TRANSITION,
+  apiGuardOf,
   claimedTransitions,
   commandPermission,
+  crudPermission,
   derivedCommandsOf,
   effectivePackageOf,
   entityLineage,
   isMetaObject,
+  isPublicPoint,
   lifecyclesOf,
+  lookupReference,
   modelOperations,
   needsPermissionName,
   operationIsKeyed,
@@ -52,6 +79,7 @@ import {
   type MetaRoot,
   type MetaObject,
   type RulesSettings,
+  type TenantScopedClass,
 } from "@metaobjectsdev/metadata";
 import { restPath } from "./templates/entity-ui-descriptor.js";
 import { packageToPath } from "./import-path.js";
@@ -70,7 +98,10 @@ import { itemRouteField, servesReadApi } from "./api-surface.js";
 import { tphPlan } from "./templates/tph-discriminator.js";
 import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
 import { pkInfoOf } from "./pk-resolver.js";
-import { listFnName, toCamelCase, toPascalCase } from "./naming.js";
+import { isAppendOnlyObject, refusedVerb } from "./append-only.js";
+import { rulesNamesOf } from "./rules-walk.js";
+import { isSharedObject, stampsTenant, tenantModelOf, tenantOfModel, tenantScopedClassOf, type TenantModel } from "./service-tenancy.js";
+import { listFnName, toCamelCase, toPascalCase, toSnakeCase } from "./naming.js";
 
 /** The folder a package's service files go in, under the package's directory in either layout. */
 export const SERVICE_DIR = "service";
@@ -135,6 +166,11 @@ export interface ServiceRelation {
   readonly targetDiscriminator: ServiceDiscriminator | undefined;
   /** Undirected self-join: both junction columns are read. */
   readonly symmetric: boolean;
+  /** The derived CRUD permission this traversal asks under `api.guard: required`: the target entity's `list`. */
+  readonly permission: string;
+  /** The tenant term the junction's rows and the target rows carry (ADR-0072), when they have a tenant. */
+  readonly junctionTenant: TenantScopedClass | undefined;
+  readonly targetTenant: TenantScopedClass | undefined;
 }
 
 /** One entity's service operations. */
@@ -166,6 +202,17 @@ export interface ServiceEntity {
   readonly lifecycles: readonly ServiceLifecycle[];
   /** The commands its transitions derive, in lifecycle order. */
   readonly commands: readonly ServiceTransitionCommand[];
+  /** Its tenant class and the references its writes check (ADR-0072); undefined when no row has a tenant. */
+  readonly tenant: TenantModel | undefined;
+  /** Its rows are only ever added (`appendOnly`, ADR-0074): it has no update, delete or transition. */
+  readonly appendOnly: boolean;
+  /**
+   * The write verbs a project setting takes away: tenancy, every one on a shared object and the
+   * create on the tenant itself; `appendOnly`, the update and the delete. The transport answers them `405 method_not_allowed`, as it does a projection's.
+   */
+  readonly refusedVerbs: readonly DerivedOperation[];
+  /** The transitions of a shared or append-only object: each is a write, so its route answers 405 too. */
+  readonly refusedTransitions: readonly string[];
 }
 
 /** A declared `operation.command` or `operation.query` (ADR-0066 §1). */
@@ -196,6 +243,12 @@ export interface ServiceOperation {
   readonly path: string;
 }
 
+/** True when a declared operation's target has rows of a tenant, so it cannot run without one. */
+export function operationNeedsTenant(op: ServiceOperation): boolean {
+  const tenant = op.target?.tenant;
+  return tenant !== undefined && (op.keyed || stampsTenant(tenant));
+}
+
 /** One metadata package's service module. */
 export interface ServicePackage {
   readonly package: string;
@@ -206,6 +259,13 @@ export interface ServicePackage {
   readonly permissions: readonly string[];
   /** The settings the model was loaded with (`rules.lifecycle.create` decides a create's states). */
   readonly settings: RulesSettings;
+  /** True under `api.guard: required` (ADR-0066 Amendment 1): derived CRUD and traversals ask the policy. */
+  readonly guarded: boolean;
+  /**
+   * The type of the tenant's id, when the package needs one (`ServiceDeps.tenantOf`, ADR-0072): it
+   * has an object whose rows carry a tenant, or a declared operation, whose body receives it.
+   */
+  readonly tenantId: "number" | "string" | undefined;
   /**
    * False when the store cannot hold a transaction across application code (Cloudflare D1): the
    * service generator's `interactiveTransactions` option, not the model's. Absent: true.
@@ -259,6 +319,8 @@ function relationsOf(obj: MetaObject, relationMap: RelationMap, root: MetaRoot):
     const plan = declaresTphDiscriminator(e.target) ? tphPlan(e.target, root) : null;
     const pin = tphDiscriminatorPin(e.target);
     out.push({
+      junctionTenant: tenantScopedClassOf(e.junction, root),
+      targetTenant: tenantScopedClassOf(e.target, root),
       fn: `${toCamelCase(e.name)}Of${obj.name}`,
       name: e.name,
       junction: e.junction,
@@ -268,6 +330,7 @@ function relationsOf(obj: MetaObject, relationMap: RelationMap, root: MetaRoot):
       targetObjects: plan === null ? [e.target] : [e.target, ...plan.subtypes.map((st) => st.entity)],
       targetDiscriminator: pin === undefined ? undefined : { field: pin.fieldName, value: pin.value },
       symmetric: e.symmetric === true,
+      permission: crudPermission(e.target, "list"),
     });
   }
   return out;
@@ -290,6 +353,26 @@ export function serviceOperationNames(obj: MetaObject): Readonly<Record<DerivedO
     create: `create${obj.name}`,
     update: `update${obj.name}`,
     delete: `delete${obj.name}`,
+  };
+}
+
+/**
+ * What the project's `tenancy` and `appendOnly` settings ask of `obj`'s operations. A shared object
+ * is read by every tenant and written by none, so its writes are refused; a tenant is created by a
+ * declared operation; an append-only object is never updated or deleted.
+ */
+function settingsShape(obj: MetaObject, root: MetaRoot, verbs: readonly DerivedOperation[], commands: readonly ServiceTransitionCommand[]) {
+  const tenant = tenantModelOf(obj, root);
+  const shared = isSharedObject(obj, root);
+  const appendOnly = isAppendOnlyObject(obj);
+  const taken = (v: DerivedOperation) => refusedVerb(obj, root, v);
+  return {
+    tenant,
+    appendOnly,
+    verbs: verbs.filter((v) => !taken(v)),
+    refusedVerbs: verbs.filter(taken),
+    commands: shared || appendOnly ? [] : commands,
+    refusedTransitions: shared || appendOnly ? commands.map((c) => c.transition.name) : [],
   };
 }
 
@@ -349,6 +432,11 @@ function operationOf(op: MetaData, target: ServiceEntity | undefined, settings: 
   const lifecycles = target === undefined ? [] : lifecyclesOf(target.obj);
   const names = new Set(kind === "command" ? stringsOf(op, OPERATION_ATTR_TRANSITIONS) : []);
   const transitions = lifecycles.flatMap((l) => l.transitions.filter((t) => names.has(t.name)).map((t) => transitionOf(t, l.field.name)));
+  if (target?.appendOnly === true && transitions.length > 0) {
+    throw new Error(
+      `service: command ${op.name} lists @transitions, and '${target.obj.resolutionKey()}' is listed in ${CONFIG_KEY_APPEND_ONLY} (.metaobjects/config.json), so no generated code may move its rows`,
+    );
+  }
   // The service is the HTTP surface, so the binding it reads is the rest one, chosen by subtype:
   // another binding kind carries no method or path.
   const binding = op.children().find((c) => c.type === TYPE_BINDING && c.subType === BINDING_SUBTYPE_REST);
@@ -383,6 +471,7 @@ function operationOf(op: MetaData, target: ServiceEntity | undefined, settings: 
 export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): ServicePackage[] {
   const matches = opts.matches ?? (() => true);
   const settings = rulesSettingsOfModel(root);
+  const guarded = apiGuardOf(root) === API_GUARD_REQUIRED;
   const claimed = claimedTransitions(root);
   const packages = new Map<string, { entities: ServiceEntity[]; operations: ServiceOperation[] }>();
   const bucket = (pkg: string) => {
@@ -392,6 +481,8 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
   };
   const covered = new Map<MetaData, ServiceEntity>();
   const relationMap = buildRelationMap(root);
+  const tenantKey = tenantOfModel(root)?.keyField;
+  const tenantId = tenantKey === undefined ? undefined : NUMBER_SUBTYPES.has(tenantKey.subType) ? "number" : "string";
   // A served report is read through its read model (its derived fields as real fields), the
   // object every other generator is handed; a report that is not served has no API.
   for (const obj of generatableObjects(root.children().filter(isMetaObject), root)) {
@@ -399,7 +490,7 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
     const shape = shapeOf(obj, root);
     const rules = shape.kind === "entity" ? entityRules(obj, claimed, settings) : { lifecycles: [], commands: [] };
     const keyField = shape.kind === "entity" ? serviceKeyField(obj)! : (itemRouteField(obj) ?? "id");
-    const e: ServiceEntity = { obj, keyField, operations: serviceOperationNames(obj), ...shape, relations: relationsOf(obj, relationMap, root), ...rules };
+    const e: ServiceEntity = { obj, keyField, operations: serviceOperationNames(obj), ...shape, relations: relationsOf(obj, relationMap, root), ...rules, ...settingsShape(obj, root, shape.verbs, rules.commands) };
     covered.set(obj, e);
     bucket(effectivePackage(obj) ?? "").entities.push(e);
   }
@@ -411,7 +502,7 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
     const target = targetNode === undefined ? undefined : covered.get(targetNode);
     if (targetNode !== undefined && target === undefined) continue;
     const pkg = effectivePackageOf(topLevelNodeOf(op));
-    const id = `${pkg}\u0000${op.name.toLowerCase()}`;
+    const id = serviceOperationKey(pkg, op.name);
     if (seen.has(id)) continue;
     seen.add(id);
     bucket(pkg).operations.push(operationOf(op, target, settings));
@@ -419,13 +510,245 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
   return [...packages.keys()].sort().map((pkg) => {
     const { entities, operations } = packages.get(pkg)!;
     const permissions = new Set<string>();
-    for (const e of entities) for (const c of e.commands) if (c.permission !== undefined) permissions.add(c.permission);
+    for (const e of entities) {
+      if (guarded) {
+        for (const v of e.verbs) permissions.add(crudPermission(e.obj, v));
+        for (const r of e.relations) permissions.add(r.permission);
+      }
+      for (const c of e.commands) if (c.permission !== undefined) permissions.add(c.permission);
+    }
     for (const o of operations) if (o.permission !== undefined) permissions.add(o.permission);
-    return { package: pkg, entities, operations, permissions: [...permissions].sort(), settings };
+    const needsTenant =
+      operations.length > 0 ||
+      entities.some((e) => e.tenant !== undefined || e.relations.some((r) => r.junctionTenant !== undefined || r.targetTenant !== undefined));
+    return { package: pkg, entities, operations, permissions: [...permissions].sort(), settings, guarded, tenantId: needsTenant ? tenantId : undefined };
   });
 }
 
+/** Every `@permission` a transition or operation at or below `node` declares. */
+function declaredPermissionsOf(node: MetaData, out: Set<string>): void {
+  if (node.type === TYPE_TRANSITION || node.type === TYPE_OPERATION) {
+    const declared = node.attr(OPERATION_ATTR_PERMISSION);
+    if (typeof declared === "string" && !isPublicPoint(node)) out.add(declared);
+  }
+  // ADR-0039: resolving; the names are a set, so an inherited member counted twice is one name.
+  for (const child of node.children()) declaredPermissionsOf(child, out);
+}
+
+/**
+ * Every permission of the whole model, sorted, once each: each declared `@permission`, each name a
+ * point derives when it declares none, and under `api.guard: required` the names the derived
+ * routes ask about.
+ *
+ * It takes no filter and reads no `tenancy`, on purpose: it holds at least every name
+ * {@link serviceModelOf} gives a package, whichever objects a generator was narrowed to, and an
+ * object `tenancy` does not classify is a problem for the generator that emits its data access.
+ */
+export function modelPermissionsOf(root: MetaRoot): string[] {
+  const out = new Set<string>();
+  declaredPermissionsOf(root, out);
+  for (const pkg of rulesNamesOf(root)) for (const p of pkg.permissions) out.add(p);
+  if (apiGuardOf(root) === API_GUARD_REQUIRED) {
+    const relationMap = buildRelationMap(root);
+    for (const obj of generatableObjects(root.children().filter(isMetaObject), root)) {
+      if (!servesReadApi(obj)) continue;
+      // An object the service leaves out (a composite key) is still served by the flat routes.
+      const verbs = hasServiceOperations(obj) ? shapeOf(obj, root).verbs : DERIVED_OPERATIONS;
+      for (const v of verbs) out.add(crudPermission(obj, v));
+      for (const r of relationMap.get(obj.name) ?? []) if (r.junction !== undefined) out.add(crudPermission(r.target, "list"));
+    }
+  }
+  return [...out].sort();
+}
+
+/** The service walk's key for one operation: its package and its name, case ignored (O6). */
+export function serviceOperationKey(pkg: string, name: string): string {
+  return `${pkg}\u0000${name.toLowerCase()}`;
+}
+
+/**
+ * Every declaration of each declared operation, keyed by {@link serviceOperationKey}, in model
+ * order. One operation two APIs declare identically (a versioned API) has two declarations and is
+ * one service operation; the first names its route.
+ */
+export function operationDeclarations(root: MetaRoot): Map<string, MetaData[]> {
+  const nodes = new Map<string, MetaData[]>();
+  for (const node of modelOperations(root)) {
+    const key = serviceOperationKey(effectivePackageOf(topLevelNodeOf(node)), node.name);
+    nodes.set(key, [...(nodes.get(key) ?? []), node]);
+  }
+  return nodes;
+}
+
+/** Every node under `node`, depth first. */
+function descendants(node: MetaData): MetaData[] {
+  return node.children().flatMap((c) => [c, ...descendants(c)]);
+}
+
+/** The node `holder`'s reference attribute `attr` names, when it is one of `type`. */
+function referenced(holder: MetaData, attr: string, type: string): MetaData | undefined {
+  const raw = holder.attr(attr);
+  if (typeof raw !== "string" || raw === "") return undefined;
+  const node = lookupReference(holder, attr, raw, { targetType: type }).path?.at(-1);
+  return node?.type === type ? node : undefined;
+}
+
+/** A child node's address: its top-level node's key, then each child name (`acme::shop::Shop.carrierKey`). */
+function nodeAddress(node: MetaData): string {
+  const names: string[] = [];
+  let n = node;
+  while (n.parent?.parent !== undefined) {
+    names.unshift(n.name);
+    n = n.parent;
+  }
+  return [n.resolutionKey(), ...names].join(".");
+}
+
+/**
+ * The APIs some `grant.api` gives a role, each with the credentials its grants declare: a grant's
+ * own `@credential`, else its role's, by address. A credential the model creates for its own role
+ * is implied and has no node, so it names nothing here.
+ */
+export function grantedApis(root: MetaRoot): Map<MetaData, Set<string>> {
+  const granted = new Map<MetaData, Set<string>>();
+  for (const grant of descendants(root)) {
+    if (grant.type !== TYPE_GRANT || grant.subType !== GRANT_SUBTYPE_API) continue;
+    const api = referenced(grant, GRANT_ATTR_API, TYPE_API);
+    if (api === undefined) continue;
+    const credentials = granted.get(api) ?? new Set<string>();
+    granted.set(api, credentials);
+    const credential = referenced(grant, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL) ??
+      (grant.parent === undefined ? undefined : referenced(grant.parent, ROLE_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
+    if (credential !== undefined) credentials.add(nodeAddress(credential));
+  }
+  return granted;
+}
+
+// ---------------------------------------------------------------------------
+// API clients: one typed client per api.operational, over the routes the service serves
+// ---------------------------------------------------------------------------
+
+/** The folder a package's API clients go in, under the package's directory in either layout. */
+export const CLIENT_DIR = "client";
+
+/** One `api.operational`, as a caller of its routes sees it. */
+export interface ApiClientModel {
+  /** The `api.operational` node. */
+  readonly api: MetaData;
+  /** The API's name (`Notes`). */
+  readonly name: string;
+  /** The API's package, which is its operations' (`acme::notes`). */
+  readonly package: string;
+  /**
+   * The operations it declares that the service routes serve, as the service walk resolved them:
+   * the method, the path, the key, the input and the output are the routes' own. In model order.
+   */
+  readonly operations: readonly ServiceOperation[];
+  /** The variable an app that calls the API reads its address from (`NOTES_ADDRESS`), as the names contract writes it. */
+  readonly addressVariable: string;
+  /** The variable that app reads the key it presents from (`NOTES_CREDENTIAL`), as the names contract writes it. */
+  readonly credentialVariable: string;
+  /** Some `grant.api` gives a role the API: a caller presents its key as a bearer token. */
+  readonly bearer: boolean;
+  /** The declared credentials the grants on the API name (`acme::shop::Shop.carrierKey`), sorted. */
+  readonly credentials: readonly string[];
+}
+
+/**
+ * The variable an app reads one output of an API it calls from: `<API>_<OUTPUT>`, the API's name in
+ * upper snake case. The names contract (the delivery pack's `names.json`) names the same variables.
+ */
+export function apiVariableName(apiName: string, output: "address" | "credential"): string {
+  return `${toSnakeCase(apiName).toUpperCase()}_${output.toUpperCase()}`;
+}
+
+/**
+ * The API clients of `root`: one per `api.operational` with an operation the service routes serve,
+ * in model order. Its operations are the service walk's records, narrowed to those this API
+ * declares, so a client calls exactly the routes `service-routes` mounts.
+ */
+export function apiClientsOf(root: MetaRoot, opts: ServiceWalkOpts = {}): ApiClientModel[] {
+  const served = new Map<string, ServiceOperation>();
+  for (const pkg of serviceModelOf(root, opts)) {
+    for (const op of pkg.operations) served.set(serviceOperationKey(pkg.package, op.name), op);
+  }
+  const granted = grantedApis(root);
+  const out: ApiClientModel[] = [];
+  for (const api of root.children()) {
+    if (api.type !== TYPE_API || api.subType !== API_SUBTYPE_OPERATIONAL) continue;
+    const pkg = effectivePackageOf(api);
+    const operations: ServiceOperation[] = [];
+    const named = new Set<string>();
+    for (const node of api.children()) {
+      if (node.type !== TYPE_OPERATION) continue;
+      const key = serviceOperationKey(pkg, node.name);
+      const op = served.get(key);
+      // One operation declared twice in one API merges: it is one method.
+      if (op === undefined || named.has(key)) continue;
+      named.add(key);
+      operations.push(op);
+    }
+    if (operations.length === 0) continue;
+    const credentials = granted.get(api);
+    out.push({
+      api,
+      name: api.name,
+      package: pkg,
+      operations,
+      addressVariable: apiVariableName(api.name, "address"),
+      credentialVariable: apiVariableName(api.name, "credential"),
+      bearer: credentials !== undefined,
+      credentials: credentials === undefined ? [] : [...credentials].sort() /* code-unit order */,
+    });
+  }
+  return out;
+}
+
+/** The name of an API's client type: the API's name, PascalCase, plus `Client` (`NotesClient`). */
+export function apiClientTypeName(apiName: string): string {
+  return `${toPascalCase(apiName)}Client`;
+}
+
+/** The factory that builds an API's client: `create<Type>` (`createNotesClient`). */
+export function apiClientFactoryName(apiName: string): string {
+  return `create${apiClientTypeName(apiName)}`;
+}
+
+/** Where API `apiName` of package `pkg`'s client goes, relative to the target's outDir: `<pkg>/client/<Type>.ts`. */
+export function apiClientPath(pkg: string, apiName: string): string {
+  const dir = packageToPath(pkg);
+  const file = `${apiClientTypeName(apiName)}.ts`;
+  return dir === "" ? `${CLIENT_DIR}/${file}` : `${dir}/${CLIENT_DIR}/${file}`;
+}
+
 /** Where a file of package `pkg`'s service module goes, relative to the target's outDir. */
+/** How a member of an operation's input is read from a query string (runtime-ts `QueryMemberKind`). */
+export type QueryMemberKind = "number" | "boolean" | "json" | "string" | "number[]" | "boolean[]" | "json[]" | "string[]";
+
+const NUMBER_SUBTYPES: ReadonlySet<string> = new Set([
+  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT,
+]);
+
+/**
+ * The members of an operation's input that a query string cannot carry as a lone string, each with
+ * the kind a GET or DELETE transport reads it as before the input schema checks it, in declaration
+ * order: a number subtype as a number, a boolean as a boolean, an object, a map or a jsonb bag as its
+ * JSON text, and an array member as every occurrence of its key. A string-typed member (a string,
+ * a decimal, a date, an enum and the rest) is read as it is, and is not listed.
+ */
+export function queryMemberKinds(input: MetaObject): Array<readonly [string, QueryMemberKind]> {
+  const out: Array<readonly [string, QueryMemberKind]> = [];
+  // Resolving fields: an input member inherited through `extends` is read like any other (ADR-0039).
+  for (const f of input.fields()) {
+    const json = f.subType === FIELD_SUBTYPE_OBJECT || f.subType === FIELD_SUBTYPE_MAP || f.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB;
+    const base = json ? "json" : NUMBER_SUBTYPES.has(f.subType) ? "number" : f.subType === FIELD_SUBTYPE_BOOLEAN ? "boolean" : "string";
+    const array = f.resolvedIsArray() && f.subType !== FIELD_SUBTYPE_MAP;
+    if (array) out.push([f.name, `${base}[]` as QueryMemberKind]);
+    else if (base !== "string") out.push([f.name, base as QueryMemberKind]);
+  }
+  return out;
+}
+
 export function servicePath(pkg: string, file: string): string {
   const dir = packageToPath(pkg);
   return dir === "" ? `${SERVICE_DIR}/${file}` : `${dir}/${SERVICE_DIR}/${file}`;

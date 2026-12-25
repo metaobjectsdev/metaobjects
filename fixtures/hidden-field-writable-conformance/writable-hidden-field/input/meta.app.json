@@ -1,0 +1,26 @@
+{
+  "metadata.root": {
+    "package": "acme::app",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Account",
+          "children": [
+            { "source.rdb": { "@table": "accounts" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "email", "@required": true } },
+            {
+              "field.string": {
+                "name": "role",
+                "children": [
+                  { "view.hidden": {} }
+                ]
+              }
+            },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      }
+    ]
+  }
+}

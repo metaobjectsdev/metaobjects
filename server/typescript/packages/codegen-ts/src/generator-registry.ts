@@ -38,6 +38,7 @@ import {
   namesFile,
   rulesNamesFile,
   contractTypes,
+  plainContracts,
   reportExport,
   promptRender,
   outputParser,
@@ -49,6 +50,9 @@ import {
   traceHelperFile,
   sharedModelFile,
   requirementTests,
+  iamPolicyFile,
+  securityTests,
+  auditEvents,
   requirementsFile,
   agentDocsFile,
   metamodelDocsFile,
@@ -57,9 +61,12 @@ import {
   jsonSchemaFile,
   openApiFile,
   prismaSchemaFile,
+  nodeSqliteQueriesFile,
+  schemaModuleFile,
   serviceFile,
   serviceRoutesFile,
   serviceRoutesHonoFile,
+  apiClientFile,
 } from "./generators/index.js";
 
 export type GeneratorTier = "native" | "neutral";
@@ -243,6 +250,18 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     runtimePeers: ["zod"],
     ejectable: ejectable("contract-types"),
   },
+  "plain-contracts": {
+    name: "plain-contracts",
+    kind: "generator",
+    layer: "model",
+    description: "Contracts with no run-time dependency: an interface and a parse<Name>() validator per shape, enforcing the rules the Zod schemas do.",
+    tier: "native",
+    factory: () => plainContracts(),
+    factoryExport: "plainContracts",
+    options: "filter?, target?",
+    requires: [],
+    ejectable: ejectable("plain-contracts"),
+  },
   barrel: {
     name: "barrel",
     kind: "generator",
@@ -268,7 +287,7 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     factoryExport: "queriesFile",
     options: "filter?, target?",
     requires: ["entity"],
-    // zod: a TYPE-only import — the create inputs are `z.input<typeof <Entity>InsertSchema>`.
+    // zod: a TYPE-only import — the create inputs are `z.input` of the entity's create schema.
     runtimePeers: ["drizzle-orm", "zod"],
     configKeys: ["dialect", "extStyle", "pluralizeCollections", "collectionNameOverrides"],
     ejectable: ejectable("queries"),
@@ -289,6 +308,39 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     runtimePeers: [],
     configKeys: ["dialect", "orm"],
     ejectable: ejectable("prisma-schema"),
+  },
+  "node-sqlite-queries": {
+    name: "node-sqlite-queries",
+    kind: "generator",
+    layer: "persistence",
+    description:
+      "The functions queries writes, as plain SQL over a node:sqlite DatabaseSync the caller passes in (<Entity>.sqlite.ts, and one shared node-sqlite-support.ts), for a package that ships with no added runtime dependency. Its lists filter, sort and cap the page as the generated routes do. SQLite only.",
+    tier: "native",
+    factory: () => nodeSqliteQueriesFile(),
+    factoryExport: "nodeSqliteQueriesFile",
+    options: "filter?, target?",
+    // Each module declares its own types and imports only node:sqlite's, so it stands alone.
+    requires: [],
+    runtimePackages: [],
+    runtimePeers: [],
+    configKeys: ["dialect", "extStyle", "pluralizeCollections", "collectionNameOverrides"],
+    ejectable: ejectable("node-sqlite-queries"),
+  },
+  "schema-module": {
+    name: "schema-module",
+    kind: "generator",
+    layer: "persistence",
+    description:
+      "The model's SQLite DDL as one importable module (schema-module.ts: SCHEMA_SQL, SCHEMA_TABLES, and SCHEMA_VIEWS when there are views), the text `meta schema --dialect sqlite` prints, so a shipped package can create its own tables in an empty database. It imports nothing. SQLite only.",
+    tier: "native",
+    factory: () => schemaModuleFile(),
+    factoryExport: "schemaModuleFile",
+    options: "package?, file?, prefix?, target?",
+    requires: [],
+    runtimePackages: [],
+    runtimePeers: [],
+    configKeys: ["dialect"],
+    ejectable: ejectable("schema-module"),
   },
 
   // ----- service ----------------------------------------------------------
@@ -392,6 +444,23 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     runtimePeers: ["hono"],
     configKeys: ["apiPrefix", "extStyle", "outputLayout"],
     ejectable: ejectable("service-routes-hono"),
+  },
+  "api-client": {
+    name: "api-client",
+    kind: "generator",
+    layer: "client",
+    description:
+      "A typed fetch client per api.operational: one method per declared operation at the route the service serves, answering the contract types' output or typed error body; base URL and bearer token from the API's address and credential variables.",
+    tier: "native",
+    factory: () => apiClientFile(),
+    factoryExport: "apiClientFile",
+    options: "filter?, target?",
+    // The client imports the contract types and calls fetch: no runtime package, no framework.
+    requires: ["contract-types"],
+    runtimePackages: [],
+    runtimePeers: [],
+    configKeys: ["apiPrefix", "extStyle", "outputLayout"],
+    ejectable: ejectable("api-client"),
   },
   "routes-hono": {
     name: "routes-hono",
@@ -619,6 +688,57 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     factoryExport: "requirementTests",
     options: "filter?, grain?, target?",
     ejectable: ejectable("requirement-tests"),
+  },
+  "security-tests": {
+    name: "security-tests",
+    kind: "generator",
+    layer: "capability",
+    description:
+      "Generated HTTP security test suite proving 401 with no actor, 403 without permission, non-401/403 with exact permission, 400 limit_too_large above maxLimit, and route inventory against an adopter-owned harness.",
+    tier: "native",
+    factory: () => securityTests(),
+    factoryExport: "securityTests",
+    options: "harnessImport?, framework?, expose?, surface?, filter?, path?, target?",
+    requires: [],
+    runtimePackages: [],
+    runtimePeers: [],
+    configKeys: ["apiPrefix", "extStyle"],
+    ejectable: ejectable("security-tests"),
+  },
+
+  "audit-events": {
+    name: "audit-events",
+    kind: "generator",
+    layer: "capability",
+    description:
+      "The write hook that records who changed what in the audit library's table (audit/db): one row for each write of the generated services, in the write's own transaction.",
+    tier: "native",
+    factory: () => auditEvents(),
+    factoryExport: "auditEvents",
+    options: "omit?, runtimeImport?, target?",
+    // It writes through the audit table's module, and joins the services' write hook.
+    requires: ["entity", "service"],
+    runtimePackages: ["@metaobjectsdev/runtime-ts"],
+    runtimePeers: ["drizzle-orm"],
+    configKeys: ["dialect", "extStyle", "outputLayout", "timestampMode", "pluralizeCollections", "collectionNameOverrides"],
+    ejectable: ejectable("audit-events"),
+  },
+  "iam-policy": {
+    name: "iam-policy",
+    kind: "generator",
+    layer: "capability",
+    description:
+      "The policy the generated services and routes ask, answered from the iam library's tables (iam/db), and the list of every permission the model asks about, with a seed and a check for the permission table.",
+    tier: "native",
+    factory: () => iamPolicyFile(),
+    factoryExport: "iamPolicyFile",
+    options: "target?",
+    // The policy queries the tables the entity modules declare.
+    requires: ["entity"],
+    runtimePackages: [],
+    runtimePeers: ["drizzle-orm"],
+    configKeys: ["dialect", "extStyle"],
+    ejectable: ejectable("iam-policy"),
   },
   "cube-model": {
     name: "cube-model",

@@ -35,6 +35,10 @@ XEND='<!-- <<< metaobjects prerelease (managed) <<< -->'
 
 # The vendor coordinates this manages.
 NPM_SCOPE='@metaobjectsdev'
+# Packages in that scope with their own version line. They are never part of a candidate, so the
+# private registry does not have them: `link` keeps them on the public registry.
+NPM_OWN_LINE='admin-css admin-react admin-tokens'
+PUBLIC_NPM="${MO_PUBLIC_NPM:-https://registry.npmjs.org}"
 PY_DIST='metaobjects'
 NUGET_PREFIX='MetaObjects'
 MVN_GROUP='com.metaobjects'
@@ -396,9 +400,32 @@ npm_install_roots() {
 }
 
 # Does the registry serve reads without credentials? If it does, no project file ever has
-# to hold a token — which is worth a probe.
+# to hold a token — which is worth a probe. Returns 0 on 2xx, 1 on HTTP 401/403 (auth
+# required), and 2 on a timeout, connection failure or other non-2xx response (setting
+# ANON_READ_ERR).
+REGISTRY_MAX_TIME="${MO_REGISTRY_MAX_TIME:-30}"
+ANON_READ_ERR=""
 anon_read_ok() {
-  curl -fsS -o /dev/null --max-time 8 "$BASE/api/packages/$OWNER/npm/$NPM_SCOPE%2Fcli" 2>/dev/null
+  local errfile code rc=0
+  errfile="$(mktemp)"
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time "$REGISTRY_MAX_TIME" \
+    "$BASE/api/packages/$OWNER/npm/$NPM_SCOPE%2Fcli" 2>"$errfile")" || rc=$?
+  ANON_READ_ERR="$(cat "$errfile")"
+  rm -f "$errfile"
+  if [ "$rc" = 0 ] && [[ "$code" =~ ^[0-9]+$ ]] && [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then
+    return 0
+  fi
+  if [ "$code" = 401 ] || [ "$code" = 403 ]; then
+    return 1
+  fi
+  if [ "$rc" = 28 ]; then
+    ANON_READ_ERR="registry probe timed out after ${REGISTRY_MAX_TIME}s ($BASE)${ANON_READ_ERR:+: $ANON_READ_ERR}"
+  elif [ "$rc" != 0 ]; then
+    ANON_READ_ERR="registry probe connection failed ($BASE)${ANON_READ_ERR:+: $ANON_READ_ERR}"
+  else
+    ANON_READ_ERR="registry probe returned HTTP $code ($BASE)"
+  fi
+  return 2
 }
 
 # ── version repinning, per ecosystem ──────────────────────────────────────────────────
@@ -422,7 +449,7 @@ repin_npm() {  # repin_npm <version|"">
   local total=0 changed=0 n
   while IFS= read -r f; do
     n="$(node -e '
-      const fs=require("fs"), f=process.argv[1], v=process.argv[2], scope=process.argv[3];
+      const fs=require("fs"), f=process.argv[1], v=process.argv[2], scope=process.argv[3], ownLine=process.argv[4].split(" ");
       let raw; try { raw = fs.readFileSync(f,"utf8"); } catch { console.log(0); process.exit(0); }
       let p; try { p = JSON.parse(raw); } catch { console.log(0); process.exit(0); }
       // PARSE to decide WHICH keys change; SUBSTITUTE textually to change them. The
@@ -435,7 +462,8 @@ repin_npm() {  # repin_npm <version|"">
       // indentation, escapes and line endings all survive without special-casing any of them.
       const keys = new Set();
       for (const s of ["dependencies","devDependencies","peerDependencies","optionalDependencies"])
-        for (const k of Object.keys(p[s]||{})) if (k.startsWith(scope+"/")) keys.add(k);
+        for (const k of Object.keys(p[s]||{}))
+          if (k.startsWith(scope+"/") && !ownLine.includes(k.slice(scope.length+1))) keys.add(k);
       let out = raw, n = 0;
       for (const k of keys) {
         const re = new RegExp("(\"" + k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&") + "\"\\s*:\\s*\")[^\"]*(\")", "g");
@@ -443,7 +471,7 @@ repin_npm() {  # repin_npm <version|"">
       }
       if (n) fs.writeFileSync(f, out);
       console.log(n);
-    ' "$f" "$v" "$NPM_SCOPE" 2>/dev/null || echo 0)"
+    ' "$f" "$v" "$NPM_SCOPE" "$NPM_OWN_LINE" 2>/dev/null || echo 0)"
     total=$(( total + n ))
     if [ "$n" -gt 0 ]; then
       changed=$(( changed + 1 ))
@@ -451,6 +479,130 @@ repin_npm() {  # repin_npm <version|"">
     fi
   done < <(project_find -name package.json)
   say "repinned $total $NPM_SCOPE/* dependencies to $v across $changed manifest(s)"
+}
+
+# Both scripts below edit a manifest as text and need the same object in it.
+top_level_object_js() {
+  cat <<'JS'
+/** Where the object that is the value of a top-level key starts and ends, inside its braces. */
+function topLevelObject(text, name) {
+  let depth = 0, from;
+  for (const m of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]]/g)) {
+    if (m[0] === "{" || m[0] === "[") depth++;
+    else if (m[0] === "}" || m[0] === "]") {
+      depth--;
+      if (depth === 1 && from !== undefined) return [from, m.index];
+    } else if (depth === 1 && m[0] === `"${name}"`) {
+      const open = /^\s*:\s*\{/.exec(text.slice(m.index + m[0].length));
+      if (open) from = m.index + m[0].length + open[0].length;
+    }
+  }
+}
+JS
+}
+
+# ── the packages with their own version line ──────────────────────────────────────────
+# Not repinning them is not enough: `.npmrc` can only redirect a whole scope, so the install
+# would still ask the private registry for them and get a 404. A tarball URL is the one form
+# that ignores the scope's registry. The install root's manifest gets one override per package
+# (which also covers workspace members, and one such package depending on another), and a
+# direct dependency there gets the same URL, because npm refuses an override that differs.
+own_line_link() {  # own_line_link <install-root> <manifest>... -> 0 when the root manifest changed
+  { top_level_object_js; cat <<'JS'
+const fs = require("fs"), path = require("path"), { execFileSync } = require("child_process");
+const [pub, scope, names, root, ...manifests] = process.argv.slice(2);
+const own = new Set(names.split(" ").map((n) => `${scope}/${n}`));
+const tarball = (k, v) => `${pub}/${k}/-/${k.split("/")[1]}-${v}.tgz`;
+const warn = (m) => console.error(`\x1b[33m!\x1b[0m ${m}`);
+const SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+const rootFile = path.join(root, "package.json");
+const url = new Map();
+const todo = [];
+for (const f of [rootFile, ...manifests.filter((m) => m !== rootFile)]) {
+  let p; try { p = JSON.parse(fs.readFileSync(f, "utf8")); } catch { continue; }
+  for (const s of SECTIONS) for (const [k, spec] of Object.entries(p[s] ?? {})) {
+    if (!own.has(k)) continue;
+    const v = /^[\^~]?(\d+\.\d+\.\d+)$/.exec(spec)?.[1] ?? /-(\d+\.\d+\.\d+)\.tgz$/.exec(spec)?.[1];
+    if (v === undefined || (spec.endsWith(".tgz") && spec !== tarball(k, v))) {
+      if (!/^(workspace|file|link|git|https?)[:+]/.test(spec)) warn(`${k} "${spec}" is not a plain version, so it is left alone and will be looked up on the private registry`);
+    } else if (!url.has(k)) { url.set(k, tarball(k, v)); todo.push([k, v]); }
+    else if (url.get(k) !== tarball(k, v)) warn(`${k} is declared at more than one version; the install uses ${url.get(k)}`);
+  }
+}
+// What those packages depend on among themselves.
+for (let next; (next = todo.shift());) {
+  const [k, v] = next;
+  let deps;
+  try {
+    deps = JSON.parse(execFileSync("curl", ["-fsSL", "--max-time", "20", `${pub}/${k}/${v}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })).dependencies ?? {};
+  } catch { warn(`could not read ${k}@${v} from ${pub}; the install may fail on a package it depends on`); continue; }
+  for (const [d, spec] of Object.entries(deps)) {
+    const dv = /\d+\.\d+\.\d+/.exec(spec)?.[0];
+    if (own.has(d) && !url.has(d) && dv) { url.set(d, tarball(d, dv)); todo.push([d, dv]); }
+  }
+}
+if (url.size === 0 || !fs.existsSync(rootFile)) process.exit(1);
+
+// Edited as text, like repin_npm: everything but these entries keeps its bytes.
+const raw = fs.readFileSync(rootFile, "utf8");
+const manifest = JSON.parse(raw);
+const direct = new Set(SECTIONS.flatMap((s) => Object.keys(manifest[s] ?? {})));
+const field = fs.existsSync(path.join(root, "yarn.lock")) ? "resolutions" : "overrides";
+if (fs.existsSync(path.join(root, "pnpm-lock.yaml"))) warn(`pnpm reads its overrides elsewhere: add ${[...url].map(([k, u]) => `"${k}": "${u}"`).join(", ")} to them if the install cannot find a package`);
+let out = raw;
+for (const [k, u] of url) if (direct.has(k)) {
+  const key = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  out = out.replace(new RegExp(`("${key}"\\s*:\\s*")[\\^~]?\\d+\\.\\d+\\.\\d+(")`, "g"), (_m, a, b) => a + u + b);
+}
+const have = manifest[field];
+const added = [...url].filter(([k]) => have?.[k] === undefined).map(([k, u]) => `"${k}": "${u}"`).join(", ");
+if (added !== "") {
+  const at = topLevelObject(out, field)?.[0];
+  const nl = raw.includes("\r\n") ? "\r\n" : "\n";
+  const indent = /\{\r?\n([ \t]+)"/.exec(raw)?.[1];
+  const empty = have !== undefined && Object.keys(have).length === 0;
+  out = at === undefined
+    ? out.replace("{", () => `{${indent === undefined ? " " : nl + indent}"${field}": { ${added} },`)
+    : `${out.slice(0, at)} ${added}${empty ? " " : ","}${out.slice(at)}`;
+}
+if (out === raw) process.exit(1);
+JSON.parse(out);
+fs.writeFileSync(rootFile, out);
+JS
+  } | node - "$PUBLIC_NPM" "$NPM_SCOPE" "$NPM_OWN_LINE" "$@"
+}
+
+# Takes out what `own_line_link` wrote, for a manifest the pin record could not restore: a
+# dependency goes back to the plain version its URL names.
+own_line_unlink() {
+  local f
+  while IFS= read -r f; do
+    { top_level_object_js; cat <<'JS'
+const fs = require("fs");
+const [pub, scope, names, f] = process.argv.slice(2);
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+const entry = `"${esc(scope)}/(${names.split(" ").join("|")})"\\s*:\\s*"${esc(pub)}/${esc(scope)}/\\1/-/\\1-(\\d+\\.\\d+\\.\\d+)\\.tgz"`;
+const raw = fs.readFileSync(f, "utf8");
+let out = raw;
+for (const field of ["overrides", "resolutions"]) {
+  const span = topLevelObject(out, field);
+  if (span === undefined) continue;
+  const [from, to] = span;
+  const body = out.slice(from, to);
+  // A nested object is matched first so that it is kept as it is.
+  let left = body.replace(new RegExp(`\\{[^{}]*\\}|(?:\\r?\\n)?[ \\t]*${entry}[ \\t]*,?`, "g"), (m) => (m.startsWith("{") ? m : ""));
+  if (left === body) continue;
+  left = left.replace(/,(\s*)$/, "$1");
+  const close = /^\}\s*,/.exec(out.slice(to));
+  out = left.trim() === "" && close
+    ? out.slice(0, out.lastIndexOf(`"${field}"`, from)).replace(/(?:\r?\n)?[ \t]*$/, "") + out.slice(to + close[0].length)
+    : out.slice(0, from) + left + out.slice(to);
+}
+out = out.replace(new RegExp(entry, "g"), (_all, name, v) => `"${scope}/${name}": "${v}"`);
+if (out !== raw) { JSON.parse(out); fs.writeFileSync(f, out); }
+JS
+    } | node - "$PUBLIC_NPM" "$NPM_SCOPE" "$NPM_OWN_LINE" "$f"
+  done < <(project_find -name package.json)
 }
 
 repin_py() {  # repin_py <version|"">
@@ -797,12 +949,39 @@ latest_public_npm() {
     | sed -n 's/.*"latest":"\([^"]*\)".*/\1/p'
 }
 
+# Keep the packages with their own version line on the public registry, in every install root
+# whose manifests use one. Adds the manifests it changed to REPINNED_NPM_MANIFESTS.
+own_line_npm() {
+  local roots root f r owner mine all
+  roots="$(npm_install_roots)"; all="$(project_find -name package.json)"
+  while IFS= read -r root; do
+    [ -n "$root" ] || continue
+    mine=()
+    while IFS= read -r f; do
+      # a manifest belongs to the deepest install root above it
+      owner=""
+      while IFS= read -r r; do
+        case "$f" in "$r"/*) [ ${#r} -gt ${#owner} ] && owner="$r" ;; esac
+      done <<< "$roots"
+      [ "$owner" = "$root" ] && mine+=("$f")
+    done <<< "$all"
+    [ ${#mine[@]} -gt 0 ] && grep -qE "\"$NPM_SCOPE/(${NPM_OWN_LINE// /|})\"" "${mine[@]}" || continue
+    own_line_link "$root" "${mine[@]}" || continue
+    f="$root/package.json"
+    say "kept $NPM_SCOPE/{${NPM_OWN_LINE// /,}} on the public registry in $(rel_prefix "$root")package.json"
+    printf '%s\n' ${REPINNED_NPM_MANIFESTS+"${REPINNED_NPM_MANIFESTS[@]}"} | grep -qxF "$f" || REPINNED_NPM_MANIFESTS+=("$f")
+  done <<< "$roots"
+}
+
 # ── link ──────────────────────────────────────────────────────────────────────────────
 link_npm() {
-  local auth=""
-  if ! anon_read_ok; then
+  local auth="" rc=0
+  anon_read_ok || rc=$?
+  if [ "$rc" = 1 ]; then
     [ -n "$TOKEN" ] || die "the registry requires authentication for reads but no MO_REGISTRY_TOKEN is set"
     auth="//$HOSTPORT/api/packages/$OWNER/npm/:_authToken=$TOKEN"
+  elif [ "$rc" != 0 ]; then
+    die "$ANON_READ_ERR"
   fi
   # One .npmrc per INSTALL ROOT, not one at the project root. `repin_npm` has always
   # repinned every manifest it finds, so a sub-project with its own lockfile got the
@@ -834,7 +1013,9 @@ link_npm() {
   assert_ignored ${written+"${written[@]}"}
   say "wrote $wrote .npmrc file(s) (scope $NPM_SCOPE only) + git local excludes"
   [ -n "$auth" ] && warn "the registry required a token, so .npmrc now holds a credential — do not commit it"
+  REPINNED_NPM_MANIFESTS=()
   repin_npm "$VERSION"
+  own_line_npm
   # Name every TRACKED manifest the repin rewrote, one line each (#338). `link_py` and
   # `link_mvn` already warn for pyproject.toml and pom.xml; package.json is tracked by
   # definition too and got only a bare count — and a count names no file. That is not
@@ -1065,7 +1246,7 @@ unlink_all() {
 case "$ACTION" in
   link)
     need_registry
-    curl -fsS -o /dev/null --max-time 8 "$BASE/" || die "registry $BASE is not reachable"
+    curl -fsS -o /dev/null --max-time "$REGISTRY_MAX_TIME" "$BASE/" || die "registry $BASE is not reachable"
     echo
     echo "── linking $PROJECT → $BASE (owner $OWNER) ──"
     [ -n "$VERSION" ] && say "pinning vendor dependencies to $VERSION"
@@ -1119,6 +1300,10 @@ case "$ACTION" in
         warn "changed since link, so left as they are (pass --to <version> to repin them):"
         printf '    %s' "$PIN_DIVERGED"
       fi
+    else
+      # --to repins what is part of a release. Anything else `link` changed goes back first.
+      pin_restore
+      has_npm && own_line_unlink
     fi
     pin_forget
     unlink_all

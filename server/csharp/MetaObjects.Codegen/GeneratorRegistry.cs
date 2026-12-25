@@ -189,6 +189,7 @@ public static class GeneratorRegistry
                 Tier = GeneratorTier.Native,
                 Layer = GeneratorLayer.Api,
                 Factory = _ => new RoutesGenerator(),
+                Options = "Sort (AllScalars | Declared; default AllScalars): init property on the entry in codegen/Generators.cs",
                 SourceFileName = "RoutesGenerator.cs",
                 Companions = ["Generators/M2MNavigation.cs"],
                 // The handlers take AppDbContext, read <Entity>FilterAllowlist and bind the
@@ -459,6 +460,18 @@ public static class GeneratorRegistry
                 Options = "OutDir, TestNamespace, WitnessClass, Grain, Filter, Renderer, WarnUncovered (init properties on the entry in codegen/Generators.cs; OutDir points the tests at the test project)",
                 Note = "Writes nothing for a model with no requirement. The project class named by WitnessClass must exist for the tests to compile.",
                 SourceFileName = "RequirementTestsGenerator.cs",
+            },
+            // ADR-0066 Amendment 1 — generated xUnit HTTP security test suite over generated routes.
+            ["security-tests"] = new()
+            {
+                Name = "security-tests",
+                Description = "Generated xUnit HTTP security test suite proving 401/403/granted per guarded route, 400 limit_too_large above maxLimit, and route inventory via EndpointDataSource.",
+                Tier = GeneratorTier.Native,
+                Layer = GeneratorLayer.Capability,
+                Factory = _ => new SecurityTestsGenerator(),
+                Options = "OutDir, TestNamespace, HarnessClass, ApiPrefix, Expose, Surface, Include (init properties on the entry in codegen/Generators.cs; OutDir points the tests at the test project)",
+                Note = "Writes nothing for a model with no served routes. The project class named by HarnessClass must implement ISecurityHarness.",
+                SourceFileName = "SecurityTestsGenerator.cs",
             },
         };
 

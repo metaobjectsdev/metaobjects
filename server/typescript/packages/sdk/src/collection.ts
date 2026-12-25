@@ -25,11 +25,13 @@ import {
   DEFAULT_RULES_SETTINGS,
   type RulesSettings,
   type EnumDefaults,
+  type ApiGuardMode,
+  type TenancySettings,
   type ApiPagination,
   type UnknownFieldsMode,
   DEFAULT_ENUM_DEFAULTS,
 } from "@metaobjectsdev/metadata";
-import { apiPaginationFromConfig, apiUnknownFieldsFromConfig, CONFIG_FILE, enumDefaultsFromConfig, loadConfig, physicalNamingFromConfig, rulesSettingsFromConfig, wireFormatFromConfig, type Config, type HandEditsPolicy } from "./config.js";
+import { appendOnlyFromConfig, apiGuardFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, CONFIG_FILE, enumDefaultsFromConfig, loadConfig, physicalNamingFromConfig, rulesSettingsFromConfig, tenancyFromConfig, tenancyGlobalKeysFromConfig, wireFormatFromConfig, type Config, type HandEditsPolicy } from "./config.js";
 import { discoverCollectionRoot, exists, isDir } from "./discovery.js";
 import { compileScope, matchesScope, type Scope } from "./scope.js";
 import { DEFAULT_METADATA_DIR, DEFAULT_METAOBJECTS_DIR, isMetadataFile } from "./metadata-files.js";
@@ -104,6 +106,14 @@ export interface Collection {
   readonly apiPagination?: ApiPagination | undefined;
   /** `api.unknownFields`, undefined when the config declares none (the default, `reject`). */
   readonly apiUnknownFields?: UnknownFieldsMode | undefined;
+  /** `api.guard`, undefined when the config declares none (behaves as `open`, with `WARN_ROUTES_UNGUARDED`). */
+  readonly apiGuard?: ApiGuardMode | undefined;
+  /** Tenant scoping (`tenancy`, ADR-0072); undefined when the project declares none. */
+  readonly tenancy?: TenancySettings | undefined;
+  /** The append-only objects (`appendOnly`, ADR-0074); undefined when the project lists none. */
+  readonly appendOnly?: readonly string[] | undefined;
+  /** `verify.tenancy.globalKeys`: the keys unique across tenants on purpose. */
+  readonly tenancyGlobalKeys?: readonly string[] | undefined;
   /** `migrate.dialect` of the project config, when set: the project chose `meta migrate` (the
    *  reference migration helper), so the agent pages give its steps. */
   readonly migrateDialect: string | undefined;
@@ -329,6 +339,10 @@ export async function resolveCollection(
   let enumDefaults: EnumDefaults = DEFAULT_ENUM_DEFAULTS;
   let apiPagination: ApiPagination | undefined;
   let apiUnknownFields: UnknownFieldsMode | undefined;
+  let apiGuard: ApiGuardMode | undefined;
+  let tenancy: TenancySettings | undefined;
+  let appendOnly: readonly string[] | undefined;
+  let tenancyGlobalKeys: readonly string[] = [];
   let migrateDialect: string | undefined;
   let schemaConventions: string | undefined;
   let skipRedundantChecks = false;
@@ -356,6 +370,10 @@ export async function resolveCollection(
     enumDefaults = enumDefaultsFromConfig(cfg);
     apiPagination = apiPaginationFromConfig(cfg);
     apiUnknownFields = apiUnknownFieldsFromConfig(cfg);
+    apiGuard = apiGuardFromConfig(cfg);
+    tenancy = tenancyFromConfig(cfg);
+    appendOnly = appendOnlyFromConfig(cfg);
+    tenancyGlobalKeys = tenancyGlobalKeysFromConfig(cfg);
     migrateDialect = cfg.migrate?.dialect;
     schemaConventions = cfg.migrate?.conventions;
     skipRedundantChecks = cfg.migrate?.checks?.skipRedundant === true;
@@ -488,6 +506,10 @@ export async function resolveCollection(
     enumDefaults,
     apiPagination,
     apiUnknownFields,
+    apiGuard,
+    tenancy,
+    appendOnly,
+    tenancyGlobalKeys,
     migrateDialect,
     schemaConventions,
     skipRedundantChecks,

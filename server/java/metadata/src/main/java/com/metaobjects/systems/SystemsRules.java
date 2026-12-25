@@ -72,6 +72,16 @@ import static com.metaobjects.systems.SystemsConstants.*;
  *            import of a batch API it provides: it runs in every calendar period
  *            of the @frequency (UTC; a week starts on Monday), and, for an export
  *            with @availableBy, at or before that time within the period.     ERR_SCHEDULE_BREAKS_PROMISE
+ * security   A browser or device client (app.client) holds no direct resource
+ *            grant (database, bucket, cache, queue, stream, document, search),
+ *            directly or through a @memberOf group.                           ERR_CLIENT_STORE_GRANT
+ *            A running service (app.service) does not run as a role holding
+ *            grant.rdb @access: owner (advisory; keep owner on migrations).   WARN_SERVICE_RUNS_AS_OWNER
+ *            A declared credential is not presented by two or more distinct
+ *            roles of the system (advisory).                                  WARN_CREDENTIAL_SHARED
+ *            A grant.api on an API with more than one operation lists the
+ *            operations it needs in @operations rather than granting all of
+ *            them (advisory).                                                 WARN_GRANT_ALL_OPERATIONS
  * </pre>
  *
  * <p>"Own sources" is every top-level node whose package no dependency owns and that no reference
@@ -105,10 +115,19 @@ public final class SystemsRules {
     public static final String ERR_EXTRACT_SHAPE_MISMATCH = "ERR_EXTRACT_SHAPE_MISMATCH";
     /** A job's schedule cannot keep the frequency or the time an export or import of its API promises. */
     public static final String ERR_SCHEDULE_BREAKS_PROMISE = "ERR_SCHEDULE_BREAKS_PROMISE";
+    /** An {@code app.client} runs as a role that holds a grant on a backing resource (database, bucket, cache, etc.). */
+    public static final String ERR_CLIENT_STORE_GRANT = "ERR_CLIENT_STORE_GRANT";
+    /** An {@code app.service} runs as a role that holds {@code grant.rdb @access: owner}. */
+    public static final String WARN_SERVICE_RUNS_AS_OWNER = "WARN_SERVICE_RUNS_AS_OWNER";
+    /** A declared credential is presented by two or more distinct roles of its system. */
+    public static final String WARN_CREDENTIAL_SHARED = "WARN_CREDENTIAL_SHARED";
+    /** A {@code grant.api} omits {@code @operations} on an API that declares more than one operation. */
+    public static final String WARN_GRANT_ALL_OPERATIONS = "WARN_GRANT_ALL_OPERATIONS";
 
     public static final String SYSTEMS_RULE_APIS = "apis";
     public static final String SYSTEMS_RULE_EXTRACTS = "extracts";
     public static final String SYSTEMS_RULE_SCHEDULES = "schedules";
+    public static final String SYSTEMS_RULE_SECURITY = "security";
 
     private static final String FREQUENCY_HOURLY = "hourly";
     private static final String FREQUENCY_DAILY = "daily";
@@ -639,6 +658,113 @@ public final class SystemsRules {
     }
 
     // -----------------------------------------------------------------------
+    // security
+    // -----------------------------------------------------------------------
+
+    /** Every grant (resolving, ADR-0039) held by {@code role} or any group it belongs to via {@code @memberOf}. */
+    private static List<MetaData> heldGrants(Model model, MetaData role) {
+        List<MetaData> out = new ArrayList<>();
+        for (MetaData held : rolesHeldBy(model, role, new ArrayList<>())) {
+            out.addAll(membersOf(held, SystemsNode.TYPE_GRANT));
+        }
+        return out;
+    }
+
+    /** Distinct declared credentials {@code role} presents directly ({@code role @credential}) or on any {@code grant.api}. */
+    private static List<MetaData> presentedCredentials(Model model, MetaData role) {
+        List<MetaData> out = new ArrayList<>();
+        MetaData direct = resolveFirst(model, role, ROLE_ATTR_CREDENTIAL, SystemsNode.TYPE_CREDENTIAL);
+        if (direct != null && !containsSame(out, direct)) out.add(direct);
+        // ADR-0039: resolving, the grants the role effectively holds.
+        for (MetaData g : membersOf(role, SystemsNode.TYPE_GRANT)) {
+            if (!GRANT_SUBTYPE_API.equals(g.getSubType())) continue;
+            MetaData via = resolveFirst(model, g, GRANT_ATTR_CREDENTIAL, SystemsNode.TYPE_CREDENTIAL);
+            if (via != null && !containsSame(out, via)) out.add(via);
+        }
+        return out;
+    }
+
+    public static List<ModelRuleFinding> securityFindings(MetaRoot root) {
+        Model model = new Model(root);
+        List<ModelRuleFinding> out = new ArrayList<>();
+        for (MetaData system : systems(root)) {
+            if (!isOwn(root, system)) continue;
+            List<MetaData> apps = membersOf(system, TYPE_APP);
+            List<MetaData> roles = membersOf(system, TYPE_ROLE);
+
+            // 1. A browser/device client must not hold a direct grant on a backing resource.
+            for (MetaData app : apps) {
+                if (!APP_SUBTYPE_CLIENT.equals(app.getSubType())) continue;
+                MetaData role = resolveFirst(model, app, APP_ATTR_RUNS_AS, TYPE_ROLE);
+                if (role == null) continue;
+                for (MetaData g : heldGrants(model, role)) {
+                    if (GRANT_SUBTYPE_API.equals(g.getSubType())) continue;
+                    MetaData resource = resolveFirst(model, g, GRANT_ATTR_RESOURCE, SystemsNode.TYPE_RESOURCE);
+                    if (resource == null) continue;
+                    out.add(finding(ModelRuleFinding.ERROR, ERR_CLIENT_STORE_GRANT, app,
+                        "client app \"" + address(app) + "\" runs as role \"" + address(role)
+                            + "\", which holds a " + kind(g) + " on resource \"" + address(resource)
+                            + "\". A browser or device client cannot safely hold a store credential; remove the resource grant and call a service API with grant.api instead."));
+                }
+            }
+
+            // 2. A long-running service should not run as a schema owner.
+            for (MetaData app : apps) {
+                if (!APP_SUBTYPE_SERVICE.equals(app.getSubType())) continue;
+                MetaData role = resolveFirst(model, app, APP_ATTR_RUNS_AS, TYPE_ROLE);
+                if (role == null) continue;
+                for (MetaData g : heldGrants(model, role)) {
+                    if (!GRANT_SUBTYPE_RDB.equals(g.getSubType()) || !GRANT_ACCESS_OWNER.equals(attrValue(g, GRANT_ATTR_ACCESS))) continue;
+                    MetaData resource = resolveFirst(model, g, GRANT_ATTR_RESOURCE, SystemsNode.TYPE_RESOURCE);
+                    if (resource == null) continue;
+                    String schema = stringAttr(g, GRANT_ATTR_SCHEMA);
+                    String where = "resource \"" + address(resource) + "\"" + (schema == null ? "" : " (schema " + schema + ")");
+                    out.add(finding(ModelRuleFinding.WARN, WARN_SERVICE_RUNS_AS_OWNER, app,
+                        "service \"" + address(app) + "\" runs as role \"" + address(role)
+                            + "\", which holds @" + GRANT_ATTR_ACCESS + ": " + GRANT_ACCESS_OWNER + " on " + where
+                            + ". A running service should hold readWrite or read; keep @" + GRANT_ATTR_ACCESS + ": "
+                            + GRANT_ACCESS_OWNER + " on a separate migration role."));
+                }
+            }
+
+            // 3. A declared credential shared by two or more distinct roles.
+            Map<MetaData, List<MetaData>> holdersByCredential = new IdentityHashMap<>();
+            for (MetaData role : roles) {
+                for (MetaData cred : presentedCredentials(model, role)) {
+                    holdersByCredential.computeIfAbsent(cred, k -> new ArrayList<>()).add(role);
+                }
+            }
+            for (MetaData cred : membersOf(system, SystemsNode.TYPE_CREDENTIAL)) {
+                List<MetaData> holders = holdersByCredential.getOrDefault(cred, List.of());
+                if (holders.size() <= 1) continue;
+                out.add(finding(ModelRuleFinding.WARN, WARN_CREDENTIAL_SHARED, cred,
+                    "credential \"" + address(cred) + "\" is shared by " + holders.size() + " roles ("
+                        + joinAddresses(holders)
+                        + "). Give each identity its own credential so one can be rotated or revoked without affecting the others."));
+            }
+
+            // 4. A grant.api omitting @operations on an API with more than one operation.
+            for (MetaData role : roles) {
+                // ADR-0039: resolving, the grants the role effectively holds.
+                for (MetaData g : membersOf(role, SystemsNode.TYPE_GRANT)) {
+                    if (!GRANT_SUBTYPE_API.equals(g.getSubType())) continue;
+                    if (!refList(g, GRANT_ATTR_OPERATIONS).isEmpty()) continue;
+                    MetaData api = resolveFirst(model, g, GRANT_ATTR_API, ApiConstants.TYPE_API);
+                    if (api == null) continue;
+                    // ADR-0039: resolving, the API's effective operations.
+                    List<MetaData> ops = membersOf(api, ApiConstants.TYPE_OPERATION);
+                    if (ops.size() <= 1) continue;
+                    out.add(finding(ModelRuleFinding.WARN, WARN_GRANT_ALL_OPERATIONS, role,
+                        "role \"" + address(role) + "\" holds a grant.api on \"" + api.getName() + "\" with no @"
+                            + GRANT_ATTR_OPERATIONS + ", granting all " + ops.size()
+                            + " operations. List the operations this role needs in @" + GRANT_ATTR_OPERATIONS + "."));
+                }
+            }
+        }
+        return out;
+    }
+
+    // -----------------------------------------------------------------------
     // The rules the systems provider registers, in order
     // -----------------------------------------------------------------------
 
@@ -660,4 +786,8 @@ public final class SystemsRules {
     public static final ModelRule SCHEDULES = new Rule(SYSTEMS_RULE_SCHEDULES,
         "ADR-0070: a scheduled job runs often enough, and early enough, to keep each export and import of the batch APIs it provides.",
         SystemsRules::schedulesFindings);
+
+    public static final ModelRule SECURITY = new Rule(SYSTEMS_RULE_SECURITY,
+        "ADR-0070: a client app holds no backing-store grant, a running service does not own a database schema, a declared credential is not shared by two roles, and a grant.api over a multi-operation API names its operations.",
+        SystemsRules::securityFindings);
 }

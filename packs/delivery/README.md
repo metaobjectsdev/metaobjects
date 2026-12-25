@@ -187,6 +187,7 @@ an error unless marked advisory:
 | The product can do what the provision asks: strong agreement between writers within a region or across regions, or a standby in another region | `ERR_PRODUCT_CANNOT` |
 | The product speaks the protocol a `binding.messaging` of an API the resource carries pins | `ERR_PRODUCT_PROTOCOL_MISMATCH` |
 | What the product gives up to offer what it offers (advisory) | `WARN_PRODUCT_LIMITATION` |
+| No plain value in `environments.<Env>.variables.<app>` for a secret variable (a secret output derived from the app's grants, or a `@secret` field of an `object.settings`) | `ERR_SECRET_VALUE_IN_SETTINGS` |
 | Every target in use has a store for generated credentials; a model that presents a declared credential (`@credential` on a role or grant) names a store for it: its own (the `store` in its `credentials` setting entry) or the one for adopted keys | `ERR_SECRET_STORE_UNSET` |
 
 Placement rules are compared on what they name: an environment beats a system, which beats a
@@ -350,6 +351,16 @@ not list it, since no app reads it. `keyVariable(key)` is the environment variab
 key is read from: the key, with each character outside `[A-Za-z0-9_]` made `_`, in upper case, and
 a `_` in front when it starts with a digit. The compose pack reads all of these.
 
+## Sending the metadata snapshot
+
+`snapshotStep(settings)` is the last step of a generated deploy script: the shell text that sends the
+[metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
+once the deployment has succeeded. It is undefined when the settings have no `snapshotServer`, and a
+pack then writes nothing. A pack places `definition` before its own steps and `calls(...)` as the
+script's last statements, and tells the call the project's directory (`projectDirFrom`), the nodes it
+deployed, the environment, the commit and the version. Whatever goes wrong in the step is one warning.
+An address, key or store the scripts cannot use throws `SnapshotServerError` at generation.
+
 ## Ports
 
 TypeScript only (ADR-0069's port rule: elsewhere a model that uses it fails by name). The settings rules need `@metaobjectsdev/sdk`, which reads the settings, as a peer.
@@ -361,3 +372,7 @@ bun scripts/pack-vocabulary.ts delivery
 bun scripts/pack-conformance.ts delivery
 scripts/ci-local.sh --only packs
 ```
+
+`typescript/test/snapshot-step.test.ts` runs the sending step's real text against a server on the
+machine, a closed port, and stand-ins for `meta` and `keys-axi`. `test/sending.ts` holds the checks each
+of the four packs runs on its own `deploy.sh`.

@@ -51,6 +51,7 @@ the model.
 | both | `filter` | every object | Narrow what is covered. An object a kept one references stays, so a `$ref` never dangles. |
 | both | `target` | the default target | The named output target the files land under. |
 | `jsonSchemaFile` | `profile` | `"canonical"` | `"strict"` writes the structured-output subset. |
+| `jsonSchemaFile` | `maxIntegerEnumValues` | `16` | Strict profile only: the widest `field.int` range written as an `enum` of its values. `0` turns it off. |
 | `openApiFile` | `title`, `version`, `description` | `API`, `0.0.0`, none | The document's `info`. |
 | `openApiFile` | `servers`, `securitySchemes`, `security` | none | Passed through untouched. See [Security](#security-and-servers). |
 | `openApiFile` | `expose` | what the routes generators declare, else every verb | The verbs your routes mount. Needed when another port generates them. |
@@ -145,6 +146,10 @@ of what those hosts accept.
 - Every property is `required`, and an optional one is `["T", "null"]`.
 - Every object has `additionalProperties: false`, and every `$ref` is inlined.
 - It holds no `$schema` or `$id`. `format`, `pattern` and bounds move into `description` as prose.
+- A `field.int` whose declared range (`validator.numeric` with both `@min` and `@max`) holds at most 16
+  values is an integer `enum` of those values, so a host that enforces enums keeps the model inside the
+  range. A wider range stays prose. `maxIntegerEnumValues` moves the limit. A `field.long` or a
+  `field.currency` always stays prose.
 
 What the subset cannot state is refused, not dropped, because a schema narrowed in silence gives a
 model a different contract from the one you declared. A map, an open object, a recursive type or a
@@ -162,11 +167,10 @@ wired), the operations an `api.operational` declares, and the error envelope.
 
 It also states what the routes do beyond the happy path:
 
-- **Page size.** When the project sets `api.pagination`, a list's `limit` carries that `default` and
-  `maximum`, and the description names the `limit_too_large` answer. Without the setting `limit`
-  carries `default: 50` and no `maximum`, because the server answers 50 rows and has no ceiling
-  ([api-contract.md](api-contract.md#sort--pagination)). A report keeps its own row cap and states
-  neither.
+- **Page size.** A list's `limit` parameter always carries `default` and `maximum`, and its
+  description names the `400 limit_too_large` answer: from `api.pagination` when set, else the
+  cross-port defaults `default: 50` and `maximum: 1000` ([api-contract.md](api-contract.md#sort--pagination)).
+  A report keeps its own row cap and states neither.
 - **Undeclared body keys.** A create, `PUT` or `PATCH` body description says an undeclared key is
   refused with `400 unknown_fields` (the default) or dropped under `api.unknownFields: drop`.
   The shapes stay open: the server still drops a declared key a client may not set, such as the
@@ -210,6 +214,8 @@ the operation's `description`.
   `components.securitySchemes.bearer` is an HTTP bearer scheme whose description names the
   credentials the grants declare (a grant's `@credential`, else its role's). A scheme of the same
   name passed in `securitySchemes` replaces it.
+- **Guarded CRUD.** Under `api.guard: required`, every derived CRUD route carries `security`, `401`
+  and `403`. The rule is in [api-contract](api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1).
 
 An operation bound to the method and path of a CRUD route, or to another operation's, stops the run
 with `ERR_CONTRACT_NAME_COLLISION`, and so does an operation named like a CRUD route's

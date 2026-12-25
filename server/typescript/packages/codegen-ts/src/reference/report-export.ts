@@ -29,6 +29,7 @@ import {
   DEFAULT_OUTPUT_LAYOUT,
   entityOutputPath,
   isReport,
+  refuseTenantScoped,
   type EmittedFile,
   type GenContext,
   type Generator,
@@ -97,6 +98,7 @@ export function reportExport(opts?: ReportExportOpts): Generator {
       ];
       // One module per report `meta gen <Entity>` named; the writers above serve them all.
       for (const report of reports.filter((r) => ctx.selected?.(r) ?? true)) {
+        refuseTenantScoped("report-export", report, ctx.loadedRoot, "The flat list route it extends is not generated for this report either; leave the report out with this generator's `filter`.");
         const pkg = effectivePackage(report);
         out.push({
           path: entityOutputPath(layout, pkg, `${report.name}.export.ts`),

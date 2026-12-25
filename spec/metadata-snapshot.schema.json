@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metaobjects.dev/schema/metadata-snapshot.schema.json",
+  "title": "MetaObjects metadata snapshot, format version 1",
+  "description": "One application's metadata in one file, for a server that reads snapshots: who sent it, the model, the definitions of every type the sender's build knows, and named blocks of facts that are not metadata. Prose: docs/features/metadata-snapshot-format.md. Decision: ADR-0071.",
+  "type": "object",
+  "required": ["header", "model", "vocabulary", "facts"],
+  "additionalProperties": false,
+  "properties": {
+    "header": { "$ref": "#/$defs/header" },
+    "model": { "$ref": "#/$defs/model" },
+    "vocabulary": { "$ref": "#/$defs/vocabulary" },
+    "facts": { "$ref": "#/$defs/facts" }
+  },
+  "$defs": {
+    "name": { "type": "string", "minLength": 1 },
+    "timestamp": {
+      "description": "A UTC time, as 2026-12-23T09:00:00Z.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+    },
+    "header": {
+      "description": "Who sent the file, and what it takes to read it.",
+      "type": "object",
+      "required": ["formatVersion", "metamodelVersion", "organization", "application", "createdAt", "modelHash"],
+      "additionalProperties": false,
+      "properties": {
+        "formatVersion": { "description": "The version of this file format.", "const": 1 },
+        "metamodelVersion": {
+          "description": "The metamodel version of the sender's build. Equal to vocabulary.metamodelVersion.",
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+$"
+        },
+        "organization": { "description": "Who runs the application.", "$ref": "#/$defs/name" },
+        "application": { "description": "Which application this is, unique within the organization.", "$ref": "#/$defs/name" },
+        "environment": { "description": "Which deployment sent the file: the full name of the environment.stage the project declares, or the name the sender gave when it declares none. Absent when it was made from a repository and not a deployment.", "$ref": "#/$defs/name" },
+        "build": { "description": "The sender's own identifier for the build: a version, a build number or a commit.", "$ref": "#/$defs/name" },
+        "createdAt": { "description": "When the file was written.", "$ref": "#/$defs/timestamp" },
+        "modelHash": {
+          "description": "SHA-256 of the model part in canonical form, as meta export writes it.",
+          "type": "string",
+          "pattern": "^sha256-[0-9a-f]{64}$"
+        }
+      }
+    },
+    "model": {
+      "description": "The application's metadata in canonical form: one metadata.root node, exactly what meta export writes. The loader checks what is inside it.",
+      "type": "object",
+      "required": ["metadata.root"],
+      "additionalProperties": false,
+      "properties": { "metadata.root": { "type": "object" } }
+    },
+    "vocabulary": {
+      "description": "The registry manifest of the build that loaded the model, its own providers included. Its full shape is held by fixtures/registry-conformance; only what a reader relies on is stated here.",
+      "type": "object",
+      "required": ["metamodelVersion", "types", "commonAttrs", "defaultSubTypes"],
+      "properties": {
+        "metamodelVersion": { "type": "string" },
+        "types": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/vocabularyType" } },
+        "commonAttrs": { "type": "array", "items": { "$ref": "#/$defs/vocabularyAttr" } },
+        "defaultSubTypes": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "vocabularyType": {
+      "type": "object",
+      "required": ["type", "subType", "description", "attrs", "children"],
+      "properties": {
+        "type": { "$ref": "#/$defs/name" },
+        "subType": { "$ref": "#/$defs/name" },
+        "description": { "type": "string" },
+        "attrs": { "type": "array", "items": { "$ref": "#/$defs/vocabularyAttr" } },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["childType", "childSubType", "childName"],
+            "properties": {
+              "childType": { "$ref": "#/$defs/name" },
+              "childSubType": { "description": "One subtype, a list of them, or \"*\" for any." },
+              "childName": { "$ref": "#/$defs/name" }
+            }
+          }
+        }
+      }
+    },
+    "vocabularyAttr": {
+      "type": "object",
+      "required": ["name", "valueType", "isArray", "required", "description"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "valueType": { "description": "An attr subtype, or null when the attribute takes any value." },
+        "isArray": { "type": "boolean" },
+        "required": { "type": "boolean" },
+        "description": { "type": "string" }
+      }
+    },
+    "facts": {
+      "description": "Named blocks of facts that are not metadata. A name without a dot belongs to this format; a block of the sender's own has a dot in its name. A reader keeps a block it does not know.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][A-Za-z0-9-]*(\\.[a-z][A-Za-z0-9-]*)*$" },
+      "properties": {
+        "build": { "$ref": "#/$defs/buildBlock" },
+        "runtime": { "$ref": "#/$defs/runtimeBlock" },
+        "environments": { "$ref": "#/$defs/environmentsBlock" },
+        "dependencies": { "$ref": "#/$defs/dependenciesBlock" },
+        "checks": { "$ref": "#/$defs/checksBlock" },
+        "tenancy": { "$ref": "#/$defs/tenancyBlock" },
+        "appendOnly": { "$ref": "#/$defs/appendOnlyBlock" },
+        "nodes": { "$ref": "#/$defs/nodesBlock" }
+      },
+      "additionalProperties": { "$ref": "#/$defs/block" }
+    },
+    "block": {
+      "description": "Any block: the version of its data, and the data.",
+      "type": "object",
+      "required": ["version", "data"],
+      "additionalProperties": false,
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "data": { "type": "object" }
+      }
+    },
+    "isVersion1": {
+      "type": "object",
+      "required": ["version"],
+      "properties": { "version": { "const": 1 } }
+    },
+    "buildBlock": {
+      "$ref": "#/$defs/block",
+      "if": { "$ref": "#/$defs/isVersion1" },
+      "then": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "commit": { "$ref": "#/$defs/name" },
+              "version": { "$ref": "#/$defs/name" },
+              "builtAt": { "$ref": "#/$defs/timestamp" },
+              "tools": {
+                "description": "The version of MetaObjects and of each generator package the build used, by package name.",
+                "type": "object",
+                "additionalProperties": { "$ref": "#/$defs/name" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "runtimeBlock": {
+      "$ref": "#/$defs/block",
+      "if": { "$ref": "#/$defs/isVersion1" },
+      "then": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "purposeDeclared": { "description": "Whether the project declares what the environment is for. false: it declares no such environment, so there is no purpose here.", "type": "boolean" },
+              "purpose": { "$ref": "#/$defs/environmentPurpose" },
+              "lifespan": { "$ref": "#/$defs/environmentLifespan" },
+              "owner": { "$ref": "#/$defs/environmentOwner" },
+              "region": { "$ref": "#/$defs/name" },
+              "publicAddress": { "$ref": "#/$defs/name" },
+              "deployPack": { "description": "The pack that deployed it.", "$ref": "#/$defs/name" }
+            },
+            "allOf": [
+              {
+                "if": { "type": "object", "required": ["purposeDeclared"], "properties": { "purposeDeclared": { "const": true } } },
+                "then": { "required": ["purpose"], "properties": { "purpose": true } }
+              },
+              {
+                "if": { "type": "object", "required": ["purposeDeclared"], "properties": { "purposeDeclared": { "const": false } } },
+                "then": { "properties": { "purpose": false } }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "environmentsBlock": {
+      "$ref": "#/$defs/block",
+      "if": { "$ref": "#/$defs/isVersion1" },
+      "then": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Every environment the project declares, by its full name, deployed to or not.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "purpose": { "$ref": "#/$defs/environmentPurpose" },
+                "lifespan": { "$ref": "#/$defs/environmentLifespan" },
+                "owner": { "$ref": "#/$defs/environmentOwner" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "environmentPurpose": {
+      "description": "What the environment is for, as environment.stage @purpose names it: production, staging, test or development.",
+      "$ref": "#/$defs/name"
+    },
+    "environmentLifespan": {
+      "description": "standing: one long-lived copy. ephemeral: a copy made and thrown away, one per branch or pull request.",
+      "$ref": "#/$defs/name"
+    },
+    "environmentOwner": {
+      "description": "Who operates the environment: the full name of a node the model declares, such as an organization or a unit of one. Never a contact detail.",
+      "$ref": "#/$defs/name"
+    },
+    "dependenciesBlock": {
+      "$ref": "#/$defs/block",
+      "if": { "$ref": "#/$defs/isVersion1" },
+      "then": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "The project's metadata lock file, .metaobjects/deps.lock.json, as it stands.",
+            "type": "object",
+            "required": ["dependencies"],
+            "properties": { "dependencies": { "type": "object" } }
+          }
+        }
+      }
+    },
+    "checksBlock": {
+      "$ref": "#/$defs/block",
+      "if": { "$ref": "#/$defs/isVersion1" },
+      "then": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "What meta verify --format json printed.",
+            "type": "object",
+            "required": ["verify", "exitCode"],
+            "properties": {
+              "verify": { "type": "array", "items": { "$ref": "#/$defs/checkResult" } },
+              "exitCode": { "type": "integer" }
+            }
+          }
+        }
+      }
+    },
+    "checkResult": {
+      "description": "One check. ran: false means it was not run, which is not a pass.",
+      "type": "object",
+      "required": ["gate", "ran", "ok"],
+      "properties": {
+        "gate": { "$ref": "#/$defs/name" },
+        "ran": { "type": "boolean" },
+        "ok": { "type": "boolean" }
+      }
+    },
+    "tenancyBlock": {
+      "$ref": "#/$defs/block",
+      "if": { "$ref": "#/$defs/isVersion1" },
+      "then": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "The project's tenant scoping: the tenancy setting of .metaobjects/config.json, with an absent list written as empty (ADR-0072). Objects are named by full name.",
+            "type": "object",
+            "required": ["tenant", "shared", "ownedBy", "sharedDefaults"],
+            "properties": {
+              "tenant": { "description": "The entity that separates one customer from another.", "$ref": "#/$defs/name" },
+              "shared": { "description": "Objects every tenant reads and none writes.", "type": "array", "items": { "$ref": "#/$defs/name" } },
+              "ownedBy": { "description": "The owning field of an object whose references do not settle it.", "type": "object", "additionalProperties": { "$ref": "#/$defs/name" } },
+              "sharedDefaults": { "description": "Objects that hold built-in rows beside one tenant's own.", "type": "array", "items": { "$ref": "#/$defs/name" } }
+            }
+          }
+        }
+      }
+    },
+    "appendOnlyBlock": {
+      "$ref": "#/$defs/block",
+      "if": { "$ref": "#/$defs/isVersion1" },
+      "then": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "The project's append-only objects: the appendOnly setting of .metaobjects/config.json (ADR-0074, preview). Generated code adds rows to them and never updates or deletes one.",
+            "type": "object",
+            "required": ["objects"],
+            "properties": {
+              "objects": { "description": "The listed objects, by full name.", "type": "array", "items": { "$ref": "#/$defs/name" } }
+            }
+          }
+        }
+      }
+    },
+    "nodesBlock": {
+      "$ref": "#/$defs/block",
+      "if": { "$ref": "#/$defs/isVersion1" },
+      "then": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Facts about single nodes, by the node's id (docs/features/docs-view.md).",
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "address": { "description": "Where the node is served.", "$ref": "#/$defs/name" },
+                "generatedFiles": { "description": "Repository-relative paths of the files generated from the node.", "type": "array", "items": { "$ref": "#/$defs/name" } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

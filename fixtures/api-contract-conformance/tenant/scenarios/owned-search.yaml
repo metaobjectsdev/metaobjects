@@ -1,0 +1,25 @@
+name: owned-search
+description: >
+  A search looks through the caller's rows only: `apollo` matches a row of each tenant.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/projects?search=apollo&sort=id:asc"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { ids: [1] }
+  - id: r2
+    method: GET
+    path: "/api/projects?search=apollo&sort=id:asc"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { ids: [4] }
+  - id: r3
+    method: GET
+    path: "/api/projects?search=comet&withCount=1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { envelope: true, rowsLength: 0, total: 0 }

@@ -38,6 +38,7 @@ import { GENERATED_HEADER, GENERATED_EDIT_NOTE } from "../constants.js";
 import { toPascalCase } from "../naming.js";
 import { tphDiscriminatorPin } from "../tph.js";
 import { withExt } from "../render-context.js";
+import { refuseTenantScoped } from "../service-tenancy.js";
 import { TsWriter } from "../writer/ts-writer.js";
 
 /** The generator's stable name — the key a library manifest declares its anchor under. */
@@ -300,6 +301,14 @@ export function renderTraceHelper(entity: MetaObject, ctx: GenContext, outPath: 
   // the VOs to render/extract into.
   if (typeof responseRef !== "string") return undefined;
   if (typeof payloadRef !== "string") return undefined;
+
+  // ADR-0072: the recorder inserts the row through the object manager, which is given no tenant.
+  refuseTenantScoped(
+    TRACE_HELPER_STABLE_NAME,
+    entity,
+    ctx.loadedRoot,
+    "Record it from a declared operation, whose context carries the tenant, or list the object under tenancy.shared.",
+  );
 
   const entityName = entity.name;
   const fnName = `record${toPascalCase(entityName)}`;

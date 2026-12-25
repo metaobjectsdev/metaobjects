@@ -96,19 +96,35 @@ coding agent runs against your existing repo. It is **read-only and propose-only
 it installs nothing, edits nothing in your repository, and needs no database
 connection and no signup. Your agent reads the code, the migrations, and the git
 history. A **quick pass** (the default) answers in the conversation with a
-recommended adoption scope; the optional **full assessment** writes a decision-grade
+recommended adoption tier; the optional **full assessment** writes a decision-grade
 report (`fit-assessment.md` plus a machine-readable JSON twin) to a directory
 outside your repository.
 
-The answer is a scope, not a yes/no: **not worth it**, a **contract spine** (declare
-only the shapes that cross between your apps and services, generate just the
-types, DTOs and validators each side compiles against, and fail the build of any side
-that drifts, with your ORM and migrations left alone), **partial** (one layer or
-subsystem), or **full**. Full adoption suits greenfield and early projects; large
-estates of interdependent apps usually get the most from a contract spine; a small,
-finished, single app usually isn't worth it, and the assessment says so.
+The answer is how far to take it, never whether. There are four tiers, and each
+includes the one before:
 
-The centerpiece is a **drift ledger built from your own history**: every shape your
+- **Metadata only.** Declare the model beside the code and change nothing in the
+  app. You get generated documentation, a map of the system, and a model your coding
+  agent can read.
+- **Contract spine.** Declare the shapes that cross a seam once, generate just the
+  types, DTOs and validators each side compiles against, and fail the build of any
+  side that drifts. Your ORM and migrations are left alone.
+- **Generators.** Add the reference generators your stack can use, one layer or
+  subsystem at a time.
+- **Full.** The model owns the schema, the entities, the routes and the UI tier.
+
+A seam is any place a shape leaves one program and enters another: a file one
+program writes and another reads, JSON a server sends to a page, JSON a command
+prints for scripts, an event log, a message built from objects. A small app with no
+database has them too ([a worked example](examples/small-app/)). Where MetaObjects
+has no piece for something your app needs, the report lists it as a sized
+MetaObjects work item and says what the app does until it lands.
+
+**Starting a new app? Start its object model in MetaObjects.** Declare the objects
+first and generate from them from the first commit: it is the cheapest moment to
+do it, and every seam is covered before it can drift.
+
+When your history has it, the report includes a **drift ledger built from your own history**: every shape your
 repo declares more than once, whether the copies disagree *today*, the past commits
 where a fix patched one copy and missed the other — and, per finding, the `verify`
 gate that would have made it a build failure instead of an incident. In a blinded
@@ -142,17 +158,20 @@ size, and every claim is
 cited to a `file:line` or a commit precisely so you can check it. Nothing is sent to
 us — there is no signup, and the report stays on your machine.
 
-The report is built to say **no**: the scope can be `NOT WORTH IT`, per-pillar
-verdicts include `NOT A FIT`, every
-capability claim is capped to what your language's port actually ships, and a
-"what you will NOT get" section is mandatory. If the verdict is yes, it ends with a
-first-week wedge plan — and `meta init` picks up from there.
+The report does not oversell. Every capability claim is capped to what your
+language's port actually ships, a "what you will NOT get today" section is
+mandatory, and each gap in it is written as a work item, not hidden. A project with
+no drift history is told so in one line. The report ends with a first-week plan at
+the recommended tier, and `meta init` picks up from there.
 
 ## Quick links
 
+- Starting a new app? → Start its object model in MetaObjects. The smallest worked
+  example is [`examples/small-app/`](examples/small-app/): no database, a file
+  store, a TypeScript server and a browser page.
 - Already have a codebase? → Have your coding agent run the
   [fit assessment](#try-it-on-your-repo--nothing-to-install) — read-only, no
-  install; it finds the drift already in your git history.
+  install; it says how far to take MetaObjects and what to do first.
 - New here? Pick your language → [`docs/ports/`](docs/ports/) (TS / Java / Kotlin / C# / Python / Rust).
 - Want the metamodel feature reference? → [`docs/features/`](docs/features/).
 - Want the documentation index? → [`docs/README.md`](docs/README.md).
@@ -168,12 +187,12 @@ first-week wedge plan — and `meta init` picks up from there.
 
 | Language | Status | Quickstart | Source |
 |---|---|---|---|
-| TypeScript | **npm `1.3.1`** — the `@metaobjectsdev/*` packages | [`docs/ports/typescript.md`](docs/ports/typescript.md) | [`server/typescript/`](server/typescript/) · [`client/web/`](client/web/) |
-| Java | **Maven Central `8.3.1`** (`com.metaobjects:*` — the JVM major is npm major + 7) — loader + OMDB + render + Maven plugin all shipped; full conformance green | [`docs/ports/java.md`](docs/ports/java.md) | [`server/java/`](server/java/) |
-| Kotlin | **Maven Central `8.3.1`** — codegen tier on top of Java: 17 generators (entity, Exposed table, names, relations, repository, output-parser, output-prompt, render-helper, extractor, filter-allowlist, validator, Spring config, storedProc, Spring controller, requirement-tests, api-docs, report-export); 24 / 24 persistence-conformance | [`docs/ports/kotlin.md`](docs/ports/kotlin.md) | [`server/java/codegen-kotlin/`](server/java/codegen-kotlin/) · [`server/java/metadata-ktx/`](server/java/metadata-ktx/) |
-| C# | **NuGet `1.3.1`** — loader + conformance + EF Core codegen + render engine + `dotnet meta` CLI all shipped | [`docs/ports/csharp.md`](docs/ports/csharp.md) | [`server/csharp/`](server/csharp/) |
-| Python | **PyPI `1.3.1`** — loader + conformance + render + entity-model codegen + ObjectManager runtime shipped; schema migrations in your own tool or the Node `meta migrate` reference helper (ADR-0015) | [`docs/ports/python.md`](docs/ports/python.md) | [`server/python/`](server/python/) |
-| Rust | **Published on crates.io** (`cargo install metaobjects-cli`; `metaobjects`, `metaobjects-render`, `metaobjects-codegen`, `metaobjects-cli`) — loader (JSON + YAML), project and source resolution, naming and all 41 validation passes; every metamodel conformance case; prompt render and the reply parser (`metaobjects-render`); `cargo meta init` / `gen` / `verify` / `eject` with generators: the model crate through the sqlx store, the service and its opt-in axum routes (`service-routes`) to a typed client and its commands (ADR-0065). Schema migrations stay with the Node `meta` tool | [`docs/ports/rust.md`](docs/ports/rust.md) | [`server/rust/`](server/rust/) |
+| TypeScript | **npm `1.3.6`** — the `@metaobjectsdev/*` packages | [`docs/ports/typescript.md`](docs/ports/typescript.md) | [`server/typescript/`](server/typescript/) · [`client/web/`](client/web/) |
+| Java | **Maven Central `8.3.6`** (`com.metaobjects:*` — the JVM major is npm major + 7) — loader + OMDB + render + Maven plugin all shipped; full conformance green | [`docs/ports/java.md`](docs/ports/java.md) | [`server/java/`](server/java/) |
+| Kotlin | **Maven Central `8.3.6`** — codegen tier on top of Java: 17 generators (entity, Exposed table, names, relations, repository, output-parser, output-prompt, render-helper, extractor, filter-allowlist, validator, Spring config, storedProc, Spring controller, requirement-tests, api-docs, report-export); 24 / 24 persistence-conformance | [`docs/ports/kotlin.md`](docs/ports/kotlin.md) | [`server/java/codegen-kotlin/`](server/java/codegen-kotlin/) · [`server/java/metadata-ktx/`](server/java/metadata-ktx/) |
+| C# | **NuGet `1.3.6`** — loader + conformance + EF Core codegen + render engine + `dotnet meta` CLI all shipped | [`docs/ports/csharp.md`](docs/ports/csharp.md) | [`server/csharp/`](server/csharp/) |
+| Python | **PyPI `1.3.6`** — loader + conformance + render + entity-model codegen + ObjectManager runtime shipped; schema migrations in your own tool or the Node `meta migrate` reference helper (ADR-0015) | [`docs/ports/python.md`](docs/ports/python.md) | [`server/python/`](server/python/) |
+| Rust | **crates.io `1.3.6`** (`cargo install metaobjects-cli`; `metaobjects`, `metaobjects-render`, `metaobjects-codegen`, `metaobjects-cli`) — loader (JSON + YAML), project and source resolution, naming and all 41 validation passes; every metamodel conformance case; prompt render and the reply parser (`metaobjects-render`); `cargo meta init` / `gen` / `verify` / `eject` with generators: the model crate through the sqlx store, the service and its opt-in axum routes (`service-routes`) to a typed client and its commands (ADR-0065). Schema migrations stay with the Node `meta` tool | [`docs/ports/rust.md`](docs/ports/rust.md) | [`server/rust/`](server/rust/) |
 
 ## Capability matrix
 
@@ -243,14 +262,14 @@ ranking is **drift > codegen > prompts > runtime metadata** (the youngest of the
 prompt pillar's library-side building blocks are complete in all six ports; MCP exposure of
 declared prompts/tools is the one remaining roadmap item. The fifth ships its vocabulary in
 all six ports and its `verify` gate and `requirement-tests` generator in five (Rust is
-planned), dogfooded on maintainer-owned projects only; the sixth ships two libraries across
+planned), dogfooded on maintainer-owned projects only; the sixth ships three libraries across
 all six ports at their own stability labels:
 
 1. **Codegen** *(generators you write and own, in every port)* — on the core, you build
    the generators your application needs: Zod, DTOs, a client, docs — anything the
    model describes. A generator is a name plus a function from the
    model to files, and `verify` gates it with nothing to register; `meta generator new
-   <name>` scaffolds a working one on TypeScript, and
+   <name>` scaffolds a working one on TypeScript and Python, and
    [Write your own generator](docs/recipes/write-your-own-generator.md) has every port's
    20-line shape plus worked examples to copy. The reference generators
    (Drizzle/Zod + Fastify for TS, Spring REST + DTO + repository for Java, `data class` +
@@ -324,10 +343,12 @@ metaobjects/
 │   └── RELEASING.md                # npm publish procedure
 ├── examples/
 │   ├── advanced-modeling/          # a worked, runnable non-toy model
-│   └── dynamic-grid/               # runtime metadata: one grid, form and route mount for every entity (TypeScript)
+│   ├── dynamic-grid/               # runtime metadata: one grid, form and route mount for every entity (TypeScript)
+│   └── head-to-head/               # the same app set up twice (DIY stack vs MetaObjects), self-measured scorecard
 ├── library/                        # shipped libraries, opt-in per project via `libraries: [...]`
 │   ├── ai/                         #   the LLM-call trace envelope (stable)
-│   └── iam/                        #   users, groups, roles, grants (preview)
+│   ├── audit/                      #   who changed what, with the values before and after (preview)
+│   └── iam/                        #   users, groups, roles, grants; optional sign-in records (preview)
 ├── packs/                          # independent packs, outside the default bundle, each with its
 │                                   #   own version (ADR-0069; listed in packs/README.md)
 ├── templates/                      # canonical api/docs Mustache templates (the SSOT the

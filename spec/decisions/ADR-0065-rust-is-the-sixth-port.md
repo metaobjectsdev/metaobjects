@@ -277,7 +277,7 @@ generator list fixed are replaced. Three things change.
    `metaobjects-codegen` and `metaobjects-cli`, and each carries a description, a README, the
    licence text, keywords, categories, a homepage and authors. Decision 4 and Owner ruling 3 are
    rewritten to say so. The `rust` lane runs `scripts/rust-publish-dry-run.sh` (the
-   `gate_rust_publish_dry_run` step of `scripts/ci-local.sh`), which runs `cargo publish --dry-run --workspace` with stale state cleared: it packages all three crates and
+   `gate_rust_publish_dry_run` step of `scripts/ci-local.sh`), which runs `cargo publish --dry-run --workspace` with its own freshly unpacked crates: it packages all three crates and
    builds each from its package, so a change that would make publishing refuse them fails in
    review. **Nothing is published.** Publishing, reserving a crate name and the renumbering of
    the workspace onto the shared 1.3.0 line each wait for the owner's go; the one crates.io name

@@ -5,6 +5,7 @@ import com.metaobjects.config.Dependencies;
 import com.metaobjects.config.NeutralConfig;
 import com.metaobjects.config.WireFormat;
 import com.metaobjects.generator.Generator;
+import com.metaobjects.generator.GeneratorSuite;
 import com.metaobjects.generator.GeneratorBase;
 import com.metaobjects.generator.util.GeneratedFileWriter;
 import com.metaobjects.generator.util.HashManifest;
@@ -202,6 +203,9 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
     /** The process environment, overridable so a test can set a variable. */
     String getEnv(String name) { return System.getenv(name); }
 
+    /** The system temp dir. Overridable so a test can point the render temp dir at its own folder. */
+    Path systemTempDir() { return Path.of(System.getProperty("java.io.tmpdir")); }
+
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         // #233: warm the global registry singletons before verify builds its loader,
@@ -214,7 +218,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
         warnIfAgentContextStale();
 
         advisoriesDone = false;
-        unboundedListAdvisoryDone = false;
+        routesUnguardedAdvisoryDone = false;
         String m = mode == null ? "" : mode.trim();
         if (m.isEmpty()) {
             verifyDefaultSet();
@@ -286,8 +290,8 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
     /** Set once the field lint and requirement gate have run, so a two-gate run reports them once. */
     private boolean advisoriesDone;
 
-    /** Set once the pagination advisory has run, so a two-gate run reports it once. */
-    private boolean unboundedListAdvisoryDone;
+    /** Set once the {@code WARN_ROUTES_UNGUARDED} advisory has run, so a two-gate run reports it once. */
+    private boolean routesUnguardedAdvisoryDone;
 
     /**
      * Mode unset: the cross-port default gate set. Codegen drift always; template drift when
@@ -331,7 +335,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
      * Warnings ONLY: this never throws and never changes the build result.
      */
     private void runFieldLintAdvisory(MetaDataLoader loader) {
-        runUnboundedListAdvisory(loader);
+        runRoutesUnguardedAdvisory(loader);
         if (advisoriesDone || noFieldLint || "1".equals(System.getenv(FieldLint.ENV_OPT_OUT))) return;
         List<FieldLint.Finding> findings = new ArrayList<>();
         try {
@@ -349,24 +353,31 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
     }
 
     /**
-     * Advisory {@code unbounded-list-pages}: a project that generates REST controllers and sets no
-     * {@code api.pagination} has list routes that answer 50 rows when {@code limit} is omitted and
-     * accept any {@code limit}. Never fails the build.
+     * Advisory {@code WARN_ROUTES_UNGUARDED} (ADR-0066 Amendment 1): a project that wires a
+     * {@code routes} or {@code service-routes} generator and omits {@code api.guard} in
+     * {@code .metaobjects/config.json} serves open CRUD routes by default. Explicit
+     * {@code "required"} or {@code "open"} silences it. Never fails the build.
      */
-    private void runUnboundedListAdvisory(MetaDataLoader loader) {
-        if (unboundedListAdvisoryDone) return;
-        unboundedListAdvisoryDone = true;
+    private void runRoutesUnguardedAdvisory(MetaDataLoader loader) {
+        if (routesUnguardedAdvisoryDone) return;
+        routesUnguardedAdvisoryDone = true;
         try {
-            if (loader.getRoot().getApiSettings().hasPagination()) return;
+            if (loader.getRoot().getApiSettings().hasGuard()) return;
             boolean generatesRoutes = false;
             for (GeneratorParam g : getGenerators() != null ? getGenerators() : List.<GeneratorParam>of()) {
                 String name = g.getClassname();
-                if (name != null && name.endsWith("ControllerGenerator")) generatesRoutes = true;
+                if (name == null) continue;
+                String stable = RequiresCheck.generatorName(name);
+                if ("routes".equals(stable) || "service-routes".equals(stable)) {
+                    generatesRoutes = true;
+                    break;
+                }
             }
             if (!generatesRoutes) return;
-            getLog().warn("metaobjects:verify — unbounded-list-pages (advisory — does not fail the build): "
-                    + "generated list routes take any limit and have no project-wide page size; "
-                    + "set api.pagination ({\"defaultLimit\": 50, \"maxLimit\": 1000}) in .metaobjects/config.json.");
+            getLog().warn(PREFIX + "WARN_ROUTES_UNGUARDED (advisory — does not fail the build): "
+                    + "generated routes have no api.guard setting in .metaobjects/config.json and default to open; "
+                    + "set \"api\": { \"guard\": \"required\" } to guard every derived CRUD route with a policy and Actors bean, "
+                    + "or \"guard\": \"open\" to silence this warning.");
         } catch (RuntimeException e) {
             // an advisory never breaks verify
         }
@@ -567,7 +578,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
         MetaDataLoader loader = createLoader(projectClassLoader);
         // The same model refusals the generate goal makes before any generator runs: a model
         // gen refuses must not verify clean.
-        MetaDataGeneratorMojo.refuseModelCollisions(loader);
+        GeneratorSuite.refuseModelCollisions(loader);
         runFieldLintAdvisory(loader);
         int requirementErrors = runRequirementGate(loader);
 
@@ -602,7 +613,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
             if (scratch != null && !scratch.isEmpty() && Files.isDirectory(Path.of(scratch))) {
                 tempRoot = Files.createTempDirectory(Path.of(scratch), "metaobjects-verify");
             } else {
-                tempRoot = Files.createTempDirectory("metaobjects-verify");
+                tempRoot = Files.createTempDirectory(systemTempDir(), "metaobjects-verify");
             }
         } catch (IOException e) {
             throw new MojoExecutionException("Could not create temp dir for verify", e);
@@ -736,6 +747,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
                                              List<GenTarget> targets, Path projectRoot, boolean announce) {
         List<GeneratorParam> params = getGenerators();
         try (GeneratedFileWriter.Run capture = GeneratedFileWriter.beginCaptureRun()) {
+            capture.fetchParsersWith(parserLibraries());
             if (loader != null) capture.readModelText(loader.getRoot());
             if (projectRoot != null) {
                 Map<Path, Path> realDirByRendered = new LinkedHashMap<>();
@@ -744,7 +756,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
                 capture.carryCommittedFiles(committedFilesBeside(
                         projectRoot.resolve(".metaobjects").resolve(".gen-state"), projectRoot, false));
             }
-            for (int i : runOrder(generatorImpls)) {
+            for (int i : GeneratorSuite.runOrder(generatorImpls)) {
                 Generator gen = generatorImpls.get(i);
                 if (announce) getLog().info("MetaData Verify Mojo > Regenerating (in memory): " + gen.getClass().getName());
                 GeneratorParam param = params != null && i < params.size() ? params.get(i) : null;

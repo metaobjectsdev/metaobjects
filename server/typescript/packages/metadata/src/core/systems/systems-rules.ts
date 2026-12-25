@@ -24,6 +24,16 @@
 //            import of a batch API it provides: it runs in every calendar period
 //            of the @frequency (UTC; a week starts on Monday), and, for an export
 //            with @availableBy, at or before that time within the period.     ERR_SCHEDULE_BREAKS_PROMISE
+// security   A browser or device client (app.client) holds no direct resource
+//            grant (database, bucket, cache, queue, stream, document, search),
+//            directly or through a @memberOf group.                           ERR_CLIENT_STORE_GRANT
+//            A running service (app.service) does not run as a role holding
+//            grant.rdb @access: owner (advisory; keep owner on migrations).   WARN_SERVICE_RUNS_AS_OWNER
+//            A declared credential is not presented by two or more distinct
+//            roles of the system (advisory).                                  WARN_CREDENTIAL_SHARED
+//            A grant.api on an API with more than one operation lists the
+//            operations it needs in @operations rather than granting all of
+//            them (advisory).                                                 WARN_GRANT_ALL_OPERATIONS
 //
 // "Own sources" is every top-level node whose package no dependency owns and that no
 // reference source alone declares (MetaRoot.importedPackages, MetaRoot.referenceNodes). A
@@ -39,7 +49,7 @@ import type { MetaRoot } from "../../shared/meta-root.js";
 import type { ModelRule, ModelRuleFinding } from "../../model-rules.js";
 import { lookupReference } from "../../loader/symbol-table.js";
 import { packageOfResolutionKey } from "../../naming.js";
-import { TYPE_API, TYPE_FIELD, TYPE_OBJECT, TYPE_SOURCE, TYPE_OPERATION } from "../../shared/base-types.js";
+import { TYPE_API, TYPE_CREDENTIAL, TYPE_FIELD, TYPE_OBJECT, TYPE_SOURCE, TYPE_OPERATION } from "../../shared/base-types.js";
 import {
   API_SUBTYPE_BATCH,
   API_SUBTYPE_EVENTING,
@@ -61,15 +71,21 @@ import {
   APP_ATTR_PROVIDES,
   APP_ATTR_RUNS_AS,
   APP_ATTR_SCHEDULE,
+  APP_SUBTYPE_CLIENT,
   APP_SUBTYPE_JOB,
+  APP_SUBTYPE_SERVICE,
   GRANT_ACCESS_OWNER,
   GRANT_ATTR_ACCESS,
+  GRANT_ATTR_API,
+  GRANT_ATTR_CREDENTIAL,
   GRANT_ATTR_MAINTAIN,
+  GRANT_ATTR_OPERATIONS,
   GRANT_ATTR_RESOURCE,
   GRANT_ATTR_SCHEMA,
   GRANT_SUBTYPE_API,
   GRANT_SUBTYPE_RDB,
   RESOURCE_ATTR_CARRIES,
+  ROLE_ATTR_CREDENTIAL,
   ROLE_ATTR_MEMBER_OF,
   TYPE_APP,
   TYPE_GRANT,
@@ -104,10 +120,19 @@ export const WARN_MATVIEW_NEVER_REFRESHED = "WARN_MATVIEW_NEVER_REFRESHED";
 export const ERR_EXTRACT_SHAPE_MISMATCH = "ERR_EXTRACT_SHAPE_MISMATCH";
 /** A job's schedule cannot keep the frequency or the time an export or import of its API promises. */
 export const ERR_SCHEDULE_BREAKS_PROMISE = "ERR_SCHEDULE_BREAKS_PROMISE";
+/** An `app.client` runs as a role that holds a grant on a backing resource (database, bucket, cache, etc.). */
+export const ERR_CLIENT_STORE_GRANT = "ERR_CLIENT_STORE_GRANT";
+/** An `app.service` runs as a role that holds `grant.rdb @access: owner`. */
+export const WARN_SERVICE_RUNS_AS_OWNER = "WARN_SERVICE_RUNS_AS_OWNER";
+/** A declared credential is presented by two or more distinct roles of its system. */
+export const WARN_CREDENTIAL_SHARED = "WARN_CREDENTIAL_SHARED";
+/** A `grant.api` omits `@operations` on an API that declares more than one operation. */
+export const WARN_GRANT_ALL_OPERATIONS = "WARN_GRANT_ALL_OPERATIONS";
 
 export const SYSTEMS_RULE_APIS = "apis";
 export const SYSTEMS_RULE_EXTRACTS = "extracts";
 export const SYSTEMS_RULE_SCHEDULES = "schedules";
+export const SYSTEMS_RULE_SECURITY = "security";
 
 
 // ---------------------------------------------------------------------------
@@ -521,6 +546,115 @@ export function* schedulesFindings(root: MetaRoot): Iterable<ModelRuleFinding> {
 }
 
 // ---------------------------------------------------------------------------
+// security
+// ---------------------------------------------------------------------------
+
+/** Every grant (resolving, ADR-0039) held by `role` or any group it belongs to via `@memberOf`. */
+function heldGrants(role: MetaData): MetaData[] {
+  return rolesHeldBy(role).flatMap((r) => r.children().filter((c) => c.type === TYPE_GRANT));
+}
+
+/** Distinct declared credentials `role` presents directly (`role @credential`) or on any `grant.api`. */
+function presentedCredentials(role: MetaData): MetaData[] {
+  const out: MetaData[] = [];
+  const add = (c: MetaData | undefined): void => {
+    if (c !== undefined && !out.includes(c)) out.push(c);
+  };
+  add(resolveFirst(role, ROLE_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
+  // ADR-0039: resolving, the grants the role effectively holds.
+  for (const g of role.children()) {
+    if (g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_API) {
+      add(resolveFirst(g, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
+    }
+  }
+  return out;
+}
+
+export function* securityFindings(root: MetaRoot): Iterable<ModelRuleFinding> {
+  for (const system of systems(root)) {
+    if (!isOwn(root, system)) continue;
+    const apps = membersOf(system, TYPE_APP);
+    const roles = membersOf(system, TYPE_ROLE);
+
+    // 1. A browser/device client must not hold a direct grant on a backing resource.
+    for (const app of apps) {
+      if (app.subType !== APP_SUBTYPE_CLIENT) continue;
+      const role = resolveFirst(app, APP_ATTR_RUNS_AS, TYPE_ROLE);
+      if (role === undefined) continue;
+      for (const g of heldGrants(role)) {
+        if (g.subType === GRANT_SUBTYPE_API) continue;
+        const resource = resolveFirst(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE);
+        if (resource === undefined) continue;
+        yield finding(
+          "error",
+          ERR_CLIENT_STORE_GRANT,
+          app,
+          `client app "${address(app)}" runs as role "${address(role)}", which holds a ${kind(g)} on resource "${address(resource)}". A browser or device client cannot safely hold a store credential; remove the resource grant and call a service API with grant.api instead.`,
+        );
+      }
+    }
+
+    // 2. A long-running service should not run as a schema owner.
+    for (const app of apps) {
+      if (app.subType !== APP_SUBTYPE_SERVICE) continue;
+      const role = resolveFirst(app, APP_ATTR_RUNS_AS, TYPE_ROLE);
+      if (role === undefined) continue;
+      for (const g of heldGrants(role)) {
+        if (g.subType !== GRANT_SUBTYPE_RDB || g.attr(GRANT_ATTR_ACCESS) !== GRANT_ACCESS_OWNER) continue;
+        const resource = resolveFirst(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE);
+        if (resource === undefined) continue;
+        const schema = stringAttr(g, GRANT_ATTR_SCHEMA);
+        const where = `resource "${address(resource)}"${schema === undefined ? "" : ` (schema ${schema})`}`;
+        yield finding(
+          "warn",
+          WARN_SERVICE_RUNS_AS_OWNER,
+          app,
+          `service "${address(app)}" runs as role "${address(role)}", which holds @${GRANT_ATTR_ACCESS}: ${GRANT_ACCESS_OWNER} on ${where}. A running service should hold readWrite or read; keep @${GRANT_ATTR_ACCESS}: ${GRANT_ACCESS_OWNER} on a separate migration role.`,
+        );
+      }
+    }
+
+    // 3. A declared credential shared by two or more distinct roles.
+    const holdersByCredential = new Map<MetaData, MetaData[]>();
+    for (const role of roles) {
+      for (const cred of presentedCredentials(role)) {
+        holdersByCredential.set(cred, [...(holdersByCredential.get(cred) ?? []), role]);
+      }
+    }
+    for (const cred of membersOf(system, TYPE_CREDENTIAL)) {
+      const holders = holdersByCredential.get(cred) ?? [];
+      if (holders.length <= 1) continue;
+      yield finding(
+        "warn",
+        WARN_CREDENTIAL_SHARED,
+        cred,
+        `credential "${address(cred)}" is shared by ${holders.length} roles (${holders.map(address).join(", ")}). Give each identity its own credential so one can be rotated or revoked without affecting the others.`,
+      );
+    }
+
+    // 4. A grant.api omitting @operations on an API with more than one operation.
+    for (const role of roles) {
+      // ADR-0039: resolving, the grants the role effectively holds.
+      for (const g of role.children()) {
+        if (g.type !== TYPE_GRANT || g.subType !== GRANT_SUBTYPE_API) continue;
+        if (refList(g, GRANT_ATTR_OPERATIONS).length > 0) continue;
+        const api = resolveFirst(g, GRANT_ATTR_API, TYPE_API);
+        if (api === undefined) continue;
+        // ADR-0039: resolving, the API's effective operations.
+        const ops = api.children().filter((c) => c.type === TYPE_OPERATION);
+        if (ops.length <= 1) continue;
+        yield finding(
+          "warn",
+          WARN_GRANT_ALL_OPERATIONS,
+          role,
+          `role "${address(role)}" holds a grant.api on "${api.resolutionKey()}" with no @${GRANT_ATTR_OPERATIONS}, granting all ${ops.length} operations. List the operations this role needs in @${GRANT_ATTR_OPERATIONS}.`,
+        );
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // The rules the systems provider registers, in order
 // ---------------------------------------------------------------------------
 
@@ -542,4 +676,11 @@ export const schedulesRule: ModelRule = {
   id: SYSTEMS_RULE_SCHEDULES,
   description: "ADR-0070: a scheduled job runs often enough, and early enough, to keep each export and import of the batch APIs it provides.",
   check: (root) => [...schedulesFindings(root)],
+};
+
+export const securityRule: ModelRule = {
+  id: SYSTEMS_RULE_SECURITY,
+  description:
+    "ADR-0070: a client app holds no backing-store grant, a running service does not own a database schema, a declared credential is not shared by two roles, and a grant.api over a multi-operation API names its operations.",
+  check: (root) => [...securityFindings(root)],
 };

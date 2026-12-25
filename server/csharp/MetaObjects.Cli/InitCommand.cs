@@ -135,9 +135,9 @@ public static class InitCommand
     /// <summary>The project config a new project starts with: files written under their metadata
     /// package, each packaged type in its package's namespace, and the new-project settings TypeScript
     /// <c>meta init</c> writes: <c>migrate.foreignKeyIndexes</c> on, <c>verify.handEdits</c> "fail", a
-    /// page size on every generated list route, and <c>api.unknownFields</c> written out at its default
-    /// so the choice is visible. An existing config is the project's and is never edited, so an
-    /// upgraded project gains none of them.</summary>
+    /// page size on every generated list route, <c>api.unknownFields</c> written out at its default so
+    /// the choice is visible, and <c>api.guard</c> set to <c>"required"</c> (ADR-0066 Amendment 1). An
+    /// existing config is the project's and is never edited, so an upgraded project gains none of them.</summary>
     public const string ConfigRel = ".metaobjects/config.json";
 
     public static readonly string ConfigJson =
@@ -146,7 +146,7 @@ public static class InitCommand
         "  \"verify\": {\n    \"handEdits\": \"fail\"\n  },\n" +
         "  \"api\": {\n    \"pagination\": {\n" +
         $"      \"defaultLimit\": {ApiSettings.InitDefaultLimit},\n      \"maxLimit\": {ApiSettings.InitMaxLimit}\n" +
-        "    },\n    \"unknownFields\": \"reject\"\n  }\n}\n";
+        "    },\n    \"unknownFields\": \"reject\",\n    \"guard\": \"required\"\n  }\n}\n";
 
     public static IReadOnlyList<string> Run(string root, bool withDocs = false)
     {
@@ -170,7 +170,7 @@ public static class InitCommand
             File.WriteAllText(configPath, ConfigJson);
             lines.Add(
                 $"  wrote {ConfigRel} (outputLayout \"package\", packageNamespaces true, migrate.foreignKeyIndexes true, verify.handEdits \"fail\", api.pagination " +
-                $"{ApiSettings.InitDefaultLimit}/{ApiSettings.InitMaxLimit}, api.unknownFields \"reject\")");
+                $"{ApiSettings.InitDefaultLimit}/{ApiSettings.InitMaxLimit}, api.unknownFields \"reject\", api.guard \"required\")");
         }
         lines.Add("");
         lines.Add(

@@ -180,6 +180,7 @@ def test_the_bundled_providers_register_core_and_systems_rules() -> None:
         ("metaobjects-systems-core", "apis"),
         ("metaobjects-systems-core", "extracts"),
         ("metaobjects-systems-core", "schedules"),
+        ("metaobjects-systems-core", "security"),
     ]
     # A clean model finds nothing.
     assert check_model_rules(result.root).diagnostics == []

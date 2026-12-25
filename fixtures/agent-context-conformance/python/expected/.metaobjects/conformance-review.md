@@ -94,7 +94,8 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   `@dbColumnType` (hand native-type override), `@example` / `@instruction` (hand prompt
   hints), `@xmlText` (hand XML-text mapping). The `@db.indexed` attr suppresses the
   *`@filterable`-without-index* Loader warning (you assert the column is indexed by other
-  means); it is a dotted attr name but canonical JSON still authors it WITH the sigil:
+  means; it creates no index, which `index.lookup` does); it is a dotted
+  attr name but canonical JSON still authors it WITH the sigil:
   `"@db.indexed": true`.
 - *Layers: persistence.* **`source.rdb`** (`@table`, `@schema`) — hunt hard-coded physical table/schema names that
   diverge from the default naming the source models, AND any physical table/column/schema
@@ -264,6 +265,30 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   these doc attrs flow into JSDoc / XML-doc / Postgres `COMMENT` / Mermaid doc-gen, and
   `@deprecated` / `@replacedBy` model lifecycle the codebase tracks by hand. (`@notes` is the
   internal-only rationale slot — never emitted to user-facing doc-gen.)
+- *Layers: api, service.* **Authorization typed into a handler (`handwritten-authorization-check`)** — hunt
+  permission or role checks (`if (user.role !== …)`, `requirePermission(…)`) written inside a
+  route or controller, and hand-coded API handlers added for owner-scoped or permissioned
+  actions instead of declaring an `operation.command` or `operation.query` with `@permission`
+  (served by `service` and `service-routes`). Authentication mechanisms (token or session
+  verification, resolving the actor) stay bespoke; authorization points belong on declared
+  operations so the generated shell asks the policy and only the body (reading the actor)
+  stays project code.
+- *Layers: api, service.* **Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a
+  framework authentication guard when the model does not intend them to be public, and hunt
+  stock CRUD mounted open over user-owned rows (narrowing to `list` and `get` still
+  leaks them) instead of excluding the entity from the stock routes and service generators
+  (and regenerating) and declaring an owner-scoped `operation.query` or
+  `operation.command` with `@permission` whose body filters by the actor.
+- *Layers: api, service.* **Credentials on the wire and secrets in code** — hunt password or credential fields
+  returned by an API, accepted on create/update, or filtered/sorted in project code (generated
+  routes exclude `view.password` fields automatically), and hunt secret values stored in code,
+  settings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.
+- *Layers: api, capability, service.* **Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or
+  route-inventory coverage on guarded generated routes: the `security-tests` generator derives
+  one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
+  the exact permission), a `400 limit_too_large` check on every paginated list, and a
+  route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
+  exposes no route table).
 - *Layers: every change.* **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`
   + `@dbColumnType: jsonb` is the SANCTIONED untyped-column escape hatch (emits `unknown`,
   gated by every port's API-contract conformance tests) — never a finding on sight. It is a
@@ -324,6 +349,7 @@ job is a finding.
 - **Web form widgets** (in TypeScript only). Audit the other widgets only where the web client consumes them.
 - **Data grids from a layout** (in TypeScript only). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
 - **Business rules enforced in a generated service layer** (in TypeScript and Rust only). The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
+- **A typed client of an API's declared operations** (in TypeScript only). Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.
 - **Business-rule names and persistence-free contract types** (in TypeScript, C# and Rust only). A port without these generators has no rule-name constants or contract types to point at: hand-written names and operation types there are expected. The declarations still drive `verify`.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.
@@ -331,6 +357,8 @@ job is a finding.
 - **Data residency rules and the address list** (in TypeScript only). The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected.
 - **Web forms, grids and data hooks** (in TypeScript only). The web client generators run from the Node `meta` CLI for a project on any backend.
 - **Record-admin screens through a UI component map** (in TypeScript only). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
+- **Audit history of the generated services' writes** (in TypeScript only). Only TypeScript generates the rows. On another port the library's table is available and the application writes to it; check that it does so in the transaction of the change.
+- **Generated authorization policy over the iam library's roles** (in TypeScript only). Only TypeScript generates it. On another port the application's own policy behind the generated guard is expected; a hand-kept permission list is still worth checking against the generated code.
 - **The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)** (in TypeScript, C# and Rust only). Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.
 
 

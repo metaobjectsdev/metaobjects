@@ -109,7 +109,8 @@ function serviceSentence(contentRoot: string, stack: Stack): string {
   const inStack = portsInStack(contentRoot, stack, SERVICE_ROW);
   const names = portDisplayNames(contentRoot);
   if (inStack.length === 0) {
-    return "No port in this stack generates a service layer: the service that enforces them is yours, and `verify` still checks the declarations.";
+    return "The generated `service` and `service-routes` shells serve declared operations and ask their `@permission` points. " +
+      "No port in this stack generates a business-rules service layer: only transitions and state rules need your own service code, and `verify` still checks the declarations.";
   }
   const wire = !inStack.includes("typescript")
     ? ""

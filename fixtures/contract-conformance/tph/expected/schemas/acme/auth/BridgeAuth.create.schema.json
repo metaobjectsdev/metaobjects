@@ -10,7 +10,10 @@
       "maxLength": 80
     },
     "issuedCurrency": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "maxLength": 3
     },
     "quantity": {

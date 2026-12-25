@@ -1,0 +1,22 @@
+{
+  "api/src/generated/Customer.ts": {
+    "hash": "36a8b752f197b174957d0491e1aa502e6587458519c1a0ac9954ce8a2d09ad1a",
+    "generatedBy": "entity-file",
+    "sourceNode": "crm::Customer"
+  },
+  "api/src/generated/WelcomePayload.ts": {
+    "hash": "f3f7ac4271ee0bbf7e9385534832346413bd3744e97f3c9abb54f8ec9a9e3cfe",
+    "generatedBy": "entity-file",
+    "sourceNode": "crm::WelcomePayload"
+  },
+  "worker/generated/Customer.py": {
+    "hash": "47f35ed705f308ae20647bf9551a6ce47a73ff435778c1a565b45998e01224ec",
+    "generatedBy": "entity",
+    "sourceNode": "crm::Customer"
+  },
+  "worker/generated/WelcomePayload.py": {
+    "hash": "636eafb2123affd2aa496bc36499d66944bb4d23d12d4aa6398f42a710ea5ff7",
+    "generatedBy": "entity",
+    "sourceNode": "crm::WelcomePayload"
+  }
+}

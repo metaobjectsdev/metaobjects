@@ -9,26 +9,34 @@ import com.metaobjects.generator.kotlin.KotlinTypeMapper
 import com.metaobjects.generator.kotlin.PackageMapping
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
 
+import com.metaobjects.config.ApiSettings
 import com.metaobjects.generator.FileEmittingGenerator
 import com.metaobjects.generator.FileEmittingGenerator.EmittedFile
+import com.metaobjects.generator.util.CrudPermissions
 import com.metaobjects.generator.util.OperationWalk
+import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.OperationWalk.Operation
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.`object`.MetaObject
+import java.util.TreeMap
+import java.util.TreeSet
 
 /**
- * The service shells of a model's declared operations (ADR-0066 §1, ADR-0067 layer 4), one set per
- * metadata package with an `operation.command` or `operation.query`: the Kotlin twin of Java's
+ * The service shells of a model's declared operations (ADR-0066 §1, ADR-0067 layer 4) and, under
+ * `api.guard: required` (ADR-0066 Amendment 1), the per-package `<Stem>Policy<A>` and
+ * `MetaOperations.kt` for derived CRUD permission points: the Kotlin twin of Java's
  * `SpringServiceGenerator` and of the declared-operation half of TypeScript's `service` generator.
  *
  * - `<Stem>Bodies<A>`: the interface the project implements, one function per operation, taking
  *   its validated input, the list query of a `@many` query and a `BodyContext<A>` (the actor, the
  *   addressed key, `refuse(code)`).
- * - `<Stem>Policy<A>`: written when an operation asks a permission; the project's answer to whether
- *   the actor may pass a permission point.
- * - `<Stem>Service<A>`: generated, never hand-edited. Each operation asks the policy (403
- *   `forbidden`; a `@public` operation asks nothing), then calls its body with the errors it may
- *   refuse with (409). The `service-routes` generator mounts it.
+ * - `<Stem>Policy<A>`: written when an operation asks a permission or, under `api.guard: required`,
+ *   when the package has REST-served objects; the project's answer to whether the actor may pass a
+ *   permission point.
+ * - `<Stem>Service<A>`: generated, never hand-edited. Each operation asks the policy (401
+ *   `unauthenticated` with no actor, 403 `forbidden` with an actor; a `@public` operation asks
+ *   nothing), then calls its body with the errors it may refuse with (409). The `service-routes`
+ *   generator mounts it.
  * - `MetaOperations.kt`: the package's `ServiceRefusal`, `BodyContext` and `PermissionRequest`.
  *
  * Derived CRUD and lifecycle transitions are not served here: the JVM ports have no service layer
@@ -41,19 +49,46 @@ import com.metaobjects.`object`.MetaObject
 open class KotlinServiceGenerator : FileEmittingGenerator() {
 
     override fun generate(loader: MetaDataLoader): List<EmittedFile> {
-        val files = ArrayList<EmittedFile>()
+        TenancyRefusal.refuseDataAccess(this, loader)
+        val guardRequired = ApiSettings.of(loader.root).isGuardRequired
+        val opPackages = TreeMap<String, OperationWalk.Package>()
         for (pkg in OperationWalk.packagesOf(loader.root)) {
-            val ktPkg = PackageMapping.toKotlin(pkg.pkg())
-            val stem = OperationWalk.serviceStem(pkg.pkg())
+            opPackages[pkg.pkg()] = pkg
+        }
+        val crudByPackage: Map<String, Set<String>> = if (guardRequired) {
+            CrudPermissions.permissionsByPackage(loader)
+        } else {
+            emptyMap()
+        }
+        val allPackages = TreeSet<String>(opPackages.keys).apply { addAll(crudByPackage.keys) }
+
+        val files = ArrayList<EmittedFile>()
+        for (pkgName in allPackages) {
+            val pkg = opPackages[pkgName]
+            val ktPkg = PackageMapping.toKotlin(pkgName)
+            val stem = OperationWalk.serviceStem(pkgName)
             val dir = if (ktPkg.isEmpty()) "" else ktPkg.replace('.', '/') + "/"
-            for (op in pkg.operations()) {
-                op.input()?.let { KotlinNaming.requireReferenceable(ktPkg, it, "operation ${op.name()}") }
-                op.output()?.let { KotlinNaming.requireReferenceable(ktPkg, it, "operation ${op.name()}") }
+            val policyPerms = LinkedHashSet<String>()
+            if (pkg != null) {
+                for (op in pkg.operations()) {
+                    op.input()?.let { KotlinNaming.requireReferenceable(ktPkg, it, "operation ${op.name()}") }
+                    op.output()?.let { KotlinNaming.requireReferenceable(ktPkg, it, "operation ${op.name()}") }
+                }
+                policyPerms.addAll(permissions(pkg))
             }
-            files += EmittedFile(dir + "$SUPPORT_FILE.kt", support(ktPkg))
-            files += EmittedFile(dir + "${stem}Bodies.kt", bodies(pkg, ktPkg, stem))
-            if (permissions(pkg).isNotEmpty()) files += EmittedFile(dir + "${stem}Policy.kt", policy(pkg, ktPkg, stem))
-            files += EmittedFile(dir + "${stem}Service.kt", service(pkg, ktPkg, stem))
+            crudByPackage[pkgName]?.let { policyPerms.addAll(it) }
+            if (pkg != null || policyPerms.isNotEmpty()) {
+                files += EmittedFile(dir + "$SUPPORT_FILE.kt", support(ktPkg))
+            }
+            if (pkg != null) {
+                files += EmittedFile(dir + "${stem}Bodies.kt", bodies(pkg, ktPkg, stem))
+            }
+            if (policyPerms.isNotEmpty()) {
+                files += EmittedFile(dir + "${stem}Policy.kt", policy(pkgName, policyPerms, ktPkg, stem))
+            }
+            if (pkg != null) {
+                files += EmittedFile(dir + "${stem}Service.kt", service(pkg, ktPkg, stem))
+            }
         }
         return files
     }
@@ -64,8 +99,10 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
 
     private fun newWriter(ktPkg: String): KotlinWriter = KotlinWriter().packageName(ktPkg)
 
-    private fun label(pkg: OperationWalk.Package): String =
-        if (pkg.pkg().isEmpty()) "the model's root package" else "package ${pkg.pkg()}"
+    private fun label(pkg: String): String =
+        if (pkg.isEmpty()) "the model's root package" else "package $pkg"
+
+    private fun label(pkg: OperationWalk.Package): String = label(pkg.pkg())
 
     /** `<Stem>Bodies<A>`: the interface the project implements. */
     protected open fun bodies(pkg: OperationWalk.Package, ktPkg: String, stem: String): String {
@@ -105,12 +142,17 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
     }
 
     /** `<Stem>Policy<A>`: whether the actor may pass a permission point. */
-    protected open fun policy(pkg: OperationWalk.Package, ktPkg: String, stem: String): String {
+    protected open fun policy(pkg: OperationWalk.Package, ktPkg: String, stem: String): String =
+        policy(pkg.pkg(), permissions(pkg), ktPkg, stem)
+
+    /** `<Stem>Policy<A>`: whether the actor may pass a permission point. */
+    protected open fun policy(pkgName: String, policyPerms: Set<String>, ktPkg: String, stem: String): String {
         val w = newWriter(ktPkg)
         w.doc(
-            "GENERATED — the policy of ${label(pkg)} (ADR-0066 §1). Do not hand-edit; regenerated from",
-            "metadata. Implement it: who holds a permission is data, and what the policy decides is code.",
-            "Asked before an operation's body runs; refusing answers 403 `forbidden`.",
+            "GENERATED — the policy of ${label(pkgName)} (ADR-0066 §1, Amendment 1). Do not hand-edit;",
+            "regenerated from metadata. Implement it: who holds a permission is data, and what the policy",
+            "decides is code. Refusing answers 401 `unauthenticated` when no actor is present and 403",
+            "`forbidden` when an actor is present.",
             "",
             "@param A the actor type the project resolves from a request",
         )
@@ -119,8 +161,8 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
             w.line("fun allows(request: PermissionRequest<A>): Boolean")
             w.blank()
             w.block("companion object {") {
-                w.doc("Every permission an operation of the package asks about.")
-                w.line("val PERMISSIONS: Set<String> = setOf(" + permissions(pkg).joinToString(", ") { KotlinWriter.str(it) } + ")")
+                w.doc("Every permission point of the package.")
+                w.line("val PERMISSIONS: Set<String> = setOf(" + policyPerms.joinToString(", ") { KotlinWriter.str(it) } + ")")
             }
         }
         return w.toString()
@@ -148,9 +190,11 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
             }
             if (hasPolicy) {
                 w.blank()
-                w.doc("Ask the policy; refused, the operation answers 403 `forbidden`.")
+                w.doc("Ask the policy; refused, the operation answers 401 `unauthenticated` with no actor or 403 `forbidden` with one.")
                 w.block("protected open fun check(permission: String, actor: A, key: Any?, input: Any?) {") {
-                    w.line("if (!policy.allows(PermissionRequest(permission, actor, key, input))) throw ServiceRefusal.forbidden()")
+                    w.block("if (!policy.allows(PermissionRequest(permission, actor, key, input))) {") {
+                        w.line("throw if (actor == null) ServiceRefusal.unauthenticated() else ServiceRefusal.forbidden()")
+                    }
                 }
             }
         }
@@ -196,6 +240,9 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
                 val body: Map<String, Any?> = java.util.Collections.unmodifiableMap(LinkedHashMap(body))
 
                 companion object {
+                    /** 401: the policy refused the permission point and no actor is present. */
+                    fun unauthenticated(): ServiceRefusal = ServiceRefusal(401, mapOf("error" to "unauthenticated"))
+
                     /** 403: the policy refused the permission point. */
                     fun forbidden(): ServiceRefusal = ServiceRefusal(403, mapOf("error" to "forbidden"))
 

@@ -35,6 +35,15 @@ import {
   PAGINATION_KEY_MAX_LIMIT,
   API_KEY_UNKNOWN_FIELDS,
   UNKNOWN_FIELDS_MODES,
+  API_KEY_GUARD,
+  API_GUARD_MODES,
+  type ApiGuardMode,
+  TENANCY_KEY_OWNED_BY,
+  TENANCY_KEY_SHARED,
+  TENANCY_KEY_SHARED_DEFAULTS,
+  TENANCY_KEY_TENANT,
+  CONFIG_KEY_APPEND_ONLY,
+  type TenancySettings,
   type ApiPagination,
   type UnknownFieldsMode,
 } from "@metaobjectsdev/metadata";
@@ -206,6 +215,14 @@ function pageSizeNumber(key: string) {
   return z.number({ error }).int({ error }).positive({ error }).max(PAGE_SIZE_MAX, { error });
 }
 
+/** An object's full name in the `tenancy` block (`acme::orders::Order`), refused by its key. */
+function objectName(key: string) {
+  const error = `"tenancy.${key}" must name objects by their full name, such as "acme::orders::Order"`;
+  return z.string({ error }).min(1, { error });
+}
+
+const APPEND_ONLY_NAME = `"${CONFIG_KEY_APPEND_ONLY}" must name objects by their full name, such as "acme::orders::Order"`;
+
 export const ConfigSchema = z.object({
   schema_version: z.literal(1),
   pending_in_git: z.boolean().default(true),
@@ -262,6 +279,9 @@ export const ConfigSchema = z.object({
    * `requirements.missing`: `warn` (default) lets the requirement gate advise a project that
    * declares writable entities and no requirement of its own; `off` silences it. Never fails a
    * build; read by every port's config reader.
+   * `tenancy.globalKeys`: the `identity.secondary` keys of a tenant's objects that are unique
+   * across all tenants on purpose, as `acme::User.byEmail` (ADR-0072). Each silences one advisory,
+   * and an entry that names no key is reported. Only the TypeScript `meta verify` acts on it.
    */
   verify: z
     .strictObject({
@@ -274,9 +294,12 @@ export const ConfigSchema = z.object({
       requirements: z.strictObject({
         missing: z.enum(VERIFY_REQUIREMENTS_MISSING).optional(),
       }).optional(),
+      tenancy: z.strictObject({
+        globalKeys: z.array(z.string().min(1)).optional(),
+      }).optional(),
     }, {
       error: (iss) => iss.code === "unrecognized_keys"
-        ? `"verify" has an unknown key "${iss.keys[0]}" (expected "handEdits", "lifecycle" or "requirements")`
+        ? `"verify" has an unknown key "${iss.keys[0]}" (expected "handEdits", "lifecycle", "requirements" or "tenancy")`
         : iss.code === "invalid_type" ? `"verify" must be an object` : undefined,
     })
     .optional(),
@@ -360,8 +383,8 @@ export const ConfigSchema = z.object({
   /**
    * The page size of the generated list routes. `pagination.defaultLimit` is how many rows a list
    * with no `limit` returns; an explicit `limit` above `pagination.maxLimit` is refused with
-   * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent means no default and no ceiling,
-   * as before. `meta init` writes 50 and 1000.
+   * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent, lists still default to 50 rows
+   * and refuse a `limit` above 1000. `meta init` writes 50 and 1000.
    *
    * `unknownFields` is what a generated create, PUT or PATCH route does with a body key the
    * entity does not declare: `reject` (the default, also when absent) answers
@@ -390,10 +413,48 @@ export const ConfigSchema = z.object({
           error: `"api.${API_KEY_UNKNOWN_FIELDS}" must be ${UNKNOWN_FIELDS_MODES.map((m) => `"${m}"`).join(" or ")}`,
         })
         .optional(),
+      guard: z
+        .enum(API_GUARD_MODES, {
+          error: `"api.${API_KEY_GUARD}" must be ${API_GUARD_MODES.map((m) => `"${m}"`).join(" or ")}`,
+        })
+        .optional(),
     }, {
       error: (iss) => iss.code === "unrecognized_keys"
-        ? `"api" has an unknown key "${iss.keys[0]}" (expected "${API_KEY_PAGINATION}" or "${API_KEY_UNKNOWN_FIELDS}")`
+        ? `"api" has an unknown key "${iss.keys[0]}" (expected "${API_KEY_PAGINATION}", "${API_KEY_UNKNOWN_FIELDS}" or "${API_KEY_GUARD}")`
         : iss.code === "invalid_type" ? `"api" must be an object` : undefined,
+    })
+    .optional(),
+  /**
+   * Tenant scoping (ADR-0072). `tenant` is the entity that separates one customer from another;
+   * which field of an object holds its tenant is derived from the object's `identity.reference`.
+   * `shared` lists the objects every tenant reads and none writes, `sharedDefaults` the objects
+   * holding built-in rows beside one tenant's own, and `ownedBy` names the owning field where an
+   * object references the tenant more than once. Absent, no generated output changes. Read by
+   * every port's config reader: a port that does not generate tenant scoping refuses to generate
+   * data access while it is set.
+   */
+  tenancy: z
+    .strictObject({
+      tenant: objectName(TENANCY_KEY_TENANT),
+      shared: z.array(objectName(TENANCY_KEY_SHARED)).optional(),
+      ownedBy: z.record(z.string().min(1), z.string({
+        error: `"tenancy.${TENANCY_KEY_OWNED_BY}" must map an object's full name to a field name`,
+      }).min(1)).optional(),
+      sharedDefaults: z.array(objectName(TENANCY_KEY_SHARED_DEFAULTS)).optional(),
+    }, {
+      error: (iss) => iss.code === "unrecognized_keys"
+        ? `"tenancy" has an unknown key "${iss.keys[0]}" (expected "${TENANCY_KEY_TENANT}", "${TENANCY_KEY_SHARED}", "${TENANCY_KEY_OWNED_BY}" or "${TENANCY_KEY_SHARED_DEFAULTS}")`
+        : iss.code === "invalid_type" ? `"tenancy" must be an object` : undefined,
+    })
+    .optional(),
+  /**
+   * Objects whose rows are only ever added (ADR-0074, preview): the TypeScript generators emit no
+   * update and no delete for them. Absent or empty, no generated output changes. Read by every
+   * port's config reader: a port that does not honour it refuses to generate a listed object.
+   */
+  appendOnly: z
+    .array(z.string({ error: APPEND_ONLY_NAME }).min(1, { error: APPEND_ONLY_NAME }), {
+      error: `"${CONFIG_KEY_APPEND_ONLY}" must be a list of objects' full names`,
     })
     .optional(),
   /**
@@ -472,6 +533,28 @@ export function apiPaginationFromConfig(cfg: Pick<Config, "api">): ApiPagination
 /** The unknown-field rule a config declares (`api.unknownFields`); undefined when absent. */
 export function apiUnknownFieldsFromConfig(cfg: Pick<Config, "api">): UnknownFieldsMode | undefined {
   return cfg.api?.unknownFields;
+}
+
+/** The route-guard mode a config declares (`api.guard`); undefined when absent. */
+export function apiGuardFromConfig(cfg: Pick<Config, "api">): ApiGuardMode | undefined {
+  return cfg.api?.guard;
+}
+
+/** The tenant scoping a config declares (`tenancy`, ADR-0072); undefined when absent. */
+export function tenancyFromConfig(cfg: Pick<Config, "tenancy">): TenancySettings | undefined {
+  const t = cfg.tenancy;
+  if (t === undefined) return undefined;
+  return { tenant: t.tenant, shared: t.shared ?? [], ownedBy: t.ownedBy ?? {}, sharedDefaults: t.sharedDefaults ?? [] };
+}
+
+/** The append-only objects a config lists (`appendOnly`, ADR-0074); undefined when it lists none. */
+export function appendOnlyFromConfig(cfg: Pick<Config, "appendOnly">): readonly string[] | undefined {
+  return cfg.appendOnly === undefined || cfg.appendOnly.length === 0 ? undefined : cfg.appendOnly;
+}
+
+/** The keys a config declares global across tenants (`verify.tenancy.globalKeys`); none when absent. */
+export function tenancyGlobalKeysFromConfig(cfg: Pick<Config, "verify">): readonly string[] {
+  return cfg.verify?.tenancy?.globalKeys ?? [];
 }
 
 /** The enum storage defaults a config declares (`enums`); none when absent. */

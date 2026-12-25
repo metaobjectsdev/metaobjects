@@ -251,7 +251,8 @@ fn the_bundled_providers_register_core_and_systems_rules() {
             ("credential-by-view", core),
             ("apis", systems),
             ("extracts", systems),
-            ("schedules", systems)
+            ("schedules", systems),
+            ("security", systems),
         ]
     );
 }

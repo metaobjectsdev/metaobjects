@@ -24,12 +24,14 @@ import {
   type MetaData,
   type MetaDataTypeProvider,
   type NodeValidator,
-  type ProviderDefinition,
   type TypeRegistry,
   type ValidationContext,
 } from "@metaobjectsdev/metadata";
 import { checkRefs, packTypeMaps, refList, resolveIn } from "./refs.js";
-import definition from "../../metamodel/delivery.json" with { type: "json" };
+// The vocabulary is embedded, not imported from ../../metamodel/delivery.json: a packed or
+// bundled install has no file outside the package to reach (scripts/embed-definition.ts
+// rewrites this copy from the JSON, which stays the source; test/definition.test.ts holds it).
+import { DELIVERY_DEFINITION } from "./delivery-definition.embedded.js";
 import { placementRule } from "./placement.js";
 import { residencyRule } from "./residency.js";
 import { settingsRule } from "./settings-rules.js";
@@ -127,9 +129,18 @@ export {
   type ProvisioningProblem,
   type ProvisioningScript,
 } from "./provisioning.js";
+export {
+  SNAPSHOT_RETRIES,
+  SNAPSHOT_SEND_SECONDS,
+  SnapshotServerError,
+  projectDirFrom,
+  snapshotStep,
+  type SnapshotCall,
+  type SnapshotStep,
+} from "./snapshot-step.js";
 export { PRODUCTS, productFacts, type ProductCapability, type ProductFacts } from "./products.js";
 
-export const DELIVERY_DEFINITION = definition as ProviderDefinition;
+export { DELIVERY_DEFINITION };
 
 // The (app, environment) a deployment targets, as resolved nodes, so `Game.server` and
 // `acme::game::Game.server` are the same app. Undefined when either does not resolve (the

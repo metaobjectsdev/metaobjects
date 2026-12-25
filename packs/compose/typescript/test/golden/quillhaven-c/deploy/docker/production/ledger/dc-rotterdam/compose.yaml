@@ -36,6 +36,13 @@ services:
       OUTBOX_PASSWORD: "${LEDGER_API_OUTBOX_PASSWORD:?}"
       OUTBOX_PORT: "${LEDGER_OUTBOX_PORT:?}"
       OUTBOX_USERNAME: "ledger_api"
+      RELEASE_APP: "quillhaven::ledger::Ledger.api"
+      RELEASE_COMMIT: "${RELEASE_COMMIT:-}"
+      RELEASE_DEPLOY_COMMIT: "${RELEASE_DEPLOY_COMMIT:-}"
+      RELEASE_ENVIRONMENT: "Production"
+      RELEASE_PROJECT: "quillhaven::ledger::Ledger"
+      RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
+      RELEASE_VERSION: "${RELEASE_VERSION:-}"
       SHIPMENT_EVENTS_ADDRESS: "${SHIPMENT_EVENTS_ADDRESS:?}"
       SHIPMENT_EVENTS_CREDENTIAL: "${LEDGER_API_SHIPMENT_EVENTS_CREDENTIAL:?}"
       SHIPMENT_EVENTS_GROUP: "ledger.api"
@@ -62,6 +69,13 @@ services:
       OUTBOX_USERNAME: "ledger_payments"
       PAYMENTS_API_ADDRESS: "https://api.larkspur.example"
       PAYMENTS_API_CREDENTIAL: "${LARKSPUR_API_KEY:?}"
+      RELEASE_APP: "quillhaven::ledger::Ledger.paymentsSync"
+      RELEASE_COMMIT: "${RELEASE_COMMIT:-}"
+      RELEASE_DEPLOY_COMMIT: "${RELEASE_DEPLOY_COMMIT:-}"
+      RELEASE_ENVIRONMENT: "Production"
+      RELEASE_PROJECT: "quillhaven::ledger::Ledger"
+      RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
+      RELEASE_VERSION: "${RELEASE_VERSION:-}"
     depends_on:
       db:
         condition: service_healthy
@@ -85,6 +99,13 @@ services:
       DB_PASSWORD: "${LEDGER_SETTLEMENTS_DB_PASSWORD:?}"
       DB_PORT: "5432"
       DB_USERNAME: "ledger_settlements"
+      RELEASE_APP: "quillhaven::ledger::Ledger.settlementExport"
+      RELEASE_COMMIT: "${RELEASE_COMMIT:-}"
+      RELEASE_DEPLOY_COMMIT: "${RELEASE_DEPLOY_COMMIT:-}"
+      RELEASE_ENVIRONMENT: "Production"
+      RELEASE_PROJECT: "quillhaven::ledger::Ledger"
+      RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
+      RELEASE_VERSION: "${RELEASE_VERSION:-}"
     depends_on:
       db:
         condition: service_healthy

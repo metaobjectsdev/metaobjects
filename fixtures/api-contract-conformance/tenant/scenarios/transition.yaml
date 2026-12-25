@@ -1,0 +1,46 @@
+name: transition
+description: >
+  A lifecycle command asks its permission first, then finds the row by id and tenant: another
+  tenant's row is 404.
+requests:
+  - id: r1
+    method: POST
+    path: "/api/projects/1/close"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r2
+    method: POST
+    path: "/api/projects/3/close"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r3
+    method: POST
+    path: "/api/projects/1/close"
+    headers: { x-actor: "cat", x-grants: "acme::desk.Project.close" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r4
+    method: POST
+    path: "/api/projects/3/close"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "acme::desk.Project.close" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r5
+    method: POST
+    path: "/api/projects/1/close"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "acme::desk.Project.close" }
+    expect:
+      status: 200
+      body: { row: { id: 1, status: "closed" } }
+  - id: r6
+    method: GET
+    path: "/api/projects/3"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { row: { status: "open" } }

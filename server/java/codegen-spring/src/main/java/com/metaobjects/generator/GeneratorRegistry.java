@@ -31,6 +31,7 @@ import com.metaobjects.generator.direct.object.javacode.PojoAwareCodeWriter;
 import com.metaobjects.generator.direct.object.javacode.ValueObjectCodeWriter;
 import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.JUnitRequirementTestsGenerator;
+import com.metaobjects.generator.spring.JUnitSecurityTestsGenerator;
 import com.metaobjects.generator.spring.LlmTraceHelperGenerator;
 import com.metaobjects.generator.spring.SpringReportExportGenerator;
 import com.metaobjects.generator.spring.SpringServiceGenerator;
@@ -38,6 +39,7 @@ import com.metaobjects.generator.spring.SpringServiceRoutesGenerator;
 import com.metaobjects.generator.spring.OutputFormatSpecEmitter;
 import com.metaobjects.generator.spring.SpringControllerGenerator;
 import com.metaobjects.generator.spring.SpringDtoGenerator;
+import com.metaobjects.generator.spring.SpringEnumWriter;
 import com.metaobjects.generator.spring.SpringFilterAllowlistGenerator;
 import com.metaobjects.generator.spring.SpringNamesGenerator;
 import com.metaobjects.generator.spring.SpringOutputParserGenerator;
@@ -281,7 +283,8 @@ public final class GeneratorRegistry {
      *  {@code REGISTRY}: static initializers run in order. */
     private static final List<String> ROUTES_RUNTIME = List.of(
             "CanonicalDecimal", "CanonicalDuration", "ConstraintErrors", "FilterParseResult", "FilterParser", "FilterPredicate",
-            "PatchValidationException", "RecordComponentNames", "ReportExport", "UnknownBodyKeys", "UnreadableBody", "ValidationIssues");
+            "PatchValidationException", "PermissionRequest", "RecordComponentNames", "ReportExport", "ServiceRefusal",
+            "UnknownBodyKeys", "UnreadableBody", "ValidationIssues");
 
     /** The writer a generated type's package and class name are read from, and its base. */
     private static final List<String> OBJECT_NAMING = List.of(
@@ -294,13 +297,15 @@ public final class GeneratorRegistry {
             BaseObjectCodeWriter.class.getName(), JavaCodeWriter.class.getName(),
             PojoAwareCodeWriter.class.getName(), ValueObjectCodeWriter.class.getName());
 
-    /** The shared and externally-provided enum writer, and the builder a generated record
-     *  carries: emit code the DTO and value-object generators each call, so each takes a copy. */
+    /** The shared and externally-provided enum files, the enum declaration's text, and the builder
+     *  a generated record carries: emit code the DTO and value-object generators each call, so each takes a copy. */
     private static final List<String> RECORD_EMIT = List.of(
-            Fr019SharedEnum.class.getName(), SpringRecordBuilder.class.getName());
+            Fr019SharedEnum.class.getName(), SpringEnumWriter.class.getName(),
+            SpringRecordBuilder.class.getName());
 
-    /** The enum writer the output parser calls. */
-    private static final List<String> ENUM_EMIT = List.of(Fr019SharedEnum.class.getName());
+    /** The enum emit the output parser calls. */
+    private static final List<String> ENUM_EMIT = List.of(
+            Fr019SharedEnum.class.getName(), SpringEnumWriter.class.getName());
 
     /** The rest of {@code api-docs}: the page IR, the builder that fills it, the renderer, the page
      *  paths and the template provider. {@code GeneratorApplicability} is the engine. */
@@ -492,6 +497,12 @@ public final class GeneratorRegistry {
                     + "witness class through a generated interface; a live test with no witness fails and a "
                     + "planned or retired one is @Disabled.",
                 Tier.NATIVE, Layer.CAPABILITY, ejectPath(JUnitRequirementTestsGenerator.class));
+        register(m, "security-tests", JUnitSecurityTestsGenerator.class.getName(),
+                "Generated JUnit Jupiter HTTP security suite over Spring MockMvc and RequestMappingHandlerMapping: "
+                    + "proves 401 with no actor, 403 without the named permission, non-401/403 with it, 400 "
+                    + "limit_too_large above maxLimit on paginated lists, and a route-inventory check failing on "
+                    + "undeclared routes.",
+                Tier.NATIVE, Layer.CAPABILITY, ejectPath(JUnitSecurityTestsGenerator.class));
         // "shared-model" lives in codegen-base (language-neutral output: it publishes JSON), which ships
         // its reference source. The artifact bytes are SharedModel's, in the metadata jar, so the owned
         // copy decides the files and version and cannot change what a consumer checks.

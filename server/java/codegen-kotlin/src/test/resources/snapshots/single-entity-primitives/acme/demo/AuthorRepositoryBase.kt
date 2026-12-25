@@ -4,10 +4,14 @@ import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.insertReturning
 import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.statements.UpdateStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
+import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.currentDialect
 
 /**
  * GENERATED — persistence repository base for Author. Do not hand-edit.
@@ -35,7 +39,7 @@ open class AuthorRepositoryBase {
 
     /** Insert a Author and return it with the persisted primary key. */
     open fun insert(dto: Author): Author = transaction {
-        val newId = AuthorTable.insert {
+        val values: AuthorTable.(InsertStatement<Number>) -> Unit = {
             it[AuthorTable.name] = dto.name
             it[AuthorTable.bio] = dto.bio
             it[AuthorTable.age] = dto.age
@@ -43,8 +47,14 @@ open class AuthorRepositoryBase {
             it[AuthorTable.ratio] = dto.ratio
             it[AuthorTable.birthday] = dto.birthday
             it[AuthorTable.createdAt] = dto.createdAt
-        }[AuthorTable.id]
-        AuthorTable.selectAll().where { AuthorTable.id eq newId }.single().let(::rowToAuthor)
+        }
+        // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
+        if (currentDialect is PostgreSQLDialect) {
+            AuthorTable.insertReturning(body = values).single().let(::rowToAuthor)
+        } else {
+            val newId = AuthorTable.insert(values)[AuthorTable.id]
+            AuthorTable.selectAll().where { AuthorTable.id eq newId }.single().let(::rowToAuthor)
+        }
     }
 
     /** Overwrite every column of the row (present-non-null merge). Null if no such row. */

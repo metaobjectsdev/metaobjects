@@ -24,6 +24,7 @@ import {
   FIELD_ATTR_MAX_LENGTH,
   FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_BOOLEAN,
+  tenantOwnerFieldOf,
 } from "@metaobjectsdev/metadata";
 import { type RenderContext, GENERATED_HEADER, GENERATED_EDIT_NOTE, entityModuleSpecifier,
   effectivePackage, isCredentialField,
@@ -53,10 +54,13 @@ function isAutoManaged(field: MetaField): boolean {
 
 function visibleFields(entity: MetaObject): MetaField[] {
   const pkNames = primaryFieldNames(entity);
+  const tenantOwner = tenantOwnerFieldOf(entity);
   const out: MetaField[] = [];
   for (const child of entity.fields()) {
     // ADR-0039: resolving — a field may inherit @formExclude via extends.
     if (child.attr(FIELD_ATTR_FORM_EXCLUDE) === true) continue;
+    // ADR-0072: the server stamps the owner of a tenant's row; no input carries it.
+    if (child.name === tenantOwner) continue;
     // A credential is never edited through a generated form (see the React generator).
     if (isCredentialField(child)) continue;
     if (pkNames.has(child.name)) continue;

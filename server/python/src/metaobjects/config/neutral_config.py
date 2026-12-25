@@ -6,8 +6,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from metaobjects.api_settings import (
+    API_KEY_GUARD,
     API_KEY_PAGINATION,
     API_KEY_UNKNOWN_FIELDS,
+    GUARD_MODES,
     PAGINATION_KEY_DEFAULT_LIMIT,
     PAGINATION_KEY_MAX_LIMIT,
     UNKNOWN_FIELDS_MODES,
@@ -121,6 +123,16 @@ class NeutralConfig:
     #: The `api` block: `api.pagination` (default page size and cap of a generated list route) and
     #: `api.unknownFields` (`reject` | `drop`). Attached to the loaded root (`MetaRoot.api`).
     api: ApiSettings = ApiSettings()
+
+    #: ADR-0072 — whether the project sets `tenancy`. This port does not scope generated data access
+    #: to a tenant yet, so it reads only that the key is there and refuses the generators that read
+    #: and write rows (`codegen.tenancy.refuse_data_access`); the block itself is the TypeScript port's
+    #: to validate. Attached to the loaded root (`MetaRoot.tenancy_set`).
+    tenancy_set: bool = False
+
+    #: ADR-0074 — whether `appendOnly` lists an object. This port does not leave a listed object's
+    #: update and delete out yet, so the same generators refuse; anything but an empty list counts.
+    append_only_set: bool = False
 
 
 #: A `path` source may carry this boolean beside it: its files load so references resolve
@@ -268,6 +280,8 @@ def read_neutral_config(config_dir: Path) -> NeutralConfig | None:
         rules=rules,
         requirements_inherit=requirements_inherit,
         api=api,
+        tenancy_set="tenancy" in raw,
+        append_only_set=raw.get("appendOnly", []) != [],
     )
 
 
@@ -436,6 +450,9 @@ _RULES_BLOCKS: dict[str, dict[str, dict[str, tuple[str, ...]]]] = {
 _VERIFY_KEY_HAND_EDITS = "handEdits"
 _HAND_EDITS_POLICIES: tuple[str, ...] = ("fail", "notice")
 
+#: `verify.tenancy` (ADR-0072): the TypeScript `meta verify` advisories' setting, not read here.
+_VERIFY_KEY_TENANCY = "tenancy"
+
 
 def _read_rules(raw: dict[str, object], path: Path) -> RulesSettings:
     """ADR-0066 — the `rules` and `verify` blocks. Absent or `{}` ⇒ every key at its default.
@@ -460,8 +477,11 @@ def _read_rules(raw: dict[str, object], path: Path) -> RulesSettings:
                         code=ErrorCode.ERR_BAD_ATTR_VALUE,
                     )
                 continue
+            if block == "verify" and sub_name == _VERIFY_KEY_TENANCY:
+                continue
             if sub_name not in subs:
-                expected = ", ".join(f'"{k}"' for k in ((_VERIFY_KEY_HAND_EDITS, *subs) if block == "verify" else subs))
+                known = (_VERIFY_KEY_HAND_EDITS, *subs, _VERIFY_KEY_TENANCY) if block == "verify" else tuple(subs)
+                expected = ", ".join(f'"{k}"' for k in known)
                 raise ParseError(
                     f'{path}: "{block}" has an unknown key "{sub_name}" (expected {expected})',
                     code=ErrorCode.ERR_BAD_ATTR_VALUE,
@@ -522,10 +542,10 @@ def _read_api(raw: dict[str, object], path: Path) -> ApiSettings:
     if not isinstance(api, dict):
         raise ParseError(f'{path}: "api" must be an object', code=ErrorCode.ERR_COLLECTION_NOT_FOUND)
     for key in api:
-        if key not in (API_KEY_PAGINATION, API_KEY_UNKNOWN_FIELDS):
+        if key not in (API_KEY_PAGINATION, API_KEY_UNKNOWN_FIELDS, API_KEY_GUARD):
             raise ParseError(
                 f'{path}: "api" has an unknown key "{key}" '
-                f'(expected "{API_KEY_PAGINATION}" or "{API_KEY_UNKNOWN_FIELDS}")',
+                f'(expected "{API_KEY_PAGINATION}", "{API_KEY_UNKNOWN_FIELDS}" or "{API_KEY_GUARD}")',
                 code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
             )
     pagination: ApiPagination | None = None
@@ -562,7 +582,17 @@ def _read_api(raw: dict[str, object], path: Path) -> ApiSettings:
             f'{path}: "api.{API_KEY_UNKNOWN_FIELDS}" must be {choices}',
             code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
         )
-    return ApiSettings(pagination=pagination, unknown_fields=unknown_fields)
+    guard: str | None = None
+    if API_KEY_GUARD in api:
+        raw_guard = api[API_KEY_GUARD]
+        if not isinstance(raw_guard, str) or raw_guard not in GUARD_MODES:
+            choices = " or ".join(f'"{m}"' for m in GUARD_MODES)
+            raise ParseError(
+                f'{path}: "api.{API_KEY_GUARD}" must be {choices}',
+                code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
+            )
+        guard = raw_guard
+    return ApiSettings(pagination=pagination, unknown_fields=unknown_fields, guard=guard)
 
 
 #: Every key the `enums` block accepts, and the ONLY ones it accepts (refused, not ignored, like `naming`).

@@ -49,6 +49,7 @@ import {
   clearStoredFingerprint, computeGenInputs, decideGenSkip, keyFor, withModel, writeStoredFingerprint, type GenInputs,
 } from "../lib/gen-fingerprint.js";
 import { GEN_CONFIG_FILE } from "../lib/gen-collection.js";
+import { rebuildMergeBaseFromHead } from "../lib/head-merge-base.js";
 import { emittedTypeScriptProblems } from "../lib/emitted-ts-parse-check.js";
 
 /**
@@ -243,9 +244,13 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
 
   // ADR-0023: gen loads leniently, so an unknown attribute (`isAbstrakt: true`, a
   // misspelt `@required`) used to pass without a word while `meta verify` rejected the
-  // same file — and the typo changed what was generated. Say so, naming attribute, node
-  // and file. Advisory: the exit code is unchanged.
-  // The findings come from the same load: the model is loaded once.
+  // same file — and the typo changed what was generated. The unquoted comma is the same
+  // gap from the value side: `description: hello, world` in a one-line YAML record splits
+  // the value, the trailing `world` materializes as an attr that cannot convert, the
+  // lenient load drops it silently and `meta verify` refuses it. Say so, naming attribute,
+  // node and file. Advisory: the exit code is unchanged.
+  // The findings come from the same load: the model is loaded once (a strict re-parse
+  // only when the lenient load left a trace of either kind).
   const metadata = loaded.root;
   const unknownAttrFindings = unknownAttrWarnings(loaded.unknownAttributes, projectRoot);
   const unknownAttrs = unknownAttrFindings.length > 0
@@ -334,6 +339,45 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
       catalog,
       ...(flags.generators !== undefined && { generatorNames: flags.generators }),
       baseline: flags.baseline,
+      // No snapshot body on this machine (a fresh clone, CI) and a hand-edited file: render
+      // what HEAD's metadata generated, so the edit can be merged instead of refused.
+      rebuildMergeBase: () => rebuildMergeBaseFromHead({
+        projectRoot,
+        discovered: collection,
+        collection: genCollection,
+        generatorInputs: (resolvedGenerators ?? []).flatMap((g) => g.inputs ?? []),
+        render: async (configDir, emptyGenStateDir) => {
+          const head = await resolveCollection(configDir, { explicitDir: configDir });
+          const { root } = await loadMemoryWithFindings(head.configDir, {
+            ...collectionLoadOptions(head),
+            ...loadMemoryOptionsFrom(forgeConfig),
+          });
+          const headSchema = schemaBuildOptions(head, forgeConfig);
+          // Never narrowed to the named entities: the manifest records what a full run wrote.
+          const rendered = await runGen({
+            config: forgeConfig,
+            metadata: root,
+            projectRoot,
+            genStateDir: emptyGenStateDir,
+            dryRun: true,
+            catalog,
+            ...(flags.generators !== undefined && { generatorNames: flags.generators }),
+            scope: head.inScope,
+            imported: head.imported,
+            inLedger: head.inLedger,
+            sourceFiles: head.ownFiles,
+            sourceRoots: sourceRootsOf(head),
+            // This run's own render already said whatever these have to say.
+            agentSchema: () => buildAgentSchemaInput(
+              root, forgeConfig.dialect, () => {}, headSchema, head.migrateDialect !== undefined,
+            ),
+            schemaSettings: headSchema,
+            libraries: head.libraries,
+            requirementLedger: () => requirementPayload(root, head),
+          });
+          return rendered.rendered;
+        },
+      }),
       // --dry-run must actually preview. This was previously passed only to the
       // display object below, so a "preview" run wrote every file.
       dryRun: cliConfig.dryRun,
@@ -342,6 +386,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
       // passed: an unconfigured project's predicate admits everything, so this
       // is a no-op for the common case, not a behavior change.
       scope: genCollection.inScope,
+      imported: genCollection.imported,
       // FR-023 — a dependency's requirement this project did not inherit gets no test.
       inLedger: genCollection.inLedger,
       // FR-023 §4.3 — the collection's own source files (never a dependency's
@@ -417,7 +462,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
   }));
 
   // Advisory: generated code importing the owned adapter copy from outside its own
-  // workspace package (a monorepo) will not build. Warning only.
+  // workspace package (a monorepo) or its tsconfig's `rootDir` will not build. Warning only.
   if (!cliConfig.dryRun) {
     for (const w of runtimeBoundaryWarnings(
       findRuntimeBoundaryCrossings(projectRoot, result.files.map((f) => f.path)),
@@ -659,6 +704,7 @@ async function listCatalogCommand(
       probe: {
         metadata,
         scope: genCollection.inScope,
+        imported: genCollection.imported,
         inLedger: genCollection.inLedger,
         sourceFiles: genCollection.ownFiles,
         sourceRoots: sourceRootsOf(genCollection),

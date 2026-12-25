@@ -8,7 +8,7 @@ import { db } from "../db";
 import {
   Subscriber,
   SubscriberFilterAllowlist,
-  SubscriberInsertSchema,
+  SubscriberInsertWithNullsSchema,
   SubscriberSortAllowlist,
   SubscriberUpdateSchema,
   subscribers,
@@ -32,8 +32,9 @@ import {
  *     });
  *
  * A row-ownership rule ("only the owner may read this row") is not expressible in a
- * mount. Hand-write those verbs and narrow this file with
- * routesFile({ expose: ["list", "get"] }) rather than mounting them open.
+ * mount, and list and get would return every user's rows. Filter this entity out of
+ * routesFile and both service generators, and declare an operation.query with
+ * @permission and an object.value @outputRef whose body filters by ctx.actor.
  */
 export async function subscriberRoutes(fastify: FastifyInstance) {
   await fastify.register(async (instance) => {
@@ -42,7 +43,7 @@ export async function subscriberRoutes(fastify: FastifyInstance) {
       path: Subscriber.$path,
       db,
       table: subscribers,
-      insertSchema: SubscriberInsertSchema,
+      insertSchema: SubscriberInsertWithNullsSchema,
       updateSchema: SubscriberUpdateSchema,
       filterAllowlist: SubscriberFilterAllowlist,
       sortAllowlist: SubscriberSortAllowlist,

@@ -14,7 +14,9 @@ WorkingDirectory=/opt/apps/beacon-production-tiles/releases/%i
 EnvironmentFile=/opt/apps/beacon-production-tiles/app.env
 # What is deployed: project, version and commit. deploy.sh writes it into each release.
 EnvironmentFile=/opt/apps/beacon-production-tiles/releases/%i/.release/release.env
+Environment="DB_HOST=127.0.0.1"
 Environment="DB_NAME=beacon_db"
+Environment="DB_PORT=5432"
 Environment="DB_USERNAME=beacon_api"
 # Docker reads migrate.env, what only the migration reads (NAME=value, taken literally), after the names this release passes on, so it wins.
 ExecStartPre=-/usr/bin/env docker rm --force beacon-production-tiles-migrate-%i

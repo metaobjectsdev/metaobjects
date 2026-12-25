@@ -49,6 +49,12 @@ export const SubscriberInsertSchema = z.object({
   createdAt: z.string().optional().transform(() => new Date().toISOString()),
 });
 
+/** What a create of Subscriber accepts: SubscriberInsertSchema, and an explicit null where the column may hold none. */
+export const SubscriberInsertWithNullsSchema = SubscriberInsertSchema.extend({
+  name: SubscriberInsertSchema.shape.name.nullable(),
+  createdAt: z.string().optional().nullable().transform(() => new Date().toISOString()),
+});
+
 export const SubscriberUpdateSchema = z.object({
   email: z.string().min(1).max(320).optional(),
   name: z.string().optional().nullable(),
@@ -78,6 +84,14 @@ export const SubscriberInsertPreservingSchema = z.object({
   name: z.string().optional(),
   status: z.enum(["active", "paused", "cancelled"]),
   createdAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
+});
+
+/**
+ * What `insertPreservingSubscriber` accepts: SubscriberInsertPreservingSchema, and an explicit null where the column may hold none.
+ */
+export const SubscriberInsertPreservingWithNullsSchema = SubscriberInsertPreservingSchema.extend({
+  name: SubscriberInsertPreservingSchema.shape.name.nullable(),
+  createdAt: SubscriberInsertPreservingSchema.shape.createdAt.nullable().transform((value) => value ?? undefined),
 });
 
 /** Typed input of `insertPreservingSubscriber` — SubscriberInsertPreservingSchema's pre-transform shape. */

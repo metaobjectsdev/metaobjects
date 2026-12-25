@@ -4,11 +4,16 @@
 # `overlay: true` redeclarations, and an overlay whose target was never declared is
 # ERR_OVERLAY_NO_TARGET.
 #
-# It carries exactly two kinds of child — `source.rdb` and `index.lookup` — and nothing
-# else. The field set, the identities and the relationships all live in model.yaml,
-# because they are the DESIGN; what lives here is where the rows go and which lookups are
-# worth an index. Add a field here and the core layer stops being the whole model, which
-# is the thing the split exists to guarantee.
+# It carries `source.rdb` and `index.lookup`, and one exception. The field set, the
+# identities and the relationships all live in model.yaml, because they are the DESIGN;
+# what lives here is where the rows go and which lookups are worth an index. Add a field
+# here and the core layer stops being the whole model, which is the thing the split exists
+# to guarantee.
+#
+# The exception is `Role`: a partial unique key, whose predicate is SQL over a physical
+# column, and the `column` that pins that column's name so the predicate holds whatever
+# column naming the project uses. Neither adds a field, and neither can be said without a
+# physical name, which is what keeps them out of model.yaml.
 #
 # Physical names are `iam_`-prefixed. Two reasons, both real: `user` and `group` are
 # reserved words in Postgres, and an adopter very likely has tables of their own by those
@@ -41,6 +46,11 @@ metadata:
         overlay: true
         children:
           - source.rdb: { table: iam_role, role: primary }
+          - field.uuid: { name: organisationId, column: organisation_id }
+          # uqRoleKey (organisationId, key) cannot hold two built-in roles apart, because
+          # their NULL owners are distinct. This one does, on every database with partial
+          # indexes. MySQL has none: see docs/features/libraries.md, "`iam`: organisations, memberships and permission keys".
+          - identity.secondary: { name: uqBuiltInRoleKey, fields: [key], where: "organisation_id IS NULL" }
 
     - object.entity:
         name: Permission

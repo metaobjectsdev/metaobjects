@@ -2,13 +2,13 @@
 # Test of the affected-lane selection: scripts/ci-lane-map.txt as read by
 # scripts/ci-select-lanes.sh, and `scripts/ci-local.sh --affected` end to end.
 #
-# Part 1 feeds fixed change sets straight into select_lanes and asserts the lanes each
-# selects: one port, two ports, the shared model, a CI script, an unmapped path, docs, and
-# an empty diff. Part 2 asserts the map itself is well formed and that the rules which
-# must stay (a change to the map or a script runs everything) have not been edited away.
-# Part 3 builds a throwaway repository and runs the real `ci-local.sh --affected` in it,
-# so the git side (merge base, committed + uncommitted + untracked, fail-open) is exercised
-# and not just the pure function. Nothing here runs a lane.
+# Part 1 feeds fixed change sets into both readings of the map: validation's
+# (select_validation_lanes) and the hosted workflows' (select_lanes). A shared path must be
+# ts-fast for the first and every lane for the second. Part 2 asserts the map itself is well
+# formed and that a broken one widens both. Part 3 builds a throwaway repository and runs the
+# real `ci-local.sh --affected` in it, so the git side (merge base, committed + uncommitted +
+# untracked, fail-open, the base-comparison copy) is exercised and not just the pure function.
+# Nothing here runs a lane.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 MO_SELECT_LIB=1 source scripts/ci-select-lanes.sh
@@ -21,7 +21,12 @@ check() { # check "<expected>" "<got>" "<what>"
     echo "ok:   $3 -> '${2:-<none>}'"
   fi
 }
-lanes() { select_lanes "$@"; echo "$SELECTED_LANES"; }
+lanes()  { select_validation_lanes "$@"; echo "$SELECTED_LANES"; }   # what validation runs
+hosted() { select_lanes "$@"; echo "$SELECTED_LANES"; }              # what the hosted workflows run
+shared() { # shared <path...>: a shared path is one cheap lane here, and every lane on the PR
+  check "ts-fast" "$(lanes "$@")"  "validation, shared: $*"
+  check "$ALL"    "$(hosted "$@")" "hosted, shared: $*"
+}
 
 ALL="ts-fast ts-unit java-slow python csharp rust packs"
 
@@ -36,20 +41,25 @@ check "csharp"           "$(lanes server/csharp/MetaObjects/Loader.cs)"         
 check "rust"             "$(lanes server/rust/metaobjects/src/loader.rs)"                 "one port: rust"
 check "ts-fast ts-unit python packs" "$(lanes server/python/b.py server/typescript/a.ts)" "two ports, given out of order, run in lane order"
 check "ts-fast ts-unit java-slow python csharp packs" "$(lanes server/csharp/a.cs server/java/b.java server/python/c.py server/typescript/d.ts)" "all four ports touched"
-check "$ALL"             "$(lanes fixtures/conformance/foo/meta.json)"                    "shared fixtures run everything"
-check "$ALL"             "$(lanes spec/metamodel.md)"                                     "the spec runs everything"
-check "$ALL"             "$(lanes agent-context/skills/x.md)"                             "agent context runs everything"
-check "$ALL"             "$(lanes scripts/ci-local.sh)"                                   "a CI script runs everything"
-check "$ALL"             "$(lanes scripts/ci-lane-map.txt)"                               "the map itself runs everything"
-check "$ALL"             "$(lanes .github/workflows/local-ci.yml)"                        "a workflow runs everything"
-check "$ALL"             "$(lanes weird-new-toplevel/file.txt)"                           "an unmapped path runs everything"
-check "$ALL"             "$(lanes .no-mistakes.yaml)"                                     "an unmapped dotfile runs everything"
-check "$ALL"             "$(lanes server/python/a.py weird-new-toplevel/file.txt)"        "one unmapped path among mapped ones runs everything"
-check "$ALL"             "$(lanes docs/x.md fixtures/y.json)"                             "docs beside a shared fixture: the fixture wins"
-check "$ALL"             "$(lanes docs/recipes/generators/typescript/x.ts)"               "recipe generators are executed by port tests, so they are not docs"
-check "$ALL"             "$(lanes docs/features/cli.md)"                                  "a docs page: port tests read docs/, so it runs everything"
-check "$ALL"             "$(lanes docs/ports/java.md)"                                    "the java port doc is read by a java test"
-check "$ALL"             "$(lanes examples/foo/README.md)"                                "markdown outside the named root files is unmapped"
+shared fixtures/conformance/foo/meta.json
+shared spec/metamodel.md
+shared agent-context/skills/x.md
+shared scripts/ci-local.sh
+shared scripts/ci-lane-map.txt
+shared .github/workflows/local-ci.yml
+shared weird-new-toplevel/file.txt
+shared .no-mistakes.yaml
+shared docs/x.md fixtures/y.json
+shared docs/recipes/generators/typescript/x.ts
+shared docs/features/cli.md
+shared docs/ports/java.md
+shared examples/foo/README.md
+shared agent-context-shipped/files/x.md
+shared package.json
+check "ts-fast python"   "$(lanes server/python/a.py fixtures/y.json)"                    "a python change with a fixture: python and the cheap lane"
+check "$ALL"             "$(hosted server/python/a.py fixtures/y.json)"                   "the same change on the pull request runs every lane"
+check "python"           "$(hosted server/python/a.py)"                                   "a one-port change is the same lane on the pull request"
+check "ts-fast ts-unit packs" "$(lanes server/typescript/a.ts docs/x.md)"                 "a shared path adds nothing to a typescript change"
 check ""                 "$(lanes README.md CHANGELOG.md CONTRIBUTING.md)"                "root prose only: no test lane, the gates lane checks it"
 check ""                 "$(lanes changelog.d/some-fix.md)"                               "a changelog fragment is prose: no test lane"
 check "python"           "$(lanes server/python/README.md)"                               "a port's own markdown still selects the port"
@@ -73,8 +83,10 @@ bad="$(mktemp "${DEV_SCRATCH:-${TMPDIR:-/tmp}}/ci-lane-map-bad.XXXXXX")"
 printf '%s\n' 'server/python/* | pyton | typo in a lane name' 'weird/* | ALL | no catch-all follows' > "$bad"
 check "yes" "$([ -n "$(CI_LANE_MAP="$bad" lane_map_problems)" ] && echo yes || echo no)" "a misspelt lane and a missing catch-all are reported"
 # A map that is broken must widen, never narrow.
-check "$ALL" "$(CI_LANE_MAP="$bad" lanes server/python/a.py)" "an invalid map selects every lane"
-check "$ALL" "$(CI_LANE_MAP=/nonexistent lanes server/python/a.py)" "an unreadable map selects every lane"
+for reader in lanes hosted; do
+  check "$ALL" "$(CI_LANE_MAP="$bad" "$reader" server/python/a.py)" "an invalid map selects every lane ($reader)"
+  check "$ALL" "$(CI_LANE_MAP=/nonexistent "$reader" server/python/a.py)" "an unreadable map selects every lane ($reader)"
+done
 rm -f "$bad"
 
 # ── 3. ci-local.sh --affected on a real repository ────────────────────────────
@@ -106,6 +118,9 @@ check "ts-fast ts-unit python packs" "$(run)" "git: an untracked root-prose file
 commit prose
 check "$ALL" "$(run MO_CI_FULL=1)" "MO_CI_FULL=1 selects every lane"
 check "$ALL" "$(run MO_CI_AFFECTED_BASE=no-such-ref)" "an unresolvable base selects every lane"
+skipped() { ( cd "$tmp/repo" && env MO_CI_AFFECTED_BASE=main MO_CI_SELECTION_PRINT_ONLY=1 "$@" scripts/ci-local.sh --affected 2>&1 ) | sed -n 's/^  skipped:  //p'; }
+check "Java and Kotlin, C#, Rust. The pull request checks cover them: they run every language this change can affect (ts python)." "$(skipped)" "one line names the skipped languages and what covers them"
+check "(none)" "$(skipped MO_CI_FULL=1)" "a run of every lane skips nothing"
 # How the selection RUNS (MO_CI_LIST_ONLY prints the plan): several port groups are parallel
 # lanes, so a change to every port is not slower than the full run; one group stays serial.
 plan() { ( cd "$tmp/repo" && env MO_CI_AFFECTED_BASE=main MO_CI_LIST_ONLY=1 "$@" scripts/ci-local.sh --affected 2>&1 ); }
@@ -119,7 +134,6 @@ check "yes" "$(plan MO_CI_AFFECTED_BASE=HEAD~2 | grep 'ts build + typecheck' >/d
 # changed_paths does): moving a file OUT of a path that maps broader than its destination
 # must select what the old path affects, not only the new one. Before --no-renames this
 # printed 'java', silently dropping the ts/python/csharp lanes agent-context selects.
-# (Before the `map` corruption below, which widens every later selection to ALL on purpose.)
 mkdir -p "$tmp/repo/agent-context/skills" "$tmp/repo/server/java"
 echo s > "$tmp/repo/agent-context/skills/x.md"; commit shared
 git -C "$tmp/repo" mv agent-context/skills/x.md server/java/x.md; commit rename-into-java
@@ -128,8 +142,37 @@ check "ts java python csharp rust" "$(ports)" "git: a rename out of agent-contex
 git -C "$tmp/repo" mv server/java/x.md server/python/x.py; commit rename-java-to-python
 check "java python" "$(ports)" "git: a rename between ports selects both"
 
-echo b >> "$tmp/repo/scripts/ci-lane-map.txt"; commit map
-check "$ALL" "$(run)" "git: editing the map selects every lane"
+
+# The gate reruns a failed test command on the base commit, in a clone of its worktree with no
+# base ref (test.base_attribution). That copy must select the lanes of the change, not every
+# lane. test-ci-mutation-scope.sh covers how the copy is recognised.
+gate="$tmp/gate/.no-mistakes/worktrees/0123abcd/RUN1"
+bare="$tmp/gate/.no-mistakes/repos/0123abcd.git"
+mkdir -p "$(dirname "$gate")" "$tmp/no-mistakes-test-base-42"
+git clone -q --bare "$tmp/repo" "$bare"
+git -C "$bare" branch -q -D main
+git -C "$bare" worktree add -q --detach "$gate" change
+mb="$(git -C "$tmp/repo" rev-parse main)"
+git -C "$gate" update-ref refs/remotes/origin/main "$mb"
+git -C "$gate" checkout -q --detach "$mb"
+echo c >> "$gate/server/python/a.py"; echo c >> "$gate/docs/a.md"
+git -C "$gate" -c user.name=t -c user.email=t@example.invalid commit -q -am "python and docs"
+copy="$tmp/no-mistakes-test-base-42/base"
+git clone -q "$gate" "$copy" 2>/dev/null
+git -C "$copy" checkout -q --detach "$mb"
+selected_in() { ( cd "$1" && env -u MO_CI_AFFECTED_BASE -u MO_CI_MUTATION_BASE -u GITHUB_BASE_REF MO_CI_SELECTION_PRINT_ONLY=1 scripts/ci-local.sh --affected 2>&1 ) | sed -n 's/^  selected: //p'; }
+check "ts-fast python" "$(selected_in "$gate")" "the gate's worktree selects the change's lanes"
+check "ts-fast python" "$(selected_in "$copy")" "the base-comparison copy selects the same lanes"
+git -C "$gate" update-ref -d refs/remotes/origin/main
+check "$ALL" "$(selected_in "$copy")" "the copy of a worktree with no base selects every lane"
+
+# On its own branch from main, so the change is the map alone.
+git -C "$tmp/repo" checkout -q -b map-only main
+echo '# a comment' >> "$tmp/repo/scripts/ci-lane-map.txt"; commit map
+check "ts-fast" "$(run)" "git: editing the map is a shared change"
+check "ts java python csharp rust" "$(ports)" "git: editing the map runs every port on the pull request"
+echo b >> "$tmp/repo/scripts/ci-lane-map.txt"; commit broken-map
+check "$ALL" "$(run)" "git: a broken map selects every lane"
 # --affected is a selector; combining it with the other selectors is refused, not guessed at.
 ( cd "$tmp/repo" && scripts/ci-local.sh --affected --only gates >/dev/null 2>&1 ); check "2" "$?" "--affected with --only is a usage error"
 ( cd "$tmp/repo" && scripts/ci-local.sh --affected --quick >/dev/null 2>&1 );     check "2" "$?" "--affected with --quick is a usage error"

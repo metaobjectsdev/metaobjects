@@ -18,8 +18,9 @@ pub use meta_service::{BodyError, Cx, Db, Page, ServiceError, WriteEvent, WriteK
 pub type TasksError = ServiceError;
 
 /// The policy: whether the actor may pass a permission point, given the loaded row and the
-/// validated input as JSON. Asked before anything is written; a refusal is 403 `forbidden`. Who
-/// holds a permission is data, so the answer is the application's.
+/// validated input as JSON (none for derived CRUD points). Asked before anything is written; a
+/// refusal is 401 `unauthenticated` with no actor, 403 `forbidden` with one. Who holds a permission
+/// is data, so the answer is the application's.
 pub trait TasksPolicy<A, C: meta_store::Conn + ?Sized>: Send + Sync {
     /// Whether `actor` may pass the point that asks about `permission`.
     fn allows<'a>(

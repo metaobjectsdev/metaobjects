@@ -47,6 +47,86 @@ metadata:
               statement: Users are collected into typed, nestable groups, and the kind of group is data rather than a hard-coded set.
               counterexample: A `teamOrTenant` boolean.
               implementedBy: [Group, GroupType, GroupMember]
+              children:
+                - requirement.functional:
+                    name: membershipStatesItsStatus
+                    level: 5
+                    status: live
+                    statement: A membership says whether it is invited, active or suspended, and is active when nothing is said.
+                    counterexample: A pending invitation stored as a membership indistinguishable from an accepted one.
+                    implementedBy: [GroupMember.status]
+                - requirement.functional:
+                    name: membershipStatesItsSource
+                    level: 5
+                    status: live
+                    statement: A membership says how it arose, so that a directory sync removes only the memberships it added.
+                    counterexample: A nightly provisioning run deleting a member an administrator added by hand.
+                    implementedBy: [GroupMember.source]
+
+          - requirement.functional:
+              name: onlyActiveMembershipCounts
+              level: 4
+              status: partial
+              disposition: accepted
+              statement: A permission held through a group counts only while the user's membership of that group is active.
+              counterexample: A suspended member who still approves purchases through a role granted in that group.
+              notes: >-
+                The status is a value on the membership row, and neither a foreign key nor the
+                many-to-many traversal `User.groups` reads it: the traversal returns invited and
+                suspended memberships too, and a GroupMemberRole row can outlive the membership
+                it was granted under. The adopter's permission query joins GroupMember and
+                requires the active status. The TypeScript `iam-policy` generator writes that
+                query; an adopter on another port, or with a policy of their own, writes it.
+              implementedBy: [GroupMember, GroupMemberRole]
+
+          - requirement.functional:
+              name: organisationOwnership
+              level: 4
+              status: partial
+              disposition: accepted
+              statement: Every group belongs to exactly one organisation, and nothing in one organisation refers to another.
+              counterexample: A team whose parent group sits in a different organisation.
+              notes: >-
+                The declared half is the L5 children below. The schema does not stop three
+                writes, and the adopter checks them where the write happens. A group must name
+                a row that names itself, not another team. A parent group must share the
+                child's organisation. A role that belongs to an organisation must be granted
+                only inside that organisation, and so never through UserRole, which is
+                system-wide. The policy the TypeScript `iam-policy` generator writes gives no
+                permission for a role granted against that last rule. The row can still be
+                written.
+              implementedBy: [Group, Role, UserRole, GroupMemberRole]
+              children:
+                - requirement.functional:
+                    name: groupNamesItsOrganisation
+                    level: 5
+                    status: live
+                    statement: A group names its organisation, an organisation's own row names itself, and a group's key is unique within the organisation.
+                    counterexample: Two organisations that cannot both have a group with the key `finance`.
+                    implementedBy: [Group.organisationId]
+                - requirement.functional:
+                    name: roleNamesItsOrganisation
+                    level: 5
+                    status: live
+                    statement: A role may belong to one organisation, and a role that names none is built in and offered to every organisation.
+                    counterexample: A role one customer defined appearing in another customer's role list.
+                    implementedBy: [Role.organisationId]
+
+          - requirement.functional:
+              name: builtInRoleKeyUnique
+              level: 4
+              status: partial
+              disposition: accepted
+              statement: No two built-in roles share a key.
+              counterexample: Two built-in `admin` roles, one of which a revocation misses.
+              notes: >-
+                A built-in role has no organisation, and NULL owners are distinct in a unique
+                key, so (organisationId, key) does not hold two of them apart. The `iam/db`
+                layer adds a partial unique key that does, on every database with partial
+                indexes. MySQL has none, and an adopter there checks the key when a built-in
+                role is written. An adopter who takes only the core layer declares the partial
+                key in the persistence layer they write.
+              implementedBy: [Role]
 
           - requirement.functional:
               name: acyclicGroupNesting
@@ -89,7 +169,9 @@ metadata:
                 Expressing this relationally needs the grant row to carry the group's type and
                 a composite FK back to (group, type) — three foreign keys deep, unverified
                 across five ports' DDL and ORM paths. The adopter checks it at the point of
-                grant. The declared half is the L5 child below; the enforcement is not.
+                grant. The policy the TypeScript `iam-policy` generator writes gives no
+                permission for a role held in a group of another type. The declared half is the
+                L5 child below; the enforcement is not.
               implementedBy: [Role, GroupMemberRole]
               children:
                 - requirement.functional:
@@ -111,6 +193,11 @@ metadata:
               status: live
               statement: An authorization decision is the question "does this user hold this permission key", answered from rows.
               counterexample: A hard-coded list of usernames that bypass a check.
+              description: >-
+                The TypeScript `iam-policy` generator writes the policy that asks this question
+                of these rows, and the list of permission keys the model declares. It has no
+                bypass, and the library ships no administrator role: a role that may do
+                everything holds every permission as rows.
               implementedBy: [Permission, RolePermission]
 
     # ---- architectural: prohibitions in force --------------------------------

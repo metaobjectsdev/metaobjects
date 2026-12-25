@@ -178,9 +178,10 @@ describe("EntityGrid — controlled, server-driven", () => {
         {...noopHandlers}
       />,
     );
-    // 100 / 10 = 10 pages. Pager shows "Page 1 of 10".
-    const pageSpan = container.querySelector("span");
-    expect(pageSpan?.textContent).toMatch(/Page 1 of 10/);
+    // 100 / 10 = 10 pages. Pager shows "Page 1 of 10" and total count "100 total".
+    const spans = Array.from(container.querySelectorAll("span")).map((s) => s.textContent);
+    expect(spans[0]).toMatch(/Page 1 of 10/);
+    expect(spans).toContain("100 total");
   });
 
   test("calls onSortingChange when a sortable header is clicked (does not sort in-memory)", () => {
@@ -260,5 +261,56 @@ describe("EntityGrid — controlled, server-driven", () => {
       />,
     );
     expect(queryByPlaceholderText(/search/i)).toBeNull();
+  });
+});
+
+describe("<EntityGrid> — the total before it is known", () => {
+  const onPage = (pageIndex: number, rowCount: number | undefined, isLoading = rowCount === undefined, error?: Error) =>
+    render(
+      <EntityGrid
+        columns={baseColumns}
+        grid={grid}
+        data={[]}
+        rowCount={rowCount}
+        state={{ ...baseState, pagination: { pageIndex, pageSize: 25 } }}
+        isLoading={isLoading}
+        error={error ?? null}
+        {...noopHandlers}
+      />,
+    );
+
+  // A generated grid hook returns 0 while loading; hand-written code may pass undefined.
+  test.each([[undefined], [0]])("a page still loading (rowCount %p) keeps its pager and says the total is unknown", (rowCount) => {
+    onPage(2, rowCount, true);
+    expect(screen.getByText("Page 3")).toBeDefined();
+    expect(screen.getByText("Total unknown")).toBeDefined();
+    expect(document.body.textContent).not.toMatch(/\b0 total|of -1|of 0/);
+    // The last page is not known either, so there is no next page to offer yet.
+    expect((screen.getByText("Next") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText("Prev") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test.each([[undefined], [0]])("the first load (rowCount %p) shows no pager and no count", (rowCount) => {
+    onPage(0, rowCount, true);
+    expect(screen.queryByText("Next")).toBeNull();
+    expect(document.body.textContent).not.toContain("total");
+  });
+
+  test("a total of 0 after loading is a known total, on any page", () => {
+    onPage(0, 0);
+    onPage(2, 0);
+    expect(screen.queryByText("Total unknown")).toBeNull();
+    expect(screen.queryByText("Next")).toBeNull();
+  });
+
+  test("a refetch that knows a total keeps showing it", () => {
+    onPage(0, 60, true);
+    expect(screen.getByText("60 total")).toBeDefined();
+  });
+
+  test("a failed request with a rowCount of 0 shows no pager and no count", () => {
+    onPage(2, 0, false, new Error("boom"));
+    expect(screen.queryByText("Next")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/total/i);
   });
 });

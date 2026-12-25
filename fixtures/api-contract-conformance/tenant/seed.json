@@ -1,0 +1,52 @@
+{
+  "orgs": [
+    {"id": 1, "name": "Acme"},
+    {"id": 2, "name": "Globex"}
+  ],
+  "regions": [
+    {"id": 1, "name": "North"},
+    {"id": 2, "name": "South"}
+  ],
+  "projects": [
+    {"id": 1, "orgId": 1, "name": "Apollo", "category": "web", "budgetCents": 100, "regionId": 1, "status": "open"},
+    {"id": 2, "orgId": 1, "name": "Beacon", "category": "app", "budgetCents": 200, "regionId": null, "status": "open"},
+    {"id": 3, "orgId": 2, "name": "Comet", "category": "web", "budgetCents": 400, "regionId": 1, "status": "open"},
+    {"id": 4, "orgId": 2, "name": "Apollo Two", "category": "kiosk", "budgetCents": 800, "regionId": 2, "status": "open"}
+  ],
+  "tasks": [
+    {"id": 1, "orgId": 1, "projectId": 1, "title": "Plan"},
+    {"id": 2, "orgId": 2, "projectId": 3, "title": "Ship"}
+  ],
+  "labels": [
+    {"id": 1, "orgId": 1, "name": "urgent"},
+    {"id": 2, "orgId": 2, "name": "later"},
+    {"id": 3, "orgId": 1, "name": "blocked"}
+  ],
+  "project_labels": [
+    {"id": 1, "orgId": 1, "projectId": 1, "labelId": 1},
+    {"id": 2, "orgId": 2, "projectId": 3, "labelId": 2},
+    {"id": 3, "orgId": 1, "projectId": 1, "labelId": 2},
+    {"id": 4, "orgId": 2, "projectId": 1, "labelId": 3}
+  ],
+  "roles": [
+    {"id": 1, "orgId": null, "name": "viewer"},
+    {"id": 2, "orgId": null, "name": "editor"},
+    {"id": 3, "orgId": 1, "name": "triager"},
+    {"id": 4, "orgId": 2, "name": "auditor"}
+  ],
+  "members": [
+    {"id": 1, "orgId": 1, "name": "Ann", "roleId": 1},
+    {"id": 2, "orgId": 2, "name": "Bob", "roleId": 4}
+  ],
+  "member_roles": [
+    {"orgId": 1, "memberId": 1, "roleId": 2},
+    {"orgId": 1, "memberId": 1, "roleId": 3},
+    {"orgId": 1, "memberId": 1, "roleId": 4}
+  ],
+  "documents": [
+    {"id": 1, "orgId": 1, "kind": "Invoice", "title": "Hosting", "amountCents": 900, "body": null},
+    {"id": 2, "orgId": 1, "kind": "Memo", "title": "Plan", "amountCents": null, "body": "Start soon"},
+    {"id": 3, "orgId": 2, "kind": "Invoice", "title": "Travel", "amountCents": 700, "body": null},
+    {"id": 4, "orgId": 2, "kind": "Memo", "title": "Move", "amountCents": null, "body": "New office"}
+  ]
+}

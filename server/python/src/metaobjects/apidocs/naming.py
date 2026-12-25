@@ -163,6 +163,38 @@ def router_module_name(obj_name: str) -> str:
     return f"{snake_case(obj_name)}_router"
 
 
+def service_stem(pkg: str) -> str:
+    """The stem the service files of metadata package *pkg* are named by: its last segment in
+    PascalCase, ``Model`` for the root package (``acme::notes`` gives ``Notes``, so
+    ``NotesService``), as TypeScript's ``serviceTypeName`` names it."""
+    last = pkg.split("::")[-1] if pkg else ""
+    out: list[str] = []
+    upper = True
+    for c in last:
+        if not c.isalnum():
+            upper = True
+            continue
+        out.append(c.upper() if upper else c)
+        upper = False
+    return "".join(out) or "Model"
+
+
+def service_module_name(pkg: str) -> str:
+    """The module the service (and package policy) of *pkg* is written to: ``notes_service``."""
+    return f"{snake_case(service_stem(pkg))}_service"
+
+
+#: The five derived CRUD verbs in canonical order (ADR-0066 Amendment 1 §2).
+CRUD_VERBS: tuple[str, ...] = ("list", "get", "create", "update", "delete")
+
+
+def crud_permission(entity: MetaData, verb: str) -> str:
+    """The derived CRUD permission name for *entity* and *verb*: ``<package>.<Entity>.<verb>``,
+    dropping ``<package>.`` when *entity* has no package (ADR-0066 Amendment 1 §2)."""
+    pkg = value_objects.pkg_of(entity)
+    return f"{entity.name}.{verb}" if not pkg else f"{pkg}.{entity.name}.{verb}"
+
+
 def repository_class_name(obj_name: str) -> str:
     """``Author`` → ``AuthorRepository`` (the consumer-implemented repo ``Protocol``)."""
     return f"{obj_name}Repository"

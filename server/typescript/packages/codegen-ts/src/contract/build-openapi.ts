@@ -20,32 +20,29 @@
 import { flatSurfaceFields } from "../flattened.js";
 import { compareCodeUnits } from "../code-unit-order.js";
 import {
+  API_GUARD_REQUIRED,
   type ApiPagination,
+  DEFAULT_MAX_PAGE_LIMIT,
   DEFAULT_PAGE_LIMIT,
-  GRANT_ATTR_API,
-  GRANT_ATTR_CREDENTIAL,
-  GRANT_SUBTYPE_API,
-  ROLE_ATTR_CREDENTIAL,
-  TYPE_API,
-  TYPE_CREDENTIAL,
-  TYPE_GRANT,
+  apiGuardOf,
   apiPaginationOf,
   apiUnknownFieldsOf,
-  effectivePackageOf,
-  lookupReference,
+  crudPermission,
+  tenancyOf,
+  type TenantScopedClass,
   type MetaData,
   type MetaField,
   type MetaObject,
   type MetaRoot,
-  modelOperations,
   opsForField,
-  topLevelNodeOf,
   UNKNOWN_FIELDS_REJECT,
 } from "@metaobjectsdev/metadata";
 import { DOC_ATTR_DESCRIPTION, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_TIMESTAMP, FILTER_OP_IN, FILTER_OP_IS_NULL, FILTER_OP_LIKE } from "@metaobjectsdev/metadata/constants";
 import { hasItemRoute, itemRouteField, servedPath, servesReadApi } from "../api-surface.js";
 import { toPascalCase } from "../naming.js";
-import { serviceModelOf, type ServiceOperation } from "../service-walk.js";
+import { refusedVerb } from "../append-only.js";
+import { isSharedObject, readsBuiltIns, tenantScopedClassOf } from "../service-tenancy.js";
+import { grantedApis, operationDeclarations, operationNeedsTenant, serviceModelOf, serviceOperationKey, type ServiceOperation } from "../service-walk.js";
 import { isProjection } from "../projection/projection-detector.js";
 import type { RelationMap } from "../relation-resolver.js";
 import { CRUD_VERBS, type CrudVerb, type ExposeOption, intersectExpose, resolveExpose, TPH_POLYMORPHIC_VERBS } from "../routes-expose.js";
@@ -149,6 +146,31 @@ const UNKNOWN_FIELDS_REFUSED = errorResponse(
 const NOT_FOUND = errorResponse("No such row.");
 const INVALID_ID = errorResponse('The id is not one the key column can hold: error "invalid_id".');
 const CONFLICT = errorResponse("A constraint refused the write.");
+const UNAUTHENTICATED = errorResponse('No actor was supplied: error "unauthenticated".');
+
+function forbiddenResponse(permission: string): JsonSchema {
+  return errorResponse(`The policy refused the permission ${permission}: error "forbidden".`);
+}
+
+/** Who a route answers: `scoped` when its rows belong to a tenant (ADR-0072), so it needs an actor that has one. */
+interface RouteAccess {
+  readonly guarded: boolean;
+  readonly scoped: boolean;
+}
+
+function guardResponses({ guarded, scoped }: RouteAccess, permission: string, builtIns = false): Record<string, JsonSchema> {
+  if (!scoped) return guarded ? { "401": UNAUTHENTICATED, "403": forbiddenResponse(permission) } : {};
+  const why = [
+    ...(guarded ? [`the policy refused the permission ${permission}`] : []),
+    "the actor has no tenant",
+    ...(builtIns ? ["the row is a built-in one, which no tenant writes"] : []),
+  ].join(", or ");
+  return { "401": UNAUTHENTICATED, "403": errorResponse(`${why.charAt(0).toUpperCase()}${why.slice(1)}: error "forbidden".`) };
+}
+
+function guardSecurity(defaultSecurity: boolean): Record<string, unknown> {
+  return defaultSecurity ? { security: [{ [BEARER_SCHEME]: [] }] } : {};
+}
 
 /** The value of one filter operator, in the query string. */
 function filterValueSchema(field: MetaField, op: string): JsonSchema {
@@ -225,23 +247,23 @@ function sortParameter(obj: MetaObject, excludeField: string | undefined, root: 
 
 /**
  * The page parameters. A project that sets `api.pagination` serves `defaultLimit` rows when `limit`
- * is absent and refuses a `limit` above `maxLimit`, so the document says both; one that sets none
- * serves `DEFAULT_PAGE_LIMIT` (50) and has no maximum. A report keeps its own row cap (a generator
- * option the model does not hold), so it states neither.
+ * is absent and refuses a `limit` above `maxLimit`; one that sets none serves `DEFAULT_PAGE_LIMIT`
+ * (50) and refuses a `limit` above `DEFAULT_MAX_PAGE_LIMIT` (1000). The document always writes both
+ * `default` and `maximum` on a list's `limit` parameter. A report keeps its own row cap (a
+ * generator option the model does not hold), so it states neither.
  */
 function pageParameters(minLimit: number, page: ApiPagination | undefined, report: boolean): JsonSchema[] {
   const defaultLimit = page?.defaultLimit ?? DEFAULT_PAGE_LIMIT;
+  const maxLimit = page?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
   const limit: JsonSchema = {
     type: "integer",
     minimum: minLimit,
-    ...(!report && page !== undefined && { maximum: page.maxLimit }),
+    ...(!report && { maximum: maxLimit }),
     ...(!report && { default: defaultLimit }),
   };
   const description = report
     ? undefined
-    : page !== undefined
-      ? `Rows per page. Absent, the server answers ${page.defaultLimit}; above ${page.maxLimit} it answers 400 limit_too_large.`
-      : `Rows per page. Absent, the server answers ${defaultLimit}.`;
+    : `Rows per page. Absent, the server answers ${defaultLimit}; above ${maxLimit} it answers 400 limit_too_large.`;
   return [
     {
       name: "limit",
@@ -306,6 +328,21 @@ interface ResourceOps {
   readonly refs: PathRefs;
   /** The loaded model: a credential column is read across the single-table hierarchy it sits in. */
   readonly root: MetaRoot;
+  /** True under `api.guard: required` (ADR-0066 Amendment 1). */
+  readonly guarded: boolean;
+  /** True when an actor is needed and the caller supplied no top-level `security` override: write bearer per operation. */
+  readonly defaultSecurity: boolean;
+  /** The row's tenant class under `tenancy` (ADR-0072). */
+  readonly tenant?: TenantScopedClass | undefined;
+}
+
+function accessOf(r: ResourceOps): RouteAccess {
+  return { guarded: r.guarded, scoped: r.tenant !== undefined };
+}
+
+/** The refusals of a write to one row, which may be a built-in one. */
+function writeRowResponses(r: ResourceOps, verb: "update" | "delete"): Record<string, JsonSchema> {
+  return guardResponses(accessOf(r), crudPermission(r.row, verb), r.tenant !== undefined && readsBuiltIns(r.tenant));
 }
 
 function listOperation(r: ResourceOps): JsonSchema {
@@ -326,8 +363,13 @@ function listOperation(r: ResourceOps): JsonSchema {
     operationId: `list${row.name}`,
     tags: [row.name],
     ...(r.readOnly === true && { description: READ_ONLY_NOTE }),
+    ...guardSecurity(r.defaultSecurity),
     parameters,
-    responses: { "200": { description: "The rows.", content: { ...content, ...exports } }, "400": BAD_REQUEST },
+    responses: {
+      "200": { description: "The rows.", content: { ...content, ...exports } },
+      "400": BAD_REQUEST,
+      ...guardResponses(accessOf(r), crudPermission(row, "list")),
+    },
   };
 }
 
@@ -350,10 +392,12 @@ function updateOperation(r: ResourceOps, operationId: string): JsonSchema {
   return {
     operationId,
     tags: [r.row.name],
+    ...guardSecurity(r.defaultSecurity),
     requestBody: writeBody(r, "update"),
     responses: {
       "200": { description: "The row.", content: jsonContent(pathRef(r.refs, r.row, "read")) },
       "400": writeRefused(r, true),
+      ...writeRowResponses(r, "update"),
       "404": NOT_FOUND,
       "409": CONFLICT,
     },
@@ -369,7 +413,13 @@ function itemOperations(r: ResourceOps): JsonSchema {
         operationId: `get${row.name}`,
         tags,
         ...(r.readOnly === true && { description: READ_ONLY_NOTE }),
-        responses: { "200": { description: "The row.", content: jsonContent(pathRef(r.refs, row, "read")) }, "400": INVALID_ID, "404": NOT_FOUND },
+        ...guardSecurity(r.defaultSecurity),
+        responses: {
+          "200": { description: "The row.", content: jsonContent(pathRef(r.refs, row, "read")) },
+          "400": INVALID_ID,
+          ...guardResponses(accessOf(r), crudPermission(row, "get")),
+          "404": NOT_FOUND,
+        },
       },
     }),
     ...(verbs.has("update") && {
@@ -381,7 +431,14 @@ function itemOperations(r: ResourceOps): JsonSchema {
       delete: {
         operationId: `delete${row.name}`,
         tags,
-        responses: { "204": { description: "Deleted." }, "400": INVALID_ID, "404": NOT_FOUND, "409": CONFLICT },
+        ...guardSecurity(r.defaultSecurity),
+        responses: {
+          "204": { description: "Deleted." },
+          "400": INVALID_ID,
+          ...writeRowResponses(r, "delete"),
+          "404": NOT_FOUND,
+          "409": CONFLICT,
+        },
       },
     }),
   };
@@ -395,10 +452,12 @@ function collectionOperations(r: ResourceOps): JsonSchema {
       post: {
         operationId: `create${row.name}`,
         tags: [row.name],
+        ...guardSecurity(r.defaultSecurity),
         requestBody: writeBody(r, "create"),
         responses: {
           "201": { description: "The new row.", content: jsonContent(pathRef(r.refs, row, "read")) },
           "400": writeRefused(r),
+          ...guardResponses(accessOf(r), crudPermission(row, "create")),
           "409": CONFLICT,
         },
       },
@@ -416,17 +475,28 @@ function resourcePaths(r: ResourceOps): Record<string, JsonSchema> {
 }
 
 /** `GET <source>/{id}/<relation>`: the M:N traversal, an array of the target's rows. */
-function m2mPaths(source: MetaObject, path: string, relationMap: RelationMap, refs: PathRefs): Record<string, JsonSchema> {
+function m2mPaths(
+  source: MetaObject,
+  path: string,
+  relationMap: RelationMap,
+  refs: PathRefs,
+  root: MetaRoot,
+  guarded: boolean,
+  defaultSecurity: boolean,
+): Record<string, JsonSchema> {
   const paths: Record<string, JsonSchema> = {};
   for (const entry of relationMap.get(source.name) ?? []) {
-    if (entry.junctionEntity === undefined) continue;
+    if (entry.junctionEntity === undefined || entry.junction === undefined) continue;
+    const scoped = [source, entry.junction, entry.target].some((o) => tenantScopedClassOf(o, root) !== undefined);
     paths[`${path}/{id}/${entry.name}`] = {
       parameters: [idParameter(source)],
       get: {
         operationId: `list${source.name}${entry.name.charAt(0).toUpperCase()}${entry.name.slice(1)}`,
         tags: [source.name],
+        ...guardSecurity(defaultSecurity && (guarded || scoped)),
         responses: {
           "200": { description: "The related rows.", content: jsonContent({ type: "array", items: pathRef(refs, entry.target, "read") }) },
+          ...guardResponses({ guarded, scoped }, crudPermission(entry.target, "list")),
         },
       },
     };
@@ -438,28 +508,36 @@ function verbsOf(fixed: readonly CrudVerb[], obj: MetaObject, expose: ExposeOpti
   return new Set<CrudVerb>(intersectExpose([...fixed], resolveExpose(obj, expose)));
 }
 
-function pathsOf(obj: MetaObject, input: OpenApiBuildInput, refs: PathRefs): Record<string, JsonSchema> {
+function pathsOf(obj: MetaObject, input: OpenApiBuildInput, refs: PathRefs, guarded: boolean, defaultSecurity: boolean): Record<string, JsonSchema> {
   const { root, apiPrefix, expose, relationMap } = input;
   const path = servedPath(obj, apiPrefix);
   const report = isReport(obj);
+  // The verbs a project setting takes away answer 405, which the document leaves out like a read-only surface's.
+  const verbs = (fixed: readonly CrudVerb[], row: MetaObject): ReadonlySet<CrudVerb> =>
+    new Set([...verbsOf(fixed, obj, expose)].filter((v) => !refusedVerb(row, root, v)));
+  const access = (row: MetaObject) => {
+    const tenant = tenantScopedClassOf(row, root);
+    return { tenant, guarded, defaultSecurity: defaultSecurity && (guarded || tenant !== undefined) };
+  };
+  const shared = isSharedObject(obj, root);
   if (isProjection(obj)) {
     return resourcePaths({
       row: obj, path, report, reportExport: report && input.reportExport, item: hasItemRoute(obj), refs, root: input.root,
-      readOnly: true, verbs: new Set<CrudVerb>(["list", "get"]),
+      readOnly: true, verbs: new Set<CrudVerb>(["list", "get"]), ...access(obj),
     });
   }
   const plan = tphPlan(obj, root);
   const paths: Record<string, JsonSchema> = {
-    ...resourcePaths({ row: obj, path, report: false, reportExport: false, item: true, refs, root: input.root, verbs: verbsOf(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj, expose) }),
-    ...m2mPaths(obj, path, relationMap, refs),
+    ...resourcePaths({ row: obj, path, report: false, reportExport: false, item: true, refs, root: input.root, readOnly: shared, verbs: verbs(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj), ...access(obj) }),
+    ...m2mPaths(obj, path, relationMap, refs, root, guarded, defaultSecurity),
   };
   if (plan === null) return paths;
   for (const { entity, routeSegment } of plan.subtypes) {
     const subPath = `${path}/${routeSegment}`;
     Object.assign(paths, resourcePaths({
       row: entity, path: subPath, report: false, reportExport: false, item: true, refs, root: input.root,
-      verbs: verbsOf(CRUD_VERBS, obj, expose), excludeField: plan.discriminatorField,
-    }), m2mPaths(entity, subPath, relationMap, refs));
+      readOnly: shared, verbs: verbs(CRUD_VERBS, entity), excludeField: plan.discriminatorField, ...access(entity),
+    }), m2mPaths(entity, subPath, relationMap, refs, root, guarded, defaultSecurity));
   }
   return paths;
 }
@@ -495,55 +573,6 @@ interface DeclaredOperation {
   readonly bearer: boolean;
 }
 
-/** Every node under `node`, depth first. */
-function descendants(node: MetaData): MetaData[] {
-  return node.children().flatMap((c) => [c, ...descendants(c)]);
-}
-
-/** The node `holder`'s reference attribute `attr` names, when it is one of `type`. */
-function referenced(holder: MetaData, attr: string, type: string): MetaData | undefined {
-  const raw = holder.attr(attr);
-  if (typeof raw !== "string" || raw === "") return undefined;
-  const node = lookupReference(holder, attr, raw, { targetType: type }).path?.at(-1);
-  return node?.type === type ? node : undefined;
-}
-
-/** A child node's address: its top-level node's key, then each child name (`acme::shop::Shop.carrierKey`). */
-function nodeAddress(node: MetaData): string {
-  const names: string[] = [];
-  let n = node;
-  while (n.parent?.parent !== undefined) {
-    names.unshift(n.name);
-    n = n.parent;
-  }
-  return [n.resolutionKey(), ...names].join(".");
-}
-
-/**
- * The APIs some `grant.api` gives a role, each with the credentials its grants declare: a grant's
- * own `@credential`, else its role's. A credential the model creates for its own role is implied and
- * has no node, so it names nothing here.
- */
-function grantedApis(root: MetaRoot): Map<MetaData, Set<string>> {
-  const granted = new Map<MetaData, Set<string>>();
-  for (const grant of descendants(root)) {
-    if (grant.type !== TYPE_GRANT || grant.subType !== GRANT_SUBTYPE_API) continue;
-    const api = referenced(grant, GRANT_ATTR_API, TYPE_API);
-    if (api === undefined) continue;
-    const credentials = granted.get(api) ?? new Set<string>();
-    granted.set(api, credentials);
-    const credential = referenced(grant, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL) ??
-      (grant.parent === undefined ? undefined : referenced(grant.parent, ROLE_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
-    if (credential !== undefined) credentials.add(nodeAddress(credential));
-  }
-  return granted;
-}
-
-/** The service walk's key for one operation: its package and its name, case ignored (O6). */
-function operationKey(node: MetaData): string {
-  return `${effectivePackageOf(topLevelNodeOf(node))}\u0000${node.name.toLowerCase()}`;
-}
-
 /**
  * The declared operations the service routes mount, for the objects the document covers: each one
  * whose target is among them, or that has none. Taken from the service walk, so the method, the
@@ -551,16 +580,12 @@ function operationKey(node: MetaData): string {
  */
 function declaredOperations(input: OpenApiBuildInput, granted: ReadonlyMap<MetaData, unknown>): DeclaredOperation[] {
   const covered = new Set<MetaObject>(input.objects);
-  const nodes = new Map<string, MetaData[]>();
-  for (const node of modelOperations(input.root)) {
-    const key = operationKey(node);
-    nodes.set(key, [...(nodes.get(key) ?? []), node]);
-  }
+  const nodes = operationDeclarations(input.root);
   const declared: DeclaredOperation[] = [];
   for (const pkg of serviceModelOf(input.root, { matches: (o) => covered.has(o) })) {
     for (const op of pkg.operations) {
       // One operation declared identically by two APIs is one route: the first declaration names it.
-      const all = nodes.get(`${pkg.package}\u0000${op.name.toLowerCase()}`) ?? [];
+      const all = nodes.get(serviceOperationKey(pkg.package, op.name)) ?? [];
       const node = all[0];
       if (node === undefined || node.parent === undefined) continue;
       declared.push({ op, node, api: node.parent, bearer: all.some((n) => n.parent !== undefined && granted.has(n.parent)) });
@@ -674,7 +699,7 @@ function badRequestResponse(op: ServiceOperation): JsonSchema {
   return errorResponse(`The request was refused: ${why.join("; ")}.`);
 }
 
-function operationObject(d: DeclaredOperation, path: string, input: OpenApiBuildInput, refs: PathRefs): JsonSchema {
+function operationObject(d: DeclaredOperation, path: string, input: OpenApiBuildInput, refs: PathRefs, defaultSecurity: boolean): JsonSchema {
   const { op, node, api } = d;
   const fromQuery = op.method === "GET" || op.method === "DELETE";
   const schema = op.input === undefined ? undefined : inputSchema(d, input.root, refs);
@@ -687,14 +712,19 @@ function operationObject(d: DeclaredOperation, path: string, input: OpenApiBuild
   const [status, success] = successResponse(d, refs);
   const responses: Record<string, JsonSchema> = { [status]: success };
   if (op.keyed || op.input !== undefined || (op.kind === "query" && op.many)) responses["400"] = badRequestResponse(op);
-  if (op.permission !== undefined) responses["403"] = errorResponse(`The policy refused the permission ${op.permission}: error "forbidden".`);
+  const scoped = operationNeedsTenant(op);
+  if (op.permission !== undefined || scoped) {
+    const builtIns = op.kind === "command" && op.target?.tenant !== undefined && readsBuiltIns(op.target.tenant);
+    Object.assign(responses, guardResponses({ guarded: op.permission !== undefined, scoped }, op.permission ?? "", op.keyed && builtIns));
+  }
   if (op.keyed) responses["404"] = NOT_FOUND;
   if (op.kind === "command") responses["409"] = refusalResponse(op);
+  const needsBearer = d.bearer || (defaultSecurity && (op.permission !== undefined || scoped));
   return {
     operationId: op.name,
     tags: [api.name],
     ...(typeof description === "string" && { description }),
-    ...(d.bearer && { security: [{ [BEARER_SCHEME]: [] }] }),
+    ...(needsBearer && { security: [{ [BEARER_SCHEME]: [] }] }),
     ...(parameters.length > 0 && { parameters }),
     ...(schema !== undefined && !fromQuery && { requestBody: inputBody(d, schema, refs) }),
     responses,
@@ -702,7 +732,13 @@ function operationObject(d: DeclaredOperation, path: string, input: OpenApiBuild
 }
 
 /** Add each declared operation to `paths`; a method and path the document already holds is refused. */
-function addOperationPaths(paths: Record<string, JsonSchema>, declared: readonly DeclaredOperation[], input: OpenApiBuildInput, refs: PathRefs): void {
+function addOperationPaths(
+  paths: Record<string, JsonSchema>,
+  declared: readonly DeclaredOperation[],
+  input: OpenApiBuildInput,
+  refs: PathRefs,
+  defaultSecurity: boolean,
+): void {
   for (const d of declared) {
     const path = operationPath(d.op, input.apiPrefix);
     const method = d.op.method.toLowerCase();
@@ -713,22 +749,41 @@ function addOperationPaths(paths: Record<string, JsonSchema>, declared: readonly
         `the route ${d.op.method} ${path} is both operation '${d.op.name}' and '${String((item[method] as JsonSchema).operationId)}'. Bind one to another path with binding.rest.`,
       );
     }
-    item[method] = operationObject(d, path, input, refs);
+    item[method] = operationObject(d, path, input, refs, defaultSecurity);
     paths[path] = item;
   }
 }
 
-/** The bearer scheme, when an operation names it. */
-function bearerScheme(granted: ReadonlyMap<MetaData, ReadonlySet<string>>, declared: readonly DeclaredOperation[]): Record<string, JsonSchema> {
+/** The bearer scheme, when an operation names it (via `grant.api` or default `api.guard: required`). */
+function bearerScheme(
+  granted: ReadonlyMap<MetaData, ReadonlySet<string>>,
+  declared: readonly DeclaredOperation[],
+  paths: Record<string, JsonSchema>,
+): Record<string, JsonSchema> {
   const apis = new Set(declared.filter((d) => d.bearer).map((d) => d.api));
-  if (apis.size === 0) return {};
-  const credentials = [...new Set([...granted.entries()].filter(([api]) => apis.has(api)).flatMap(([, c]) => [...c]))].sort(compareCodeUnits);
-  const keys = credentials.length === 0 ? "" : ` The credentials the model declares for it: ${credentials.join(", ")}.`;
+  if (apis.size > 0) {
+    const credentials = [...new Set([...granted.entries()].filter(([api]) => apis.has(api)).flatMap(([, c]) => [...c]))].sort(compareCodeUnits);
+    const keys = credentials.length === 0 ? "" : ` The credentials the model declares for it: ${credentials.join(", ")}.`;
+    return {
+      [BEARER_SCHEME]: {
+        type: "http",
+        scheme: "bearer",
+        description: `The calling role's credential for the API (grant.api), sent as Authorization: Bearer <key>.${keys}`,
+      },
+    };
+  }
+  const usesBearer = Object.values(paths).some((item) =>
+    Object.values(item).some((op) => {
+      const sec = (op as { security?: unknown }).security;
+      return Array.isArray(sec) && sec.some((req) => typeof req === "object" && req !== null && BEARER_SCHEME in req);
+    }),
+  );
+  if (!usesBearer) return {};
   return {
     [BEARER_SCHEME]: {
       type: "http",
       scheme: "bearer",
-      description: `The calling role's credential for the API (grant.api), sent as Authorization: Bearer <key>.${keys}`,
+      description: "Caller authentication, sent as Authorization: Bearer <token>. Override with openApiFile({ securitySchemes, security }).",
     },
   };
 }
@@ -819,16 +874,18 @@ function collectSchemas(input: OpenApiBuildInput, refs: PathRefs): Record<string
 /** The whole document, in the key order it is written. */
 export function buildOpenApiDocument(input: OpenApiBuildInput): JsonSchema {
   const objects = [...input.objects].sort(byName);
+  const guarded = apiGuardOf(input.root) === API_GUARD_REQUIRED;
+  const defaultSecurity = (guarded || tenancyOf(input.root) !== undefined) && input.security === undefined;
   const served = objects.filter((o) => servesReadApi(o) && !isTphSubtype(o) && (input.mounted?.(o) ?? true));
   const paths: Record<string, JsonSchema> = {};
   const refs: PathRefs = { shapes: [], listed: new Set(), built: new Map() };
-  for (const obj of served) Object.assign(paths, pathsOf(obj, input, refs));
+  for (const obj of served) Object.assign(paths, pathsOf(obj, input, refs, guarded, defaultSecurity));
   const granted = grantedApis(input.root);
   const declared = declaredOperations(input, granted);
-  addOperationPaths(paths, declared, input, refs);
+  addOperationPaths(paths, declared, input, refs, defaultSecurity);
   refuseDuplicateOperationIds(paths);
   // A scheme of the project's own under the same name wins: authentication is the application's.
-  const securitySchemes = { ...bearerScheme(granted, declared), ...input.securitySchemes };
+  const securitySchemes = { ...bearerScheme(granted, declared, paths), ...input.securitySchemes };
   return {
     openapi: OPENAPI_VERSION,
     info: {

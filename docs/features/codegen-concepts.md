@@ -32,8 +32,8 @@ fully describes and no reference emits (Zod, DTOs, a client, docs)
 is a generator you write, not a layer you hand-write and not a feature you wait for
 ([ADR-0034 Amendment 4](../../spec/decisions/ADR-0034-codegen-scaffold-and-own.md#amendment-4-2026-09-26--write-your-own-generator-is-the-primary-path)).
 A generator is a name plus a function from the model to files, and `verify --codegen`
-gates it with nothing to register. `meta generator new <name>` scaffolds a working one on
-TypeScript; every port's shape and two worked examples are in
+gates it with nothing to register. `meta generator new <name>` / `metaobjects generator new <name>` scaffolds a working one on
+TypeScript and Python; every port's shape and two worked examples are in
 [Write your own generator](../recipes/write-your-own-generator.md).
 
 The library also ships a documented **template library** of reference generators. When one
@@ -108,7 +108,8 @@ generators you author, not as behaviour to expect from `meta gen`.
    snapshot baseline + `git merge-file --diff3` re-applies your edits on every regen.
    Best when edits are small and scattered through otherwise-generated files. The
    baseline lives in `.metaobjects/.gen-state/` and its **bodies are gitignored**, so
-   the merge happens on the machine that generated the file and nowhere else; elsewhere
+   on a fresh clone the baseline is rebuilt from the metadata at HEAD; when it cannot be
+   (the generators or config changed, or the result does not match the committed hash)
    an edited file is refused rather than merged. C#, Python, Java and Kotlin refuse rather
    than merge (see [own-your-codegen.md](own-your-codegen.md)). Say which of those you mean whenever you
    say "hand edits survive".
@@ -162,7 +163,8 @@ the decision, except on Java and Kotlin for a file the manifest has no record of
 
 - **TypeScript** decides from `.metaobjects/.gen-state/` — the snapshot body if this
   machine has one (three-way merge), otherwise the committed `.hashes/` (byte-for-byte
-  what we wrote ⇒ overwrite; anything else ⇒ refused, path named, exit 1). The
+  what we wrote ⇒ overwrite; edited ⇒ merged when the last output can be rebuilt from HEAD;
+  anything else ⇒ refused, path named, exit 1). The
   `@generated` header is emitted for human readers and **the write decision never reads
   it**. Deleting it does not take ownership of a file — it changes the content, so the
   hash stops matching and the file is refused like any other edit.

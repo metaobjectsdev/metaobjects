@@ -2,6 +2,13 @@
 
 _Status: Proposed · 2026-07-12_
 
+> **Superseded in part, 2026-12-20.** The hero copy and the "built to say no" framing below
+> describe the v2 prompt. The current prompt (v3) has no decline verdict; see
+> [maintainer notes](2026-07-12-metaobjects-fit-assessment-maintainer-notes.md), "No decline
+> verdict". The public copy lives in the README —
+> [Try it on your repo](../../../README.md#try-it-on-your-repo--nothing-to-install) —
+> not in this proposal; the copy blocks below are historical drafts, kept for the record.
+
 The single highest-leverage acquisition channel for MetaObjects: a **zero-install,
 "point your coding agent at your existing repo and it finds the drift already biting
 you"** flow, built on the shipped

@@ -236,6 +236,10 @@ final class AuthorApiServer implements AutoCloseable {
             sortDir = dir.toUpperCase(Locale.ROOT);
         }
         Integer limit = parseIntOrNull(qs.get("limit"));
+        if (limit != null && limit > 1000) {
+            sendJson(exchange, 400, Map.of("error", "limit_too_large", "maxLimit", 1000));
+            return;
+        }
         Long offset = parseLongOrNull(qs.get("offset"));
         if (offset == null) offset = 0L;
         boolean withCount = "1".equals(qs.get("withCount")) || "true".equals(qs.get("withCount"));

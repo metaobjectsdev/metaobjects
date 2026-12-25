@@ -30,6 +30,7 @@ import {
   FIELD_ATTR_SORTABLE_DEFAULT_ORDER,
   DOC_ATTR_TITLE,
   VIEW_SUBTYPE_PASSWORD,
+  DEFAULT_MAX_PAGE_LIMIT,
 } from "@metaobjectsdev/metadata/constants";
 import type { GridConfig } from "./fetcher.js";
 
@@ -124,7 +125,7 @@ function gridDefaultSortOrder(
  * Otherwise every field becomes a column with sensible defaults — so it works
  * for ANY object, with or without a declared grid.
  */
-export function buildGrid(meta: MetaRead, gridName?: string): MetaGrid {
+export function buildGrid(meta: MetaRead, gridName?: string, maxLimit: number = DEFAULT_MAX_PAGE_LIMIT): MetaGrid {
   const layouts = meta.layouts().filter((l) => l.subType === LAYOUT_SUBTYPE_DATA_GRID);
   const layout = gridName ? layouts.find((l) => l.name === gridName) : layouts[0];
 
@@ -151,9 +152,10 @@ export function buildGrid(meta: MetaRead, gridName?: string): MetaGrid {
   const sortField = sortFieldMeta !== undefined && isCredential(sortFieldMeta) ? undefined : sortFieldAttr;
   const sortOrder = layout?.attr(LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER);
 
+  const rawPageSize = typeof pageSizeAttr === "number" ? pageSizeAttr : DEFAULT_PAGE_SIZE;
   const config: GridConfig = {
     name: layout?.name ?? gridName ?? DEFAULT_GRID_NAME,
-    pageSize: typeof pageSizeAttr === "number" ? pageSizeAttr : DEFAULT_PAGE_SIZE,
+    pageSize: Math.min(rawPageSize, maxLimit),
     filterable: layout?.attr(LAYOUT_DATA_GRID_ATTR_FILTERABLE) === true,
     ...(typeof sortField === "string"
       ? { defaultSort: { field: sortField, order: gridDefaultSortOrder(sortOrder, fieldsByName.get(sortField)) } }

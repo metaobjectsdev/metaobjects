@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "naming": { "columns": "literal" },
+  "wire": { "decimals": "string", "nullMembers": "omit", "durations": "iso" },
+  "api": { "unknownFields": "drop" },
+  "tenancy": {
+    "tenant": "acme::desk::Org",
+    "shared": ["acme::desk::Region"],
+    "sharedDefaults": ["acme::desk::Role"],
+    "ownedBy": {
+      "acme::desk::ProjectLabel": "orgId",
+      "acme::desk::MemberRole": "orgId"
+    }
+  }
+}

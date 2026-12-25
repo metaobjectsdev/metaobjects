@@ -58,6 +58,13 @@ services:
       DB_PASSWORD: "${WAYFINDER_SOLVER_DB_PASSWORD:?}"
       DB_PORT: "5432"
       DB_USERNAME: "wayfinder_solver"
+      RELEASE_APP: "corvid::wayfinder::Wayfinder.nightlySolve"
+      RELEASE_COMMIT: "${RELEASE_COMMIT:-}"
+      RELEASE_DEPLOY_COMMIT: "${RELEASE_DEPLOY_COMMIT:-}"
+      RELEASE_ENVIRONMENT: "Production"
+      RELEASE_PROJECT: "corvid::wayfinder::Wayfinder"
+      RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
+      RELEASE_VERSION: "${RELEASE_VERSION:-}"
     depends_on:
       db:
         condition: service_healthy
@@ -75,6 +82,13 @@ services:
       DB_PASSWORD: "${WAYFINDER_PLANNER_DB_PASSWORD:?}"
       DB_PORT: "5432"
       DB_USERNAME: "wayfinder_planner"
+      RELEASE_APP: "corvid::wayfinder::Wayfinder.planner"
+      RELEASE_COMMIT: "${RELEASE_COMMIT:-}"
+      RELEASE_DEPLOY_COMMIT: "${RELEASE_DEPLOY_COMMIT:-}"
+      RELEASE_ENVIRONMENT: "Production"
+      RELEASE_PROJECT: "corvid::wayfinder::Wayfinder"
+      RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
+      RELEASE_VERSION: "${RELEASE_VERSION:-}"
     depends_on:
       cache:
         condition: service_healthy

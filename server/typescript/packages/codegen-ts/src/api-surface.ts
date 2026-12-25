@@ -37,6 +37,7 @@ import {
   WIRE_DECIMALS_STRING,
   WIRE_NULL_MEMBERS_NATIVE,
   refTarget,
+  tenantOwnerFieldOf,
   wireFormatOf,
   apiPaginationOf,
   apiUnknownFieldsOf,
@@ -167,6 +168,8 @@ export function decimalFieldNames(entity: MetaObject): readonly string[] {
  * through its own code.
  */
 export function isCredentialField(field: MetaField): boolean {
+  // A report's derived tenant column (ADR-0072) is no secret, and no route answers it either.
+  if (field.hiddenFromResponse) return true;
   // ADR-0039: resolving. Both `@secret` and views may be inherited via extends.
   return (
     field.attr(FIELD_ATTR_SECRET) === true ||
@@ -268,7 +271,16 @@ export function valueObjectShapes(entity: MetaObject): Record<string, ValueObjec
  * so it is dropped on this subtype's routes rather than refused.
  */
 export function knownFieldNames(hierarchy: readonly MetaObject[]): string[] {
-  return [...new Set(hierarchy.flatMap((o) => flatSurfaceFields(o).map((f) => f.name)))];
+  // The owner of a tenant's row (ADR-0072) is the server's to fill, so a body carrying it is
+  // answered as one carrying any undeclared key.
+  return [
+    ...new Set(
+      hierarchy.flatMap((o) => {
+        const owner = tenantOwnerFieldOf(o);
+        return flatSurfaceFields(o).map((f) => f.name).filter((n) => n !== owner);
+      }),
+    ),
+  ];
 }
 
 /**
@@ -295,9 +307,9 @@ export function knownFieldsMembers(entity: MetaObject, root?: MetaData, hierarch
 /**
  * The `pagination` option of a list mount: the project's page size (`api.pagination` in
  * `.metaobjects/config.json`), or nothing when the project declares none, which keeps the output
- * byte-identical; the mount then answers 50 rows when `limit` is absent and has no ceiling
- * (`DEFAULT_PAGE_LIMIT`). `root` is the loaded root the setting is read from (`ctx.loadedRoot`);
- * without one the object's own root answers.
+ * byte-identical; the mount then answers 50 rows when `limit` is absent (`DEFAULT_PAGE_LIMIT`)
+ * and refuses a `limit` above 1000 (`DEFAULT_MAX_PAGE_LIMIT`). `root` is the loaded root the
+ * setting is read from (`ctx.loadedRoot`); without one the object's own root answers.
  */
 export function paginationMembers(entity: MetaObject, root?: MetaData): string[] {
   const page = apiPaginationOf(root ?? entity);

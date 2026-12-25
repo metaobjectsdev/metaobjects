@@ -8,11 +8,12 @@
 // The handler names come from the same derivations the per-entity renderers use
 // (`routesHandlerName` for Fastify, `register<Entity>Routes` for Hono), so a rename there
 // breaks this file's imports at compile time instead of drifting silently.
-import type { MetaObject } from "@metaobjectsdev/metadata";
+import { API_GUARD_REQUIRED, apiGuardOf, type MetaObject } from "@metaobjectsdev/metadata";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE } from "../constants.js";
 import { effectivePackage } from "../docs-paths.js";
 import { barrelEntrySpecifier } from "../import-path.js";
 import { routesHandlerName } from "../naming.js";
+import { httpRuntimeSpecifier } from "../owned-runtime.js";
 import type { RenderContext } from "../render-context.js";
 import { TsWriter } from "../writer/ts-writer.js";
 
@@ -53,32 +54,78 @@ export function writeRoutesIndex(
     return w.use(flavor === "hono" ? `register${e.name}Routes` : routesHandlerName(e.name), spec);
   };
   w.header(`// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`);
+  const guarded = apiGuardOf(ctx.loadedRoot) === API_GUARD_REQUIRED;
   if (flavor === "hono") {
     const hono = w.useType("Hono", "hono");
     const handlers = sorted.map(handler);
-    w.doc(
-      "Register every generated entity's routes on `app`.",
-      "",
-      "Auth: every endpoint registered here is unauthenticated. Guard them with middleware",
-      "on the mount paths before calling this. An entity that needs a row-ownership rule",
-      "should not be registered open: narrow its routes with `expose` or hand-write them.",
-    );
-    w.block(`export function registerAllRoutes(app: ${hono}<any, any, any>, deps: { db: unknown }): void {`, () => {
-      for (const h of handlers) w.line(`${h}(app, deps);`);
-    });
+    if (guarded) {
+      const runtimeSpec = httpRuntimeSpecifier("hono", ctx, undefined);
+      const routePolicy = w.useType("RoutePolicy", runtimeSpec);
+      const contextType = w.useType("Context", "hono");
+      w.doc("Required dependencies and guard options for all generated Hono routes (`api.guard: required`).");
+      w.block("export interface AllHonoRoutesDeps<A = unknown> {", () => {
+        w.line("readonly db: unknown;");
+        w.line(`readonly policy: ${routePolicy}<string, A>;`);
+        w.line(`readonly getActor: (c: ${contextType}) => A | undefined | Promise<A | undefined>;`);
+      });
+      w.blank();
+      w.doc(
+        "Register every generated entity's routes on `app`.",
+        "",
+        "Auth: guarded (`api.guard: required`). Every mounted verb asks `deps.policy` for",
+        "`<package>.<Entity>.<verb>` with the actor from `deps.getActor`.",
+      );
+      w.block(`export function registerAllRoutes<A = unknown>(app: ${hono}<any, any, any>, deps: AllHonoRoutesDeps<A>): void {`, () => {
+        for (const h of handlers) w.line(`${h}(app, deps);`);
+      });
+    } else {
+      w.doc(
+        "Register every generated entity's routes on `app`.",
+        "",
+        "Auth: every endpoint registered here is unauthenticated. Guard them with middleware",
+        "on the mount paths before calling this. An entity that needs a row-ownership rule",
+        "should not be registered: filter it out of the routes and service generators and",
+        "declare an `operation.query` with `@permission` and an `object.value` `@outputRef`.",
+      );
+      w.block(`export function registerAllRoutes(app: ${hono}<any, any, any>, deps: { db: unknown }): void {`, () => {
+        for (const h of handlers) w.line(`${h}(app, deps);`);
+      });
+    }
   } else {
     const fastify = w.useType("FastifyInstance", "fastify");
     const handlers = sorted.map(handler);
-    w.doc(
-      "Register every generated entity's routes on `fastify`.",
-      "",
-      "Auth: every endpoint registered here is unauthenticated. Register this inside a",
-      "scope that carries your hook to guard all of them at once. An entity that needs a",
-      "row-ownership rule should not be registered open: narrow its routes with `expose`",
-      "or hand-write them.",
-    );
-    w.block(`export async function registerAllRoutes(fastify: ${fastify}): Promise<void> {`, () => {
-      for (const h of handlers) w.line(`await ${h}(fastify);`);
-    });
+    if (guarded) {
+      const runtimeSpec = httpRuntimeSpecifier("drizzle-fastify", ctx, undefined);
+      const routePolicy = w.useType("RoutePolicy", runtimeSpec);
+      const fastifyRequest = w.useType("FastifyRequest", "fastify");
+      w.doc("Required guard options for all generated Fastify routes (`api.guard: required`).");
+      w.block("export interface AllRoutesOptions<A = unknown> {", () => {
+        w.line(`readonly policy: ${routePolicy}<string, A>;`);
+        w.line(`readonly getActor: (request: ${fastifyRequest}) => A | undefined | Promise<A | undefined>;`);
+      });
+      w.blank();
+      w.doc(
+        "Register every generated entity's routes on `fastify`.",
+        "",
+        "Auth: guarded (`api.guard: required`). Every mounted verb asks `opts.policy` for",
+        "`<package>.<Entity>.<verb>` with the actor from `opts.getActor`.",
+      );
+      w.block(`export async function registerAllRoutes<A = unknown>(fastify: ${fastify}, opts: AllRoutesOptions<A>): Promise<void> {`, () => {
+        for (const h of handlers) w.line(`await ${h}(fastify, opts);`);
+      });
+    } else {
+      w.doc(
+        "Register every generated entity's routes on `fastify`.",
+        "",
+        "Auth: every endpoint registered here is unauthenticated. Register this inside a",
+        "scope that carries your hook to guard all of them at once. An entity that needs a",
+        "row-ownership rule should not be registered: filter it out of the routes and service",
+        "generators and declare an `operation.query` with `@permission` and an `object.value`",
+        "`@outputRef`.",
+      );
+      w.block(`export async function registerAllRoutes(fastify: ${fastify}): Promise<void> {`, () => {
+        for (const h of handlers) w.line(`await ${h}(fastify);`);
+      });
+    }
   }
 }

@@ -1,7 +1,8 @@
 // The service tier's compile gate (ADR-0067 layers 4 and 5): the shared fitness corpus and the
 // api-contract rules corpus, each generated (and the fitness corpus again without interactive
 // transactions, on SQLite)
-// with the entity module, the contract types, the service and its Fastify and Hono transports, compiled with
+// with the entity module, the contract types, the service, its Fastify and Hono transports and the
+// API client of each `api.operational` (`api-client`), compiled with
 // the real compiler in both profiles, every dialect and both output layouts.
 //
 // A separate gate from codegen-ts's `codegen-compile-conformance.test.ts`, which keeps its program
@@ -11,14 +12,15 @@
 // lane (`integration-tests/test/api-contract-service.test.ts`); this asks only whether what it
 // runs BUILDS, which bun, running the emitted files unchecked, never asks.
 import { describe, test, expect, setDefaultTimeout } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
-import { loadUris, type MetaRoot } from "@metaobjectsdev/metadata";
-import { contractTypes, entityFile, serviceFile, serviceRoutesFile, serviceRoutesHonoFile } from "@metaobjectsdev/codegen-ts/generators";
+import { InMemoryStringSource, loadUris, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
+import { apiClientFile, contractTypes, entityFile, queriesFile, serviceFile, serviceRoutesFile, serviceRoutesHonoFile } from "@metaobjectsdev/codegen-ts/generators";
 import { runGen, defineConfig, type OutputLayout } from "@metaobjectsdev/codegen-ts";
 import { rmSync } from "node:fs";
+import { applyNearestNaming, loadMetadataFile } from "../src/load-metadata.ts";
 
 setDefaultTimeout(120_000);
 
@@ -32,11 +34,29 @@ const CORPUS = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", ".."
 // The rules corpus (ADR-0066): a lifecycle with conditions, derived and declared commands, a
 // query, permission points and declared errors, which the fitness corpus does not carry.
 const RULES = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "..", "fixtures", "api-contract-conformance", "rules", "meta.json");
+// The operations corpus (ADR-0066 §1): declared operations of one `api.operational`, which the
+// API client calls.
+const OPERATIONS = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "..", "fixtures", "api-contract-conformance", "operations", "meta.json");
+
+// The tenant corpus (ADR-0072): the one whose own .metaobjects/config.json sets `tenancy`, so the
+// service, the finders and the client all carry the tenant.
+const TENANT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "..", "fixtures", "api-contract-conformance", "tenant");
+const TENANT = join(TENANT_DIR, "meta.json");
 
 async function loadCorpus(path: string = CORPUS): Promise<MetaRoot> {
+  if (path === TENANT) return applyNearestNaming(await loadMetadataFile(path), TENANT_DIR);
   const result = await loadUris([pathToFileURL(path).href]);
   if (result.errors.length > 0) throw new Error(`${path} did not load: ${result.errors.map((e) => e.message).join("; ")}`);
   return result.root;
+}
+
+async function loadTenantWithoutOperations(): Promise<MetaRoot> {
+  const model = JSON.parse(readFileSync(TENANT, "utf8")) as { "metadata.root": { children: object[] } };
+  const root = model["metadata.root"];
+  root.children = root.children.filter((c) => !("api.operational" in c));
+  const result = await new MetaDataLoader().load([new InMemoryStringSource(JSON.stringify(model))]);
+  if (result.errors.length > 0) throw new Error(result.errors.map((e) => e.message).join("; "));
+  return applyNearestNaming(result.root, TENANT_DIR);
 }
 
 const PROFILES: ReadonlyArray<readonly [string, ts.CompilerOptions]> = [
@@ -84,13 +104,58 @@ const CORPORA = [
     label: "the rules corpus",
     path: RULES,
     pkg: "acme/purchasing",
-    present: ["acme/purchasing/service/submitPurchaseRequest.ts", "acme/purchasing/service/decide.ts", "acme/purchasing/service/requestTotals.ts"],
+    present: [
+      "acme/purchasing/service/submitPurchaseRequest.ts",
+      "acme/purchasing/service/decide.ts",
+      "acme/purchasing/service/requestTotals.ts",
+      "acme/purchasing/client/PurchasingClient.ts",
+    ],
+  },
+  // Declared operations of every shape the client maps: a public derived-path query, a GET query
+  // with input, a command with a declared error, a 204 command, keyed command and query.
+  {
+    label: "the operations corpus",
+    path: OPERATIONS,
+    pkg: "acme/notes",
+    present: ["acme/notes/service/renameNote.ts", "acme/notes/client/NotesClient.ts"],
   },
   {
     label: "a single-table subtype with a lifecycle",
     path: TPH_LIFECYCLE,
     pkg: "acme/desk",
     present: ["acme/desk/service/closeBugTicket.ts", "acme/desk/service/peek.ts"],
+    // A create takes an explicit null; what a hook is handed, and the create type, hold none (as on 1.3.5).
+    caller: [
+      'import type { TaskTicketCreate } from "./acme/desk/TaskTicket.contract.js";',
+      'import type { DeskHooks, DeskService } from "./acme/desk/service/index.js";',
+      'export const nulls = (s: DeskService) => s.createTaskTicket({ title: null });',
+      'export const typed = (s: DeskService, title: NonNullable<TaskTicketCreate["title"]>) => s.createTaskTicket({ title });',
+      "export const hooks: DeskHooks<unknown> = {",
+      "  beforeCreateTaskTicket: (input) => { const title: string | undefined = input.title; void title; },",
+      "};",
+      "// @ts-expect-error the create type itself holds no null",
+      'export const held: Pick<TaskTicketCreate, "title"> = { title: null };',
+      "",
+    ].join("\n"),
+  },
+  // A project that sets `tenancy`: with the finders, which take the tenant too.
+  {
+    label: "the tenant corpus",
+    path: TENANT,
+    pkg: "acme/desk",
+    present: ["acme/desk/service/createTask.ts", "acme/desk/client/DeskClient.ts"],
+    queries: true,
+  },
+  {
+    label: "the tenant corpus, without interactive transactions",
+    path: TENANT,
+    pkg: "acme/desk",
+    present: ["acme/desk/service/createTask.ts"],
+    queries: true,
+    // A declared command needs an interactive transaction, so the model goes in without its API.
+    withoutOperations: true,
+    interactiveTransactions: false,
+    dialects: ["sqlite"],
   },
   // A store without interactive transactions (Cloudflare D1, which generates as `sqlite`): the
   // service with no transaction, no hooks and no event hook (ADR-0067 §4).
@@ -111,7 +176,7 @@ for (const corpus of CORPORA) describe(`service compile gate — ${corpus.label}
     for (const dialect of "dialects" in corpus ? corpus.dialects : ALL_DIALECTS) {
       for (const [profile, options] of PROFILES) {
         test(`${layout} / ${dialect} [${profile}]: the service and its transport compile with zero diagnostics`, async () => {
-          const root = await loadCorpus(corpus.path);
+          const root = "withoutOperations" in corpus ? await loadTenantWithoutOperations() : await loadCorpus(corpus.path);
           const dir = mkdtempSync(join(GEN_TMP, `service-compile-${layout}-${dialect}-`));
           try {
             await runGen({
@@ -123,15 +188,18 @@ for (const corpus of CORPORA) describe(`service compile gate — ${corpus.label}
                 outputLayout: layout,
                 generators: [
                   entityFile(),
+                  ...("queries" in corpus ? [queriesFile()] : []),
                   contractTypes(),
                   serviceFile("interactiveTransactions" in corpus ? { interactiveTransactions: corpus.interactiveTransactions } : undefined),
                   serviceRoutesFile(),
                   serviceRoutesHonoFile(),
+                  apiClientFile(),
                 ],
               }),
               metadata: root,
               projectRoot: dir,
             });
+            if ("caller" in corpus) writeFileSync(join(dir, "caller.ts"), layout === "flat" ? corpus.caller.replace("./acme/desk/TaskTicket", "./TaskTicket") : corpus.caller);
             const files = emittedTs(dir);
             const rel = files.map((f) => f.slice(dir.length + 1).split("\\").join("/"));
             // The tier is present by name, so the gate cannot pass on an empty service.

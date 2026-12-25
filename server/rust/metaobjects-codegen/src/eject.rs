@@ -238,6 +238,21 @@ pub const REFERENCES: &[Reference] = &[
         source: include_str!("output_prompt.rs"),
     },
     Reference {
+        name: "security-tests",
+        tier: "native",
+        opt_in: true,
+        package_only: false,
+        layer: "capability",
+        module: "security_tests",
+        type_name: "SecurityTestsGenerator",
+        needs: &[],
+        summary: "HTTP security test crate (`meta_security_tests`): proves over \
+                  tower::ServiceExt::oneshot that guarded routes answer 401 with no actor, 403 \
+                  without the permission, non-401/403 with it, and 400 limit_too_large above \
+                  maxLimit (no route inventory on axum)",
+        source: include_str!("security_tests.rs"),
+    },
+    Reference {
         name: "shared-model",
         tier: "native",
         opt_in: true,

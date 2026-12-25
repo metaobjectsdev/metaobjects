@@ -14,16 +14,19 @@ from typing import Any, Generic, NoReturn, TypeVar
 
 A = TypeVar("A")
 
-#: The ``error`` of a refused permission point.
+#: The ``error`` of a refused permission point with no actor.
+UNAUTHENTICATED = "unauthenticated"
+#: The ``error`` of a refused permission point with an actor.
 FORBIDDEN = "forbidden"
 #: The ``error`` of a key that names no row.
 NOT_FOUND = "not_found"
 
 
 class ServiceRefusal(Exception):
-    """A declared operation refused: the status and the body the generated routes answer with
-    (``403 {"error": "forbidden"}``, ``404 {"error": "not_found"}``, ``400`` for the input, or
-    ``409 {"error": <code>, ...details}`` for one of the operation's ``@errors``, ADR-0066 §6).
+    """A permission point or declared operation refused: the status and the body the generated
+    routes answer with (``401 {"error": "unauthenticated"}``, ``403 {"error": "forbidden"}``,
+    ``404 {"error": "not_found"}``, ``400`` for the input, or ``409 {"error": <code>, ...details}``
+    for one of the operation's ``@errors``, ADR-0066 §6 and Amendment 1).
 
     Raised by the generated service and by :class:`BodyContext`; the generated routes answer it.
     """
@@ -36,9 +39,19 @@ class ServiceRefusal(Exception):
         self.body.update((k, v) for k, v in body.items() if k != "error")
 
     @classmethod
+    def unauthenticated(cls) -> "ServiceRefusal":
+        """401: the policy refused the permission point and there is no actor."""
+        return cls(401, {"error": UNAUTHENTICATED})
+
+    @classmethod
     def forbidden(cls) -> "ServiceRefusal":
-        """403: the policy refused the permission point."""
+        """403: the policy refused the permission point for an identified actor."""
         return cls(403, {"error": FORBIDDEN})
+
+    @classmethod
+    def permission_denied(cls, actor: Any) -> "ServiceRefusal":
+        """401 when *actor* is ``None``, else 403 (ADR-0066 Amendment 1 §3)."""
+        return cls.unauthenticated() if actor is None else cls.forbidden()
 
     @classmethod
     def not_found(cls) -> "ServiceRefusal":

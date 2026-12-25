@@ -1,0 +1,27 @@
+name: owned-update-owner
+description: >
+  The owner never changes: a body that names another tenant does not move the row.
+requests:
+  - id: r1
+    method: PATCH
+    path: "/api/projects/1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "Apollo 11", orgId: 2 }
+    expect:
+      status: 200
+      body: { row: { id: 1, orgId: 1, name: "Apollo 11" } }
+  - id: r2
+    method: PATCH
+    path: "/api/projects/2"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { orgId: 2 }
+    expect:
+      status: 200
+      body: { row: { id: 2, orgId: 1, name: "Beacon" } }
+  - id: r3
+    method: GET
+    path: "/api/projects?sort=id:asc"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { ids: [3, 4] }

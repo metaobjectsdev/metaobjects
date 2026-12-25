@@ -1,0 +1,71 @@
+name: operations
+description: >
+  A declared operation finds its target by id and tenant, and its hand-written body is given
+  the caller's tenant.
+requests:
+  - id: r1
+    method: PUT
+    path: "/api/projects/1/name"
+    body: { name: "New" }
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }
+  - id: r2
+    method: PUT
+    path: "/api/projects/3/name"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "New" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r3
+    method: PUT
+    path: "/api/projects/3/name"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "projects.rename" }
+    body: { name: "New" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r4
+    method: GET
+    path: "/api/projects/3"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { row: { name: "Comet" } }
+  - id: r5
+    method: PUT
+    path: "/api/projects/1/name"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "projects.rename" }
+    body: { name: "New" }
+    expect:
+      status: 200
+      body: { row: { id: 1, name: "New" } }
+  - id: r6
+    method: GET
+    path: "/api/projects/projectCount"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { equals: { count: 2 } }
+  - id: r7
+    method: PUT
+    path: "/api/projects/1/name"
+    headers: { x-actor: "cat", x-grants: "projects.rename" }
+    body: { name: "New" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r8
+    method: GET
+    path: "/api/projects/projectCount"
+    headers: { x-actor: "cat" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r9
+    method: GET
+    path: "/api/projects/projectCount"
+    expect:
+      status: 401
+      body: { equals: { error: "unauthenticated" } }

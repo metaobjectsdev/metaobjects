@@ -20,7 +20,7 @@
     "sourceNode": "acme::Subscriber"
   },
   "generated/csharp/SubscriberRoutes.g.cs": {
-    "hash": "aa0f84ecfd31ee5a72773cc919d5c0b5bddaca991394c619b3f377e9770bb53c",
+    "hash": "e6fa553007751db21e64385ffb5de47917eda0e0a8ae13a4e1ba84bf7cbdcf21",
     "generatedBy": "routes",
     "sourceNode": "acme::Subscriber"
   },
@@ -45,22 +45,22 @@
     "sourceNode": "acme::Subscriber"
   },
   "generated/python/subscriber_router.py": {
-    "hash": "e8a5fd4c02c95666552997bcf025a3cc4bed7c2add1fa0f7d24b27115da48cc4",
+    "hash": "80a39ea17268e9ba50cbe4a2d30642d6ecbeb9729d1587898828f24aecdf310b",
     "generatedBy": "routes",
     "sourceNode": "acme::Subscriber"
   },
   "generated/ts/Subscriber.queries.ts": {
-    "hash": "6875563ec3973d00f5a0c4ef754ba36a83f6d86b6182ff4b1ee1e2bff6578d8c",
+    "hash": "46a5f69f620ea43d851df755151ed53aaf778e4cb24f949bcc9fc65d22d9401b",
     "generatedBy": "queries-file",
     "sourceNode": "acme::Subscriber"
   },
   "generated/ts/Subscriber.routes.ts": {
-    "hash": "769a65d8ac1e4b489c28071724d0889b782527dc1b4a3f21eda078f94370283b",
+    "hash": "4a93981f59d10d8a57764f24ac1f5d7936d2efa52ceff8434bd1df067132199f",
     "generatedBy": "routes-file",
     "sourceNode": "acme::Subscriber"
   },
   "generated/ts/Subscriber.ts": {
-    "hash": "4286d731f75c2152489d456283cf610ac411cc052a779675277df067dfc2698d",
+    "hash": "e7b3a0dc8b01d85dadc9ae7073588317cb3a16b2f49ca3dd577be47d0bce01b2",
     "generatedBy": "entity-file",
     "sourceNode": "acme::Subscriber"
   },

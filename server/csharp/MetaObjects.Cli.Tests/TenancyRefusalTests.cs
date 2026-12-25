@@ -1,0 +1,93 @@
+// ADR-0072 section 6: this port refuses to generate data access when the project sets `tenancy`,
+// and ADR-0074 when it lists `appendOnly` objects.
+
+using MetaObjects.Codegen;
+using MetaObjects.Config;
+using Xunit;
+
+namespace MetaObjects.Cli.Tests;
+
+public sealed class TenancyRefusalTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "mo-tenancy-" + Guid.NewGuid().ToString("N"));
+    private string MetaDir => Path.Combine(_root, "metaobjects");
+    private string OutDir => Path.Combine(_root, "out");
+
+    private const string Model = """
+        { "metadata.root": { "package": "acme::shop", "children": [
+          { "object.entity": { "name": "Item", "children": [
+            { "source.rdb": { "@table": "items" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": "id" } }
+          ]}}
+        ]}}
+        """;
+
+    public TenancyRefusalTests()
+    {
+        Directory.CreateDirectory(MetaDir);
+        Directory.CreateDirectory(Path.Combine(_root, ".metaobjects"));
+        File.WriteAllText(Path.Combine(MetaDir, "meta.shop.json"), Model);
+        File.WriteAllText(
+            Path.Combine(_root, ".metaobjects", "config.json"),
+            """
+            { "schema_version": 1, "tenancy": { "tenant": "acme::shop::Item" }, "verify": { "tenancy": { "globalKeys": [] } } }
+            """);
+    }
+
+    public void Dispose() { try { Directory.Delete(_root, recursive: true); } catch { } }
+
+    private CodegenCli.GenOutcome Gen(params string[] generators)
+    {
+        var load = MetadataLocation.Resolve(MetaDir, _root).Load(strict: true);
+        Assert.Empty(load.Errors);
+        return CodegenCli.RunGen(load, OutDir, "Acme.Shop", false, GeneratorRegistry.Resolve(generators), _root);
+    }
+
+    [Theory]
+    [InlineData("db-context")]
+    [InlineData("routes")]
+    [InlineData("callable")]
+    [InlineData("service")]
+    [InlineData("service-routes")]
+    [InlineData("report-export")]
+    public void Refuses_a_data_access_generator_and_writes_nothing(string generator)
+    {
+        var outcome = Gen("entity", generator);
+        Assert.False(outcome.Ok);
+        Assert.Contains(outcome.LoadErrors, e => e.Contains("`tenancy` is set in .metaobjects/config.json", StringComparison.Ordinal));
+        Assert.False(Directory.Exists(OutDir) && Directory.EnumerateFiles(OutDir, "*", SearchOption.AllDirectories).Any());
+    }
+
+    private void Configure(string setting) => File.WriteAllText(
+        Path.Combine(_root, ".metaobjects", "config.json"), $$"""{ "schema_version": 1, {{setting}} }""");
+
+    [Theory]
+    [InlineData("db-context")]
+    [InlineData("routes")]
+    [InlineData("service")]
+    public void Refuses_a_data_access_generator_when_an_object_is_append_only(string generator)
+    {
+        Configure("\"appendOnly\": [\"acme::shop::Item\"]");
+        var outcome = Gen("entity", generator);
+        Assert.False(outcome.Ok);
+        Assert.Contains(outcome.LoadErrors, e => e.Contains("`appendOnly` lists objects in .metaobjects/config.json", StringComparison.Ordinal));
+        Assert.True(Gen("entity").Ok);
+    }
+
+    [Fact]
+    public void An_empty_append_only_list_refuses_nothing()
+    {
+        Configure("\"appendOnly\": []");
+        var outcome = Gen("entity", "db-context");
+        Assert.True(outcome.Ok, string.Join("; ", outcome.LoadErrors));
+    }
+
+    [Fact]
+    public void Still_generates_the_entities()
+    {
+        var outcome = Gen("entity");
+        Assert.True(outcome.Ok, string.Join("; ", outcome.LoadErrors));
+        Assert.NotEmpty(Directory.EnumerateFiles(OutDir, "*.cs", SearchOption.AllDirectories));
+    }
+}

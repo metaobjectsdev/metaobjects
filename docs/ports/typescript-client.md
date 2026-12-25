@@ -220,7 +220,7 @@ export function AuthorForm({ onSubmit }: { onSubmit: (v: AuthorInsert) => void }
 `useEntityForm` returns the full React Hook Form `UseFormReturn<T>` surface
 plus `.input` — so `handleSubmit`, `formState`, `setValue`, etc. are all
 available. Validation runs through `zodResolver` against the generated
-`AuthorInsertSchema`.
+`AuthorInsertSchema`. On edit the form switches to `AuthorUpdateSchema`.
 
 ## Generated TanStack hooks + grids
 
@@ -239,6 +239,9 @@ entities:
 Each hook is React Query–native: query hooks return `UseQueryResult`,
 mutation hooks return `UseMutationResult`. Mutations aggressively
 invalidate `authorKeys.all()` so lists re-fetch after writes.
+
+The routes generator's `expose` does not change the hooks: a verb you leave out may be served
+by a route of your own at the same path, and its hook calls that route.
 
 ### Grids are opt-in per entity
 
@@ -276,6 +279,8 @@ export function AuthorList() {
 Owning that state yourself is supported — drive `useAuthors({ sort, limit, offset,
 withCount: 1 })` from your own `useState` and pass `data`, `rowCount`, `state` and
 the three `onChange` callbacks by hand — but the hook exists so you don't have to.
+While the total is not known yet, pass `isLoading` with a `rowCount` of `0` (what the hook
+returns) or `rowCount: undefined`: the grid shows no total of 0 until loading has finished.
 
 ## `layout.dataGrid` metadata
 
@@ -509,7 +514,9 @@ the dropdown to the grid and degraded the form to an `<input>`.
 An owned generator (`meta eject`, see
 [own-your-codegen.md](../features/own-your-codegen.md)) that renders a surface of its
 own calls `viewForContext(field, "<its surface>")` from `@metaobjectsdev/codegen-ts`
-with that name, rather than reading `field.views()[0]`.
+with that name, rather than reading `field.views()[0]`. (Note that `viewForContext` is
+codegen-side only: the runtime browser helper `buildGrid()` in `@metaobjectsdev/runtime-web`
+still reads `field.views()[0]`.)
 
 ## Cell renderer overrides
 

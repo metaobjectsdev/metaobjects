@@ -33,6 +33,7 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
 - Systems and estate — `system.*`, `app.*`, `resource.*`, `role.*`, `grant.*`, `credential.*`, `organization.*`, `build.*`
 - Common documentation attrs (any node)
 - Client tier — forms, grids, hooks
+- Security — guards, operation permissions and credentials
 - Cross-cutting
 
 ## Object — `object.*`
@@ -87,7 +88,8 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
   `@dbColumnType` (hand native-type override), `@example` / `@instruction` (hand prompt
   hints), `@xmlText` (hand XML-text mapping). The `@db.indexed` attr suppresses the
   *`@filterable`-without-index* Loader warning (you assert the column is indexed by other
-  means); it is a dotted attr name but canonical JSON still authors it WITH the sigil:
+  means; it creates no index, which `index.lookup` does); it is a dotted
+  attr name but canonical JSON still authors it WITH the sigil:
   `"@db.indexed": true`.
 - **CALIBRATION — cut subtypes:** `field.byte`, `field.short`, `field.class` are
   non-functional removed stubs. **Do NOT audit for them and never recommend them.**
@@ -291,6 +293,12 @@ below say which ports generate from it.
   permission point and the declared-error answers are generated, and the body is the one piece
   written by hand. Java, Kotlin, Python and C# refuse an operation with `@transitions` at
   generation until their service layer lands.
+- **API clients** (`api.operational` with its operations) — hunt a hand-written `fetch` wrapper
+  for a declared API: per-operation URL building, input in the query string or body, a status
+  switch onto the operation's error codes, and the base URL and bearer token read from
+  hand-named variables. The generated client takes them from the operation model the routes are
+  mounted from, and its variables from the names contract (`<API>_ADDRESS`, `<API>_CREDENTIAL`).
+  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.
 - **Rule names and contract types** — hunt state, transition, permission and error-code names
   typed as string literals beside the generated constants, and hand-written input/output types
   for a declared operation.
@@ -392,6 +400,43 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
 - **Record admin** — hunt hand-assembled list / create / edit admin screens per entity that
   the generated form and grid compose through the app's UI component map.
   - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
+
+## Security — guards, operation permissions and credentials
+
+- **Authorization typed into a handler (`handwritten-authorization-check`)** — hunt
+  permission or role checks (`if (user.role !== …)`, `requirePermission(…)`) written inside a
+  route or controller, and hand-coded API handlers added for owner-scoped or permissioned
+  actions instead of declaring an `operation.command` or `operation.query` with `@permission`
+  (served by `service` and `service-routes`). Authentication mechanisms (token or session
+  verification, resolving the actor) stay bespoke; authorization points belong on declared
+  operations so the generated shell asks the policy and only the body (reading the actor)
+  stays project code.
+- **Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a
+  framework authentication guard when the model does not intend them to be public, and hunt
+  stock CRUD mounted open over user-owned rows (narrowing to `list` and `get` still
+  leaks them) instead of excluding the entity from the stock routes and service generators
+  (and regenerating) and declaring an owner-scoped `operation.query` or
+  `operation.command` with `@permission` whose body filters by the actor.
+- **Credentials on the wire and secrets in code** — hunt password or credential fields
+  returned by an API, accepted on create/update, or filtered/sorted in project code (generated
+  routes exclude `view.password` fields automatically), and hunt secret values stored in code,
+  settings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.
+- **Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or
+  route-inventory coverage on guarded generated routes: the `security-tests` generator derives
+  one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
+  the exact permission), a `400 limit_too_large` check on every paginated list, and a
+  route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
+  exposes no route table).
+- **Audit history** (`audit-events`) — hunt a hand-written audit or change-log table, a trigger that
+  copies rows into a history table, and service code that inserts an audit row after each write: with
+  `libraries: ["audit/db"]` the `audit-events` generator writes one row per write, in the write's
+  own transaction, with the actor, the organisation and the values before and after.
+  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript generates the rows. On another port the library's table is available and the application writes to it; check that it does so in the transaction of the change.
+- **Generated permission policy** (`iam-policy`) — hunt an application's own `policy` that joins
+  users, roles and permissions to answer the generated service, and a hand-kept list of
+  permission names: with `libraries: ["iam/db"]` the `iam-policy` generator writes both, reading
+  the roles the actor holds in the current organisation.
+  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript generates it. On another port the application's own policy behind the generated guard is expected; a hand-kept permission list is still worth checking against the generated code.
 
 ## Cross-cutting
 

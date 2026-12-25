@@ -4,6 +4,25 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **`deploy.sh` can send the metadata snapshot.** When the settings have a `snapshotServer`, the last step
+  sends the [metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
+  to it once the deployment has succeeded. Whatever goes wrong there is a warning, and the script still
+  succeeds. It sends only when the checkout is the deployed commit and has no changes. Without the setting no file changes.
+
+- **Resources on the host (plan row HS3).** A resource kept on a systemd target gets a directory of its
+  own beside the apps, with a `provision.sh` that creates what is missing and changes nothing when run
+  again. A `resource.rdb` with product `postgres` is a database added to the PostgreSQL cluster already
+  on the host, which may serve other apps. Its roles, schemas and grants are the delivery pack's
+  provisioning script, copied byte for byte. Each login's password is read from the `app.env` of the app
+  that runs as it, and the cluster's other databases are never touched. An app reaches the database on
+  `127.0.0.1` at the cluster's port, and a deployment dumps the database (`pg_dump`) before it migrates.
+  A `resource.rdb` with product `sqlite`, and a `resource.volume`, get a `data/` directory and a backup
+  timer. New resource settings: `port`, `admin`, `backup`, `keepBackups` and `user`. Any other product is
+  still listed in `unexpressed.md`. A resource's directory or backup unit that would take an app's name
+  is refused (`ERR_SYSTEMD_UNIT_CLASH`). The live tests start a PostgreSQL 18 cluster on a tmpfs in the
+  host container, beside another app's database, provision twice and check that the second run changes
+  nothing. No vocabulary changes.
+
 - **A declared credential's store (ADR-0070 Amendment 3).** The README's "Kept in" names a declared
   credential's own store (`credentials.<pkg::System.credential>.store`) when the settings give one.
 - **First version: an app as a systemd service (plan row HS1).** `systemdFiles()` writes, for every

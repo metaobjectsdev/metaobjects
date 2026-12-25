@@ -113,6 +113,11 @@ export interface ResolvedGenConfig {
   /** Likewise for the Fastify REST routes: a routes generator that mounts them (`provides.routes`
    *  on a non-Hono generator, or a `routes-file` by name). Undefined ⇒ documented. */
   includeRestRoutes?: boolean;
+  /** Whether a service transport generator (`service-routes` or `service-routes-hono`) is active in the run. */
+  includeServiceRoutes?: boolean;
+  /** Whether the `iam` policy generator (`iam-policy`) is active in the run; `security-tests` then
+   *  writes the policy's tests too. */
+  includeIamPolicy?: boolean;
   /** The `expose` option the run's routes generators were built with (`runRoutesExpose`), per
    *  routes surface, for the api reference to document only the verbs they mount. Absent documents all five. */
   routesExpose?: RoutesExpose;
@@ -176,7 +181,7 @@ export interface NamingStrategies {
   readonly collections?: Readonly<Record<string, NamingFunction>>;
 }
 
-export interface MetaobjectsGenConfig extends Omit<ResolvedGenConfig, "dbImport" | "dialect" | "extStyle" | "routesExpose" | "reportExportInRun" | "includeUiTierExplicit"> {
+export interface MetaobjectsGenConfig extends Omit<ResolvedGenConfig, "dbImport" | "dialect" | "extStyle" | "routesExpose" | "reportExportInRun" | "includeUiTierExplicit" | "includeServiceRoutes" | "includeIamPolicy"> {
   dbImport?: string;
   dialect?: Dialect;
   /** Import-specifier suffix in generated code. Defaults to `"js"` (`./x.js`), which is
@@ -291,6 +296,14 @@ export interface MetaobjectsGenConfig extends Omit<ResolvedGenConfig, "dbImport"
   timestampMode?: "date" | "string";
   /** Path prefix applied to generated route registrations + hook fetch URLs. Defaults to "". */
   apiPrefix?: string;
+  /**
+   * The directory template refs (`@textRef`, an email part ref) resolve from, relative to
+   * the directory this config file sits in (or absolute). Read by `meta verify --templates`
+   * and `meta prompt-snapshot`; an explicit `--prompts <dir>` still wins. Unset means
+   * `prompts/` under the project root. The same key the Python port reads from
+   * `metaobjects.config.yaml`. Nothing here affects codegen.
+   */
+  templates?: string;
   /**
    * Whether abstract entities (`@isAbstract: true`) emit their shape artifact
    * (the type-only interface / value-object file from the entity-file

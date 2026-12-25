@@ -10,6 +10,8 @@
 //   create(dto)           → POST /api/<entity>
 //   update(id, patch)     → PATCH /api/<entity>/:id
 //   delete(id)            → DELETE /api/<entity>/:id
+//
+// An object the project lists as append-only has no update and no delete.
 
 import { TsWriter } from "@metaobjectsdev/codegen-ts";
 import type { MetaObject } from "@metaobjectsdev/metadata";
@@ -20,6 +22,7 @@ import {
   entityModuleSpecifier,
   effectivePackage,
 } from "@metaobjectsdev/codegen-ts";
+import { isAppendOnlyObject } from "@metaobjectsdev/codegen-ts/engine";
 
 /** The Angular service for `entity`, as a file. */
 export function renderServiceFile(entity: MetaObject, ctx: RenderContext): string {
@@ -49,6 +52,11 @@ export function writeServiceFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
   const ANGULAR = "@metaobjectsdev/angular";
 
   w.blank();
+  w.block(`export interface ${entityName}Page {`, () => {
+    w.line(`rows: ${row}[];`);
+    w.line("total: number;");
+  });
+  w.blank();
   w.block(`export interface ${entityName}ListOpts {`, () => {
     w.line("filter?: Record<string, unknown>;");
     w.line("sort?: string;");
@@ -77,6 +85,15 @@ export function writeServiceFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       w.line(`return this.fetcher<${row}[]>(\`${path}\${qs}\`);`);
     });
     w.blank();
+    w.block(`listPage(opts?: Omit<${entityName}ListOpts, "withCount">): Promise<${entityName}Page> {`, () => {
+      w.line("const params: Record<string, unknown> = { ...(opts?.filter ?? {}), withCount: 1 };");
+      for (const opt of ["sort", "limit", "offset"]) {
+        w.block(`if (opts?.${opt} !== undefined) {`, () => w.line(`params["${opt}"] = opts.${opt};`));
+      }
+      w.line(`const qs = "?" + ${w.use("buildFilterQs", ANGULAR)}(params);`);
+      w.line(`return this.fetcher<${entityName}Page>(\`${path}\${qs}\`);`);
+    });
+    w.blank();
     w.block(`get(id: number | string): Promise<${row}> {`, () => {
       w.line(`return this.fetcher<${row}>(\`${path}/\${id}\`);`);
     });
@@ -91,6 +108,7 @@ export function writeServiceFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       });
     };
     write(`create(dto: Partial<${row}>): Promise<${row}> {`, path, "POST", "dto");
+    if (isAppendOnlyObject(entity)) return;
     write(`update(id: number | string, patch: Partial<${row}>): Promise<${row}> {`, `${path}/\${id}`, "PATCH", "patch");
     w.blank();
     w.block("delete(id: number | string): Promise<void> {", () => {

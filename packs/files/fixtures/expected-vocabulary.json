@@ -1,0 +1,570 @@
+{
+  "pack": "metaobjects-files",
+  "types": [],
+  "extends": [
+    {
+      "type": "field",
+      "subType": "base",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "boolean",
+      "attrs": [
+        {
+          "name": "fileFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "trueFalse",
+            "onOff",
+            "yesNo",
+            "oneZero"
+          ],
+          "description": "File wire encoding for a field.boolean: trueFalse (default), onOff (on/off), yesNo (yes/no), or oneZero (1/0)."
+        },
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "currency",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "date",
+      "attrs": [
+        {
+          "name": "fileFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "isoDate",
+            "basicDate"
+          ],
+          "description": "File wire encoding for a field.date: isoDate (default YYYY-MM-DD) or basicDate (YYYYMMDD)."
+        },
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "decimal",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "double",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "duration",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "enum",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "float",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "inet",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "int",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "long",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "map",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "object",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "string",
+      "attrs": [
+        {
+          "name": "fileFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "auto",
+            "quoted",
+            "singleQuoted",
+            "raw"
+          ],
+          "description": "Flat key=value string quoting for a field.string: auto (default, quote only when needed), quoted (always double-quoted), singleQuoted (always single-quoted), or raw (never add or strip quotes). No-op in JSON/JSONL."
+        },
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "time",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "timestamp",
+      "attrs": [
+        {
+          "name": "fileFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "iso8601",
+            "unixSeconds",
+            "unixMillis"
+          ],
+          "description": "File wire encoding for a field.timestamp: iso8601 (default canonical ISO-8601 UTC Z), unixSeconds (integer Unix seconds), or unixMillis (integer Unix milliseconds)."
+        },
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "uri",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "field",
+      "subType": "uuid",
+      "attrs": [
+        {
+          "name": "fileKey",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "name": "fileListFormat",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "comma",
+            "space",
+            "colon",
+            "json"
+          ],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ],
+      "children": []
+    }
+  ],
+  "commonAttrs": [],
+  "defaultSubTypes": {}
+}

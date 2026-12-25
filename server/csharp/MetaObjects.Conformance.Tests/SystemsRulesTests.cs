@@ -86,15 +86,15 @@ public class SystemsRulesTests
         return (MetaRoot)res.Root;
     }
 
-    private static readonly IModelRule[] Rules = [SystemsRules.ApisRule, SystemsRules.ExtractsRule, SystemsRules.SchedulesRule];
+    private static readonly IModelRule[] Rules = [SystemsRules.ApisRule, SystemsRules.ExtractsRule, SystemsRules.SchedulesRule, SystemsRules.SecurityRule];
 
     private static List<string> Codes(MetaRoot root) =>
         Rules.SelectMany(r => r.Check(root, ModelRuleContext.Empty)).Select(f => f.Code).ToList();
 
     [Fact]
-    public void The_systems_provider_registers_apis_extracts_and_schedules_in_that_order() =>
+    public void The_systems_provider_registers_apis_extracts_schedules_and_security_in_that_order() =>
         Assert.Equal(
-            ["apis", "extracts", "schedules"],
+            ["apis", "extracts", "schedules", "security"],
             Load(Model()).ModelRules.Where(r => r.ProviderId == SystemsMetaDataProvider.ProviderId).Select(r => r.Rule.Id).ToList());
 
     [Fact]

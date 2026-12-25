@@ -32,12 +32,18 @@
 //! Lifecycles are checked once per declaring field, so a lifecycle on an abstract base is
 //! reported once, not once per inheritor. A derived command exists per concrete entity, so the
 //! permission check runs per concrete entity and names it. Every read is resolving (ADR-0039).
+//!
+//! The permission-name check judges only what the project owns (FR-023). An operation a
+//! dependency declared, or the command derived from a dependency's transition for a dependency's
+//! entity, is the publisher's contract: `require` could never be met. Ownership is read from each
+//! node's own source files, so what the project adds by overlay is the project's own.
 
 use serde_json::Value;
 
 use crate::config::{
     RulesLifecycleCommands, RulesPermissionNames, RulesSettings, VerifyLifecycleUnreachable,
 };
+use crate::dependencies::DEPENDENCY_SOURCE_ID_PREFIX;
 use crate::node::{NodeId, PACKAGE_SEP, Tree};
 use crate::parser::{TYPE_FIELD, TYPE_OBJECT};
 use crate::validate::Env;
@@ -580,6 +586,15 @@ fn check_derived_bypasses_declared(
     }
 }
 
+/// A dependency's file declared the node. An overlay only adds files, so it stays declared.
+fn declared_by_dependency(tree: &Tree, node: NodeId) -> bool {
+    tree.node(node)
+        .source
+        .files()
+        .iter()
+        .any(|f| f.starts_with(DEPENDENCY_SOURCE_ID_PREFIX))
+}
+
 fn check_permission_names(
     env: &Env<'_>,
     root: NodeId,
@@ -600,6 +615,9 @@ fn check_permission_names(
         let claimed = claimed_transitions(env, root);
         for entity in command_entities(tree, root) {
             for t in entity_transitions(tree, entity) {
+                if declared_by_dependency(tree, entity) && declared_by_dependency(tree, t) {
+                    continue;
+                }
                 if !derives_command(tree, &claimed, settings, entity, t)
                     || !needs_permission_name(tree, t)
                 {
@@ -628,7 +646,7 @@ fn check_permission_names(
     }
 
     for op in operations(tree, root) {
-        if !needs_permission_name(tree, op) {
+        if !needs_permission_name(tree, op) || declared_by_dependency(tree, op) {
             continue;
         }
         let n = tree.node(op);

@@ -4,6 +4,17 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **`deploy.sh` can send the metadata snapshot.** When the settings have a `snapshotServer`, the last step
+  sends the [metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
+  to it once the deployment has succeeded. Whatever goes wrong there is a warning, and the script still
+  succeeds. Without the setting no file changes.
+
+- **`deploy.sh`, and the release variables.** Each project gains a `deploy.sh`, which the pack did not
+  write before: it runs `provision.sh` when there is one, then `docker compose up -d`, waits for the
+  services that keep running, and keeps a failing step's exit status. Each app in `compose.yaml` (and `compose.test.yaml`) now has the seven
+  `RELEASE_*` variables the other deploy packs set: the project, app and environment are written, and
+  `deploy.sh` sets the version, commit, repository and deploy commit from the checkout. Generated-output
+  change: every project's files change once. `provision.sh` and `docker compose up -d` by hand work as before.
 - **A declared credential's key and store (ADR-0070 Amendment 3).** An API credential's variable takes the
   key name the settings give its credential (`credentials.<pkg::System.credential>.key`), else the derived
   `<SYSTEM>_<CREDENTIAL>`, and the README's "Kept in" names the credential's own store when the settings

@@ -240,10 +240,12 @@ public static partial class DocsView
 
         /// <summary>The link a reference value lands on: the owner's row for the member its dotted
         /// tail names (the owner's own row of an inherited member, as a claim lands), else the owner
-        /// the loader bound.</summary>
+        /// the loader bound. A nested node the loader bound is the target itself: its tail is used
+        /// up.</summary>
         private J RefLink(MetaData? owner, string value)
         {
             if (owner is null) return Unresolved(value);
+            if (_canonical.TryGetValue(owner, out var bound) && !ReferenceEquals(bound, bound.Top)) return Link(bound);
             var (_, tail) = NamingRefs.SplitChildTail(value);
             Walked? row = tail.Length == 0 ? null : _byPlain.GetValueOrDefault(owner.ResolutionKey() + tail);
             return row is not null ? Link(row) : LinkTo(owner, value);
@@ -665,8 +667,11 @@ public static partial class DocsView
             foreach (var name in map.Keys.OrderBy(k => k, StringComparer.Ordinal))
             {
                 object? value = CanonicalValue(map[name]);
-                bool isRef = NamingRefs.IsRefBearingAttr(md, name);
-                MetaData? declarer = isRef ? DeclaringLayer(md, name) : null;
+                // Whatever the loader resolved is a reference, whatever the attribute is called. The names
+                // only add the references that did NOT resolve, which the view shows as unresolved.
+                MetaData? declarer = DeclaringLayer(md, name);
+                bool isRef = NamingRefs.IsRefBearingAttr(md, name)
+                    || (declarer is not null && (declarer.ResolvedTargetOf(name) is not null || declarer.ResolvedTargetsOf(name) is not null));
                 var values = new List<J>();
                 if (value is string s)
                 {

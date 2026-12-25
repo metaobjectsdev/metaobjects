@@ -56,6 +56,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import { enumStorageMapOf } from "../enum-meta.js";
 import type { ColumnNamingStrategy } from "../metaobjects-config.js";
+import { refuseTenantScoped } from "../service-tenancy.js";
 import { hasWritableRdbSource, servedReport } from "../source-detect.js";
 import { isTphSubtype, tphDiscriminatorBase, tphDiscriminatorPin } from "../tph.js";
 import {
@@ -374,6 +375,7 @@ class CubeModelBuilder {
     name = entity.name,
     report?: MetaObject,
   ): CubeDraft {
+    refuseTenantScoped("cube-model", entity, this.root, "Cube queries its table directly; leave the object out with this generator's `filter`.");
     return {
       name,
       entity,

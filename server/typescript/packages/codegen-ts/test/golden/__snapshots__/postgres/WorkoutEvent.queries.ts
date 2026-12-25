@@ -7,7 +7,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import {
   type WorkoutEvent,
-  WorkoutEventInsertSchema,
+  WorkoutEventInsertWithNullsSchema,
   type WorkoutEventPatch,
   WorkoutEventUpdateSchema,
   workoutEvents,
@@ -31,8 +31,8 @@ export async function listWorkoutEvents(db: Db, opts?: { limit?: number; offset?
   return q;
 }
 
-export async function createWorkoutEvent(db: Db, data: z.input<typeof WorkoutEventInsertSchema>): Promise<WorkoutEvent> {
-  const validated = WorkoutEventInsertSchema.parse(data);
+export async function createWorkoutEvent(db: Db, data: z.input<typeof WorkoutEventInsertWithNullsSchema>): Promise<WorkoutEvent> {
+  const validated = WorkoutEventInsertWithNullsSchema.parse(data);
   const [workoutEvent] = await db.insert(workoutEvents).values(validated).returning();
   return workoutEvent!;
 }

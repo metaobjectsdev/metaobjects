@@ -25,7 +25,7 @@ command surface splits in two:
 
 | Capability | Tool | Invocation | Notes |
 |---|---|---|---|
-| Project scaffold (`init`) | Node `meta` | `meta init` | TS projects; `--dialect sqlite\|postgres\|mysql\|d1` writes the codegen `dialect` in `metaobjects.config.ts` and, for sqlite, postgres and d1, `migrate.dialect` in `.metaobjects/config.json` (d1 is `--d1`; MySQL schema is not `meta migrate`'s). A new `.metaobjects/config.json` also carries `"api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" }`, the generated list routes' page size and the refusal of undeclared write keys ([api-contract.md](api-contract.md)); for `--dialect sqlite` it also adds `@libsql/kysely-libsql` to the project's `dependencies`, the SQLite driver the CLI's optional peer names (run your package manager's install afterwards); `--force` over an existing config does not add it. A new metadata directory also gets `meta.requirements.json`, an empty requirement ledger: an empty ledger is no requirement, so once the project declares a writable entity `meta verify` advises it (`WARN_REQUIREMENT_LEDGER_EMPTY`, off with `verify.requirements.missing: off`) until the project adds its first level-1 `requirement.functional`, and the config names `requirementTests()` without wiring it ([requirements.md](requirements.md)). `--with-services` wires the recommended service list ([business-rules.md](business-rules.md#the-service-layer-typescript)) instead of the empty one, and `--with-docs` the two docs generators (`docsSiteFile(), apiDocsFile()`) |
+| Project scaffold (`init`) | Node `meta` | `meta init` | TS projects; `--dialect sqlite\|postgres\|mysql\|d1` writes the codegen `dialect` in `metaobjects.config.ts` and, for sqlite, postgres and d1, `migrate.dialect` in `.metaobjects/config.json` (d1 is `--d1`; MySQL schema is not `meta migrate`'s). A new `.metaobjects/config.json` also carries `"api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject", "guard": "required" }`, the generated list routes' page size, the refusal of undeclared write keys and the per-verb permission points ([api-contract.md](api-contract.md)); for `--dialect sqlite` it also adds `@libsql/kysely-libsql` to the project's `dependencies`, the SQLite driver the CLI's optional peer names (run your package manager's install afterwards); `--force` over an existing config does not add it. A new metadata directory also gets `meta.requirements.json`, an empty requirement ledger: an empty ledger is no requirement, so once the project declares a writable entity `meta verify` advises it (`WARN_REQUIREMENT_LEDGER_EMPTY`, off with `verify.requirements.missing: off`) until the project adds its first level-1 `requirement.functional`, and the config names `requirementTests()` without wiring it ([requirements.md](requirements.md)). `--with-services` wires the recommended service list ([business-rules.md](business-rules.md#the-service-layer-typescript)) instead of the empty one, and `--with-docs` the two docs generators (`docsSiteFile(), apiDocsFile()`). `--with-plain-contracts` (TypeScript only: no other port's `init` has it) is for a package that ships no added dependency: it wires `plainContracts()`, adds MetaObjects to `devDependencies` only and declares no driver ([business-rules.md](business-rules.md#contracts-with-no-run-time-dependency-typescript)). A `--server` list that names no TypeScript server (`python`, `java`, `kotlin`, `csharp`, `rust`) is refused with exit 2 and nothing written, because that port reads none of the TypeScript scaffold: the message names the port's own init (`metaobjects init`, `mvn metaobjects:init`, `dotnet meta init`, `cargo meta init`) and `meta init --docs-only --server <port>` for the agent context; `--docs-only` and `--config-only` stay open to every stack |
 | **Agent-context scaffold** (`agent-docs`) | **Node `meta`** | `npx meta agent-docs --server <lang>` | **any backend** — single assembler (ADR-0033); every port writes the same files itself with no Node: `metaobjects agent-docs` (Python), `dotnet meta agent-docs` (C#), `mvn metaobjects:agent-docs` (Java/Kotlin), `cargo meta agent-docs` (Rust) |
 | **Expected schema** (`schema`) | **Node `meta`** | `meta schema [--dialect <d>] [--as ddl\|json]` | **any backend** — read-only: prints the schema the metadata expects as DDL or as the neutral document ([schema-snapshot-format.md](schema-snapshot-format.md)); reads no database; writes nothing unless `--out` names a file |
 | **Schema migrate** | **Node `meta`** | `meta migrate` | **any backend** — the reference migration helper, one option beside each language's own tool (ADR-0015) |
@@ -34,12 +34,16 @@ command surface splits in two:
 | **Template/prompt drift** (`verify --templates`) | **Node `meta`** | `meta verify --templates` | TS reference (ADR-0021 D2) — `{{field}}`↔payload; part of the bare-`verify` default |
 | **Vocabulary upgrade** (`upgrade`) | **Node `meta`** | `meta upgrade [--to <version>] [--apply]` | **any backend** — rewrites RETIRED metadata vocabulary (`@violation` → `@counterexample`, `@readOnly` → `@mutability`, dropping `@verifiedBy`), adds `@secret: true` / `secret: true` beside deprecated credential-by-view `view.password`, and resolves ATTRIBUTE CONTRADICTIONS (`@fields` beside `@expr` on an index key). Node-only because it edits the metadata documents themselves, which every port shares; a non-TS project runs `npx meta upgrade` against its own `metaobjects/`. **Canonical JSON and YAML alike.** Previews by default. Retirements needing a human decision are refused and the run exits non-zero, so CI cannot record a partial migration as finished |
 | **Model export** (`export`) | **Node `meta`** | `meta export [--effective] [--out <file>]` | the loaded model, overlays merged, as one canonical JSON document. `--effective` also writes every inherited field, child and attribute onto the node that inherits it. The docs view does not read it (see [explorer-data.md](explorer-data.md)). The output is for reading: loading an effective document back would declare each inherited member twice |
+| **Metadata snapshot** (`metadata-snapshot`) | **Node `meta`** | `meta metadata-snapshot [--application <name>] [--organization <name>] [--environment <name>] [--checks <file>] [--out <file>]` | **any backend** whose model loads in the Node tool — the model, the definition of every type the build knows and the build's facts, in one JSON file for a server that reads snapshots. It sends nothing ([how to send it](metadata-snapshot-format.md#sending-a-snapshot)). Exits 0 written, 1 when the model has errors, 2 on a bad flag, a missing name, or an `--environment` that matches none of the environments the project declares (a project that declares none accepts any name). Every flag: [metadata-snapshot-format.md](metadata-snapshot-format.md#writing-a-snapshot) |
+| **JSON document check** (`validate`, preview) | Node `meta` only | `meta validate <Object> [file] [--jsonl]` | checks a JSON document, from a file or stdin (`--jsonl`: one per line), against the rules the model declares for one object. It checks the TypeScript wire form, so for JSON another port writes use JSON Schema. Exits 0 valid, 1 invalid, 2 when nothing was checked. An empty `--jsonl` input is valid and exits 0. See [business-rules.md](business-rules.md#the-same-rules-from-a-shell-script) |
 | **Vocabulary search** (`types`) | **Node `meta`** | `meta types [query]` | **any backend** — apropos/`kubectl explain` over the live metamodel registry (names + descriptions + when-to-use); the vocabulary is cross-port identical (registry-conformance) |
 | **Dependency sync** (`deps`) | **Node `meta`** | `meta deps sync \| check \| list` | **any backend** — resolves a declared metadata dependency (`path`, an installed `npm` / `python` package, or a `maven` jar / `nuget` package already in the local Maven repository / NuGet cache; it never downloads) into a committed snapshot + lock (FR-023), so `sync`/`check`/`list` themselves stay Node-only regardless of your server language. TypeScript, Python and Java then LOAD that snapshot at every rung of their own source ladder (Kotlin loads through Java's loader and Maven plugin); C# loads the snapshot through `dotnet meta` (Phase 2 S6). On a project whose own metadata Node `meta` cannot read (a Maven `src/main/resources/metadata` directory, a C# metadata directory, or another port's vocabulary), `sync` and `check` prove the locked dependencies load together and say that the port's own `verify` is the full check. See [`metadata-dependencies.md`](metadata-dependencies.md) |
 | **Canonical format** (`fmt`) | every port | `meta fmt` / `dotnet meta fmt` / `mvn metaobjects:fmt` / `metaobjects fmt` | (#304) ships in **every** port — the canonical serializer already exists in all five, so formatting is local, not Node-only. `--check` lists non-canonical files and exits non-zero without changing anything. Formats each file STANDALONE — own-mode, declared-here layer only (ADR-0039); an `extends` onto another file's base is preserved as-is, never resolved or erred on; a file declaring `overlay: true` anywhere — whether or not a same-file base exists — is reported as skipped rather than merged (merging would drop the overlay marker, a structural change fmt never makes). A YAML file is always skipped — no canonical YAML emitter exists (ADR-0006). Before writing, every port reloads the whole project with the candidate swapped in and refuses the write unless the reloaded model's canonical form is byte-identical to the untouched baseline — fmt never changes meaning. See [Fixture corpus](#meta-fmt--canonical-formatting-304) below and `fixtures/fmt-conformance/README.md` |
+| **Own-generator scaffold** (`generator new`) | Node `meta` + Python | `meta generator new <name>` / `metaobjects generator new <name>` | Writes a working, commented generator of your OWN into `codegen/generators/` (ADR-0034 Amendment 4) — a NEW generator, not an ejected reference copy. `--scope entity\|package\|model` picks the helper the skeleton's `generate()` uses (`per_entity` / `per_package` / `per_model`); `--force` replaces an existing copy; a reference generator's name and a non-kebab-case name are both refused. TypeScript wires it into `metaobjects.config.ts`; Python prints the `module:symbol` entry to add to `metaobjects.config.yaml` (like `eject`, it never edits the config — a YAML round-trip would drop its comments, and a project may name several targets). See [Write your own generator](../recipes/write-your-own-generator.md) |
 | TS codegen | Node `meta` | `meta gen` | TS projects. **No `--template-spec` flag, deliberately** — `metaobjects.config.ts` already takes generator VALUES, so a declarative template generator is declared there (`templateGenerator()`, or `templateSpecToGenerators(parseTemplateSpec(spec))` to reuse a C#/Python spec file). Keeping it in the config is what lets `meta verify --codegen` regenerate WITH it, since that gate re-runs the config's generator list; see [declarative template scopes](codegen-concepts.md#declarative-template-scopes) |
 | C# codegen | `dotnet meta` | `dotnet meta init` / `gen` / `verify --templates` / `verify --codegen` | a .NET tool (`ToolCommandName=dotnet-meta`); invoked `dotnet meta` so it never shadows the Node `meta`; ships the ADR-0021 D2 subverbs (`--db` rejected, exit 2; bare `verify` = `--templates` plus `--codegen` when an output directory (`csharp.outDir` in `.metaobjects/config.json`, or `--out`) and `codegen/Generators.cs` are present). **The generator list is `codegen/Generators.cs`** (ADR-0034 Amendment 9): `dotnet meta init` writes it with `codegen/Program.cs` (two lines that run it) and `codegen/Codegen.csproj`, and `gen` / `verify --codegen` always run it through `dotnet run --project codegen`. With no `codegen/Generators.cs` they exit 2 and write nothing; `--generators` only narrows the list to declared entries. Every entry may set its own output directory (`ApiDocsGenerator { OutDir = ... }`), and `verify --codegen` compares each one. A declarative Mustache template-spec (the cross-port JSON contract shared with Python) is one more entry, `TemplateSpecGenerator { Spec = "<json>", TemplateRoot = "<dir>" }`; `gen` no longer reads `--template-spec` or a project-root `template-spec.json`, and a run that finds either with no such entry fails before writing anything; see [declarative template scopes](codegen-concepts.md#declarative-template-scopes). `dotnet meta docs` was removed in 1.1.0: it prints the line that points at [the migration section](migrations/docs-are-generators.md#c) and exits 2 |
 | Java/Kotlin codegen | Maven plugin | `mvn metaobjects:generate` (`metaobjects:generate`) | Kotlin generators run through the same goal — see below. **No `--template-spec` flag, deliberately** — `<generator>` already loads a consumer class from the project classpath, so the declarative surface is `com.metaobjects.generator.template.TemplateScopeGenerator` wired as an ordinary `<generator>` with `<template>` / `<scope>` / `<outputPattern>` / `<templatesDir>` / `<format>` args (covers BOTH Java and Kotlin); see [declarative template scopes](codegen-concepts.md#declarative-template-scopes). The `generate` and `verify` goals are declared `threadSafe` and support parallel multi-module reactor builds (`mvn -T`) (#233) |
+| Java codegen without Maven | the `cli` jar of `metaobjects-codegen-spring` (8.3.6+) | `java -jar metaobjects-codegen-spring-<version>-cli.jar gen --model <file> --generators <a,b,...>` | an Ant, Gradle or plain-`java` build: the Java generators only, run by the plugin's own runner, so the same model and generators give byte-identical files and the same hash manifest. No `verify`, `init`, `eject` or `fmt`, and no Kotlin generators. Flags and an Ant target: [docs/ports/java.md](../ports/java.md#without-maven-ant-gradle-plain-java) |
 | Java/Kotlin scaffold | Maven plugin | `mvn metaobjects:init` | writes the port-neutral `.metaobjects/config.json` and an empty `metaobjects/meta.app.json`, each only when missing; it never edits `pom.xml` and wires no generator. Details and the `-Dmeta.init.withDocs=true` opt-in: [docs/ports/java.md](../ports/java.md) |
 | Java/Kotlin verify | Maven plugin | `mvn metaobjects:verify -Dmeta.verify.mode=codegen\|templates\|deps` (`metaobjects:verify`) | parameter-driven ADR-0021 D2 modes (one goal covers BOTH Java + Kotlin): unset (default — `codegen` and `templates`; the template gate is skipped with a note when `templateRoot` is unset) / `codegen` (regen + fail on drift vs committed output, generator-neutral) / `templates` (`{{field}}`↔payload drift via the render `Verify` engine) / `deps` (opt-in dependency drift, the `path` transport only). `db` rejected ("schema verify is the migrate engine, ADR-0015") |
 | Python codegen | console-script | `metaobjects gen` / `verify --codegen` / `verify --templates` | `[project.scripts] metaobjects` — **not** `meta` (that's the Node schema CLI); ships the ADR-0021 D2 subverbs (`--db` rejected, exit 2). **The generator list is `metaobjects.config.yaml`** (ADR-0034 Amendment 9, [below](#declarative-config-metaobjectsconfigyaml--python-codegen)): `gen` and `verify --codegen` run each target's `generators` (and its `templateSpec`, the declarative Mustache template-codegen surface shared with C#) into its `outDir`, and with no config they exit 2 and write nothing. `--generators` only narrows the list to declared entries. `metaobjects docs` was removed in 1.1.0: it prints the line that points at [the migration section](migrations/docs-are-generators.md#python) and exits 2 |
@@ -153,6 +157,23 @@ Rules of the contract:
 
   The codes and message text are identical in every port, gated by
   [`fixtures/field-lint-conformance/`](../../fixtures/field-lint-conformance/README.md).
+- **`WARN_ROUTES_UNGUARDED` (TypeScript, Rust and C#).** When a `routes`, `routes-hono`,
+  `service-routes` or `service-routes-hono` generator (TypeScript), Rust's `service-routes`, or
+  C#'s `routes` or `service-routes`, is wired and `.metaobjects/config.json` has no `api.guard`,
+  `verify` advises once. It never fails a build. Set `"api": { "guard": "required" }` (permission point per
+  verb) or `"api": { "guard": "open" }` (explicit open routes). See
+  [api-contract](api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1).
+- **`WARN_TENANT_SEQUENCE_KEY`, `WARN_TENANT_GLOBAL_KEY` and `WARN_TENANT_GLOBAL_KEY_UNKNOWN`
+  (TypeScript).** Only when `.metaobjects/config.json` sets `tenancy`. They report a tenant's rows
+  with a sequence for a primary key, an `identity.secondary` on them that is unique across all
+  tenants, and an entry of `verify.tenancy.globalKeys` that names no key. They never fail a build.
+  See [tenant scoping](tenancy.md#meta-verify-advice).
+- **`WARN_HIDDEN_FIELD_WRITABLE` (TypeScript).** When a field on a concrete writable entity
+  declares `view.hidden` for forms (`view.hidden` is registered for TypeScript only) and the
+  generated API still accepts it on write (not excluded by `@formExclude: true`,
+  `@mutability: "readOnly"`, `@autoSet`, an auto-generated primary key, an `origin.*`, a TPH
+  discriminator pin, or a credential view), `verify` advises. It never fails a build. Gated by
+  [`fixtures/hidden-field-writable-conformance/`](../../fixtures/hidden-field-writable-conformance/README.md).
 - **The requirement gate runs on every `verify`, in every port**
   ([ADR-0057](../../spec/decisions/ADR-0057-requirement-checks-and-tests-in-every-port.md)).
   It is not a subverb and nothing mutes it. A model with no `requirement.*` node gets no
@@ -193,11 +214,13 @@ Rules of the contract:
   `dotnet meta verify`, Python's `metaobjects verify` and a bare `cargo meta verify` print the
   same summary line and findings on stderr, and `metaobjects:verify` logs them and fails the build on an `error` finding. It is gated by
   [`fixtures/model-rules-conformance/`](../../fixtures/model-rules-conformance/README.md). Since
-  1.4.0 core registers four rules across two providers — `credential-by-view` on
-  `metaobjects-core-types` and three rules over the systems vocabulary on `metaobjects-systems-core`
-  ([ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules)) —
-  so every project gets the gate row; a model that declares no system and no legacy `view.password`
-  credential finds nothing:
+  1.4.0 core registers five rules across two providers: `credential-by-view` on
+  `metaobjects-core-types`, and four over the systems vocabulary (`apis`, `extracts`, `schedules`,
+  `security`;
+  [ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules),
+  and the `security` rule in [ADR-0070 Amendment 8](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-8-2026-12-23-the-security-rules)) on
+  `metaobjects-systems-core`. So every project gets the gate row; a model that declares no system and
+  no `view.password` without `@secret` finds nothing:
 
   | Rule | Code |
   |---|---|
@@ -208,6 +231,10 @@ Rules of the contract:
   | A materialized view a job extracts is one its role may refresh (`maintain: true` or `access: owner`, directly or through a `@memberOf` group); advice | `WARN_MATVIEW_NEVER_REFRESHED` |
   | Every field an `operation.export` of the job's batch API promises (its `@outputRef`) is on the extracted object, with the same subtype and array-ness | `ERR_EXTRACT_SHAPE_MISMATCH` |
   | A job's `@schedule` runs in every calendar period (UTC; a week starts on Monday) of each export's and import's `@frequency`, and by an export's `@availableBy` within it. A schedule that does not read as one cron line is not judged | `ERR_SCHEDULE_BREAKS_PROMISE` |
+  | A browser or device client (`app.client`) holds no direct grant on a backing resource (`grant.rdb`, `grant.objectStore`, `grant.keyValue`, `grant.document`, `grant.search`, `grant.queue`, `grant.stream`), directly or through a `@memberOf` group | `ERR_CLIENT_STORE_GRANT` |
+  | A running service (`app.service`) does not run as a role holding `grant.rdb @access: owner`, directly or through a `@memberOf` group (keep `owner` on a migration role); advice | `WARN_SERVICE_RUNS_AS_OWNER` |
+  | One declared credential (`credential.*`) is not presented by two or more distinct roles of its system (`role @credential` or `grant.api @credential`); advice | `WARN_CREDENTIAL_SHARED` |
+  | A `grant.api` on an API that declares more than one operation names the operations it needs in `@operations` rather than omitting `@operations` and granting all of them; advice | `WARN_GRANT_ALL_OPERATIONS` |
 
   The delivery pack's `residency` rule adds `WARN_ADOPTED_KEY_UNNAMED` (`packs/delivery/README.md`).
 
@@ -219,7 +246,7 @@ divergence that costs a polyglot adopter an afternoon:
 
 | Port | Converged (use this) | Still accepted | Notes |
 |---|---|---|---|
-| Node `meta` | `--prompts <dir>` | — | the reference; always spelled this way |
+| Node `meta` | `--prompts <dir>` | — | the reference; always spelled this way. With no flag, `templates` in `metaobjects.config.ts` (relative to that file) names the directory, the key Python reads from `metaobjects.config.yaml`; the flag wins over it |
 | `metaobjects` (Python) | `--prompts <dir>` | `--templates-root <dir>` | alias, deprecated in 1.1 |
 | `dotnet meta` (C#) | `--prompts <dir>` | `--templates <root>` (inline value) | alias, deprecated in 1.1 |
 
@@ -238,6 +265,10 @@ default looks for first** (1.0.5). The Node CLI has always defaulted to `prompts
 describes had a `gen` looking somewhere its bodies were not — the `render-helper` generator
 silently resolving refs against a directory that did not exist. The rule is now
 `prompts/` **if that directory exists**, else `templates/`.
+
+The Node CLI reads a different default: with no `--prompts`, `verify --templates` and
+`prompt-snapshot` take `templates` from `metaobjects.config.ts` (relative to that file), and
+`prompts/` only when that key is absent. The flag wins over the key.
 
 A FALLBACK, never a flip: `prompts/` has to be there before it wins, so a project whose
 bodies live in `templates/` resolves exactly where it always did. That is what makes the
@@ -339,7 +370,10 @@ ships. When `verify` renders, it compares in memory: no temp tree is written.
 Every port's `gen` decides per file whether it may overwrite, from a committed hash
 manifest (`.metaobjects/.gen-state/.hashes/`). A file that still hashes to what the
 generator recorded writing is safe to overwrite; one that was edited, or that no record
-covers, is **refused by name and left exactly as it is**.
+covers, is **refused by name and left exactly as it is**. The TypeScript `gen` first tries to
+merge an edited file, against its local snapshot or, on a fresh clone, against output rebuilt
+from the metadata at HEAD
+([when it can](own-your-codegen.md#recovering-a-refused-file-on-a-machine-that-never-generated-it)).
 
 **A refusal fails the run — exit 1 — on every port.** TypeScript has always done this;
 Python and C# printed the warning and exited 0 until 1.0, so an adopter who wired `gen`
@@ -358,7 +392,7 @@ entry instead:
 
 | setting | ports | what it does |
 |---|---|---|
-| `handEdits: keep` | all | the default: an edited generated file is refused, and so is an edited file no generator emits any more |
+| `handEdits: keep` | all | the default: an edited generated file is refused, and so is an edited file no generator emits any more. TypeScript first merges an edited file it can rebuild (above) |
 | `handEdits: overwrite` | all | replace that generator's edited files with fresh output and re-baseline them; the orphan sweep deletes an edited file no generator emits any more when every generator writing into its directory overwrites. Each discarded file is named. A file the manifest has no record of is still refused |
 
 | | `--baseline=fresh` | `handEdits: overwrite` |
@@ -662,9 +696,10 @@ it declaratively.
 
 ### `meta eject <library>` — taking the metadata to own
 
-`meta eject` takes generator names AND library names. A library ejects every layer into
-your first DECLARED source root (resolved through `sources`, never a hard-coded
-directory) as `meta.<library>.<file>.yaml`, each stamped with a provenance header, and
+`meta eject` takes generator names AND library names. A library ejects its core and db
+layers, plus any add-on layer the project opts into or the command names
+(`meta eject iam/signin-db`), into your first DECLARED source root (resolved through `sources`,
+never a hard-coded directory) as `meta.<library>.<file>.yaml`, each stamped with a provenance header, and
 never overwrites without `--force`. It does not edit your config.
 
 **One step remains, and the loader enforces it**: remove the library from `libraries`.

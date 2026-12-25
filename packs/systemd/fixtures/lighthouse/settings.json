@@ -13,6 +13,9 @@
   "resourceDefaults": {
     "host": { "rdb": { "product": "postgres", "version": "18" } }
   },
+  "resources": {
+    "lighthouse::Beacon.ledger": { "product": "sqlite", "backup": "30 2 * * *", "keepBackups": 3, "user": "beacon" }
+  },
   "secrets": {
     "stores": {
       "vault": { "product": "openbao", "address": "https://bao.lighthouse.example", "mount": "beacon/" }

@@ -110,6 +110,7 @@ and in any error message. Nothing else is excepted: a subtype that declares its 
 under a name another provider holds on the base or on a related slot, is still refused.
 
 Matching is by object identity in TypeScript, C# and Python: the folded definition holds the base's
-attribute object. Rust matches by name. The two differ only when a subtype redeclares a base
-attribute with the same name; Rust then reads the redeclaration as folded, and the other ports read
-it as a new claim. That difference is accepted.
+attribute object. Rust exempts an attribute only when it is identical to the registered base's
+attribute; a subtype that redeclares a base attribute under the same name, identical or not, is a
+claim and is refused with `ERR_PROVIDER_ATTR_SHADOW` where the provider definition is read, as in
+the other ports.

@@ -18,6 +18,7 @@ import com.metaobjects.field.MetaField
 import com.metaobjects.generator.FileEmittingGenerator
 import com.metaobjects.generator.FileEmittingGenerator.EmittedFile
 import com.metaobjects.generator.util.OperationWalk
+import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.OperationWalk.Operation
 import com.metaobjects.loader.MetaDataLoader
 import java.util.Locale
@@ -42,12 +43,14 @@ import java.util.Locale
 open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
 
     override fun generate(loader: MetaDataLoader): List<EmittedFile> {
+        TenancyRefusal.refuseDataAccess(this, loader)
         val wire = WireFormat.of(loader.root)
         val files = ArrayList<EmittedFile>()
         for (pkg in OperationWalk.packagesOf(loader.root)) {
             val ktPkg = PackageMapping.toKotlin(pkg.pkg())
             val stem = OperationWalk.serviceStem(pkg.pkg())
             val dir = if (ktPkg.isEmpty()) "" else ktPkg.replace('.', '/') + "/"
+            files += EmittedFile(dir + "Actors.kt", actors(ktPkg))
             files += EmittedFile(dir + "${stem}ServiceRoutes.kt", routes(pkg, ktPkg, stem))
             files += EmittedFile(dir + "${KotlinValidationIssuesEmitter.FILE_NAME}.kt", KotlinValidationIssuesEmitter.render(ktPkg))
             files += EmittedFile(dir + "${KotlinUnknownBodyKeysEmitter.FILE_NAME}.kt", KotlinUnknownBodyKeysEmitter.render(ktPkg))
@@ -55,6 +58,9 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
         }
         return files
     }
+
+    /** Per-package `Actors<A>`, byte-identical to the one [KotlinSpringControllerGenerator] writes. */
+    protected open fun actors(ktPkg: String): String = KotlinNaming.renderActors(ktPkg)
 
     protected open fun routes(pkg: OperationWalk.Package, ktPkg: String, stem: String): String {
         val w = KotlinWriter().packageName(ktPkg)
@@ -100,12 +106,10 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
             w.line("private val validator: Validator,")
         }
         w.block(") {") {
-            w.doc("Who is calling: the project's own reading of a request.")
-            w.block("fun interface Actors<A> {") {
-                w.line("fun actorOf(request: HttpServletRequest): A")
-            }
+            var first = true
             for (op in pkg.operations()) {
-                w.blank()
+                if (!first) w.blank()
+                first = false
                 writeRoute(w, op)
             }
             w.blank()

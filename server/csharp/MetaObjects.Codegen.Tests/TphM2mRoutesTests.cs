@@ -345,7 +345,7 @@ public class TphM2mRoutesTests
         // is not on TRUSTED_PLATFORM_ASSEMBLIES.
         paths.Add(typeof(MetaObjects.AspNetCore.ListQueryParser).Assembly.Location);
         var refs = paths.Where(File.Exists)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+            .Select(SharedReferences.FromFile).ToList();
 
         var comp = CSharpCompilation.Create(
             "tph_m2m_routes_compile_" + Guid.NewGuid().ToString("N"), trees, refs,

@@ -15,10 +15,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -671,10 +672,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -998,10 +1000,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -3165,10 +3168,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -4350,10 +4354,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -4951,10 +4956,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -6074,10 +6080,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -6811,7 +6818,10 @@
         "type": "object",
         "properties": {
           "label": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 40
           },
           "amountCents": {
@@ -7318,11 +7328,17 @@
             "minLength": 1
           },
           "sku": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "categoryId": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           }
         },
@@ -7654,7 +7670,10 @@
             "format": "int64"
           },
           "refunded": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "required": [
@@ -7868,13 +7887,19 @@
         "type": "object",
         "properties": {
           "tags": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string"
             }
           },
           "attrs": {
-            "type": "object",
+            "type": [
+              "object",
+              "null"
+            ],
             "additionalProperties": {
               "type": "string"
             }

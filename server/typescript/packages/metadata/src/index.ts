@@ -87,6 +87,7 @@ export {
   needsPermissionName,
   operationPermission,
   commandPermission,
+  crudPermission,
   type TransitionClaim,
 } from "./core/transition/commands.js";
 export { isDerivedExpr, derivedExprFields, type DerivedExprNode } from "./core/reporting/derived-expr.js";
@@ -303,16 +304,22 @@ export {
   ERR_API_NOT_CARRIED,
   ERR_API_NO_PROVIDER,
   ERR_API_TWO_PROVIDERS,
+  ERR_CLIENT_STORE_GRANT,
   ERR_EXTRACT_NOT_GRANTED,
   ERR_EXTRACT_SHAPE_MISMATCH,
   ERR_SCHEDULE_BREAKS_PROMISE,
+  WARN_CREDENTIAL_SHARED,
+  WARN_GRANT_ALL_OPERATIONS,
   WARN_MATVIEW_NEVER_REFRESHED,
+  WARN_SERVICE_RUNS_AS_OWNER,
   SYSTEMS_RULE_APIS,
   SYSTEMS_RULE_EXTRACTS,
   SYSTEMS_RULE_SCHEDULES,
+  SYSTEMS_RULE_SECURITY,
   apisRule,
   extractsRule,
   schedulesRule,
+  securityRule,
   isOwnTopLevel,
 } from "./core/systems/systems-rules.js";
 export { requirementsProvider, REQUIREMENTS_PROVIDER_ID } from "./core/requirement/requirements-provider.js";
@@ -347,6 +354,8 @@ export {
 } from "./metamodel-docs/index.js";
 export type { MetamodelDocsPage } from "./metamodel-docs/index.js";
 export type { RegistryManifest, ManifestType, ManifestAttr, ManifestChild, ManifestRef } from "./registry-manifest.js";
+// ADR-0071 — the way back from a manifest: a provider for the vocabulary this build lacks.
+export { providerFromManifest, MANIFEST_PROVIDER_ID } from "./manifest-provider.js";
 
 // Registry coverage (SP-G Unit 5) — untested-vocabulary report (manifest vs
 // fixture corpora). NODE-ONLY: registry-coverage.ts statically imports node:fs
@@ -520,11 +529,25 @@ export { resolveEnumMaxLength, enumDefaultsOf, DEFAULT_ENUM_DEFAULTS, ENUMS_KEY_
 export type { EnumDefaults } from "./enum-length.js";
 export {
   apiPaginationOf, API_KEY_PAGINATION, PAGINATION_KEY_DEFAULT_LIMIT, PAGINATION_KEY_MAX_LIMIT,
-  DEFAULT_PAGE_LIMIT, INIT_DEFAULT_LIMIT, INIT_MAX_LIMIT,
+  DEFAULT_PAGE_LIMIT, DEFAULT_MAX_PAGE_LIMIT, INIT_DEFAULT_LIMIT, INIT_MAX_LIMIT,
   apiUnknownFieldsOf, API_KEY_UNKNOWN_FIELDS, UNKNOWN_FIELDS_REJECT, UNKNOWN_FIELDS_DROP,
   UNKNOWN_FIELDS_MODES, DEFAULT_UNKNOWN_FIELDS, ERROR_UNKNOWN_FIELDS,
+  apiGuardOf, API_KEY_GUARD, API_GUARD_REQUIRED, API_GUARD_OPEN,
+  API_GUARD_MODES, DEFAULT_API_GUARD,
 } from "./api-pagination.js";
-export type { ApiPagination, UnknownFieldsMode } from "./api-pagination.js";
+export type { ApiGuardMode, ApiPagination, UnknownFieldsMode } from "./api-pagination.js";
+
+// Tenant scoping (ADR-0072): the `tenancy` block of .metaobjects/config.json and the one
+// classification every generator that emits data access reads.
+export {
+  CONFIG_KEY_TENANCY, TENANCY_KEY_TENANT, TENANCY_KEY_SHARED, TENANCY_KEY_OWNED_BY, TENANCY_KEY_SHARED_DEFAULTS,
+  TENANT_CLASS_TENANT, TENANT_CLASS_OWNED, TENANT_CLASS_SHARED, TENANT_CLASS_SHARED_DEFAULTS, TENANT_CLASSES,
+  TenancyError, tenancyOf, tenantEntityOf, classifyTenancy, reportTenantOwner, tenantOwnerFieldOf,
+} from "./tenancy.js";
+export type { TenancySettings, TenantClass, TenantClassification, TenantScopedClass } from "./tenancy.js";
+
+// Append-only objects (ADR-0074, preview): the `appendOnly` list of .metaobjects/config.json.
+export { CONFIG_KEY_APPEND_ONLY, AppendOnlyError, appendOnlyOf, isAppendOnly } from "./append-only.js";
 
 // Wire format (ADR-0019 Amendment 2): the `wire` block of .metaobjects/config.json.
 export {

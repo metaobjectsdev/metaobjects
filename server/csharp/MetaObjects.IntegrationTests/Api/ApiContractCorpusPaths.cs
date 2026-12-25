@@ -132,6 +132,9 @@ internal static class ApiContractCorpusPaths
     public static readonly string ApiSettingsSeedFile = Path.Combine(ApiSettingsDir, "seed.json");
     public static readonly string ApiSettingsMetaJson = Path.Combine(ApiSettingsDir, "meta.json");
 
+    // declared-sort subcorpus: the root model and seed, served with RoutesSort.Declared.
+    public static readonly string DeclaredSortScenariosDir = Path.Combine(Corpus, "declared-sort", "scenarios");
+
     // enum-default subcorpus (a defaulted enum on create), generated lane only.
     public static readonly string EnumDefaultDir = Path.Combine(Corpus, "enum-default");
     public static readonly string EnumDefaultScenariosDir = Path.Combine(EnumDefaultDir, "scenarios");
@@ -149,4 +152,10 @@ internal static class ApiContractCorpusPaths
     public static readonly string ListQueryScenariosDir = Path.Combine(ListQueryDir, "scenarios");
     public static readonly string ListQuerySeedFile = Path.Combine(ListQueryDir, "seed.json");
     public static readonly string ListQueryMetaJson = Path.Combine(ListQueryDir, "meta.json");
+
+    // guarded subcorpus (derived CRUD permission points and 401/403 under api.guard: required, ADR-0066 Amendment 1).
+    public static readonly string GuardedDir = Path.Combine(Corpus, "guarded");
+    public static readonly string GuardedScenariosDir = Path.Combine(GuardedDir, "scenarios");
+    public static readonly string GuardedSeedFile = Path.Combine(GuardedDir, "seed.json");
+    public static readonly string GuardedMetaJson = Path.Combine(GuardedDir, "meta.json");
 }

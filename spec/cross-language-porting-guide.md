@@ -73,8 +73,8 @@ warning lists, through these ordered stages. Mirror the order; the mechanism is 
       identity (**warning**).
    2. **DataGrid sort field** — a layout `@defaultSortField` must name a real field
       (`ERR_BAD_DEFAULT_SORT_FIELD`).
-   3. **Filterable-without-index** — a `@filterable` field not in any identity and not
-      `@db.indexed` → **warning** (drift detection).
+   3. **Filterable-without-index** — a `@filterable` or `@sortable` field that is in no identity, leads
+      no `index.lookup` and is not `@db.indexed` → **warning** (drift detection).
    4. **Origin paths** — `passthrough`/`aggregate` `@from`/`@of` must resolve to
       `Entity.field`; `@via` must hop correctly through relationships
       (`ERR_INVALID_ORIGIN`). A `passthrough` field must also be **type-preserving**:

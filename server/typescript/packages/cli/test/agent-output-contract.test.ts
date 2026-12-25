@@ -169,8 +169,10 @@ describe("an unknown flag names the command and lists its valid flags (exit 2)",
     { argv: ["agent-docs"], command: "agent-docs", aValidFlag: "--server" },
     { argv: ["gen"], command: "gen", aValidFlag: "--dry-run" },
     { argv: ["verify"], command: "verify", aValidFlag: "--codegen" },
+    { argv: ["validate", "x"], command: "validate", aValidFlag: "--jsonl" },
     { argv: ["migrate"], command: "migrate", aValidFlag: "--slug" },
     { argv: ["export"], command: "export", aValidFlag: "--out" },
+    { argv: ["metadata-snapshot"], command: "metadata-snapshot", aValidFlag: "--application" },
     { argv: ["fmt"], command: "fmt", aValidFlag: "--check" },
     { argv: ["eject"], command: "eject", aValidFlag: "--list" },
     { argv: ["deps", "sync"], command: "deps", aValidFlag: "--dry-run" },
@@ -213,11 +215,11 @@ describe("numeric flags refuse non-numbers (exit 2)", () => {
 });
 
 describe("metadata that does not load exits 1 in every command", () => {
-  test("gen, verify, migrate and export agree", async () => {
+  test("gen, verify, migrate, export and metadata-snapshot agree", async () => {
     const broken = join(dir, "metaobjects", "meta.broken.json");
     writeFileSync(broken, '{ "metadata.root": { "children": [ ');
     try {
-      for (const argv of [["gen"], ["verify"], ["migrate", "--dialect", "sqlite"], ["export"]]) {
+      for (const argv of [["gen"], ["verify"], ["migrate", "--dialect", "sqlite"], ["export"], ["metadata-snapshot"]]) {
         const r = await capture([...argv, "--cwd", dir]);
         expect({ argv, exit: r.exit }).toEqual({ argv, exit: 1 });
       }

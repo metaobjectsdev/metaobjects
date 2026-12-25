@@ -155,7 +155,9 @@ export { renderAgentApi, renderApiIndex, renderEntityApiPage } from "./generator
 export { isProjection, isWriteThrough } from "./projection/projection-detector.js";
 export { isAbstract, emitsInstanceArtifacts, emitsWriteArtifacts } from "./instance-artifacts.js";
 // The UI tier asks THESE — "is there an endpoint?" — never the storage predicates.
-export { hasGeneratedForm, hasItemRoute, decimalColumnsMembers, paginationMembers, knownFieldsMembers, knownFieldNames, readOnlyMountMembers, idColumnMembers, writeDeniedColumnsMembers, decimalColumnsLine, paginationLine, knownFieldsLine, writeDeniedColumnsLine, isCredentialField, decimalFieldNames, itemRouteField, restPath, servesClientHooks, servesClientTier, servesReadApi, servesWriteApi } from "./api-surface.js";
+export { hasGeneratedForm, hasItemRoute, decimalColumnsMembers, paginationMembers, knownFieldsMembers, knownFieldNames, readOnlyMountMembers, idColumnMembers, writeDeniedColumnsMembers, writeDeniedFieldNames, tphHierarchy, decimalColumnsLine, paginationLine, knownFieldsLine, writeDeniedColumnsLine, isCredentialField, decimalFieldNames, itemRouteField, restPath, servesClientHooks, servesClientTier, servesReadApi, servesWriteApi } from "./api-surface.js";
+export { flatSurfaceFields } from "./flattened.js";
+export { insertSchemaFields, updateSchemaFields } from "./templates/zod-validators.js";
 // #356 — every emitter selects a field's view by the SURFACE it renders, never by
 // declaration position. An owned generator (FR-040) composing the render layer must
 // use this too, or it reinstates the order-dependence in its own copy.
@@ -377,6 +379,30 @@ export {
 // behaviour must reimplement the requirement walk, and reimplementing it badly is
 // worse than the bug report this is meant to avoid.
 export { requirementTests } from "./generators/requirement-tests.js";
+export { iamPolicyFile, type IamPolicyFileOpts } from "./generators/iam-policy-file.js";
+export { securityTests, type SecurityTestsOpts } from "./generators/security-tests.js";
+export { auditEvents, type AuditEventsFileOpts } from "./generators/audit-events-file.js";
+export {
+  securityTestPlan,
+  toSecurityTestConformancePlan,
+  assertSecurityTestSurface,
+  samplePayloadForInput,
+  SECURITY_TEST_SURFACES,
+  type SecurityHttpMethod,
+  type SecurityTestCaseKind,
+  type SecurityTestSurface,
+  type SecurityTestRouteEntry,
+  type SecurityTestCase,
+  type SecurityTestPlan,
+  type SecurityTestConformancePlan,
+  type SecurityTestPlanOpts,
+} from "./security-tests-walk.js";
+export {
+  renderSecurityTests,
+  defaultHarnessImport,
+  DEFAULT_SECURITY_TESTS_PATH,
+  type RenderSecurityTestsOpts,
+} from "./templates/security-tests.js";
 export { requirementsFile } from "./generators/requirements-file.js";
 // The pages written for a coding agent. `AgentSchemaInput` is exported because the CLI SUPPLIES it —
 // codegen-ts deliberately does not compute the physical schema (see agent-schema-input.ts).
@@ -554,6 +580,8 @@ export {
   PRISMA_SCHEMA_GENERATOR_NAME,
 } from "./generators/prisma-schema-file.js";
 export type { PrismaSchemaFileOptions } from "./generators/prisma-schema-file.js";
+export { nodeSqliteQueriesFile, type NodeSqliteQueriesFileOpts } from "./generators/node-sqlite-queries-file.js";
+export { schemaModuleFile, type SchemaModuleFileOptions } from "./generators/schema-module-file.js";
 export { buildPrismaSchema, prismaString, PRISMA_PROVIDERS } from "./prisma/build-prisma-schema.js";
 export type {
   BuildPrismaSchemaOptions,

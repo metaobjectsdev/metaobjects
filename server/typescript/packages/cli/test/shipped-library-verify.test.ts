@@ -93,11 +93,12 @@ describe("every shipped library verifies standalone (FR-043 §8 item 2)", () => 
 // writing a table. The gates above could not see it: loading and verifying never
 // build a schema. Both dialects, because the collision is in the shared naming pass.
 describe("every shipped library's db layer builds a schema (both dialects)", () => {
-  const DB_TOKENS = TOKENS.filter((t) => t.includes("/db"));
+  const DB_TOKENS = TOKENS.filter((t) => /[/-]db$/.test(t));
 
   test("there is a db layer to gate", () => {
     expect(DB_TOKENS.length).toBeGreaterThan(0);
     expect(DB_TOKENS).toContain("iam/db");
+    expect(DB_TOKENS).toContain("iam/signin-db");
   });
 
   for (const token of DB_TOKENS) {

@@ -40,8 +40,9 @@ effective tree. Inheritance comes from where each effective child is declared, a
 come from the loader's own resolution of every attribute it treats as a reference. Claims are
 resolved by the same resolver the requirement gate uses. A provider's vocabulary therefore
 gets its members and its links with no change to the docs code. A link needs an attribute
-the loader resolves as a reference (such as `@objectRef`); any other attribute stays text. The
-corpus's `crm` case
+the loader resolves as a reference, by its name (`@objectRef`) or by the reference facet its
+type declares (a system's `@owner`, an app's `@runsAs`), whatever the attribute is called; any
+other attribute stays text. The corpus's `crm` case
 declares a `page.list` and a `capability.module` in a data-driven provider, and both appear,
 linked, with nothing in the builder that names them.
 
@@ -171,7 +172,7 @@ order, so a map attribute such as `@intValueMap` reads the same from every port.
 string gives one value and a list of strings gives one value per element. Any other value gives
 one, written as compact JSON. `link` is set only on an attribute the loader resolves as a
 reference. It points at the owner's row for the member the value's dotted tail names when
-there is one (inherited or not), otherwise at the node the loader bound. An attribute that merely spells a node's name is text: the view
+there is one (inherited or not), otherwise at the node the loader bound (a nested node included). An attribute that merely spells a node's name is text: the view
 never matches names itself.
 
 ### Members

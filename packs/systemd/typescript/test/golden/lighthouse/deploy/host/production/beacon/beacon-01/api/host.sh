@@ -9,7 +9,9 @@ RUN_AS=beacon
 NEEDS_MIGRATE_ENV=''
 KEEP=3
 TOOLS=(curl flock tar)
-REQUIRED=(DB_HOST DB_PASSWORD DB_PORT)
+REQUIRED=(DB_PASSWORD)
+# The databases backed up before each migration, by the directories their provision.sh made beside this app's.
+BACKUPS=(beacon-production-db)
 ROLLBACK_NOTE='A rollback swaps code only: the database schema stays as the migration left it.'
 
 set -euo pipefail
@@ -53,6 +55,9 @@ check() {
     for name in "${REQUIRED[@]}"; do grep -q "^$name=" "$dir/app.env" || absent+=("$name"); done
     [ "${#absent[@]}" -eq 0 ] || stop "$dir/app.env does not set ${absent[*]}"
   fi
+  for name in "${BACKUPS[@]}"; do
+    [ -f "${dir%/*}/$name/backup.sh" ] || stop "${dir%/*}/$name/backup.sh does not exist: run the provision.sh of database $name first"
+  done
   [ -z "$NEEDS_MIGRATE_ENV" ] || [ -f "$dir/migrate.env" ] ||
     stop "$dir/migrate.env does not exist: write it as README.md says, even empty"
   for file in "$dir/app.env" "$dir/migrate.env"; do
@@ -172,6 +177,10 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
   fi
 
   if [ -e "$releases/$sha/.release/units/$migration" ]; then
+    for name in "${BACKUPS[@]}"; do
+      say "backing up database $name before the migration"
+      bash "${dir%/*}/$name/backup.sh" "before-$sha" || stop "the backup of $name failed, so nothing was migrated. The running release (${previous:-none}) was not touched."
+    done
     say "migrating. $ROLLBACK_NOTE"
     mkdir -p "$units"
     install -m 644 "$releases/$sha/.release/units/$migration" "$units/"

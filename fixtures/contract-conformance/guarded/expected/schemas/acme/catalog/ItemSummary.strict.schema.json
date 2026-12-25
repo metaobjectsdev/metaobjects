@@ -1,0 +1,22 @@
+{
+  "title": "ItemSummary",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer"
+    },
+    "name": {
+      "description": "Maximum length: 80.",
+      "type": "string"
+    },
+    "priceCents": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "priceCents"
+  ],
+  "additionalProperties": false
+}

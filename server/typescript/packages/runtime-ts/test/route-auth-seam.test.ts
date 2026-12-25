@@ -1,34 +1,40 @@
 /**
- * The auth recipe printed in generated routes files, EXECUTED.
+ * The auth and access-rule recipe printed in generated routes files and
+ * `docs/recipes/guarding-generated-routes.md`, EXECUTED.
  *
- * #367: an agent building a real API read `Customize via <Entity>.extra.ts (e.g., auth,
- * additional handlers)` at the top of a generated routes file, went looking for that
- * seam, found that nothing imports a sibling module, and deleted `routesFile()` from its
- * config rather than mount five unauthenticated endpoints over a password-hash table.
- * The seam it needed existed in both frameworks the whole time; only the generated output
- * did not say so. It does now — `authSeamJsDoc` in `codegen-ts/src/routes-expose.ts`
- * stamps the recipe into every generated handler's JSDoc.
+ * Part 1 — guarding stock CRUD mounts with the framework's own hook (Fastify parent-scope
+ * `preHandler`, `mountReadOnlyCrudRoutes` `routeOptions`, Hono `app.use(..., requireAuth)`
+ * with the load-bearing trailing wildcard). An unguarded sibling `/health` route proves
+ * the guard is scoped rather than global.
  *
- * This file is why that recipe is trustworthy. A wrong recipe in generated output is the
- * SAME defect as a recipe for a seam that does not exist, one size smaller — so each
- * framework's snippet is reproduced here against the real mount helpers and asserted to
- * actually guard, with an unguarded sibling route proving the guard is scoped rather than
- * global. The mounts are written exactly as codegen emits them, including Fastify's inner
- * `register(..., { prefix })`, because that nesting is the part a reader would doubt.
+ * Part 2 — owner-scoped rows: mount no stock CRUD for the owned entity (so its stock paths
+ * answer 404) and serve owner-scoped reads through a declared `operation.query` with
+ * `@permission` via the service runtime (`checkPermission` + `handlerContext` / `ctx.actor`),
+ * never a hand-typed permission check in a route handler. Proves:
+ *   - the unmounted stock paths answer 404;
+ *   - a caller without the declared permission answers 403 `forbidden` from `Policy.allows`;
+ *   - an authorized caller sees only their own rows, filtered by `ctx.actor`.
  *
- * If you change a recipe's shape, change it here first and watch this go red.
+ * If you change a recipe's shape, change this test first and watch it go red.
  */
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import Fastify, { type FastifyInstance } from "fastify";
 import { Hono } from "hono";
 import { createClient, type Client } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
+import { eq } from "drizzle-orm";
 import { sqliteTable, sqliteView, integer, text } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import { mountCrudRoutes } from "../src/drizzle-fastify/index.js";
 import { mountReadOnlyCrudRoutes } from "../src/drizzle-fastify/mount-read-only.js";
 import { mountCrudRoutes as mountHonoCrud } from "../src/hono/index.js";
 import type { FilterAllowlist, SortAllowlist } from "../src/drizzle-fastify/filter-allowlist.js";
+import {
+  checkPermission,
+  handlerContext,
+  inReadScope,
+  type Policy,
+} from "../src/service/index.js";
 
 const InsertSchema = z.object({ id: z.number().optional(), title: z.string() });
 const UpdateSchema = InsertSchema.partial();
@@ -39,10 +45,25 @@ const secretsTable = () =>
     title: text("title").notNull(),
   });
 
+const notesTable = () =>
+  sqliteTable("notes", {
+    id: integer("id").primaryKey(),
+    ownerId: text("owner_id").notNull(),
+    title: text("title").notNull(),
+  });
+
 async function seed(client: Client): Promise<void> {
   await client.execute(`CREATE TABLE secrets (id INTEGER PRIMARY KEY, title TEXT NOT NULL)`);
   await client.execute(`INSERT INTO secrets (id, title) VALUES (1, 'classified')`);
   await client.execute(`CREATE VIEW v_secrets AS SELECT id, title FROM secrets`);
+}
+
+async function seedNotes(client: Client): Promise<void> {
+  await client.execute(
+    `CREATE TABLE notes (id INTEGER PRIMARY KEY, owner_id TEXT NOT NULL, title TEXT NOT NULL)`,
+  );
+  await client.execute(`INSERT INTO notes (id, owner_id, title) VALUES (1, 'alice', 'Alice private note')`);
+  await client.execute(`INSERT INTO notes (id, owner_id, title) VALUES (2, 'bob', 'Bob private note')`);
 }
 
 /** The hook an adopter supplies. 401s anything without an Authorization header. */
@@ -55,17 +76,12 @@ const requireAuth = async (req: any, reply: any) => {
 };
 
 // ---------------------------------------------------------------------------
-// Fastify — the recipe emitted for every writable/TPH/projection handler:
+// Fastify — the stock-route guard recipe emitted for every handler:
 //
 //   app.register(async (s) => {
 //     s.addHook("preHandler", requireAuth);
 //     await registerSecretRoutes(s);
 //   });
-//
-// The claim under test is specifically that the hook reaches THROUGH the
-// generated handler's own `fastify.register(..., { prefix })` — Fastify hooks
-// are encapsulated per plugin scope and inherited by child scopes, which is
-// what makes the four-line wrap sufficient with no codegen change at all.
 // ---------------------------------------------------------------------------
 describe("fastify — a parent-scope preHandler guards the generated mount", () => {
   let client: Client;
@@ -118,9 +134,6 @@ describe("fastify — a parent-scope preHandler guards the generated mount", () 
 
   for (const [method, url] of verbs) {
     test(`${method} ${url} is 401 without the header`, async () => {
-      // Only send a body (and its content-type) on the verbs that carry one: Fastify
-      // parses the body BEFORE preHandler, so a declared-but-absent JSON body 400s
-      // ahead of the hook and would hide what this asserts.
       const hasBody = method === "POST" || method === "PATCH";
       const res = await app.inject({
         method: method as "GET",
@@ -151,10 +164,6 @@ describe("fastify — a parent-scope preHandler guards the generated mount", () 
 
 // ---------------------------------------------------------------------------
 // Fastify projection mount — `routeOptions` parity.
-//
-// mountCrudRoutes and mountM2mRoute took route-level hooks; mountReadOnlyCrudRoutes
-// did not, so a generated projection route could not carry one the way a generated
-// entity route could. Read-only is not public.
 // ---------------------------------------------------------------------------
 describe("fastify — mountReadOnlyCrudRoutes honors routeOptions", () => {
   let client: Client;
@@ -223,15 +232,10 @@ describe("fastify — mountReadOnlyCrudRoutes honors routeOptions", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Hono — the recipe emitted for every generated Hono handler:
+// Hono — the stock-route guard recipe emitted for every generated Hono handler:
 //
 //   app.use(`${Secret.$path}/*`, requireAuth);   // matches the collection path too
 //   registerSecretRoutes(app, { db });
-//
-// The trailing wildcard is the counter-intuitive half and the reason this is a
-// test rather than a comment: `"/api/secrets/*"` matches `/api/secrets` ITSELF,
-// so ONE app.use covers the collection route as well as every :id route. Get
-// that wrong and list/create stay wide open while the recipe reads correct.
 // ---------------------------------------------------------------------------
 describe("hono — app.use with a trailing wildcard guards the generated mount", () => {
   let client: Client;
@@ -297,5 +301,115 @@ describe("hono — app.use with a trailing wildcard guards the generated mount",
   test("a route outside the wildcard stays open", async () => {
     const res = await app.request("/health");
     expect(res.status).toBe(200);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Owner-scoped rows — the recipe for user-owned entities:
+//   1. Mount no stock CRUD for the entity (the generators filter it out;
+//      `codegen-ts/test/owner-scoped-recipe.test.ts` runs that end to end).
+//   2. Declare an owner-scoped `operation.query` (`myNotes`) with `@permission: notes.readOwn`,
+//      served by `service` + `service-routes`: the generated shell calls `checkPermission`
+//      against the project's `Policy` and passes `ctx.actor` to the operation body, which
+//      filters the query by `ctx.actor.id`.
+// ---------------------------------------------------------------------------
+describe("owner-scoped rows — no stock CRUD + declared operation with @permission and ctx.actor", () => {
+  interface Actor {
+    id: string;
+    grants: readonly string[];
+  }
+  type NotePermission = "notes.readOwn";
+
+  const policy: Policy<NotePermission, Actor, ReturnType<typeof drizzle>> = {
+    allows: (permission, actor) => actor !== undefined && actor.grants.includes(permission),
+  };
+
+  function actorFromHeaders(headers: Record<string, string | string[] | undefined>): Actor | undefined {
+    const id = typeof headers["x-actor"] === "string" ? headers["x-actor"] : undefined;
+    if (!id) return undefined;
+    const rawGrants = typeof headers["x-grants"] === "string" ? headers["x-grants"] : "";
+    const grants = rawGrants ? rawGrants.split(",").map((g) => g.trim()).filter(Boolean) : [];
+    return { id, grants };
+  }
+
+  let client: Client;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    client = createClient({ url: ":memory:" });
+    await seedNotes(client);
+    const db = drizzle(client);
+    const notes = notesTable();
+
+    // The operation body the adopter writes: receives `ctx.actor` after the generated
+    // service shell has enforced `@permission: notes.readOwn`.
+    const myNotesBody = async (ctx: { tx: typeof db; actor: Actor | undefined }) =>
+      ctx.tx.select().from(notes).where(eq(notes.ownerId, ctx.actor!.id));
+
+    // Mirrors what `service` + `service-routes` emit for `operation.query myNotes`
+    // (`@permission: notes.readOwn`): resolve actor -> checkPermission -> run body.
+    async function runMyNotes(actor: Actor | undefined) {
+      return inReadScope(db, undefined, async (readDb) => {
+        await checkPermission(policy, "notes.readOwn", actor, undefined, undefined, readDb);
+        return myNotesBody(handlerContext(readDb, actor));
+      });
+    }
+
+    app = Fastify();
+    // 1. No stock CRUD is mounted for `notes`.
+    // 2. Declared operation route (`/api/myNotes`).
+    app.get("/api/myNotes", async (req, reply) => {
+      const res = await runMyNotes(actorFromHeaders(req.headers));
+      if (!res.ok) return reply.code(res.status).send(res.error);
+      return reply.code(200).send(res.value);
+    });
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    client.close();
+  });
+
+  for (const [method, url] of [
+    ["GET", "/api/notes"],
+    ["GET", "/api/notes/2"],
+    ["PATCH", "/api/notes/2"],
+    ["DELETE", "/api/notes/2"],
+  ] as const) {
+    test(`${method} ${url} answers 404 even with credentials`, async () => {
+      const res = await app.inject({ method, url, headers: { authorization: "token" } });
+      expect(res.statusCode).toBe(404);
+    });
+  }
+
+  test("declared operation answers 403 forbidden when the caller lacks @permission", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/myNotes",
+      headers: { "x-actor": "alice", "x-grants": "" },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(JSON.parse(res.body)).toEqual({ error: "forbidden" });
+  });
+
+  test("declared operation returns only Alice's rows via ctx.actor when permitted", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/myNotes",
+      headers: { "x-actor": "alice", "x-grants": "notes.readOwn" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toEqual([{ id: 1, ownerId: "alice", title: "Alice private note" }]);
+  });
+
+  test("declared operation returns only Bob's rows via ctx.actor when permitted", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/myNotes",
+      headers: { "x-actor": "bob", "x-grants": "notes.readOwn" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toEqual([{ id: 2, ownerId: "bob", title: "Bob private note" }]);
   });
 });

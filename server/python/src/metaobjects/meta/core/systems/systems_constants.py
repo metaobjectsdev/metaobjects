@@ -3,6 +3,8 @@ rules read. The type names live in ``shared/base_types.py`` beside every other b
 Mirrors ``server/typescript/packages/metadata/src/core/systems/systems-constants.ts``."""
 from __future__ import annotations
 
+APP_SUBTYPE_SERVICE = "service"
+APP_SUBTYPE_CLIENT = "client"
 APP_SUBTYPE_JOB = "job"
 
 GRANT_SUBTYPE_RDB = "rdb"
@@ -22,9 +24,14 @@ RESOURCE_ATTR_CARRIES = "carries"
 
 #: The groups a role belongs to.
 ROLE_ATTR_MEMBER_OF = "memberOf"
+#: The declared credential a role presents.
+ROLE_ATTR_CREDENTIAL = "credential"
 
 GRANT_ATTR_RESOURCE = "resource"
 GRANT_ATTR_ACCESS = "access"
 GRANT_ACCESS_OWNER = "owner"
 GRANT_ATTR_SCHEMA = "schema"
 GRANT_ATTR_MAINTAIN = "maintain"
+GRANT_ATTR_API = "api"
+GRANT_ATTR_OPERATIONS = "operations"
+GRANT_ATTR_CREDENTIAL = "credential"

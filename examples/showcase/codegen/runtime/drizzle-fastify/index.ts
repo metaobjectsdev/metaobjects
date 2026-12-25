@@ -19,7 +19,7 @@
 //   PATCH  {path}/:id  update, 400 on validation, 404 if missing
 //   DELETE {path}/:id  delete, 204 on success, 404 if missing
 
-import type { FastifyInstance, RouteShorthandOptions } from "fastify";
+import type { FastifyInstance, FastifyRequest, RouteShorthandOptions } from "fastify";
 import { classifyConstraintError, RedactedDatabaseError, logAndRedact } from "../constraint-errors.js";
 import type { ZodTypeAny } from "zod";
 import { eq, count, and, asc } from "drizzle-orm";
@@ -33,6 +33,8 @@ import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWir
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
 import { withContractErrorHandler } from "./route-error-handler.js";
 import { validationErrorBody } from "../route-errors.js";
+import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
+export type { RoutePolicy } from "../route-guard-policy.js";
 export { isTruthyFlag, contractErrorCode, parseId, coerceIdForColumn } from "./util.js";
 export { pageLimit, ERROR_CODE_LIMIT_TOO_LARGE, type PageSize } from "./list-params.js";
 export {
@@ -56,6 +58,13 @@ type AnyDrizzle = any;
 type AnyTable = any;
 
 export type CrudVerb = "list" | "get" | "create" | "update" | "delete";
+
+/** Per-verb permission guard for Fastify flat CRUD mounts (ADR-0066 Amendment 1). */
+export interface FastifyCrudGuard<P extends string = string, A = unknown> {
+  readonly policy: RoutePolicy<P, A>;
+  readonly getActor: (request: FastifyRequest) => A | undefined | Promise<A | undefined>;
+  readonly permissions: Partial<Record<CrudVerb, P>>;
+}
 
 export interface CrudRoutesOptions extends WireOptions {
   fastify: FastifyInstance;
@@ -131,9 +140,17 @@ export interface CrudRoutesOptions extends WireOptions {
   /**
    * The list page size (`api.pagination` in `.metaobjects/config.json`): a list with no `limit`
    * returns `defaultLimit` rows, and a `limit` above `maxLimit` answers
-   * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent, a list with no `limit` returns 50 rows (`DEFAULT_PAGE_LIMIT`) and there is no ceiling.
+   * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent, a list with no `limit` returns 50 rows (`DEFAULT_PAGE_LIMIT`) and a `limit` above 1000 (`DEFAULT_MAX_PAGE_LIMIT`) is refused with `400 limit_too_large`.
    */
   pagination?: PageSize;
+  /**
+   * Per-verb permission guard (`api.guard: required`, ADR-0066 Amendment 1). When set, every
+   * mounted verb resolves the actor via `getActor(request)` and asks `policy.allows(perm, actor)`
+   * before touching the store — answering 401 `unauthenticated` with no actor or 403 `forbidden`
+   * when refused.
+   */
+  // biome-ignore lint/suspicious/noExplicitAny: accepts any narrowed RoutePolicy<P, A> from generated routes
+  guard?: FastifyCrudGuard<any, any>;
 }
 
 const ALL_VERBS: readonly CrudVerb[] = ["list", "get", "create", "update", "delete"];
@@ -215,7 +232,12 @@ function routeOpts(opts: VerbOptions): RouteShorthandOptions {
 
 export function mountListRoute(opts: VerbOptions): void {
   const toWire = readWire(opts);
+  const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "list") : undefined;
   opts.fastify.get(opts.path, routeOpts(opts), async (req, reply) => {
+    if (opts.guard && perm !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(req));
+      if (denied !== undefined) return reply.code(denied.status).send(denied.body);
+    }
     try {
       // #214 — a write-through entity reads through its replica view.
       const src = readSource(opts);
@@ -293,7 +315,12 @@ export function mountListRoute(opts: VerbOptions): void {
 
 export function mountGetRoute(opts: VerbOptions): void {
   const toWire = readWire(opts);
+  const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "get") : undefined;
   opts.fastify.get(`${opts.path}/:id`, routeOpts(opts), async (req, reply) => {
+    if (opts.guard && perm !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(req));
+      if (denied !== undefined) return reply.code(denied.status).send(denied.body);
+    }
     const { id } = req.params as { id: string };
     const discCond = discriminatorCond(opts);
     // #214 — a write-through entity reads through its replica view.
@@ -312,7 +339,12 @@ export function mountGetRoute(opts: VerbOptions): void {
 
 export function mountCreateRoute(opts: VerbOptions): void {
   const toWire = echoWire(opts);
+  const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "create") : undefined;
   opts.fastify.post(opts.path, routeOpts(opts), async (req, reply) => {
+    if (opts.guard && perm !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(req));
+      if (denied !== undefined) return reply.code(denied.status).send(denied.body);
+    }
     const unknown = unknownBodyKeys(req.body, opts.knownFields);
     if (unknown.length > 0) return reply.code(400).send({ error: ERROR_CODE_UNKNOWN_FIELDS, fields: unknown });
     const parsed = opts.insertSchema.safeParse(stripDeniedColumns(req.body, opts.writeDeniedColumns));
@@ -351,10 +383,15 @@ export function mountCreateRoute(opts: VerbOptions): void {
 
 export function mountUpdateRoute(opts: VerbOptions): void {
   const toWire = echoWire(opts);
+  const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "update") : undefined;
   const handler = async (
-    req: { params: unknown; body: unknown },
+    req: FastifyRequest,
     reply: { code: (n: number) => { send: (b: unknown) => unknown } },
   ) => {
+    if (opts.guard && perm !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(req));
+      if (denied !== undefined) return reply.code(denied.status).send(denied.body);
+    }
     const { id } = req.params as { id: string };
     const unknown = unknownBodyKeys(req.body, opts.knownFields);
     if (unknown.length > 0) return reply.code(400).send({ error: ERROR_CODE_UNKNOWN_FIELDS, fields: unknown });
@@ -436,7 +473,12 @@ export function mountUpdateRoute(opts: VerbOptions): void {
 }
 
 export function mountDeleteRoute(opts: VerbOptions): void {
+  const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "delete") : undefined;
   opts.fastify.delete(`${opts.path}/:id`, routeOpts(opts), async (req, reply) => {
+    if (opts.guard && perm !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(req));
+      if (denied !== undefined) return reply.code(denied.status).send(denied.body);
+    }
     const { id } = req.params as { id: string };
     const discCond = discriminatorCond(opts);
     // Compare against the PK's real type (see mountGetRoute) — a numeric-
@@ -466,6 +508,6 @@ export function mountDeleteRoute(opts: VerbOptions): void {
   });
 }
 
-export { mountReadOnlyCrudRoutes, type MountReadOnlyOptions } from "./mount-read-only.js";
+export { mountReadOnlyCrudRoutes, type FastifyReadOnlyGuard, type MountReadOnlyOptions } from "./mount-read-only.js";
 export { EXPORT_FORMATS, type ExportFormat, type ReportExportSpec } from "./report-export.js";
-export { mountM2mRoute, type M2mRouteOptions } from "./mount-m2m.js";
+export { mountM2mRoute, type FastifyM2mGuard, type M2mRouteOptions } from "./mount-m2m.js";

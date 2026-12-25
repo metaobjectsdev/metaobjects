@@ -180,10 +180,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -678,34 +679,71 @@
             "$ref": "#/components/schemas/MarkerCreate"
           },
           "optionalMarker": {
-            "$ref": "#/components/schemas/MarkerCreate"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarkerCreate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "markers": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/MarkerCreate"
             }
           },
           "measure": {
-            "$ref": "#/components/schemas/MeasureCreate"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeasureCreate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "measures": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/MeasureCreate"
             }
           },
           "telemetry": {
-            "$ref": "#/components/schemas/TelemetryCreate"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TelemetryCreate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "tiers": {
-            "type": "object",
+            "type": [
+              "object",
+              "null"
+            ],
             "additionalProperties": {
               "$ref": "#/components/schemas/TierCreate"
             }
           },
           "pricing": {
-            "$ref": "#/components/schemas/PricingCreate"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PricingCreate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

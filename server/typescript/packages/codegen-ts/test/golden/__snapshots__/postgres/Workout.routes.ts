@@ -8,7 +8,7 @@ import { db } from "~/server/db";
 import {
   Workout,
   WorkoutFilterAllowlist,
-  WorkoutInsertSchema,
+  WorkoutInsertWithNullsSchema,
   WorkoutSortAllowlist,
   WorkoutUpdateSchema,
   workouts,
@@ -32,8 +32,9 @@ import {
  *     });
  *
  * A row-ownership rule ("only the owner may read this row") is not expressible in a
- * mount. Hand-write those verbs and narrow this file with
- * routesFile({ expose: ["list", "get"] }) rather than mounting them open.
+ * mount, and list and get would return every user's rows. Filter this entity out of
+ * routesFile and both service generators, and declare an operation.query with
+ * @permission and an object.value @outputRef whose body filters by ctx.actor.
  */
 export async function workoutRoutes(fastify: FastifyInstance) {
   mountCrudRoutes({
@@ -41,7 +42,7 @@ export async function workoutRoutes(fastify: FastifyInstance) {
     path: Workout.$path,
     db,
     table: workouts,
-    insertSchema: WorkoutInsertSchema,
+    insertSchema: WorkoutInsertWithNullsSchema,
     updateSchema: WorkoutUpdateSchema,
     filterAllowlist: WorkoutFilterAllowlist,
     sortAllowlist: WorkoutSortAllowlist,

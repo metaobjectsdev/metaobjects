@@ -163,6 +163,10 @@ export async function startServer(connectionUri: string, root: MetaRoot): Promis
     }
 
     const limit = qs["limit"] !== undefined ? Number(qs["limit"]) : undefined;
+    if (limit !== undefined && limit > 1000) {
+      reply.code(400).send({ error: "limit_too_large", maxLimit: 1000 });
+      return reply;
+    }
     const offset = qs["offset"] !== undefined ? Number(qs["offset"]) : undefined;
     const withCount = qs["withCount"] === "1" || qs["withCount"] === "true";
 

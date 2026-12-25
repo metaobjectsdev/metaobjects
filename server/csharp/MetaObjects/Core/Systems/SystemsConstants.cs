@@ -6,6 +6,8 @@ namespace MetaObjects.Core.Systems;
 
 public static class SystemsConstants
 {
+    public const string APP_SUBTYPE_SERVICE = "service";
+    public const string APP_SUBTYPE_CLIENT = "client";
     public const string APP_SUBTYPE_JOB = "job";
 
     public const string GRANT_SUBTYPE_RDB = "rdb";
@@ -25,10 +27,15 @@ public static class SystemsConstants
 
     /// <summary>The groups a role belongs to.</summary>
     public const string ROLE_ATTR_MEMBER_OF = "memberOf";
+    /// <summary>The declared credential a role presents.</summary>
+    public const string ROLE_ATTR_CREDENTIAL = "credential";
 
     public const string GRANT_ATTR_RESOURCE = "resource";
     public const string GRANT_ATTR_ACCESS = "access";
     public const string GRANT_ACCESS_OWNER = "owner";
     public const string GRANT_ATTR_SCHEMA = "schema";
     public const string GRANT_ATTR_MAINTAIN = "maintain";
+    public const string GRANT_ATTR_API = "api";
+    public const string GRANT_ATTR_OPERATIONS = "operations";
+    public const string GRANT_ATTR_CREDENTIAL = "credential";
 }

@@ -55,6 +55,9 @@ describe("angularServiceFile() factory", () => {
     expect(file.content).toContain("@Injectable");
     expect(file.content).toContain('providedIn: "root"');
     expect(file.content).toContain("list(");
+    expect(file.content).toContain("listPage(");
+    expect(file.content).toContain("withCount: 1");
+    expect(file.content).toContain("export interface AuthorPage");
     expect(file.content).toContain("get(");
     expect(file.content).toContain("create(");
     expect(file.content).toContain("update(");
@@ -125,6 +128,9 @@ describe("angularGridFile() factory", () => {
     expect(file.content).toContain("pageSize: 25");
     expect(file.content).toContain('field: "name"');
     expect(file.content).toContain('order: "asc"');
+    expect(file.content).toContain("listPage(");
+    expect(file.content).toContain('(pageChange)="onPageChange($event)"');
+    expect(file.content).toContain("ngOnInit(): void");
   });
 
   test("entity with no dataGrid layout — factory filter rejects", () => {

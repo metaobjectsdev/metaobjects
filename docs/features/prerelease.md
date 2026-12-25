@@ -174,7 +174,8 @@ does not give stops the run. The C# and Java checks build those ports first.
 
 **The notes travel with the candidate.** An adopter tests a candidate against its upgrade list,
 so each candidate carries the CHANGELOG it was built with: every section above the last release's
-own heading, then a link to the full history at that release's tag. Every npm package has it as
+own heading, with the pending `changelog.d/` fragments assembled in (in memory, as the release
+would fold them), then a link to the full history at that release's tag. Every npm package has it as
 `CHANGELOG.md` (`node_modules/@metaobjectsdev/cli/CHANGELOG.md`); every NuGet package has it at
 the package root, with release notes that point there; the PyPI sdist has it at its root and the
 wheel installs it as `metaobjects/CHANGELOG.md`; every Maven jar has it as `META-INF/CHANGELOG.md`;
@@ -259,6 +260,12 @@ vendor namespaces (`@metaobjectsdev/*`, `metaobjects`, `MetaObjects*`, `com.meta
 Everything else keeps resolving from the public registry — verified: `zod` and `pyyaml`
 still come from npmjs.org and pypi.org while the vendor packages come from the pre-release
 registry.
+
+`@metaobjectsdev/admin-css`, `admin-react` and `admin-tokens` have their own version line, so no
+candidate holds them and `link` never pins them to one. An `.npmrc` can only redirect the whole
+scope, so where a project uses them `link` also points them at their public tarballs, through
+`overrides` (`resolutions` for Yarn) in the install root's `package.json`. `unlink` takes that out
+again. pnpm reads its overrides elsewhere: `link` prints what to add there.
 
 `link` does not configure Cargo: a Rust consumer adds the registry by hand, as [§2a Rust](#rust) shows.
 
@@ -462,3 +469,53 @@ The publisher and the link helper are registry-agnostic; nothing else changes.
 > A CDN in front of the registry may cap request bodies (100 MB on Cloudflare's free plan),
 > in which case a very large artifact fails at the edge rather than at Gitea. Every artifact
 > this repo publishes is far below that.
+
+---
+
+## 8. Independent packs (`packs/*`)
+
+Independent packs ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)) carry
+their own versions and are never enumerated by core's `scripts/prerelease.mjs` or
+`scripts/release.mjs`. To publish a pack pre-release (`<pack-version>-rc.<N>`) to the same
+private registry for estate validation before flipping `publish: true`:
+
+```bash
+# Verify the pack builds and passes its smoke test against the lowest published core
+# allowed by packs/<name>/pack.json (e.g. 1.3.0 for ">=1.3.0 <2.0.0"):
+bun scripts/pack-core-floor-test.mjs files
+
+# Publish @metaobjectsdev/pack-files@0.1.0-rc.<N> to the configured private npm registry
+# (enforces pack manifests, pack-<name>-v* tag gate, floor test, dry-run target check,
+# and always restores package.json and temporary CHANGELOG.md on exit):
+bun scripts/pack-prerelease.mjs files --dry-run
+bun scripts/pack-prerelease.mjs files
+```
+
+`scripts/pack-prerelease.mjs` uses the same `MO_REGISTRY_BASE` / `MO_REGISTRY_OWNER` /
+`MO_REGISTRY_TOKEN` configuration and public-registry deny-list as `scripts/prerelease.mjs`.
+
+### The floor test, and a pack that needs a newer metamodel
+
+The floor test installs the pack against the **lowest** core version `pack.json`'s
+`ports.typescript.core` allows and composes the pack onto it. That is the right question for a
+pack written against vocabulary every core in the range carries — but a pack written against a
+metamodel newer than the floor cannot pass it: the composed registry is missing vocabulary, or
+a provider, the pack's definition needs, and the failure says nothing about the cores the pack
+will actually run on. Do not weaken the check to make it pass; skip it, and say why.
+
+`delivery` and `cloudflare` are written against metamodel 1.4 — the core systems and estate
+vocabulary (ADR-0070) that no published core carries yet. The lowest core their `>=1.3.0 <2.0.0`
+range allows is 1.3.0, which predates it, so both publish with `--skip-floor-test`. The floor
+test becomes meaningful for them when a core that carries 1.4 is published and the range's floor
+names it. `config` is written against 1.3 vocabulary and runs the floor test as usual.
+
+The three publish in dependency order, and `pack-prerelease.mjs` enforces it: `cloudflare`
+depends on `config` and `delivery` through `workspace:*`, and the run pins each such dependency
+to the newest private `-rc.N` of that sibling — refusing the publish when the sibling has none
+yet. So the two the cloudflare pack stands on go first:
+
+```bash
+bun scripts/pack-prerelease.mjs config
+bun scripts/pack-prerelease.mjs delivery --skip-floor-test
+bun scripts/pack-prerelease.mjs cloudflare --skip-floor-test
+```

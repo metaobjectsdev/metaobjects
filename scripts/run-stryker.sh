@@ -17,6 +17,17 @@ mkdir -p "$scratch/stryker"
 sandbox="$(mktemp -d "$scratch/stryker/${label}-XXXXXX")"
 export METAOBJECTS_STRYKER_TEMP="$sandbox"
 
+# A workspace package that is a dev dependency of the ROOT package.json (e.g.
+# @metaobjectsdev/conformance, moved there to break the dev-dependency cycle) resolves only
+# through the repository root's node_modules. The sandbox lives outside the repository, so the
+# normal upward lookup never reaches it and the tests cannot find the package. Link the root
+# node_modules into the sandbox parent, one level above Stryker's own working directory, so
+# resolution walks into it. Cleanup removes the link only, never what it points to.
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -d "$repo_root/node_modules" ]]; then
+  ln -s "$repo_root/node_modules" "$sandbox/node_modules"
+fi
+
 pid=""
 cleanup() {
   if [[ -n "$pid" ]]; then
@@ -24,6 +35,9 @@ cleanup() {
     for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 -- "-$pid" 2>/dev/null || break; sleep 0.5; done
     kill -KILL -- "-$pid" 2>/dev/null
   fi
+  # Remove the root-node_modules link first (if present); rm removes a symlink as a link
+  # and never touches the directory it points to.
+  rm -f "$sandbox/node_modules"
   rm -rf "$sandbox"
 }
 trap cleanup EXIT

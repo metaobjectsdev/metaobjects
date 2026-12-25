@@ -10,6 +10,8 @@ import {
   VIEW_SUBTYPE_HIDDEN,
   FILTER_COMPOSE_AND,
   FILTER_COMPOSE_OR,
+  apiPaginationOf,
+  DEFAULT_MAX_PAGE_LIMIT,
 } from "@metaobjectsdev/metadata";
 import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
 import {
@@ -205,9 +207,10 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo): Gr
     const defaultSort = resolveGridDefaultSort(entity, layout, root);
 
     const filterAttr = layout.attr(LAYOUT_DATA_GRID_ATTR_FILTER);
+    const maxLimit = apiPaginationOf(root)?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
     const grid: GridSpec = {
       name:       layout.name || "default",
-      pageSize:   (layout.attr(LAYOUT_DATA_GRID_ATTR_PAGE_SIZE) as number | undefined) ?? 25,
+      pageSize:   Math.min((layout.attr(LAYOUT_DATA_GRID_ATTR_PAGE_SIZE) as number | undefined) ?? 25, maxLimit),
       filterable: layout.attr(LAYOUT_DATA_GRID_ATTR_FILTERABLE) === true,
       columns,
     };

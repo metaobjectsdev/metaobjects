@@ -23,9 +23,10 @@ conformance corpora. This guide covers how to propose changes.
   project") and repo-relative paths (`<repo-root>`). A local pre-commit hook enforces
   this, and `scripts/ci-local.sh` re-runs the same leak scan over your branch. With a
   private denylist configured, the hooks also refuse a commit (pre-commit) or push
-  (pre-push) whose author or committer name or email matches it. Hosted CI cannot see
-  the private denylist, so that identity check protects only machines with the hooks
-  installed.
+  (pre-push) whose author or committer name or email matches it. The hosted `hygiene`
+  workflow runs the same identity check on each pull request, using the `PRIVATE_DENYLIST`
+  repository secret. It does not run for pull requests from forks, because GitHub gives
+  forks no secrets.
 
 ## How to contribute a change
 
@@ -140,17 +141,20 @@ scripts/ci-local.sh --affected # only the lanes this change needs (see below)
 MO_CI_LIST_ONLY=1 scripts/ci-local.sh --quick   # print the steps, run nothing
 ```
 
-**`--affected` runs only what a change can break.** It lists the paths you changed since the
+**`--affected` runs only the languages a change touches.** It lists the paths you changed since the
 merge base with the base branch (committed, uncommitted and untracked), maps each to lanes
 with the table in [`scripts/ci-lane-map.txt`](scripts/ci-lane-map.txt), and prints the lanes it
 selected, the lanes it skipped and the rule each path matched, so a reviewer can see what was
 not run. A change confined to one port runs that port (`ts-fast` and `ts-unit` for TypeScript
 and the web client, plus the `packs` lane as a canary, `java-slow`, `python`, `csharp`); a change
-to an independent pack under `packs/` runs only `packs` (ADR-0069); a change to `fixtures/`, `spec/`,
-`scripts/` (the map included), `.github/`, `agent-context/`, anything under `docs/` (port
-tests read those pages) or any path no rule claims runs every lane, because unknown means
-full; a change to only the root `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `AGENTS.md`
-or `CLAUDE.md` runs no lane. It never runs `gates` (`--only gates` does, on every change) and
+to an independent pack under `packs/` runs only `packs` (ADR-0069); a change to only the root
+`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `AGENTS.md` or `CLAUDE.md` runs no lane. A shared
+path (`fixtures/`, `spec/`, `scripts/` with the map included, `.github/`, `agent-context/`,
+anything under `docs/`, which port tests read, or any path no rule claims) adds `ts-fast` only.
+The pull request checks run every language for a shared path, so a break it causes in another
+language shows up there; use `MO_CI_FULL=1` to look for it first. When the selector cannot tell
+what changed (no base, a git failure, a broken map) it runs every lane.
+It never runs `gates` (`--only gates` does, on every change) and
 never the docker half, so a change confined to the Java port skips the Java docker
 integration suites, which `pr-ci.yml` and the full run cover. When more than one port
 is selected their lanes run in parallel, as the full run's do, so a change is never slower
@@ -158,11 +162,12 @@ than the full run; one port runs serially. Mutation testing is as before: diff-s
 `ts-fast`. `MO_CI_FULL=1 scripts/ci-local.sh --affected` forces every lane,
 `MO_CI_AFFECTED_BASE=<ref>` picks the base, and `scripts/ci-select-lanes.sh [<ref>]` explains
 a selection without running anything. The flagless run above is unchanged and is what
-[releases](docs/RELEASING.md) use. The same map drives `pr-ci.yml`'s port detection, and
+[releases](docs/RELEASING.md) use. The same map drives `pr-ci.yml`'s port detection,
+where a shared path selects every port, and
 `scripts/test-ci-lane-selection.sh` (in the `gates` lane) pins what each kind of change selects.
 
 The full run does its tree-writing steps first (install, the drift gates, one workspace
-build), then runs the rest as parallel lanes: at most `MO_CI_JOBS` at once, default 8. Each
+build), then runs the rest as parallel lanes: at most `MO_CI_JOBS` at once, default 3. Each
 lane's output prints as one block when the lane finishes, so lanes never interleave. The
 summary gives every step's time, the slowest steps and each lane's wall time. A waiting lane
 starts only while the machine has `MO_CI_LANE_MIN_FREE_MB` of memory available (default
@@ -176,23 +181,41 @@ fail each other's lanes. Sibling worktrees are separate checkouts and run side b
 A run killed mid-claim can leave its lock directory `mo-ci-local.claim.lock` in the worktree's
 git directory; remove it by hand if a later run refuses on a lock. `scripts/test-ci-checkout-claim.sh`
 (in the `gates` lane) pins that. `--quick` and
-`--only` run serially. `MO_CI_PY_WORKERS` (default 8), `MO_CI_TS_WORKERS` (default 6) and
-`MO_CI_JVM_FORKS` (default 3) set the worker counts for pytest-xdist, the TypeScript
-integration suite and the TypeScript `codegen-ts` conformance suite, and the JVM
-integration modules' surefire forks.
+`--only` run serially.
+
+One setting limits the processor cores a run uses: `MO_CI_CPUS`, default 8, never more than the
+machine has. Lanes that run together split it (3, 3 and 2 of 8), a lane that ends gives its
+share back, and a step that runs alone gets all of it. The share sets the worker counts of
+pytest-xdist, `bun test --parallel`, Stryker, the JVM integration modules' surefire forks,
+Cargo, .NET and Maven. `MO_CI_PY_WORKERS` (at most 8 by default), `MO_CI_TS_WORKERS` (6),
+`MO_CI_JVM_FORKS` (3) and `MO_CI_JOBS` still win when you set them, even past the limit. On
+GitHub's runners there is no limit unless `MO_CI_CPUS` is set. The header of
+`scripts/ci-local.sh` lists every tool the share reaches, and `scripts/test-ci-cpu-budget.sh`
+(in the `gates` lane) pins the split.
+
+`MO_CI_TS_TIMEOUT_S` (default 1500) is the time limit on the TypeScript integration suite; past it
+the run is killed and fails with a message, so a hung Bun worker cannot hold the lane until the CI
+job limit. The limit needs GNU `timeout` and is skipped where it is absent.
+
+`MO_CI_METRICS_DIR` records each conformance runner's time and
+memory; see [`scripts/bench-load/README.md`](scripts/bench-load/README.md#conformance-run-times-and-memory).
 
 It SKIPS (loudly, not silently) any port whose toolchain (bun/dotnet/uv/mvn) isn't
-installed. The `.githooks/pre-push` hook additionally runs the identity guard (the
+installed. [sccache](https://github.com/mozilla/sccache) is optional: when it is installed, the
+Rust lane keeps compiled crates in `~/.cache/metaobjects-ci/sccache` (at most 10 GB), so another
+checkout of the repository reuses them. Without it the lane says so and compiles everything, also
+under `--strict-toolchains`. The `.githooks/pre-push` hook additionally runs the identity guard (the
 author and committer of every outgoing commit against the private denylist; not skipped by
 `SKIP_TS_TYPECHECK=1`), the TS build+typecheck gate and a Java pom-version drift guard on
 every push (activate hooks once per clone: `git config core.hooksPath .githooks`).
 
 If you drive changes through the no-mistakes validation gate, `.no-mistakes.yaml` pins its
-`test` step to `scripts/ci-local.sh --affected --strict-toolchains` and its `lint` step to
-`scripts/ci-local.sh --only gates --strict-toolchains`: the lanes the change affects, then
-the gates every change runs, split so the gates run after the build `test` does.
-`--strict-toolchains` is part of both: it promotes a SKIP to a FAIL, so a gate host missing
-bun (or, for a change to a port, that port's toolchain) cannot report green. Those commands are
+`test` step to `bun install && bun run build && bun run typecheck` and its `lint` step to
+`scripts/ci-local.sh --only gates --strict-toolchains`: about two minutes together, split so the
+gates run after the build. It runs no language tests. Those run once, in `pr-ci.yml` on the pull
+request, and a failure there blocks the merge into `main` and `release/1.3`. Run the tests of the
+code you changed first. `--strict-toolchains` promotes a SKIP to a FAIL, so a gate host missing
+bun cannot report green. Those commands are
 read from the **default branch**, so editing them on a feature branch has no effect until it
 merges.
 

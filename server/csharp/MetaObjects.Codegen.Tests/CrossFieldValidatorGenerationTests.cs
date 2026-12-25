@@ -170,16 +170,10 @@ public class CrossFieldValidatorGenerationTests
         };
     }
 
-    // Built once per run: opening every trusted-platform assembly is the cost of each compile.
-    private static readonly Lazy<List<MetadataReference>> CompileReferences = new(() =>
-        ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator).Where(p => p.Length > 0)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList());
-
     private static Assembly Compile(EntityGenerator generator, string model, bool abstractShapes = false)
     {
         var trees = generator.Generate(Ctx(model, abstractShapes)).Select(f => CSharpSyntaxTree.ParseText(f.Content)).ToArray();
-        var comp = CSharpCompilation.Create("xfi_" + Guid.NewGuid().ToString("N"), trees, CompileReferences.Value,
+        var comp = CSharpCompilation.Create("xfi_" + Guid.NewGuid().ToString("N"), trees, SharedReferences.TrustedPlatform(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var ms = new MemoryStream();
         var emit = comp.Emit(ms);

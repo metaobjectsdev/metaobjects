@@ -84,6 +84,13 @@ const FIELD_DATA_TYPE: Readonly<Record<string, DataType>> = {
 };
 
 export class MetaField extends MetaData implements DataTypeAware {
+  /**
+   * True only on the column a report's read model adds for the row's tenant (ADR-0072): the
+   * generated route filters on it and leaves it out of the response, the filters and the sorts.
+   * Never set on a declared field, so it is no vocabulary and is not serialized.
+   */
+  hiddenFromResponse = false;
+
   /** The coarse value-type classification for this field's subtype. */
   get dataType(): DataType {
     return FIELD_DATA_TYPE[this.subType] ?? this._dataType ?? DATA_TYPE_STRING;

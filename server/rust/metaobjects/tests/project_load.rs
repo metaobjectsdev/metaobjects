@@ -129,7 +129,7 @@ fn the_shipped_libraries_load_clean_from_their_embedded_yaml() {
     let s = Scratch::new();
     s.write(
         ".metaobjects/config.json",
-        &json!({ "schema_version": 1, "libraries": ["iam", "iam/db", "ai", "ai/db"] }).to_string(),
+        &json!({ "schema_version": 1, "libraries": ["iam", "iam/db", "iam/signin", "iam/signin-db", "ai", "ai/db", "audit", "audit/db"] }).to_string(),
     );
     s.write("metaobjects/meta.users.yaml", USERS_YAML);
     let result = load(&s);
@@ -144,4 +144,184 @@ fn the_shipped_libraries_load_clean_from_their_embedded_yaml() {
         "the libraries added their design to the model ({} bytes)",
         canonical.len()
     );
+}
+
+/// `iam/db` beside an operation guarded by `permission`.
+fn load_iam(permission: &str) -> metaobjects::loader::LoadResult {
+    load_iam_layer("iam/db", permission)
+}
+
+fn load_iam_layer(layer: &str, permission: &str) -> metaobjects::loader::LoadResult {
+    let s = Scratch::new();
+    s.write(
+        ".metaobjects/config.json",
+        &json!({ "schema_version": 1, "libraries": [layer] }).to_string(),
+    );
+    s.write(
+        "metaobjects/meta.app.json",
+        &json!({ "metadata.root": { "package": "acme::purchasing", "children": [
+            { "api.operational": { "name": "Purchasing", "children": [
+                { "operation.command": { "name": "approve", "@permission": permission } }
+            ] } }
+        ] } })
+        .to_string(),
+    );
+    load(&s)
+}
+
+/// The loader refuses a malformed many-to-many junction, so a clean load also says that
+/// `GroupMember` is still a `through` with its status and source.
+#[test]
+fn iam_groups_roles_memberships_and_permission_keys_fit_an_organisation() {
+    let result = load_iam("purchasing.approve");
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let tree = &result.tree;
+    let child = |parent, name: &str| {
+        *tree
+            .children(parent)
+            .iter()
+            .find(|&&c| tree.node(c).name == name)
+            .unwrap_or_else(|| panic!("no child {name}"))
+    };
+    let attr = |path: [&str; 2], name: &str| {
+        let node = child(child(result.root, path[0]), path[1]);
+        tree.attr(node, name).cloned()
+    };
+
+    assert_eq!(
+        attr(["Group", "uqGroupKey"], "fields"),
+        Some(json!(["organisationId", "key"]))
+    );
+    assert_eq!(
+        attr(["Group", "organisationId"], "required"),
+        Some(json!(true))
+    );
+    assert_eq!(
+        attr(["Role", "uqRoleKey"], "fields"),
+        Some(json!(["organisationId", "key"]))
+    );
+    assert_eq!(attr(["Role", "organisationId"], "required"), None);
+    assert_eq!(
+        attr(["Role", "uqBuiltInRoleKey"], "where"),
+        Some(json!("organisation_id IS NULL"))
+    );
+    assert_eq!(
+        attr(["GroupMember", "status"], "default"),
+        Some(json!("active"))
+    );
+    assert_eq!(
+        attr(["GroupMember", "source"], "default"),
+        Some(json!("manual"))
+    );
+
+    let description = attr(["Permission", "key"], "description").unwrap();
+    assert!(
+        description
+            .as_str()
+            .unwrap()
+            .contains("such as `purchasing.approve`")
+    );
+    // The colon form is refused, so the clean load above is not vacuous.
+    assert!(!load_iam("purchasing:approve").errors.is_empty());
+}
+
+#[test]
+fn iam_sign_in_layers_add_six_records_that_hold_only_a_token_hash() {
+    let objects = |layer: &str| {
+        let result = load_iam_layer(layer, "purchasing.approve");
+        assert!(result.errors.is_empty(), "{layer}: {:?}", result.errors);
+        let tree = &result.tree;
+        tree.children(result.root)
+            .iter()
+            .filter(|&&c| tree.node(c).type_name == "object")
+            .map(|&c| {
+                let members: Vec<String> = tree
+                    .children(c)
+                    .iter()
+                    .map(|&m| tree.node(m).name.clone())
+                    .collect();
+                (tree.node(c).name.clone(), members)
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    for (base, layer) in [("iam", "iam/signin"), ("iam/db", "iam/signin-db")] {
+        let (before, after) = (objects(base), objects(layer));
+        let added: Vec<&str> = after
+            .keys()
+            .filter(|name| !before.contains_key(*name))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            added,
+            [
+                "ApiToken",
+                "EmailDomain",
+                "Invitation",
+                "Session",
+                "SignInConnection",
+                "UserIdentity"
+            ]
+        );
+        for (name, members) in &before {
+            assert_eq!(&after[name], members, "{layer} changed {name}");
+        }
+        for name in ["ApiToken", "Invitation", "Session"] {
+            let token_fields: Vec<&str> = after[name]
+                .iter()
+                .map(String::as_str)
+                .filter(|m| m.starts_with("token"))
+                .collect();
+            assert_eq!(token_fields, ["tokenHash", "tokenPrefix"], "{name}");
+        }
+    }
+}
+
+/// `audit` alone says nothing about storage; `audit/db` adds one table and the read-only view
+/// over it. Neither references another library.
+#[test]
+fn audit_is_one_table_and_the_view_people_read_it_through() {
+    for (layer, sources) in [("audit", 0), ("audit/db", 1)] {
+        let result = load_iam_layer(layer, "purchasing.approve");
+        assert!(result.errors.is_empty(), "{layer}: {:?}", result.errors);
+        let tree = &result.tree;
+        let objects: Vec<_> = tree
+            .children(result.root)
+            .iter()
+            .copied()
+            .filter(|&c| tree.node(c).type_name == "object")
+            .collect();
+        let names: Vec<&str> = objects
+            .iter()
+            .map(|&o| tree.node(o).name.as_str())
+            .collect();
+        assert_eq!(names, ["AuditEntry", "AuditRecord"]);
+        for object in objects {
+            let named = |type_name: &str| -> Vec<&str> {
+                tree.children(object)
+                    .iter()
+                    .filter(|&&m| tree.node(m).type_name == type_name)
+                    .map(|&m| tree.node(m).name.as_str())
+                    .collect()
+            };
+            assert_eq!(
+                named("field"),
+                [
+                    "id",
+                    "occurredAt",
+                    "actorKind",
+                    "actorId",
+                    "organisationId",
+                    "objectName",
+                    "recordKey",
+                    "action",
+                    "operation",
+                    "valuesBefore",
+                    "valuesAfter",
+                    "reason"
+                ]
+            );
+            assert_eq!(named("source").len(), sources, "{layer}");
+            assert_eq!(named("identity"), ["pk"]);
+        }
+    }
 }

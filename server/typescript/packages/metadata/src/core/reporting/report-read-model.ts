@@ -112,6 +112,11 @@ function derivedField(f: ReportField): MetaField {
       field.setAttr(FIELD_ATTR_SECRET, true);
     }
   }
+  // The tenant the view groups by is a filter column, not a result (ADR-0072 section 3).
+  if (f.tenantOwner === "added") {
+    field.hiddenFromResponse = true;
+    return field;
+  }
   // Table C (Plan 3): a report author has no node to put @filterable on, so every
   // derived field that has a filter band is filterable, and (the sort allowlist follows
   // `@filterable`) sortable. Set on this detached model only; no vocabulary is added and the

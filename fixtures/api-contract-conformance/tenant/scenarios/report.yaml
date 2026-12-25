@@ -1,0 +1,41 @@
+name: report
+description: >
+  A report over owned rows totals the caller's rows only. The owner is a column of its view,
+  not of its answer.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/category_totals?sort=category:asc"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { equals: [{ category: "app", projects: 1, totalBudgetCents: 200 }, { category: "web", projects: 1, totalBudgetCents: 100 }] }
+  - id: r2
+    method: GET
+    path: "/api/category_totals?sort=category:asc"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { equals: [{ category: "kiosk", projects: 1, totalBudgetCents: 800 }, { category: "web", projects: 1, totalBudgetCents: 400 }] }
+  - id: r3
+    method: GET
+    path: "/api/category_totals?filter[category][eq]=kiosk"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { empty: true }
+  - id: r4
+    method: GET
+    path: "/api/category_totals?withCount=1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { envelope: true, rowsLength: 2, total: 2 }
+  - id: r5
+    method: POST
+    path: "/api/category_totals"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { category: "x" }
+    expect:
+      status: 405
+      body: { error: "method_not_allowed" }

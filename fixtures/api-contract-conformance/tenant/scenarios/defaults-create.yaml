@@ -1,0 +1,50 @@
+name: defaults-create
+description: >
+  A customer adds its own role beside the built-in ones. It is always the caller's: no body
+  makes a built-in row or another tenant's, and another tenant does not see it.
+requests:
+  - id: r1
+    method: POST
+    path: "/api/roles"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "reviewer" }
+    expect:
+      status: 201
+      body: { row: { id: 5, orgId: 1, name: "reviewer" } }
+  - id: r2
+    method: POST
+    path: "/api/roles"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "owner", orgId: null }
+    expect:
+      status: 201
+      body: { row: { id: 6, orgId: 1 } }
+  - id: r3
+    method: POST
+    path: "/api/roles"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    body: { name: "spy", orgId: 2 }
+    expect:
+      status: 201
+      body: { row: { id: 7, orgId: 1 } }
+  - id: r4
+    method: GET
+    path: "/api/roles?sort=id:asc"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { ids: [1, 2, 3, 5, 6, 7] }
+  - id: r5
+    method: GET
+    path: "/api/roles?sort=id:asc"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { ids: [1, 2, 4] }
+  - id: r6
+    method: GET
+    path: "/api/roles/5"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }

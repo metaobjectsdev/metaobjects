@@ -445,7 +445,7 @@
       ],
       "generators": [],
       "notAGap": false,
-      "hunt": "**Common field attrs** — `@column` (hand column-name mapping), `@default` (hand default\nassignment), `@required` (hand presence checks), `@unique` (hand uniqueness),\n`@mutability` (hand write-guards: `readOnly` for a column the DB/replication owns,\n`writeOnce` for one set at create and never changed — hunt hand-written\n\"cannot be modified after creation\" checks), `@filterable` / `@sortable`\n(hand filter/sort allowlists),\n`@dbColumnType` (hand native-type override), `@example` / `@instruction` (hand prompt\nhints), `@xmlText` (hand XML-text mapping). The `@db.indexed` attr suppresses the\n*`@filterable`-without-index* Loader warning (you assert the column is indexed by other\nmeans); it is a dotted attr name but canonical JSON still authors it WITH the sigil:\n`\"@db.indexed\": true`.",
+      "hunt": "**Common field attrs** — `@column` (hand column-name mapping), `@default` (hand default\nassignment), `@required` (hand presence checks), `@unique` (hand uniqueness),\n`@mutability` (hand write-guards: `readOnly` for a column the DB/replication owns,\n`writeOnce` for one set at create and never changed — hunt hand-written\n\"cannot be modified after creation\" checks), `@filterable` / `@sortable`\n(hand filter/sort allowlists),\n`@dbColumnType` (hand native-type override), `@example` / `@instruction` (hand prompt\nhints), `@xmlText` (hand XML-text mapping). The `@db.indexed` attr suppresses the\n*`@filterable`-without-index* Loader warning (you assert the column is indexed by other\nmeans; it creates no index, which `index.lookup` does); it is a dotted\nattr name but canonical JSON still authors it WITH the sigil:\n`\"@db.indexed\": true`.",
       "layers": [
         "model",
         "api",
@@ -1433,6 +1433,31 @@
       ]
     },
     {
+      "id": "api-client",
+      "capability": "A typed client of an API's declared operations",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [
+        "api.operational",
+        "operation.command",
+        "operation.query",
+        "binding.rest"
+      ],
+      "generators": [
+        "api-client"
+      ],
+      "whenMissing": "Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.",
+      "notAGap": false,
+      "hunt": "**API clients** (`api.operational` with its operations) — hunt a hand-written `fetch` wrapper\nfor a declared API: per-operation URL building, input in the query string or body, a status\nswitch onto the operation's error codes, and the base URL and bearer token read from\nhand-named variables. The generated client takes them from the operation model the routes are\nmounted from, and its variables from the names contract (`<API>_ADDRESS`, `<API>_CREDENTIAL`).",
+      "layers": [
+        "api",
+        "service",
+        "client"
+      ]
+    },
+    {
       "id": "rules-contract-types",
       "capability": "Business-rule names and persistence-free contract types",
       "kind": "generator",
@@ -2044,6 +2069,141 @@
       "layers": []
     },
     {
+      "id": "operation-permissions",
+      "capability": "Declared permission points on operations instead of typed handler checks",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "operation.command",
+        "operation.query"
+      ],
+      "generators": [
+        "service",
+        "service-routes",
+        "service-routes-hono"
+      ],
+      "notAGap": false,
+      "hunt": "**Authorization typed into a handler (`handwritten-authorization-check`)** — hunt\npermission or role checks (`if (user.role !== …)`, `requirePermission(…)`) written inside a\nroute or controller, and hand-coded API handlers added for owner-scoped or permissioned\nactions instead of declaring an `operation.command` or `operation.query` with `@permission`\n(served by `service` and `service-routes`). Authentication mechanisms (token or session\nverification, resolving the actor) stay bespoke; authorization points belong on declared\noperations so the generated shell asks the policy and only the body (reading the actor)\nstays project code.",
+      "layers": [
+        "api",
+        "service"
+      ]
+    },
+    {
+      "id": "stock-route-guards",
+      "capability": "Guarded stock CRUD mounts and owner-scoped operations",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "hunt": "**Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a\nframework authentication guard when the model does not intend them to be public, and hunt\nstock CRUD mounted open over user-owned rows (narrowing to `list` and `get` still\nleaks them) instead of excluding the entity from the stock routes and service generators\n(and regenerating) and declaring an owner-scoped `operation.query` or\n`operation.command` with `@permission` whose body filters by the actor.",
+      "layers": [
+        "api",
+        "service"
+      ]
+    },
+    {
+      "id": "credential-exclusion",
+      "capability": "Credentials excluded from generated routes and secrets kept out of code",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "hunt": "**Credentials on the wire and secrets in code** — hunt password or credential fields\nreturned by an API, accepted on create/update, or filtered/sorted in project code (generated\nroutes exclude `view.password` fields automatically), and hunt secret values stored in code,\nsettings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.",
+      "layers": [
+        "api",
+        "service"
+      ]
+    },
+    {
+      "id": "security-tests",
+      "capability": "Generated HTTP security test suite for guarded routes and route inventory",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [
+        "security-tests"
+      ],
+      "whenMissing": "All six ports ship the `security-tests` generator against `fixtures/security-tests-conformance/`; wire it whenever guarded routes are generated.",
+      "notAGap": false,
+      "hunt": "**Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or\nroute-inventory coverage on guarded generated routes: the `security-tests` generator derives\none test per guarded route (401 with no actor, 403 without the permission, non-401/403 with\nthe exact permission), a `400 limit_too_large` check on every paginated list, and a\nroute-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum\nexposes no route table).",
+      "layers": [
+        "api",
+        "capability",
+        "service"
+      ]
+    },
+    {
+      "id": "audit-history",
+      "capability": "Audit history of the generated services' writes",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "audit-events"
+      ],
+      "whenMissing": "Only TypeScript generates the rows. On another port the library's table is available and the application writes to it; check that it does so in the transaction of the change.",
+      "notAGap": false,
+      "hunt": "**Audit history** (`audit-events`) — hunt a hand-written audit or change-log table, a trigger that\ncopies rows into a history table, and service code that inserts an audit row after each write: with\n`libraries: [\"audit/db\"]` the `audit-events` generator writes one row per write, in the write's\nown transaction, with the actor, the organisation and the values before and after.",
+      "layers": [
+        "api",
+        "capability",
+        "service"
+      ]
+    },
+    {
+      "id": "iam-policy",
+      "capability": "Generated authorization policy over the iam library's roles",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "iam-policy"
+      ],
+      "whenMissing": "Only TypeScript generates it. On another port the application's own policy behind the generated guard is expected; a hand-kept permission list is still worth checking against the generated code.",
+      "notAGap": false,
+      "hunt": "**Generated permission policy** (`iam-policy`) — hunt an application's own `policy` that joins\nusers, roles and permissions to answer the generated service, and a hand-kept list of\npermission names: with `libraries: [\"iam/db\"]` the `iam-policy` generator writes both, reading\nthe roles the actor holds in the current organisation.",
+      "layers": [
+        "api",
+        "capability",
+        "service"
+      ]
+    },
+    {
       "id": "entity-barrel",
       "capability": "One module re-exporting every generated entity",
       "kind": "generator",
@@ -2241,6 +2401,36 @@
       "layers": []
     },
     {
+      "id": "plain-contracts",
+      "capability": "Contracts and parsers with no run-time dependency",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "plain-contracts"
+      ],
+      "whenMissing": "Not generated in that port yet; its generated types and validators are the contract, and some ports' validators need a validation library at run time. A hand-written parser in a package that may not ship one is expected there.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "node-sqlite",
+      "capability": "SQLite queries and DDL with no added package (`node:sqlite`)",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "node-sqlite-queries",
+        "schema-module"
+      ],
+      "notAGap": true,
+      "layers": []
+    },
+    {
       "id": "kotlin-spring-startup",
       "capability": "Spring wiring for the generated surface",
       "kind": "generator",
@@ -2329,6 +2519,18 @@
       "generators": [],
       "whenMissing": "The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1); no other port has a migrate command, and the project's own migration tool is equally first-class. `meta migrate` is correct in a non-TypeScript estate.",
       "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "validate-document",
+      "capability": "Checking a JSON document against an object from the command line (`meta validate`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": true,
       "layers": []
     },
     {

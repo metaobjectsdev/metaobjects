@@ -65,6 +65,13 @@ services:
       DB_PASSWORD: "${TIDES_SWEEPER_DB_PASSWORD:?}"
       DB_PORT: "5432"
       DB_USERNAME: "tides_sweeper"
+      RELEASE_APP: "harbour::Tides.sweep"
+      RELEASE_COMMIT: "${RELEASE_COMMIT:-}"
+      RELEASE_DEPLOY_COMMIT: "${RELEASE_DEPLOY_COMMIT:-}"
+      RELEASE_ENVIRONMENT: "Trial"
+      RELEASE_PROJECT: "harbour::Tides"
+      RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
+      RELEASE_VERSION: "${RELEASE_VERSION:-}"
     depends_on:
       db:
         condition: service_healthy
@@ -78,6 +85,13 @@ services:
       DB_PASSWORD: "${TIDES_WEB_DB_PASSWORD:?}"
       DB_PORT: "5432"
       DB_USERNAME: "tides_web"
+      RELEASE_APP: "harbour::Tides.web"
+      RELEASE_COMMIT: "${RELEASE_COMMIT:-}"
+      RELEASE_DEPLOY_COMMIT: "${RELEASE_DEPLOY_COMMIT:-}"
+      RELEASE_ENVIRONMENT: "Trial"
+      RELEASE_PROJECT: "harbour::Tides"
+      RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
+      RELEASE_VERSION: "${RELEASE_VERSION:-}"
       SESSIONS_HOST: "sessions"
       SESSIONS_PASSWORD: "${TIDES_WEB_SESSIONS_PASSWORD:?}"
       SESSIONS_PORT: "6379"

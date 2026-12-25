@@ -207,8 +207,8 @@ with no generators) and an empty, loadable `metaobjects/meta.app.yaml`, and repo
 wrote. It never overwrites a file it finds; it says it kept it. `metaobjects init --with-docs`
 also adds a `docs` target running `api-docs`; without the flag no documentation generator is
 wired. Nothing writes docs until the config lists `api-docs`. It also writes `.metaobjects/config.json`
-with the `api` block (a page size and `api.unknownFields: reject`), `verify.handEdits: "fail"` and
-`migrate.foreignKeyIndexes: true`, unless that file exists ([the `api` block](#page-size-and-undeclared-body-keys-the-api-block)). The "Model / metadata" link on
+with the `api` block (a page size, `api.unknownFields: reject`, and `api.guard: required`), `verify.handEdits: "fail"` and
+`migrate.foreignKeyIndexes: true`, unless that file exists ([the `api` block](#page-size-undeclared-body-keys-and-guarded-routes-the-api-block)). The "Model / metadata" link on
 each api page is emitted only when `apiDocs.modelBaseUrl` is set (the Python port writes no
 model page, so a relative link would be dead).
 
@@ -300,7 +300,8 @@ hold the bodies:
 2. An undeclared key answers `400 {"error": "unknown_fields"}`; a failed constraint answers
    `400 {"error": "validation", "issues": [...]}`, every issue listed.
 3. The service asks your policy (`allows(PermissionRequest)`) unless the operation is
-   `@public`; a refusal answers `403 {"error": "forbidden"}`.
+   `@public`; a refusal answers `401 {"error": "unauthenticated"}` when there is no actor and
+   `403 {"error": "forbidden"}` when an actor is present (ADR-0066 Amendment 1).
 4. Your body runs. `ctx.refuse(code)` answers one of the operation's `@errors` as 409;
    `ctx.not_found()` answers 404. A command with no `@outputRef` answers 204.
 
@@ -497,19 +498,52 @@ flat key in `<fk>`, so the finder is `find_plans_by_address_country`, as TypeScr
 project that sets neither keeps every route and finder name it has today. The shared cases are in
 `fixtures/naming-conformance/collection-segments.json`.
 
-### Page size and undeclared body keys: the `api` block
+### Page size, undeclared body keys and guarded routes: the `api` block
 
 The routers read the `api` block of `.metaobjects/config.json` from the loaded root:
 
 ```json
-{ "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" } }
+{ "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject", "guard": "required" } }
 ```
 
-What each setting answers, and the default with no block, are in
+What each setting answers, and the default with no block (50 rows, ceiling 1000), are in
 [api-contract](../features/api-contract.md) ([page size](../features/api-contract.md#sort--pagination), [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)).
-Python-specific: with no `api.pagination`, `metaobjects verify` prints an `unbounded-list-pages`
-advisory that never changes the exit code, and the unknown-key check is `unknown_body_keys` in
+Python-specific: the unknown-key check is `unknown_body_keys` in
 `metaobjects.codegen.runtime.constraint_errors`, run before validation.
+
+**Guarded derived CRUD routes (`api.guard: required`).** Under `api.guard: required` (ADR-0066
+Amendment 1, what `metaobjects init` writes for a new project):
+
+- `service` emits `<Stem>Policy[A]` and `<STEM>_PERMISSIONS` for every metadata package with
+  routed objects, even when that package declares no operations (combining operation and derived
+  CRUD permissions when it does). `routes` requires `service` in the same run and refuses
+  generation naming it otherwise.
+- Every generated router exposes `include(app, *, policy, get_actor)` with both keyword
+  arguments required — omitting either (or passing `None`) raises `TypeError` at import:
+
+```python
+from generated.catalog_service import CatalogPolicy
+from generated import item_router
+
+item_router.include(app, policy=my_policy, get_actor=actor_from_request)
+app.dependency_overrides[item_router.get_repository] = lambda: item_repo
+```
+
+- Every derived CRUD verb asks `policy.allows(PermissionRequest(permission, actor))` with no
+  row (`key=None, input=None`), answering `401 {"error": "unauthenticated"}` when `actor` is
+  `None` and `403 {"error": "forbidden"}` when an actor is refused. `PUT` asks `update`, M:N
+  traversals ask the target entity's `list`, projections and view-backed reports ask under their
+  own names (with write verbs staying `405 {"error": "method_not_allowed"}` before any
+  permission check), and TPH subtypes ask under their own concrete names.
+- When `api.guard` is absent in `.metaobjects/config.json`, existing projects keep unguarded
+  routes and `metaobjects verify` emits the non-failing advisory `WARN_ROUTES_UNGUARDED`
+  whenever `routes` or `service-routes` is wired. Set `"api": {"guard": "open"}` to silence the
+  advisory deliberately. Gated by the api-contract `guarded/` sub-corpus in both output layouts
+  (`tests/integration/test_api_contract_guarded.py`).
+- With `tenancy` set in `.metaobjects/config.json`, every generator that writes routes or services refuses to run: this port
+  does not scope generated data access to a tenant yet ([tenant scoping](../features/tenancy.md#other-languages)).
+- With `appendOnly` naming any object in the same file, the same generators refuse: this port does not leave the
+  update and delete of a listed object out yet ([append-only objects](../features/audit.md#append-only-objects)).
 
 ### Decimals and null members on the wire
 
@@ -1149,6 +1183,7 @@ absolute, then relative, each in code-point order.
 | Always-on pointer | Yes — `metaobjects agent-docs` inserts a section above `## Rules` in `.metaobjects/AGENTS.md` naming the agent pages (`agent/schema.md`, `agent/requirements.md`, `requirements.toon`, ...) that the project's committed `.metaobjects/.gen-state/.hashes/` record; no recorded page, no change (`fixtures/agent-pages-pointer/`) |
 | Docs view endpoint | `META_DOCS_ROUTE_PATH` (`/_meta/docs`), `meta_docs_json(root, routes=None)` and `meta_docs(root, routes=None)` in `metaobjects` (like `/_meta`, a framework-free helper, not a mount): the body is the docs view of the loaded model alone, byte-identical to every other port's (`fixtures/explorer-conformance/model-alone/`); `meta_docs` builds it once with a strong `ETag` and `matches(if_none_match)` for the `304`. Contract: [metadata-api.md](../features/metadata-api.md#the-docs-view-endpoint-get-_metadocs) |
 | Requirement gate + requirement tests | Yes (`metaobjects verify`, on every run; `requirement-tests` emits pytest and is ejectable) |
+| Security tests | Yes (`security-tests` / `security_tests_generator`, ejectable: emits pytest `test_security.py` with zero MetaObjects imports proving 401/403/granted, `400 limit_too_large` above `maxLimit`, and FastAPI `app.routes` route inventory over `TestClient`) |
 | Business-rules gate (ADR-0066, experimental) | Yes (`metaobjects verify`, on every run; see [business rules](../features/business-rules.md)) |
 | Declared operations (ADR-0066, experimental) | Yes — `service` and `service-routes` (FastAPI) mount each declared command and query over a body you write; `@transitions` is refused until the Python service layer lands ([declared operations](#declared-operations--service-and-service-routes)) |
 | Model-rules gate (round 2 call 16(a)) | Yes (`metaobjects verify`, on every run: each whole-model rule a provider registers with `TypeRegistry.register_model_rule`, among them the systems rules `apis`, `extracts` and `schedules` of ADR-0070 Amendment 5; prints `metaobjects verify — model rules: N rule(s) from M provider(s).` and its findings, and exits 1 on an `error` finding; see [cli.md](../features/cli.md)) |

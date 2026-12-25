@@ -128,7 +128,18 @@ const SERVICE_LAYER: Record<string, { added: string[]; changed: string[] }> = {
   "service-routes-hono": { added: [], changed: ["src/generated/acme/purchasing/transport/hono.ts"] },
   // The document states the routes the service transports mount, the declared operations among them.
   openapi: { added: [], changed: ["src/generated/openapi.json"] },
+  // The client of the declared API: one file per api.operational, which a model without one lacks.
+  "api-client": { added: ["src/generated/acme/purchasing/client/PurchasingClient.ts"], changed: [] },
+  // The generated HTTP security test suite covers declared operations and derived lifecycle commands.
+  "security-tests": { added: [], changed: ["src/generated/security/security.test.ts"] },
 };
+
+/**
+ * Writes the permissions the vocabulary declares and the policy that answers them, from the `iam`
+ * library's tables, which this model does not have. So it writes nothing until the model asks about
+ * a permission, and then names the library it needs.
+ */
+const IAM_POLICY = "iam-policy";
 
 let withRules: MetaRoot;
 let withoutRules: MetaRoot;
@@ -150,7 +161,7 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
 
   const catalog = composeCatalog();
   for (const [name, entry] of Object.entries(catalog)) {
-    if (name === DOCS_SITE || name in RULES_LAYER || name in SERVICE_LAYER) continue;
+    if (name === DOCS_SITE || name === IAM_POLICY || name in RULES_LAYER || name in SERVICE_LAYER) continue;
     test(`generator "${name}" emits the same files, byte for byte`, async () => {
       const expected = await emit(withoutRules, [entry.factory()]);
       const actual = await emit(withRules, [entry.factory()]);
@@ -179,6 +190,13 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
       expect(Object.keys(expected).filter((p) => actual[p] !== expected[p]).sort()).toEqual(changed);
     });
   }
+
+  test(`"${IAM_POLICY}" writes nothing without the vocabulary, and with it names the library it reads`, async () => {
+    expect(await emit(withoutRules, [catalog[IAM_POLICY]!.factory()])).toEqual({});
+    const actual = await emit(withRules, [catalog[IAM_POLICY]!.factory()]);
+    expect(Object.keys(actual)).toEqual(["<threw>"]);
+    expect(actual["<threw>"]).toContain('Add "iam/db" to "libraries"');
+  });
 
   test("docs-site differs by exactly the new nodes: the data payload and the API's own page", async () => {
     // The static export, so each page is a file the diff can name; the app draws the same pages.
@@ -255,9 +273,10 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
 
   test("every generator in one run emits the same files, byte for byte (docs-site aside)", async () => {
     // shared-model needs a `files` selection `meta gen` supplies; prisma-schema refuses the
-    // model's view-backed projection, with and without the vocabulary alike.
+    // model's view-backed projection, with and without the vocabulary alike; node-sqlite-queries
+    // and schema-module refuse this run's Postgres dialect; audit-events needs the `audit` library, iam-policy the `iam` one.
     const runnable = Object.entries(catalog)
-      .filter(([n]) => n !== "shared-model" && n !== "prisma-schema" && n !== DOCS_SITE)
+      .filter(([n]) => n !== "shared-model" && n !== "prisma-schema" && n !== "node-sqlite-queries" && n !== "schema-module" && n !== "audit-events" && n !== IAM_POLICY && n !== DOCS_SITE)
       .map(([, e]) => e.factory);
     const expected = await emit(withoutRules, runnable.map((f) => f()));
     const actual = await emit(withRules, runnable.map((f) => f()));

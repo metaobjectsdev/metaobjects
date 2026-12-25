@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "../../src/index.js";
@@ -78,6 +78,20 @@ describe("meta prompt-snapshot (write mode)", () => {
     try {
       expect(await run(["prompt-snapshot", "--cwd", tmp])).toBe(0);
       expect(existsSync(snapPath(tmp, "greeting"))).toBe(true);
+      expect(readFileSync(snapPath(tmp, "greeting"), "utf8")).toBe("You are a helpful guide.\nHi Ada.");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  // The same directory `meta verify --templates` checks: `templates` in metaobjects.config.ts.
+  test("renders from the directory `templates` names in metaobjects.config.ts", async () => {
+    const tmp = scaffold();
+    writePayload(tmp, "greeting", { name: "Ada" });
+    renameSync(join(tmp, "prompts"), join(tmp, "bodies"));
+    writeFileSync(join(tmp, "metaobjects.config.ts"), `export default { templates: "bodies", generators: [] };\n`, "utf8");
+    try {
+      expect(await run(["prompt-snapshot", "--cwd", tmp])).toBe(0);
       expect(readFileSync(snapPath(tmp, "greeting"), "utf8")).toBe("You are a helpful guide.\nHi Ada.");
     } finally {
       rmSync(tmp, { recursive: true, force: true });

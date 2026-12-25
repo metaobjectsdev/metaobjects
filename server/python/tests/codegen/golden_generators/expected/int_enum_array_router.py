@@ -3,12 +3,15 @@
 # Extend in your own module (e.g. IntEnumArray_extra.py) — nothing imports it for you.
 """GENERATED — REST router for IntEnumArray entity. Implements the cross-port API contract.
 
-Auth: these endpoints are unauthenticated. To guard them, include the router with a
-dependency, e.g. `app.include_router(router, dependencies=[Depends(require_auth)])`.
+Auth: these endpoints are unauthenticated (`api.guard` is not `required`). Set
+`"api": {"guard": "required"}` in `.metaobjects/config.json` (and wire `service`)
+to ask the package policy on every verb, or include the router with a dependency,
+e.g. `app.include_router(router, dependencies=[Depends(require_auth)])`.
 
 A row-ownership rule ("only the owner may read this row") cannot be expressed as a
-router dependency: eject this generator with `metaobjects eject` and hand-write
-those endpoints.
+router dependency: omit this router and declare an owner-scoped `operation.query` or `operation.command` with
+`@permission` (served by `service` and `service-routes`) whose body filters by
+`ctx.actor`.
 """
 
 from __future__ import annotations
@@ -156,6 +159,20 @@ def list_int_enum_arrays(
     sort: str | None = Query(None),
     with_count: int | None = Query(None, alias="withCount"),
 ) -> Any:
+    if limit is not None and limit < 0:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "pagination.invalid_value",
+                "param": "limit",
+                "value": str(limit),
+                "expected": "a non-negative integer (0 or more)",
+            },
+        )
+    if limit is not None and limit > 1000:
+        return JSONResponse(
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+        )
     actual_limit = limit if limit is not None else 50
     actual_offset = offset if offset is not None else 0
     sort_clause: _SortClause | None = None

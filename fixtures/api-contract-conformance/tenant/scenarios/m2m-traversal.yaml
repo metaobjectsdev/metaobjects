@@ -1,0 +1,35 @@
+name: m2m-traversal
+description: >
+  A traversal keeps the junction rows and the targets to the caller's tenant. The seed holds a
+  junction row of the caller's tenant that names another tenant's label, and another tenant's
+  junction row that names the caller's project and label: neither shows. Another tenant's
+  source id has no rows.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/projects/1/labels"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { namesUnordered: ["urgent"] }
+  - id: r2
+    method: GET
+    path: "/api/projects/3/labels"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { empty: true }
+  - id: r3
+    method: GET
+    path: "/api/projects/3/labels"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { namesUnordered: ["later"] }
+  - id: r4
+    method: GET
+    path: "/api/projects/1/labels"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { empty: true }

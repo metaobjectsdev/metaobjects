@@ -105,7 +105,7 @@ public class HelperRuntimeTests
         return paths
             .Where(p => !Path.GetFileName(p).StartsWith("MetaObjects", StringComparison.OrdinalIgnoreCase))
             .Where(File.Exists)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
+            .Select(SharedReferences.FromFile)
             .ToList();
     }
 

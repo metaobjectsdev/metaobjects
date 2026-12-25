@@ -1,0 +1,61 @@
+name: defaults-read
+description: >
+  Built-in rows (no owner) and the caller's own rows are read together, by id, in a list, in
+  its total and in a search; another tenant's are not. No filter of the caller's widens that.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/roles?sort=id:asc"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { ids: [1, 2, 3] }
+  - id: r2
+    method: GET
+    path: "/api/roles?sort=id:asc"
+    headers: { x-actor: "bob", x-tenant: "2" }
+    expect:
+      status: 200
+      body: { ids: [1, 2, 4] }
+  - id: r3
+    method: GET
+    path: "/api/roles?withCount=1&limit=1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { envelope: true, rowsLength: 1, total: 3 }
+  - id: r4
+    method: GET
+    path: "/api/roles/1"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { row: { name: "viewer" } }
+  - id: r5
+    method: GET
+    path: "/api/roles/3"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { row: { name: "triager", orgId: 1 } }
+  - id: r6
+    method: GET
+    path: "/api/roles/4"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r7
+    method: GET
+    path: "/api/roles?filter[or][0][name][eq]=auditor&filter[or][1][name][eq]=viewer"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { ids: [1] }
+  - id: r8
+    method: GET
+    path: "/api/roles?search=auditor"
+    headers: { x-actor: "ann", x-tenant: "1" }
+    expect:
+      status: 200
+      body: { empty: true }

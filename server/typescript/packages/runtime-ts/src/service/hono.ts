@@ -8,9 +8,11 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { OpResult, ReadOnlyPage } from "./index.js";
 import { EXPORT_CONTENT_TYPES, exportContentDisposition, renderExport, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
 import { HTTP_STATUS_BAD_REQUEST, INVALID_JSON_BODY } from "../route-errors.js";
+import { refusedWriteBody, type RefusedWriteResource } from "./refused-write.js";
 
 export { guardRoute } from "../hono/route-guard.js";
 export { parseListQueryString, rawQueryOf } from "../drizzle-fastify/list-query.js";
+export { listQueryBeside, queryInput, type QueryMemberKind } from "./query-input.js";
 
 /** The outcome of reading a request body: the value (undefined when there is none), or the 400 to answer. */
 export type BodyRead = { ok: true; body: unknown } | { ok: false; response: Response };
@@ -43,8 +45,8 @@ export function sendOpResult<T>(c: Context, result: OpResult<T>, okStatus = 200,
 }
 
 /** Answer a write to a read-only object: `405 { "error": "method_not_allowed" }`. */
-export function methodNotAllowed(c: Context, resource: "projection" | "report"): Response {
-  return c.json({ error: "method_not_allowed", message: `${c.req.method} is not supported on a ${resource} (read-only).` }, 405);
+export function methodNotAllowed(c: Context, resource: RefusedWriteResource): Response {
+  return c.json(refusedWriteBody(c.req.method, resource), 405);
 }
 
 /**

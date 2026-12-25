@@ -68,6 +68,6 @@ describe("checkModelRules", () => {
 
   test("the core providers' own rules run on every load: a clean model finds nothing", async () => {
     const result = await new MetaDataLoader({ registry: composeRegistry(coreProviders) }).load([new InMemoryStringSource(MODEL)]);
-    expect(checkModelRules(result.root)).toEqual({ diagnostics: [], summary: { rules: 4, providers: 2 } });
+    expect(checkModelRules(result.root)).toEqual({ diagnostics: [], summary: { rules: 5, providers: 2 } });
   });
 });

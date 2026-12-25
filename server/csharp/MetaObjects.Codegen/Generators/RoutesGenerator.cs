@@ -10,10 +10,12 @@
 // (see docs/features/api-contract.md):
 //   - GET list honours ?limit=N&offset=N pagination. With `api.pagination` set, no limit
 //     takes `defaultLimit` and a limit above `maxLimit` is 400 { "error": "limit_too_large",
-//     "maxLimit": N }; without it, no limit answers 50 rows (ApiSettings.DefaultPageLimit,
+//     "maxLimit": N }; without it, no limit answers 50 rows (ApiSettings.DefaultPageLimit)
+//     and a limit above 1000 (ApiSettings.DefaultMaxPageLimit) is 400 limit_too_large.
 //     the default of every port) and an explicit limit is served as asked.
 //   - GET list honours ?sort=<field>:asc|desc against static SortRules derived from the
-//     entity's scalar fields (case-insensitive lookup); ?sort=<field> takes the field's
+//     entity's scalar fields, or from its declared sortable fields under
+//     `Sort = RoutesSort.Declared` (case-insensitive lookup); ?sort=<field> takes the field's
 //     @sortableDefaultOrder. Unknown field → 400 { "error": "invalid_sort", "field": ... }.
 //   - GET list honours ?search= (case-insensitive, over the filterable text fields) and
 //     filter[or][i] / filter[and][i] groups, five levels deep. A bare ?<field>= is
@@ -50,6 +52,19 @@ using static MetaObjects.Core.Field.FieldConstants;
 using static MetaObjects.Core.Object.ObjectConstants;
 
 namespace MetaObjects.Codegen.Generators;
+
+/// <summary>Which fields a generated list route accepts in <c>?sort=</c>.</summary>
+public enum RoutesSort
+{
+    /// <summary>Every scalar field that is not a credential. The default.</summary>
+    AllScalars,
+
+    /// <summary>
+    /// Only the fields the metadata marks sortable: <c>@sortable: true</c>, or
+    /// <c>@filterable: true</c> with no <c>@sortable</c>. Never a credential.
+    /// </summary>
+    Declared,
+}
 
 /// <summary>Generates Minimal API CRUD route registration per <c>object.entity</c>.</summary>
 public class RoutesGenerator : PerEntityGenerator
@@ -106,6 +121,13 @@ public class RoutesGenerator : PerEntityGenerator
         var served = ReportRows.WithReportRows(ctx.Narrow(Include))
             .Where(e => AppliesTo(e, ctx.Root))
             .ToList();
+        if (ctx.Root.Api.IsGuarded && served.Count > 0
+            && ctx.Generators.Count > 0 && !ctx.Generators.Any(g => g.Name == "service"))
+            throw new InvalidOperationException(
+                "routes-generator: api.guard is \"required\", which needs the `service` generator " +
+                "(MetaObjects.Codegen.Generators.ServiceGenerator) in the same run to emit each package's " +
+                "I<Stem>Policy<TActor> interface and permission list. Add `new MetaObjects.Codegen.Generators.ServiceGenerator()` " +
+                "to codegen/Generators.cs.");
         // One routes entry is mounted under one prefix, so two objects whose segments match
         // serve one path. A TPH subtype is served under its base's segment and claims none.
         // Each entry of the run is its own scope: two entries mount under two prefixes.
@@ -136,13 +158,61 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteUnauthenticatedRoutesDoc(CsWriter w, string cls, bool readOnly)
     {
         var verbs = readOnly ? "read endpoints" : "endpoints";
+        var opKind = readOnly ? "operation.query" : "operation.query or operation.command";
         w.Line($"/// <summary>Maps <c>{cls}</c> REST routes. Unauthenticated — see remarks.</summary>");
         w.Line("/// <remarks>");
-        w.Line($"/// These {verbs} are unauthenticated. Guard them by mapping on a group that requires");
-        w.Line($"/// authorization, e.g. <c>app.MapGroup(\"\").RequireAuthorization().Map{cls}Routes();</c>");
+        w.Line($"/// These {verbs} are unauthenticated. Guard them by setting <c>\"api\": {{ \"guard\": \"required\" }}</c>");
+        w.Line("/// in <c>.metaobjects/config.json</c> (with <c>service</c> in <c>codegen/Generators.cs</c>), or by mapping on a");
+        w.Line($"/// group that requires authorization, e.g. <c>app.MapGroup(\"\").RequireAuthorization().Map{cls}Routes();</c>");
         w.Line("/// A row-ownership rule (\"only the owner may read this row\") cannot be expressed on a mount:");
-        w.Line($"/// eject this generator with <c>dotnet meta eject</c> and hand-write those {verbs}.");
+        w.Line($"/// omit these {verbs} and declare an owner-scoped <c>{opKind}</c> with <c>@permission</c>");
+        w.Line("/// (served by <c>service</c> and <c>service-routes</c>) whose body filters by <c>ctx.Actor</c>.");
         w.Line("/// </remarks>");
+    }
+
+    /// <summary>XML doc for a guarded <c>Map&lt;Entity&gt;Routes&lt;TActor&gt;</c> extension under <c>api.guard: required</c>.</summary>
+    protected virtual void WriteGuardedRoutesDoc(CsWriter w, string cls, string policyType, bool readOnly)
+    {
+        var verbs = readOnly ? "read endpoints" : "endpoints";
+        var opKind = readOnly ? "operation.query" : "operation.query or operation.command";
+        var cref = policyType.Replace("<TActor>", "{TActor}");
+        w.Line($"/// <summary>Maps <c>{cls}</c> REST routes, guarded by <see cref=\"{cref}\"/>.</summary>");
+        w.Line("/// <remarks>");
+        w.Line($"/// Each {verbs} asks the registered <see cref=\"{cref}\"/> for its derived CRUD permission");
+        w.Line("/// (<c>&lt;package&gt;.&lt;Entity&gt;.&lt;verb&gt;</c>; never a row). Refusal with no actor answers");
+        w.Line("/// 401 <c>unauthenticated</c>, and with an actor 403 <c>forbidden</c>. Register the policy in DI");
+        w.Line("/// before mapping; a missing registration fails at startup. For row-ownership rules (\"only the owner");
+        w.Line($"/// may read this row\"), omit these {verbs} and declare an owner-scoped <c>{opKind}</c> with");
+        w.Line("/// <c>@permission</c> (served by <c>service</c> and <c>service-routes</c>) whose body filters by <c>ctx.Actor</c>.");
+        w.Line("/// </remarks>");
+    }
+
+    /// <summary>The <c>I&lt;Stem&gt;Policy&lt;TActor&gt;</c> interface name for <paramref name="target"/>'s package,
+    /// qualified when its namespace differs from <paramref name="home"/>'s routes namespace.</summary>
+    protected static string PolicyTypeFor(MetaObject target, MetaObject home, GenConfig config)
+    {
+        var pkg = PackageBindingResolver.EffectivePackage(target) ?? "";
+        var stem = OperationWalk.ServiceStem(pkg);
+        var policyNs = PackageBindingResolver.Resolve(config, pkg.Length == 0 ? null : pkg, stem + "Service", fallbackContext: target.Name);
+        var routesNs = ValueObjectNames.CompanionNamespace(home, config);
+        return policyNs == routesNs ? $"I{stem}Policy<TActor>" : $"global::{policyNs}.I{stem}Policy<TActor>";
+    }
+
+    /// <summary>Startup checks emitted at the top of a guarded <c>Map&lt;Entity&gt;Routes&lt;TActor&gt;</c> method.</summary>
+    protected virtual void WriteGuardStartupChecks(CsWriter w, IEnumerable<string> policyTypes)
+    {
+        w.Line("global::System.ArgumentNullException.ThrowIfNull(actorOf);");
+        foreach (var pt in policyTypes.Distinct(StringComparer.Ordinal))
+            w.Line($"RouteGuard.EnsurePolicyRegistered<{pt}>(app.ServiceProvider);");
+    }
+
+    /// <summary>Per-verb derived CRUD permission check under <c>api.guard: required</c> (no-op when open).</summary>
+    protected virtual void WriteGuardCheck(CsWriter w, MetaObject target, string verb, MetaObject home, MetaRoot root, GenConfig config)
+    {
+        if (!root.Api.IsGuarded) return;
+        var policyType = PolicyTypeFor(target, home, config);
+        var perm = OperationWalk.CrudPermission(target, verb);
+        w.Line($"if (await RouteGuard.CheckAsync(global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<{policyType}>(http.RequestServices).AllowsAsync, \"{CSharpNaming.CSharpStringLiteral(perm)}\", actorOf(http), http.RequestAborted) is {{ }} __denied) return __denied;");
     }
 
     /// <summary>
@@ -159,6 +229,36 @@ public class RoutesGenerator : PerEntityGenerator
     /// Reports only: an entity's list keeps its paging.
     /// </summary>
     public int ReportMaxRows { get; init; } = DefaultReportMaxRows;
+
+    /// <summary>
+    /// The fields a list route sorts on: <c>new RoutesGenerator { Sort = RoutesSort.Declared }</c>
+    /// accepts only the ones the metadata marks sortable, so a client cannot order a large table by
+    /// a column nobody indexed for it. Any other field is <c>400 { "error": "invalid_sort" }</c>.
+    /// Reports are unaffected: a report's fields are derived, and each sorts by its filter band.
+    /// </summary>
+    public RoutesSort Sort { get; init; } = RoutesSort.AllScalars;
+
+    // The fields `entity`'s list route sorts on. `isCredential` is the caller's credential test
+    // (one object's, or a whole single-table hierarchy's): a credential column would be a sort oracle.
+    //
+    // FR-044 — on a REPORT an enum dimension sorts too (contract Table C: every derived field with a
+    // filter band is filterable and sortable). By default an entity's or projection's enum does not;
+    // under Declared it does when it is marked, as in the TypeScript routes. The sort arm is the same
+    // EF.Property<object>(x, "<Name>") as any other field; the row maps the enum with
+    // HasConversion<string>() (or to its integer under @intValueMap), so the ORDER BY is over the
+    // stored column.
+    private List<MetaField> SortableFields(MetaObject entity, MetaRoot root, Func<MetaField, bool> isCredential)
+    {
+        bool isReport = entity.IsReport();
+        if (Sort == RoutesSort.Declared && !isReport)
+            return InstanceArtifacts.DeclaredSortableFields(entity, root).ToList();
+        return entity.Fields()
+            .Where(f => (CSharpNaming.ScalarFor(f.SubType) is not null
+                         || (isReport && f.SubType == FIELD_SUBTYPE_ENUM))
+                        && !f.ResolvedIsArray()
+                        && !isCredential(f))
+            .ToList();
+    }
 
     // A report answers all of its rows or refuses: no silent page default and no truncation. A
     // bound that is not usable (limit below 1, negative offset, not an integer) is refused with
@@ -324,22 +424,10 @@ public class RoutesGenerator : PerEntityGenerator
         if (!hasItem && !isReport)
             ctx.Warn($"{Name}: \"{entity.Name}\" has no single-column primary key — emitting collection GET only.");
 
-        // Sort allowlist: every scalar field on the entity is sortable. The
-        // generated handler does case-insensitive lookup so the wire grammar
-        // (?sort=createdAt:desc) matches the C# property name (CreatedAt).
-        //
-        // FR-044 — on a REPORT an enum dimension sorts too (contract Table C: every derived
-        // field with a filter band is filterable and sortable). Report-only, so an entity's
-        // or projection's allowlist keeps its bytes. The sort arm is the same
-        // EF.Property<object>(x, "<Name>") as any other field; the row maps the enum with
-        // HasConversion<string>() (or to its integer under @intValueMap), so the ORDER BY is
-        // over the stored column.
-        var sortFieldNodes = entity.Fields()
-            .Where(f => (CSharpNaming.ScalarFor(f.SubType) is not null
-                         || (isReport && f.SubType == FIELD_SUBTYPE_ENUM))
-                        && !f.ResolvedIsArray()
-                        && !IsCredentialField(f))   // a credential column would be a sort oracle (any entity, not only a report)
-            .ToList();
+        // Sort allowlist: which fields is `Sort`'s decision. The generated handler does
+        // case-insensitive lookup so the wire grammar (?sort=createdAt:desc) matches the C#
+        // property name (CreatedAt).
+        var sortFieldNodes = SortableFields(entity, ctx.Root, IsCredentialField);
         var sortFields = sortFieldNodes.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList();
 
         // ADR-0019 Amendment 1 (W4): SQLite refuses `ORDER BY` over a decimal expression, and its
@@ -370,9 +458,25 @@ public class RoutesGenerator : PerEntityGenerator
         // is gated against the entity's scalar fields.
         WriteSortRules(w, "SortRules", p.SortFieldNodes, ctx.Config);
         if (p.Writable) WriteKnownFields(w, [entity], ctx.Root);
-        WriteUnauthenticatedRoutesDoc(w, p.Cls, p.IsProjection);
-        w.Line($"public static IEndpointRouteBuilder Map{p.Cls}Routes(this IEndpointRouteBuilder app, string prefix = \"/api\")");
+        if (ctx.Root.Api.IsGuarded)
+        {
+            WriteGuardedRoutesDoc(w, p.Cls, PolicyTypeFor(entity, entity, ctx.Config), p.IsProjection);
+            w.Line($"public static IEndpointRouteBuilder Map{p.Cls}Routes<TActor>(this IEndpointRouteBuilder app, global::System.Func<HttpContext, TActor?> actorOf, string prefix = \"/api\")");
+        }
+        else
+        {
+            WriteUnauthenticatedRoutesDoc(w, p.Cls, p.IsProjection);
+            w.Line($"public static IEndpointRouteBuilder Map{p.Cls}Routes(this IEndpointRouteBuilder app, string prefix = \"/api\")");
+        }
         w.Open("{");
+        if (ctx.Root.Api.IsGuarded)
+        {
+            var policies = new List<string> { PolicyTypeFor(entity, entity, ctx.Config) };
+            if (p.HasItem)
+                foreach (var nav in M2MNavigationBuilder.For(entity, ctx.Root, _ => { }))
+                    policies.Add(PolicyTypeFor(nav.Target, entity, ctx.Config));
+            WriteGuardStartupChecks(w, policies);
+        }
         // Refuse to start when the host's serializer contract cannot be read to strip a credential.
         if (p.Credentials.Count > 0)
             w.Line($"SerializerKeys.EnsureContract(app.ServiceProvider, new {Fx}System.Type[] {{ typeof({p.ReadCls}) }}, {NamesLiteral(p.Credentials)});");
@@ -397,7 +501,7 @@ public class RoutesGenerator : PerEntityGenerator
         // segment = relationship name.
         if (p.HasItem)
             foreach (var nav in M2MNavigationBuilder.For(entity, ctx.Root, ctx.Warn))
-                WriteM2mRoute(w, nav, p.Route, p.PkType!, ctx.Root, ctx.Config);
+                WriteM2mRoute(w, nav, p.Route, p.PkType!, ctx.Root, ctx.Config, home: entity);
 
         w.Blank();
         w.Line("return mount;");
@@ -446,6 +550,7 @@ public class RoutesGenerator : PerEntityGenerator
         // List — honours ?limit / ?offset / ?sort / ?withCount per api-contract.md.
         w.Line("app.MapGet(prefix + \"/" + route + "\", async (HttpContext http, " + p.ContextType + " db) =>");
         w.Open("{");
+        WriteGuardCheck(w, p.Entity, "list", p.Entity, p.Ctx.Root, p.Ctx.Config);
         w.Line("var qs = http.Request.Query;");
         if (export is not null)
         {
@@ -494,6 +599,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Blank();
         w.Line("app.MapGet(prefix + \"/" + p.Route + "/{id}\", async (HttpContext http, " + p.ContextType + " db) =>");
         w.Open("{");
+        WriteGuardCheck(w, p.Entity, "get", p.Entity, p.Ctx.Root, p.Ctx.Config);
         WriteReadId(w, p.PkType!);
         w.Line("return await db." + p.ReadDbSet + ".FindAsync(id) is { } found");
         using (w.Hanging()) w.Line("? " + OkResult("found", p.Credentials));
@@ -518,7 +624,8 @@ public class RoutesGenerator : PerEntityGenerator
             CreatedResult("prefix + \"/" + p.Route + "\"", "input", p.Credentials), p.VoFields, p.MapVoFields, p.AutoSetFields,
             p.WriteThrough ? (p.ReadDbSet, p.PkProp!, p.Route) : null,
             p.DeniedFields.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList(), p.Credentials,
-            ServerOwnedCreateResets(entity, ctx.Root, ctx.Config), ctx.Root, RequiredReadOnlyProps(entity, ctx.Config));
+            ServerOwnedCreateResets(entity, ctx.Root, ctx.Config), ctx.Root, RequiredReadOnlyProps(entity, ctx.Config),
+            guardTarget: entity, guardHome: entity, guardConfig: ctx.Config);
     }
 
     /// <summary>
@@ -547,6 +654,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Blank();
         w.Line($"async {Fx}System.Threading.Tasks.Task<IResult> Update" + cls + "(HttpContext http, " + p.ContextType + " db)");
         w.Open("{");
+        WriteGuardCheck(w, entity, "update", entity, ctx.Root, ctx.Config);
         WriteReadId(w, p.PkType!);
         w.Line("var existing = await db." + dbSet + ".FindAsync(id);");
         w.Line("if (existing is null) return Results.NotFound(new { error = \"not_found\" });");
@@ -593,6 +701,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Blank();
         w.Line("app.MapDelete(prefix + \"/" + p.Route + "/{id}\", async (HttpContext http, " + p.ContextType + " db) =>");
         w.Open("{");
+        WriteGuardCheck(w, p.Entity, "delete", p.Entity, p.Ctx.Root, p.Ctx.Config);
         WriteReadId(w, p.PkType!);
         w.Line("var existing = await db." + p.DbSet + ".FindAsync(id);");
         w.Line("if (existing is null) return Results.NotFound(new { error = \"not_found\" });");
@@ -721,11 +830,9 @@ public class RoutesGenerator : PerEntityGenerator
             .Concat(tph.Subtypes.SelectMany(st => CredentialNames(st.Entity, ctx.Config)))
             .Distinct(StringComparer.Ordinal).ToList();
 
-        // Sortable base scalar fields (the polymorphic list sorts on base columns).
+        // Sortable base fields (the polymorphic list sorts on base columns).
         var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(baseEntity, ctx.Root);
-        var sortFieldNodes = baseEntity.Fields()
-            .Where(f => CSharpNaming.ScalarFor(f.SubType) is not null && !f.ResolvedIsArray() && !hierarchyCredentials.Contains(f.Name))
-            .ToList();
+        var sortFieldNodes = SortableFields(baseEntity, ctx.Root, f => hierarchyCredentials.Contains(f.Name));
         var sortFields = sortFieldNodes.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList();
 
         return new TphRoutesPlan(baseEntity, tph, ctx, baseCls, dbSet, baseRoute, pkType, pkProp, hasItem,
@@ -755,15 +862,37 @@ public class RoutesGenerator : PerEntityGenerator
         foreach (var st in tph.Subtypes)
         {
             var subClsName = CSharpNaming.Pascal(st.Entity.Name);
-            var subSortFields = st.Entity.Fields()
-                .Where(f => CSharpNaming.ScalarFor(f.SubType) is not null && !f.ResolvedIsArray() && !p.HierarchyCredentials.Contains(f.Name))
-                .ToList();
+            var subSortFields = SortableFields(st.Entity, ctx.Root, f => p.HierarchyCredentials.Contains(f.Name));
             WriteSortRules(w, $"{subClsName}SortRules", subSortFields, ctx.Config);
         }
 
-        WriteUnauthenticatedRoutesDoc(w, baseCls, readOnly: false);
-        w.Line($"public static IEndpointRouteBuilder Map{baseCls}Routes(this IEndpointRouteBuilder app, string prefix = \"/api\")");
+        if (ctx.Root.Api.IsGuarded)
+        {
+            WriteGuardedRoutesDoc(w, baseCls, PolicyTypeFor(baseEntity, baseEntity, ctx.Config), readOnly: false);
+            w.Line($"public static IEndpointRouteBuilder Map{baseCls}Routes<TActor>(this IEndpointRouteBuilder app, global::System.Func<HttpContext, TActor?> actorOf, string prefix = \"/api\")");
+        }
+        else
+        {
+            WriteUnauthenticatedRoutesDoc(w, baseCls, readOnly: false);
+            w.Line($"public static IEndpointRouteBuilder Map{baseCls}Routes(this IEndpointRouteBuilder app, string prefix = \"/api\")");
+        }
         w.Open("{");
+        if (ctx.Root.Api.IsGuarded)
+        {
+            var policies = new List<string> { PolicyTypeFor(baseEntity, baseEntity, ctx.Config) };
+            if (p.HasItem)
+            {
+                foreach (var nav in M2MNavigationBuilder.For(baseEntity, ctx.Root, _ => { }))
+                    policies.Add(PolicyTypeFor(nav.Target, baseEntity, ctx.Config));
+                foreach (var st in tph.Subtypes)
+                {
+                    policies.Add(PolicyTypeFor(st.Entity, baseEntity, ctx.Config));
+                    foreach (var nav in M2MNavigationBuilder.For(st.Entity, ctx.Root, _ => { }))
+                        policies.Add(PolicyTypeFor(nav.Target, baseEntity, ctx.Config));
+                }
+            }
+            WriteGuardStartupChecks(w, policies);
+        }
         if (p.BaseCredentials.Count > 0)
         {
             var credTypes = new[] { baseCls }.Concat(tph.Subtypes.Select(st => ValueObjectNames.TypeRef(st.Entity, ctx.Root, ctx.Config, ValueObjectNames.Namespace(baseEntity, ctx.Config))));
@@ -784,7 +913,7 @@ public class RoutesGenerator : PerEntityGenerator
             // a vanilla entity's traversal at the base route. Mirrors TS
             // renderTphRoutesFile's baseM2mMounts.
             foreach (var nav in M2MNavigationBuilder.For(baseEntity, ctx.Root, ctx.Warn))
-                WriteM2mRoute(w, nav, p.BaseRoute, p.PkType!, ctx.Root, ctx.Config);
+                WriteM2mRoute(w, nav, p.BaseRoute, p.PkType!, ctx.Root, ctx.Config, home: baseEntity);
 
             // --- Per-subtype CRUD sets ---
             var hierarchy = p.Hierarchy;
@@ -817,6 +946,7 @@ public class RoutesGenerator : PerEntityGenerator
         var (baseCls, dbSet, ctx) = (p.BaseCls, p.DbSet, p.Ctx);
         w.Line("app.MapGet(prefix + \"/" + p.BaseRoute + "\", async (HttpContext http, " + p.ContextType + " db) =>");
         w.Open("{");
+        WriteGuardCheck(w, p.BaseEntity, "list", p.BaseEntity, ctx.Root, ctx.Config);
         w.Line("var qs = http.Request.Query;");
         w.Line($"IQueryable<{baseCls}> q = db.{dbSet}.AsNoTracking();");
         var fmB = FilterMapArg($"{baseCls}FilterAllowlist", p.BaseEntity, ctx.Config);
@@ -836,6 +966,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Blank();
         w.Line("app.MapGet(prefix + \"/" + p.BaseRoute + "/{id}\", async (HttpContext http, " + p.ContextType + " db) =>");
         w.Open("{");
+        WriteGuardCheck(w, p.BaseEntity, "get", p.BaseEntity, p.Ctx.Root, p.Ctx.Config);
         WriteReadId(w, p.PkType!);
         w.Line($"return await db.{p.DbSet}.AsNoTracking().FirstOrDefaultAsync(x => x.{p.PkProp} == id) is {{ }} found");
         using (w.Hanging()) w.Line("? " + OkResult("found", p.BaseCredentials));
@@ -1207,8 +1338,8 @@ public class RoutesGenerator : PerEntityGenerator
     // The offset + limit lines of a list route, over the bounds ListQueryParser already read (a bound that is
     // present but not a non-negative integer was refused there, pagination.invalid_value). No limit takes
     // `api.pagination`'s defaultLimit, or ApiSettings.DefaultPageLimit (50, as in every port) when the project
-    // sets no block; with the block, a limit above maxLimit is 400 limit_too_large, and without it there is no
-    // maximum. `limit=0` is a page of zero rows, as every other port serves it, not "no limit".
+    // sets no block; a limit above maxLimit (or ApiSettings.DefaultMaxPageLimit, 1000, when unset) is
+    // 400 limit_too_large. `limit=0` is a page of zero rows, as every other port serves it, not "no limit".
     // The parsed ?offset, skipped (an offset is at most 2^53 - 1; EF's Skip takes an int).
     private void WriteSkip(CsWriter w)
     {
@@ -1218,17 +1349,18 @@ public class RoutesGenerator : PerEntityGenerator
 
     protected virtual void WriteListPage(CsWriter w, ApiPagination? page)
     {
+        var defaultLimit = page?.DefaultLimit ?? ApiSettings.DefaultPageLimit;
+        var maxLimit = page?.MaxLimit ?? ApiSettings.DefaultMaxPageLimit;
         w.Line("// Pagination: ?offset=N first (skip), then ?limit=N (take).");
         WriteSkip(w);
         if (page is not null)
             w.Line("// api.pagination: no limit takes defaultLimit; a limit above maxLimit is refused.");
         else
-            w.Line("// No api.pagination: no limit takes the default page of 50; an explicit limit is served as asked.");
-        w.Line($"var __take = {page?.DefaultLimit ?? ApiSettings.DefaultPageLimit};");
+            w.Line($"// No api.pagination: no limit takes the default page of {defaultLimit}; a limit above {maxLimit} is refused.");
+        w.Line($"var __take = {defaultLimit};");
         w.Line("if (listQuery.Limit is { } __limit)");
         w.Open("{");
-        if (page is not null)
-            w.Line($"if (__limit > {page.MaxLimit}) return Results.BadRequest(new {{ error = \"limit_too_large\", maxLimit = {page.MaxLimit} }});");
+        w.Line($"if (__limit > {maxLimit}) return Results.BadRequest(new {{ error = \"limit_too_large\", maxLimit = {maxLimit} }});");
         w.Line($"__take = (int){Fx}System.Math.Min(__limit, int.MaxValue);");
         w.Close("}");
         w.Line("q = q.Take(__take);");
@@ -1264,13 +1396,18 @@ public class RoutesGenerator : PerEntityGenerator
         IReadOnlyList<string>? credentials = null,
         IReadOnlyList<string>? serverOwned = null,
         MetaRoot? root = null,
-        IReadOnlyList<string>? readOnlyRequired = null)
+        IReadOnlyList<string>? readOnlyRequired = null,
+        MetaObject? guardTarget = null,
+        MetaObject? guardHome = null,
+        GenConfig? guardConfig = null)
     {
         // The body is always read here, not model-bound: the framework answers a body it cannot bind with a
         // bare 400 and no body, while every validation failure must list its issues (the cross-port
         // {error:"validation", issues:[...]} envelope), so the handler reads the body itself and collects them.
         w.Line($"app.MapPost(prefix + \"{mapPath}\", async (HttpContext http, {ctxType} db) =>");
         w.Open("{");
+        if (root is not null && guardTarget is not null && guardHome is not null && guardConfig is not null)
+            WriteGuardCheck(w, guardTarget, "create", guardHome, root, guardConfig);
         WriteJsonOptsLocal(w);
         w.Line($"{Fx}System.Text.Json.JsonDocument __body;");
         w.Line($"try {{ __body = await {Fx}System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }}");
@@ -1786,6 +1923,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Blank();
         w.Line("app.MapGet(prefix + \"/" + subRoute + "\", async (HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db) =>");
         w.Open("{");
+        WriteGuardCheck(w, st.Entity, "list", hierarchy[0], root, config);
         w.Line("var qs = http.Request.Query;");
         w.Line($"IQueryable<{subType}> q = db.{dbSet}.OfType<{subType}>().AsNoTracking();");
         var fmS = FilterMapArg(subAllowlist, st.Entity, config);
@@ -1802,6 +1940,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Blank();
         w.Line("app.MapGet(prefix + \"/" + subRoute + "/{id}\", async (HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db) =>");
         w.Open("{");
+        WriteGuardCheck(w, st.Entity, "get", hierarchy[0], root, config);
         WriteReadId(w, pkType!);
         w.Line($"return await db.{dbSet}.OfType<{subType}>().AsNoTracking().FirstOrDefaultAsync(x => x.{pkProp} == id) is {{ }} found");
         using (w.Hanging()) w.Line("? " + OkResult("found", credentials));
@@ -1824,13 +1963,15 @@ public class RoutesGenerator : PerEntityGenerator
             CreatedResult("prefix + \"/" + subRoute + "/\" + input." + pkProp, "input", credentials), [], mapVoFields, autoSetFields,
             deniedNavs: deniedFields.Select(f => CSharpNaming.PropertyName(f, config)).ToList(), credentials: credentials,
             serverOwned: ServerOwnedCreateResets(st.Entity, root, config, discField, hierarchy[0]), root: root,
-            readOnlyRequired: RequiredReadOnlyProps(st.Entity, config));
+            readOnlyRequired: RequiredReadOnlyProps(st.Entity, config),
+            guardTarget: st.Entity, guardHome: hierarchy[0], guardConfig: config);
 
         // Per-subtype update (PATCH + PUT): partial merge of the JSON body onto the scoped
         // entity, NEVER touching the PK or the discriminator. Cross-subtype id → 404.
         w.Blank();
         w.Line($"async {Fx}System.Threading.Tasks.Task<IResult> Update" + subCls + "(HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db)");
         w.Open("{");
+        WriteGuardCheck(w, st.Entity, "update", hierarchy[0], root, config);
         WriteReadId(w, pkType!);
         w.Line($"var existing = await db.{dbSet}.OfType<{subType}>().FirstOrDefaultAsync(x => x.{pkProp} == id);");
         w.Line("if (existing is null) return Results.NotFound(new { error = \"not_found\" });");
@@ -1861,6 +2002,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Blank();
         w.Line("app.MapDelete(prefix + \"/" + subRoute + "/{id}\", async (HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db) =>");
         w.Open("{");
+        WriteGuardCheck(w, st.Entity, "delete", hierarchy[0], root, config);
         WriteReadId(w, pkType!);
         w.Line($"var existing = await db.{dbSet}.OfType<{subType}>().FirstOrDefaultAsync(x => x.{pkProp} == id);");
         w.Line("if (existing is null) return Results.NotFound(new { error = \"not_found\" });");
@@ -1879,7 +2021,7 @@ public class RoutesGenerator : PerEntityGenerator
         // segment in the URL would be decorative (rule c).
         var sourceScope = new TphM2mSourceScope(dbSet, subType, pkProp);
         foreach (var nav in M2MNavigationBuilder.For(st.Entity, root, onWarn))
-            WriteM2mRoute(w, nav, subRoute, pkType, root, config, sourceScope);
+            WriteM2mRoute(w, nav, subRoute, pkType, root, config, sourceScope, home: hierarchy[0]);
     }
 
     /// <summary>
@@ -1939,7 +2081,7 @@ public class RoutesGenerator : PerEntityGenerator
     // cross-port contract; mirrors TS mount-m2m.ts's `sourceDiscriminator` Stage 0).
     protected virtual void WriteM2mRoute(
         CsWriter w, M2MNavigation nav, string sourceRoute, string pkType, MetaRoot root,
-        GenConfig config, TphM2mSourceScope? sourceScope = null)
+        GenConfig config, TphM2mSourceScope? sourceScope = null, MetaObject? home = null)
     {
         var relSeg = nav.Name;                                    // relationship name segment
         var targetCls = ValueObjectNames.Ref(nav.Target, config);
@@ -1963,6 +2105,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Blank();
         w.Line("app.MapGet(prefix + \"/" + sourceRoute + "/{id}/" + relSeg + "\", async (HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db) =>");
         w.Open("{");
+        WriteGuardCheck(w, nav.Target, "list", home ?? nav.Target, root, config);
         WriteReadId(w, pkType);
         if (sourceScope is not null)
         {

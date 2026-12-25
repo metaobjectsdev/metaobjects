@@ -270,6 +270,6 @@ public class ModelRulesConformanceTest {
         for (RegisteredModelRule r : loader.getRoot().getModelRules()) got.add(r.rule().id() + "@" + r.providerId());
         String c = com.metaobjects.field.CredentialByViewRule.PROVIDER_ID;
         String p = SystemsTypesMetaDataProvider.LOGICAL_ID;
-        assertEquals(List.of("credential-by-view@" + c, "apis@" + p, "extracts@" + p, "schedules@" + p), got);
+        assertEquals(List.of("credential-by-view@" + c, "apis@" + p, "extracts@" + p, "schedules@" + p, "security@" + p), got);
     }
 }

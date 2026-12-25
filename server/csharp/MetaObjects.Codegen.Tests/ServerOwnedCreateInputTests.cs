@@ -222,7 +222,7 @@ public class ServerOwnedCreateInputTests
         paths.Add(typeof(Microsoft.EntityFrameworkCore.PrimaryKeyAttribute).Assembly.Location);
         paths.Add(typeof(MetaObjects.AspNetCore.ListQueryParser).Assembly.Location);
         var refs = paths.Where(File.Exists)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+            .Select(SharedReferences.FromFile).ToList();
         var comp = CSharpCompilation.Create(
             "ro_key_disc_compile_" + Guid.NewGuid().ToString("N"), trees, refs,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));

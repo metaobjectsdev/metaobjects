@@ -11,7 +11,7 @@ import { coreProviders } from "../src/core-types.js";
 import type { MetaRoot } from "../src/shared/meta-root.js";
 import { modelRulesOf } from "../src/model-rules.js";
 import { SYSTEMS_CORE_PROVIDER_ID } from "../src/core/systems/systems-provider.js";
-import { apisRule, extractsRule, schedulesRule } from "../src/core/systems/systems-rules.js";
+import { apisRule, extractsRule, schedulesRule, securityRule } from "../src/core/systems/systems-rules.js";
 
 interface Shape {
   readonly schedule?: string;
@@ -91,15 +91,16 @@ async function load(yaml: string, setup?: (root: MetaRoot) => void): Promise<Met
 }
 
 const codes = (root: MetaRoot): string[] =>
-  [apisRule, extractsRule, schedulesRule].flatMap((r) => [...r.check(root)].map((f) => f.code));
+  [apisRule, extractsRule, schedulesRule, securityRule].flatMap((r) => [...r.check(root)].map((f) => f.code));
 
 describe("systems model rules", () => {
-  it("the systems provider registers apis, extracts and schedules, in that order", async () => {
+  it("the systems provider registers apis, extracts, schedules and security, in that order", async () => {
     const root = await load(model());
     expect(modelRulesOf(root).filter((r) => r.providerId === SYSTEMS_CORE_PROVIDER_ID).map((r) => r.rule.id)).toEqual([
       "apis",
       "extracts",
       "schedules",
+      "security",
     ]);
   });
 
@@ -246,6 +247,133 @@ metadata:
                 - binding.rest: { method: GET, path: /quote }
 `;
       expect(codes(await load(yaml))).toEqual([]);
+    });
+  });
+
+  describe("security", () => {
+    it("a client holding a bucket grant through a @memberOf group fails with ERR_CLIENT_STORE_GRANT", async () => {
+      const yaml = `
+metadata:
+  package: acme
+  children:
+    - system.software:
+        name: Shop
+        children:
+          - resource.objectStore: { name: uploads }
+          - role.group:
+              name: readers
+              children:
+                - grant.objectStore: { resource: uploads, access: read }
+          - role.service:
+              name: browser
+              memberOf: [readers]
+          - app.client: { name: web, runsAs: browser }
+`;
+      const found = [...securityRule.check(await load(yaml))];
+      expect(found.map((f) => [f.severity, f.code, f.node?.name])).toEqual([
+        ["error", "ERR_CLIENT_STORE_GRANT", "web"],
+      ]);
+      expect(found[0]!.message).toContain("grant.objectStore");
+      expect(found[0]!.message).toContain("acme::Shop.uploads");
+    });
+
+    it("a service running as schema owner through a @memberOf group warns with WARN_SERVICE_RUNS_AS_OWNER", async () => {
+      const yaml = `
+metadata:
+  package: acme
+  children:
+    - system.software:
+        name: Shop
+        children:
+          - resource.rdb: { name: db, schemas: [app] }
+          - role.group:
+              name: admins
+              children:
+                - grant.rdb: { resource: db, schema: app, access: owner }
+          - role.service:
+              name: api
+              memberOf: [admins]
+          - app.service: { name: api, runsAs: api }
+`;
+      const found = [...securityRule.check(await load(yaml))];
+      expect(found.map((f) => [f.severity, f.code, f.node?.name])).toEqual([
+        ["warn", "WARN_SERVICE_RUNS_AS_OWNER", "api"],
+      ]);
+      expect(found[0]!.message).toContain("schema app");
+    });
+
+    it("one role presenting a credential on two grants is not shared; two roles via grant.api are", async () => {
+      const base = `
+metadata:
+  package: acme
+  children:
+    - object.value:
+        name: Ping
+        children:
+          - field.string: { name: ok }
+    - api.operational:
+        name: ApiA
+        children:
+          - operation.query: { name: a, outputRef: Ping }
+    - api.operational:
+        name: ApiB
+        children:
+          - operation.query: { name: b, outputRef: Ping }
+    - system.software:
+        name: Shop
+        children:
+          - credential.secret: { name: sharedKey }
+          - role.service:
+              name: worker
+              children:
+                - grant.api: { api: ApiA, credential: sharedKey }
+                - grant.api: { api: ApiB, credential: sharedKey }
+          - role.service:
+              name: second
+              children:
+                - grant.api: { api: ApiA%SECOND_CRED% }
+`;
+      expect([...securityRule.check(await load(base.replace("%SECOND_CRED%", "")))]).toEqual([]);
+      const found = [...securityRule.check(await load(base.replace("%SECOND_CRED%", ", credential: sharedKey")))];
+      expect(found.map((f) => [f.severity, f.code, f.node?.name])).toEqual([
+        ["warn", "WARN_CREDENTIAL_SHARED", "sharedKey"],
+      ]);
+      expect(found[0]!.message).toContain("2 roles (acme::Shop.worker, acme::Shop.second)");
+    });
+
+    it("a grant.api on a single-operation API omits @operations cleanly; a multi-operation API warns", async () => {
+      const yaml = `
+metadata:
+  package: acme
+  children:
+    - object.value:
+        name: Ping
+        children:
+          - field.string: { name: ok }
+    - api.operational:
+        name: OneOp
+        children:
+          - operation.query: { name: only, outputRef: Ping }
+    - api.operational:
+        name: TwoOps
+        children:
+          - operation.query: { name: first, outputRef: Ping }
+          - operation.query: { name: second, outputRef: Ping }
+    - system.software:
+        name: Shop
+        children:
+          - role.service:
+              name: caller
+              children:
+                - grant.api: { api: OneOp }
+                - grant.api: { api: TwoOps }
+`;
+      const found = [...securityRule.check(await load(yaml))];
+      expect(found.map((f) => [f.severity, f.code, f.node?.name])).toEqual([
+        ["warn", "WARN_GRANT_ALL_OPERATIONS", "caller"],
+      ]);
+      expect(found[0]!.message).toContain("acme::TwoOps");
+      expect(found[0]!.message).toContain("all 2 operations");
     });
   });
 });

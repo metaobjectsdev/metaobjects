@@ -1,3 +1,4 @@
+using MetaObjects.Core.Relationship;
 using MetaObjects.Library;
 using MetaObjects.Loader;
 using MetaObjects.Meta;
@@ -86,6 +87,117 @@ public class LibraryLoadTests
         finally
         {
             Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static LoadResult LoadIam(string permission, string layer = "iam/db")
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "mo-library-load-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "app.json"), $$"""
+                { "metadata.root": { "package": "acme::purchasing", "children": [
+                  { "api.operational": { "name": "Purchasing", "children": [
+                    { "operation.command": { "name": "approve", "@permission": "{{permission}}" } }
+                  ] } }
+                ] } }
+                """);
+            return MetaDataLoader.FromDirectory(dir, new[] { layer });
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void IamDocumentsAPermissionKeyThatPermissionAccepts()
+    {
+        var result = LoadIam("purchasing.approve");
+        Assert.Empty(result.Errors);
+        var key = result.Root.FindObject("Permission")!.FindField("key")!;
+        Assert.Contains("such as `purchasing.approve`", key.Attr("description") as string);
+        // The colon form is refused, so the clean load above is not vacuous.
+        Assert.NotEmpty(LoadIam("purchasing:approve").Errors);
+    }
+
+    [Fact]
+    public void IamGroupAndRoleKeysBelongToAnOrganisation()
+    {
+        var root = LoadIam("purchasing.approve").Root;
+        string[] Keys(string name) => root.FindObject(name)!.SecondaryIdentities()
+            .Select(i => $"{i.Name}({string.Join(",", i.Fields)}) {i.Attr("where")}".Trim()).ToArray();
+
+        Assert.Equal(new[] { "uqGroupKey(organisationId,key)" }, Keys("Group"));
+        Assert.Equal(
+            new[] { "uqRoleKey(organisationId,key)", "uqBuiltInRoleKey(key) organisation_id IS NULL" },
+            Keys("Role"));
+    }
+
+    [Fact]
+    public void IamMembershipWithStatusAndSourceIsStillAJunction()
+    {
+        var root = LoadIam("purchasing.approve").Root;
+        var member = root.FindObject("GroupMember")!;
+        foreach (var (name, dflt) in new[] { ("status", "active"), ("source", "manual") })
+        {
+            var field = member.FindField(name)!;
+            Assert.Equal(true, field.Attr("required"));
+            Assert.Equal(dflt, field.Default);
+        }
+        var user = root.FindObject("User")!;
+        var groups = user.Relationships().Single(r => r.Name == "groups");
+        Assert.Equal(new M2MFields("userId", "groupId"), M2MDerivation.DeriveM2MFields(groups, user, root));
+    }
+
+    [Theory]
+    [InlineData("iam", "iam/signin")]
+    [InlineData("iam/db", "iam/signin-db")]
+    public void IamSignInLayerAddsSixRecordsThatHoldOnlyATokenHash(string @base, string layer)
+    {
+        Dictionary<string, string[]> Objects(string token)
+        {
+            var result = LoadIam("purchasing.approve", token);
+            Assert.Empty(result.Errors);
+            return result.Root.Objects()
+                .ToDictionary(o => o.Name, o => o.Children().Select(c => c.Name).ToArray());
+        }
+
+        var before = Objects(@base);
+        var after = Objects(layer);
+        foreach (var (name, members) in before) Assert.Equal(members, after[name]);
+        Assert.Equal(
+            new[] { "ApiToken", "EmailDomain", "Invitation", "Session", "SignInConnection", "UserIdentity" },
+            after.Keys.Except(before.Keys).OrderBy(n => n, StringComparer.Ordinal));
+        foreach (var name in new[] { "ApiToken", "Invitation", "Session" })
+            Assert.Equal(
+                new[] { "tokenHash", "tokenPrefix" },
+                after[name].Where(m => m.StartsWith("token", StringComparison.Ordinal)));
+    }
+
+    /// <summary><c>audit</c> alone says nothing about storage; <c>audit/db</c> adds one table and
+    /// the read-only view over it, and no field of either marks an actor or an organisation as a
+    /// reference to another library.</summary>
+    [Theory]
+    [InlineData("audit", 0)]
+    [InlineData("audit/db", 1)]
+    public void AuditIsOneTableAndTheViewPeopleReadItThrough(string layer, int sources)
+    {
+        var result = LoadIam("purchasing.approve", layer);
+        Assert.Empty(result.Errors);
+        Assert.Equal(new[] { "AuditEntry", "AuditRecord" }, result.Root.Objects().Select(o => o.Name));
+        foreach (var obj in result.Root.Objects())
+        {
+            Assert.Equal(
+                new[]
+                {
+                    "id", "occurredAt", "actorKind", "actorId", "organisationId", "objectName",
+                    "recordKey", "action", "operation", "valuesBefore", "valuesAfter", "reason",
+                },
+                obj.Fields().Select(f => f.Name));
+            Assert.Equal(sources, obj.Children().Count(c => c.Type == "source"));
+            Assert.DoesNotContain(obj.Children(), c => c.SubType == "reference");
         }
     }
 

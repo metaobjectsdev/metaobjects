@@ -5,7 +5,13 @@
 import { eq } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
-import { type Program, ProgramInsertSchema, type ProgramPatch, ProgramUpdateSchema, programs } from "./Program";
+import {
+  type Program,
+  ProgramInsertWithNullsSchema,
+  type ProgramPatch,
+  ProgramUpdateSchema,
+  programs,
+} from "./Program";
 
 type Db = BaseSQLiteDatabase<"sync" | "async", unknown, Record<string, unknown>>;
 
@@ -25,8 +31,8 @@ export async function listPrograms(db: Db, opts?: { limit?: number; offset?: num
   return q;
 }
 
-export async function createProgram(db: Db, data: z.input<typeof ProgramInsertSchema>): Promise<Program> {
-  const validated = ProgramInsertSchema.parse(data);
+export async function createProgram(db: Db, data: z.input<typeof ProgramInsertWithNullsSchema>): Promise<Program> {
+  const validated = ProgramInsertWithNullsSchema.parse(data);
   const [program] = await db.insert(programs).values(validated).returning();
   return program!;
 }

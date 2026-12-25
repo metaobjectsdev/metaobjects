@@ -23,6 +23,8 @@
 // so the invariant holds in exactly one place.
 
 using MetaObjects.Meta;
+using MetaObjects.Codegen.Generators;
+using static MetaObjects.Core.Field.FieldConstants;
 using static MetaObjects.Core.Object.ObjectConstants;
 using static MetaObjects.Persistence.Source.SourceConstants;
 
@@ -88,4 +90,34 @@ public static class InstanceArtifacts
     public static bool IsCredentialField(MetaField f) =>
         f.Attr(MetaObjects.Core.Field.FieldConstants.FIELD_ATTR_SECRET) is true
         || f.Views().Any(v => v.SubType == MetaObjects.Presentation.View.ViewConstants.VIEW_SUBTYPE_PASSWORD);
+
+    /// <summary>
+    /// True iff <paramref name="field"/> carries <c>@filterable: true</c>, declared or inherited
+    /// (ADR-0039). A boolean, or the text "true" in any case, as the other ports read it.
+    /// </summary>
+    public static bool IsFilterable(MetaField field) => AttrBool(field.Attr(FIELD_ATTR_FILTERABLE)) ?? false;
+
+    /// <summary>
+    /// The fields of <paramref name="entity"/> the model marks as sortable: explicit
+    /// <c>@sortable: true</c>, or no <c>@sortable</c> and <c>@filterable: true</c>. Never a credential,
+    /// an array, or a field with no scalar column (a value object, a map). A model question shared by
+    /// the routes and filter-allowlist generators.
+    /// </summary>
+    public static IReadOnlyList<MetaField> DeclaredSortableFields(MetaObject entity, MetaRoot root)
+    {
+        var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(entity, root);
+        return entity.Fields()
+            .Where(f => f.SubType is not (FIELD_SUBTYPE_OBJECT or FIELD_SUBTYPE_MAP) && !f.ResolvedIsArray())
+            .Where(f => !IsCredentialField(f) && !hierarchyCredentials.Contains(f.Name))
+            .Where(f => AttrBool(f.Attr(FIELD_ATTR_SORTABLE)) ?? IsFilterable(f))
+            .ToList();
+    }
+
+    private static bool? AttrBool(object? v) => v switch
+    {
+        bool b => b,
+        string s when string.Equals(s, "true", StringComparison.OrdinalIgnoreCase) => true,
+        string s when string.Equals(s, "false", StringComparison.OrdinalIgnoreCase) => false,
+        _ => null,
+    };
 }
