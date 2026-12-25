@@ -22,7 +22,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.checkbox
 
@@ -38,7 +38,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.currency
 
@@ -54,7 +54,7 @@ Currency display formatting (locale-aware via @locale).
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.date
 
@@ -70,7 +70,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.dropdown
 
@@ -86,7 +86,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.hidden
 
@@ -102,7 +102,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.hotlink
 
@@ -118,7 +118,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.image
 
@@ -140,7 +140,7 @@ Image upload/display control; the field stores an opaque storage key (field.stri
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.month
 
@@ -156,7 +156,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.number
 
@@ -172,7 +172,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.password
 
@@ -188,7 +188,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.radio
 
@@ -204,7 +204,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.text
 
@@ -220,7 +220,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.textarea
 
@@ -238,7 +238,7 @@ Multi-line text area.
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.web
 
@@ -254,5 +254,5 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 

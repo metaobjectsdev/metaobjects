@@ -214,6 +214,13 @@ public final class ValidationPhase {
         pass(collected, () -> collected.addAll(RulesValidation.validate(root)));
         // ADR-0070 Amendment 3 — a credential has one issuer; its @maxAge is a duration.
         pass(collected, () -> collected.addAll(CredentialValidation.validate(root)));
+        // ADR-0075 — view groups (`group.views`). Keyed by message because one group's @views
+        // can hold several distinct unresolved entries sharing the group's code + envelope.
+        pass(collected, () -> {
+            List<MetaDataException> groupErrors = GroupsValidation.validate(root);
+            keyedByMessage.addAll(groupErrors);
+            collected.addAll(groupErrors);
+        });
         pass(collected, () -> validateOnePrimarySource(root));
         // #208 — DDL-ownership escape valves (@sql/@unmanaged on source.rdb).
         // Sibling of the source-role pass above; must run after it.

@@ -11,9 +11,10 @@ import { InMemoryStringSource } from "../src/loader/meta-data-source.js";
 import { modelRulesOf, type ModelRule, type RegisteredModelRule } from "../src/model-rules.js";
 import { DEFAULT_IS_EXPRESSION_RULE_ID } from "../src/persistence/db/default-expression.js";
 import { SYSTEMS_CORE_PROVIDER_ID } from "../src/core/systems/systems-provider.js";
+import { SCREENS_PROVIDER_ID } from "../src/presentation/screens/screens-provider.js";
 
 /** The bundled providers' own rules: core's `credential-by-view`, the db provider's (default-expression.ts),
- *  then the systems provider's (systems-rules.ts). */
+ *  the systems provider's (systems-rules.ts), and the screens provider's `groups` rule. */
 const CORE_RULES = [
   ["credential-by-view", "metaobjects-core-types"],
   [DEFAULT_IS_EXPRESSION_RULE_ID, "metaobjects-db"],
@@ -21,6 +22,7 @@ const CORE_RULES = [
   ["extracts", SYSTEMS_CORE_PROVIDER_ID],
   ["schedules", SYSTEMS_CORE_PROVIDER_ID],
   ["security", SYSTEMS_CORE_PROVIDER_ID],
+  ["groups", SCREENS_PROVIDER_ID],
 ];
 
 const ids = (rules: readonly RegisteredModelRule[]) => rules.map((r) => [r.rule.id, r.providerId]);
@@ -66,7 +68,7 @@ describe("TypeRegistry.registerModelRule", () => {
     expect(registry.modelRules()).toEqual([{ rule: expect.objectContaining({ id: "loose" }), providerId: undefined }]);
   });
 
-  test("the bundled providers register credential-by-view (core), default-is-expression (db) and apis, extracts, schedules, security (systems)", () => {
+  test("the bundled providers register credential-by-view (core), default-is-expression (db), apis/extracts/schedules/security (systems) and groups (screens)", () => {
     expect(ids(composeRegistry(coreProviders).modelRules())).toEqual(CORE_RULES);
   });
 

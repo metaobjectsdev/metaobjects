@@ -1,4 +1,4 @@
-import type { Change, SchemaSnapshot, TableDescriptor } from "../types.js";
+import type { Change, IndexDescriptor, SchemaSnapshot, TableDescriptor } from "../types.js";
 import {
   renderCreateTable,
   renderCreateIndex,
@@ -16,6 +16,8 @@ import { liveViewReadsTable } from "../view-reads.js";
  * the two recipes never collide.
  */
 const TEMP_TABLE_PREFIX = "__f_";
+/** Prefix for temporary unique indexes created on `__f_<table>` so child INSERTs satisfy non-PK FKs. */
+const TEMP_INDEX_PREFIX = "__f_ix_";
 
 /**
  * Result of the D1 FK-cascade emitter: either a validated cascade (with the
@@ -107,6 +109,13 @@ export function emitD1Cascade(
   // Defer FK enforcement to commit — the D1-legal alternative to the (no-op) OFF bracket.
   stmts.push("PRAGMA defer_foreign_keys = ON;");
 
+  // Non-PK unique indexes on affected tables that another affected table's FK targets.
+  // SQLite does not inline secondary UNIQUE indexes into CREATE TABLE, so without a
+  // temporary unique index on `__f_<parent>` before `INSERT INTO __f_<child>`, SQLite
+  // raises `foreign key mismatch` during the copy. Dropped right after the real index
+  // is recreated on the renamed parent.
+  const tempIndexesByTable = collectReferencedNonPkUniqueIndexes(order, expectedTable);
+
   // CREATE temps. FK targets inside the affected set are rewritten to their temp
   // name (forward-refs are fine — SQLite resolves FK targets lazily); targets
   // outside the set keep their real name.
@@ -120,6 +129,9 @@ export function emitD1Cascade(
       ),
     };
     stmts.push(renderCreateTable(clone));
+    for (const ix of tempIndexesByTable.get(t) ?? []) {
+      stmts.push(renderCreateIndex(temp(t), { ...ix, name: `${TEMP_INDEX_PREFIX}${ix.name}` }));
+    }
   }
 
   // INSERT carried columns. A referrer-only table has no changes → carry every
@@ -140,11 +152,15 @@ export function emitD1Cascade(
     stmts.push(`DROP TABLE ${quote(t)};`);
   }
 
-  // RENAME parents-first; recreate each table's indexes immediately after rename.
+  // RENAME parents-first; recreate each table's indexes immediately after rename,
+  // then drop any temporary unique index once its real replacement exists.
   for (const t of order) {
     stmts.push(`ALTER TABLE ${quote(temp(t))} RENAME TO ${quote(t)};`);
     for (const ix of expectedTable(t).indexes) {
       stmts.push(renderCreateIndex(t, ix));
+    }
+    for (const ix of tempIndexesByTable.get(t) ?? []) {
+      stmts.push(`DROP INDEX ${quote(`${TEMP_INDEX_PREFIX}${ix.name}`)};`);
     }
   }
 
@@ -166,4 +182,36 @@ export function emitD1Cascade(
   ].join("\n");
 
   return { up, downWarning, affected, handledViews };
+}
+
+/**
+ * Plain unique indexes on tables in `order` that back an FK of some table in `order`
+ * (other than the target's primary key, which is already inline on `__f_<parent>`).
+ */
+function collectReferencedNonPkUniqueIndexes(
+  order: readonly string[],
+  expectedTable: (name: string) => TableDescriptor,
+): Map<string, IndexDescriptor[]> {
+  const inOrder = new Set(order);
+  const colSet = (cols: readonly string[]): string => [...cols].sort().join("\u001f");
+  const result = new Map<string, IndexDescriptor[]>();
+
+  for (const t of order) {
+    for (const fk of expectedTable(t).foreignKeys) {
+      if (!inOrder.has(fk.refTable)) continue;
+      const parent = expectedTable(fk.refTable);
+      const wanted = colSet(fk.refColumns);
+      if (parent.primaryKey.length > 0 && colSet(parent.primaryKey) === wanted) continue;
+      const match = parent.indexes.find(
+        (ix) => ix.unique && ix.where === undefined && ix.expr === undefined && colSet(ix.columns) === wanted,
+      );
+      if (match === undefined) continue;
+      const list = result.get(parent.name) ?? [];
+      if (!list.some((existing) => existing.name === match.name)) {
+        list.push(match);
+        result.set(parent.name, list);
+      }
+    }
+  }
+  return result;
 }

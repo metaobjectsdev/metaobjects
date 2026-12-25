@@ -1,0 +1,55 @@
+{
+  "errors": [
+    {
+      "code": "ERR_GROUP_VIEW_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[7]['group.views']"
+      }
+    },
+    {
+      "code": "ERR_GROUP_VIEW_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[7]['group.views']"
+      }
+    },
+    {
+      "code": "ERR_GROUP_VIEW_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[7]['group.views']"
+      }
+    },
+    {
+      "code": "ERR_GROUP_VIEW_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[7]['group.views']"
+      }
+    },
+    {
+      "code": "ERR_GROUP_VIEW_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[3]['object.entity'].children[3]['group.views']"
+      }
+    }
+  ],
+  "warnings": []
+}

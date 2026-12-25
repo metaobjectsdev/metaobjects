@@ -38,6 +38,7 @@ public class RegistryManifestConformanceTests
         MetaObjects.Core.Reporting.ReportingMetaDataProvider.Instance,
         MetaObjects.Core.Requirement.RequirementsMetaDataProvider.Instance,
         MetaObjects.Core.Systems.SystemsMetaDataProvider.Instance,
+        MetaObjects.Presentation.Screens.ScreensMetaDataProvider.Instance,
             DocumentationTypes.DocTypesProvider,
         });
 
@@ -80,6 +81,7 @@ public class RegistryManifestConformanceTests
         MetaObjects.Core.Reporting.ReportingMetaDataProvider.Instance,
         MetaObjects.Core.Requirement.RequirementsMetaDataProvider.Instance,
         MetaObjects.Core.Systems.SystemsMetaDataProvider.Instance,
+        MetaObjects.Presentation.Screens.ScreensMetaDataProvider.Instance,
             DocumentationTypes.DocTypesProvider,
         });
 

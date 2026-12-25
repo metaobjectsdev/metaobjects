@@ -1440,6 +1440,7 @@ unlisted: {}
 # Registered subtypes no capability row names, each with the reason.
 noCapability:
   origin.base: "The abstract root the concrete origins extend; an author never declares it."
+  group.views: "View-group vocabulary (ADR-0075) loads and checks in all six ports; generator, form, grid and route consumption land in follow-up builds, so fit audits do not hunt for it yet."
 
 # Live L3/L4 promises of the requirements ledger (metaobjects/meta.requirements.yaml) that no row
 # covers, each with the reason. Every other live L3/L4 node is named by a row's `requirements`.
@@ -1460,4 +1461,5 @@ uncoveredRequirements:
   failClosedLoading: "The loader's behaviour on every load; not a capability an audit hunts for."
   browserBundleBudget: "A build property of the web client packages, not a capability an adopter uses."
   actionableLoaderErrors: "Every loader error's shape; not a capability an audit hunts for."
+  groupViews: "Loads and checks in all six ports; the generators, forms, grids and routes that read a group land in follow-up builds (see `noCapability`)."
   agentContextAccuracy: "What this check itself enforces on the skills; not a capability they describe."
