@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { loadUris } from "@metaobjectsdev/metadata";
+import { InMemoryStringSource, loadUris, MetaDataLoader } from "@metaobjectsdev/metadata";
 import { defineConfig, runGen } from "../src/index.js";
 import {
   entityFile,
@@ -283,6 +283,145 @@ describe("securityTests() generator", () => {
       ).toEqual([]);
     } finally {
       removeTree(dir);
+    }
+  });
+
+  test("emitted file with api.rowCheck on (assertRowAllowed and test.skip) compiles cleanly under strict tsc and matches reference template", async () => {
+    const { root, errors } = await new MetaDataLoader({ strict: true }).load([
+      new InMemoryStringSource(
+        JSON.stringify({
+          "metadata.root": {
+            package: "acme::notes",
+            children: [
+              {
+                "object.entity": {
+                  name: "Note",
+                  children: [
+                    { "source.rdb": { "@table": "notes" } },
+                    { "field.long": { name: "id" } },
+                    { "field.string": { name: "title", "@required": true } },
+                    { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } },
+                  ],
+                },
+              },
+              {
+                "object.value": {
+                  name: "PeekInput",
+                  children: [{ "field.long": { name: "noteId", extends: "Note.id" } }],
+                },
+              },
+              {
+                "object.value": {
+                  name: "SecretInput",
+                  children: [
+                    { "field.long": { name: "noteId", extends: "Note.id" } },
+                    {
+                      "field.string": {
+                        name: "secret",
+                        "@required": true,
+                        children: [{ "validator.regex": { name: "pw", "@pattern": "^(?=.*[A-Z])(?=.*[0-9]).{8,}$" } }],
+                      },
+                    },
+                  ],
+                },
+              },
+              {
+                "api.operational": {
+                  name: "Notes",
+                  children: [
+                    { "operation.query": { name: "peekNote", "@inputRef": "PeekInput", "@outputRef": "Note" } },
+                    { "operation.command": { name: "unlockNote", "@inputRef": "SecretInput", "@outputRef": "Note" } },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+        { id: "meta.json", format: "json" },
+      ),
+    ]);
+    expect(errors).toEqual([]);
+    root.apiGuard = "required";
+    root.apiRowCheck = "on";
+
+    const dir = makeScratchDir("sec-compile-row-check-");
+    const refDir = makeScratchDir("sec-compile-row-check-ref-");
+    try {
+      const cfg = (outDir: string, gen: ReturnType<typeof securityTests>) =>
+        defineConfig({ outDir, extStyle: "js", dialect: "postgres", dbImport: "./db", apiPrefix: "/api", generators: [gen] });
+      await runGen({ config: cfg(dir, securityTests({ framework: "bun", surface: "service" })), metadata: root, projectRoot: dir });
+      await runGen({ config: cfg(refDir, refSecurityTests({ framework: "bun", surface: "service" })), metadata: root, projectRoot: refDir });
+      const content = readFileSync(join(dir, "security/security.test.ts"), "utf8");
+      expect(readFileSync(join(refDir, "security/security.test.ts"), "utf8")).toBe(content);
+      expect(content).toContain("function assertRowAllowed(");
+      expect(content).toContain("test.skip(");
+
+      mkdirSync(join(dir, "security"), { recursive: true });
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }), "utf8");
+      writeFileSync(
+        join(dir, "security/security.harness.ts"),
+        [
+          "export const harness = {",
+          "  async createApp() {",
+          "    return {",
+          "      async request(_req: { method: string; path: string; headers?: Record<string, string> | undefined; body?: unknown }) {",
+          "        return { status: 200, json: () => ({}) };",
+          "      },",
+          "      routes: () => [] as Array<{ method: string; path: string }>,",
+          "    };",
+          "  },",
+          "  as: (_grants: readonly string[] | null): Record<string, string> => ({}),",
+          '  rowCheck: { refusedRowId: (_entity: string) => "2", allowedRowId: (_entity: string) => "1" },',
+          "};",
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "bun-test-stub.d.ts"),
+        [
+          'declare module "bun:test" {',
+          "  export function describe(name: string, fn: () => void): void;",
+          "  export const test: ((name: string, fn: () => void | Promise<void>) => void) & { skip(name: string, fn: () => void | Promise<void>): void };",
+          "  export function beforeAll(fn: () => void | Promise<void>): void;",
+          "  export function afterAll(fn: () => void | Promise<void>): void;",
+          "  export function expect(actual: unknown): { toBe(v: unknown): void; toEqual(v: unknown): void; not: { toBe(v: unknown): void } };",
+          "}",
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+
+      const options: ts.CompilerOptions = {
+        module: ts.ModuleKind.NodeNext,
+        moduleResolution: ts.ModuleResolutionKind.NodeNext,
+        target: ts.ScriptTarget.ESNext,
+        strict: true,
+        noUncheckedIndexedAccess: true,
+        exactOptionalPropertyTypes: true,
+        verbatimModuleSyntax: true,
+        isolatedModules: true,
+        noEmit: true,
+        skipLibCheck: true,
+        types: [],
+      };
+      const program = ts.createProgram({
+        rootNames: [
+          join(dir, "security/security.test.ts"),
+          join(dir, "security/security.harness.ts"),
+          join(dir, "bun-test-stub.d.ts"),
+        ],
+        options,
+      });
+      const diags = ts.getPreEmitDiagnostics(program).filter((d) =>
+        d.file?.fileName.startsWith(dir),
+      );
+      expect(
+        diags.map((d) => `${d.file?.fileName}:${d.start}: TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`),
+      ).toEqual([]);
+    } finally {
+      removeTree(dir);
+      removeTree(refDir);
     }
   });
 });

@@ -648,6 +648,305 @@ export const harness = {
     });
   }
 
+  test("declared operation row-check allowed half passes for 404 and 409, and fails on 401, 403, or 500 naming the status", async () => {
+    const runCase = async (mode: "ok" | "unauth-allowed" | "refuse-allowed" | "boom-500" | "ignore-row") => {
+      const dir = makeTmpDir(`sec-e2e-row-check-allowed-${mode}-`);
+      try {
+        const root = await loadTenantNotes("code", [
+          {
+            "object.value": {
+              name: "NoteKeyInput",
+              children: [{ "field.long": { name: "noteId", extends: "Note.code" } }],
+            },
+          },
+          {
+            "api.operational": {
+              name: "Notes",
+              children: [
+                { "operation.query": { name: "peekConflict", "@inputRef": "NoteKeyInput", "@outputRef": "Note" } },
+                { "operation.query": { name: "peekMissing", "@inputRef": "NoteKeyInput", "@outputRef": "Note" } },
+              ],
+            },
+          },
+        ]);
+        root.tenancy = undefined;
+        root.apiRowCheck = "on";
+        await runGen({
+          config: defineConfig({
+            outDir: dir,
+            extStyle: "none",
+            outputLayout: "flat",
+            dialect: "sqlite",
+            dbImport: "./db",
+            apiPrefix: "/api",
+            generators: [entityFile(), contractTypes(), serviceFile(), serviceRoutesHonoFile(), securityTests({ framework: "bun" })],
+          }),
+          metadata: root,
+          projectRoot: dir,
+        });
+        writeSqliteDb(dir, tenantSqliteDdl("code"));
+        const allowExpr =
+          mode === "ignore-row"
+            ? "true"
+            : mode === "refuse-allowed"
+              ? '(row === undefined || (p !== "acme::notes.peekConflict" && (row as { title?: string }).title !== "Theirs"))'
+              : '(row === undefined || (row as { title?: string }).title !== "Theirs")';
+        const conflictBody =
+          mode === "boom-500"
+            ? '() => { throw new Error("unexpected db crash"); }'
+            : '() => refuse({ error: "already_locked" })';
+        writeFileSync(
+          join(dir, "security", "security.harness.ts"),
+          `
+import { Hono, type Context } from "hono";
+import { notFound, refuse } from "@metaobjectsdev/runtime-ts/service";
+import { db } from "../db";
+import { createNotesService } from "../acme/notes/service/index";
+import { notesServiceHonoRoutes } from "../acme/notes/transport/hono";
+
+interface Actor { readonly grants: readonly string[]; }
+const getActor = (c: Context): Actor | undefined => {
+  ${mode === "unauth-allowed" ? 'if (c.req.path === "/api/notes/1/peekConflict") return undefined;' : ""}
+  const raw = c.req.header("x-grants");
+  return raw === undefined ? undefined : { grants: raw.split(",") };
+};
+const service = createNotesService<Actor>({
+  db,
+  bodies: {
+    peekConflict: async ${conflictBody},
+    peekMissing: async () => notFound(),
+  },
+  policy: {
+    allows: (p, actor, row) => (actor?.grants.includes(p) ?? false) && ${allowExpr},
+  },
+});
+
+export const harness = {
+  async createApp() {
+    const app = new Hono();
+    notesServiceHonoRoutes(app, { service, getActor });
+    return {
+      async request({ method, path, headers, body }: { method: string; path: string; headers?: Record<string, string>; body?: unknown }) {
+        const res = await app.request(path, {
+          method,
+          headers: { "content-type": "application/json", ...headers },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        });
+        return { status: res.status, json: () => res.json() };
+      },
+      routes: () => app.routes.map((r) => ({ method: r.method, path: r.path })),
+    };
+  },
+  as: (grants: readonly string[] | null): Record<string, string> => (grants === null ? {} : { "x-grants": grants.join(",") }),
+  rowCheck: { refusedRowId: (entity: string) => (entity === "Note" ? "2" : null), allowedRowId: () => "1" },
+};
+`,
+          "utf8",
+        );
+        return runBunTest(join(dir, "security", "security.test.ts"));
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    const ok = await runCase("ok");
+    expect(ok.exitCode, ok.output).toBe(0);
+
+    const unauthAllowed = await runCase("unauth-allowed");
+    expect(unauthAllowed.exitCode, unauthAllowed.output).not.toBe(0);
+    expect(unauthAllowed.output).toMatch(/\(fail\).*GET \/api\/notes\/\{code\}\/peekConflict/);
+    expect(unauthAllowed.output).toContain("401");
+
+    const refusedAllowed = await runCase("refuse-allowed");
+    expect(refusedAllowed.exitCode, refusedAllowed.output).not.toBe(0);
+    expect(refusedAllowed.output).toMatch(/\(fail\).*GET \/api\/notes\/\{code\}\/peekConflict/);
+    expect(refusedAllowed.output).toContain("403");
+
+    const boom500 = await runCase("boom-500");
+    expect(boom500.exitCode, boom500.output).not.toBe(0);
+    expect(boom500.output).toMatch(/\(fail\).*GET \/api\/notes\/\{code\}\/peekConflict/);
+    expect(boom500.output).toContain("500");
+
+    const ignoreRow = await runCase("ignore-row");
+    expect(ignoreRow.exitCode, ignoreRow.output).not.toBe(0);
+    expect(ignoreRow.output).toMatch(/\(fail\).*GET \/api\/notes\/\{code\}\/peekConflict/);
+    expect(ignoreRow.output).toMatch(/\(fail\).*GET \/api\/notes\/\{code\}\/peekMissing/);
+  });
+
+  test("declared operation row-check synthesizes valid input from metadata and marks unsatisfiable input as not covered", async () => {
+    for (const ignoresRow of [false, true]) {
+      const dir = makeTmpDir(`sec-e2e-row-check-input-${ignoresRow ? "ignore" : "ok"}-`);
+      try {
+        const root = await loadTenantNotes("code", [
+          {
+            "object.value": {
+              name: "TagInput",
+              children: [
+                { "field.long": { name: "noteId", extends: "Note.code" } },
+                {
+                  "field.string": {
+                    name: "label",
+                    "@required": true,
+                    children: [{ "validator.length": { name: "labelLen", "@min": 5, "@max": 12 } }],
+                  },
+                },
+                {
+                  "field.int": {
+                    name: "priority",
+                    "@required": true,
+                    children: [{ "validator.numeric": { name: "prioRange", "@min": 10, "@max": 20 } }],
+                  },
+                },
+                {
+                  "field.string": {
+                    name: "code",
+                    "@required": true,
+                    children: [
+                      { "validator.length": { name: "codeLen", "@min": 4 } },
+                      { "validator.regex": { name: "codeFmt", "@pattern": "^[0-9]{4}$" } },
+                    ],
+                  },
+                },
+                {
+                  "field.enum": {
+                    name: "tier",
+                    "@values": ["gold", "silver"],
+                    children: [{ "validator.required": { name: "tierReq" } }],
+                  },
+                },
+              ],
+            },
+          },
+          {
+            "object.value": {
+              name: "CheckInput",
+              children: [
+                { "field.long": { name: "noteId", extends: "Note.code" } },
+                {
+                  "field.string": {
+                    name: "token",
+                    "@required": true,
+                    children: [
+                      { "validator.length": { name: "tokenLen", "@min": 6 } },
+                      { "validator.regex": { name: "tokenFmt", "@pattern": "^[a-z]+$" } },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+          {
+            "object.value": {
+              name: "SecretInput",
+              children: [
+                { "field.long": { name: "noteId", extends: "Note.code" } },
+                {
+                  "field.string": {
+                    name: "ticket",
+                    "@required": true,
+                    children: [
+                      { "validator.regex": { name: "ticketFmt", "@pattern": "^[A-Z]{3}-[0-9]{3}$" } },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+          {
+            "api.operational": {
+              name: "Notes",
+              children: [
+                { "operation.command": { name: "tagNote", "@inputRef": "TagInput", "@outputRef": "Note" } },
+                { "operation.query": { name: "checkNote", "@inputRef": "CheckInput", "@outputRef": "Note" } },
+                { "operation.command": { name: "verifySecret", "@inputRef": "SecretInput", "@outputRef": "Note" } },
+              ],
+            },
+          },
+        ]);
+        root.tenancy = undefined;
+        root.apiRowCheck = "on";
+        await runGen({
+          config: defineConfig({
+            outDir: dir,
+            extStyle: "none",
+            outputLayout: "flat",
+            dialect: "sqlite",
+            dbImport: "./db",
+            apiPrefix: "/api",
+            generators: [entityFile(), contractTypes(), serviceFile(), serviceRoutesHonoFile(), securityTests({ framework: "bun" })],
+          }),
+          metadata: root,
+          projectRoot: dir,
+        });
+        writeSqliteDb(dir, tenantSqliteDdl("code"));
+        writeFileSync(
+          join(dir, "security", "security.harness.ts"),
+          `
+import { Hono, type Context } from "hono";
+import { db } from "../db";
+import { createNotesService } from "../acme/notes/service/index";
+import { notesServiceHonoRoutes } from "../acme/notes/transport/hono";
+
+interface Actor { readonly grants: readonly string[]; }
+const getActor = (c: Context): Actor | undefined => {
+  const raw = c.req.header("x-grants");
+  return raw === undefined ? undefined : { grants: raw.split(",") };
+};
+const service = createNotesService<Actor>({
+  db,
+  bodies: {
+    tagNote: async (_input: unknown, ctx: { row: never }) => ctx.row,
+    checkNote: async (_input: unknown, ctx: { row: never }) => ctx.row,
+    verifySecret: async (_input: unknown, ctx: { row: never }) => ctx.row,
+  },
+  policy: {
+    allows: (p, actor, row) =>
+      (actor?.grants.includes(p) ?? false) && (${ignoresRow} || row === undefined || (row as { title?: string }).title !== "Theirs"),
+  },
+});
+
+export const harness = {
+  async createApp() {
+    const app = new Hono();
+    notesServiceHonoRoutes(app, { service, getActor });
+    return {
+      async request({ method, path, headers, body }: { method: string; path: string; headers?: Record<string, string>; body?: unknown }) {
+        const res = await app.request(path, {
+          method,
+          headers: { "content-type": "application/json", ...headers },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        });
+        return { status: res.status, json: () => res.json() };
+      },
+      routes: () => app.routes.map((r) => ({ method: r.method, path: r.path })),
+    };
+  },
+  as: (grants: readonly string[] | null): Record<string, string> => (grants === null ? {} : { "x-grants": grants.join(",") }),
+  rowCheck: { refusedRowId: (entity: string) => (entity === "Note" ? "2" : null), allowedRowId: () => "1" },
+};
+`,
+          "utf8",
+        );
+        const res = runBunTest(join(dir, "security", "security.test.ts"));
+        if (!ignoresRow) {
+          expect(res.exitCode, res.output).toBe(0);
+          expect(res.output).toMatch(/\(pass\).*POST \/api\/notes\/\{code\}\/tagNote — a row the policy refuses -> 403/);
+          expect(res.output).toMatch(/\(pass\).*GET \/api\/notes\/\{code\}\/checkNote — a row the policy refuses -> 403/);
+          // verifySecret has a pattern no plain sample matches: visibly skipped (not passed).
+          expect(res.output).toMatch(/(?:\(skip\)|»).*verifySecret.*not covered/i);
+          expect(res.output).toMatch(/\b1 skip\b/);
+          expect(res.output).not.toMatch(/\(pass\).*POST \/api\/notes\/\{code\}\/verifySecret — a row the policy refuses/);
+        } else {
+          expect(res.exitCode, res.output).not.toBe(0);
+          expect(res.output).toMatch(/\(fail\).*POST \/api\/notes\/\{code\}\/tagNote — a row the policy refuses -> 403/);
+          expect(res.output).toMatch(/\(fail\).*GET \/api\/notes\/\{code\}\/checkNote — a row the policy refuses -> 403/);
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
   test("generated security suite runs green on declared operations (@public, @permission, @inputRef) and lifecycles", async () => {
     const dir = makeTmpDir("sec-e2e-ops-");
     try {

@@ -1165,6 +1165,7 @@ adopter-owned `security.harness.ts`):
 - every guarded route answers `403` with an actor holding no permissions (`harness.as([])`);
 - every guarded route answers anything other than `401` or `403` with its exact permission (`harness.as([permission])`);
 - every paginated list route refuses `limit = maxLimit + 1` with `400 { "error": "limit_too_large" }`;
+- under `api.rowCheck: "on"`, every guarded route that acts on one record answers `403` for a row the policy refuses (`harness.rowCheck.refusedRowId`); the allowed-row half and the `test.skip` "not covered" cases are described in [api-contract](../features/api-contract.md#one-record-at-a-time-apirowcheck-adr-0073);
 - a route-inventory check fails whenever the framework serves a route not declared in the model or listed in `harness.allow` (Fastify via an `onRoute` hook attached before registration; Hono via `app.routes`).
 
 | Option | Purpose |
