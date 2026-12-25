@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using MetaObjects.Config;
 using MetaObjects.Codegen.Generators;
@@ -172,6 +174,31 @@ public sealed class DependencyCodegenTests : IDisposable
         Assert.True(DeclaresClass(output, "Address"));
         Assert.Contains(output, kv => kv.Key.Contains("AddressCheck"));
         Assert.DoesNotContain(output, kv => kv.Key.Contains("Customer") || kv.Value.Contains("Customer"));
+    }
+
+    [Fact]
+    public void A_dependency_prompt_emits_nothing_and_reaches_no_value_object()
+    {
+        Project();
+        var artifactPath = Path.Combine(_tmp, ".metaobjects", "deps", "acme-common", "acme-common.metaobjects.json");
+        var artifact = JsonNode.Parse(File.ReadAllText(artifactPath))!;
+        artifact["metadata.root"]!["children"]!.AsArray().Add(JsonNode.Parse("""
+        { "template.prompt": { "name": "AddressCheck", "package": "acme::common", "@payloadRef": "acme::common::Address",
+          "@responseRef": "acme::common::Address", "@textRef": "address-check.mustache", "@format": "json" } }
+        """));
+        File.WriteAllText(artifactPath, artifact.ToJsonString());
+        var lockPath = Path.Combine(_tmp, ".metaobjects", "deps.lock.json");
+        var depsLock = JsonNode.Parse(File.ReadAllText(lockPath))!;
+        var entry = depsLock["dependencies"]!["acme-common"]!;
+        entry["integrity"] = "sha256-" + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(artifactPath))).ToLowerInvariant();
+        entry["nodes"]!.AsArray().Insert(1, "acme::common::AddressCheck");
+        File.WriteAllText(lockPath, depsLock.ToJsonString());
+
+        var output = GenerateAll();
+
+        Assert.Contains(output, kv => kv.Key.Contains("Order"));
+        Assert.False(DeclaresClass(output, "Address"));
+        Assert.DoesNotContain(output, kv => kv.Key.Contains("AddressCheck") || kv.Value.Contains("AddressCheck"));
     }
 
     [Fact]

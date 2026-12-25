@@ -629,7 +629,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   // object, stop before writing anything and name the field, the value object and the setting.
   const reachedImportedKeys = new Set<string>();
   const reachedImportedValues: MetaObject[] = [];
-  if (opts.imported !== undefined || opts.excludedByScope !== undefined) {
+  if (opts.imported !== undefined) {
     const baseKeys = new Set(baseGeneratable.map((o) => o.resolutionKey()));
     const visited = new Set<string>(baseKeys);
     const queue: MetaObject[] = [...baseGeneratable];
@@ -639,7 +639,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       if (target.subType !== OBJECT_SUBTYPE_VALUE || hasAnyRdbSource(target)) return;
       const fqn = target.resolutionKey();
       if (referenceNodes.has(fqn)) return;
-      if (opts.excludedByScope?.(fqn) === true) {
+      if (opts.imported?.(fqn) === true && opts.excludedByScope?.(fqn) === true) {
         throw new Error(
           `field "${via}" reaches value object "${fqn}", which is ruled out by scope.exclude — ` +
             `remove "${fqn}" from scope.exclude in .metaobjects/config.json so the generated code can compile.`,

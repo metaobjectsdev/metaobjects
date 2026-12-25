@@ -3066,7 +3066,7 @@ public static class MetaNetValidation
 
         // ADR-0056: the template tier types a render helper by its @payloadRef shape and a parser by its
         // @responseRef shape, and declares neither, so each must have a POCO here.
-        foreach (var tmpl in ctx.Root.Children().Where(c => c.Type == global::MetaObjects.Shared.BaseTypes.TYPE_TEMPLATE))
+        foreach (var tmpl in ctx.Root.Children().Where(c => c.Type == global::MetaObjects.Shared.BaseTypes.TYPE_TEMPLATE && ctx.Root.InScope(c)))
             foreach (var attr in new[] { global::MetaObjects.Template.TemplateConstants.TEMPLATE_ATTR_PAYLOAD_REF, global::MetaObjects.Template.TemplateConstants.TEMPLATE_ATTR_RESPONSE_REF })
                 if (ValueObjectNames.PayloadShapeOf(tmpl, attr) is MetaObject { IsAbstract: false } shape && !ctx.Root.IsReference(shape))
                 {

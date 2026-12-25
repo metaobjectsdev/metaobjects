@@ -192,4 +192,50 @@ describe("dependency conformance: the codegen arm", () => {
       }
     });
   }
+
+  test("scope.exclude on the project's own value object does not refuse the run", async () => {
+    const base = allCases.find((c) => c.name === "a-dependency-adds-its-artifact-to-the-resolved-set")!;
+    const root = await materialize({
+      ...base,
+      config: { ...(base.config as object), scope: { exclude: ["app::Note"] } },
+      tree: {
+        ...base.tree,
+        "metaobjects/meta.extra.json": JSON.stringify({
+          "metadata.root": {
+            package: "app",
+            children: [
+              { "object.value": { name: "Note", children: [{ "field.string": { name: "text" } }] } },
+              {
+                "object.value": {
+                  name: "Memo",
+                  children: [{ "field.object": { name: "note", "@objectRef": "app::Note" } }],
+                },
+              },
+            ],
+          },
+        }),
+      },
+    });
+    try {
+      const collection = await resolveCollection(root, { explicitDir: root });
+      const metadata = await loadMemory(root, {
+        files: collection.files,
+        fileIds: collection.fileIds,
+        importedPackages: collection.importedPackages,
+        importedNodes: collection.importedNodes,
+      });
+      const outDir = join(root, "generated");
+      await runGen({
+        config: defineConfig({ outDir, extStyle: "js", dialect: "postgres", generators: [entityFile({ allowlists: false })] }),
+        metadata,
+        projectRoot: root,
+        scope: collection.inScope,
+        imported: collection.imported,
+        ...(collection.excludedByScope !== undefined && { excludedByScope: collection.excludedByScope }),
+      });
+      expect(collectTsFiles(outDir).length).toBeGreaterThan(0);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
