@@ -1,6 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { isMetaObject } from "@metaobjectsdev/metadata";
-import { ConfigModelError, deriveEnvName, misplacedSettingAttrs, readSettings } from "../src/index.js";
+import { InMemoryStringSource, MetaDataLoader, TYPE_APP, TYPE_SYSTEM, composeRegistry, coreProviders, isMetaObject } from "@metaobjectsdev/metadata";
+import {
+  ConfigModelError,
+  appSettingsGroups,
+  configProvider,
+  deriveEnvName,
+  misplacedSettingAttrs,
+  readAppSettings,
+  readSettings,
+  settingEnvName,
+  validateSettingValue,
+  validateSettingsGroup,
+} from "../src/index.js";
 import { MODEL, loadModel } from "./model.js";
 
 function withSettings(children: unknown[]): unknown {
@@ -118,5 +129,160 @@ describe("the retired vault vocabulary", () => {
     expect(String(caught)).toContain("vault.infisical");
     expect(String(caught)).toContain("Use secrets.stores in .metaobjects/settings.json");
     expect(String(caught)).toContain("Migration: packs/cloudflare/CHANGELOG.md");
+  });
+});
+
+describe("app @settings typed link and value validation", () => {
+  async function loadStrict(children: unknown[]) {
+    const registry = composeRegistry([...coreProviders, configProvider]);
+    return new MetaDataLoader({ registry, strict: true }).load([
+      new InMemoryStringSource(JSON.stringify(withSettings(children)), { id: "meta.app.json", format: "json" }),
+    ]);
+  }
+
+  test("app @settings resolves concrete groups and concrete children of an abstract group, and derives env names once", async () => {
+    const res = await loadStrict([
+      { "organization.company": { name: "Acme" } },
+      { "object.settings": { name: "Base", abstract: true, children: [{ "field.string": { name: "tenantId", "@required": true } }] } },
+      {
+        "object.settings": {
+          name: "Shop",
+          extends: "Base",
+          children: [
+            { "field.int": { name: "pageSize", "@default": 25 } },
+            { "field.string": { name: "apiKey", "@required": true, "@secret": true, "@envName": "SHOP_SECRET" } },
+          ],
+        },
+      },
+      {
+        "system.software": {
+          name: "Store",
+          "@owner": "Acme",
+          children: [{ "app.service": { name: "api", "@settings": ["Shop", "Shop"] } }],
+        },
+      },
+    ]);
+    expect(res.errors).toEqual([]);
+    const system = res.root.children().find((c) => c.type === TYPE_SYSTEM)!;
+    const app = system.children().find((c) => c.type === TYPE_APP)!;
+    const groups = appSettingsGroups(app);
+    expect(groups.map((g) => g.resolutionKey())).toEqual(["acme::app::Shop"]);
+    const settings = readAppSettings(app);
+    expect(settings.map((s) => [s.envName, s.setting, s.required, s.secret, s.default])).toEqual([
+      ["SHOP_TENANT_ID", "acme::app::Shop.tenantId", true, false, undefined],
+      ["SHOP_PAGE_SIZE", "acme::app::Shop.pageSize", false, false, "25"],
+      ["SHOP_SECRET", "acme::app::Shop.apiKey", true, true, undefined],
+    ]);
+    expect(settingEnvName(groups[0]!, settings[0]!.field)).toBe("SHOP_TENANT_ID");
+    expect(settingEnvName(groups[0]!, settings[2]!.field)).toBe("SHOP_SECRET");
+  });
+
+  test("a misspelled group, a non-settings object, and an abstract group are all refused at load", async () => {
+    const misspelled = await loadStrict([
+      { "organization.company": { name: "Acme" } },
+      { "object.settings": { name: "Shop", children: [{ "field.string": { name: "tenantId" } }] } },
+      { "system.software": { name: "Store", "@owner": "Acme", children: [{ "app.service": { name: "api", "@settings": ["Shpo"] } }] } },
+    ]);
+    expect(misspelled.errors.map((e) => (e as { code?: string }).code)).toEqual(["ERR_REF_UNRESOLVED"]);
+
+    const wrongKind = await loadStrict([
+      { "organization.company": { name: "Acme" } },
+      { "object.value": { name: "Payload", children: [{ "field.string": { name: "id" } }] } },
+      { "system.software": { name: "Store", "@owner": "Acme", children: [{ "app.service": { name: "api", "@settings": ["Payload"] } }] } },
+    ]);
+    expect(wrongKind.errors.map((e) => (e as { code?: string }).code)).toEqual(["ERR_REF_WRONG_KIND"]);
+
+    const abstractGroup = await loadStrict([
+      { "organization.company": { name: "Acme" } },
+      { "object.settings": { name: "Base", abstract: true, children: [{ "field.string": { name: "tenantId" } }] } },
+      { "system.software": { name: "Store", "@owner": "Acme", children: [{ "app.service": { name: "api", "@settings": ["Base"] } }] } },
+    ]);
+    expect(abstractGroup.errors.map((e) => (e as { code?: string }).code)).toEqual(["ERR_REF_WRONG_KIND"]);
+    expect(abstractGroup.errors[0]!.message).toContain("abstract object.settings");
+  });
+
+  test("validateSettingValue checks scalar field subtypes, format attributes, and field validators", async () => {
+    const root = await loadModel(
+      withSettings([
+        {
+          "object.settings": {
+            name: "All",
+            children: [
+              { "field.string": { name: "slug", "@required": true, children: [{ "validator.length": { name: "len", "@min": 2, "@max": 10 } }, { "validator.regex": { name: "pat", "@pattern": "^[a-z-]+$" } }] } },
+              { "field.string": { name: "email", "@stringFormat": "email" } },
+              { "field.string": { name: "host", "@stringFormat": "hostname" } },
+              { "field.int": { name: "port", children: [{ "validator.numeric": { name: "range", "@min": 1, "@max": 65535 } }] } },
+              { "field.boolean": { name: "enabled" } },
+              { "field.enum": { name: "mode", "@values": ["live", "sandbox"] } },
+              { "field.date": { name: "cutoff" } },
+              { "field.time": { name: "window" } },
+              { "field.timestamp": { name: "since" } },
+              { "field.uuid": { name: "id" } },
+              { "field.uri": { name: "endpoint" } },
+              { "field.inet": { name: "bind" } },
+              { "field.duration": { name: "ttl" } },
+            ],
+          },
+        },
+      ]),
+    );
+    const group = root.children().filter(isMetaObject).find((o) => o.name === "All")!;
+    const field = (name: string) => group.fields().find((f) => f.name === name)!;
+
+    expect(validateSettingValue(field("slug"), "prod-eu")).toEqual([]);
+    expect(validateSettingValue(field("slug"), "X").length).toBeGreaterThanOrEqual(2);
+    expect(validateSettingValue(field("slug"), "")).not.toEqual([]);
+    expect(validateSettingValue(field("slug"), 42)).not.toEqual([]);
+
+    expect(validateSettingValue(field("email"), "ops@example.com")).toEqual([]);
+    expect(validateSettingValue(field("email"), "not-an-email")).not.toEqual([]);
+    expect(validateSettingValue(field("host"), "api.example.com")).toEqual([]);
+    expect(validateSettingValue(field("host"), "bad host!")).not.toEqual([]);
+
+    expect(validateSettingValue(field("port"), 8080)).toEqual([]);
+    expect(validateSettingValue(field("port"), 0)).not.toEqual([]);
+    expect(validateSettingValue(field("port"), 3.14)).not.toEqual([]);
+    expect(validateSettingValue(field("port"), "8080")).not.toEqual([]);
+
+    expect(validateSettingValue(field("enabled"), true)).toEqual([]);
+    expect(validateSettingValue(field("enabled"), "true")).not.toEqual([]);
+
+    expect(validateSettingValue(field("mode"), "live")).toEqual([]);
+    expect(validateSettingValue(field("mode"), "staging")).not.toEqual([]);
+
+    expect(validateSettingValue(field("cutoff"), "2026-02-28")).toEqual([]);
+    expect(validateSettingValue(field("cutoff"), "2026-02-30")).not.toEqual([]);
+    expect(validateSettingValue(field("window"), "09:30:00")).toEqual([]);
+    expect(validateSettingValue(field("window"), "25:00")).not.toEqual([]);
+    expect(validateSettingValue(field("since"), "2026-12-25T10:00:00Z")).toEqual([]);
+    expect(validateSettingValue(field("since"), "not-a-timestamp")).not.toEqual([]);
+    expect(validateSettingValue(field("id"), "123e4567-e89b-12d3-a456-426614174000")).toEqual([]);
+    expect(validateSettingValue(field("id"), "not-a-uuid")).not.toEqual([]);
+    expect(validateSettingValue(field("endpoint"), "https://api.example.com/v1")).toEqual([]);
+    expect(validateSettingValue(field("endpoint"), "not a uri")).not.toEqual([]);
+    expect(validateSettingValue(field("bind"), "127.0.0.1")).toEqual([]);
+    expect(validateSettingValue(field("bind"), "999.999.999.999")).not.toEqual([]);
+    expect(validateSettingValue(field("ttl"), "PT30S")).toEqual([]);
+    expect(validateSettingValue(field("ttl"), "30s")).not.toEqual([]);
+  });
+
+  test("validateSettingsGroup checks cross-field validators on a settings group", async () => {
+    const root = await loadModel(
+      withSettings([
+        {
+          "object.settings": {
+            name: "Pool",
+            children: [
+              { "field.int": { name: "minSize", "@default": 2 } },
+              { "field.int": { name: "maxSize", "@default": 10 } },
+              { "validator.comparison": { name: "bounds", "@left": "minSize", "@op": "lte", "@right": "maxSize" } },
+            ],
+          },
+        },
+      ]),
+    );
+    const group = root.children().filter(isMetaObject).find((o) => o.name === "Pool")!;
+    expect(validateSettingsGroup(group, new Map([["minSize", 2], ["maxSize", 10]]))).toEqual([]);
+    expect(validateSettingsGroup(group, new Map([["minSize", 20], ["maxSize", 10]]))).toHaveLength(1);
   });
 });

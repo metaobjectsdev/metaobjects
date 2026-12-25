@@ -335,13 +335,6 @@ export const RETIRED_VOCABULARY: readonly RetiredEntry[] = [
     migration: CLOUDFLARE_MIGRATION,
   },
   {
-    type: "app", subType: "*", attr: "settings",
-    since: "1.4.0",
-    why: "the values an app reads, beside the ones its grants give it, are installation facts",
-    replacedBy: "environments.<environment>.variables.<app> in .metaobjects/settings.json",
-    migration: CLOUDFLARE_MIGRATION,
-  },
-  {
     type: "resource", subType: "*", attr: "engine",
     since: "1.4.0",
     why: "the product a resource is kept in is an installation fact",

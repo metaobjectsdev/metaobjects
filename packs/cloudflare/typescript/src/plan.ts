@@ -857,8 +857,20 @@ class Planner {
         .map((k) => [nodeAddress(k.resource), k.provision!.node.name] as const),
     );
     for (const m of [head, ...others]) {
+      const workerBuildVars: string[] = [];
+      const pagesBuildSecrets: string[] = [];
       const ownResources = new Set(usesOf(m.app).map((u) => nodeAddress(u.resource)));
       for (const v of appVariables(this.settings, e.node, m.app, this.contract.get(nodeAddress(m.app)) ?? [], { provisions })) {
+        if (v.phase === "build") {
+          if (!pages) {
+            workerBuildVars.push(`\`${v.name}\``);
+            continue;
+          }
+          if (v.secret === true) {
+            pagesBuildSecrets.push(`\`${v.name}\``);
+            continue;
+          }
+        }
         // Only an app that uses the resource here (`usesOf`) reads it through the Worker's binding;
         // an app in another system holding a token on that resource gets its own variables instead.
         const binding = ownResources.has(v.of) ? bound.get(v.of) : undefined;
@@ -885,6 +897,16 @@ class Planner {
         if (read.key !== undefined && read.copy === undefined) {
           byHand.push(`\`${read.name}\` (key \`${read.key}\` in ${storeText(this.store(e.node, e.target, v.keySource, v.credential))}, which sync-secrets.sh cannot read)`);
         }
+      }
+      if (workerBuildVars.length > 0) {
+        e.facts.push(
+          `${what(m.app)} has build-time setting${workerBuildVars.length === 1 ? "" : "s"} ${workerBuildVars.join(", ")} (@phase: build): Wrangler vars and secrets are runtime bindings, not build-time variables, so this pack cannot pass them at build time.`,
+        );
+      }
+      if (pagesBuildSecrets.length > 0) {
+        e.facts.push(
+          `${what(m.app)} has build-time secret${pagesBuildSecrets.length === 1 ? "" : "s"} ${pagesBuildSecrets.join(", ")} (@phase: build): deploy.sh does not export secrets for the build; pass ${pagesBuildSecrets.length === 1 ? "it" : "them"} in the build environment by hand.`,
+        );
       }
     }
     for (const [name, { consumeOnly, vars }] of [...throughBinding].sort(([a], [b]) => cmp(a, b))) {

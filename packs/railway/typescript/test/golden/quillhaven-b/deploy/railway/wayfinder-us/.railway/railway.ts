@@ -41,6 +41,9 @@ export default defineRailway((ctx) => {
             DB_PASSWORD: preserve(), // key WAYFINDER_SOLVER_DB_PASSWORD, in store railway
             DB_PORT: databases["wayfinder-db"].env.PGPORT, // the port of Wayfinder.db
             DB_USERNAME: "wayfinder_solver", // the username of Wayfinder.db
+            ROUTING_MAPS_API_KEY: preserve(), // key ROUTING_MAPS_API_KEY, in store partners
+            ROUTING_MAX_STOPS: "500", // the maxStops of Routing
+            ROUTING_TENANT_ID: "quillhaven-prod", // the tenantId of Routing
             RELEASE_PROJECT: "corvid::wayfinder::Wayfinder", // the system
             RELEASE_APP: "corvid::wayfinder::Wayfinder.nightlySolve", // the app
             RELEASE_ENVIRONMENT: "Production", // the environment
@@ -66,6 +69,9 @@ export default defineRailway((ctx) => {
             DB_PASSWORD: preserve(), // key WAYFINDER_PLANNER_DB_PASSWORD, in store railway
             DB_PORT: databases["wayfinder-db"].env.PGPORT, // the port of Wayfinder.db
             DB_USERNAME: "wayfinder_planner", // the username of Wayfinder.db
+            ROUTING_MAPS_API_KEY: preserve(), // key ROUTING_MAPS_API_KEY, in store partners
+            ROUTING_MAX_STOPS: "500", // the maxStops of Routing
+            ROUTING_TENANT_ID: "quillhaven-prod", // the tenantId of Routing
             RELEASE_PROJECT: "corvid::wayfinder::Wayfinder", // the system
             RELEASE_APP: "corvid::wayfinder::Wayfinder.planner", // the app
             RELEASE_ENVIRONMENT: "Production", // the environment

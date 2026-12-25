@@ -265,6 +265,89 @@ describe("existing resources, physical names, backups and settingsKeys", () => {
     expect(keys?.resource).toContain("provision");
     expect(keys?.resource).toContain("name");
   });
+
+  test("app @settings reaches Workers and Pages per environment, with secrets in secrets.required/sync-secrets.sh and @phase: build notes", async () => {
+    const { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders } = await import("@metaobjectsdev/metadata");
+    const { configProvider } = await import("@metaobjectsdev/pack-config");
+    const { provider: deliveryProvider } = await import("@metaobjectsdev/pack-delivery");
+    const { provider: cloudflareProvider } = await import("../src/index.js");
+
+    const yaml = `
+metadata:
+  package: acme
+  children:
+    - organization.company: { name: Acme }
+    - location.jurisdiction: { name: Anywhere, countries: [US], children: [ { location.region: { name: Edge } } ] }
+    - environment.stage: { name: Production, owner: Acme, purpose: production }
+    - environment.stage: { name: Staging, owner: Acme, purpose: staging }
+    - object.settings:
+        name: AppCfg
+        children:
+          - field.string: { name: tenantId, required: true }
+          - field.string: { name: apiKey, required: true, secret: true }
+          - field.string: { name: buildTag, phase: build, default: dev }
+          - field.string: { name: npmToken, phase: build, secret: true }
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - app.service:
+              name: api
+              settings: [AppCfg]
+          - app.client:
+              name: web
+              shell: browser
+              settings: [AppCfg]
+              children:
+                - build.static: { name: b, directory: dist, command: "npm run build" }
+    - deployment.system: { name: shop-prod, system: Shop, environment: Production, locations: [Anywhere.Edge] }
+    - deployment.system: { name: shop-stg, system: Shop, environment: Staging, locations: [Anywhere.Edge] }
+`;
+    const registry = composeRegistry([...coreProviders, configProvider, deliveryProvider, cloudflareProvider]);
+    const res = await new MetaDataLoader({ registry, strict: true }).load([new InMemoryStringSource(yaml, { id: "meta.yaml", format: "yaml" })]);
+    expect(res.errors).toEqual([]);
+
+    const settings = await settingsFrom(
+      JSON.stringify({
+        platforms: { cf: { emitter: "wrangler" } },
+        targets: { edge: { platform: "cf", country: "US", accountId: "0123456789abcdef0123456789abcdef", token: "CF_TOKEN" } },
+        placement: [{ location: "Anywhere.Edge", target: "edge" }],
+        secrets: { stores: { inf: { product: "infisical", project: "shop" } }, generated: { cf: "inf" }, adopted: "inf", default: "inf" },
+        environments: {
+          Production: {
+            apps: {
+              "acme::Shop.api": { name: "shop-api", main: "src/index.ts", compatibilityDate: "2026-07-01" },
+              "acme::Shop.web": { name: "shop-web", branch: "main" },
+            },
+            settings: { "acme::AppCfg.tenantId": "prod-tenant", "acme::AppCfg.buildTag": "prod-build" },
+          },
+          Staging: {
+            apps: {
+              "acme::Shop.api": { name: "shop-api-stg", main: "src/index.ts", compatibilityDate: "2026-07-01" },
+              "acme::Shop.web": { name: "shop-web", branch: "staging" },
+            },
+            settings: { "acme::AppCfg.tenantId": "stg-tenant" },
+          },
+        },
+      }),
+    );
+    const files = new Map(cloudflareTree(res.root, settings, "ab".repeat(32)).map((f) => [f.path, f.content] as const));
+    const wrangler = files.get("deploy/cf/shop-api/wrangler.jsonc")!;
+    expect(wrangler).toContain('"APP_CFG_TENANT_ID": "prod-tenant"');
+    expect(wrangler).toContain('"APP_CFG_TENANT_ID": "stg-tenant"');
+    expect(wrangler).toContain('"APP_CFG_API_KEY"');
+    expect(wrangler).not.toContain("APP_CFG_BUILD_TAG");
+    const syncApi = files.get("deploy/cf/shop-api/sync-secrets.sh")!;
+    expect(syncApi).toContain("APP_CFG_API_KEY");
+    const deployWeb = files.get("deploy/cf/shop-web/deploy.sh")!;
+    expect(deployWeb).toContain("export APP_CFG_TENANT_ID=prod-tenant");
+    expect(deployWeb).toContain("export APP_CFG_TENANT_ID=stg-tenant");
+    expect(deployWeb).toContain("export APP_CFG_BUILD_TAG=prod-build");
+    expect(deployWeb).toContain("export APP_CFG_BUILD_TAG=dev");
+    const unexpressed = files.get("deploy/cf/unexpressed.md")!;
+    expect(unexpressed).toContain("Wrangler vars and secrets are runtime bindings, not build-time variables");
+    expect(unexpressed).toContain("`APP_CFG_NPM_TOKEN` (@phase: build): deploy.sh does not export secrets for the build");
+  });
 });
 
 describe("job triggers and healthCommand", () => {

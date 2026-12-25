@@ -110,6 +110,7 @@ export {
   type ResourceOnTarget,
 } from "./settings-rules.js";
 export {
+  AppSettingsError,
   appVariables,
   isExistingResource,
   publicHosts,
@@ -132,6 +133,7 @@ export {
   roleName,
   roleSecretKey,
   variableCredential,
+  variableSetting,
   type DeliveryNames,
   type KeySource,
   type NameApp,

@@ -659,7 +659,7 @@ function appService(p: Project, a: App, u: Unit, stack: Stack, byAddress: Readon
       .filter((r) => r.kept.provision !== undefined)
       .map((r) => [nodeAddress(r.node), r.kept.provision!.node.name] as const),
   );
-  const vars = appVariables(settings, p.environment, app, a.names?.variables ?? [], { provisions });
+  const vars = appVariables(settings, p.environment, app, a.names?.variables ?? [], { provisions }).filter((v) => v.phase !== "build");
   const environment = [...vars.map((v) => [v.name, variableValue(p, a, v, byAddress, settings)] as const), ...releaseVariables(p, app)];
   lines.push("    environment:", ...environment.sort(([x], [y]) => cmp(x, y)).map(([name, value]) => `      ${yamlKey(name)}: ${yamlString(value)}`));
   const deps = [...new Set(vars.map((v) => byAddress.get(v.of)).filter((r): r is Resource => r !== undefined && started(r)))].sort((x, y) =>
@@ -1087,18 +1087,35 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
 // ---------------------------------------------------------------------------------------------
 
 /** Builds one app's image with the labels that say what it was built from. */
-function buildSh(p: Project, project: string): string | undefined {
+function buildSh(p: Project, settings: Settings, project: string): string | undefined {
   const apps = p.apps.filter(served);
   if (apps.length === 0) return undefined;
   const checks = stampChecks(p.environment, apps.map((a) => a.values));
   const stamp = `sh "$here/${stampFrom(p.dir)}"`;
   const owner = ownerOf(p.system);
   const names = apps.map((a) => a.service).join("|");
+  const provisions = new Map(
+    p.resources
+      .filter((r) => r.kept.provision !== undefined)
+      .map((r) => [nodeAddress(r.node), r.kept.provision!.node.name] as const),
+  );
+  const buildArgsByApp = new Map<App, readonly NameVariable[]>(
+    apps.map((a) => {
+      const build = readBuild(a.node);
+      if (build?.kind !== BUILD_SUBTYPE_DOCKERFILE) return [a, []] as const;
+      const bvars = appVariables(settings, p.environment, a.node, a.names?.variables ?? [], { provisions }).filter(
+        (v) => v.phase === "build" && v.secret !== true && v.value !== undefined,
+      );
+      return [a, bvars] as const;
+    }),
+  );
+  const hasAnyBuildArgs = [...buildArgsByApp.values()].some((xs) => xs.length > 0);
   const cases = apps.flatMap((a) => {
     const build = readBuild(a.node);
     const prefix = `${upper(p.system.name)}_${upper(a.node.name)}`;
     const tag = settingValue(a.values, "tag");
     const file = build?.kind === BUILD_SUBTYPE_DOCKERFILE;
+    const bvars = buildArgsByApp.get(a) ?? [];
     return [
       `  ${a.service})`,
       `    app=${shellWord(nodeAddress(a.node))}`,
@@ -1106,6 +1123,9 @@ function buildSh(p: Project, project: string): string | undefined {
       ...(build?.repository !== undefined
         ? [`    repository=${imageName(a.node, build.repository)}`, `    tag=${tag !== undefined ? imageName(a.node, build.repository, tag).slice(build.repository.length + 1) : `\${${prefix}_TAG:-}`}`]
         : [`    image=\${${prefix}_IMAGE:?the image to build, with its tag}`]),
+      ...(bvars.length > 0
+        ? [`    build_args=(${bvars.map((v) => `--build-arg ${shellWord(`${v.name}=${v.value!}`)}`).join(" ")})`]
+        : []),
       ...(file
         ? [
             "    if [ $# -eq 0 ]; then",
@@ -1150,6 +1170,7 @@ function buildSh(p: Project, project: string): string | undefined {
     "image=",
     "repository=",
     "tag=",
+    ...(hasAnyBuildArgs ? ["build_args=()"] : []),
     'case "$service" in',
     ...cases,
     "  *) usage ;;",
@@ -1181,6 +1202,7 @@ function buildSh(p: Project, project: string): string | undefined {
     '  --label "org.opencontainers.image.version=$RELEASE_VERSION" \\',
     '  --label "org.opencontainers.image.created=$RELEASE_CREATED" \\',
     `  --label "${LABEL_MODEL}=$RELEASE_MODEL" \\`,
+    ...(hasAnyBuildArgs ? ['  "${build_args[@]}" \\'] : []),
     '  --tag "$image" "$@"',
     'if [ "$push" = yes ]; then docker push "$image"; fi',
     `printf 'built %s, version %s, from commit %s\\n' "$image" "$RELEASE_VERSION" "$RELEASE_COMMIT"`,
@@ -1498,6 +1520,27 @@ function collectFacts(p: Project, settings: Settings, estateKept: readonly Resou
     if (routePaths.length > 0) {
       p.facts.push(`app.${a.node.subType} ${local(a.node)} has route paths (${routePaths.join(", ")}) in the settings: Compose has no reverse proxy, so configure path routing on the proxy by hand.`);
     }
+    const provisions = new Map(
+      p.resources
+        .filter((r) => r.kept.provision !== undefined)
+        .map((r) => [nodeAddress(r.node), r.kept.provision!.node.name] as const),
+    );
+    const buildVars = appVariables(settings, p.environment, a.node, a.names?.variables ?? [], { provisions }).filter((v) => v.phase === "build");
+    if (buildVars.length > 0) {
+      const build = readBuild(a.node);
+      if (build?.kind === BUILD_SUBTYPE_DOCKERFILE) {
+        const secrets = buildVars.filter((v) => v.secret === true);
+        if (secrets.length > 0) {
+          p.facts.push(
+            `app.${a.node.subType} ${local(a.node)} has build-time secret${secrets.length === 1 ? "" : "s"} ${secrets.map((v) => `\`${v.name}\``).join(", ")} (@phase: build): build.sh does not pass secrets via --build-arg (which persists in image layers); pass ${secrets.length === 1 ? "it" : "them"} with Docker BuildKit --secret when building.`,
+          );
+        }
+      } else {
+        p.facts.push(
+          `app.${a.node.subType} ${local(a.node)} has build-time setting${buildVars.length === 1 ? "" : "s"} ${buildVars.map((v) => `\`${v.name}\``).join(", ")} (@phase: build): ${build?.kind === "image" ? "it runs a pre-built image" : "it declares no build.dockerfile"}, so Compose cannot pass build variables.`,
+        );
+      }
+    }
     processFacts(p, a);
     const schedule = stringAttr(a.node, APP_ATTR_SCHEDULE);
     if (isJob(a)) {
@@ -1576,7 +1619,7 @@ export function composeTree(root: MetaRoot, settings: Settings, modelHash: strin
       }
     }
     files.push({ path: `${p.dir}/deploy.sh`, content: deploySh(p, sh !== undefined, send, project) });
-    const build = buildSh(p, project);
+    const build = buildSh(p, settings, project);
     if (build !== undefined) files.push({ path: `${p.dir}/build.sh`, content: build });
     if (controlled(p).length > 0) files.push({ path: `${p.dir}/${FILE_CONTROL}`, content: controlSh(p) });
     collectFacts(p, settings, estate.resources);
