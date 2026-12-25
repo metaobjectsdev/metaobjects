@@ -106,6 +106,8 @@ export type SettingValue = z.infer<typeof SettingValue>;
 const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const VARIABLE_NAME_TEXT = "an environment variable's name has letters, digits and _, and does not start with a digit";
 
+const PHYSICAL_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+
 /** A node's settings: a flat record of plain values (`replicas`, `memoryMb`, `instanceClass`). */
 const NodeSettings = z.record(Name, SettingValue);
 
@@ -157,11 +159,11 @@ function checkResourceSettings(record: Record<string, unknown>, ctx: z.Refinemen
   }
   if (Object.hasOwn(record, SETTING_RESOURCE_NAME)) {
     const v = record[SETTING_RESOURCE_NAME];
-    if (typeof v !== "string" || v.trim() === "") {
+    if (typeof v !== "string" || !PHYSICAL_NAME.test(v)) {
       ctx.addIssue({
         code: "custom",
         path: [SETTING_RESOURCE_NAME],
-        message: `${SETTING_RESOURCE_NAME} must be a non-empty string`,
+        message: `${SETTING_RESOURCE_NAME} must be letters, digits, _, . and -, not starting with . or - (got ${JSON.stringify(v)})`,
       });
     }
   }

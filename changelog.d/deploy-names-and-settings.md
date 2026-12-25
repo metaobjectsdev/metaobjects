@@ -5,7 +5,8 @@
     may omit a login or secret variable where the platform supplies identity (noting it in
     `unexpressed.md`). Every deploy pack (`compose`, `railway`, `cloudflare`, `systemd`) now reads
     `name` on a resource or provision and wires that physical name into app variables and created
-    resources.
+    resources. A `name` holds letters, digits, `_`, `.` and `-` only and does not start with `.` or
+    `-`, because it reaches generated scripts and file paths; anything else is `ERR_SETTINGS_INVALID`.
   - **Existing resources (`provision: "existing"`):** a reserved `provision` key (`"create"` default,
     or `"existing"`; any other value is refused with `ERR_SETTINGS_INVALID`) tells Compose, Railway,
     Cloudflare and systemd to omit creation, backup and removal while still wiring addresses and

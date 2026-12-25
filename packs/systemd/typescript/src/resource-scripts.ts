@@ -211,7 +211,7 @@ esac
 mv "$out.partial" "$out"
 printf '%s: backed up to %s\n' "$NAME" "$out"
 # Keeps backups written in the last $BACKUP_DAYS days, and always the newest one.
-newest="$(find "$here/${BACKUPS_DIR}" -maxdepth 1 -type f ! -name '*.partial' -printf '%T@ %f\n' | LC_ALL=C sort -rn | head -n 1 | cut -d' ' -f2-)"
+newest="\${out##*/}"
 find "$here/${BACKUPS_DIR}" -maxdepth 1 -type f ! -name '*.partial' -mmin "+$((BACKUP_DAYS * 1440))" -printf '%f\n' |
   while read -r old; do [ "$old" = "$newest" ] || rm -f "$here/${BACKUPS_DIR}/$old"; done
 `.replaceAll("\\${", "${");

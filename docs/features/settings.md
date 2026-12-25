@@ -63,7 +63,7 @@ see `packs/systemd/README.md`):
 
 | Key | Means |
 |---|---|
-| `name` | The resource's physical name in this environment (database, bucket, queue or volume name), overriding the default from `names.json`; the app's variable then holds this name |
+| `name` | The resource's physical name in this environment (database, bucket, queue or volume name), overriding the default from `names.json`; the app's variable then holds this name. Letters, digits, `_`, `.` and `-` only, not starting with `.` or `-`; anything else is refused |
 | `provision` | `"create"` (default) or `"existing"`; any other value is refused. When `"existing"`, every deploy pack omits creation, backup and removal and still wires its address and names |
 | `backupSchedule` | Five-field cron expression in UTC for scheduled backups (replaces `backup`, which is refused naming `backupSchedule`) |
 | `backupDays` | Whole number of days backups are kept; `0` turns backups off (replaces `keepBackups`, which is refused naming `backupDays`). Platforms that cannot configure backups note them in `unexpressed.md` |

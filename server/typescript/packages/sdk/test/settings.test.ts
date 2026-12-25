@@ -448,6 +448,13 @@ describe("what a settings file may not say", () => {
     expect(await load({ ...minimal, environments: { Production: { provisions: { "s-db": { provision: "external" } } } } })).toBe("ERR_SETTINGS_INVALID");
   });
 
+  test("a resource's physical name must be safe to write into a script or a file path", async () => {
+    const named = (name: string) => load({ ...minimal, resources: { "x::S.db": { name } } });
+    for (const name of ["shop_prod", "shop-prod-documents", "events.fifo"]) expect(await named(name)).toBe("resolved");
+    for (const name of ["", "my db", "a;id", "$(id)", "../evil", "a/b", "-rf"]) expect(await named(name)).toBe("ERR_SETTINGS_INVALID");
+    expect(await load({ ...minimal, environments: { Production: { provisions: { "s-db": { name: "a;id" } } } } })).toBe("ERR_SETTINGS_INVALID");
+  });
+
   test("old backup spellings are refused with a message naming the new ones", async () => {
     await expect(loadSettingsFile(join(await dirWith({ "s.json": { ...minimal, resources: { "x::S.db": { backup: "0 3 * * *" } } } }), "s.json"))).rejects.toThrow("backupSchedule");
     await expect(loadSettingsFile(join(await dirWith({ "s.json": { ...minimal, resources: { "x::S.db": { keepBackups: 7 } } } }), "s.json"))).rejects.toThrow("backupDays");

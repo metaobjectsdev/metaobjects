@@ -232,7 +232,7 @@ export function hostResources(
     if (owner !== undefined && (typeof owner !== "string" || !ACCOUNT_PATTERN.test(owner))) invalid(RESOURCE_SETTING_USER, "give the name of an account on the host");
     const database = physicalName ?? names.get(nodeAddress(node))?.database;
     if (kind === "sqlite" && (database === undefined || !FILE_WORD.test(database))) {
-      invalid(physicalName !== undefined ? SETTING_RESOURCE_NAME : "product", `the database name ${JSON.stringify(database)} cannot name a SQLite file`);
+      invalid("product", `the database name ${JSON.stringify(database)} cannot name a SQLite file`);
     }
     if (!valid || ((backupDays as number) > 0 && (calendar === undefined || "why" in calendar))) continue;
     out.push({
