@@ -159,6 +159,7 @@ export {
   defaultIsExpressionRule,
   hasStartingValue,
   isCurrentTimestampExpression,
+  isParenthesizedSql,
   plainDefault,
 } from "./persistence/db/default-expression.js";
 export * from "./presentation/view/view-constants.js";

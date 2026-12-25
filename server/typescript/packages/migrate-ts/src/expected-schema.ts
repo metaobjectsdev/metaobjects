@@ -28,6 +28,7 @@ import {
   IDENTITY_ATTR_USING,
   IDENTITY_ATTR_CONSTRAINT_NAME,
   FIELD_ATTR_DEFAULT,
+  databaseDefaultExpression,
   FIELD_ATTR_AUTO_SET,
   AUTO_SET_ON_CREATE,
   AUTO_SET_ON_UPDATE,
@@ -81,7 +82,7 @@ import {
   type ExprNode,
 } from "@metaobjectsdev/metadata";
 import type { SqlType } from "./sql-type.js";
-import type {
+import type { ColumnDefault,
   Dialect, SchemaSnapshot, TableDescriptor, ColumnDescriptor, IndexDescriptor, FkDescriptor,
   CheckDescriptor, ViewDescriptor,
 } from "./types.js";
@@ -589,7 +590,7 @@ export function buildExpectedSchemaWithProvenance(
         }
         // `now()` is Postgres-only; SQLite has no such function, so a
         // `DEFAULT now()` (the @autoSet insert-time default, and any authored
-        // @default "now()") makes the emitted CREATE TABLE un-appliable
+        // @dbDefault "now()") makes the emitted CREATE TABLE un-appliable
         // (`near "(": syntax error`). Normalize to the SQL-standard
         // CURRENT_TIMESTAMP *here* — not at emit time — so all three layers
         // agree: emit renders `DEFAULT CURRENT_TIMESTAMP`, sqlite stores that
@@ -1865,19 +1866,15 @@ export function uncoveredForeignKeyColumns(t: Pick<TableDescriptor, "primaryKey"
 
 
 /**
- * `@default: "now"`: the current time. Not a literal, because Postgres converts the literal
- * `'now'` to a timestamp once, when the column's DEFAULT is created, and every row then gets the
- * table's creation time.
+ * A `@dbDefault` as a column default. A lone SQL literal (`'open'`, `0`, `true`) is one:
+ * introspection reads it back as a literal, so an expression here would drift forever.
  */
-const BARE_NOW_DEFAULT = /^now$/i;
-
-const EXPR_DEFAULT_PATTERNS = [
-  /^current_timestamp$/i,
-  /^now\(\)$/i,
-  /^current_date$/i,
-  /^current_time$/i,
-  /\(\)/,                             // anything function-like
-];
+function databaseDefault(expression: string): ColumnDefault {
+  const quoted = /^'((?:[^']|'')*)'$/.exec(expression);
+  if (quoted !== null) return { kind: "literal", value: quoted[1]!.replace(/''/g, "'") };
+  if (/^(?:-?\d+(?:\.\d+)?|true|false)$/i.test(expression)) return { kind: "literal", value: expression.toLowerCase() };
+  return { kind: "expr", value: expression };
+}
 
 /**
  * The declared start and name of an increment key's sequence (identity.primary
@@ -1911,7 +1908,10 @@ function buildColumn(
     nullable: !isPk && !fieldIsRequired,
   };
 
-  if (typeof defaultRaw === "string") {
+  const expression = databaseDefaultExpression(field);
+  if (expression !== undefined) {
+    col.default = databaseDefault(expression);
+  } else if (typeof defaultRaw === "string") {
     // An INT-BACKED enum's @default names a MEMBER SYMBOL, but the column holds the
     // mapped integer — emitting `DEFAULT 'DRAFT'` on an `integer` column is
     // un-appliable DDL. Lower it through the map. The member is already validated
@@ -1946,14 +1946,7 @@ function buildColumn(
       // codegen emits `.default("")` and the DB gets `DEFAULT ''`, so dropping it here
       // (a falsy `.length > 0` check) made the column drift forever on sqlite/d1 and
       // disagree with codegen. Keep it as a literal; only `undefined` means "no default".
-      if (BARE_NOW_DEFAULT.test(defaultRaw)) {
-        // The current time, as `@autoSet` spells it and codegen's column mapper reads it.
-        // As a literal, Postgres would turn `DEFAULT 'now'` into the table's creation time.
-        col.default = { kind: "expr", value: "now()" };
-      } else {
-        const isExpr = defaultRaw.length > 0 && EXPR_DEFAULT_PATTERNS.some((re) => re.test(defaultRaw));
-        col.default = { kind: isExpr ? "expr" : "literal", value: defaultRaw };
-      }
+      col.default = { kind: "literal", value: defaultRaw };
     }
   } else if (typeof defaultRaw === "boolean" || typeof defaultRaw === "number") {
     col.default = { kind: "literal", value: String(defaultRaw) };
@@ -1962,7 +1955,7 @@ function buildColumn(
     // insert, "onUpdate" on every write. Both need an insert-time DEFAULT so a
     // NOT NULL timestamp populates without an explicit value. (The per-update
     // refresh for "onUpdate" is the ORM/trigger's job, not the column default.)
-    // An explicit @default always wins, so this only applies when none was set.
+    // An explicit @default or @dbDefault always wins, so this only applies when none was set.
     // ADR-0039: resolving — @autoSet may be inherited via extends.
     const autoSet = field.attr(FIELD_ATTR_AUTO_SET);
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {

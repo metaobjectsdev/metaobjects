@@ -98,3 +98,15 @@ export const defaultIsExpressionRule: ModelRule = {
     return out;
   },
 };
+
+/** True when one pair of parentheses encloses the whole expression, so `(a) || (b)` is false. */
+export function isParenthesizedSql(expression: string): boolean {
+  if (!expression.startsWith("(")) return false;
+  const bare = expression.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"/g, (quoted) => "x".repeat(quoted.length));
+  let depth = 0;
+  for (let i = 0; i < bare.length; i++) {
+    if (bare[i] === "(") depth++;
+    else if (bare[i] === ")" && --depth === 0) return i === bare.length - 1;
+  }
+  return false;
+}

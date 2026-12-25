@@ -15,6 +15,9 @@
 import { test, expect, beforeAll, afterAll, describe } from "bun:test";
 import { Pool } from "pg";
 import { Kysely, PostgresDialect, sql } from "kysely";
+import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
+import { emit } from "../../src/emit/index.js";
+import { buildExpectedSchema } from "../../src/expected-schema.js";
 import { introspectPostgres } from "../../src/introspect/postgres.js";
 import { diff } from "../../src/diff/index.js";
 import { postgresExprCanonProbe } from "../../src/expr-canon-probe.js";
@@ -90,6 +93,36 @@ describe("column DEFAULT canon (live PG)", () => {
 
   test("with the probe, NOW(), current_date, a date literal, 1e3, 007 and a composite expression read clean", async () => {
     expect(await defaultChanges(db, AUTHORED, true)).toEqual([]);
+  });
+
+  test("a model's @dbDefault and its look-alike @default apply, fill a row, and re-diff clean", async () => {
+    const schema = "db_default_t";
+    const model = JSON.stringify({ "metadata.root": { package: "acme", children: [{ "object.entity": { name: "Memo", children: [
+      { "source.rdb": { "@table": "memos", "@schema": schema } },
+      { "field.long": { name: "id" } },
+      { "field.string": { name: "title", "@default": "Untitled()" } },
+      { "field.timestamp": { name: "stampedAt", "@dbDefault": "CURRENT_TIMESTAMP(3)" } },
+      { "field.string": { name: "joined", "@dbDefault": "'a' || 'b'" } },
+      { "field.uuid": { name: "token", "@dbDefault": "gen_random_uuid()" } },
+      { "identity.primary": { name: "id", "@fields": ["id"], "@generation": "increment" } },
+    ] } }] } });
+    const root = (await new MetaDataLoader().load([new InMemoryStringSource(model)])).root;
+    const expected = buildExpectedSchema(root, { dialect: "postgres" });
+    const run = async () => diff({
+      expected, actual: await introspectPostgres(db, { schemas: [schema] }), dialect: "postgres", scopeSchemas: [schema],
+      exprCanonProbe: postgresExprCanonProbe(db),
+    });
+    await sql.raw(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).execute(db);
+    try {
+      await sql.raw(emit((await run()).changes, { dialect: "postgres", expectedSchema: expected }).up).execute(db);
+      const { rows } = await sql.raw<Record<string, unknown>>(`INSERT INTO ${schema}.memos DEFAULT VALUES RETURNING *`).execute(db);
+      expect(rows[0]).toMatchObject({ title: "Untitled()", joined: "ab" });
+      expect(rows[0]!["stamped_at"]).toBeInstanceOf(Date);
+      expect(rows[0]!["token"]).toMatch(/^[0-9a-f-]{36}$/);
+      expect((await run()).changes).toEqual([]);
+    } finally {
+      await sql.raw(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).execute(db);
+    }
   });
 
   test("a real default change is still reported", async () => {

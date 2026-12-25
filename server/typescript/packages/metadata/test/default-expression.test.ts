@@ -11,6 +11,7 @@ import {
   hasStartingValue,
   plainDefault,
   rewriteDocument,
+  isParenthesizedSql,
 } from "../src/index.js";
 import { rewriteYamlDocument } from "../src/core/vocabulary-rewrite-yaml.js";
 import { MetaDataLoader } from "../src/loader/meta-data-loader.js";
@@ -100,4 +101,9 @@ describe("meta upgrade", () => {
       .replace('"default": "NOW()"', '"dbDefault": "NOW()"'));
     expect(rewriteYamlDocument(source, { maxVersion: "1.3.6" }).text).toBe(source);
   });
+});
+
+test("isParenthesizedSql wants one pair around the whole expression", () => {
+  for (const yes of ["(a)", "((a) || (b))", "(')' || a)"]) expect(isParenthesizedSql(yes)).toBe(true);
+  for (const no of ["a", "f(a)", "(a) || (b)", "('(' || a", "(a) b"]) expect(isParenthesizedSql(no)).toBe(false);
 });
