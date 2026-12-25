@@ -320,6 +320,8 @@ def _lookup_related_rows(
     d: M2mDescriptor,
     target_subtype: str | None,
     target_discriminator_field: dict[str, str],
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[dict[str, Any]]:
     junction = seed.get(_JUNCTION_SEED_KEY[d.junction_table], [])
     related_ids = _related_ids(junction, source_id, d)
@@ -334,7 +336,10 @@ def _lookup_related_rows(
     effective_subtype = target_subtype if target_subtype is not None else d.target_discriminator
     if disc_field is not None and effective_subtype is not None:
         rows = [r for r in rows if r.get(disc_field) == effective_subtype]
-    return rows
+    rows.sort(key=lambda r: r.get(d.target_pk_column))
+    if limit is not None:
+        return rows[offset : offset + limit]
+    return rows[offset:]
 
 
 # ---------------------------------------------------------------------------
@@ -387,24 +392,38 @@ class InMemoryM2mRepository:
 
     # --- M:N finders: resolved dynamically so any find_related_<rel> the
     #     generated router declares dispatches to the descriptor join. A
-    #     TPH-target relation (e.g. Post.reviewers) calls with one extra
-    #     positional `target_subtype` argument — captured via *rest. ---
+    #     TPH-target relation (e.g. Post.reviewers) passes `target_subtype`
+    #     before `(limit, offset)`. ---
     def __getattr__(self, name: str) -> Any:
         prefix = "find_related_"
         if name.startswith(prefix):
             relation = name[len(prefix):]
             descriptor = self._by_relation.get(relation)
             if descriptor is not None:
-                return lambda source_id, *rest, _d=descriptor: self._join(
-                    source_id, _d, rest[0] if rest else None
-                )
+                def _dispatch(source_id: Any, *rest: Any, _d: M2mDescriptor = descriptor) -> list[dict[str, Any]]:
+                    if len(rest) == 3:
+                        target_subtype, limit, offset = rest
+                    elif len(rest) == 2:
+                        target_subtype, limit, offset = None, rest[0], rest[1]
+                    elif len(rest) == 1:
+                        target_subtype, limit, offset = rest[0], None, 0
+                    else:
+                        target_subtype, limit, offset = None, None, 0
+                    return self._join(source_id, _d, target_subtype, limit, offset)
+                return _dispatch
         raise AttributeError(name)
 
     def _join(
-        self, source_id: Any, d: M2mDescriptor, target_subtype: str | None = None
+        self,
+        source_id: Any,
+        d: M2mDescriptor,
+        target_subtype: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         return _lookup_related_rows(
-            self._seed, source_id, d, target_subtype, self._target_discriminator_field
+            self._seed, source_id, d, target_subtype, self._target_discriminator_field,
+            limit=limit, offset=offset,
         )
 
 
@@ -490,9 +509,17 @@ class InMemoryTphM2mRepository:
             relation = name[len(prefix):]
             descriptor = self._by_relation.get(relation)
             if descriptor is not None:
-                return lambda subtype, source_id, *rest, _d=descriptor: self._join(
-                    subtype, source_id, _d, rest[0] if rest else None
-                )
+                def _dispatch(subtype: str | None, source_id: Any, *rest: Any, _d: M2mDescriptor = descriptor) -> list[dict[str, Any]]:
+                    if len(rest) == 3:
+                        target_subtype, limit, offset = rest
+                    elif len(rest) == 2:
+                        target_subtype, limit, offset = None, rest[0], rest[1]
+                    elif len(rest) == 1:
+                        target_subtype, limit, offset = rest[0], None, 0
+                    else:
+                        target_subtype, limit, offset = None, None, 0
+                    return self._join(subtype, source_id, _d, target_subtype, limit, offset)
+                return _dispatch
         raise AttributeError(name)
 
     def _join(
@@ -501,6 +528,8 @@ class InMemoryTphM2mRepository:
         source_id: Any,
         d: M2mDescriptor,
         target_subtype: str | None,
+        limit: int | None = None,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         # Rule (c), belt-and-braces: the generated route already refuses to reach
         # here for a mismatched id (its own composed find_by_id gate), but this
@@ -509,7 +538,8 @@ class InMemoryTphM2mRepository:
         if self.find_by_id(subtype, source_id) is None:
             return []
         return _lookup_related_rows(
-            self._seed, source_id, d, target_subtype, self._target_discriminator_field
+            self._seed, source_id, d, target_subtype, self._target_discriminator_field,
+            limit=limit, offset=offset,
         )
 
 

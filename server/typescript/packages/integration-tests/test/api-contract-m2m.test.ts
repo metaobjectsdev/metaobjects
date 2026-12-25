@@ -22,6 +22,7 @@ import { OUTPUT_LAYOUTS, postgresFor } from "../src/output-layout.ts";
 import { startM2mServer, type M2mServerHandle } from "../src/api-contract-m2m-server.ts";
 import {
   startGeneratedM2mServer,
+  type ExtraPostTags,
   type GeneratedM2mServerHandle,
   type M2mSeed,
 } from "../src/api-contract-m2m-generated-server.ts";
@@ -29,7 +30,7 @@ import {
 const SEED = JSON.parse(readFileSync(join(API_CONTRACT_M2M_DIR, "seed.json"), "utf8")) as M2mSeed;
 const META_PATH = join(API_CONTRACT_M2M_DIR, "meta.json");
 
-interface Lane { baseUrl: string; applySeed(s: M2mSeed): Promise<void>; close(): Promise<void>; }
+interface Lane { baseUrl: string; applySeed(s: M2mSeed, extraPostTags?: ExtraPostTags): Promise<void>; close(): Promise<void>; }
 
 describe("api contract M:N — hand-rolled reference lane", () => {
   for (const scenario of loadScenarios(API_CONTRACT_M2M_SCENARIOS_DIR)) {
@@ -38,7 +39,7 @@ describe("api contract M:N — hand-rolled reference lane", () => {
       let server: M2mServerHandle | null = null;
       try {
         server = await startM2mServer(pg.connectionUri);
-        await server.applySeed(SEED);
+        await server.applySeed(SEED, scenario.setup?.extraPostTags);
         await runScenario(scenario, server);
       } finally {
         if (server) await server.close();
@@ -56,7 +57,7 @@ for (const lane of API_LANES) for (const layout of OUTPUT_LAYOUTS) describe(`api
       let server: GeneratedM2mServerHandle | null = null;
       try {
         server = await startGeneratedM2mServer(pg.connectionUri, META_PATH, layout, lane);
-        await server.applySeed(SEED);
+        await server.applySeed(SEED, scenario.setup?.extraPostTags);
         await runScenario(scenario, server, openApiCheck("m2m"));
       } finally {
         if (server) await server.close();

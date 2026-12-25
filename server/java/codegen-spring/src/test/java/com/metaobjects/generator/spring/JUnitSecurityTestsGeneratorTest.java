@@ -391,7 +391,7 @@ public class JUnitSecurityTestsGeneratorTest {
                         @Override public Optional<ItemDto> update(Long id, ItemDto dto) { return Optional.empty(); }
                         @Override public Optional<ItemDto> patch(Long id, ItemPatch patch) { return Optional.empty(); }
                         @Override public boolean delete(Long id) { return false; }
-                        @Override public List<TagDto> findTags(Long id) { return List.of(); }
+                        @Override public List<TagDto> findTags(Long id, int limit, int offset) { return List.of(); }
                     };
                 }
 

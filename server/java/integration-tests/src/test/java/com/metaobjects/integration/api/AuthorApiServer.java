@@ -237,7 +237,8 @@ final class AuthorApiServer implements AutoCloseable {
         }
         Integer limit = parseIntOrNull(qs.get("limit"));
         if (limit != null && limit > 1000) {
-            sendJson(exchange, 400, Map.of("error", "limit_too_large", "maxLimit", 1000));
+            sendJson(exchange, 400, Map.of("error", "limit_too_large", "maxLimit", 1000,
+                "message", "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."));
             return;
         }
         Long offset = parseLongOrNull(qs.get("offset"));

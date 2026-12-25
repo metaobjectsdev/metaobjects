@@ -1,0 +1,50 @@
+name: m2m-bad-limit
+description: >
+  A bad `limit` or `offset` on a many-to-many list is refused with the same
+  400 `pagination.invalid_value` envelope as other lists: a negative or
+  non-integer bound is never ignored or handed to SQL.
+requests:
+  - id: r1
+    method: GET
+    path: /api/posts/1/tags?limit=-1
+    expect:
+      status: 400
+      body:
+        equals:
+          error: "pagination.invalid_value"
+          param: "limit"
+          value: "-1"
+          expected: "a non-negative integer (0 or more)"
+  - id: r2
+    method: GET
+    path: /api/posts/1/tags?limit=abc
+    expect:
+      status: 400
+      body:
+        equals:
+          error: "pagination.invalid_value"
+          param: "limit"
+          value: "abc"
+          expected: "a non-negative integer (0 or more)"
+  - id: r3
+    method: GET
+    path: /api/posts/1/tags?limit=10&offset=-1
+    expect:
+      status: 400
+      body:
+        equals:
+          error: "pagination.invalid_value"
+          param: "offset"
+          value: "-1"
+          expected: "a non-negative integer (0 or more)"
+  - id: r4
+    method: GET
+    path: /api/posts/1/tags?limit=10&offset=abc
+    expect:
+      status: 400
+      body:
+        equals:
+          error: "pagination.invalid_value"
+          param: "offset"
+          value: "abc"
+          expected: "a non-negative integer (0 or more)"

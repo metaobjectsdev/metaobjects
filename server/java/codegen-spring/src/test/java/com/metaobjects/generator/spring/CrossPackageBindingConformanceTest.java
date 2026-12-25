@@ -203,9 +203,9 @@ public class CrossPackageBindingConformanceTest extends SharedRegistryTestBase {
         assertNotNull(postController);
         assertNotNull(postRepo);
         assertTrue("Post.tags must traverse to b::Tag; saw:\n" + postController,
-            postController.contains("ResponseEntity<List<b.TagDto>> findTags(@PathVariable Long id)"));
+            postController.contains("ResponseEntity<?> findTags(@PathVariable Long id, @RequestParam(required = false) String limit, @RequestParam(required = false) String offset)"));
         assertTrue("Post.tags finder must return b::Tag rows; saw:\n" + postRepo,
-            postRepo.contains("List<b.TagDto> findTags(Long sourceId);"));
+            postRepo.contains("List<b.TagDto> findTags(Long sourceId, int limit, int offset);"));
         assertFalse("Post must not bind a::Tag; saw:\n" + postController,
             postController.replace("b.TagDto", "").contains("TagDto"));
 
@@ -214,8 +214,8 @@ public class CrossPackageBindingConformanceTest extends SharedRegistryTestBase {
         assertNotNull(orderController);
         assertNotNull(orderRepo);
         assertTrue("Order.labels must traverse via the root OrderLabel junction; saw:\n" + orderController,
-            orderController.contains("findLabels(@PathVariable Long id)"));
-        assertTrue("saw:\n" + orderRepo, orderRepo.contains("findLabels(Long sourceId);"));
+            orderController.contains("findLabels(@PathVariable Long id, @RequestParam(required = false) String limit, @RequestParam(required = false) String offset)"));
+        assertTrue("saw:\n" + orderRepo, orderRepo.contains("findLabels(Long sourceId, int limit, int offset);"));
 
         for (Map.Entry<String, String> f : files.entrySet()) {
             for (String wrong : List.of("a_tags", "acme_labels", "acme_customers")) {

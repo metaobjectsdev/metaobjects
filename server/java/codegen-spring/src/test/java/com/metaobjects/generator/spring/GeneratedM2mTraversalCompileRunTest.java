@@ -159,17 +159,17 @@ public class GeneratedM2mTraversalCompileRunTest {
     /** Invoke a generated finder ({@code List<Dto> find...(Long)}) and return the result list. */
     @SuppressWarnings("unchecked")
     private static List<Object> invokeFinder(Object repo, String finder, long sourceId) throws Exception {
-        Method m = repo.getClass().getMethod(finder, Long.class);
-        return (List<Object>) m.invoke(repo, sourceId);
+        Method m = repo.getClass().getMethod(finder, Long.class, int.class, int.class);
+        return (List<Object>) m.invoke(repo, sourceId, 1001, 0);
     }
 
-    /** Invoke a widened M:N finder ({@code List<Dto> find...(Long, String)} — FW-8 target-side
+    /** Invoke a widened M:N finder ({@code List<Dto> find...(Long, String, int, int)} — FW-8 target-side
      * TPH gate) and return the result list. */
     @SuppressWarnings("unchecked")
     private static List<Object> invokeFinderWithArg(Object repo, String finder, long sourceId, String targetSubtype)
             throws Exception {
-        Method m = repo.getClass().getMethod(finder, Long.class, String.class);
-        return (List<Object>) m.invoke(repo, sourceId, targetSubtype);
+        Method m = repo.getClass().getMethod(finder, Long.class, String.class, int.class, int.class);
+        return (List<Object>) m.invoke(repo, sourceId, targetSubtype, 1001, 0);
     }
 
     /** Assert the multiset of {@code name} record-components matches, order-insensitive. */
@@ -274,7 +274,7 @@ public class GeneratedM2mTraversalCompileRunTest {
                     postReviewers.add(new JunctionRow(asLong(r.get("postId")), asLong(r.get("accountId"))));
             }
 
-            @Override public List<TagDto> findTags(Long sourceId) {
+            @Override public List<TagDto> findTags(Long sourceId, int limit, int offset) {
                 // hetero: junction filtered to sourceField (postId) = sourceId.
                 List<JunctionRow> matched = new ArrayList<>();
                 for (JunctionRow jr : postTags)
@@ -287,7 +287,7 @@ public class GeneratedM2mTraversalCompileRunTest {
                 return out;
             }
 
-            @Override public List<MemberAccountDto> findReviewers(Long sourceId, String targetSubtype) {
+            @Override public List<MemberAccountDto> findReviewers(Long sourceId, String targetSubtype, int limit, int offset) {
                 // FW-8 target side: `members` above already excludes every row whose kind !=
                 // targetSubtype, so a same-table Guest sibling never surfaces here.
                 List<JunctionRow> matched = new ArrayList<>();
@@ -341,7 +341,7 @@ public class GeneratedM2mTraversalCompileRunTest {
                     friendships.add(new JunctionRow(asLong(r.get("personAId")), asLong(r.get("personBId"))));
             }
 
-            @Override public List<PersonDto> findFollowing(Long sourceId) {
+            @Override public List<PersonDto> findFollowing(Long sourceId, int limit, int offset) {
                 // directed self-join: junction filtered to sourceField (followerId) = sourceId.
                 List<JunctionRow> matched = new ArrayList<>();
                 for (JunctionRow jr : follows)
@@ -349,7 +349,7 @@ public class GeneratedM2mTraversalCompileRunTest {
                 return loadPeople(M2mJoinResolver.relatedKeys(sourceId, matched, false));
             }
 
-            @Override public List<PersonDto> findFriends(Long sourceId) {
+            @Override public List<PersonDto> findFriends(Long sourceId, int limit, int offset) {
                 // symmetric self-join: junction filtered to sourceField = id OR targetField = id.
                 List<JunctionRow> matched = new ArrayList<>();
                 for (JunctionRow jr : friendships)

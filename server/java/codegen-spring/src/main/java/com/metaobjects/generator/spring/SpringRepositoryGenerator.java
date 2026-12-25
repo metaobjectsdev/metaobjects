@@ -344,9 +344,10 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
         w.line("/** M:N traversal: the " + nav.targetShortName() + " rows related to this " + shortName
             + " through " + nav.junctionShortName()
             + (nav.symmetric() ? " (symmetric — union on read)" : "")
-            + targetSubtypeJavadocClause(nav) + ". */");
+            + targetSubtypeJavadocClause(nav)
+            + ", ordered stably by target primary key ascending, returning at most {@code limit} rows from {@code offset}. */");
         w.line("List<" + nav.targetDtoType() + "> " + SpringGeneratorSupport.m2mFinderName(nav.relationName())
-            + "(" + pkType + " sourceId" + SpringGeneratorSupport.targetSubtypeParam(nav) + ");");
+            + "(" + pkType + " sourceId" + SpringGeneratorSupport.targetSubtypeParam(nav) + ", int limit, int offset);");
     }
 
     /** FR-018 x FR-017: an M:N finder scoped to one TPH subtype. */
@@ -378,7 +379,7 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
         w.line(doc.toString());
         w.line("List<" + nav.targetDtoType() + "> "
             + SpringGeneratorSupport.m2mFinderNameForSubtype(nav.relationName(), st.value())
-            + "(" + pkType + " sourceId" + SpringGeneratorSupport.targetSubtypeParam(nav) + ");");
+            + "(" + pkType + " sourceId" + SpringGeneratorSupport.targetSubtypeParam(nav) + ", int limit, int offset);");
     }
 
     /** ADR-0038: the single and batched reverse-navigation finders for one FK. */

@@ -72,7 +72,11 @@ final class M2mGeneratedApiContractConformanceTest {
     @MethodSource("scenarios")
     void scenario(String name, M2mScenario scenario) {
         assertDoesNotThrow(() -> {
-            HARNESS.reset();
+            if (scenario.extraPostTags() != null) {
+                HARNESS.reset(scenario.extraPostTags().postId(), scenario.extraPostTags().count());
+            } else {
+                HARNESS.reset();
+            }
             for (M2mRequest req : scenario.requests()) {
                 GeneratedM2mControllerHarness.Response res = HARNESS.exchange(req.method(), req.path());
                 Object parsed = HARNESS.parseBody(res.body());

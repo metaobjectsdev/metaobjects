@@ -204,15 +204,15 @@ class _Repo:
         raise NotImplementedError
 
     # --- FW-8 generated M:N seam ---
-    def find_related_tags(self, subtype: str | None, id: int) -> list[Any]:
+    def find_related_tags(self, subtype: str | None, id: int, limit: int = 1001, offset: int = 0) -> list[Any]:
         # Rule (c): the id must name a row of `subtype` (None = no scoping, rule a).
         if self.find_by_id(subtype, id) is None:
             return []
         tag_ids = {t for (a, t) in self._auth_tags if a == id}
-        return [t for t in self._tags if t["id"] in tag_ids]
+        return [t for t in self._tags if t["id"] in tag_ids][offset : offset + limit]
 
     def find_related_linkedAuths(
-        self, subtype: str | None, id: int, target_subtype: str
+        self, subtype: str | None, id: int, target_subtype: str, limit: int = 1001, offset: int = 0
     ) -> list[Any]:
         # linkedAuths is a self-join onto BridgeAuth itself (FW-8 follow-up): the
         # related rows must ALSO be of `target_subtype` — independent of the
@@ -224,7 +224,7 @@ class _Repo:
         return [
             r for r in self._auths
             if r["id"] in target_ids and r.get(self._disc) == target_subtype
-        ]
+        ][offset : offset + limit]
 
 
 class _HostileRepo(_Repo):
@@ -243,18 +243,18 @@ class _HostileRepo(_Repo):
     is ever called, regardless of what that method would have done.
     """
 
-    def find_related_tags(self, subtype: str | None, id: int) -> list[Any]:
+    def find_related_tags(self, subtype: str | None, id: int, limit: int = 1001, offset: int = 0) -> list[Any]:
         tag_ids = {t for (a, t) in self._auth_tags if a == id}
-        return [t for t in self._tags if t["id"] in tag_ids]
+        return [t for t in self._tags if t["id"] in tag_ids][offset : offset + limit]
 
     def find_related_linkedAuths(
-        self, subtype: str | None, id: int, target_subtype: str
+        self, subtype: str | None, id: int, target_subtype: str, limit: int = 1001, offset: int = 0
     ) -> list[Any]:
         # Hostile on BOTH axes: ignores subtype (source gate) AND target_subtype
         # (target-discriminator) — the router's OWN find_by_id gate is still the
         # only thing standing between a mismatched source id and a 200 leak.
         target_ids = {b for (a, b) in self._auth_links if a == id}
-        return [r for r in self._auths if r["id"] in target_ids]
+        return [r for r in self._auths if r["id"] in target_ids][offset : offset + limit]
 
 
 def _build_app(repo_factory: type[_Repo] = _Repo) -> tuple[FastAPI, _Repo]:

@@ -104,6 +104,15 @@ pub struct Listed {
     pub with_count: bool,
 }
 
+static PAGE_ONLY: ListSpec = ListSpec { filters: &[], sorts: &[], fields: &[] };
+
+/// Parse `limit` and `offset` from a query string through the shared list query parser.
+pub fn page_bounds(raw: Option<&str>) -> Result<(Option<u64>, Option<u64>), Response> {
+    let parsed = list_query::parse(raw.unwrap_or(""), &PAGE_ONLY)
+        .map_err(|r| reply(StatusCode::BAD_REQUEST, r.body()))?;
+    Ok((parsed.limit, parsed.offset))
+}
+
 /// Parse a list route's query string against `spec`: the store query, or the named 400.
 pub fn list(raw: Option<&str>, spec: &ListSpec) -> Result<Listed, Response> {
     let parsed = list_query::parse(raw.unwrap_or(""), spec)
@@ -217,9 +226,16 @@ pub fn error(e: ServiceError) -> Response {
     let status = StatusCode::from_u16(e.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     match e {
         ServiceError::Validation(violations) => validation_failed(issues(&violations)),
-        ServiceError::LimitTooLarge { max } => {
-            reply(status, json!({ "error": "limit_too_large", "maxLimit": max }))
-        }
+        ServiceError::LimitTooLarge { max } => reply(
+            status,
+            json!({
+                "error": "limit_too_large",
+                "maxLimit": max,
+                "message": format!(
+                    "At most {max} rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."
+                ),
+            }),
+        ),
         ServiceError::Refused { code, message } => {
             let mut body = json!({ "error": code });
             if let Some(m) = message {

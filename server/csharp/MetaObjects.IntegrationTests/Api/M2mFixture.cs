@@ -138,7 +138,7 @@ internal static class M2mFixture
     /// order (base tables before junctions). Bumps the identity sequences on the two
     /// base tables so any later implicit insert is past the seeded max.
     /// </summary>
-    public static async Task ApplySeedAsync(string connString, string seedPath)
+    public static async Task ApplySeedAsync(string connString, string seedPath, ExtraPostTagsSetup? extraPostTags = null)
     {
         var root = JsonNode.Parse(File.ReadAllText(seedPath)) as JsonObject
             ?? throw new InvalidOperationException($"{seedPath}: top-level must be an object");
@@ -165,6 +165,33 @@ internal static class M2mFixture
                     ins.Parameters.AddWithValue("@p" + i, val ?? DBNull.Value);
                 }
                 await ins.ExecuteNonQueryAsync();
+            }
+        }
+
+        if (extraPostTags is { Count: > 0 })
+        {
+            var tagVals = new List<string>(extraPostTags.Count);
+            var linkVals = new List<string>(extraPostTags.Count);
+            for (int i = 1; i <= extraPostTags.Count; i++)
+            {
+                long id = 1000L + i;
+                tagVals.Add($"({id}, 'tag-{i:D4}')");
+                linkVals.Add($"({extraPostTags.PostId}, {id})");
+            }
+            await using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = $"INSERT INTO \"posts\" (\"id\", \"title\") VALUES ({extraPostTags.PostId}, 'Bulk')";
+                await cmd.ExecuteNonQueryAsync();
+            }
+            await using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = $"INSERT INTO \"tags\" (\"id\", \"name\") VALUES {string.Join(",", tagVals)}";
+                await cmd.ExecuteNonQueryAsync();
+            }
+            await using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = $"INSERT INTO \"post_tags\" (\"postId\", \"tagId\") VALUES {string.Join(",", linkVals)}";
+                await cmd.ExecuteNonQueryAsync();
             }
         }
 

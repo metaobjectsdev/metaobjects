@@ -262,7 +262,12 @@ internal sealed class AuthorApiServer : IAsyncDisposable
         int? limit = ParseIntOrNull(qs["limit"]);
         if (limit is int limCheck && limCheck > 1000)
         {
-            await SendJsonAsync(ctx, 400, new Dictionary<string, object?> { ["error"] = "limit_too_large", ["maxLimit"] = 1000 });
+            await SendJsonAsync(ctx, 400, new Dictionary<string, object?>
+            {
+                ["error"] = "limit_too_large",
+                ["maxLimit"] = 1000,
+                ["message"] = MetaObjects.AspNetCore.RouteErrors.LimitTooLargeMessage(1000),
+            });
             return;
         }
         long offset = ParseLongOrNull(qs["offset"]) ?? 0L;

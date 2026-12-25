@@ -163,7 +163,7 @@ class KotlinCrossPackageBindingConformanceTest {
                 "saw:\n$postRelations")
             val postController = file("a/PostController.kt")
             assertTrue("import b.TagTable" in postController, "saw:\n$postController")
-            assertTrue("ResponseEntity<List<b.Tag>>" in postController, "saw:\n$postController")
+            assertTrue("b.Tag(" in postController, "saw:\n$postController")
 
             val orderTable = file("acme/OrderTable.kt")
             assertTrue("\nimport CustomerTable\n" in orderTable,

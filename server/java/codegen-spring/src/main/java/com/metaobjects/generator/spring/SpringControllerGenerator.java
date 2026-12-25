@@ -535,10 +535,11 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             writeDeleteHandler(w, pkType,
                 guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_DELETE) : null);
             for (SpringM2mSupport.M2mNav nav : navs) {
-                writeM2mHandler(w, entity, nav, pkType,
+                writeM2mHandler(w, entity, nav, pkType, api.pagination(),
                     guarded ? CrudPermissions.m2mTargetListPermission(entity, nav.relationName()) : null);
             }
             writeParseSortHelper(w, repoName);
+            if (!navs.isEmpty()) writeParseBound(w);
         }
         writeControllerFile(entity, outRoot, pkg, controllerName, w, "{file} for entity " + entity.getName());
     }
@@ -750,21 +751,38 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * traverses the junction (hetero / directed self-join / symmetric union-on-read).
      */
     protected void writeM2mHandler(SpringJavaWriter w, MetaObject source, SpringM2mSupport.M2mNav nav, String pkType) {
-        writeM2mHandler(w, source, nav, pkType, null);
+        writeM2mHandler(w, source, nav, pkType, null, null);
     }
 
     protected void writeM2mHandler(SpringJavaWriter w, MetaObject source, SpringM2mSupport.M2mNav nav, String pkType,
                                    String permission) {
+        writeM2mHandler(w, source, nav, pkType, null, permission);
+    }
+
+    protected void writeM2mHandler(SpringJavaWriter w, MetaObject source, SpringM2mSupport.M2mNav nav, String pkType,
+                                   ApiSettings.Pagination page, String permission) {
+        long maxLimit = page != null ? page.maxLimit() : ApiSettings.DEFAULT_MAX_PAGE_LIMIT;
         String finder = SpringGeneratorSupport.m2mFinderName(nav.relationName());
-        String navCall = "repository." + finder + "(id" + SpringGeneratorSupport.targetSubtypeCallArg(nav) + ")";
+        String navCall = "repository." + finder + "(id" + SpringGeneratorSupport.targetSubtypeCallArg(nav) + ", fetchLimit, actualOffset)";
         List<String> targetHidden = targetCredentials(source, nav);
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@GetMapping(\"/{id}/" + nav.relationName() + "\")");
-        String rowType = targetHidden.isEmpty() ? nav.targetDtoType() : "Object";
-        try (CodeWriter.Block m = w.block("public ResponseEntity<List<" + rowType + ">> "
-                + finder + "(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+        try (CodeWriter.Block m = w.block("public ResponseEntity<?> "
+                + finder + "(@PathVariable " + pkType + " id, "
+                + "@RequestParam(required = false) String limit, "
+                + "@RequestParam(required = false) String offset" + reqParam + ") {")) {
             writePermissionCheck(w, permission);
-            w.line("return ResponseEntity.ok(" + redactAll(navCall, targetHidden) + ");");
+            writeM2mBounds(w, maxLimit);
+            try (CodeWriter.Block b = w.block("if (requestedLimit != null && requestedLimit == 0) {")) {
+                w.line("return ResponseEntity.ok(List.of());");
+            }
+            long capPlusOne = Math.min(maxLimit + 1L, Integer.MAX_VALUE);
+            w.line("int fetchLimit = requestedLimit != null ? requestedLimit : " + capPlusOne + ";");
+            w.line("List<" + nav.targetDtoType() + "> rows = " + navCall + ";");
+            try (CodeWriter.Block b = w.block("if (requestedLimit == null && rows.size() > " + maxLimit + ") {")) {
+                w.line("return ResponseEntity.badRequest().body(" + limitTooLargeBodyExpr(maxLimit) + ");");
+            }
+            w.line("return ResponseEntity.ok(" + redactAll("rows", targetHidden) + ");");
         }
         w.blank();
     }
@@ -1545,7 +1563,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             // deliberate (FR-017 design): a subtype resource carries the same sub-resources as any
             // other resource.
             for (SpringM2mSupport.M2mNav nav : baseNavs) {
-                writeM2mHandler(w, base, nav, pkType,
+                writeM2mHandler(w, base, nav, pkType, api.pagination(),
                     guarded ? CrudPermissions.m2mTargetListPermission(base, nav.relationName()) : null);
             }
 
@@ -1556,6 +1574,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
             writeTphNotFound(w);
             writeParseSortHelper(w, repoName);
+            boolean hasAnyM2m = !baseNavs.isEmpty()
+                || plan.subtypes().stream().anyMatch(st -> !SpringM2mSupport.resolve(st.entity(), loader).isEmpty());
+            if (hasAnyM2m) writeParseBound(w);
         }
         writeControllerFile(base, outRoot, pkg, controllerName, w, "TPH {file} for entity " + base.getName());
     }
@@ -1641,7 +1662,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         // FR-018 x FR-017 — M:N traversal scoped to THIS subtype: every relationship it
         // resolves, inherited ones (e.g. a base-declared relationship) included.
         for (SpringM2mSupport.M2mNav nav : SpringM2mSupport.resolve(st.entity(), loader)) {
-            writeTphSubtypeM2mHandler(w, st, seg, disc, nav, pkType,
+            writeTphSubtypeM2mHandler(w, st, seg, disc, nav, pkType, api.pagination(),
                 guarded ? CrudPermissions.m2mTargetListPermission(st.entity(), nav.relationName()) : null);
         }
     }
@@ -1875,25 +1896,42 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      */
     protected void writeTphSubtypeM2mHandler(SpringJavaWriter w, TphPlan.Subtype st, String seg, String disc,
                                              SpringM2mSupport.M2mNav nav, String pkType) {
-        writeTphSubtypeM2mHandler(w, st, seg, disc, nav, pkType, null);
+        writeTphSubtypeM2mHandler(w, st, seg, disc, nav, pkType, null, null);
     }
 
     protected void writeTphSubtypeM2mHandler(SpringJavaWriter w, TphPlan.Subtype st, String seg, String disc,
                                              SpringM2mSupport.M2mNav nav, String pkType, String permission) {
+        writeTphSubtypeM2mHandler(w, st, seg, disc, nav, pkType, null, permission);
+    }
+
+    protected void writeTphSubtypeM2mHandler(SpringJavaWriter w, TphPlan.Subtype st, String seg, String disc,
+                                             SpringM2mSupport.M2mNav nav, String pkType, ApiSettings.Pagination page,
+                                             String permission) {
+        long maxLimit = page != null ? page.maxLimit() : ApiSettings.DEFAULT_MAX_PAGE_LIMIT;
         String subFinder = SpringGeneratorSupport.m2mFinderNameForSubtype(nav.relationName(), disc);
         List<String> targetHidden = targetCredentials(st.entity(), nav);
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@GetMapping(\"/" + seg + "/{id}/" + nav.relationName() + "\")");
-        String rowType = targetHidden.isEmpty() ? nav.targetDtoType() : "Object";
-        try (CodeWriter.Block m = w.block("public ResponseEntity<List<" + rowType + ">> " + subFinder
-                + "(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+        try (CodeWriter.Block m = w.block("public ResponseEntity<?> " + subFinder
+                + "(@PathVariable " + pkType + " id, "
+                + "@RequestParam(required = false) String limit, "
+                + "@RequestParam(required = false) String offset" + reqParam + ") {")) {
             writePermissionCheck(w, permission);
+            writeM2mBounds(w, maxLimit);
             try (CodeWriter.Block b = w.block("if (repository.findByIdAndType(id, \"" + disc + "\").isEmpty()) {")) {
                 w.line("return ResponseEntity.ok(List.of());");
             }
-            w.line("return ResponseEntity.ok(" + redactAll(
-                "repository." + subFinder + "(id" + SpringGeneratorSupport.targetSubtypeCallArg(nav) + ")",
-                targetHidden) + ");");
+            try (CodeWriter.Block b = w.block("if (requestedLimit != null && requestedLimit == 0) {")) {
+                w.line("return ResponseEntity.ok(List.of());");
+            }
+            long capPlusOne = Math.min(maxLimit + 1L, Integer.MAX_VALUE);
+            w.line("int fetchLimit = requestedLimit != null ? requestedLimit : " + capPlusOne + ";");
+            w.line("List<" + nav.targetDtoType() + "> rows = repository." + subFinder + "(id"
+                + SpringGeneratorSupport.targetSubtypeCallArg(nav) + ", fetchLimit, actualOffset);");
+            try (CodeWriter.Block b = w.block("if (requestedLimit == null && rows.size() > " + maxLimit + ") {")) {
+                w.line("return ResponseEntity.badRequest().body(" + limitTooLargeBodyExpr(maxLimit) + ");");
+            }
+            w.line("return ResponseEntity.ok(" + redactAll("rows", targetHidden) + ");");
         }
         w.blank();
     }
@@ -2173,6 +2211,38 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * with the malformed-bound envelope, as the TypeScript routes refuse it, so it never reaches a
      * store that reads {@code LIMIT -1} as no limit (SQLite) and steps around the cap.
      */
+    protected static String limitTooLargeMessage(long maxLimit) {
+        return "At most " + maxLimit + " rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.";
+    }
+
+    protected static String limitTooLargeBodyExpr(long maxLimit) {
+        return "Map.of(\"error\", \"limit_too_large\", \"maxLimit\", " + maxLimit
+            + ", \"message\", \"" + limitTooLargeMessage(maxLimit) + "\")";
+    }
+
+    /** Parse {@code limit} and {@code offset} for an M:N traversal using {@code parseBound}. */
+    protected void writeM2mBounds(SpringJavaWriter w, long maxLimit) {
+        w.line("Integer requestedLimit = null;");
+        try (CodeWriter.Block b = w.block("if (limit != null) {")) {
+            w.line("Long parsed = parseBound(limit, 0);");
+            try (CodeWriter.Block c = w.block("if (parsed == null) {")) {
+                w.line("return ResponseEntity.badRequest().body(Map.of(\"error\", \"pagination.invalid_value\", \"param\", \"limit\", \"value\", limit, \"expected\", \"a non-negative integer (0 or more)\"));");
+            }
+            try (CodeWriter.Block c = w.block("if (parsed > " + maxLimit + ") {")) {
+                w.line("return ResponseEntity.badRequest().body(" + limitTooLargeBodyExpr(maxLimit) + ");");
+            }
+            w.line("requestedLimit = (int) Math.min(parsed, Integer.MAX_VALUE);");
+        }
+        w.line("int actualOffset = 0;");
+        try (CodeWriter.Block b = w.block("if (offset != null) {")) {
+            w.line("Long parsed = parseBound(offset, 0);");
+            try (CodeWriter.Block c = w.block("if (parsed == null) {")) {
+                w.line("return ResponseEntity.badRequest().body(Map.of(\"error\", \"pagination.invalid_value\", \"param\", \"offset\", \"value\", offset, \"expected\", \"a non-negative integer (0 or more)\"));");
+            }
+            w.line("actualOffset = (int) Math.min(parsed, Integer.MAX_VALUE);");
+        }
+    }
+
     protected void writeLimit(SpringJavaWriter w, ApiSettings.Pagination page) {
         long defaultLimit = page != null ? page.defaultLimit() : ApiSettings.DEFAULT_PAGE_LIMIT;
         long maxLimit = page != null ? page.maxLimit() : ApiSettings.DEFAULT_MAX_PAGE_LIMIT;
@@ -2181,8 +2251,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                 + "\"value\", String.valueOf(limit), \"expected\", \"a non-negative integer (0 or more)\"));");
         }
         try (CodeWriter.Block b = w.block("if (limit != null && limit > " + maxLimit + ") {")) {
-            w.line("return ResponseEntity.badRequest().body(Map.of(\"error\", \"limit_too_large\", \"maxLimit\", "
-                + maxLimit + "));");
+            w.line("return ResponseEntity.badRequest().body(" + limitTooLargeBodyExpr(maxLimit) + ");");
         }
         w.line("int actualLimit = limit != null ? limit : " + defaultLimit + ";");
     }

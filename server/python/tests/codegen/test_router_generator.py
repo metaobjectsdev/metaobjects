@@ -403,7 +403,7 @@ def test_uuid_pk_types_every_path_param_and_protocol_site_as_uuid() -> None:
     assert "def find_by_id(self, id: uuid.UUID) -> Any | None: ..." in out
     assert "def update(self, id: uuid.UUID, dto: Any) -> Any | None: ..." in out
     assert "def delete(self, id: uuid.UUID) -> bool: ..." in out
-    assert "def find_related_tags(self, id: uuid.UUID) -> _list[Any]: ..." in out
+    assert "def find_related_tags(self, id: uuid.UUID, limit: int, offset: int) -> _list[Any]: ..." in one_line(out)
     # No int-typed pk leaks anywhere.
     assert "gadget_id: int" not in out
     assert "id: int)" not in out

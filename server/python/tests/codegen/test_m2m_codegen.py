@@ -33,6 +33,7 @@ from metaobjects.codegen.runtime.m2m_codegen import (
     build_object_index,
     resolve_m2m_descriptors,
 )
+from tests.codegen.layout_helpers import one_line
 from metaobjects.codegen.generators.router_generator import RouterGenerator, render_router
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.core.relationship.derive_m2m_fields import M2MDerivationError
@@ -224,9 +225,10 @@ def test_router_emits_m2m_routes_self_join() -> None:
 def test_router_repository_protocol_declares_related_finders() -> None:
     out = render_router(_ENTITIES["Person"], _INDEX)
     assert out is not None
+    flat = one_line(out)
     # The consumer seam grows a typed finder per M:N navigation.
-    assert "def find_related_following(self, id: int) -> _list[Any]: ..." in out
-    assert "def find_related_friends(self, id: int) -> _list[Any]: ..." in out
+    assert "def find_related_following(self, id: int, limit: int, offset: int) -> _list[Any]: ..." in flat
+    assert "def find_related_friends(self, id: int, limit: int, offset: int) -> _list[Any]: ..." in flat
 
 
 def test_router_without_object_index_is_crud_only() -> None:

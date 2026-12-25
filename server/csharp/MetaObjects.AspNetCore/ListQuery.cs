@@ -105,6 +105,18 @@ public static class ListQueryParser
         "filter", "sort", "limit", "offset", "search", "withCount",
     };
 
+    private static readonly IReadOnlyDictionary<string, FilterFieldRule> EmptyFilterRules =
+        new Dictionary<string, FilterFieldRule>(0, StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<string, SortFieldRule> EmptySortRules =
+        new Dictionary<string, SortFieldRule>(0, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Parse only <c>?limit=</c> and <c>?offset=</c> using the shared list-query parser (for routes
+    /// such as many-to-many traversals that page without filters or sort).
+    /// </summary>
+    public static ListQueryResult ParsePageBounds(string? rawQuery) =>
+        Parse(rawQuery, EmptyFilterRules, EmptySortRules);
+
     /// <summary>
     /// Parse <paramref name="rawQuery"/> (the query string as it arrives, with or without its
     /// leading <c>?</c>). <paramref name="fieldNames"/>, when given, names every field of the

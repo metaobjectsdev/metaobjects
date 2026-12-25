@@ -480,7 +480,12 @@ def make_app(repo: AuthorRepository) -> FastAPI:
     ) -> Any:
         if limit is not None and limit > 1000:
             return JSONResponse(
-                status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+                status_code=400,
+                content={
+                    "error": "limit_too_large",
+                    "maxLimit": 1000,
+                    "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.",
+                },
             )
         actual_offset = offset if offset is not None else 0
         sort_field, sort_dir = "id", "ASC"
