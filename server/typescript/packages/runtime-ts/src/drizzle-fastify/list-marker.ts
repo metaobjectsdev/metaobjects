@@ -16,6 +16,36 @@ export type MarkerValue = string | number | null;
 export type MarkerKind =
   | "smallint" | "integer" | "bigint" | "decimal" | "float" | "boolean" | "uuid" | "date" | "time" | "timestamp" | "interval" | "text";
 
+/** Whether `kind` is an integer column (needs exact integer cast on SQLite / MySQL). */
+export function isIntegerMarkerKind(kind: MarkerKind): boolean {
+  return kind === "smallint" || kind === "integer" || kind === "bigint";
+}
+
+/** Whether a marker value for `kind` is read and carried as text on `dialect` (else as a JS number). */
+export function readMarkerAsText(kind: MarkerKind, dialect: "postgres" | "sqlite" | "mysql" | "memory"): boolean {
+  if (dialect === "postgres") return true;
+  if (dialect === "sqlite") return isIntegerMarkerKind(kind);
+  if (dialect === "memory") return kind !== "smallint" && kind !== "integer" && kind !== "float";
+  return kind !== "text" && kind !== "float";
+}
+
+/** Convert a raw exact-selected value from a driver into a {@link MarkerValue}. */
+export const toMarkerValue = (v: unknown): MarkerValue =>
+  v === null || v === undefined ? null : typeof v === "number" ? v : String(v);
+
+/** Whether `value` is valid in a marker for a column of `kind` / `nullable` on `dialect`. */
+export function acceptsMarkerValue(
+  kind: MarkerKind,
+  nullable: boolean,
+  value: MarkerValue,
+  dialect: "postgres" | "sqlite" | "mysql" | "memory",
+): boolean {
+  if (value === null) return nullable;
+  if (typeof value === "number") return !readMarkerAsText(kind, dialect) && Number.isFinite(value);
+  if (dialect === "sqlite" && !isIntegerMarkerKind(kind)) return true;
+  return isMarkerText(kind, value);
+}
+
 /** Bumped when the layout changes, so a marker of an older deploy is refused, not misread. */
 const MARKER_VERSION = 1;
 
@@ -101,12 +131,13 @@ export function encodeMarker(keys: readonly ListSort[], values: readonly MarkerV
 
 /**
  * The key values `marker` carries, one per key. Throws the contract's refusal when it is no marker,
- * was cut under another sort, or carries a value `accepts` refuses for its key.
+ * was cut under another sort, carries null for a non-nullable key, or carries a value `accepts`
+ * refuses for its key.
  */
 export function decodeMarker(
   marker: string,
   keys: readonly ListSort[],
-  accepts: (index: number, value: string | number) => boolean,
+  accepts: (index: number, value: MarkerValue) => boolean,
 ): MarkerValue[] {
   let parsed: unknown;
   try {
@@ -118,9 +149,61 @@ export function decodeMarker(
   }
   const [version, sort, values] = Array.isArray(parsed) ? (parsed as unknown[]) : [];
   const sound = version === MARKER_VERSION && sort === signature(keys) && Array.isArray(values) && values.length === keys.length
-    && values.every((v, i) => v === null || ((typeof v === "string" || typeof v === "number") && accepts(i, v)));
+    && values.every((v, i) => (v === null || typeof v === "string" || typeof v === "number") && accepts(i, v));
   if (!sound) throw brokenMarkerError(marker);
   return values as MarkerValue[];
+}
+
+/** One key's direction and nullability for {@link keysetCondition}. */
+export interface MarkerKeySpec {
+  readonly order: ListSort["order"];
+  readonly nullable: boolean;
+}
+
+/** Expression constructors fed to {@link keysetCondition} by a Drizzle or ObjectManager caller. */
+export interface KeysetOps<E> {
+  compare(index: number, op: "gt" | "gte" | "lt" | "lte" | "eq", value: string | number): E;
+  isNull(index: number, not: boolean): E;
+  and(parts: readonly E[]): E;
+  or(parts: readonly E[]): E;
+  never(): E;
+}
+
+/**
+ * The rows that come after the row `values` names: past it on the first key, or level with it there
+ * and past it on the next, and so on. Null counts as larger than any value, as the order has it. A
+ * leading bound on the first key repeats what the alternatives imply, because an engine can start
+ * an index scan at a bound but not at an OR.
+ */
+export function keysetCondition<E>(
+  keys: readonly MarkerKeySpec[],
+  values: readonly MarkerValue[],
+  ops: KeysetOps<E>,
+): E {
+  let after: E | undefined;
+  for (let i = keys.length - 1; i >= 0; i--) {
+    const key = keys[i] as MarkerKeySpec;
+    const value = values[i] ?? null;
+    const past: E | undefined = value === null
+      ? (key.order === "desc" ? ops.isNull(i, true) : undefined)
+      : key.order === "desc"
+        ? ops.compare(i, "lt", value)
+        : key.nullable
+          ? ops.or([ops.compare(i, "gt", value), ops.isNull(i, false)])
+          : ops.compare(i, "gt", value);
+    const level: E = value === null ? ops.isNull(i, false) : ops.compare(i, "eq", value);
+    const deeper: E | undefined = after === undefined ? undefined : ops.and([level, after]);
+    after = past !== undefined && deeper !== undefined ? ops.or([past, deeper]) : (past ?? deeper);
+  }
+  const first = keys[0] as MarkerKeySpec;
+  const value = values[0] ?? null;
+  const from: E | undefined = value === null
+    ? (first.order === "asc" ? ops.isNull(0, false) : undefined)
+    : first.order === "desc"
+      ? ops.compare(0, "lte", value)
+      : first.nullable ? undefined : ops.compare(0, "gte", value);
+  const body = after ?? ops.never();
+  return from === undefined ? body : ops.and([from, body]);
 }
 
 /**

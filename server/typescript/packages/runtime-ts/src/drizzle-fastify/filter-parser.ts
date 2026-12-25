@@ -11,7 +11,7 @@ import { likePatternToGlob, parseListQuery, type FilterLeaf, type FilterNode, ty
 
 // Re-exported so existing importers keep one door; the definitions live in the
 // drizzle-free list-params and list-query modules, which the ObjectManager Fastify mount also uses.
-export { FilterParseError, parsePageBound, pageLimit, parseM2mPage, limitTooLargeError, limitTooLargeMessage, ERROR_CODE_LIMIT_TOO_LARGE, type PageSize, type M2mPage, PAGINATION_EXPECTED, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, parseReportPage, SORT_EXPECTED, SORT_REPEATED_EXPECTED, AFTER_EXPECTED, MARKER_LIMIT_EXPECTED } from "./list-params.js";
+export { FilterParseError, listBody, noIdentityError, parsePageBound, pageLimit, parseM2mPage, limitTooLargeError, limitTooLargeMessage, ERROR_CODE_LIMIT_TOO_LARGE, type ListReadPage, type PageSize, type M2mPage, PAGINATION_EXPECTED, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, parseReportPage, SORT_EXPECTED, SORT_REPEATED_EXPECTED, AFTER_EXPECTED, MARKER_LIMIT_EXPECTED } from "./list-params.js";
 export {
   likePatternToGlob, parseListQuery, parseListQueryString, rawQueryOf, searchFields, DEFAULT_MAX_IN_LIST, DEFAULT_MAX_NESTING, MAX_SORT_KEYS,
   type FilterLeaf, type FilterNode, type FilterScalar, type ListQuery, type ListSearch, type ListSort, type ParseListQueryOpts,

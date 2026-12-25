@@ -133,6 +133,42 @@ export function isTruthyFlag(v: unknown): boolean {
   return String(v) === "1";
 }
 
+/** The refusal of `withNext` or `after` on a list whose rows nothing tells apart. */
+export function noIdentityError(param: string): FilterParseError {
+  return new FilterParseError(
+    "pagination.no_identity",
+    "The rows of this list have no identity, so it cannot be paged with withNext or after; page it with limit and offset.",
+    { param },
+  );
+}
+
+/** A page of a list, with the answers the request opted into. */
+export interface ListReadPage<T = Record<string, unknown>> {
+  readonly rows: T[];
+  /** `withCount=1`: every row the filter matches. */
+  readonly total?: number;
+  /** `withMore=1`: whether a row follows this page. */
+  readonly more?: boolean;
+  /** `withNext=1` or `after`: the marker of the next page, null on the last one. */
+  readonly next?: string | null;
+  /** The export format asked for (`?format=`): the transport renders the rows in it. */
+  readonly format?: "csv" | "json" | "xml";
+}
+
+/**
+ * The JSON body of a page: the bare array, or, when the request opted into anything, an object
+ * holding `rows` and one key per answer asked for.
+ */
+export function listBody(page: ListReadPage<unknown>, rows: readonly unknown[]): unknown {
+  if (page.total === undefined && page.more === undefined && page.next === undefined) return rows;
+  return {
+    rows,
+    ...(page.total === undefined ? {} : { total: page.total }),
+    ...(page.more === undefined ? {} : { more: page.more }),
+    ...(page.next === undefined ? {} : { next: page.next }),
+  };
+}
+
 /** The page a report list reads: `limit` is how many rows to FETCH, which is one past the
  *  cap when the caller sent none, so the caller can tell exactly the cap apart from more than it. */
 export interface ReportPage {

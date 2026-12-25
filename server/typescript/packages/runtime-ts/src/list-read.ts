@@ -11,10 +11,15 @@ import { and, asc, count, desc, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { SqlDialect } from "./sql-dialect.js";
 import type { FilterAllowlist, SortAllowlist } from "./drizzle-fastify/filter-allowlist.js";
 import {
-  FilterParseError, nullsAsLargest, pageLimit, parseFilterParams, parseReportPage, ReportTooLargeError, type PageSize,
+  FilterParseError, listBody, noIdentityError, nullsAsLargest, pageLimit, parseFilterParams, parseReportPage,
+  ReportTooLargeError, type ListReadPage, type PageSize,
 } from "./drizzle-fastify/filter-parser.js";
+export { listBody, noIdentityError, type ListReadPage };
 import type { ListSort } from "./drizzle-fastify/list-query.js";
-import { decodeMarker, encodeMarker, isMarkerText, markerKindOf, withIdentity, type MarkerKind, type MarkerValue } from "./drizzle-fastify/list-marker.js";
+import {
+  acceptsMarkerValue, decodeMarker, encodeMarker, isIntegerMarkerKind, keysetCondition, markerKindOf,
+  readMarkerAsText, toMarkerValue, withIdentity, type MarkerKind, type MarkerValue,
+} from "./drizzle-fastify/list-marker.js";
 import {
   assertExportWithinCap, assertExportAlone, parseExportPage, readExportFormat, type ExportFormat, type ReportExportSpec,
 } from "./drizzle-fastify/report-export.js";
@@ -44,33 +49,6 @@ export interface ListReadSpec {
   readonly reportMaxRows?: number | undefined;
   /** The export writers (`report-export` wired): `?format=` answers the rows in that shape. */
   readonly export?: ReportExportSpec | undefined;
-}
-
-/** A page of a list, with the answers the request opted into. */
-export interface ListReadPage<T = Record<string, unknown>> {
-  readonly rows: T[];
-  /** `withCount=1`: every row the filter matches. */
-  readonly total?: number;
-  /** `withMore=1`: whether a row follows this page. */
-  readonly more?: boolean;
-  /** `withNext=1` or `after`: the marker of the next page, null on the last one. */
-  readonly next?: string | null;
-  /** The export format asked for (`?format=`): the transport renders the rows in it. */
-  readonly format?: ExportFormat;
-}
-
-/**
- * The JSON body of a page: the bare array, or, when the request opted into anything, an object
- * holding `rows` and one key per answer asked for.
- */
-export function listBody(page: ListReadPage<unknown>, rows: readonly unknown[]): unknown {
-  if (page.total === undefined && page.more === undefined && page.next === undefined) return rows;
-  return {
-    rows,
-    ...(page.total === undefined ? {} : { total: page.total }),
-    ...(page.more === undefined ? {} : { more: page.more }),
-    ...(page.next === undefined ? {} : { next: page.next }),
-  };
 }
 
 /** The identity fields of `src` a list ends its sort with: those the source has a column for, or none. */
@@ -111,7 +89,10 @@ export async function readListPage(db: Any, src: Any, request: Record<string, un
   const columns = byMarker ? keys.map((k) => keyColumn(src, k, spec.identity, dialect)) : [];
   const start = parsed.after === undefined
     ? undefined
-    : behind(columns, decodeMarker(parsed.after, keys, (i, v) => acceptsValue(columns[i] as KeyColumn, v, dialect)), dialect);
+    : behind(columns, decodeMarker(parsed.after, keys, (i, v) => {
+        const col = columns[i] as KeyColumn;
+        return acceptsMarkerValue(col.kind, col.nullable, v, dialect);
+      }), dialect);
 
   const matching = conjunction([parsed.where, parsed.searchWhere, spec.scope]);
   // The marker's values are read by the statement that reads the rows, as exact text: a row's own
@@ -149,18 +130,9 @@ export async function readListPage(db: Any, src: Any, request: Record<string, un
     rows: byMarker ? page.map((r) => r["row"] as Record<string, unknown>) : page,
     ...(total === undefined ? {} : { total }),
     ...(parsed.withMore ? { more } : {}),
-    ...(byMarker ? { next: more && last !== undefined ? encodeMarker(keys, columns.map((_, i) => markerValue(last[`k${i}`]))) : null } : {}),
+    ...(byMarker ? { next: more && last !== undefined ? encodeMarker(keys, columns.map((_, i) => toMarkerValue(last[`k${i}`]))) : null } : {}),
     ...(format === undefined ? {} : { format }),
   };
-}
-
-/** The refusal of `withNext` or `after` on a list whose rows nothing tells apart. */
-export function noIdentityError(param: string): FilterParseError {
-  return new FilterParseError(
-    "pagination.no_identity",
-    "The rows of this list have no identity, so it cannot be paged with withNext or after; page it with limit and offset.",
-    { param },
-  );
 }
 
 const PAGE_PARAMS = ["limit", "offset", "withMore", "withNext", "after"] as const;
@@ -195,27 +167,15 @@ function keyColumn(src: Any, key: ListSort, identity: readonly string[], dialect
     kind,
     sqlType,
     nullable: col.notNull !== true && !identity.includes(key.field),
-    read: readAsText(kind, dialect) ? (dialect === "postgres" ? sql`${col}::text` : dialect === "mysql" ? sql`CAST(${col} AS CHAR)` : sql`CAST(${col} AS TEXT)`) : sql`${col}`,
+    read: readColumnExpr(col, kind, dialect),
   };
 }
 
-const INTEGERS: ReadonlySet<MarkerKind> = new Set(["smallint", "integer", "bigint"]);
-
-/** Whether a value is carried as the engine's own text of it, rather than as the driver answers it. */
-function readAsText(kind: MarkerKind, dialect: SqlDialect): boolean {
-  if (dialect === "postgres") return true;
-  // SQLite holds a decimal as a double and a date as text, so both are exact as they are.
-  if (dialect === "sqlite") return INTEGERS.has(kind);
-  return kind !== "text" && kind !== "float";
-}
-
-const markerValue = (v: unknown): MarkerValue => (v === null || v === undefined ? null : typeof v === "number" ? v : String(v));
-
-function acceptsValue(key: KeyColumn, value: string | number, dialect: SqlDialect): boolean {
-  if (typeof value === "number") return !readAsText(key.kind, dialect) && Number.isFinite(value);
-  // SQLite compares a column with text of any spelling, so only its integers are read back.
-  if (dialect === "sqlite" && !INTEGERS.has(key.kind)) return true;
-  return isMarkerText(key.kind, value);
+function readColumnExpr(col: unknown, kind: MarkerKind, dialect: SqlDialect): SQL {
+  // MySQL FLOAT read directly drops digits; widening to DOUBLE keeps the stored float exact.
+  if (dialect === "mysql" && kind === "float") return sql`CAST(${col} AS DOUBLE)`;
+  if (!readMarkerAsText(kind, dialect)) return sql`${col}`;
+  return dialect === "postgres" ? sql`${col}::text` : dialect === "mysql" ? sql`CAST(${col} AS CHAR)` : sql`CAST(${col} AS TEXT)`;
 }
 
 /** Bind a marker's value so the engine compares it as the column's own type, exactly. */
@@ -224,46 +184,32 @@ function bound(key: KeyColumn, value: string | number, dialect: SqlDialect): SQL
     const on = value === "true" || value === "1";
     return sql`${dialect === "mysql" ? Number(on) : on}`;
   }
-  if (INTEGERS.has(key.kind)) {
+  if (isIntegerMarkerKind(key.kind)) {
     if (dialect === "sqlite") return sql`CAST(${value} AS INTEGER)`;
     if (dialect === "mysql") return sql`CAST(${value} AS SIGNED)`;
   }
   if (dialect === "mysql") {
-    // MySQL compares a DECIMAL with text as doubles, and a FLOAT with a double unequal.
+    // MySQL compares a DECIMAL with text as doubles, and CAST AS FLOAT loses digits.
     if (key.kind === "decimal") return sql`CAST(${value} AS DECIMAL(65,30))`;
-    if (key.sqlType.startsWith("float")) return sql`CAST(${value} AS FLOAT)`;
+    if (key.kind === "float") return sql`CAST(${value} AS DOUBLE)`;
   }
   return sql`${value}`;
 }
 
-/**
- * The rows that come after the row `values` names: past it on the first key, or level with it there
- * and past it on the next, and so on. Null counts as larger than any value, as the order has it. A
- * leading bound on the first key repeats what the alternatives imply, because an engine can start
- * an index scan at a bound but not at an OR.
- */
+const SQL_OP = { gt: ">", gte: ">=", lt: "<", lte: "<=", eq: "=" } as const;
+
 function behind(keys: readonly KeyColumn[], values: readonly MarkerValue[], dialect: SqlDialect): SQL {
-  let after: SQL | undefined;
-  for (let i = keys.length - 1; i >= 0; i--) {
-    const key = keys[i] as KeyColumn;
-    const value = values[i] ?? null;
-    const past = value === null
-      ? (key.order === "desc" ? sql`${key.column} IS NOT NULL` : undefined)
-      : key.order === "desc"
-        ? sql`${key.column} < ${bound(key, value, dialect)}`
-        : key.nullable
-          ? sql`(${key.column} > ${bound(key, value, dialect)} OR ${key.column} IS NULL)`
-          : sql`${key.column} > ${bound(key, value, dialect)}`;
-    const level = value === null ? isNull(key.column) : sql`${key.column} = ${bound(key, value, dialect)}`;
-    const deeper = after === undefined ? undefined : and(level, after);
-    after = past !== undefined && deeper !== undefined ? or(past, deeper) : (past ?? deeper);
-  }
-  const first = keys[0] as KeyColumn;
-  const value = values[0] ?? null;
-  const from = value === null
-    ? (first.order === "asc" ? isNull(first.column) : undefined)
-    : first.order === "desc"
-      ? sql`${first.column} <= ${bound(first, value, dialect)}`
-      : first.nullable ? undefined : sql`${first.column} >= ${bound(first, value, dialect)}`;
-  return conjunction([from, after ?? sql`1 = 0`]) as SQL;
+  return keysetCondition<SQL>(keys, values, {
+    compare: (i, op, value) => {
+      const key = keys[i] as KeyColumn;
+      return sql`${key.column} ${sql.raw(SQL_OP[op])} ${bound(key, value, dialect)}`;
+    },
+    isNull: (i, notNull) => {
+      const key = keys[i] as KeyColumn;
+      return notNull ? sql`${key.column} IS NOT NULL` : isNull(key.column);
+    },
+    and: (parts) => and(...parts) as SQL,
+    or: (parts) => or(...parts) as SQL,
+    never: () => sql`1 = 0`,
+  });
 }
