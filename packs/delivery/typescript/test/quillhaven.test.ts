@@ -18,6 +18,7 @@ import {
   DELIVERY_PROVIDER_ID,
   addressList,
   derivedProvisions,
+  namesFindings,
   nodeAddress,
   placementFindings,
   residencyFindings,
@@ -36,6 +37,7 @@ const VERIFY_JSON = join(ESTATE_CORPUS, "expected", "verify.json");
 const RULES: Record<string, (root: MetaRoot) => ModelRuleFinding[]> = {
   placement: placementFindings,
   residency: residencyFindings,
+  names: namesFindings,
 };
 
 interface Finding {

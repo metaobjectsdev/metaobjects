@@ -21,12 +21,14 @@
     `control.sh` wait for Docker's health status; systemd runs it in its health step; Railway and
     Cloudflare list it in `unexpressed.md`. `app.service`'s description no longer states that every
     service listens on a port.
-  - **Cloudflare stops guessing queue consumers (`ERR_CLOUDFLARE_TRIGGER`):** `@metaobjectsdev/pack-cloudflare`
+  - **Breaking: Cloudflare stops guessing queue consumers (`ERR_CLOUDFLARE_TRIGGER`).** `@metaobjectsdev/pack-cloudflare`
     now binds `queues.consumers` from `app.job @onMessages` rather than inferring them from
-    `grant.queue @access: consume`. Any Cloudflare model with a job holding `grant.queue consume`
-    and no `@onMessages` is refused with an error naming the job, the queue and the `onMessages`
-    line to add. `@onFiles` and `@onEvents` are listed in `unexpressed.md` on Cloudflare, and all
-    three triggers are listed in `unexpressed.md` on Compose, systemd and Railway.
+    `grant.queue @access: consume`. Any Cloudflare model where an `app.job` holds `grant.queue consume`
+    without `@onMessages`, or where a non-job app (such as `app.service`) holds `grant.queue consume`,
+    is refused with an error naming the app, the queue and the `onMessages` line to add. `@onFiles`
+    and `@onEvents` are listed in `unexpressed.md` on Cloudflare, and all three triggers are listed
+    in `unexpressed.md` on Compose, systemd and Railway.
 
-  Upgrading: in any Cloudflare model where an `app.job` relied on `grant.queue @access: consume` to
-  generate a `queues.consumers` entry, add `onMessages: [<queue>]` on that `app.job` and regenerate.
+  Upgrading: in any Cloudflare model that relied on `grant.queue @access: consume` to generate a
+  `queues.consumers` entry, add `onMessages: [<queue>]` on the `app.job` (or move a consuming
+  `app.service` to an `app.job` with `onMessages: [<queue>]` on the same Worker) and regenerate.

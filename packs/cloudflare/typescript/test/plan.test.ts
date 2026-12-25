@@ -299,4 +299,48 @@ describe("job triggers and healthCommand", () => {
     expect(prod.facts.some((f) => f.includes("@onFiles") && f.includes("photos"))).toBe(true);
     expect(prod.facts.some((f) => f.includes("@healthCommand") && f.includes("worker --check"))).toBe(true);
   });
+
+  test("a non-job app (app.service) with grant.queue consume is refused with ERR_CLOUDFLARE_TRIGGER, even alongside a job with @onMessages", async () => {
+    const serviceConsuming = yamlOf("waypost").replace("                    access: publish\n", "                    access: consume\n");
+    expect(serviceConsuming).not.toBe(yamlOf("waypost"));
+    const settings = await edited("waypost", () => {});
+    for (const model of [serviceConsuming, serviceConsuming.replace("              onMessages:\n                - events\n", "")]) {
+      let err: unknown;
+      try {
+        cloudflareSites(await load("waypost", model), settings);
+      } catch (e) {
+        err = e;
+      }
+      expect(String(err)).toContain("ERR_CLOUDFLARE_TRIGGER");
+      expect(String(err)).toContain("app.service Trips.api");
+      expect(String(err)).toContain("resource.queue Trips.events");
+      expect(String(err)).toContain("app.job");
+      expect(String(err)).toContain("onMessages: [events]");
+    }
+  });
+
+  test("pause readers count and consumeOnly note hold when jobs declare @onMessages", async () => {
+    // 1. Two jobs on one Worker declare @onMessages on events: one @pausable, one not -> queue is not held and names the unmarked job.
+    const twoJobs = yamlOf("waypost").replace(
+      "                    pausable: true\n",
+      "                    pausable: true\n          - app.job:\n              name: audit\n              runsAs: sweeper\n              onMessages:\n                - events\n",
+    );
+    const twoJobSettings = await edited("waypost", (s) => {
+      s.environments.Production.apps["waypost::Trips.audit"] = { name: "trips" };
+    });
+    const twoSites = cloudflareSites(await load("waypost", twoJobs), twoJobSettings);
+    const twoProd = twoSites.find((s) => s.slug === "trips-api")!.environments.find((e) => e.name === "production")!;
+    expect(twoProd.pause.queues).toEqual([]);
+    expect(twoProd.pause.notHeld).toContain("queue trips-events is not held: app.job Trips.audit reads it too and is not marked.");
+
+    // 2. Consume-only Worker (no publish grant on the Worker): binding has consumes: true, publishes: false and consumeOnly note is written.
+    const consumeOnlyModel = yamlOf("waypost").replace(
+      "                - grant.queue:\n                    resource: events\n                    access: publish\n",
+      "",
+    );
+    const consumeSites = cloudflareSites(await load("waypost", consumeOnlyModel), await edited("waypost", () => {}));
+    const consumeProd = consumeSites.find((s) => s.slug === "trips-api")!.environments.find((e) => e.name === "production")!;
+    expect(consumeProd.bindings.find((b) => b.kind === "queue")).toMatchObject({ consumes: true, publishes: false });
+    expect(consumeProd.facts.some((f) => f.includes("consumes EVENTS through its queue consumer, not by address"))).toBe(true);
+  });
 });

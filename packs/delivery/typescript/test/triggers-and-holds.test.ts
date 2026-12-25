@@ -4,18 +4,34 @@ import {
   MetaDataLoader,
   composeRegistry,
   coreProviders,
+  modelRulesOf,
 } from "@metaobjectsdev/metadata";
 import {
+  ADDRESS_ADOPTED,
+  ADDRESS_RESOLVED,
   ERR_DELIVERY_HEALTH_CONFLICT,
+  ERR_NAMES_CLASH,
+  ERR_PRODUCT_UNSET,
+  ERR_REPLICATION_UNDECLARED,
+  ERR_RESIDENCY_REACHED_FROM_OUTSIDE,
   ERR_SECRET_STORE_UNSET,
+  addressList,
+  appGrants,
+  derivedProvisions,
   heldTokens,
   namesContract,
+  namesFindings,
+  placementFindings,
   provider as deliveryProvider,
   readProcesses,
+  residencyFindings,
   settingsFindings,
   usesOf,
 } from "../src/index.js";
 import type { Settings } from "@metaobjectsdev/sdk";
+
+const errorCodes = (errors: readonly Error[]): (string | undefined)[] =>
+  errors.map((e) => (e as { code?: string }).code);
 
 async function loadYaml(files: Record<string, string>) {
   const registry = composeRegistry([...coreProviders, deliveryProvider]);
@@ -74,7 +90,7 @@ metadata:
                       - --check
 `,
     });
-    expect(res.errors.map((e) => e.code)).toContain(ERR_DELIVERY_HEALTH_CONFLICT);
+    expect(errorCodes(res.errors)).toContain(ERR_DELIVERY_HEALTH_CONFLICT);
   });
 
   test("rejects empty @healthCommand or blank first element", async () => {
@@ -94,7 +110,7 @@ metadata:
                     healthCommand: []
 `,
     });
-    expect(emptyRes.errors.map((e) => e.code)).toContain("ERR_BAD_ATTR_VALUE");
+    expect(errorCodes(emptyRes.errors)).toContain("ERR_BAD_ATTR_VALUE");
 
     const blankRes = await loadYaml({
       "meta.yaml": `
@@ -112,7 +128,7 @@ metadata:
                     healthCommand: ["   "]
 `,
     });
-    expect(blankRes.errors.map((e) => e.code)).toContain("ERR_BAD_ATTR_VALUE");
+    expect(errorCodes(blankRes.errors)).toContain("ERR_BAD_ATTR_VALUE");
 
     const multiLineRes = await loadYaml({
       "meta.yaml": `
@@ -130,7 +146,7 @@ metadata:
                     healthCommand: ["sh", "-c", "true\\nfalse"]
 `,
     });
-    expect(multiLineRes.errors.map((e) => e.code)).toContain("ERR_BAD_ATTR_VALUE");
+    expect(errorCodes(multiLineRes.errors)).toContain("ERR_BAD_ATTR_VALUE");
   });
 });
 
@@ -195,7 +211,7 @@ metadata:
 `,
   };
 
-  test("gives the holding role's app adopted variables for the token's grants without claiming ownership of the resource", async () => {
+  test("gives the holding role's app adopted variables and includes the token's grants in appGrants and usesOf", async () => {
     const res = await loadYaml(baseYaml);
     expect(res.errors).toEqual([]);
     const shop = res.root.children().find((c) => c.type === "system" && c.name === "Shop")!;
@@ -203,8 +219,12 @@ metadata:
     const reporterApp = shop.children().find((c) => c.type === "app" && c.name === "reporter")!;
 
     expect(heldTokens(reporterRole).map((t) => t.name)).toEqual(["shopReader"]);
-    // Holding a token of Billing does not make Shop provision Billing's database.
-    expect(usesOf(reporterApp)).toEqual([]);
+    // Access through @holds is access: appGrants and usesOf include the held token's grants.
+    expect(appGrants(reporterApp).map((g) => ({ held: g.held, owner: g.owner.name, subType: g.grant.subType }))).toEqual([
+      { held: true, owner: "shopReader", subType: "rdb" },
+      { held: true, owner: "shopReader", subType: "api" },
+    ]);
+    expect(usesOf(reporterApp).map((u) => u.resource.name)).toEqual(["db"]);
 
     const contract = namesContract(res.root);
     const shopEntry = contract.systems.find((s) => s.system === "acme::Shop")!;
@@ -254,17 +274,366 @@ metadata:
       },
     } as unknown as Settings;
     const findingsMissing = settingsFindings(res.root, settingsNoAdopted);
-    expect(findingsMissing.some((f) => f.code === ERR_SECRET_STORE_UNSET)).toBe(true);
+    const missingStore = findingsMissing.find((f) => f.code === ERR_SECRET_STORE_UNSET);
+    expect(missingStore).toBeDefined();
+    expect(missingStore!.message).toContain("copied by a person into the adopted store");
+    // Access through @holds also reaches settings product checks (Billing.db is an rdb with no product set).
+    expect(findingsMissing.some((f) => f.code === ERR_PRODUCT_UNSET)).toBe(true);
 
     const settingsWithAdopted = {
       ...settingsNoAdopted,
       data: {
         ...settingsNoAdopted.data,
+        resourceDefaults: { docker: { rdb: { product: "postgres" } } },
         secrets: { ...settingsNoAdopted.data.secrets!, adopted: "vault" },
       },
     } as unknown as Settings;
     const findingsOk = settingsFindings(res.root, settingsWithAdopted);
     expect(findingsOk.some((f) => f.code === ERR_SECRET_STORE_UNSET)).toBe(false);
+    expect(findingsOk.some((f) => f.code === ERR_PRODUCT_UNSET)).toBe(false);
+  });
+
+  test("residency, address list, nearest copy and binding checks see grants held via @holds", async () => {
+    const res = await loadYaml({
+      "meta.estate.yaml": `
+metadata:
+  package: acme
+  children:
+    - organization.company:
+        name: Acme
+    - location.jurisdiction:
+        name: EU
+        countries: [NL]
+        children:
+          - location.region:
+              name: EuWest
+    - location.jurisdiction:
+        name: US
+        countries: [US]
+        children:
+          - location.region:
+              name: UsEast
+    - environment.stage:
+        name: Production
+        owner: Acme
+        purpose: production
+    - api.operational:
+        name: BillingApi
+    - api.operational:
+        name: ExternalApi
+    - system.software:
+        name: Partner
+        owner: Acme
+        children:
+          - app.service:
+              name: ext
+              provides: [ExternalApi]
+    - system.software:
+        name: Billing
+        owner: Acme
+        children:
+          - resource.rdb:
+              name: db
+              residency: confined
+          - resource.queue:
+              name: jobs
+          - app.service:
+              name: api
+              provides: [BillingApi]
+          - role.token:
+              name: shopReader
+              heldBy: Shop
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: read
+                - grant.queue:
+                    resource: jobs
+                    access: publish
+                - grant.api:
+                    api: BillingApi
+                - grant.api:
+                    api: ExternalApi
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - role.service:
+              name: reporter
+              holds:
+                - Billing.shopReader
+          - app.service:
+              name: reporter
+              runsAs: reporter
+    - provision.resource:
+        name: billing-db-eu
+        resource: Billing.db
+        environment: Production
+        locations: [EU.EuWest]
+    - deployment.system:
+        name: billing-prod
+        system: Billing
+        environment: Production
+        locations: [EU.EuWest]
+    - deployment.system:
+        name: shop-prod
+        system: Shop
+        environment: Production
+        locations: [EU.EuWest, US.UsEast]
+        mode: activeActive
+`,
+    });
+    expect(res.errors).toEqual([]);
+
+    // Binding check P4: Shop.reporter runs in 2 regions and uses Billing.jobs via @holds with no provision.
+    const place = placementFindings(res.root);
+    expect(place.some((f) => f.code === ERR_REPLICATION_UNDECLARED && f.message.includes("acme::Billing.jobs"))).toBe(true);
+
+    // Residency check P8: Shop.reporter runs in EU and US, bound to Billing.db confined to EU.
+    const resid = residencyFindings(res.root);
+    expect(resid.some((f) => f.code === ERR_RESIDENCY_REACHED_FROM_OUTSIDE && f.message.includes("acme::Billing.db"))).toBe(true);
+
+    // Address list + nearest copy: BillingApi resolves in EU (sameRegion) and US (only); ExternalApi is adopted.
+    const addrs = addressList(res.root);
+    expect(addrs).toContainEqual(
+      expect.objectContaining({
+        app: "acme::Shop.reporter",
+        api: "acme::BillingApi",
+        kind: ADDRESS_RESOLVED,
+        from: "acme::EU.EuWest",
+        rule: "sameRegion",
+        reaches: ["billing-prod@acme::EU.EuWest"],
+      }),
+    );
+    expect(addrs).toContainEqual(
+      expect.objectContaining({
+        app: "acme::Shop.reporter",
+        api: "acme::BillingApi",
+        kind: ADDRESS_RESOLVED,
+        from: "acme::US.UsEast",
+        rule: "only",
+        reaches: ["billing-prod@acme::EU.EuWest"],
+      }),
+    );
+    expect(addrs).toContainEqual(
+      expect.objectContaining({
+        app: "acme::Shop.reporter",
+        api: "acme::ExternalApi",
+        kind: ADDRESS_ADOPTED,
+      }),
+    );
+
+    // Derived provision P3 for single-region held resource when Billing has no provision in that region.
+    const singleRegionRes = await loadYaml(baseYaml);
+    expect(derivedProvisions(singleRegionRes.root)).toContainEqual({
+      environment: "acme::Production",
+      resource: "acme::Billing.db",
+      location: "acme::EU.EuWest",
+    });
+  });
+
+  test("stream consumerGroups matches held token app's <PREFIX>_GROUP variable", async () => {
+    const res = await loadYaml({
+      "meta.estate.yaml": `
+metadata:
+  package: acme
+  children:
+    - organization.company:
+        name: Acme
+    - location.jurisdiction:
+        name: EU
+        countries: [NL]
+        children:
+          - location.region:
+              name: EuWest
+    - environment.stage:
+        name: Production
+        owner: Acme
+        purpose: production
+    - system.software:
+        name: Billing
+        owner: Acme
+        children:
+          - resource.stream:
+              name: ledger
+          - app.service:
+              name: api
+          - role.token:
+              name: shopReader
+              heldBy: Shop
+              children:
+                - grant.stream:
+                    resource: ledger
+                    access: consume
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - role.service:
+              name: reporter
+              holds:
+                - Billing.shopReader
+          - app.service:
+              name: reporter
+              runsAs: reporter
+    - deployment.system:
+        name: billing-prod
+        system: Billing
+        environment: Production
+        locations: [EU.EuWest]
+    - deployment.system:
+        name: shop-prod
+        system: Shop
+        environment: Production
+        locations: [EU.EuWest]
+`,
+    });
+    expect(res.errors).toEqual([]);
+    const contract = namesContract(res.root);
+    const billingStream = contract.systems
+      .find((s) => s.system === "acme::Billing")!
+      .resources.find((r) => r.resource === "acme::Billing.ledger")!;
+    const shopGroup = contract.systems
+      .find((s) => s.system === "acme::Shop")!
+      .apps.find((a) => a.app === "acme::Shop.reporter")!
+      .variables.find((v) => v.name === "BILLING_LEDGER_GROUP")!;
+    expect(billingStream.consumerGroups).toEqual(["shop.reporter"]);
+    expect(shopGroup.value).toBe("shop.reporter");
+  });
+
+  test("names rule refuses when a role's own grant.api and a held token grant the same API", async () => {
+    const res = await loadYaml({
+      "meta.yaml": `
+metadata:
+  package: acme
+  children:
+    - api.operational:
+        name: BillingApi
+    - system.software:
+        name: Billing
+        children:
+          - role.token:
+              name: shopReader
+              heldBy: Shop
+              children:
+                - grant.api:
+                    api: BillingApi
+    - system.software:
+        name: Shop
+        children:
+          - role.service:
+              name: reporter
+              holds:
+                - Billing.shopReader
+              children:
+                - grant.api:
+                    api: BillingApi
+          - app.service:
+              name: reporter
+              runsAs: reporter
+`,
+    });
+    expect(res.errors).toEqual([]);
+    expect(modelRulesOf(res.root).map((r) => r.rule.id)).toContain("names");
+    const findings = namesFindings(res.root);
+    const addrClash = findings.find((f) => f.code === ERR_NAMES_CLASH && f.message.includes("BILLING_API_ADDRESS"));
+    expect(addrClash).toBeDefined();
+    expect(addrClash!.message).toContain("acme::Shop.reporter");
+    expect(addrClash!.message).toContain('role "acme::Shop.reporter"');
+    expect(addrClash!.message).toContain('held token "acme::Billing.shopReader"');
+    expect(findings.some((f) => f.code === ERR_NAMES_CLASH && f.message.includes("BILLING_API_CREDENTIAL"))).toBe(true);
+  });
+
+  test("names rule refuses when two held tokens grant the same API", async () => {
+    const res = await loadYaml({
+      "meta.yaml": `
+metadata:
+  package: acme
+  children:
+    - api.operational:
+        name: BillingApi
+    - system.software:
+        name: Billing
+        children:
+          - role.token:
+              name: readerA
+              heldBy: Shop
+              children:
+                - grant.api:
+                    api: BillingApi
+          - role.token:
+              name: readerB
+              heldBy: Shop
+              children:
+                - grant.api:
+                    api: BillingApi
+    - system.software:
+        name: Shop
+        children:
+          - role.service:
+              name: reporter
+              holds:
+                - Billing.readerA
+                - Billing.readerB
+          - app.service:
+              name: reporter
+              runsAs: reporter
+`,
+    });
+    expect(res.errors).toEqual([]);
+    const findings = namesFindings(res.root);
+    const addrClash = findings.find((f) => f.code === ERR_NAMES_CLASH && f.message.includes("BILLING_API_ADDRESS"));
+    expect(addrClash).toBeDefined();
+    expect(addrClash!.message).toContain("acme::Shop.reporter");
+    expect(addrClash!.message).toContain('held token "acme::Billing.readerA"');
+    expect(addrClash!.message).toContain('held token "acme::Billing.readerB"');
+  });
+
+  test("names rule refuses when two held tokens of one system grant the same resource", async () => {
+    const res = await loadYaml({
+      "meta.yaml": `
+metadata:
+  package: acme
+  children:
+    - system.software:
+        name: Billing
+        children:
+          - resource.rdb:
+              name: db
+          - role.token:
+              name: readerA
+              heldBy: Shop
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: read
+          - role.token:
+              name: readerB
+              heldBy: Shop
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: read
+    - system.software:
+        name: Shop
+        children:
+          - role.service:
+              name: reporter
+              holds:
+                - Billing.readerA
+                - Billing.readerB
+          - app.service:
+              name: reporter
+              runsAs: reporter
+`,
+    });
+    expect(res.errors).toEqual([]);
+    const findings = namesFindings(res.root);
+    const hostClash = findings.find((f) => f.code === ERR_NAMES_CLASH && f.message.includes("BILLING_DB_HOST"));
+    expect(hostClash).toBeDefined();
+    expect(hostClash!.message).toContain("acme::Shop.reporter");
+    expect(hostClash!.message).toContain('held token "acme::Billing.readerA"');
+    expect(hostClash!.message).toContain('held token "acme::Billing.readerB"');
   });
 
   test("refuses holding a token whose @heldBy does not name the role's system and refuses @heldBy pointing at a role", async () => {
@@ -290,7 +659,7 @@ metadata:
                 - Billing.partnerTok
 `,
     });
-    expect(wrongSystem.errors.map((e) => e.code)).toContain("ERR_TOKEN_NOT_HELD_BY_SYSTEM");
+    expect(errorCodes(wrongSystem.errors)).toContain("ERR_TOKEN_NOT_HELD_BY_SYSTEM");
 
     const heldByRole = await loadYaml({
       "meta.yaml": `
@@ -310,6 +679,6 @@ metadata:
               heldBy: Shop.reporter
 `,
     });
-    expect(heldByRole.errors.map((e) => e.code)).toContain("ERR_REF_WRONG_KIND");
+    expect(errorCodes(heldByRole.errors)).toContain("ERR_REF_WRONG_KIND");
   });
 });

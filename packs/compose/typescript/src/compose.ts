@@ -586,8 +586,9 @@ function variableValue(p: Project, app: App, v: NameVariable, byAddress: Readonl
     if (v.output === OUTPUT_HOST) return r.service;
     if (v.output === OUTPUT_PORT) return String(r.run.kind === "postgres" ? POSTGRES_PORT : VALKEY_PORT);
   }
-  // The owner's own name (`<system>::<System>.<name>`) names the variable, so two apps reading it share one.
-  const owned = v.of.slice(v.of.lastIndexOf("::") + 2).replace(".", "_");
+  // The owner's own name (`<system>::<System>.<name>`, or `<System>.<name>` when the model has no package) names the variable, so two apps reading it share one.
+  const sep = v.of.lastIndexOf("::");
+  const owned = (sep === -1 ? v.of : v.of.slice(sep + 2)).replaceAll(".", "_");
   if (v.output === OUTPUT_ADDRESS) {
     const given = settings.data.environments?.[p.environment.name]?.addresses?.[v.of];
     if (typeof given === "string") return composeLiteral(given);

@@ -219,6 +219,9 @@ test("@healthCommand writes a cmd line in release/health and names it in the REA
   const files = await tree(withCmd, SETTINGS);
   const health = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/release/health"))!.content;
   expect(health).toContain("beacon-production-api-worker.service 60 cmd 'python3' 'check.py' '--ok'");
+  const host = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/host.sh"))!.content;
+  expect(host).toMatch(/^TOOLS=\(.*\)$/m);
+  expect(host).not.toMatch(/^TOOLS=.*runuser/m);
   const readme = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/README.md"))!.content;
   expect(readme).toContain("`python3 check.py --ok`");
 });

@@ -34,6 +34,7 @@ import { checkRefs, packTypeMaps, refList, resolveIn } from "./refs.js";
 import { DELIVERY_DEFINITION } from "./delivery-definition.embedded.js";
 import { placementRule } from "./placement.js";
 import { residencyRule } from "./residency.js";
+import { namesRule } from "./names.js";
 import { settingsRule } from "./settings-rules.js";
 import { readProcesses } from "./readers.js";
 import {
@@ -74,6 +75,7 @@ export * from "./constants.js";
 export { MetaPackNode, checkRefs, packTypeMaps, refList, resolveIn } from "./refs.js";
 export { readBuild, readProcesses, type Build, type Process } from "./readers.js";
 export {
+  appGrants,
   derivedProvisions,
   grantResource,
   heldTokens,
@@ -84,6 +86,7 @@ export {
   roleOf,
   stringAttr,
   usesOf,
+  type AppGrant,
   type DerivedProvision,
   type Provision,
 } from "./placement.js";
@@ -124,6 +127,8 @@ export {
   PASSWORD_OUTPUT,
   deliveryNames,
   namesContract,
+  namesFindings,
+  namesRule,
   roleName,
   roleSecretKey,
   variableCredential,
@@ -340,6 +345,7 @@ export const provider: MetaDataTypeProvider = {
     applyProviderDefinition(registry, DELIVERY_DEFINITION, factories, validators);
     registry.registerModelRule(placementRule);
     registry.registerModelRule(residencyRule);
+    registry.registerModelRule(namesRule);
     registry.registerModelRule(settingsRule);
   },
 };

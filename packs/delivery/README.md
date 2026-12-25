@@ -133,12 +133,12 @@ P11 counts sites from the copies and the witness as one vote at most. This corre
 design's counting, which chose regions or zones from the copies and the witness together and
 counted a region witness as every zone of its region.
 
-What an app uses is every resource its `@runsAs` role holds a grant on (not `grant.api`), and
-every resource of its own system that `@carries` an API it `@provides`. P3 writes nothing: a
-resource used from one region with no provision node is provisioned there, and
-`derivedProvisions(root)` lists those, once per (environment, resource, region). In an
-active-active system deployment a job runs at the first location only. `placementFindings(root)`
-returns the findings without `meta verify`.
+What an app uses is every resource its `@runsAs` role (or a `role.token` that role `@holds`)
+holds a grant on (not `grant.api`), and every resource of its own system that `@carries` an API
+it `@provides`. P3 writes nothing: a resource used from one region with no provision node is
+provisioned there, and `derivedProvisions(root)` lists those, once per (environment, resource,
+region). In an active-active system deployment a job runs at the first location only.
+`placementFindings(root)` returns the findings without `meta verify`.
 
 ## Residency rules and the address list
 
@@ -162,8 +162,9 @@ when its grant's `@access` is `owner`, `readWrite`, `write`, `manage` or `publis
 resource carries an API the app provides.
 
 `addressList(root)` is the address list of the design's section 1.6, with the nearest-copy rule
-of the design's call 6 adopted into it: every API an app calls (`grant.api`) in an environment,
-and where the address it calls with comes from. A provider the model does not deploy in the
+of the design's call 6 adopted into it: every API an app calls (`grant.api` on its `@runsAs` role
+or on a `role.token` that role `@holds`) in an environment, and where the address it calls with
+comes from. A provider the model does not deploy in the
 environment is `adopted` (its address and key are handed in; the declared credential the grant
 presents, its own `@credential` or its role's, says which key) or `borrowed` (it runs in another environment that this one points at), and each such entry
 needs an address, and usually a key, in that environment's settings. A provider it deploys there
@@ -255,20 +256,26 @@ variable, never the literal**. **An emitter may leave a login or secret variable
 platform supplies the identity** (such as an IAM role), and then says so in its notes. `names.json`
 itself stays the same bytes under every settings file. A secret variable (a password, a secret
 access key, an API credential) carries no value, only `key`, the name it is kept under in the key
-store, and `keySource`: `generated`, named
-`<SYSTEM>_<ROLE>_<RESOURCE or API>_<OUTPUT>` (`PARCELS_API_DB_PASSWORD`; `<SYSTEM>_<RESOURCE>_<OUTPUT>`
-when no role reads it), or `adopted`, when the
-call presents a declared credential (a `credential.secret` node), named by the `grant.api`'s
-`@credential`, else its role's. names.json holds that credential's derived key name,
-`<SYSTEM>_<CREDENTIAL>` (`LEDGER_LARKSPUR_API_KEY`), the same under every settings file; the
-settings' `credentials.<pkg::System.credential>` may keep it under another name and in another
-store, and every platform emitter reads that through `appVariables`. A doctor reports a missing adopted key and never makes one. The
-names are product-neutral on purpose: an address is `<API>_ADDRESS` whether it is a URL, a
-broker list or an SFTP host, because the binding's product is a setting.
+store, and `keySource`: `generated`, named `<SYSTEM>_<ROLE>_<RESOURCE or API>_<OUTPUT>` (`PARCELS_API_DB_PASSWORD`;
+`<SYSTEM>_<RESOURCE>_<OUTPUT>` when no role reads it), or `adopted`, when the call presents a
+declared credential (a `credential.secret` node, named by the `grant.api`'s `@credential`, else
+its role's) or a cross-system `role.token` held via `@holds`. For a declared credential,
+`names.json` holds its derived key name, `<SYSTEM>_<CREDENTIAL>` (`LEDGER_LARKSPUR_API_KEY`),
+the same under every settings file; the settings' `credentials.<pkg::System.credential>` may keep
+it under another name and in another store, and every platform emitter reads that through
+`appVariables`. For a held `role.token`, the token's owning system generates the secret in its
+own generated store and hands the key over: a person copies that key into the holding system's
+adopted store (`keySource: "adopted"`). A doctor reports a missing adopted key and never makes
+one. The names are product-neutral on purpose: an address is `<API>_ADDRESS` whether it is a URL,
+a broker list or an SFTP host, because the binding's product is a setting.
 
-Two things given one name are refused with `NamesError` (`ERR_NAMES_CLASH`), every clash listed:
-two variables of one app, or two roles, databases, buckets, queues, topics or volumes, or two
-key-store keys (a secret variable's `key`) held by different roles or for different outputs.
+The provider also registers a `names` model rule (`namesFindings`) that `meta verify` runs before
+names are generated: when two sources (such as a role's own grant and a held token, or two held
+tokens) would give one app the same variable name, it fails with `ERR_NAMES_CLASH`, naming the
+app, both sources and the variable. Two things given one name during `namesContract(root)` are
+also refused with `NamesError` (`ERR_NAMES_CLASH`), every clash listed: two variables of one app,
+or two roles, databases, buckets, queues, topics or volumes, or two key-store keys (a secret
+variable's `key`) held by different roles or for different outputs.
 
 `addressesMarkdown(root, contract, settings?)` is the settings-facing part of the address list
 (`addressList`, above — the adopted and borrowed entries; a resolved entry's address the platform

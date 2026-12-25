@@ -701,7 +701,6 @@ function hostSh(a: App): string {
     "tar",
     ...(checks.some((h) => h.url !== undefined) ? ["curl"] : []),
     ...(hasCmd ? ["timeout"] : []),
-    ...(hasCmd && !isImage && a.user !== undefined ? ["runuser"] : []),
     ...(isImage ? ["docker"] : []),
   ].sort(cmp);
   return [

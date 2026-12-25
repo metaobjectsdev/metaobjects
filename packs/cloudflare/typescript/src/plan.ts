@@ -800,18 +800,21 @@ class Planner {
           const grants = members.flatMap((x) => queueGrants(x.app)).filter((g) => grantResource(g) === resource);
           const triggered = members.filter((x) => x.app.subType === APP_SUBTYPE_JOB && onMessagesOf(x.app).includes(resource));
           const consumes = triggered.length > 0;
-          if (!consumes) {
-            for (const x of members) {
-              if (x.app.subType !== APP_SUBTYPE_JOB) continue;
-              const hasConsumeGrant = queueGrants(x.app).some(
-                (g) => grantResource(g) === resource && g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME,
+          for (const x of members) {
+            const hasConsumeGrant = queueGrants(x.app).some(
+              (g) => grantResource(g) === resource && g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME,
+            );
+            if (!hasConsumeGrant) continue;
+            if (x.app.subType !== APP_SUBTYPE_JOB) {
+              this.problem(
+                ERR_CLOUDFLARE_TRIGGER,
+                `${what(x.app)} holds grant.queue @access: consume on ${what(resource)}, and only an app.job can declare @onMessages to bind a Cloudflare Queue consumer: a grant never starts a consumer. Move the consumer to an app.job with \`onMessages: [${resource.name}]\`.`,
               );
-              if (hasConsumeGrant) {
-                this.problem(
-                  ERR_CLOUDFLARE_TRIGGER,
-                  `${what(x.app)} holds grant.queue @access: consume on ${what(resource)}, and no job on Worker \`${e.cfName}\` names it in @onMessages: a grant never starts a consumer. Add \`onMessages: [${resource.name}]\` to ${what(x.app)}.`,
-                );
-              }
+            } else if (!consumes) {
+              this.problem(
+                ERR_CLOUDFLARE_TRIGGER,
+                `${what(x.app)} holds grant.queue @access: consume on ${what(resource)}, and no job on Worker \`${e.cfName}\` names it in @onMessages: a grant never starts a consumer. Add \`onMessages: [${resource.name}]\` to ${what(x.app)}.`,
+              );
             }
           }
           e.bindings.push({ kind: "queue", binding, from, of, queue: physicalName ?? text(SETTING_QUEUE, "the queue's name") ?? names?.queue ?? kebab(resource.name), consumes, publishes: grants.some((g) => g.attr(GRANT_ATTR_ACCESS) !== GRANT_ACCESS_CONSUME) });
@@ -849,7 +852,7 @@ class Planner {
       for (const v of appVariables(this.settings, e.node, m.app, this.contract.get(nodeAddress(m.app)) ?? [], { provisions })) {
         const binding = bound.get(v.of);
         if (binding !== undefined) {
-          const through = throughBinding.get(binding.binding) ?? { consumeOnly: binding.kind === "queue" && !binding.publishes, vars: new Set<string>() };
+          const through = throughBinding.get(binding.binding) ?? { consumeOnly: binding.kind === "queue" && binding.consumes && !binding.publishes, vars: new Set<string>() };
           through.vars.add(v.name);
           throughBinding.set(binding.binding, through);
           continue;

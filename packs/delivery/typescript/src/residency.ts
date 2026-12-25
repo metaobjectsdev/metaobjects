@@ -40,7 +40,6 @@
 import {
   API_SUBTYPE_OPERATIONAL,
   APP_ATTR_PROVIDES,
-  APP_ATTR_RUNS_AS,
   APP_SUBTYPE_JOB,
   GRANT_ATTR_API,
   GRANT_SUBTYPE_API,
@@ -48,8 +47,6 @@ import {
   RESOURCE_ATTR_RESIDENCY,
   TYPE_API,
   TYPE_APP,
-  TYPE_GRANT,
-  TYPE_ROLE,
   type MetaData,
   type MetaRoot,
   type ModelRule,
@@ -81,6 +78,7 @@ import {
 } from "./constants.js";
 import {
   Estate,
+  appGrants,
   boundUses,
   nodeAddress,
   regionNames,
@@ -301,15 +299,11 @@ export function providers(root: MetaRoot): Map<MetaData, MetaData> {
   return out;
 }
 
-/** The grant.api nodes of an app's @runsAs role, each with the API it names. */
+/** The grant.api nodes an app holds (its `@runsAs` role's and any held `role.token`'s), each with the API it names. */
 export function calls(app: MetaData): { grant: MetaData; api: MetaData }[] {
-  const roleRef = refList(app, APP_ATTR_RUNS_AS)[0];
-  const role = roleRef === undefined ? undefined : resolveIn(app, APP_ATTR_RUNS_AS, roleRef, [TYPE_ROLE]);
-  if (role?.type !== TYPE_ROLE) return [];
   const out: { grant: MetaData; api: MetaData }[] = [];
-  // ADR-0039: resolving, the grants the role effectively holds.
-  for (const grant of role.children()) {
-    if (grant.type !== TYPE_GRANT || grant.subType !== GRANT_SUBTYPE_API) continue;
+  for (const { grant } of appGrants(app)) {
+    if (grant.subType !== GRANT_SUBTYPE_API) continue;
     const raw = refList(grant, GRANT_ATTR_API)[0];
     const api = raw === undefined ? undefined : resolveIn(grant, GRANT_ATTR_API, raw, [TYPE_API]);
     if (api?.type === TYPE_API) out.push({ grant, api });
