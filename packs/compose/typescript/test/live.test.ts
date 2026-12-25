@@ -11,6 +11,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dockerEnv, GOLDEN, LIVE, liveProject } from "./golden.js";
+import { checkProcesses } from "./processes-live.js";
 
 const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-"));
 const dir = join(scratch, "project");
@@ -75,6 +76,8 @@ test.skipIf(!LIVE)("provision.sh sets up every login and cache user, twice, and 
     cleanUp();
   }
 }, 240_000);
+
+test.skipIf(!LIVE)("each process starts, passes its health check, finishes its work when stopped and is restarted after a crash", checkProcesses, 240_000);
 
 function check(): void {
   cpSync(join(GOLDEN, "harbour/deploy/docker/production/tides/harbour-01"), dir, { recursive: true });

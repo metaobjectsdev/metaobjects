@@ -8,7 +8,7 @@ import { keyVariable } from "@metaobjectsdev/pack-delivery";
 import { ComposeError, ERR_COMPOSE_SERVICE_CLASH, composeTree } from "../src/index.js";
 import { loadSettingsFile } from "@metaobjectsdev/sdk";
 import { GOLDEN, walk } from "./golden.js";
-import { HARBOUR, harbour, harbourSettings, harbourTrial } from "./harbour.js";
+import { HARBOUR, PILOT, harbour, harbourSettings, harbourTrial, pilot } from "./harbour.js";
 
 const YAML = readFileSync(join(HARBOUR, "meta.harbour.yaml"), "utf8");
 
@@ -160,4 +160,87 @@ test("an app's own variables in the settings join the ones its grants give it: a
   const compose = composeTree(await harbour(), { ...settings, data }).find((f) => f.path.endsWith("/compose.yaml") && f.content.includes("LOG_LEVEL"))!.content;
   expect(compose).toContain('      LOG_LEVEL: "info"\n');
   expect(compose).toMatch(/      MAPS_KEY: "\$\{TIDES_MAPS_KEY:\?.*\}"\n/);
+});
+
+// ---- processes -------------------------------------------------------------------------------
+
+const PILOT_YAML = readFileSync(join(PILOT, "meta.pilot.yaml"), "utf8");
+const pilotSettings = () => loadSettingsFile(join(PILOT, "settings.json"));
+
+interface Service {
+  readonly entrypoint?: string[];
+  readonly command?: string[];
+  readonly ports?: string[];
+  readonly restart?: string;
+  readonly stop_grace_period?: string;
+}
+const servicesIn = (files: ReturnType<typeof composeTree>, suffix = "compose.yaml"): Record<string, Service> =>
+  (Bun.YAML.parse(file(files, suffix)) as { services: Record<string, Service> }).services;
+
+/** The pilot model with each `[from, to]` applied; each must change it. */
+function pilotWith(...edits: (readonly [string, string])[]) {
+  return pilot(
+    edits.reduce((yaml, [from, to]) => {
+      expect(yaml).toContain(from);
+      return yaml.replace(from, to);
+    }, PILOT_YAML),
+  );
+}
+
+test("a web part and a worker are two services of one image, each with its own command, port, stop time and restart rule", async () => {
+  const { board, "board-worker": worker } = servicesIn(composeTree(await pilot(), await pilotSettings()));
+  expect(board).toMatchObject({ entrypoint: ["/bin/sh", "-c"], command: ["exec python3 -u /app/server.py 8080"], ports: ["127.0.0.1:8080:8080"], stop_grace_period: "5s", restart: "always" });
+  expect(worker).toMatchObject({ command: ['exec python3 -u /app/worker.py "100%" "$$RELEASE_APP"'], stop_grace_period: "20s", restart: "on-failure" });
+  expect(worker!.ports).toBeUndefined();
+});
+
+test("two services on one machine that want the same port each get a free one, and unexpressed.md says so", async () => {
+  const files = composeTree(await pilotWith(["port: 8081", "port: 8080"]), await pilotSettings());
+  const services = servicesIn(files);
+  expect(services["board"]!.ports).toEqual(["127.0.0.1::8080"]);
+  expect(services["gauge"]!.ports).toEqual(["127.0.0.1::8080"]);
+  expect(file(files, "unexpressed.md")).toContain("service gauge of pilot-production-pilot-01 listens on the same one. Docker picks a free one each time; `docker compose port board 8080` prints it.");
+});
+
+test("each copy of a service is published on a free port and checked", async () => {
+  const settings = await pilotSettings();
+  const env = settings.data.environments!["Production"]!;
+  const apps = { ...env.apps, "pilot::Pilot.board": { tag: "3.0.0", replicas: 2 } };
+  const files = composeTree(await pilot(), { ...settings, data: { ...settings.data, environments: { Production: { ...env, apps } } } });
+  expect(servicesIn(files)["board"]!.ports).toEqual(["127.0.0.1::8080"]);
+  expect(file(files, "deploy.sh")).toContain("\nhealthy board 2 10 8080 /health\n");
+  expect(file(files, "unexpressed.md")).toContain("its 2 copies cannot share one");
+});
+
+test("a throwaway test stack has the commands and stop times, free ports and no restart rule", async () => {
+  const files = composeTree(await pilotWith(["purpose: production", "purpose: test\n        lifespan: ephemeral"]), await pilotSettings());
+  const { board, "board-worker": worker } = servicesIn(files, "compose.test.yaml");
+  expect(board).toMatchObject({ command: ["exec python3 -u /app/server.py 8080"], ports: ["127.0.0.1::8080"], stop_grace_period: "5s" });
+  expect(board!.restart).toBeUndefined();
+  expect(worker!.restart).toBeUndefined();
+  expect(file(files, "unexpressed.md")).toContain("has no restart rule in compose.test.yaml");
+});
+
+test("a job runs its first process, and what it cannot keep is listed", async () => {
+  const files = composeTree(
+    await pilotWith([
+      "                    command: exec python3 /app/log.py\n",
+      "                    command: exec python3 /app/log.py\n                    port: 9000\n                    healthPath: /up\n",
+    ], ["                    drainSeconds: 30\n                    restart: onFailure\n", "                    restart: onFailure\n                - runtime.process:\n                    name: extra\n"]),
+    await pilotSettings(),
+  );
+  const services = servicesIn(files);
+  expect(services["log"]!.command).toEqual(["exec python3 /app/log.py"]);
+  expect(services["log"]!.ports).toBeUndefined();
+  expect(services["log-extra"]).toBeUndefined();
+  const unexpressed = file(files, "unexpressed.md");
+  expect(unexpressed).toContain("app.job Pilot.log declares a second process, extra:");
+  expect(unexpressed).toContain("app.job Pilot.log has @port, @healthPath on its process:");
+  expect(unexpressed).toContain("app.job Pilot.log has @restart onFailure on its process:");
+});
+
+test("an app spelled like another app's process is refused (ERR_COMPOSE_SERVICE_CLASH)", async () => {
+  const root = await pilotWith(["              name: gauge\n", "              name: boardWorker\n"]);
+  const settings = await pilotSettings();
+  expect(() => composeTree(root, settings)).toThrow('would both be service "board-worker"');
 });

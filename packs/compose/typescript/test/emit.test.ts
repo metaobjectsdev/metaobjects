@@ -1,5 +1,5 @@
 // The golden trees: the generator's output for Quillhaven's setups B and C (packs/delivery/
-// fixtures/quillhaven/) and for this pack's own small estate (packs/compose/fixtures/harbour/).
+// fixtures/quillhaven/) and for this pack's own two small estates (packs/compose/fixtures/harbour/ and pilot/).
 // UPDATE_GOLDEN=1 bun test rewrites them; review the diff.
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -35,7 +35,7 @@ describe.each(Object.keys(SCENARIOS))("%s", (scenario) => {
     const root = await SCENARIOS[scenario]!.model();
     const byDatabase = new Map(provisioningSql(root).map((p) => [p.database, p.sql]));
     const sql = walk(join(GOLDEN, scenario)).filter((p) => p.endsWith(".sql"));
-    expect(sql.length).toBeGreaterThan(0);
+    expect(sql.length > 0).toBe(byDatabase.size > 0);
     for (const p of sql) expect(readFileSync(p, "utf8")).toBe(byDatabase.get(basename(p, ".sql"))!);
   });
 });
