@@ -630,8 +630,12 @@ Under `api.guard: required` (ADR-0066 Amendment 1):
   silences it. Gated by `fixtures/api-contract-conformance/guarded/` in the generated lane.
 - With `tenancy` set in `.metaobjects/config.json`, every generator that writes data access refuses to run: this port
   does not scope generated data access to a tenant yet ([tenant scoping](../features/tenancy.md#other-languages)).
-- With `appendOnly` naming any object in the same file, the same generators refuse: this port does not leave the
-  update and delete of a listed object out yet ([append-only objects](../features/audit.md#append-only-objects)).
+- An `object.entity` with `@appendOnly: true` (inherited via `extends`, ADR-0074) keeps its read
+  and create paths; its patch DTO, update, delete and lifecycle transitions are left out, `PATCH`,
+  `PUT` and `DELETE` answer `405 {"error": "method_not_allowed"}`, and `ObjectManagerDB` refuses
+  update and delete at runtime ([append-only objects](../features/audit.md#append-only-objects)).
+  A `.metaobjects/config.json` that still carries the removed preview `appendOnly` key is refused
+  with an error naming `@appendOnly`.
 - With `api.rowCheck: "on"` in the same file, the same generators refuse: this port does not ask the policy about
   the loaded row yet ([row check](../features/api-contract.md#one-record-at-a-time-apirowcheck-adr-0073)).
 

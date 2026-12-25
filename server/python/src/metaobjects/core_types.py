@@ -63,6 +63,7 @@ from .meta.core.object.object_constants import (
     OBJECT_ATTR_DISCRIMINATOR,
     OBJECT_ATTR_DISCRIMINATOR_VALUE,
     OBJECT_ATTR_COLLECTION_NAME,
+    OBJECT_ATTR_APPEND_ONLY,
     OBJECT_ATTR_OBJECT,
     OBJECT_ATTR_OBJECT_ADAPTER,
     OBJECT_PROJECTION_ATTR_FILTER,
@@ -212,8 +213,10 @@ class _CoreProvider(Provider):
         registry.set_default_sub_type(TYPE_METADATA, SUBTYPE_ROOT)
         registry.set_default_sub_type(TYPE_OBJECT, OBJECT_SUBTYPE_ENTITY)
         from .meta.core.field.credential import CREDENTIAL_BY_VIEW_RULE
+        from .meta.core.object.append_only import APPEND_ONLY_CASCADE_DELETE_RULE
 
         registry.register_model_rule(CREDENTIAL_BY_VIEW_RULE)
+        registry.register_model_rule(APPEND_ONLY_CASCADE_DELETE_RULE)
 
 
 core_provider = _CoreProvider("metaobjects-core-types")
@@ -306,6 +309,8 @@ _OBJECT_COMMON_ATTRS = [
     # declares it on entity / projection / report; the strict per-subtype scoping
     # (apply_spec_descriptions) prunes it from the others.
     AttrSchema(name=OBJECT_ATTR_COLLECTION_NAME, value_type=ATTR_SUBTYPE_STRING, required=False),
+    # ADR-0074: @appendOnly on object.entity; strict per-subtype scoping prunes it from other subtypes.
+    AttrSchema(name=OBJECT_ATTR_APPEND_ONLY, value_type=ATTR_SUBTYPE_BOOLEAN, required=False),
     # @object / @objectAdapter: the JVM's native binding attrs, declared on object.base
     # in object.json and so kept on every subtype. Loaded and type-checked; unused here.
     AttrSchema(name=OBJECT_ATTR_OBJECT, value_type=ATTR_SUBTYPE_STRING, required=False),

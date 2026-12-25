@@ -1,0 +1,11 @@
+{
+  "audit_entries": [
+    { "id": 1, "actor": "alice", "message": "created account" }
+  ],
+  "inherited_entries": [
+    { "id": 1, "origin": "web", "detail": "signed in" }
+  ],
+  "notes": [
+    { "id": 1, "body": "initial draft" }
+  ]
+}

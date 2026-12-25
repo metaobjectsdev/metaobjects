@@ -1,0 +1,43 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "BaseRecord",
+          "abstract": true,
+          "@appendOnly": true,
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "LedgerEntry",
+          "extends": "demo::BaseRecord",
+          "children": [
+            {
+              "field.string": {
+                "name": "memo",
+                "@required": true
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

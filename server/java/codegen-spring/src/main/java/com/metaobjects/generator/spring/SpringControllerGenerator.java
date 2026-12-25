@@ -28,6 +28,7 @@ import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.generator.util.CrudPermissions;
 import com.metaobjects.generator.util.OperationWalk;
 import com.metaobjects.generator.util.RestSurfaceGate;
+import com.metaobjects.object.AppendOnly;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.source.MetaSource;
 import com.metaobjects.source.RdbSource;
@@ -538,16 +539,22 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             // GET /{id} — single by primary key.
             writeGetByIdHandler(w, pkType, hidden,
                 guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_GET) : null);
+            boolean appendOnly = AppendOnly.isAppendOnly(entity, loader.getRoot());
             writeCreateHandler(w, entity, dtoName, repoName, api, hidden,
                 guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_CREATE) : null);
-            writeUpdateHandler(w, entity, shortName, dtoName, pkType, api, hidden,
-                guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_UPDATE) : null);
-            writeDeleteHandler(w, pkType,
-                guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_DELETE) : null);
+            if (appendOnly) {
+                writeAppendOnlyRejects(w, "", "rejectItemWrite", pkType);
+            } else {
+                writeUpdateHandler(w, entity, shortName, dtoName, pkType, api, hidden,
+                    guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_UPDATE) : null);
+                writeDeleteHandler(w, pkType,
+                    guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_DELETE) : null);
+            }
             for (SpringM2mSupport.M2mNav nav : navs) {
                 writeM2mHandler(w, entity, nav, pkType, api.pagination(),
                     guarded ? CrudPermissions.m2mTargetListPermission(entity, nav.relationName()) : null);
             }
+            if (appendOnly) writeAppendOnlyMethodNotAllowed(w);
             writeParseSortHelper(w, repoName);
             if (!navs.isEmpty()) writeParseBound(w);
         }
@@ -1103,6 +1110,26 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         w.blank();
     }
 
+    /** ADR-0074: 405 mapping for PATCH / PUT / DELETE on an append-only entity's item route. */
+    protected void writeAppendOnlyRejects(SpringJavaWriter w, String pathPrefix, String methodName, String pkType) {
+        w.line("@RequestMapping(value = \"" + pathPrefix + "/{id}\", method = { RequestMethod.PATCH, RequestMethod.PUT, RequestMethod.DELETE })");
+        try (CodeWriter.Block m = w.block(
+                "public ResponseEntity<?> " + methodName + "(@PathVariable " + pkType + " id, HttpServletRequest request) {")) {
+            w.line("return methodNotAllowed(request.getMethod());");
+        }
+        w.blank();
+    }
+
+    /** ADR-0074: 405 envelope helper for an append-only controller. */
+    protected void writeAppendOnlyMethodNotAllowed(SpringJavaWriter w) {
+        try (CodeWriter.Block m = w.block("private static ResponseEntity<?> methodNotAllowed(String verb) {")) {
+            w.line("return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)");
+            w.continuation(".body(Map.of(\"error\", \"method_not_allowed\",");
+            w.deeper(4, () -> w.line("\"message\", verb + \" is not supported on an append-only entity.\"));"));
+        }
+        w.blank();
+    }
+
     // -----------------------------------------------------------------------
     // Writers shared by the WRITABLE controller (emit) and the READ-ONLY one
     // (emitReadOnly): a read-only projection serves the same list + get + sort
@@ -1592,6 +1619,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                     unionFields, writeDenied);
             }
 
+            if (AppendOnly.isAppendOnly(base, loader.getRoot())) writeAppendOnlyMethodNotAllowed(w);
             writeTphNotFound(w);
             writeParseSortHelper(w, repoName);
             boolean hasAnyM2m = !baseNavs.isEmpty()
@@ -1675,10 +1703,14 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_GET) : null);
         writeTphSubtypeCreate(w, base, st, seg, disc, suffix, dtoName, api, hidden, unionFields, writeDenied,
             guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_CREATE) : null);
-        writeTphSubtypeUpdate(w, base, st, seg, disc, suffix, pkType, api, hidden,
-            guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_UPDATE) : null);
-        writeTphSubtypeDelete(w, seg, disc, suffix, pkType,
-            guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_DELETE) : null);
+        if (AppendOnly.isAppendOnly(base, loader.getRoot())) {
+            writeAppendOnlyRejects(w, "/" + seg, "rejectItemWrite" + suffix, pkType);
+        } else {
+            writeTphSubtypeUpdate(w, base, st, seg, disc, suffix, pkType, api, hidden,
+                guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_UPDATE) : null);
+            writeTphSubtypeDelete(w, seg, disc, suffix, pkType,
+                guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_DELETE) : null);
+        }
         // FR-018 x FR-017 — M:N traversal scoped to THIS subtype: every relationship it
         // resolves, inherited ones (e.g. a base-declared relationship) included.
         for (SpringM2mSupport.M2mNav nav : SpringM2mSupport.resolve(st.entity(), loader)) {

@@ -720,7 +720,7 @@ The API corpora run too, with no ledger in the list-query one:
 |---|---|
 | `persistence-conformance` | all 56 scenarios, through the generated `repository` crates (see [`repository`](#repository-data-access-on-sqlx)) |
 | `list-query-conformance` | all 95 cases, through the list parser `meta_http` ships, with the allowlist derived from the fixture's model as the generator derives it (`tests/list_query_conformance.rs`) |
-| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `write-through` 2, `secret-fields` 3, `list-query` 21, `key-types` 12, `guarded` 12, `rules` 14 and one in each of its three settings variants: 102 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
+| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `write-through` 2, `secret-fields` 3, `list-query` 21, `key-types` 12, `guarded` 12, `append-only` 2, `rules` 14 and one in each of its three settings variants: 104 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
 
 ### Load benchmark
 
@@ -740,7 +740,7 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   client or commands yet, and a template over a sourceless `object.projection` payload gets no
   render function.
 - **The rest of the API-contract corpus.** The transport passes `core`, `declared-sort`, `write-through`,
-  `secret-fields`, `list-query`, `key-types`, `guarded` and `rules` with its settings variants.
+  `secret-fields`, `list-query`, `key-types`, `guarded`, `append-only` and `rules` with its settings variants.
   These sub-corpora are not built yet and are on the runner's ledger
   (`metaobjects-codegen/tests/api_contract.rs`): `tph` and `secret-fields/tph` (single-table
   inheritance), `m2m` (many-to-many traversal), `jsonb` (object fields stored as JSON),

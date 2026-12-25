@@ -577,15 +577,18 @@ objects, because they issue queries of their own. See [tenant scoping](../featur
 
 ### Rows that are only ever added
 
-`appendOnly` in the same file (preview) lists objects whose rows are never changed: every generator
-that writes data access leaves out their update, delete and transitions, and `routesFile()` and
-`routesFileHono()` refuse them. See [append-only objects](../features/audit.md#append-only-objects).
+`@appendOnly: true` on an `object.entity` (inherited via `extends`, ADR-0074) marks objects whose
+rows are never changed: every generator that writes data access leaves out their update, delete and
+transitions, `routesFile()` and `routesFileHono()` refuse them by name, the runtime `ObjectManager`
+refuses update and delete, generated database rights omit `UPDATE`, `DELETE` and `TRUNCATE`, and
+`meta verify --db` checks them. See [append-only objects](../features/audit.md#append-only-objects).
 
 ### Who changed what
 
 `auditEvents()` (stable name `audit-events`, preview) writes the service's write hook that records
 each change in the `audit` library's table, in the transaction of the change. It needs `entity` and
-`service`, and the table listed under `appendOnly`. See [audit history](../features/audit.md).
+`service`. `AuditEntry` already carries `appendOnly: true` in the `audit` library. See
+[audit history](../features/audit.md).
 
 ### Decimals and null members on the wire
 

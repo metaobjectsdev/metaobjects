@@ -1,6 +1,7 @@
-// ADR-0074: what the generators write for an object the project lists as append-only, where the
+// ADR-0074: what the generators write for an object marked `@appendOnly: true`, where the
 // catalog-wide check (cli/test/unit/append-only-inert.test.ts) has no model for it: a type
-// hierarchy in one table, the documentation, a declared command, and a name that is no object.
+// hierarchy in one table, two entities sharing one table, inheritance via extends, the API
+// documentation, a declared command, and a flat route generator refusal.
 
 import { describe, expect, test } from "bun:test";
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
@@ -10,9 +11,10 @@ import { defineConfig, runGen } from "../src/index.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
 
 const pk = { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } };
-const ENTRY = {
+const entry = (appendOnly = false) => ({
   "object.entity": {
     name: "Entry",
+    ...(appendOnly ? { "@appendOnly": true } : {}),
     children: [
       { "source.rdb": { "@table": "entries" } },
       { "field.long": { name: "id" } },
@@ -26,11 +28,13 @@ const ENTRY = {
       pk,
     ],
   },
-};
-const HIERARCHY = [
+});
+
+const hierarchy = (markOn: "none" | "base" | "subtype") => [
   {
     "object.entity": {
       name: "Event", "@discriminator": "kind",
+      ...(markOn === "base" ? { "@appendOnly": true } : {}),
       children: [
         { "source.rdb": { "@table": "events" } },
         { "field.long": { name: "id" } },
@@ -39,15 +43,20 @@ const HIERARCHY = [
       ],
     },
   },
-  { "object.entity": { name: "Login", extends: "Event", "@discriminatorValue": "LOGIN", children: [{ "field.string": { name: "device" } }] } },
+  {
+    "object.entity": {
+      name: "Login", extends: "Event", "@discriminatorValue": "LOGIN",
+      ...(markOn === "subtype" ? { "@appendOnly": true } : {}),
+      children: [{ "field.string": { name: "device" } }],
+    },
+  },
 ];
 
-async function generate(children: unknown[], appendOnly: string[] | undefined, generators: Generator[]): Promise<string> {
+async function generate(children: unknown[], generators: Generator[]): Promise<string> {
   const { root, errors } = await new MetaDataLoader({ strict: true }).load([
     new InMemoryStringSource(JSON.stringify({ "metadata.root": { package: "acme", children } })),
   ]);
   expect(errors.map((e) => e.message)).toEqual([]);
-  root.appendOnly = appendOnly;
   const dir = makeScratchDir("append-only-");
   try {
     const run = await runGen({
@@ -62,20 +71,39 @@ async function generate(children: unknown[], appendOnly: string[] | undefined, g
   }
 }
 
-describe("an append-only object", () => {
-  test("listing one type of a shared table takes the writes from every type in it", async () => {
-    for (const listed of ["acme::Event", "acme::Login"]) {
-      const text = await generate(HIERARCHY, [listed], [entityFile(), queriesFile(), serviceFile(), serviceRoutesFile()]);
-      expect(text, listed).toMatch(/function createLogin\b/);
-      expect(text, listed).not.toMatch(/function (?:update|delete)(?:Login|Event)/);
+describe("an @appendOnly object", () => {
+  test("marking one type of a shared table takes the writes from every type in it", async () => {
+    for (const markOn of ["base", "subtype"] as const) {
+      const text = await generate(hierarchy(markOn), [entityFile(), queriesFile(), serviceFile(), serviceRoutesFile()]);
+      expect(text, markOn).toMatch(/function createLogin\b/);
+      expect(text, markOn).not.toMatch(/function (?:update|delete)(?:Login|Event)/);
     }
-    expect(await generate(HIERARCHY, undefined, [entityFile(), queriesFile()])).toMatch(/function updateLoginById/);
+    expect(await generate(hierarchy("none"), [entityFile(), queriesFile()])).toMatch(/function updateLoginById/);
+  });
+
+  test("inherited @appendOnly from an abstract base takes the writes from its concrete child", async () => {
+    const model = [
+      {
+        "object.entity": {
+          name: "BaseLog", abstract: true, "@appendOnly": true,
+          children: [{ "field.long": { name: "id" } }, pk],
+        },
+      },
+      {
+        "object.entity": {
+          name: "AuditLog", extends: "BaseLog",
+          children: [{ "source.rdb": { "@table": "audit_logs" } }, { "field.string": { name: "msg", "@required": true } }],
+        },
+      },
+    ];
+    const text = await generate(model, [entityFile(), queriesFile()]);
+    expect(text).toMatch(/function createAuditLog\b/);
+    expect(text).not.toMatch(/function (?:update|delete)AuditLog/);
   });
 
   test("the API reference documents no update and no delete", async () => {
-    const documented = (appendOnly: string[] | undefined) => generate([ENTRY], appendOnly, [entityFile(), queriesFile(), apiDocsFile()]);
-    expect(await documented(undefined)).toMatch(/updateEntry\(db/);
-    const text = await documented(["acme::Entry"]);
+    expect(await generate([entry(false)], [entityFile(), queriesFile(), apiDocsFile()])).toMatch(/updateEntry\(db/);
+    const text = await generate([entry(true)], [entityFile(), queriesFile(), apiDocsFile()]);
     expect(text).toMatch(/createEntry\(db/);
     expect(text).not.toMatch(/(?:updateEntry|deleteEntry\w*)\(db/);
   });
@@ -87,15 +115,11 @@ describe("an append-only object", () => {
         children: [{ "operation.command": { name: "sendAll", "@objectRef": "Entry", "@transitions": ["send"] } }],
       },
     };
-    const run = generate([ENTRY, api], ["acme::Entry"], [entityFile(), serviceFile()]);
-    await expect(run).rejects.toThrow(/sendAll[\s\S]*appendOnly|appendOnly[\s\S]*sendAll/);
+    const run = generate([entry(true), api], [entityFile(), serviceFile()]);
+    await expect(run).rejects.toThrow(/sendAll[\s\S]*@appendOnly|@appendOnly[\s\S]*sendAll/);
   });
 
   test("a flat route generator refuses it and names the two ways out", async () => {
-    await expect(generate([ENTRY], ["acme::Entry"], [entityFile(), routesFile()])).rejects.toThrow(/appendOnly.*serviceRoutesFile\(\).*`filter`/);
-  });
-
-  test("a name that is no object is refused", async () => {
-    await expect(generate([ENTRY], ["acme::Entri"], [entityFile(), serviceFile()])).rejects.toThrow(/appendOnly names 'acme::Entri'/);
+    await expect(generate([entry(true)], [entityFile(), routesFile()])).rejects.toThrow(/@appendOnly.*serviceRoutesFile\(\).*`filter`/);
   });
 });

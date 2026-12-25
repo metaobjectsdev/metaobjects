@@ -91,6 +91,7 @@ export type { MigrationOwner, MigrationOwnerErrorCode, MigrationOwnerOptions } f
 // `meta verify --db` compares the database's roles, grants, schema owners and MAINTAIN with the model (design slice 12).
 export {
   ERR_VERIFY_ROLES_RESOURCES_MIXED,
+  appendOnlyTablesOf,
   checkRoleDrift,
   expectedRoleEstate,
   roleDriftEstate,

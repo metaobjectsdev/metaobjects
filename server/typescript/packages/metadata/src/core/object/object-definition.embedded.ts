@@ -127,6 +127,14 @@ export const OBJECT_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "The name of this object's collection, in the object's own casing (e.g. 'CaseHistory', 'Queues'): the REST collection segment (snake_cased) in every port, the reverse-finder names in C#, TypeScript and Python, the C# DbSet property, and the TypeScript list function, list hook and Drizzle table variable. It need not be a grammatical plural. Absent, the project's pluralizer derives it from the object's name (naming.collections in .metaobjects/config.json; built in: standard, none; an application may register its own)."
+        },
+        {
+          "type": "attr",
+          "subType": "boolean",
+          "name": "appendOnly",
+          "min": 0,
+          "max": 1,
+          "description": "Rows of this entity are only ever added, never updated or deleted (ADR-0074). Generated code keeps the insert path and omits update, delete, upsert-that-updates and lifecycle transitions; HTTP routes answer 405 {\"error\": \"method_not_allowed\"} for refused verbs; clients, forms and grids offer no edit or delete; runtime object managers refuse update and delete; database table rights leave out UPDATE, DELETE and TRUNCATE. Inherited via extends; objects that share one table are append-only together."
         }
       ]
     },

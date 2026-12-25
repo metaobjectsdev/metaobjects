@@ -766,6 +766,7 @@ fn register_core(registry: &mut TypeRegistry) -> Result<(), MetaError> {
     registry.set_default_sub_type("metadata", "root")?;
     registry.set_default_sub_type("object", "entity")?;
     registry.register_model_rule(crate::credential_rules::credential_by_view_rule())?;
+    registry.register_model_rule(crate::append_only::append_only_cascade_delete_rule())?;
     Ok(())
 }
 

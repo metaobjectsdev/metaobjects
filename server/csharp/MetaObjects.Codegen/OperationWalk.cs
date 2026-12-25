@@ -22,6 +22,7 @@
 using System.Text.RegularExpressions;
 using MetaObjects.Codegen.Generators;
 using static MetaObjects.Core.Relationship.RelationshipConstants;
+using MetaObjects.Core.Object;
 using MetaObjects.Core.Transition;
 using MetaObjects.Meta;
 using static MetaObjects.Core.Api.ApiConstants;
@@ -201,13 +202,18 @@ public static class OperationWalk
                 Add(obj, hasItem ? ["list", "get"] : ["list"]);
                 if (hasItem)
                     foreach (var st in tph.Subtypes)
-                        Add(st.Entity, "list", "get", "create", "update", "delete");
+                        if (AppendOnly.IsAppendOnly(st.Entity, root))
+                            Add(st.Entity, "list", "get", "create");
+                        else
+                            Add(st.Entity, "list", "get", "create", "update", "delete");
                 continue;
             }
             if (!hasItem)
                 Add(obj, "list");
             else if (obj.IsReadOnlyProjection())
                 Add(obj, "list", "get");
+            else if (AppendOnly.IsAppendOnly(obj, root))
+                Add(obj, "list", "get", "create");
             else
                 Add(obj, "list", "get", "create", "update", "delete");
         }

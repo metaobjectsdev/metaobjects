@@ -52,7 +52,7 @@ docs/
 │   ├── metadata-sources.md          # where metadata comes from: sources, scope, discovery
 │   ├── metadata-dependencies.md     # building on a metadata model published elsewhere (FR-023)
 │   ├── tenancy.md                   # keeping each customer's rows apart: the `tenancy` setting (TypeScript, ADR-0072)
-│   ├── audit.md                     # who changed what: the `audit` library, its generator and the `appendOnly` setting (preview)
+│   ├── audit.md                     # who changed what: the `audit` library, its generator (preview) and `@appendOnly` objects
 │   ├── settings.md                  # .metaobjects/settings.json: platform, product, size and secret store, layered (TypeScript, ADR-0070)
 │   ├── libraries.md                 # reusable declared design you opt into, a layer at a time (FR-043)
 │   ├── reporting.md                 # dimensions, measures, segments, reports: vocabulary and load rules (FR-044)

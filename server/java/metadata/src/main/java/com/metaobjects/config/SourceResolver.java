@@ -279,11 +279,6 @@ public final class SourceResolver {
         return discoverConfig(uris).map(NeutralConfig::isTenancySet).orElse(false);
     }
 
-    /** Whether the {@code .metaobjects/config.json} the same walk finds lists {@code appendOnly} objects (ADR-0074). */
-    public static boolean discoverAppendOnlySet(List<java.net.URI> uris) {
-        return discoverConfig(uris).map(NeutralConfig::isAppendOnlySet).orElse(false);
-    }
-
     /** The enum storage defaults of the {@code .metaobjects/config.json} the same walk finds, if any. */
     public static java.util.Optional<EnumDefaults> discoverEnumDefaults(List<java.net.URI> uris) {
         return discoverConfig(uris).map(NeutralConfig::getEnumDefaults);

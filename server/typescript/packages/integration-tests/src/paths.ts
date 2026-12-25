@@ -90,6 +90,9 @@ export const LIST_QUERY_CONFORMANCE_DIR = resolve(repoRoot, "fixtures", "list-qu
 
 export const API_CONTRACT_PROJECTION_DIR = resolve(API_CONTRACT_DIR, "projection");
 export const API_CONTRACT_PROJECTION_SCENARIOS_DIR = resolve(API_CONTRACT_PROJECTION_DIR, "scenarios");
+// ADR-0074 @appendOnly subcorpus (GENERATED lane only, every port).
+export const API_CONTRACT_APPEND_ONLY_DIR = resolve(API_CONTRACT_DIR, "append-only");
+export const API_CONTRACT_APPEND_ONLY_SCENARIOS_DIR = resolve(API_CONTRACT_APPEND_ONLY_DIR, "scenarios");
 // FR-044 view-backed report subcorpus (GENERATED lane only, every port).
 export const API_CONTRACT_REPORT_DIR = resolve(API_CONTRACT_DIR, "report");
 export const API_CONTRACT_REPORT_SCENARIOS_DIR = resolve(API_CONTRACT_REPORT_DIR, "scenarios");

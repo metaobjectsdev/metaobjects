@@ -3,7 +3,7 @@ import { physicalNamingGuideUrl } from "@metaobjectsdev/metadata/release-docs";
 import {
   TYPE_OBJECT, TYPE_FIELD,
   OBJECT_SUBTYPE_REPORT,
-  isMetaObject, isMetaRoot, isReadOnlySource, reportReadModel,
+  isAppendOnly, isMetaObject, isMetaRoot, isReadOnlySource, reportReadModel,
   FIELD_SUBTYPE_INT, FIELD_SUBTYPE_ENUM, FIELD_ATTR_VALUES,
   FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_DECIMAL,
 } from "@metaobjectsdev/metadata";
@@ -218,7 +218,7 @@ export class ObjectManager {
   }
 
   async update(entityName: string, id: unknown, data: Row, opts: WriteOpts = {}): Promise<Row | null> {
-    const entity = this.requireIdentified(entityName, "update");
+    const entity = this.requireMutable(entityName, "update");
     const driver = opts.tx ?? this.driver;
 
     const restricted0 = this.applyViewRestriction(entity, data, opts.view);
@@ -257,7 +257,7 @@ export class ObjectManager {
    * shell's 409, never a not-found, so `ifMissing` does not apply.
    */
   async guardedUpdate(entityName: string, id: unknown, guard: TransitionGuard, opts: Pick<WriteOpts, "tx"> = {}): Promise<Row | null> {
-    const entity = this.requireIdentified(entityName, "update");
+    const entity = this.requireMutable(entityName, "guardedUpdate");
     const driver = opts.tx ?? this.driver;
     if (guard.from.length === 0) {
       throw new MetadataError(`guardedUpdate on ${entityName}.${guard.field}: 'from' names no state`, { entity: entityName });
@@ -294,7 +294,7 @@ export class ObjectManager {
   }
 
   async delete(entityName: string, id: unknown, opts: WriteOpts = {}): Promise<boolean> {
-    const entity = this.requireIdentified(entityName, "delete");
+    const entity = this.requireMutable(entityName, "delete");
     const driver = opts.tx ?? this.driver;
     // FR-017 TPH: scope the by-id delete to the subtype (cross-subtype → not found).
     const spec = buildDeleteSpec(entity, this.coerceIdArg(entity, id), this.columnNamingStrategy, this.tphScope(entity));
@@ -339,7 +339,7 @@ export class ObjectManager {
   }
 
   async updateMany(entityName: string, filter: Filter, partial: Row, opts: WriteOpts = {}): Promise<number> {
-    const entity = this.requireIdentified(entityName, "updateMany");
+    const entity = this.requireMutable(entityName, "updateMany");
     const driver = opts.tx ?? this.driver;
     const restricted = this.applyViewRestriction(entity, partial, opts.view);
     const v = runValidators(entity, restricted, { partial: true });
@@ -357,7 +357,7 @@ export class ObjectManager {
   }
 
   async deleteMany(entityName: string, filter: Filter, opts: WriteOpts = {}): Promise<number> {
-    const entity = this.requireIdentified(entityName, "deleteMany");
+    const entity = this.requireMutable(entityName, "deleteMany");
     const driver = opts.tx ?? this.driver;
     const spec: DeleteManySpec = {
       ...tableTarget(entity),
@@ -594,6 +594,21 @@ export class ObjectManager {
       throw new MetadataError(
         `${op} is not supported on '${entityName}': a report is read-only and has no identity ` +
           `(read it with findMany, findFirst or count)`,
+        { entity: entityName },
+      );
+    }
+    return entity;
+  }
+
+  /**
+   * Resolve an entity for an update or delete: refuses reports (via {@link requireIdentified})
+   * and append-only entities (`@appendOnly: true`, ADR-0074).
+   */
+  private requireMutable(entityName: string, op: string): MetaData {
+    const entity = this.requireIdentified(entityName, op);
+    if (isMetaObject(entity) && isMetaRoot(this.metadata) && isAppendOnly(entity, this.metadata)) {
+      throw new MetadataError(
+        `${op} is not allowed on '${entityName}': it is append-only (@appendOnly: true), so rows may only be added`,
         { entity: entityName },
       );
     }

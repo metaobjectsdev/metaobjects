@@ -119,7 +119,7 @@ pub fn rules_crates_in(
                 }
                 if !e.read_only {
                     perms.insert(crud_permission_name(&stored.package, &e.object, "create"));
-                    if e.key.is_some() {
+                    if e.key.is_some() && !e.append_only {
                         perms.insert(crud_permission_name(&stored.package, &e.object, "update"));
                         perms.insert(crud_permission_name(&stored.package, &e.object, "delete"));
                     }

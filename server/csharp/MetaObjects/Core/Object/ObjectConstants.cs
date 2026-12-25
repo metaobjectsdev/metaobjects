@@ -50,6 +50,9 @@ public static class ObjectConstants
     /// <summary>The object's collection name (DbSet, REST segment, TS exports, reverse hop).</summary>
     public const string OBJECT_ATTR_COLLECTION_NAME = "collectionName";
 
+    /// <summary>ADR-0074: rows of this entity are only ever added, never updated or deleted.</summary>
+    public const string OBJECT_ATTR_APPEND_ONLY = "appendOnly";
+
     /// <summary>
     /// The native class an object binds to (ADR-0001). Cross-port vocabulary only
     /// Java implements so far: C# loads and type-checks it, and does not act on it yet.

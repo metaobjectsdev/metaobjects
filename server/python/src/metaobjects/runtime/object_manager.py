@@ -249,6 +249,7 @@ class ObjectManager(ABC):
         """
         self._refuse_report("update", entity_name)
         entity = self._require_entity(entity_name)
+        self._refuse_append_only("update", entity)
         self._notify("on_before_update", entity_name, id_value, data)
         stamped = data
         # #203 — @autoSet: bump every onUpdate column to now(), and NEVER rewrite an
@@ -276,6 +277,7 @@ class ObjectManager(ABC):
         """
         self._refuse_report("delete", entity_name)
         entity = self._require_entity(entity_name)
+        self._refuse_append_only("delete", entity)
         self._notify("on_before_delete", entity_name, id_value)
         deleted = self._delete_row(entity, entity_name, id_value)
         if deleted:
@@ -350,6 +352,16 @@ class ObjectManager(ABC):
             raise ValueError(
                 f"{op} is not supported on '{name}': a report is read-only and has no identity "
                 f"(it is a view over aggregates; only find_many and count read it)"
+            )
+
+    def _refuse_append_only(self, op: str, entity: MetaObject) -> None:
+        """Refuse update or delete on an append-only entity (ADR-0074)."""
+        from metaobjects.meta.core.object.append_only import is_append_only
+
+        if is_append_only(entity, self._root):
+            raise ValueError(
+                f"{op} is not supported on '{entity.name}': marked @appendOnly: true "
+                "(rows may only be added, never updated or deleted)"
             )
 
     def primary_key_field(self, entity_name: str) -> str:

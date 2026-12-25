@@ -1,55 +1,80 @@
-# ADR-0074: Append-only objects are a project setting, in preview
+# ADR-0074: Append-only objects (`@appendOnly` on `object.entity`)
 
 ## Status
 
-**Accepted as a preview** (2026-12-24). TypeScript only. This record registers no vocabulary:
-`metamodelVersion` and `expected-registry.json` are unchanged by it. It adds one project setting,
-`appendOnly`, to `.metaobjects/config.json`.
-
-**Open, and the owner's to settle before the setting leaves preview:** whether append-only should be
-a word in the model instead.
+**Accepted** (2026-12-25; supersedes the 2026-12-24 preview setting). Registers one boolean
+attribute, `@appendOnly`, on `object.entity` in all six languages (TypeScript, C#, Java, Kotlin,
+Python, Rust) from `spec/metamodel/object.json`, with the shared registry fixture. `metamodelVersion`
+stays `1.4` (unreleased). The preview `appendOnly` key in `.metaobjects/config.json` is removed.
 
 ## Context
 
 An audit row is worth reading only if nobody can quietly change it. The `audit` library
 ([audit.md](../../docs/features/audit.md)) adds a table whose rows must never be updated or deleted
-through generated code. Nothing in the model says that: an `object.entity` with a writable source
-gets all five operations, and a read-only `@kind` also takes away the insert the audit writer needs.
+through generated code or by the application's database account. Nothing in the earlier model said
+that: an `object.entity` with a writable source got all five CRUD operations, and a read-only
+`@kind` also took away the insert the audit writer needs.
 
-ADR-0072 met the same shape of problem for a shared object, and answered it with a project setting
-that takes write verbs away from named objects.
+The 2026-12-24 preview tested this as a TypeScript-only `appendOnly` list in
+`.metaobjects/config.json` while leaving open whether it should be a word in the model. The owner
+decided to make it a word in 1.4.0 before the setting shipped to adopters: "these rows may only be
+added, never changed" is a durable fact about the data itself, travels with a library such as
+`audit`, and every language port should enforce it uniformly (ADR-0023, ADR-0037).
 
 ## Decision
 
-1. **`appendOnly` lists objects by full name.**
+1. **One boolean attribute, `@appendOnly`, on `object.entity`.**
 
-   ```json
-   { "appendOnly": ["metaobjects::audit::AuditEntry"] }
+   ```yaml
+   - object.entity:
+       name: AuditEntry
+       appendOnly: true
    ```
 
-   A listed object keeps its insert path. Every TypeScript generator that writes data access leaves
-   out its update, its delete and its lifecycle transitions, because a transition is an update.
-   Types that share one table are append-only together.
-2. **A refused verb answers `405 {"error": "method_not_allowed"}`**, as a projection's writes and a
-   shared object's writes already do. A generator whose mount cannot leave a verb out
-   (`routesFile()`, `routesFileHono()`) refuses the object by name.
-3. **The project writes the setting.** A library never fills in project settings. The audit
-   generator refuses to run when its table is not listed, and prints the entry to add.
-4. **The other ports refuse** to generate data access while the list names anything, as they do for
-   `tenancy`. A port that ignored the setting would mount the update and delete it takes away.
-5. **The loader never refuses for it.** A model is valid with or without the setting. A name that
-   matches no object is the generator's error.
+   Registered in all six ports from `spec/metamodel/object.json`. Inherited like any attribute and
+   read through the resolving accessor (ADR-0039). No new load refusal: a model is valid with or
+   without it.
 
-## Why not a word in the model yet
+2. **Generated code in all six languages.** An object marked `@appendOnly: true` keeps its read and
+   insert paths. Every port's generators leave out its update, its delete, any upsert-that-updates,
+   and its lifecycle transitions (a transition is an update). Objects that share one table — a
+   single-table inheritance (TPH) hierarchy or multiple objects targeting the same `source.rdb`
+   table — are append-only together. Clients, forms and grids offer no edit or delete for such an
+   object.
 
-The case for a word is real: "these rows never change" is a fact about the data, every port could
-read it, and it would travel with a library. ADR-0037 asks for evidence and ADR-0023 for explicit
-agreement before a word is registered, and one library is one example. A setting can be withdrawn; a
-registered word cannot be, without a breaking change to the metadata contract.
+3. **Refused HTTP verbs answer `405 {"error": "method_not_allowed"}`** (`PATCH`, `PUT`, `DELETE`)
+   where the language answers `405` for a read-only projection today, across all six ports. A
+   generator whose mount cannot leave a verb out (TypeScript `routesFile()` and `routesFileHono()`)
+   refuses an append-only object by name.
+
+4. **Runtime object managers refuse updates and deletes.** Every port that ships a runtime
+   `ObjectManager` (TypeScript, Java OMDB, Python) refuses an update or delete of an append-only
+   object with a clear error.
+
+5. **Database role rights and `meta verify --db`.** Generated table rights per role
+   (`provisioningSql`, `meta migrate`) omit `UPDATE`, `DELETE` and `TRUNCATE` for an append-only
+   table regardless of what the role asks for, and `meta verify --db` reports any role that holds
+   one of those privileges on an append-only table.
+
+6. **The preview setting is removed.** `appendOnly` is removed from `.metaobjects/config.json` and
+   from the other ports' preview refusal list (`tenancy` and `api.rowCheck` refusals stay). Because
+   1.4.0 is unpublished, there is no compatibility path: a config that still carries `"appendOnly"`
+   fails with an error naming `@appendOnly`. `library/audit` declares `appendOnly: true` on
+   `AuditEntry` itself, and `audit-events` no longer asks for a config list.
+
+7. **Advisory check in `meta verify`, never a failure.** Core model rule
+   `append-only-cascade-delete` (`WARN_APPEND_ONLY_CASCADE_DELETE`) advises when a relationship or
+   reference delete rule would cascade-delete rows of an append-only object.
 
 ## Consequences
 
-- The promise covers generated code. Direct SQL, a migration, and the runtime `ObjectManager`, which
-  does not read the setting, can still change a row. A project that needs more takes `UPDATE` and
-  `DELETE` on the table away from the application's database role.
-- A project that sets nothing gets byte-identical output (`fixtures/codegen-noop/append-only/`).
+- **Direct SQL is held off only by the database rights of decision 5.** Generated code and runtime
+  `ObjectManager`s refuse updates and deletes, and application database roles receive no `UPDATE`,
+  `DELETE` or `TRUNCATE` on append-only tables. Direct SQL run under a migration or superuser role
+  is outside generated code and is constrained only by database privileges.
+- **Byte-identical output when unused.** An object without `@appendOnly` produces the same bytes as
+  before (`fixtures/codegen-noop/append-only/`).
+- **Shared conformance.** Shared loader cases (`fixtures/conformance/object-append-only-written/`,
+  `object-append-only-inherited/`, `object-append-only-base/`) and shared HTTP API cases
+  (`fixtures/api-contract-conformance/append-only/`: `POST` succeeds, `PATCH`/`PUT`/`DELETE` answer
+  `405`) gate all six languages.

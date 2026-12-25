@@ -143,8 +143,6 @@ export interface LoadMemoryOptions {
   apiRowCheck?: ApiRowCheckMode | undefined;
   /** Tenant scoping (`tenancy`, ADR-0072), set on the loaded root. */
   tenancy?: TenancySettings | undefined;
-  /** The append-only objects (`appendOnly`, ADR-0074), set on the loaded root. */
-  appendOnly?: readonly string[] | undefined;
   /** The business-rules settings (`rules`, `verify.lifecycle`); on the no-`files` arm the collection supplies them. */
   rulesSettings?: RulesSettings | undefined;
 }
@@ -245,7 +243,7 @@ type RawLoad = Awaited<ReturnType<typeof loadCollectionRaw>>;
 
 /** The checks {@link loadMemory} makes after the loader, and the root they leave. */
 function finishLoad(run: RawLoad): MetaRoot {
-  const { result, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, apiRowCheck, tenancy, appendOnly, rulesSettings } = run;
+  const { result, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, apiRowCheck, tenancy, rulesSettings } = run;
 
   if (result.errors.length > 0) {
     const first = result.errors[0]!;
@@ -277,7 +275,6 @@ function finishLoad(run: RawLoad): MetaRoot {
   if (apiGuard !== undefined) result.root.apiGuard = apiGuard;
   if (apiRowCheck !== undefined) result.root.apiRowCheck = apiRowCheck;
   if (tenancy !== undefined) result.root.tenancy = tenancy;
-  if (appendOnly !== undefined) result.root.appendOnly = appendOnly;
   if (rulesSettings !== undefined) result.root.rulesSettings = rulesSettings;
   return result.root;
 }
@@ -399,7 +396,6 @@ async function loadCollectionRaw(
   apiGuard: ApiGuardMode | undefined;
   apiRowCheck: ApiRowCheckMode | undefined;
   tenancy: TenancySettings | undefined;
-  appendOnly: readonly string[] | undefined;
   rulesSettings: RulesSettings | undefined;
 }> {
   const extra = options?.providers ?? [];
@@ -436,7 +432,6 @@ async function loadCollectionRaw(
   let apiGuard: ApiGuardMode | undefined = options?.apiGuard;
   let apiRowCheck: ApiRowCheckMode | undefined = options?.apiRowCheck;
   let tenancy: TenancySettings | undefined = options?.tenancy;
-  let appendOnly: readonly string[] | undefined = options?.appendOnly;
   let rulesSettings: RulesSettings | undefined = options?.rulesSettings;
   if (options?.files !== undefined) {
     paths = [...options.files];
@@ -466,7 +461,6 @@ async function loadCollectionRaw(
     apiGuard ??= collection.apiGuard;
     apiRowCheck ??= collection.apiRowCheck;
     tenancy ??= collection.tenancy;
-    appendOnly ??= collection.appendOnly;
     rulesSettings ??= collection.rulesSettings;
   }
 
@@ -493,7 +487,7 @@ async function loadCollectionRaw(
       return id === undefined ? new FileSource(p) : new FileSource(p, { id });
     }),
   ]);
-  return { result, registry, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, apiRowCheck, tenancy, appendOnly, rulesSettings };
+  return { result, registry, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, apiRowCheck, tenancy, rulesSettings };
 }
 
 /** Every source file that contributed to a node, across the envelope variants that

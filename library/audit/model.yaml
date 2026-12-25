@@ -7,9 +7,8 @@
 # and the view arrive with `"audit/db"`.
 #
 # Two objects, on purpose:
-#   - AuditEntry is the table. The generated write hook (`audit-events`, TypeScript) inserts
-#     into it and nothing generated changes it. The project lists it under `appendOnly` in
-#     .metaobjects/config.json; a library never writes project settings.
+#   - AuditEntry is the table, marked `appendOnly: true` (ADR-0074). The generated write hook
+#     (`audit-events`, TypeScript) inserts into it and nothing generated changes or deletes a row.
 #   - AuditRecord is how people read it: a read-only projection, so its routes answer 405 to
 #     every write. Serve this one, and leave AuditEntry out of the service with its `filter`.
 #
@@ -21,6 +20,7 @@ metadata:
   children:
     - object.entity:
         name: AuditEntry
+        appendOnly: true
         description: One change to one record. Rows are only ever added.
         children:
           - field.uuid:      { name: id, required: true }

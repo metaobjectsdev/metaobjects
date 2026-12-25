@@ -27,10 +27,8 @@ public final class ProjectSettings {
         root.setWireFormat(config.map(NeutralConfig::getWireFormat).orElse(WireFormat.DEFAULT));
         root.setEnumDefaults(config.map(NeutralConfig::getEnumDefaults).orElse(EnumDefaults.DEFAULT));
         root.setApiSettings(config.map(NeutralConfig::getApiSettings).orElse(ApiSettings.DEFAULT));
-        // Whether the project sets `tenancy` (ADR-0072) or lists `appendOnly` objects (ADR-0074): the
-        // data-access generators then refuse.
+        // Whether the project sets `tenancy` (ADR-0072): the data-access generators then refuse.
         root.setTenancySet(config.map(NeutralConfig::isTenancySet).orElse(false));
-        root.setAppendOnlySet(config.map(NeutralConfig::isAppendOnlySet).orElse(false));
         root.setRulesSettings(config.map(NeutralConfig::getRulesSettings).orElse(RulesSettings.DEFAULT));
         root.setMigrateSettings(config.map(NeutralConfig::getMigrateSettings).orElse(MigrateSettings.DEFAULT));
     }

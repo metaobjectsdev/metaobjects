@@ -30,6 +30,7 @@ from metaobjects.codegen.operation_walk import (
     model_operations,
     operation_permission,
 )
+from metaobjects.meta.core.object.append_only import is_append_only
 from metaobjects.codegen.runtime.shared_predicates import emits_router, is_read_only_routed
 from metaobjects.meta.core.api.api_constants import (
     BINDING_ATTR_METHOD,
@@ -587,11 +588,13 @@ def security_tests_plan(
             for st in plan.subtypes:
                 sub_base = f"{base}/{st.route_segment}"
                 entity_paths[id(st.entity)] = sub_base
-                raw_routes.extend(_crud_routes_for(st.entity, sub_base, expose_set, guarded, st.entity.name))
+                sub_expose = (expose_set & {"list", "get", "create"}) if is_append_only(st.entity, root) else expose_set
+                raw_routes.extend(_crud_routes_for(st.entity, sub_base, sub_expose, guarded, st.entity.name))
                 raw_routes.extend(_m2m_routes_for(st.entity, sub_base, guarded, st.entity.name))
             continue
 
-        raw_routes.extend(_crud_routes_for(entity, base, expose_set, guarded, entity.name))
+        ent_expose = (expose_set & {"list", "get", "create"}) if is_append_only(entity, root) else expose_set
+        raw_routes.extend(_crud_routes_for(entity, base, ent_expose, guarded, entity.name))
         raw_routes.extend(_m2m_routes_for(entity, base, guarded, entity.name))
 
     # Declared operations
@@ -660,7 +663,7 @@ def security_tests_plan(
     # Derived transition commands (surface == "all" only — Python service-routes refuses @transitions).
     if surface == "all":
         for entity in entities:
-            if entity.sub_type != OBJECT_SUBTYPE_ENTITY:
+            if entity.sub_type != OBJECT_SUBTYPE_ENTITY or is_append_only(entity, root):
                 continue
             base = entity_paths.get(id(entity))
             if base is None:

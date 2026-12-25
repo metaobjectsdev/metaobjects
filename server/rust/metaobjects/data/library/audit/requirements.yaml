@@ -57,17 +57,15 @@ metadata:
           - requirement.functional:
               name: appendOnly
               level: 4
-              status: partial
-              disposition: accepted
+              status: live
               statement: Generated code offers no update and no delete for an entry.
               counterexample: A PATCH route on the audit table.
               implementedBy: [AuditEntry]
               notes: >-
-                The model has no word for a table that is only ever added to, so the project lists
-                AuditEntry under `appendOnly` in .metaobjects/config.json (ADR-0074), and the
-                audit-events generator refuses to run until it does. SQL written by hand can still
-                change a row; a project that needs more takes UPDATE and DELETE on the table away
-                from the application's database role.
+                AuditEntry carries `@appendOnly: true` (ADR-0074), so every port omits update,
+                delete and transitions, runtime object managers refuse them, and database table
+                rights leave out UPDATE, DELETE and TRUNCATE. Direct SQL is held off only by
+                those database rights.
 
           - requirement.functional:
               name: sameTransaction

@@ -103,8 +103,12 @@ const JVM_BINDING: Record<string, ExpectedAttr> = {
   objectAdapter: { valueType: "string", required: false },
 };
 
+const APPEND_ONLY: Record<string, ExpectedAttr> = {
+  appendOnly: { valueType: "boolean", required: false },
+};
+
 function expectedAttrsFor(subType: string): Record<string, ExpectedAttr> {
-  if (subType === OBJECT_SUBTYPE_ENTITY) return { ...DISCRIMINATOR, ...DB_SET_NAME, ...JVM_BINDING };
+  if (subType === OBJECT_SUBTYPE_ENTITY) return { ...DISCRIMINATOR, ...DB_SET_NAME, ...APPEND_ONLY, ...JVM_BINDING };
   if (subType === OBJECT_SUBTYPE_VALUE) return { ...NORMALIZE, ...JVM_BINDING };
   if (subType === OBJECT_SUBTYPE_PROJECTION) return { ...PROJECTION_FILTER, ...DB_SET_NAME, ...JVM_BINDING };
   if (subType === OBJECT_SUBTYPE_REPORT) return { ...REPORT_ATTRS, ...DB_SET_NAME, ...JVM_BINDING };

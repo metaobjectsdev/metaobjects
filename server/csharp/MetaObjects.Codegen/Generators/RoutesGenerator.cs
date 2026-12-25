@@ -47,6 +47,7 @@
 
 using System.Text;
 using MetaObjects.Codegen.Writer;
+using MetaObjects.Core.Object;
 using MetaObjects.Meta;
 using MetaObjects.Persistence.Db;
 using static MetaObjects.Core.Field.FieldConstants;
@@ -489,8 +490,15 @@ public class RoutesGenerator : PerEntityGenerator
         if (p.Writable)
         {
             WriteCreateRoute(w, p);
-            WriteUpdateRoute(w, p);
-            WriteDeleteRoute(w, p);
+            if (AppendOnly.IsAppendOnly(entity, ctx.Root))
+            {
+                WriteAppendOnlyRejects(w, p.Route, p.PkType);
+            }
+            else
+            {
+                WriteUpdateRoute(w, p);
+                WriteDeleteRoute(w, p);
+            }
         }
         else if (p.IsProjection)
         {
@@ -765,6 +773,23 @@ public class RoutesGenerator : PerEntityGenerator
         WriteReject(w, "MapPatch", "/" + route + "/{id}", "PATCH", pkType, noun);
         WriteReject(w, "MapPut", "/" + route + "/{id}", "PUT", pkType, noun);
         WriteReject(w, "MapDelete", "/" + route + "/{id}", "DELETE", pkType, noun);
+    }
+
+    // ADR-0074 — PATCH, PUT and DELETE on an @appendOnly entity answer 405 { "error": "method_not_allowed" }.
+    protected virtual void WriteAppendOnlyRejects(CsWriter w, string route, string? pkType)
+    {
+        w.Blank();
+        WriteAppendOnlyReject(w, "MapPatch", "/" + route + "/{id}", "PATCH", pkType);
+        WriteAppendOnlyReject(w, "MapPut", "/" + route + "/{id}", "PUT", pkType);
+        WriteAppendOnlyReject(w, "MapDelete", "/" + route + "/{id}", "DELETE", pkType);
+    }
+
+    protected virtual void WriteAppendOnlyReject(CsWriter w, string map, string path, string verb, string? pkType)
+    {
+        var parms = pkType is null ? "()" : "(" + pkType + " id)";
+        w.Line("app." + map + "(prefix + \"" + path + "\", " + parms + " =>");
+        using (w.Hanging()) w.Line("Results.Json(new { error = \"method_not_allowed\", message = \"" + verb
+            + " is not supported on an append-only object.\" }, statusCode: 405));");
     }
 
     // The item handlers take the route's `id` even though they ignore it: a typed
@@ -1971,50 +1996,57 @@ public class RoutesGenerator : PerEntityGenerator
             readOnlyRequired: RequiredReadOnlyProps(st.Entity, config),
             guardTarget: st.Entity, guardHome: hierarchy[0], guardConfig: config);
 
-        // Per-subtype update (PATCH + PUT): partial merge of the JSON body onto the scoped
-        // entity, NEVER touching the PK or the discriminator. Cross-subtype id → 404.
-        w.Blank();
-        w.Line($"async {Fx}System.Threading.Tasks.Task<IResult> Update" + subCls + "(HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db)");
-        w.Open("{");
-        WriteGuardCheck(w, st.Entity, "update", hierarchy[0], root, config);
-        WriteReadId(w, pkType!);
-        w.Line($"var existing = await db.{dbSet}.OfType<{subType}>().FirstOrDefaultAsync(x => x.{pkProp} == id);");
-        w.Line("if (existing is null) return Results.NotFound(new { error = \"not_found\" });");
-        w.Line($"{Fx}System.Text.Json.JsonDocument body;");
-        w.Line($"try {{ body = await {Fx}System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }}");
-        w.Line($"catch ({Fx}System.Text.Json.JsonException) {{ return RouteErrors.InvalidJson(); }}");
-        w.Line("using var bodyScope = body;");
-        w.Line($"if (body.RootElement.ValueKind != {Fx}System.Text.Json.JsonValueKind.Object) return ValidationIssues.Unreadable();");
-        WriteUnknownFieldsCheck(w, root, "body");
-        w.Line("// Configured JSON options (not defaults) so a custom converter — e.g. the");
-        w.Line("// field.timestamp DateTimeOffset converter — is honored; defaults throw 500 on it.");
-        w.Line($"var jsonOpts = (({Fx}Microsoft.Extensions.Options.IOptions<{Fx}Microsoft.AspNetCore.Http.Json.JsonOptions>)");
-        using (w.Hanging()) w.Line($"http.RequestServices.GetService(typeof({Fx}Microsoft.Extensions.Options.IOptions<{Fx}Microsoft.AspNetCore.Http.Json.JsonOptions>))!)");
-        using (w.Hanging()) w.Line(".Value.SerializerOptions;");
-        w.Line("var entry = db.Entry(existing);");
-        WriteUpdateAutoSet(w, autoSetFields);
-        // ADR-0045 + the 0.19.4 lesson: TPH is a SEPARATE code path per port, so the
-        // per-subtype merge states the same exclusion rather than inheriting it.
-        WritePartialMergeLoop(w, discProp, [], mapVoFields, autoSetNavs, frozenNavs, HasDecimalField(st.Entity),
-            deniedFields.SelectMany(f => WireKeys(f, config)).ToList(), deniedFields.Select(f => CSharpNaming.PropertyName(f, config)).ToList(), HasIsoDurationField(st.Entity, root));
-        WriteGuardedSave(w, credentials.Count > 0 ? dbSet : null);
-        w.Line($"return {OkResult("existing", credentials)};");
-        w.Close("}");
-        w.Line("app.MapPatch(prefix + \"/" + subRoute + "/{id}\", Update" + subCls + ");");
-        w.Line("app.MapPut(prefix + \"/" + subRoute + "/{id}\", Update" + subCls + ");");
+        if (AppendOnly.IsAppendOnly(st.Entity, root))
+        {
+            WriteAppendOnlyRejects(w, subRoute, pkType);
+        }
+        else
+        {
+            // Per-subtype update (PATCH + PUT): partial merge of the JSON body onto the scoped
+            // entity, NEVER touching the PK or the discriminator. Cross-subtype id → 404.
+            w.Blank();
+            w.Line($"async {Fx}System.Threading.Tasks.Task<IResult> Update" + subCls + "(HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db)");
+            w.Open("{");
+            WriteGuardCheck(w, st.Entity, "update", hierarchy[0], root, config);
+            WriteReadId(w, pkType!);
+            w.Line($"var existing = await db.{dbSet}.OfType<{subType}>().FirstOrDefaultAsync(x => x.{pkProp} == id);");
+            w.Line("if (existing is null) return Results.NotFound(new { error = \"not_found\" });");
+            w.Line($"{Fx}System.Text.Json.JsonDocument body;");
+            w.Line($"try {{ body = await {Fx}System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }}");
+            w.Line($"catch ({Fx}System.Text.Json.JsonException) {{ return RouteErrors.InvalidJson(); }}");
+            w.Line("using var bodyScope = body;");
+            w.Line($"if (body.RootElement.ValueKind != {Fx}System.Text.Json.JsonValueKind.Object) return ValidationIssues.Unreadable();");
+            WriteUnknownFieldsCheck(w, root, "body");
+            w.Line("// Configured JSON options (not defaults) so a custom converter — e.g. the");
+            w.Line("// field.timestamp DateTimeOffset converter — is honored; defaults throw 500 on it.");
+            w.Line($"var jsonOpts = (({Fx}Microsoft.Extensions.Options.IOptions<{Fx}Microsoft.AspNetCore.Http.Json.JsonOptions>)");
+            using (w.Hanging()) w.Line($"http.RequestServices.GetService(typeof({Fx}Microsoft.Extensions.Options.IOptions<{Fx}Microsoft.AspNetCore.Http.Json.JsonOptions>))!)");
+            using (w.Hanging()) w.Line(".Value.SerializerOptions;");
+            w.Line("var entry = db.Entry(existing);");
+            WriteUpdateAutoSet(w, autoSetFields);
+            // ADR-0045 + the 0.19.4 lesson: TPH is a SEPARATE code path per port, so the
+            // per-subtype merge states the same exclusion rather than inheriting it.
+            WritePartialMergeLoop(w, discProp, [], mapVoFields, autoSetNavs, frozenNavs, HasDecimalField(st.Entity),
+                deniedFields.SelectMany(f => WireKeys(f, config)).ToList(), deniedFields.Select(f => CSharpNaming.PropertyName(f, config)).ToList(), HasIsoDurationField(st.Entity, root));
+            WriteGuardedSave(w, credentials.Count > 0 ? dbSet : null);
+            w.Line($"return {OkResult("existing", credentials)};");
+            w.Close("}");
+            w.Line("app.MapPatch(prefix + \"/" + subRoute + "/{id}\", Update" + subCls + ");");
+            w.Line("app.MapPut(prefix + \"/" + subRoute + "/{id}\", Update" + subCls + ");");
 
-        // Per-subtype delete: DELETE /<base>/<seg>/{id} — scoped (cross-subtype → 404).
-        w.Blank();
-        w.Line("app.MapDelete(prefix + \"/" + subRoute + "/{id}\", async (HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db) =>");
-        w.Open("{");
-        WriteGuardCheck(w, st.Entity, "delete", hierarchy[0], root, config);
-        WriteReadId(w, pkType!);
-        w.Line($"var existing = await db.{dbSet}.OfType<{subType}>().FirstOrDefaultAsync(x => x.{pkProp} == id);");
-        w.Line("if (existing is null) return Results.NotFound(new { error = \"not_found\" });");
-        w.Line($"db.{dbSet}.Remove(existing);");
-        WriteGuardedSave(w, credentials.Count > 0 ? dbSet : null);
-        w.Line("return Results.NoContent();");
-        w.Close("});");
+            // Per-subtype delete: DELETE /<base>/<seg>/{id} — scoped (cross-subtype → 404).
+            w.Blank();
+            w.Line("app.MapDelete(prefix + \"/" + subRoute + "/{id}\", async (HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db) =>");
+            w.Open("{");
+            WriteGuardCheck(w, st.Entity, "delete", hierarchy[0], root, config);
+            WriteReadId(w, pkType!);
+            w.Line($"var existing = await db.{dbSet}.OfType<{subType}>().FirstOrDefaultAsync(x => x.{pkProp} == id);");
+            w.Line("if (existing is null) return Results.NotFound(new { error = \"not_found\" });");
+            w.Line($"db.{dbSet}.Remove(existing);");
+            WriteGuardedSave(w, credentials.Count > 0 ? dbSet : null);
+            w.Line("return Results.NoContent();");
+            w.Close("});");
+        }
 
         // FW-8 — M:N traversal this SUBTYPE resolves, own + INHERITED (rule b: use the
         // resolving Relationships(), not an own-only read — M2MNavigationBuilder.For

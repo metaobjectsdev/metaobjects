@@ -66,7 +66,7 @@ describe("meta verify runs a pack's model rules", () => {
     const text = `${out}\n${err}`;
     expect(code).toBe(1);
     // The probe pack's two rules, beside core's credential-by-view, the db provider's default-is-expression and the systems provider's four (apis, extracts, schedules, security).
-    expect(text).toContain("meta verify — model rules: 8 rule(s) from 4 provider(s).");
+    expect(text).toContain("meta verify — model rules: 9 rule(s) from 4 provider(s).");
     expect(text).toContain("ERR_PROBE_OBJECT_NO_FIELDS");
     expect(text).toContain(`object "Empty" declares no field`);
     expect(text).toContain("WARN_PROBE_OBJECT_NAME_CASE");
@@ -87,7 +87,7 @@ describe("meta verify runs a pack's model rules", () => {
     expect(code).toBe(1);
     const payload = JSON.parse(out) as Record<string, unknown>;
     expect(payload.verify).toContainEqual({ gate: "model-rules", ran: true, ok: false });
-    expect(payload.modelRulesCounts).toEqual({ rules: 8, providers: 4 });
+    expect(payload.modelRulesCounts).toEqual({ rules: 9, providers: 4 });
     const section = payload.modelRules as { total: number; rows: Record<string, unknown>[] };
     expect(section.total).toBe(2);
     expect(section.rows).toContainEqual(expect.objectContaining({
@@ -105,7 +105,7 @@ describe("meta verify runs a pack's model rules", () => {
     expect(code).toBe(0);
     const payload = JSON.parse(out) as Record<string, unknown>;
     expect(payload.verify).toContainEqual({ gate: "model-rules", ran: true, ok: true });
-    expect(payload.modelRulesCounts).toEqual({ rules: 6, providers: 3 });
+    expect(payload.modelRulesCounts).toEqual({ rules: 7, providers: 3 });
     expect((payload.modelRules as { total: number }).total).toBe(0);
   });
 });

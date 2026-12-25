@@ -319,6 +319,36 @@ const GUARDED_CRATES: &[&str] = &[
     "acme_catalog_http",
 ];
 
+const APPEND_ONLY_SCHEMA: &str = r#"CREATE TABLE "audit_entries" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "actor" TEXT NOT NULL,
+    "message" TEXT NOT NULL
+);
+CREATE TABLE "inherited_entries" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "origin" TEXT NOT NULL,
+    "detail" TEXT NOT NULL
+);
+CREATE TABLE "notes" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "body" TEXT NOT NULL
+);
+"#;
+
+const APPEND_ONLY_MODULE: &str = r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("audit_entries", &acme_audit_store::audit_entry::TABLE),
+    ("inherited_entries", &acme_audit_store::inherited_entry::TABLE),
+    ("notes", &acme_audit_store::note::TABLE),
+];
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_audit_http::router(acme_audit_service::AuditService::<_, ()>::new(pool), ())
+}
+"#;
+
+const APPEND_ONLY_CRATES: &[&str] = &["acme_audit_store", "acme_audit_service", "acme_audit_http"];
+
 fn corpora() -> Vec<Corpus> {
     let rules = |tag, config, scenarios| Corpus {
         tag,
@@ -338,6 +368,15 @@ fn corpora() -> Vec<Corpus> {
             schema: CORE_SCHEMA,
             module: CORE_MODULE,
             crates: &["acme_blog_store", "acme_blog_service", "acme_blog_http"],
+        },
+        Corpus {
+            tag: "append-only",
+            dir: "append-only",
+            config: Some(ROOT_CONFIG),
+            scenarios: "append-only/scenarios",
+            schema: APPEND_ONLY_SCHEMA,
+            module: APPEND_ONLY_MODULE,
+            crates: APPEND_ONLY_CRATES,
         },
         Corpus {
             tag: "declared-sort",

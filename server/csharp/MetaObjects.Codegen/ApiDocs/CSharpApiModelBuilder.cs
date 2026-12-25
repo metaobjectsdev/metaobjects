@@ -24,6 +24,7 @@
 // TPH subtypes are model-only (the routes/dbcontext generators suppress them), so they
 // document MODEL only.
 
+using MetaObjects.Core.Object;
 using MetaObjects.Codegen.Generators;
 using MetaObjects.Meta;
 using static MetaObjects.Shared.BaseTypes;
@@ -174,9 +175,12 @@ public sealed class CSharpApiModelBuilder
         if (writable)
         {
             AddRest(symbols, routesClass, ns, "POST " + basePath, "create");
-            AddRest(symbols, routesClass, ns, "PATCH " + basePath + "/{id}", "update");
-            AddRest(symbols, routesClass, ns, "PUT " + basePath + "/{id}", "update (PUT alias)");
-            AddRest(symbols, routesClass, ns, "DELETE " + basePath + "/{id}", "delete");
+            if (!AppendOnly.IsAppendOnly(entity, root))
+            {
+                AddRest(symbols, routesClass, ns, "PATCH " + basePath + "/{id}", "update");
+                AddRest(symbols, routesClass, ns, "PUT " + basePath + "/{id}", "update (PUT alias)");
+                AddRest(symbols, routesClass, ns, "DELETE " + basePath + "/{id}", "delete");
+            }
         }
         // M:N traversal — GET /<source-plural>/{id}/<relation>, only on a single-PK source.
         if (hasItem)

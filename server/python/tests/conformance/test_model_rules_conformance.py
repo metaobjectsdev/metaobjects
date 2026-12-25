@@ -177,6 +177,7 @@ def test_the_bundled_providers_register_their_rules_in_order() -> None:
     rules = model_rules_of(result.root)
     assert [(r.provider_id, r.rule.id) for r in rules] == [
         ("metaobjects-core-types", "credential-by-view"),
+        ("metaobjects-core-types", "append-only-cascade-delete"),
         ("metaobjects-db", "default-is-expression"),
         ("metaobjects-systems-core", "apis"),
         ("metaobjects-systems-core", "extracts"),

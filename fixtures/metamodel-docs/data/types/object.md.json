@@ -58,6 +58,15 @@
       "hasAttrs": true,
       "attrs": [
         {
+          "name": "appendOnly",
+          "type": "boolean",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-core-types",
+          "description": "Rows of this entity are only ever added, never updated or deleted (ADR-0074). Generated code keeps the insert path and omits update, delete, upsert-that-updates and lifecycle transitions; HTTP routes answer 405 {\"error\": \"method_not_allowed\"} for refused verbs; clients, forms and grids offer no edit or delete; runtime object managers refuse update and delete; database table rights leave out UPDATE, DELETE and TRUNCATE. Inherited via extends; objects that share one table are append-only together."
+        },
+        {
           "name": "collectionName",
           "type": "string",
           "required": "no",

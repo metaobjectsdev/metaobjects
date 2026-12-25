@@ -57,7 +57,7 @@ const STAGE_ORDER: Record<Change["kind"], number> = {
   "create-view": 7, "replace-view": 7,
 };
 
-export function renderPostgres(changes: Change[]): EmitResult {
+export function renderPostgres(changes: Change[], appendOnlyTables?: ReadonlySet<string>): EmitResult {
   const sorted = [...changes].sort((a, b) => STAGE_ORDER[a.kind] - STAGE_ORDER[b.kind]);
   const upStmts: string[] = [];
   const downStmts: string[] = [];
@@ -65,7 +65,7 @@ export function renderPostgres(changes: Change[]): EmitResult {
   const recreatedDown = recreatedViewsOnDown(sorted);
   for (const c of sorted) {
     const hazard = dataHazardOf(c);
-    upStmts.push(hazard === undefined ? renderUp(c, recreated) : `${hazardComment(hazard)}\n${renderUp(c, recreated)}`);
+    upStmts.push(hazard === undefined ? renderUp(c, recreated, appendOnlyTables) : `${hazardComment(hazard)}\n${renderUp(c, recreated, appendOnlyTables)}`);
     downStmts.push(renderDown(c, recreatedDown));
   }
   // Down runs in reverse order (so creates undo correctly w.r.t. FKs).
@@ -223,9 +223,9 @@ function createSchemaStmts(sorted: readonly Change[]): string[] {
   return [...schemas].sort().map((s) => `CREATE SCHEMA IF NOT EXISTS ${quote(s)};`);
 }
 
-function renderUp(c: Change, recreated: ReadonlySet<string> = new Set()): string {
+function renderUp(c: Change, recreated: ReadonlySet<string> = new Set(), appendOnlyTables?: ReadonlySet<string>): string {
   switch (c.kind) {
-    case "create-table":           return renderCreateTable(c.table);
+    case "create-table":           return renderCreateTable(c.table, appendOnlyTables);
     // #313 — every FORWARD drop is `IF EXISTS`. A committed chain must apply to a
     // VIRGIN database, and the diff legitimately proposes dropping an object that
     // exists in the live DB but was never created by any migration in the chain (a
@@ -476,7 +476,7 @@ function renderDown(c: Change, recreated: ReadonlySet<string> = new Set()): stri
   }
 }
 
-function renderCreateTable(t: TableDescriptor): string {
+function renderCreateTable(t: TableDescriptor, appendOnlyTables?: ReadonlySet<string>): string {
   const colDefs = t.columns.map((c) => `  ${renderColumn(c)}`);
   if (t.primaryKey.length > 0) {
     colDefs.push(`  CONSTRAINT ${quote(t.primaryKeyName ?? t.name + "_pkey")} PRIMARY KEY (${t.primaryKey.map(quote).join(", ")})`);
@@ -485,8 +485,29 @@ function renderCreateTable(t: TableDescriptor): string {
     colDefs.push(`  CONSTRAINT ${quote(chk.name)} CHECK (${chk.expression})`);
   }
   const create = `CREATE TABLE ${quoteQualified(t.name, t.schema)} (\n${colDefs.join(",\n")}\n);`;
-  const comments = renderTableComments(t);
-  return comments.length === 0 ? create : `${create}\n${comments.join("\n")}`;
+  const parts = [create, ...renderTableComments(t)];
+  const key = `${t.schema ?? DEFAULT_DB_SCHEMA_POSTGRES}\u0000${t.name}`;
+  if (appendOnlyTables?.has(key)) {
+    const qualified = quoteQualified(t.name, t.schema);
+    const qualifiedLit = qualified.replace(/'/g, "''");
+    parts.push(
+      `-- append-only table ${qualified}: leave out UPDATE, DELETE and TRUNCATE from every non-owner role's rights (ADR-0074)\n` +
+        `DO $mo_append_only$\nDECLARE r record;\nBEGIN\n` +
+        `  REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ${qualified} FROM PUBLIC;\n` +
+        `  FOR r IN\n` +
+        `    SELECT DISTINCT quote_ident(pg_get_userbyid(a.grantee)) AS grantee\n` +
+        `    FROM pg_class c, aclexplode(c.relacl) a\n` +
+        `    WHERE c.oid = to_regclass('${qualifiedLit}')\n` +
+        `      AND a.grantee <> 0\n` +
+        `      AND a.grantee <> c.relowner\n` +
+        `      AND a.privilege_type IN ('UPDATE', 'DELETE', 'TRUNCATE')\n` +
+        `  LOOP\n` +
+        `    EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ${qualifiedLit} FROM %s', r.grantee);\n` +
+        `  END LOOP;\n` +
+        `END\n$mo_append_only$;`,
+    );
+  }
+  return parts.join("\n");
 }
 
 function renderTableComments(t: TableDescriptor): string[] {

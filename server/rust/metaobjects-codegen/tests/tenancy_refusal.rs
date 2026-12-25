@@ -1,15 +1,13 @@
 //! ADR-0072 section 6: this port refuses to generate data access when the project sets
-//! `tenancy`, ADR-0074 when it lists `appendOnly` objects, and ADR-0073 when `api.rowCheck` is
-//! on. It writes nothing.
+//! `tenancy`, and ADR-0073 when `api.rowCheck` is on. Also verifies the removed `appendOnly`
+//! config key is refused naming `@appendOnly` (ADR-0074).
 
 mod common;
 
 use std::path::PathBuf;
 
 use common::{Scratch, shop_files};
-use metaobjects_codegen::generator::{
-    ERR_APPEND_ONLY_UNSUPPORTED, ERR_ROW_CHECK_UNSUPPORTED, ERR_TENANCY_UNSUPPORTED,
-};
+use metaobjects_codegen::generator::{ERR_ROW_CHECK_UNSUPPORTED, ERR_TENANCY_UNSUPPORTED};
 use metaobjects_codegen::{
     EmittedFile, GenContext, GenError, Generator, RunError, RunOptions, run,
 };
@@ -88,19 +86,24 @@ fn a_data_access_generator_is_refused_and_writes_nothing() {
 }
 
 #[test]
-fn an_append_only_list_refuses_data_access_and_an_empty_one_does_not() {
+fn a_removed_append_only_config_key_is_refused_naming_the_word() {
     let names = ["entity", "rules-names", "contract-types", "repository"];
-    let listed = r#"{"schema_version": 1, "appendOnly": ["acme::shop::Shop"]}"#;
-    let (p, result) = gen_configured("append-only", listed, &names);
-    match result {
-        Err(RunError::Generator(e)) => assert_eq!(e.code, ERR_APPEND_ONLY_UNSUPPORTED),
-        other => panic!("expected ERR_APPEND_ONLY_UNSUPPORTED, got {other:?}"),
+    for (tag, cfg) in [
+        (
+            "append-only-removed",
+            r#"{"schema_version": 1, "appendOnly": ["acme::shop::Shop"]}"#,
+        ),
+        (
+            "append-only-removed-empty",
+            r#"{"schema_version": 1, "appendOnly": []}"#,
+        ),
+    ] {
+        let (p, result) = gen_configured(tag, cfg, &names);
+        let err = result.expect_err("expected config error for removed appendOnly key");
+        let msg = err.to_string();
+        assert!(msg.contains("@appendOnly"), "{msg}");
+        assert!(!p.exists("generated"));
     }
-    assert!(!p.exists("generated"));
-    let empty = r#"{"schema_version": 1, "appendOnly": []}"#;
-    let (p, result) = gen_configured("append-only-empty", empty, &names);
-    result.unwrap();
-    assert!(p.exists("generated/repository.txt"));
 }
 
 #[test]

@@ -175,6 +175,7 @@ public class ModelRulesConformanceTests
         Assert.Equal(
             [
                 ("credential-by-view", "metaobjects-core-types"),
+                ("append-only-cascade-delete", "metaobjects-core-types"),
                 ("default-is-expression", "metaobjects-db"),
                 ("apis", "metaobjects-systems-core"),
                 ("extracts", "metaobjects-systems-core"),

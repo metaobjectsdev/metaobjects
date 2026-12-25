@@ -1423,7 +1423,7 @@ class RouterGenerator:
         self.report_max_rows = report_max_rows
 
     def _emit_repository_protocol(
-        self, w: PyWriter, repo_class: str, m2m: list[M2mDescriptor], pk_type: str
+        self, w: PyWriter, repo_class: str, m2m: list[M2mDescriptor], pk_type: str, *, append_only: bool = False
     ) -> None:
         """The repository ``Protocol`` block, left open (see the class docstring). Returns/
         accepts ``Any`` so this module stays decoupled from the entity-model import;
@@ -1445,9 +1445,12 @@ class RouterGenerator:
             def count(self, filters: _list[FilterPredicate]) -> int: ...
             def find_by_id(self, id: {pk_type}) -> Any | None: ...
             def create(self, dto: Any) -> Any: ...
-            def update(self, id: {pk_type}, dto: Any) -> Any | None: ...
-            def delete(self, id: {pk_type}) -> bool: ...
         """)
+        if not append_only:
+            w.text(f"""
+                def update(self, id: {pk_type}, dto: Any) -> Any | None: ...
+                def delete(self, id: {pk_type}) -> bool: ...
+            """)
         discs = _m2m_target_discs(m2m)
         for d in m2m:
             _write_finder(
@@ -1966,12 +1969,18 @@ class RouterGenerator:
         if policy_class is not None:
             _use_guard_imports(w, scope, policy_class)
         use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), fields_const, ops_const))
-        # FR-036: each concrete subtype's CREATE + all-optional PATCH validation models
+        from metaobjects.meta.core.object.append_only import is_append_only
+
+        append_only = is_append_only(entity)
+        # FR-036: each concrete subtype's CREATE (+ all-optional PATCH when mutable) validation models
         # drive the field constraints run on the per-subtype POST / PATCH (sibling
         # modules). These are the wire-shaped validation models, NOT the read model.
         for st in plan.subtypes:
             sub = st.entity.name
-            use_import(w, import_line(scope.sibling(pkg_of(st.entity), sub), f"{sub}Create", f"{sub}Patch"))
+            if append_only:
+                use_import(w, import_line(scope.sibling(pkg_of(st.entity), sub), f"{sub}Create"))
+            else:
+                use_import(w, import_line(scope.sibling(pkg_of(st.entity), sub), f"{sub}Create", f"{sub}Patch"))
         w.line(f'router = APIRouter(prefix="{api_prefix}/{plural}", tags=["{plural}"])')
         _write_sort_type_and_tables(w, sort_field_nodes)
         w.gap()
@@ -2020,9 +2029,12 @@ class RouterGenerator:
             def count(self, subtype: str | None, filters: _list[FilterPredicate]) -> int: ...
             def find_by_id(self, subtype: str | None, id: {pk_type}) -> Any | None: ...
             def create(self, subtype: str, dto: Any) -> Any: ...
-            def update(self, subtype: str, id: {pk_type}, dto: Any) -> Any | None: ...
-            def delete(self, subtype: str, id: {pk_type}) -> bool: ...
         """)
+        if not append_only:
+            w.text(f"""
+                def update(self, subtype: str, id: {pk_type}, dto: Any) -> Any | None: ...
+                def delete(self, subtype: str, id: {pk_type}) -> bool: ...
+            """)
         # FW-8: one find_related_<relation> seam per relation name resolved ANYWHERE
         # in the hierarchy (base ∪ every subtype) — `subtype` scopes the traversal the
         # same way every method above does; the consumer verifies a subtype-scoped id
@@ -2085,45 +2097,48 @@ class RouterGenerator:
             w.line("return render_wire(row, _WIRE)")
             w.dedent()
 
-            _open_def(
-                w, f"update_{plural}_{sfx}", [pk_arg, dto_param, _repo_param(repo_class), *gp], "Any",
-                f"@router.patch({item})", f"@router.put({item})",
-            )
-            _write_guard_check(w, crud_permission(st.entity, "update") if guarded else None)
-            _write_prelude(w, reject)
-            denied_strip_tph(w)
-            w.line(f'dto.pop("{plan.discriminator_field}", None)')
-            _write_validated_check(
-                w,
-                f"{sub}Patch",
-                "FR-035 PATCH-2: an explicit null on a @required field is a 400.",
-                "FR-036: validate PRESENT, non-null values with the subtype's create rules.",
-                patch=True,
-            )
-            # #203/ADR-0045: pop the write-once onCreate column(s), bump onUpdate — ABOVE
-            # the repo seam (empty for a non-@autoSet hierarchy — unchanged output).
-            update_autoset(w)
-            frozen_strip_tph(w)
-            w.open("try:")
-            w.line(f'saved = repo.update("{val}", {pk_param}, dto)')
-            w.dedent()
-            _write_constraint_except(w, redact_as)
-            _write_not_found(w, "saved is None")
-            w.line("return render_wire(saved, _WIRE)")
-            w.dedent()
+            if append_only:
+                self._emit_append_only_reject_handlers(w, f"{plural}_{sfx}", plural, pk_param, prefix=f"/{seg}")
+            else:
+                _open_def(
+                    w, f"update_{plural}_{sfx}", [pk_arg, dto_param, _repo_param(repo_class), *gp], "Any",
+                    f"@router.patch({item})", f"@router.put({item})",
+                )
+                _write_guard_check(w, crud_permission(st.entity, "update") if guarded else None)
+                _write_prelude(w, reject)
+                denied_strip_tph(w)
+                w.line(f'dto.pop("{plan.discriminator_field}", None)')
+                _write_validated_check(
+                    w,
+                    f"{sub}Patch",
+                    "FR-035 PATCH-2: an explicit null on a @required field is a 400.",
+                    "FR-036: validate PRESENT, non-null values with the subtype's create rules.",
+                    patch=True,
+                )
+                # #203/ADR-0045: pop the write-once onCreate column(s), bump onUpdate — ABOVE
+                # the repo seam (empty for a non-@autoSet hierarchy — unchanged output).
+                update_autoset(w)
+                frozen_strip_tph(w)
+                w.open("try:")
+                w.line(f'saved = repo.update("{val}", {pk_param}, dto)')
+                w.dedent()
+                _write_constraint_except(w, redact_as)
+                _write_not_found(w, "saved is None")
+                w.line("return render_wire(saved, _WIRE)")
+                w.dedent()
 
-            _open_def(
-                w, f"delete_{plural}_{sfx}", [pk_arg, _repo_param(repo_class), *gp], "Response",
-                f"@router.delete({item}, status_code=status.HTTP_204_NO_CONTENT)",
-            )
-            _write_guard_check(w, crud_permission(st.entity, "delete") if guarded else None)
-            w.open("try:")
-            w.line(f'deleted = repo.delete("{val}", {pk_param})')
-            w.dedent()
-            _write_constraint_except(w, redact_as)
-            _write_not_found(w, "not deleted")
-            w.line("return Response(status_code=status.HTTP_204_NO_CONTENT)")
-            w.dedent()
+                _open_def(
+                    w, f"delete_{plural}_{sfx}", [pk_arg, _repo_param(repo_class), *gp], "Response",
+                    f"@router.delete({item}, status_code=status.HTTP_204_NO_CONTENT)",
+                )
+                _write_guard_check(w, crud_permission(st.entity, "delete") if guarded else None)
+                w.open("try:")
+                w.line(f'deleted = repo.delete("{val}", {pk_param})')
+                w.dedent()
+                _write_constraint_except(w, redact_as)
+                _write_not_found(w, "not deleted")
+                w.line("return Response(status_code=status.HTTP_204_NO_CONTENT)")
+                w.dedent()
 
             # FW-8 rule (b)/(d): every relationship THIS subtype resolves — inherited
             # from the base or an abstract intermediate level included — mounted under
@@ -2310,13 +2325,19 @@ class RouterGenerator:
         if policy_class is not None:
             _use_guard_imports(w, scope, policy_class)
         use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), fields_const, ops_const))
-        # FR-036: the generated CREATE + all-optional PATCH validation models drive the
+        from metaobjects.meta.core.object.append_only import is_append_only
+
+        append_only = is_append_only(entity)
+        # FR-036: the generated CREATE (+ all-optional PATCH when mutable) validation models drive the
         # field constraints run on POST / PATCH. These are the WIRE-shaped validation
         # models (auto-gen PK / @readOnly omitted from create; PK omitted from patch;
         # both keyed by field.name), NOT the read/entity-shape model.
-        use_import(
-            w, import_line(scope.sibling(scope.pkg, short_name), f"{short_name}Create", f"{short_name}Patch")
-        )
+        if append_only:
+            use_import(w, import_line(scope.sibling(scope.pkg, short_name), f"{short_name}Create"))
+        else:
+            use_import(
+                w, import_line(scope.sibling(scope.pkg, short_name), f"{short_name}Create", f"{short_name}Patch")
+            )
         w.line(f'router = APIRouter(prefix="{api_prefix}/{plural}", tags=["{plural}"])')
         # Sort allowlist + parse helper — per-entity, closed over the allowlist set so
         # callers don't need to thread the set through a runtime argument.
@@ -2348,7 +2369,7 @@ class RouterGenerator:
         denied_names = _denied_names(entity)
         _write_denied_const(w, denied_names)
         _write_sort_parse_fn(w)
-        self._emit_repository_protocol(w, repo_class, m2m, pk_type)
+        self._emit_repository_protocol(w, repo_class, m2m, pk_type, append_only=append_only)
         self._emit_reverse_finders(w, entity)
         w.dedent()
         _write_get_repository(w, repo_class)
@@ -2375,7 +2396,8 @@ class RouterGenerator:
             reject_unknown=reject,
             pagination=page,
         )
-        for hname in ("list", "get", "create", "update", "delete"):
+        handlers = ("list", "get", "create") if append_only else ("list", "get", "create", "update", "delete")
+        for hname in handlers:
             self._emit_route_handler(
                 w,
                 hname,
@@ -2383,6 +2405,8 @@ class RouterGenerator:
                 **({"policy_class": policy_class, "permission": crud_permission(entity, hname)} if guarded else {}),
                 **({"redact_as": redact_as} if redact_as is not None else {}),
             )
+        if append_only:
+            self._emit_append_only_reject_handlers(w, snake, plural, pk_param)
 
         # FR-018 — M:N traversal routes: GET /{id}/<relationName> returns the
         # related target rows reached through the junction. The repository seam
@@ -2401,6 +2425,36 @@ class RouterGenerator:
                 **({"policy_class": policy_class, "permission": _m2m_permission(d)} if guarded else {}),
             )
         return w.to_string()
+
+    def _emit_append_only_reject_handlers(
+        self,
+        w: PyWriter,
+        fn_suffix: str,
+        plural: str,
+        pk_param: str,
+        *,
+        prefix: str = "",
+    ) -> None:
+        """ADR-0074: mount explicit PATCH / PUT / DELETE handlers answering 405
+        ``{"error": "method_not_allowed"}`` on an append-only entity's item route."""
+        item = f'"{prefix}/{{{pk_param}}}"'
+        for verb, fn in (
+            ("patch", f"update_{fn_suffix}"),
+            ("put", f"replace_{fn_suffix}"),
+            ("delete", f"delete_{fn_suffix}"),
+        ):
+            _open_def(w, fn, [], "Any", f"@router.{verb}({item})")
+            w.doc(f"GENERATED — {plural} is append-only; updates and deletes are rejected.")
+            w.text(f"""
+                return JSONResponse(
+                    status_code=405,
+                    content={{
+                        "error": "method_not_allowed",
+                        "message": "{verb.upper()} is not supported on an append-only entity.",
+                    }},
+                )
+            """)
+            w.dedent()
 
     def _emit_readonly_reject_handlers(
         self,

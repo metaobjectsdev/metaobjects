@@ -74,13 +74,6 @@ export class MetaRoot extends MetaData {
   tenancy: TenancySettings | undefined = undefined;
 
   /**
-   * The objects whose rows are only ever added (`appendOnly` in `.metaobjects/config.json`,
-   * ADR-0074), set by the project-aware load and read through `isAppendOnly`. Undefined when
-   * the project lists none, and then no generator's output changes.
-   */
-  appendOnly: readonly string[] | undefined = undefined;
-
-  /**
    * The project's business-rules settings (`rules` and `verify.lifecycle` in
    * `.metaobjects/config.json`, ADR-0066 §5), set by the project-aware load and read through
    * `rulesSettingsOfModel`. A tree loaded with no project has the defaults.

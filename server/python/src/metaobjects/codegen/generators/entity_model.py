@@ -1331,8 +1331,10 @@ class EntityModelGenerator:
         # and Update schemas; no separate VO ``Patch`` shape exists). A ``<Name>Patch`` is
         # entity-only (PK exclusion + partial-update semantics are entity-specific).
         # object.projection is read-only and never routed — it emits neither.
+        from metaobjects.meta.core.object.append_only import is_append_only
+
         emit_create = entity.sub_type in (OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_VALUE)
-        emit_patch = entity.sub_type == OBJECT_SUBTYPE_ENTITY
+        emit_patch = entity.sub_type == OBJECT_SUBTYPE_ENTITY and not is_append_only(entity)
         create_lines: list[Piece] = []
         cross_rules: WriteStep | None = None
         create_uses_field = False

@@ -5,23 +5,24 @@ who made it, when, in which organisation, what the record said before and after,
 there is one. A generator, `audit-events`, writes the row in the transaction of the change, so you
 never have one without the other.
 
-**Preview.** The library, the generator and the `appendOnly` setting may change in a minor release.
+**Preview.** The `audit` library and the `audit-events` generator may change in a minor release.
+(`@appendOnly` on `object.entity` is a core metamodel attribute in all six languages.)
 **TypeScript writes the rows.** Every port loads the library, and the other ports generate nothing
 that writes to it.
 
 ## Turn it on
 
-1. Name the library's table layer, and list the table as append-only, in `.metaobjects/config.json`:
+1. Name the library's table layer in `.metaobjects/config.json`:
 
    ```json
    {
-     "libraries": ["audit/db"],
-     "appendOnly": ["metaobjects::audit::AuditEntry"]
+     "libraries": ["audit/db"]
    }
    ```
 
    `"audit"` alone adds the design and no table. `"audit/db"` adds the table `audit_entry` and the
-   view `audit_record`; create them with your migration tool.
+   view `audit_record`; create them with your migration tool. `AuditEntry` already declares
+   `appendOnly: true` in the library.
 
 2. Wire the generator, and leave the table itself out of everything that would offer a write:
 
@@ -63,8 +64,8 @@ header, or in an `AsyncLocalStorage`.
 **You already have a write hook?** Pass it second: `auditPurchasingEvents(options, myEvents)`. Yours
 runs first and both run in the same transaction. When either fails, the change is undone.
 
-The generator refuses to run, and says what to change, when the table is missing, is not listed as
-append-only, or is covered by the service.
+The generator refuses to run, and says what to change, when the table is missing or is covered by
+the service.
 
 ## What a row holds
 
@@ -180,22 +181,33 @@ Reads and sign-ins are not recorded, and nothing deletes old rows.
 
 ## Append-only objects
 
-`appendOnly` in `.metaobjects/config.json` lists objects whose rows are only ever added, by full
-name. It is not tied to the audit library: list any entity of yours.
+Declare `@appendOnly: true` (YAML: `appendOnly: true`) on an `object.entity` when its rows are only
+ever added and never changed or removed. It is inherited through `extends` like any attribute and
+is not tied to the `audit` library: mark any entity of yours.
 
-- `service`, its transports, `queries`, the client hooks, forms, `openapi` and the security tests
-  leave out the update, the delete and the lifecycle transitions. The routes answer
-  `405 {"error":"method_not_allowed"}`.
-- `routes` and `routes-hono` refuse a listed object, because their mount cannot leave a verb out.
+- **Generated code in all six languages** (TypeScript, C#, Java, Kotlin, Python, Rust) keeps the
+  read and insert paths and leaves out update, delete, upsert-that-updates and lifecycle
+  transitions. Refused HTTP verbs (`PATCH`, `PUT`, `DELETE`) answer
+  `405 {"error":"method_not_allowed"}` where the port answers `405` for a projection. Clients,
+  forms, grids, OpenAPI documents and security tests omit edit and delete for the object.
+- TypeScript's flat mounts (`routesFile()`, `routesFileHono()`) refuse an append-only object by
+  name, because their mount cannot leave a verb out.
 - The create stays. Leave the object out of the service with `filter`, as above, when callers must
   not add rows either.
-- Types that share one table are append-only together.
-- A name that matches no object is an error.
-- The other ports refuse to generate data access while the list names anything.
+- Objects that share one table (a TPH hierarchy or entities targeting the same `source.rdb` table)
+  are append-only together.
+- **Runtime `ObjectManager`s** (TypeScript, Java OMDB, Python) refuse update and delete of an
+  append-only object with a clear error.
+- **Database rights.** Generated role grants omit `UPDATE`, `DELETE` and `TRUNCATE` on an
+  append-only table regardless of what the role asks for, and `meta verify --db` reports any role
+  that holds one of them.
+- **Cascade-delete advice.** `meta verify` advises (`WARN_APPEND_ONLY_CASCADE_DELETE`, never a
+  failure) when a relationship or reference delete rule would cascade-delete rows of an append-only
+  object.
 
-**The promise covers generated code.** Direct SQL, a migration and the runtime `ObjectManager` can
-still change a row. To stop your application changing one at all, take `UPDATE` and `DELETE` on the
-table away from its database role.
+**Direct SQL is held off only by the database rights above.** Generated code and runtime
+`ObjectManager`s refuse updates and deletes, and application roles are granted no `UPDATE`,
+`DELETE` or `TRUNCATE`; direct SQL run under a migration or superuser role is constrained only by
+database privileges.
 
-Why this is a setting and not a word in the model:
-[ADR-0074](../../spec/decisions/ADR-0074-append-only-objects.md).
+Decision record: [ADR-0074](../../spec/decisions/ADR-0074-append-only-objects.md).

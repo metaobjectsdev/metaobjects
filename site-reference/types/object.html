@@ -113,6 +113,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </thead>
 <tbody><tr>
+<td><code>@appendOnly</code></td>
+<td>boolean</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-core-types</td>
+<td>Rows of this entity are only ever added, never updated or deleted (ADR-0074). Generated code keeps the insert path and omits update, delete, upsert-that-updates and lifecycle transitions; HTTP routes answer 405 {&quot;error&quot;: &quot;method_not_allowed&quot;} for refused verbs; clients, forms and grids offer no edit or delete; runtime object managers refuse update and delete; database table rights leave out UPDATE, DELETE and TRUNCATE. Inherited via extends; objects that share one table are append-only together.</td>
+</tr>
+<tr>
 <td><code>@collectionName</code></td>
 <td>string</td>
 <td>no</td>

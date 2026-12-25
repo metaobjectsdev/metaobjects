@@ -72,6 +72,21 @@ function entityNode(system: string, schema: string | undefined) {
   };
 }
 
+function appendOnlyEntityNode(system: string, schema: string | undefined) {
+  return {
+    "object.entity": {
+      name: "AuditLog",
+      "@appendOnly": true,
+      children: [
+        { "source.rdb": { "@resource": `${system}.db`, ...(schema !== undefined ? { "@schema": schema } : {}), "@table": "audit_logs" } },
+        { "field.long": { name: "id" } },
+        { "field.string": { name: "message" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+      ],
+    },
+  };
+}
+
 function modelOf(children: readonly object[]) {
   return { "metadata.root": { package: PACKAGE, children } };
 }
@@ -81,6 +96,7 @@ const A = names(`Rv${randomBytes(3).toString("hex")}`);
 const MODEL = modelOf([
   systemNode(A.system, ["app"], { owner: {}, api: { "@schema": "app" }, reports: { "@schema": "app" } }),
   entityNode(A.system, "app"),
+  appendOnlyEntityNode(A.system, "app"),
 ]);
 /** What the provisioning step does for estate A, as the administrator (packs/delivery provisioning.ts writes the same). */
 const DATABASE = `${A.sys}_parcels`;
@@ -276,5 +292,13 @@ describe.skipIf(!dockerUp)("meta verify --db — roles, grants, schema owners an
     // The membership finding needs the member to exist: recreate the analyst without the group.
     await exec(DATABASE, `CREATE ROLE ${A.analyst} LOGIN; GRANT CONNECT ON DATABASE ${DATABASE} TO ${A.analyst};`);
     expect(await readOnlyFindings()).toContain(`roles: role ${A.analyst} is not a member of ${A.reports} (@memberOf).`);
+  }, 60_000);
+
+  test("an append-only table has no UPDATE, DELETE or TRUNCATE and verify reports any role that holds one", async () => {
+    await exec(DATABASE, `GRANT UPDATE, DELETE, TRUNCATE ON TABLE app.audit_logs TO ${A.api};`);
+    const findings = await readOnlyFindings();
+    expect(findings).toContain(`roles: role ${A.api} holds UPDATE on app.audit_logs, which is append-only.`);
+    expect(findings).toContain(`roles: role ${A.api} holds DELETE on app.audit_logs, which is append-only.`);
+    expect(findings).toContain(`roles: role ${A.api} holds TRUNCATE on app.audit_logs, which is append-only.`);
   }, 60_000);
 });

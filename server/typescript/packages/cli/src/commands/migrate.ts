@@ -38,6 +38,7 @@ import {
   collectUnmanagedNames,
   carryForwardOutOfScope,
   emit,
+  appendOnlyTablesOf,
   writeMigration,
   baselineFromMetadata,
   planOffline,
@@ -1122,6 +1123,7 @@ export async function migrateCommand(
           dialect: kysely.dialect,
           expectedSchema: expected,
           actualSchema: actual,
+          appendOnlyTables: appendOnlyTablesOf(metadata),
           ...(actual.meta !== undefined ? { actualMeta: actual.meta } : {}),
         });
       } catch (err) {
@@ -2157,6 +2159,7 @@ export async function runOfflineGenerate(
     dialect: config.dialect,
     expectedSchema: governedExpected,
     actualSchema: snapshot,
+    appendOnlyTables: appendOnlyTablesOf(metadata),
     ...(snapshot.meta ? { actualMeta: snapshot.meta } : {}),
   });
 

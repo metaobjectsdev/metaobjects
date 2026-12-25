@@ -1,0 +1,51 @@
+name: append-only-write-verbs-405
+description: >
+  PATCH, PUT, and DELETE on an @appendOnly entity (direct or inherited) answer
+  405 {"error": "method_not_allowed"}.
+requests:
+  - id: patch-direct
+    method: PATCH
+    path: /api/audit_entries/1
+    body: { message: "tampered" }
+    expect:
+      status: 405
+      body:
+        error: "method_not_allowed"
+  - id: put-direct
+    method: PUT
+    path: /api/audit_entries/1
+    body: { id: 1, actor: "mallory", message: "tampered" }
+    expect:
+      status: 405
+      body:
+        error: "method_not_allowed"
+  - id: delete-direct
+    method: DELETE
+    path: /api/audit_entries/1
+    expect:
+      status: 405
+      body:
+        error: "method_not_allowed"
+  - id: patch-inherited
+    method: PATCH
+    path: /api/inherited_entries/1
+    body: { detail: "tampered" }
+    expect:
+      status: 405
+      body:
+        error: "method_not_allowed"
+  - id: put-inherited
+    method: PUT
+    path: /api/inherited_entries/1
+    body: { id: 1, origin: "web", detail: "tampered" }
+    expect:
+      status: 405
+      body:
+        error: "method_not_allowed"
+  - id: delete-inherited
+    method: DELETE
+    path: /api/inherited_entries/1
+    expect:
+      status: 405
+      body:
+        error: "method_not_allowed"

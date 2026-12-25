@@ -443,12 +443,13 @@ pub fn entity_file(
     };
     let id_doc = key.map(|f| format!("The row's `{}`.", f.wire));
     let writes = !route.read_only;
+    let mutates = writes && !route.append_only;
     let create_flags = if writes {
         flags(s, false, false)
     } else {
         Vec::new()
     };
-    let update_flags = if writes && key.is_some() {
+    let update_flags = if mutates && key.is_some() {
         flags(s, true, true)
     } else {
         Vec::new()
@@ -527,7 +528,7 @@ pub fn entity_file(
             if writes {
                 body_variant(w, "Create a row.", "Create", &create_flags);
             }
-            if writes && key.is_some() {
+            if mutates && key.is_some() {
                 w.prose("Change one row: only the members given.");
                 w.block_with("Update {", "},", |w| {
                     id_field(w);
@@ -634,7 +635,7 @@ pub fn entity_file(
                         w.line(format!("{CLI_CRATE}::answer(&found)"));
                     });
                 }
-                if writes && key.is_some() {
+                if mutates && key.is_some() {
                     let pattern = body_pattern(true, &update_flags);
                     let head = padded(&format!("{command}::Update {{"), pattern, "} => {");
                     w.block(head, |w| {

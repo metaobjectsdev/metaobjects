@@ -484,6 +484,8 @@ pub struct Route {
     pub path: String,
     /// A view-backed entity answers reads only.
     pub read_only: bool,
+    /// ADR-0074: `@appendOnly: true` (direct, inherited, or shared-table) — insert stays, update/delete omitted.
+    pub append_only: bool,
     /// The index of the single primary-key field the `/{id}` routes take, when there is one
     /// and it is text or a whole number. An entity with any other key is listed and created,
     /// and not read, changed or deleted by key.
@@ -1201,7 +1203,7 @@ impl Plan {
             crates,
             null_members,
         };
-        plan.routes(tree, &index, &by_node, collection)?;
+        plan.routes(tree, root, &index, &by_node, collection)?;
         plan.link_dependencies();
         plan.check_names()?;
         plan.check_cycles()?;
@@ -1215,6 +1217,7 @@ impl Plan {
     fn routes(
         &mut self,
         tree: &Tree,
+        root: NodeId,
         index: &ObjectIndex,
         by_node: &HashMap<NodeId, usize>,
         collection: &Collection,
@@ -1241,6 +1244,7 @@ impl Plan {
                 self.structs[i].route = Some(Route {
                     path,
                     read_only: true,
+                    append_only: false,
                     key,
                     traversals: Vec::new(),
                 });
@@ -1282,6 +1286,8 @@ impl Plan {
             let read_only = primary_rdb_source(tree, s.node, &ctx)
                 .map_err(fail)?
                 .is_some_and(|source| source_is_read_only(tree, source));
+            let append_only =
+                !read_only && metaobjects::append_only::is_append_only(tree, root, s.node);
             let keys: Vec<usize> = s
                 .fields
                 .iter()
@@ -1317,6 +1323,7 @@ impl Plan {
             self.structs[i].route = Some(Route {
                 path,
                 read_only,
+                append_only,
                 key,
                 traversals,
             });

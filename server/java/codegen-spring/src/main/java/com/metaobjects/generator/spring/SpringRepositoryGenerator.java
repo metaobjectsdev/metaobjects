@@ -18,6 +18,7 @@ import com.metaobjects.generator.direct.MultiFileDirectGeneratorBase;
 import com.metaobjects.identity.ReferenceIdentity;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.generator.util.RestSurfaceGate;
+import com.metaobjects.object.AppendOnly;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.source.MetaSource;
 import com.metaobjects.source.RdbSource;
@@ -131,13 +132,15 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
             writeListAndCount(w, dtoName);
             w.line("Optional<" + dtoName + "> findById(" + pkType + " id);");
             w.line(dtoName + " create(" + dtoName + " dto);");
-            w.line("Optional<" + dtoName + "> update(" + pkType + " id, " + dtoName + " dto);");
-            // FR-035: presence-tracked partial update. The <Entity>Patch carries the
-            // absent/null/value tristate the full DTO cannot, so an explicit null clears a
-            // nullable column (an explicit null on a @required field is rejected at the
-            // controller). Same package as the interface — no import needed.
-            w.line("Optional<" + dtoName + "> patch(" + pkType + " id, " + SpringNaming.patchName(shortName) + " patch);");
-            w.line("boolean delete(" + pkType + " id);");
+            if (!AppendOnly.isAppendOnly(entity, loader.getRoot())) {
+                w.line("Optional<" + dtoName + "> update(" + pkType + " id, " + dtoName + " dto);");
+                // FR-035: presence-tracked partial update. The <Entity>Patch carries the
+                // absent/null/value tristate the full DTO cannot, so an explicit null clears a
+                // nullable column (an explicit null on a @required field is rejected at the
+                // controller). Same package as the interface — no import needed.
+                w.line("Optional<" + dtoName + "> patch(" + pkType + " id, " + SpringNaming.patchName(shortName) + " patch);");
+                w.line("boolean delete(" + pkType + " id);");
+            }
 
             // FR-018 M:N finders — one per @cardinality:"many" + @through relationship.
             // The matching controller's GET /{id}/<relationName> sub-resource delegates here.
@@ -264,16 +267,18 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
                 + "> listByType(String discriminator, int limit, int offset, SortClause sort, List<FilterPredicate> filters);");
             w.line("Optional<" + dtoName + "> findByIdAndType(" + pkType + " id, String discriminator);");
             w.line(dtoName + " createWithType(String discriminator, " + dtoName + " dto);");
-            w.line("Optional<" + dtoName + "> updateByIdAndType(" + pkType + " id, String discriminator, "
-                + dtoName + " dto);");
-            // FR-036 Program B: presence-tracked partial update for a per-subtype route. `assigned` is a
-            // <Sub>Patch.assignedValues() map — the PRESENT columns (name→value, incl. an explicit
-            // null), scoped to the discriminator. The impl applies ONLY the present keys (an absent
-            // column is untouched; an explicit null clears it); id + discriminator are immutable. This
-            // is the TPH analogue of the vanilla patch(id, <Entity>Patch) seam.
-            w.line("Optional<" + dtoName + "> patchByIdAndType(" + pkType
-                + " id, String discriminator, java.util.Map<String, Object> assigned);");
-            w.line("boolean deleteByIdAndType(" + pkType + " id, String discriminator);");
+            if (!AppendOnly.isAppendOnly(base, loader.getRoot())) {
+                w.line("Optional<" + dtoName + "> updateByIdAndType(" + pkType + " id, String discriminator, "
+                    + dtoName + " dto);");
+                // FR-036 Program B: presence-tracked partial update for a per-subtype route. `assigned` is a
+                // <Sub>Patch.assignedValues() map — the PRESENT columns (name→value, incl. an explicit
+                // null), scoped to the discriminator. The impl applies ONLY the present keys (an absent
+                // column is untouched; an explicit null clears it); id + discriminator are immutable. This
+                // is the TPH analogue of the vanilla patch(id, <Entity>Patch) seam.
+                w.line("Optional<" + dtoName + "> patchByIdAndType(" + pkType
+                    + " id, String discriminator, java.util.Map<String, Object> assigned);");
+                w.line("boolean deleteByIdAndType(" + pkType + " id, String discriminator);");
+            }
 
             // FR-018 x FR-017 — M:N traversal inside a TPH hierarchy. A relationship declared on
             // the BASE is legitimate for every row of the shared table, so it gets one whole-table

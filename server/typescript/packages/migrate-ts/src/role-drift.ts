@@ -39,15 +39,30 @@ import {
   GRANT_ATTR_RESOURCE,
   GRANT_ATTR_SCHEMA,
   GRANT_SUBTYPE_RDB,
+  OBJECT_SUBTYPE_ENTITY,
   RESOURCE_ATTR_SCHEMAS,
   ROLE_ATTR_MEMBER_OF,
   ROLE_SUBTYPE_GROUP,
+  SOURCE_ATTR_KIND,
+  SOURCE_ATTR_RESOURCE,
+  SOURCE_ATTR_ROLE,
+  SOURCE_ATTR_SCHEMA,
+  SOURCE_KIND_TABLE,
+  SOURCE_ROLE_PRIMARY,
+  SOURCE_SUBTYPE_RDB,
   TYPE_GRANT,
+  TYPE_OBJECT,
   TYPE_RESOURCE,
   TYPE_ROLE,
+  TYPE_SOURCE,
+  isAppendOnly,
+  isMetaObject,
+  isMetaRoot,
   lookupReference,
+  resolveTableName,
   roleLoginName,
   type MetaData,
+  type MetaObject,
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
 import { DEFAULT_SCHEMA, address, migratedResources, resolveRef, stringAttr, type MigrationOwnerOptions } from "./owner.js";
@@ -68,6 +83,8 @@ const CONNECT = "CONNECT";
 /** The relkinds `GRANT ... ON ALL TABLES` covers: tables, partitioned tables, views, materialized and foreign tables. */
 const TABLE_KINDS = ["r", "p", "v", "m", "f"];
 const SEQUENCE_KIND = "S";
+/** Table privileges never granted to any non-owner role on an append-only table (ADR-0074). */
+const APPEND_ONLY_FORBIDDEN = new Set(["UPDATE", "DELETE", "TRUNCATE"]);
 
 /** What one role may hold on one schema's tables and sequences, from its own grants. */
 interface SchemaPrivileges {
@@ -100,6 +117,8 @@ export interface ExpectedRoleEstate {
   readonly privileges: ReadonlyMap<string, ReadonlyMap<string, SchemaPrivileges>>;
   /** Whether any grant asks for MAINTAIN, which needs PostgreSQL 17. */
   readonly maintain: boolean;
+  /** Append-only tables in this resource, keyed `${schema}\0${table}` (ADR-0074). */
+  readonly appendOnlyTables: ReadonlySet<string>;
   /** What the model itself gets wrong for this comparison (two owners of one schema). */
   readonly problems: readonly string[];
 }
@@ -143,6 +162,28 @@ function rdbGrants(resource: MetaData): RdbGrant[] {
         access: stringAttr(g, GRANT_ATTR_ACCESS) ?? GRANT_ACCESS_READ,
         maintain: g.attr(GRANT_ATTR_MAINTAIN) === true,
       });
+    }
+  }
+  return out;
+}
+
+/** Every append-only table in `root` (or in `resource`, when given), keyed `${schema}\0${table}`. */
+export function appendOnlyTablesOf(root: MetaRoot, resource?: MetaData): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const obj of root.objects()) {
+    if (obj.subType !== OBJECT_SUBTYPE_ENTITY || obj.isAbstract) continue;
+    if (!isAppendOnly(obj, root)) continue;
+    // ADR-0039: resolving — sources() walks extends.
+    for (const source of obj.children()) {
+      if (source.type !== TYPE_SOURCE || source.subType !== SOURCE_SUBTYPE_RDB) continue;
+      const role = source.attr(SOURCE_ATTR_ROLE);
+      if (role !== undefined && role !== SOURCE_ROLE_PRIMARY) continue;
+      const kind = source.attr(SOURCE_ATTR_KIND);
+      if (kind !== undefined && kind !== SOURCE_KIND_TABLE) continue;
+      if (resource !== undefined && resolveRef(source, SOURCE_ATTR_RESOURCE, TYPE_RESOURCE) !== resource) continue;
+      const schema = stringAttr(source, SOURCE_ATTR_SCHEMA) ?? DEFAULT_SCHEMA;
+      const table = resolveTableName(obj);
+      out.add(`${schema}\u0000${table}`);
     }
   }
   return out;
@@ -210,6 +251,9 @@ export function expectedRoleEstate(resource: MetaData): ExpectedRoleEstate | und
     privileges.set(name, bySchema);
   }
 
+  const root = resource.root();
+  const appendOnlyTables = isMetaRoot(root) ? appendOnlyTablesOf(root, resource) : new Set<string>();
+
   return {
     resource,
     roles,
@@ -218,6 +262,7 @@ export function expectedRoleEstate(resource: MetaData): ExpectedRoleEstate | und
     schemaOwners,
     privileges,
     maintain: grants.some((g) => g.maintain && g.access !== GRANT_ACCESS_OWNER),
+    appendOnlyTables,
     problems,
   };
 }
@@ -373,6 +418,7 @@ export async function checkRoleDrift(db: Db, estate: ExpectedRoleEstate): Promis
                AND NOT has_table_privilege(${name}, c.oid, x.privilege)
              ORDER BY 1, 2`,
       )) {
+        if (estate.appendOnlyTables.has(`${s}\u0000${m.rel}`) && APPEND_ONLY_FORBIDDEN.has(m.privilege)) continue;
         out.push(`roles: role ${name} lacks ${m.privilege} on ${s}.${m.rel} (grant.rdb ${p.why.join("; ")}).`);
       }
       const seqPrivs = sortStrings(p.sequence);
@@ -456,6 +502,10 @@ export async function checkRoleDrift(db: Db, estate: ExpectedRoleEstate): Promis
   )) {
     const allowed = a.grantee === null ? undefined : estate.privileges.get(a.grantee)?.get(a.schema);
     const sequence = a.kind === SEQUENCE_KIND;
+    if (!sequence && estate.appendOnlyTables.has(`${a.schema}\u0000${a.rel}`) && APPEND_ONLY_FORBIDDEN.has(a.privilege)) {
+      out.push(`roles: ${who(a.grantee, modelNames)} holds ${a.privilege} on ${a.schema}.${a.rel}, which is append-only.`);
+      continue;
+    }
     if ((sequence ? allowed?.sequence : allowed?.table)?.has(a.privilege) === true) continue;
     out.push(`roles: ${who(a.grantee, modelNames)} holds ${a.privilege} on ${sequence ? "sequence " : ""}${a.schema}.${a.rel}, which the model does not grant.`);
   }

@@ -43,12 +43,23 @@ import {
   GRANT_ATTR_MAINTAIN,
   GRANT_ATTR_SCHEMA,
   GRANT_SUBTYPE_RDB,
+  OBJECT_SUBTYPE_ENTITY,
   RESOURCE_SUBTYPE_RDB,
   ROLE_ATTR_MEMBER_OF,
   ROLE_SUBTYPE_GROUP,
+  SOURCE_ATTR_KIND,
+  SOURCE_ATTR_RESOURCE,
+  SOURCE_ATTR_ROLE,
+  SOURCE_ATTR_SCHEMA,
+  SOURCE_KIND_TABLE,
+  SOURCE_ROLE_PRIMARY,
+  SOURCE_SUBTYPE_RDB,
   TYPE_GRANT,
   TYPE_RESOURCE,
   TYPE_ROLE,
+  TYPE_SOURCE,
+  isAppendOnly,
+  resolveTableName,
   type MetaData,
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
@@ -142,6 +153,7 @@ const TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> = {
 const SEQUENCE_PRIVILEGES: Readonly<Record<string, readonly string[]>> = {
   [RDB_ACCESS_READ_WRITE]: ["USAGE", "SELECT"],
 };
+const APPEND_ONLY_FORBIDDEN = new Set(["UPDATE", "DELETE", "TRUNCATE"]);
 
 interface RdbGrant {
   readonly role: MetaData;
@@ -207,9 +219,33 @@ interface Plan {
   readonly databaseOwner?: MetaData;
   /** Each schema's owner; a schema absent here is owned by the administrator. */
   readonly schemaOwners: ReadonlyMap<string, MetaData>;
+  /** Append-only tables in this resource, grouped by schema (ADR-0074). */
+  readonly appendOnlyBySchema: ReadonlyMap<string, readonly string[]>;
 }
 
-function plan(system: MetaData, resource: MetaData, names: NameResource, report: (code: string, message: string) => void): Plan {
+function appendOnlyTablesForResource(root: MetaRoot, resource: MetaData): Map<string, string[]> {
+  const bySchema = new Map<string, Set<string>>();
+  for (const obj of root.objects()) {
+    if (obj.subType !== OBJECT_SUBTYPE_ENTITY || obj.isAbstract) continue;
+    if (!isAppendOnly(obj, root)) continue;
+    for (const source of obj.children()) {
+      if (source.type !== TYPE_SOURCE || source.subType !== SOURCE_SUBTYPE_RDB) continue;
+      const role = source.attr(SOURCE_ATTR_ROLE);
+      if (role !== undefined && role !== SOURCE_ROLE_PRIMARY) continue;
+      const kind = source.attr(SOURCE_ATTR_KIND);
+      if (kind !== undefined && kind !== SOURCE_KIND_TABLE) continue;
+      const ref = stringAttr(source, SOURCE_ATTR_RESOURCE);
+      if (ref === undefined || resolveIn(source, SOURCE_ATTR_RESOURCE, ref, [TYPE_RESOURCE]) !== resource) continue;
+      const schema = stringAttr(source, SOURCE_ATTR_SCHEMA) ?? PUBLIC_SCHEMA;
+      const set = bySchema.get(schema) ?? new Set<string>();
+      set.add(resolveTableName(obj));
+      bySchema.set(schema, set);
+    }
+  }
+  return new Map([...bySchema.entries()].sort(([a], [b]) => cmp(a, b)).map(([s, set]) => [s, [...set].sort(cmp)]));
+}
+
+function plan(root: MetaRoot, system: MetaData, resource: MetaData, names: NameResource, report: (code: string, message: string) => void): Plan {
   const grants = rdbGrants(resource);
   const schemas = names.schemas !== undefined && names.schemas.length > 0 ? names.schemas : [PUBLIC_SCHEMA];
   const roles = [...rolesInScript(resource, new Set(grants.map((g) => g.role)))].sort((a, b) => cmp(nodeAddress(a), nodeAddress(b)));
@@ -242,6 +278,7 @@ function plan(system: MetaData, resource: MetaData, names: NameResource, report:
     roles,
     ...(wholeOwners[0] !== undefined ? { databaseOwner: wholeOwners[0] } : {}),
     schemaOwners,
+    appendOnlyBySchema: appendOnlyTablesForResource(root, resource),
   };
 }
 
@@ -350,12 +387,40 @@ function write(p: Plan, roleNames: ReadonlyMap<MetaData, string>): string {
     const sequences = SEQUENCE_PRIVILEGES[g.access] ?? [];
     const who = role(g.role);
     const on = schemas.map(sqlIdent).join(", ");
+    const restricted = tables.filter((t) => APPEND_ONLY_FORBIDDEN.has(t));
+    const safe = tables.filter((t) => !APPEND_ONLY_FORBIDDEN.has(t));
+    const schemasWithAppendOnly = schemas.filter((s) => (p.appendOnlyBySchema.get(s)?.length ?? 0) > 0);
     lines.push(
       "",
       `-- role.${g.role.subType} ${g.role.name}: grant.rdb ${g.schema !== undefined ? `schema ${g.schema}` : "every schema"}, access ${g.access}${g.maintain ? ", maintain" : ""}.`,
       `GRANT USAGE ON SCHEMA ${on} TO ${who};`,
-      `GRANT ${tables.join(", ")} ON ALL TABLES IN SCHEMA ${on} TO ${who};`,
     );
+    if (restricted.length === 0 || schemasWithAppendOnly.length === 0) {
+      lines.push(`GRANT ${tables.join(", ")} ON ALL TABLES IN SCHEMA ${on} TO ${who};`);
+    } else {
+      const plainSchemas = schemas.filter((s) => (p.appendOnlyBySchema.get(s)?.length ?? 0) === 0);
+      if (plainSchemas.length > 0) {
+        lines.push(`GRANT ${tables.join(", ")} ON ALL TABLES IN SCHEMA ${plainSchemas.map(sqlIdent).join(", ")} TO ${who};`);
+      }
+      for (const s of schemasWithAppendOnly) {
+        const aoTables = p.appendOnlyBySchema.get(s)!;
+        if (safe.length > 0) {
+          lines.push(`GRANT ${safe.join(", ")} ON ALL TABLES IN SCHEMA ${sqlIdent(s)} TO ${who};`);
+        }
+        lines.push(
+          `-- leave out ${restricted.join(", ")} on append-only table(s) in schema ${s}: ${aoTables.join(", ")}`,
+          "DO $$ DECLARE t regclass; BEGIN",
+          "  FOR t IN",
+          "    SELECT c.oid::regclass FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace",
+          `    WHERE n.nspname = ${sqlLiteral(s)} AND c.relkind IN ('r', 'p', 'v', 'm', 'f')`,
+          `      AND c.relname NOT IN (${aoTables.map(sqlLiteral).join(", ")})`,
+          "  LOOP",
+          `    EXECUTE format('GRANT ${restricted.join(", ")} ON TABLE %s TO ${who.replace(/'/g, "''")}', t);`,
+          "  END LOOP;",
+          "END $$;",
+        );
+      }
+    }
     if (sequences.length > 0) lines.push(`GRANT ${sequences.join(", ")} ON ALL SEQUENCES IN SCHEMA ${on} TO ${who};`);
     // Tables created later: the default privileges of each schema's owner (or the administrator's).
     const byOwner = new Map<MetaData | undefined, string[]>();
@@ -369,6 +434,23 @@ function write(p: Plan, roleNames: ReadonlyMap<MetaData, string>): string {
       lines.push(`ALTER DEFAULT PRIVILEGES${forRole} IN SCHEMA ${inSchemas}`, `  GRANT ${tables.join(", ")} ON TABLES TO ${who};`);
       if (sequences.length > 0) {
         lines.push(`ALTER DEFAULT PRIVILEGES${forRole} IN SCHEMA ${inSchemas}`, `  GRANT ${sequences.join(", ")} ON SEQUENCES TO ${who};`);
+      }
+    }
+  }
+  if (p.appendOnlyBySchema.size > 0) {
+    const nonOwners = p.roles.filter((r) => r !== p.databaseOwner && ![...p.schemaOwners.values()].includes(r));
+    const grantees = ["PUBLIC", ...nonOwners.map(role)].join(", ");
+    lines.push("", "-- Append-only tables (ADR-0074): no non-owner role holds UPDATE, DELETE or TRUNCATE.");
+    for (const [s, aoTables] of p.appendOnlyBySchema) {
+      for (const t of aoTables) {
+        const qualified = `${sqlIdent(s)}.${sqlIdent(t)}`;
+        lines.push(
+          "DO $$ BEGIN",
+          `  IF to_regclass(${sqlLiteral(qualified)}) IS NOT NULL THEN`,
+          `    REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ${qualified} FROM ${grantees};`,
+          "  END IF;",
+          "END $$;",
+        );
       }
     }
   }
@@ -403,7 +485,7 @@ export function provisioningSql(root: MetaRoot, contract: NamesContract = namesC
     for (const resource of system.children().filter((c) => c.type === TYPE_RESOURCE && c.subType === RESOURCE_SUBTYPE_RDB)) {
       const names = contractResources.get(nodeAddress(resource));
       if (names?.database === undefined) continue;
-      plans.push(plan(system, resource, names, report));
+      plans.push(plan(root, system, resource, names, report));
     }
   }
 

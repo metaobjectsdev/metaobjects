@@ -1,0 +1,133 @@
+{
+  "metadata.root": {
+    "package": "acme::ledger",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Entry",
+          "@appendOnly": true,
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "entries"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "memo",
+                "@required": true,
+                "@maxLength": 80,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.currency": {
+                "name": "amountCents",
+                "@required": true,
+                "@default": 0,
+                "@currency": "USD"
+              }
+            },
+            {
+              "field.date": {
+                "name": "postedOn"
+              }
+            },
+            {
+              "field.enum": {
+                "name": "status",
+                "@required": true,
+                "@default": "DRAFT",
+                "@values": [
+                  "DRAFT",
+                  "SENT"
+                ],
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "send",
+                      "@from": [
+                        "DRAFT"
+                      ],
+                      "@to": "SENT"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            },
+            {
+              "layout.dataGrid": {
+                "name": "default",
+                "@columns": [
+                  "id",
+                  "memo"
+                ],
+                "@defaultSortField": "id"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Note",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "notes"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "memo",
+                "@required": true,
+                "@maxLength": 80,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": "id",
+                "@generation": "increment"
+              }
+            },
+            {
+              "layout.dataGrid": {
+                "name": "default",
+                "@columns": [
+                  "id",
+                  "memo"
+                ],
+                "@defaultSortField": "id"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

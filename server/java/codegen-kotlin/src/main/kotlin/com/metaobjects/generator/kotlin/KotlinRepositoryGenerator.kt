@@ -27,6 +27,7 @@ import com.metaobjects.identity.MetaIdentity
 import com.metaobjects.identity.SecondaryIdentity
 import com.metaobjects.index.LookupIndex
 import com.metaobjects.loader.MetaDataLoader
+import com.metaobjects.`object`.AppendOnly
 import com.metaobjects.`object`.MetaObject
 import com.metaobjects.source.MetaSource
 import java.io.OutputStream
@@ -157,11 +158,11 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                 continue
             }
 
-            emit(entity, outRoot, primary, writeThrough)
+            emit(entity, outRoot, primary, writeThrough, AppendOnly.isAppendOnly(entity, loader.root))
         }
     }
 
-    private fun emit(entity: MetaObject, outRoot: Path, primary: MetaIdentity?, writeThrough: Boolean) {
+    private fun emit(entity: MetaObject, outRoot: Path, primary: MetaIdentity?, writeThrough: Boolean, appendOnly: Boolean) {
         val api = exposedApi()
         val (pkg, shortName) = PackageMapping.splitFqn(entity.name)
         // #214: writes target the `<Short>Table`; reads (rowTo / findById / the post-insert +
@@ -283,8 +284,8 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         // perspective — eq/and/... are top-level imports and deleteWhere's lambda no
         // longer provides SqlExpressionBuilder as an implicit receiver (see [delete]).
         if (api == ExposedApi.V1) w.use(ExposedImports.core(api, "eq"))
-        else w.use(ExposedImports.core(api, "SqlExpressionBuilder"))
-        w.use(ExposedImports.jdbc(api, "deleteWhere"))
+        else if (!appendOnly) w.use(ExposedImports.core(api, "SqlExpressionBuilder"))
+        if (!appendOnly) w.use(ExposedImports.jdbc(api, "deleteWhere"))
         w.use(ExposedImports.jdbc(api, "insert"))
         if (!writeThrough) {
             w.use(ExposedImports.jdbc(api, "insertReturning"))
@@ -296,8 +297,10 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         // The @autoSet stamping helper writes through the common insert/update supertype.
         if (hasAutoSet || columnWriter) w.use(ExposedImports.statements(api, "UpdateBuilder"))
         if (finders.any { it.keys.size > 1 }) w.use(ExposedImports.core(api, "and"))
-        w.use(ExposedImports.statements(api, "UpdateStatement"))
-        w.use(ExposedImports.jdbc(api, "update"))
+        if (!appendOnly) {
+            w.use(ExposedImports.statements(api, "UpdateStatement"))
+            w.use(ExposedImports.jdbc(api, "update"))
+        }
         w.use(ExposedImports.transactions(api, "transaction"))
         // java.util.UUID surfaces when the PK is a client-generated uuid, or any column is uuid.
         if (uuidPk || hasUuidColumn) w.use("java.util.UUID")
@@ -429,77 +432,79 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                 w.blank()
             }
 
-            // --- update (full-row, present-non-null) ---
-            // @autoSet onUpdate columns are stamped now(); onCreate columns are SKIPPED entirely —
-            // a full-row update never rewrites created_at from the dto's (possibly stale) value (#203).
-            w.doc("Overwrite every column of the row (present-non-null merge). Null if no such row.")
-            w.block("open fun update(id: $pkParamType, dto: $shortName): $shortName? = $txn {") {
-                statements(holdsSecret) {
-                    w.block("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }) {") {
-                        for (field in scalarFields) {
-                            if (field.name == pkFieldName) continue
-                            // @autoSet columns are owned by applyAutoSetColumns (onUpdate stamped, onCreate
-                            // skipped) — never in the caller-value merge loop.
-                            if (field.name in autoSetNames) continue
-                            // Required fields are non-null in the DTO → write unconditionally (a null-guard would
-                            // be an always-true `-Werror` warning). Optional fields are nullable → guard, so an
-                            // absent value does not clobber the stored one. Matches the controller PATCH fix.
-                            if (KotlinGenUtil.isRequiredField(field) && KotlinGenUtil.declaresDbDefault(field)) {
-                                w.line("dto.${field.name}?.let { value -> it[$writeObj.${field.name}] = value }")
-                            } else if (KotlinGenUtil.isRequiredField(field)) {
-                                w.line("it[$writeObj.${field.name}] = dto.${field.name}")
-                            } else {
-                                w.line("if (dto.${field.name} != null) it[$writeObj.${field.name}] = dto.${field.name}")
-                            }
-                        }
-                        if (hasOnUpdate) w.line("applyAutoSetColumns(it, includeOnCreate = false)")
-                    }
-                    w.line("if (n == 0) null else $readObj.selectAll().where { $readObj.$pkFieldName eq id }.single().let(::rowTo$shortName)")
-                }
-            }
-            w.blank()
-
-            // --- patch (Exposed statement-lambda) ---
-            val patchDoc = mutableListOf(
-                "Partial update — the block sets only the columns it names, e.g.",
-                "`repo.patch(id) { it[$writeObj.<col>] = value }`. A renamed or dropped column is a",
-                "COMPILE error, not a silently skipped write. Null if no such row.",
-            )
-            if (hasOnUpdate) {
-                patchDoc += "`@autoSet` onUpdate columns are stamped BEFORE the block runs, so a partial"
-                patchDoc += "update still bumps them even if the block does not name them (#203)."
-            }
-            w.doc(*patchDoc.toTypedArray())
-            w.block("open fun patch(id: $pkParamType, block: $writeObj.(UpdateStatement) -> Unit): $shortName? = $txn {") {
-                statements(holdsSecret) {
-                    if (hasOnUpdate) {
-                        // Stamp onUpdate first, then let the caller's block win on any column it names.
+            if (!appendOnly) {
+                // --- update (full-row, present-non-null) ---
+                // @autoSet onUpdate columns are stamped now(); onCreate columns are SKIPPED entirely —
+                // a full-row update never rewrites created_at from the dto's (possibly stale) value (#203).
+                w.doc("Overwrite every column of the row (present-non-null merge). Null if no such row.")
+                w.block("open fun update(id: $pkParamType, dto: $shortName): $shortName? = $txn {") {
+                    statements(holdsSecret) {
                         w.block("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }) {") {
-                            w.line("applyAutoSetColumns(it, includeOnCreate = false)")
-                            w.line("this.block(it)")
+                            for (field in scalarFields) {
+                                if (field.name == pkFieldName) continue
+                                // @autoSet columns are owned by applyAutoSetColumns (onUpdate stamped, onCreate
+                                // skipped) — never in the caller-value merge loop.
+                                if (field.name in autoSetNames) continue
+                                // Required fields are non-null in the DTO → write unconditionally (a null-guard would
+                                // be an always-true `-Werror` warning). Optional fields are nullable → guard, so an
+                                // absent value does not clobber the stored one. Matches the controller PATCH fix.
+                                if (KotlinGenUtil.isRequiredField(field) && KotlinGenUtil.declaresDbDefault(field)) {
+                                    w.line("dto.${field.name}?.let { value -> it[$writeObj.${field.name}] = value }")
+                                } else if (KotlinGenUtil.isRequiredField(field)) {
+                                    w.line("it[$writeObj.${field.name}] = dto.${field.name}")
+                                } else {
+                                    w.line("if (dto.${field.name} != null) it[$writeObj.${field.name}] = dto.${field.name}")
+                                }
+                            }
+                            if (hasOnUpdate) w.line("applyAutoSetColumns(it, includeOnCreate = false)")
                         }
-                    } else {
-                        w.line("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }, body = block)")
+                        w.line("if (n == 0) null else $readObj.selectAll().where { $readObj.$pkFieldName eq id }.single().let(::rowTo$shortName)")
                     }
-                    w.line("if (n == 0) null else $readObj.selectAll().where { $readObj.$pkFieldName eq id }.single().let(::rowTo$shortName)")
                 }
-            }
-            w.blank()
+                w.blank()
 
-            // --- delete ---
-            w.doc("Delete by primary key; true if a row was removed.")
-            w.block("open fun delete(id: $pkParamType): Boolean = $txn {") {
-                statements(holdsSecret) {
-                    if (api == ExposedApi.V1) {
-                        // issue #390: under 1.x `eq` is a plain top-level import — deleteWhere's lambda
-                        // no longer provides an implicit SqlExpressionBuilder receiver, so the `with(...)`
-                        // wrapper 0.x needed is both unnecessary and unavailable (SqlExpressionBuilder
-                        // is not imported in this file under V1 — see the import block above).
-                        w.line("$writeObj.deleteWhere { $writeObj.$pkFieldName eq id } > 0")
-                    } else {
-                        // `eq` must resolve through SqlExpressionBuilder inside deleteWhere's receiver (same
-                        // gotcha the controller documents — a bare `Table.pk eq id` is "Unresolved reference: eq").
-                        w.line("$writeObj.deleteWhere { with(SqlExpressionBuilder) { $writeObj.$pkFieldName eq id } } > 0")
+                // --- patch (Exposed statement-lambda) ---
+                val patchDoc = mutableListOf(
+                    "Partial update — the block sets only the columns it names, e.g.",
+                    "`repo.patch(id) { it[$writeObj.<col>] = value }`. A renamed or dropped column is a",
+                    "COMPILE error, not a silently skipped write. Null if no such row.",
+                )
+                if (hasOnUpdate) {
+                    patchDoc += "`@autoSet` onUpdate columns are stamped BEFORE the block runs, so a partial"
+                    patchDoc += "update still bumps them even if the block does not name them (#203)."
+                }
+                w.doc(*patchDoc.toTypedArray())
+                w.block("open fun patch(id: $pkParamType, block: $writeObj.(UpdateStatement) -> Unit): $shortName? = $txn {") {
+                    statements(holdsSecret) {
+                        if (hasOnUpdate) {
+                            // Stamp onUpdate first, then let the caller's block win on any column it names.
+                            w.block("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }) {") {
+                                w.line("applyAutoSetColumns(it, includeOnCreate = false)")
+                                w.line("this.block(it)")
+                            }
+                        } else {
+                            w.line("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }, body = block)")
+                        }
+                        w.line("if (n == 0) null else $readObj.selectAll().where { $readObj.$pkFieldName eq id }.single().let(::rowTo$shortName)")
+                    }
+                }
+                w.blank()
+
+                // --- delete ---
+                w.doc("Delete by primary key; true if a row was removed.")
+                w.block("open fun delete(id: $pkParamType): Boolean = $txn {") {
+                    statements(holdsSecret) {
+                        if (api == ExposedApi.V1) {
+                            // issue #390: under 1.x `eq` is a plain top-level import — deleteWhere's lambda
+                            // no longer provides an implicit SqlExpressionBuilder receiver, so the `with(...)`
+                            // wrapper 0.x needed is both unnecessary and unavailable (SqlExpressionBuilder
+                            // is not imported in this file under V1 — see the import block above).
+                            w.line("$writeObj.deleteWhere { $writeObj.$pkFieldName eq id } > 0")
+                        } else {
+                            // `eq` must resolve through SqlExpressionBuilder inside deleteWhere's receiver (same
+                            // gotcha the controller documents — a bare `Table.pk eq id` is "Unresolved reference: eq").
+                            w.line("$writeObj.deleteWhere { with(SqlExpressionBuilder) { $writeObj.$pkFieldName eq id } } > 0")
+                        }
                     }
                 }
             }

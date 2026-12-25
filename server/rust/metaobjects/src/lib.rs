@@ -6,6 +6,7 @@
 //! behaviour is defined by the shared conformance corpora that every port runs;
 //! ADR-0065 records how this port differs from the other five.
 
+pub mod append_only;
 pub mod collection;
 pub mod config;
 pub mod credential_rules;

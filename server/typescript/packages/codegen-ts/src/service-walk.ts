@@ -17,7 +17,6 @@
 // declared operations that act on a covered entity or on none.
 
 import {
-  CONFIG_KEY_APPEND_ONLY,
   API_GUARD_REQUIRED,
   API_SUBTYPE_OPERATIONAL,
   DB_COLUMN_TYPE_JSONB,
@@ -439,7 +438,7 @@ function operationOf(op: MetaData, target: ServiceEntity | undefined, settings: 
   const transitions = lifecycles.flatMap((l) => l.transitions.filter((t) => names.has(t.name)).map((t) => transitionOf(t, l.field.name)));
   if (target?.appendOnly === true && transitions.length > 0) {
     throw new Error(
-      `service: command ${op.name} lists @transitions, and '${target.obj.resolutionKey()}' is listed in ${CONFIG_KEY_APPEND_ONLY} (.metaobjects/config.json), so no generated code may move its rows`,
+      `service: command ${op.name} lists @transitions, and '${target.obj.resolutionKey()}' is @appendOnly, so no generated code may move its rows`,
     );
   }
   // The service is the HTTP surface, so the binding it reads is the rest one, chosen by subtype:

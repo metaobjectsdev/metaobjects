@@ -11,6 +11,7 @@ import com.metaobjects.field.MetaField;
 import com.metaobjects.identity.MetaIdentity;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.References;
+import com.metaobjects.object.AppendOnly;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.relationship.MetaRelationship;
 import com.metaobjects.reporting.ReportReadModel;
@@ -43,6 +44,7 @@ import java.util.regex.Pattern;
 public final class SecurityTestsWalk {
 
     public static final List<String> CRUD_VERBS = List.of("list", "get", "create", "update", "delete");
+    private static final List<String> APPEND_ONLY_VERBS = List.of("list", "get", "create");
     private static final List<String> TPH_POLYMORPHIC_VERBS = List.of("list", "get");
 
     private static final Map<String, Integer> METHOD_RANK = Map.of(
@@ -153,7 +155,8 @@ public final class SecurityTestsWalk {
             }
 
             List<MetaObject> subtypes = tphSubtypes(entity, loader);
-            Set<String> baseVerbs = verbsOf(subtypes.isEmpty() ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, expose);
+            List<String> entityVerbs = AppendOnly.isAppendOnly(entity, root) ? APPEND_ONLY_VERBS : CRUD_VERBS;
+            Set<String> baseVerbs = verbsOf(subtypes.isEmpty() ? entityVerbs : TPH_POLYMORPHIC_VERBS, expose);
             addCrudRoutes(rawRoutes, entity, basePath, baseVerbs, guarded, false, false, true);
             addM2mRoutes(rawRoutes, entity, basePath, guarded);
 
@@ -162,7 +165,8 @@ public final class SecurityTestsWalk {
                         .getValueAsString().toLowerCase(Locale.ROOT);
                 String subPath = basePath + "/" + seg;
                 entityPaths.put(st, subPath);
-                addCrudRoutes(rawRoutes, st, subPath, verbsOf(CRUD_VERBS, expose), guarded, false, false, true);
+                List<String> subVerbs = AppendOnly.isAppendOnly(st, root) ? APPEND_ONLY_VERBS : CRUD_VERBS;
+                addCrudRoutes(rawRoutes, st, subPath, verbsOf(subVerbs, expose), guarded, false, false, true);
                 addM2mRoutes(rawRoutes, st, subPath, guarded);
             }
         }
@@ -174,7 +178,7 @@ public final class SecurityTestsWalk {
                 MetaObject entity = unwrap(entry.getKey());
                 if (!visited.add(entity)) continue;
                 if (!Lifecycles.isEntity(entity) || GeneratorUtil.isAbstract(entity)) continue;
-                if (RestSurfaceGate.isReadOnly(entity)) continue;
+                if (RestSurfaceGate.isReadOnly(entity) || AppendOnly.isAppendOnly(entity, root)) continue;
                 List<MetaData> transitions = RulesCheck.commandTransitions(root, root.getRulesSettings(), entity);
                 if (transitions.isEmpty()) continue;
                 String sampleId = sampleIdForSubtype(keySubtypeOf(entity, null), false);

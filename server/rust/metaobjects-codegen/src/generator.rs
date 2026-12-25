@@ -112,8 +112,6 @@ pub const ERR_UNKNOWN_OPTION: &str = "ERR_UNKNOWN_GENERATOR_OPTION";
 pub const ERR_SECRET_SENT: &str = "ERR_SECRET_SENT";
 /// The project sets `tenancy`, and this port cannot scope what the generator would emit.
 pub const ERR_TENANCY_UNSUPPORTED: &str = "ERR_TENANCY_UNSUPPORTED";
-/// The project lists `appendOnly` objects, and this port cannot leave their update and delete out.
-pub const ERR_APPEND_ONLY_UNSUPPORTED: &str = "ERR_APPEND_ONLY_UNSUPPORTED";
 /// The project sets `api.rowCheck: on`, and this port does not ask the policy about the loaded row.
 pub const ERR_ROW_CHECK_UNSUPPORTED: &str = "ERR_ROW_CHECK_UNSUPPORTED";
 

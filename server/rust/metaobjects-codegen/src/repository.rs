@@ -454,7 +454,9 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
                 row,
                 "meta_store::create(c, &TABLE, body).await",
             );
-            if let Some((key, ty)) = &e.key {
+            if !e.append_only
+                && let Some((key, ty)) = &e.key
+            {
                 function(
                     w,
                     &format!(

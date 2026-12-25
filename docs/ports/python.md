@@ -542,8 +542,12 @@ app.dependency_overrides[item_router.get_repository] = lambda: item_repo
   (`tests/integration/test_api_contract_guarded.py`).
 - With `tenancy` set in `.metaobjects/config.json`, every generator that writes routes or services refuses to run: this port
   does not scope generated data access to a tenant yet ([tenant scoping](../features/tenancy.md#other-languages)).
-- With `appendOnly` naming any object in the same file, the same generators refuse: this port does not leave the
-  update and delete of a listed object out yet ([append-only objects](../features/audit.md#append-only-objects)).
+- An `object.entity` with `@appendOnly: true` (inherited via `extends`, ADR-0074) keeps its read
+  and create paths; its update model, update, delete and lifecycle transitions are left out,
+  `PATCH`, `PUT` and `DELETE` answer `405 {"error": "method_not_allowed"}`, and `ObjectManager`
+  refuses update and delete at runtime ([append-only objects](../features/audit.md#append-only-objects)).
+  A `.metaobjects/config.json` that still carries the removed preview `appendOnly` key is refused
+  with an error naming `@appendOnly`.
 - With `api.rowCheck: "on"` in the same file, the same generators refuse: this port does not ask the policy about
   the loaded row yet ([row check](../features/api-contract.md#one-record-at-a-time-apirowcheck-adr-0073)).
 

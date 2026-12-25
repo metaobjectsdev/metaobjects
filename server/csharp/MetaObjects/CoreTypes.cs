@@ -331,7 +331,7 @@ public static class CoreTypes
             List<AttrSchema> objectAttrs = subType switch
             {
                 OBJECT_SUBTYPE_PROJECTION => [.. ObjectSchema.ObjectAttrs, ObjectSchema.ProjectionFilterAttr, ObjectSchema.CollectionNameAttr],
-                OBJECT_SUBTYPE_ENTITY     => [.. ObjectSchema.ObjectAttrs, ObjectSchema.CollectionNameAttr],
+                OBJECT_SUBTYPE_ENTITY     => [.. ObjectSchema.ObjectAttrs, ObjectSchema.CollectionNameAttr, ObjectSchema.AppendOnlyAttr],
                 _                         => ObjectSchema.ObjectAttrs.ToList(),
             };
 
@@ -625,6 +625,7 @@ public static class CoreTypes
         registry.SetDefaultSubType(TYPE_METADATA, SUBTYPE_ROOT);
         registry.SetDefaultSubType(TYPE_OBJECT, OBJECT_SUBTYPE_ENTITY);
         registry.RegisterModelRule(CredentialByViewRule.Instance);
+        registry.RegisterModelRule(AppendOnlyCascadeDeleteRule.Instance);
     }
 
     // -------------------------------------------------------------------------

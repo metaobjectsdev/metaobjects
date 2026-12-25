@@ -1,18 +1,16 @@
-// ADR-0074: a project with no `appendOnly` setting gets the output it always got, and in a project
-// that has one no generator of the catalog writes an update or a delete of a listed object.
+// ADR-0074: `@appendOnly: true` on `Entry` leaves every `Note` file byte-identical and
+// drops every generated update, delete and lifecycle transition of `Entry` across the catalog.
 //
-// The two sides share ONE model: the setting is a project's, so what differs is
-// `.metaobjects/config.json`. The fixture is fixtures/codegen-noop/append-only/.
+// The fixture is fixtures/codegen-noop/append-only/ (`without/meta.ledger.json` vs `with/meta.ledger.json`).
 
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadUris, type MetaRoot } from "@metaobjectsdev/metadata";
+import { isAppendOnly, loadUris, type MetaRoot } from "@metaobjectsdev/metadata";
 import { runGen, type Generator, type MetaobjectsGenConfig } from "@metaobjectsdev/codegen-ts";
 import { buildExpectedSchema } from "@metaobjectsdev/migrate-ts";
-import { ConfigSchema, appendOnlyFromConfig } from "@metaobjectsdev/sdk";
 import { composeCatalog } from "../../src/lib/catalog.js";
 
 // test/unit → cli → packages → typescript → server → repo root
@@ -20,15 +18,9 @@ const FIXTURE = resolve(import.meta.dir, "../../../../../..", "fixtures/codegen-
 const OUT = "src/generated";
 const SCRATCH = mkdtempSync(join(tmpdir(), "append-only-inert-"));
 
-/** The model with the project setting of one side, or with no project file at all. */
-async function load(side?: "with" | "without"): Promise<MetaRoot> {
-  const result = await loadUris([pathToFileURL(join(FIXTURE, "meta.ledger.json")).href]);
+async function load(side: "with" | "without"): Promise<MetaRoot> {
+  const result = await loadUris([pathToFileURL(join(FIXTURE, side, "meta.ledger.json")).href]);
   expect(result.errors).toEqual([]);
-  if (side !== undefined) {
-    const config = ConfigSchema.parse(JSON.parse(readFileSync(join(FIXTURE, side, ".metaobjects/config.json"), "utf8")));
-    const listed = appendOnlyFromConfig(config);
-    if (listed !== undefined) result.root.appendOnly = listed;
-  }
   return result.root;
 }
 
@@ -67,9 +59,10 @@ async function emit(metadata: MetaRoot, generator: Generator): Promise<Output> {
   return { files: Object.fromEntries(paths.map((p) => [p, readFileSync(join(root, OUT, p), "utf8")])) };
 }
 
-/** The generators whose output the setting moves, and exactly the files it moves. */
+/** The generators whose output `@appendOnly: true` on `Entry` moves, and exactly the files it moves. */
 const MOVED: Readonly<Record<string, readonly string[]>> = {
   "contract-schema": ["schemas/acme/ledger/Entry.update.schema.json"],
+  "docs-site": ["site/explorer-model.js", "site/explorer-stamp.js", "site/explorer.json"],
   form: ["Entry.form.tsx"],
   "node-sqlite-queries": ["Entry.sqlite.ts"],
   openapi: ["openapi.json"],
@@ -79,41 +72,38 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
   "service-routes": ["acme/ledger/transport/fastify.ts"],
   "service-routes-hono": ["acme/ledger/transport/hono.ts"],
   hooks: ["Entry.hooks.ts"],
-  // It edits and deletes rows, so the listed object gets no screen.
+  // It edits and deletes rows, so the append-only object gets no screen.
   "record-admin": ["Entry.admin.tsx"],
 };
-/** The flat route generators mount every verb, so they refuse a listed object. */
+/** The flat route generators mount every verb, so they refuse an append-only object. */
 const REFUSED: ReadonlySet<string> = new Set(["routes", "routes-hono"]);
-/** An update, a delete or a transition of the listed object, by any name a generator gives one. */
+/** An update, a delete or a transition of the append-only object, by any name a generator gives one. */
 const WRITES = /(?:update|patch|delete|remove|send)Entry(?![a-z])/i;
 
-let noProjectFile: MetaRoot;
 let without: MetaRoot;
-let withSetting: MetaRoot;
+let withWord: MetaRoot;
 
 beforeAll(async () => {
-  noProjectFile = await load();
   without = await load("without");
-  withSetting = await load("with");
+  withWord = await load("with");
 });
 afterAll(() => rmSync(SCRATCH, { recursive: true, force: true }));
 
-describe("ADR-0074 the appendOnly setting", () => {
-  test("only the `with` project carries it (else every check below is vacuous)", () => {
-    expect(without.appendOnly).toBeUndefined();
-    expect(withSetting.appendOnly).toEqual(["acme::ledger::Entry"]);
+describe("ADR-0074 @appendOnly on object.entity", () => {
+  test("only the `with` model marks Entry as append-only (else every check below is vacuous)", () => {
+    expect(isAppendOnly(without.findObject("acme::ledger::Entry")!, without)).toBe(false);
+    expect(isAppendOnly(withWord.findObject("acme::ledger::Entry")!, withWord)).toBe(true);
+    expect(isAppendOnly(withWord.findObject("acme::ledger::Note")!, withWord)).toBe(false);
   });
 
   for (const [name, entry] of Object.entries(composeCatalog())) {
     test(`generator "${name}"`, async () => {
-      const plain = await emit(noProjectFile, entry.factory());
       const off = await emit(without, entry.factory());
-      const on = await emit(withSetting, entry.factory());
+      const on = await emit(withWord, entry.factory());
 
-      expect(off).toEqual(plain);
       if (REFUSED.has(name)) {
         expect("files" in off).toBe(true);
-        expect("refused" in on ? on.refused : "it wrote files").toContain("appendOnly");
+        expect("refused" in on ? on.refused : "it wrote files").toContain("@appendOnly");
         return;
       }
       if (!("files" in off) || !("files" in on)) {
@@ -122,6 +112,9 @@ describe("ADR-0074 the appendOnly setting", () => {
         return;
       }
       const every = [...new Set([...Object.keys(off.files), ...Object.keys(on.files)])].sort();
+      // Every file for Note (which does not carry @appendOnly) is byte-identical.
+      const noteFiles = every.filter((p) => /\bNote\b/.test(p));
+      for (const p of noteFiles) expect(on.files[p]).toBe(off.files[p]);
       expect(every.filter((p) => off.files[p] !== on.files[p])).toEqual([...(MOVED[name] ?? [])]);
       for (const [path, source] of Object.entries(on.files)) {
         // The entity's modules still declare its patch type, which writes nothing, and its comment.
@@ -132,6 +125,6 @@ describe("ADR-0074 the appendOnly setting", () => {
   }
 
   test("migrate's expected schema is the same with and without it", () => {
-    expect(buildExpectedSchema(withSetting, { dialect: "postgres" })).toEqual(buildExpectedSchema(without, { dialect: "postgres" }));
+    expect(buildExpectedSchema(withWord, { dialect: "postgres" })).toEqual(buildExpectedSchema(without, { dialect: "postgres" }));
   });
 });

@@ -31,6 +31,7 @@ pub const DEFAULT_MAX_PAGE_LIMIT: u64 = 1000;
 
 /// Supported CRUD verb names for `expose`.
 pub const CRUD_VERBS: &[&str] = &["list", "get", "create", "update", "delete"];
+const APPEND_ONLY_VERBS: &[&str] = &["list", "get", "create"];
 const TPH_POLYMORPHIC_VERBS: &[&str] = &["list", "get"];
 
 const TYPE_OBJECT: &str = "object";
@@ -1020,8 +1021,13 @@ pub fn security_test_plan(
         entity_paths.insert(obj, base_path.clone());
 
         let subs = tph_subtypes(tree, root, obj);
+        let obj_verbs = if metaobjects::append_only::is_append_only(tree, root, obj) {
+            APPEND_ONLY_VERBS
+        } else {
+            CRUD_VERBS
+        };
         let base_verbs = if subs.is_empty() {
-            verbs_of(CRUD_VERBS, opts.expose.as_deref())
+            verbs_of(obj_verbs, opts.expose.as_deref())
         } else {
             verbs_of(TPH_POLYMORPHIC_VERBS, opts.expose.as_deref())
         };
@@ -1041,7 +1047,12 @@ pub fn security_test_plan(
         for (sub_node, segment) in subs {
             let sub_path = format!("{base_path}/{segment}");
             entity_paths.insert(sub_node, sub_path.clone());
-            let sub_verbs = verbs_of(CRUD_VERBS, opts.expose.as_deref());
+            let sub_list = if metaobjects::append_only::is_append_only(tree, root, sub_node) {
+                APPEND_ONLY_VERBS
+            } else {
+                CRUD_VERBS
+            };
+            let sub_verbs = verbs_of(sub_list, opts.expose.as_deref());
             add_crud_routes(
                 &mut raw_routes,
                 tree,
@@ -1059,6 +1070,9 @@ pub fn security_test_plan(
 
     for pkg in rules_names_of(tree, root, &index, &collection.config.rules, &|_| true) {
         for e in &pkg.entities {
+            if metaobjects::append_only::is_append_only(tree, root, e.node) {
+                continue;
+            }
             let Some(base_path) = entity_paths.get(&e.node) else {
                 continue;
             };
@@ -1146,6 +1160,8 @@ pub fn security_test_plan_for_ctx(
                 } else {
                     verbs_of(&["list"], None)
                 }
+            } else if e.store.append_only {
+                verbs_of(APPEND_ONLY_VERBS, opts.expose.as_deref())
             } else {
                 verbs_of(CRUD_VERBS, opts.expose.as_deref())
             };

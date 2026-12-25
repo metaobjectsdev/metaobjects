@@ -4604,6 +4604,13 @@
       "whenToUse": "The thing owns its own data and lifecycle — a table you create/read/update/delete. The default for any persisted resource.",
       "attrs": [
         {
+          "name": "appendOnly",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "Rows of this entity are only ever added, never updated or deleted (ADR-0074). Generated code keeps the insert path and omits update, delete, upsert-that-updates and lifecycle transitions; HTTP routes answer 405 {\"error\": \"method_not_allowed\"} for refused verbs; clients, forms and grids offer no edit or delete; runtime object managers refuse update and delete; database table rights leave out UPDATE, DELETE and TRUNCATE. Inherited via extends; objects that share one table are append-only together."
+        },
+        {
           "name": "collectionName",
           "valueType": "string",
           "isArray": false,

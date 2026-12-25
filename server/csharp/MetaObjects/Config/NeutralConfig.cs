@@ -135,10 +135,6 @@ public sealed class NeutralConfig
     /// write rows (`TenancyRefusal`); the block itself is the TypeScript port's to validate.
     public bool TenancySet { get; private init; }
 
-    /// ADR-0074 — whether `appendOnly` lists an object. This port does not leave a listed object's update and
-    /// delete out yet, so codegen refuses the same generators; anything but an empty list counts as set.
-    public bool AppendOnlySet { get; private init; }
-
     /// The project's enum storage defaults (`enums` in config.json). Never null: an absent
     /// block is no default, same as an empty `enums: {}`.
     public EnumDefaults Enums { get; private init; } = EnumDefaults.Default;
@@ -195,7 +191,7 @@ public sealed class NeutralConfig
     public static readonly IReadOnlyList<string> TopLevelKeys =
     [
         "schema_version", "pending_in_git", "confidence_thresholds", "sources", "dependencies", "libraries",
-        "scope", "extract", "migrate", "verify", "requirements", "naming", "wire", "api", "tenancy", "appendOnly", "enums", "rules", "csharp",
+        "scope", "extract", "migrate", "verify", "requirements", "naming", "wire", "api", "tenancy", "enums", "rules", "csharp",
     ];
 
     /// <summary>Where an unknown-key warning goes: standard error unless a host replaces it.</summary>
@@ -442,6 +438,11 @@ public sealed class NeutralConfig
                 }
             }
 
+            if (root.TryGetProperty("appendOnly", out _))
+                throw new MetaModelException(
+                    $"{path}: \"appendOnly\" in .metaobjects/config.json was removed: mark each append-only entity with @appendOnly: true in the model instead.",
+                    ErrorCode.ERR_BAD_ATTR_VALUE);
+
             // An unknown top-level key WARNS and is ignored, as in TypeScript: a newer MetaObjects or a
             // sibling port may have written it, so it must not fail the load (forward tolerance), but a
             // misspelling is named. Every key of `scope` / `migrate` but the pattern lists read above is
@@ -455,8 +456,6 @@ public sealed class NeutralConfig
                 Rules = ReadRules(root, path),
                 Api = ReadApi(root, path),
                 TenancySet = root.TryGetProperty("tenancy", out _),
-                AppendOnlySet = root.TryGetProperty("appendOnly", out var appendOnly)
-                    && !(appendOnly.ValueKind == JsonValueKind.Array && appendOnly.GetArrayLength() == 0),
                 RequirementsInherit = ReadRequirementsInherit(root, path),
                 OutputLayout = ReadOutputLayout(root, path),
                 PackageNamespaces = ReadPackageNamespaces(root, path),

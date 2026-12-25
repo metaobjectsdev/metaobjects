@@ -1,0 +1,30 @@
+name: append-only-post-works
+description: >
+  POST on an @appendOnly entity (direct or inherited) creates a row and returns 201.
+requests:
+  - id: post-direct
+    method: POST
+    path: /api/audit_entries
+    body:
+      actor: "bob"
+      message: "exported report"
+    expect:
+      status: 201
+      body:
+        row:
+          actor: "bob"
+          message: "exported report"
+        hasId: true
+  - id: post-inherited
+    method: POST
+    path: /api/inherited_entries
+    body:
+      origin: "cli"
+      detail: "ran sync"
+    expect:
+      status: 201
+      body:
+        row:
+          origin: "cli"
+          detail: "ran sync"
+        hasId: true

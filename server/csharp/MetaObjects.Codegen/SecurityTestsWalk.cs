@@ -11,6 +11,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using MetaObjects.Codegen.Generators;
 using MetaObjects.Core.Field;
+using MetaObjects.Core.Object;
 using MetaObjects.Core.Transition;
 using MetaObjects.Meta;
 using static MetaObjects.Core.Api.ApiConstants;
@@ -25,6 +26,7 @@ namespace MetaObjects.Codegen;
 public static class SecurityTestsWalk
 {
     public static readonly IReadOnlyList<string> CrudVerbs = ["list", "get", "create", "update", "delete"];
+    private static readonly IReadOnlyList<string> AppendOnlyVerbs = ["list", "get", "create"];
     private static readonly IReadOnlyList<string> TphPolymorphicVerbs = ["list", "get"];
 
     private static readonly IReadOnlyDictionary<string, int> MethodRank = new Dictionary<string, int>(StringComparer.Ordinal)
@@ -132,7 +134,8 @@ public static class SecurityTestsWalk
                         {
                             var subPath = $"{basePath}/{st.RouteSegment}";
                             entityPaths[st.Entity] = subPath;
-                            AddCrudRoutes(rawRoutes, st.Entity, subPath, VerbsOf(CrudVerbs, expose), guarded, readOnly: false, isReport: false, keyed: true);
+                            var subVerbs = AppendOnly.IsAppendOnly(st.Entity, root) ? AppendOnlyVerbs : CrudVerbs;
+                            AddCrudRoutes(rawRoutes, st.Entity, subPath, VerbsOf(subVerbs, expose), guarded, readOnly: false, isReport: false, keyed: true);
                             AddM2mRoutes(rawRoutes, st.Entity, subPath, guarded);
                         }
                     }
@@ -145,14 +148,16 @@ public static class SecurityTestsWalk
                 }
                 else
                 {
-                    AddCrudRoutes(rawRoutes, obj, basePath, VerbsOf(CrudVerbs, expose), guarded, readOnly: false, isReport: false, keyed: true);
+                    var entityVerbs = AppendOnly.IsAppendOnly(obj, root) ? AppendOnlyVerbs : CrudVerbs;
+                    AddCrudRoutes(rawRoutes, obj, basePath, VerbsOf(entityVerbs, expose), guarded, readOnly: false, isReport: false, keyed: true);
                     AddM2mRoutes(rawRoutes, obj, basePath, guarded);
                 }
                 continue;
             }
 
             // Surface.All — canonical cross-port model surface
-            var canonicalBaseVerbs = VerbsOf(tph is null ? CrudVerbs : TphPolymorphicVerbs, expose);
+            var canonicalVerbs = tph is not null ? TphPolymorphicVerbs : (AppendOnly.IsAppendOnly(obj, root) ? AppendOnlyVerbs : CrudVerbs);
+            var canonicalBaseVerbs = VerbsOf(canonicalVerbs, expose);
             AddCrudRoutes(rawRoutes, obj, basePath, canonicalBaseVerbs, guarded, readOnly: false, isReport: false, keyed: true);
             AddM2mRoutes(rawRoutes, obj, basePath, guarded);
 
@@ -162,7 +167,8 @@ public static class SecurityTestsWalk
                 {
                     var subPath = $"{basePath}/{st.RouteSegment}";
                     entityPaths[st.Entity] = subPath;
-                    AddCrudRoutes(rawRoutes, st.Entity, subPath, VerbsOf(CrudVerbs, expose), guarded, readOnly: false, isReport: false, keyed: true);
+                    var subVerbs = AppendOnly.IsAppendOnly(st.Entity, root) ? AppendOnlyVerbs : CrudVerbs;
+                    AddCrudRoutes(rawRoutes, st.Entity, subPath, VerbsOf(subVerbs, expose), guarded, readOnly: false, isReport: false, keyed: true);
                     AddM2mRoutes(rawRoutes, st.Entity, subPath, guarded);
                 }
             }
@@ -173,7 +179,7 @@ public static class SecurityTestsWalk
         {
             foreach (var (entity, basePath) in entityPaths)
             {
-                if (!entity.IsEntity() || entity.IsAbstract || entity.IsReadOnlyProjection()) continue;
+                if (!entity.IsEntity() || entity.IsAbstract || entity.IsReadOnlyProjection() || AppendOnly.IsAppendOnly(entity, root)) continue;
                 var transitions = RulesCheck.CommandTransitions(root, root.Rules, entity);
                 if (transitions.Count == 0) continue;
                 var sampleId = SampleIdForSubtype(KeySubtypeOf(entity), nonDestructive: false);

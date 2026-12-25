@@ -32,6 +32,7 @@ import com.metaobjects.generator.util.RestSurfaceGate;
 import com.metaobjects.identity.MetaIdentity;
 import com.metaobjects.identity.PrimaryIdentity;
 import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.object.AppendOnly;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.origin.AggregateOrigin;
 import com.metaobjects.origin.MetaOrigin;
@@ -168,7 +169,8 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
             // not manage) gets the same <Entity>Patch for the PATCH endpoint its adopter writes.
             if ((SpringGeneratorSupport.repositoryAppliesTo(entity) || RestSurfaceGate.isSourcelessEntity(entity))
                     && !TphPlan.isTphBase(entity, loader)
-                    && !TphPlan.isTphSubtype(entity)) {
+                    && !TphPlan.isTphSubtype(entity)
+                    && !AppendOnly.isAppendOnly(entity, loader.getRoot())) {
                 emitPatch(entity, outRoot);
             }
             // FR-036 Program B: a concrete TPH subtype ALSO gets a presence-tracked <Sub>Patch —
@@ -176,7 +178,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
             // tristate (mirroring the vanilla path). The subtype's standalone <Sub>Dto (emitted by
             // emit() above) carries the field constraints the controller validates present values
             // against. The base itself emits only its union DTO (no patch — writes go per subtype).
-            if (TphPlan.isTphSubtype(entity)) {
+            if (TphPlan.isTphSubtype(entity) && !AppendOnly.isAppendOnly(entity, loader.getRoot())) {
                 emitTphSubtypePatch(entity, outRoot);
             }
         }

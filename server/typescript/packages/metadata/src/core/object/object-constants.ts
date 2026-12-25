@@ -44,6 +44,8 @@ export const OBJECT_ATTR_DISCRIMINATOR = "discriminator";
 export const OBJECT_ATTR_DISCRIMINATOR_VALUE = "discriminatorValue";
 /** rc.19 (R57) — an object's collection name (DbSet, REST segment, TS exports, reverse hop). */
 export const OBJECT_ATTR_COLLECTION_NAME = "collectionName";
+/** ADR-0074 — rows of this entity are only ever added, never updated or deleted. */
+export const OBJECT_ATTR_APPEND_ONLY = "appendOnly";
 
 // ---------------------------------------------------------------------------
 // #207 — projection row-scope @filter (view-level WHERE)

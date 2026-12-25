@@ -68,6 +68,18 @@ public static class ObjectSchema
                 "collection segment, the collection exports and the reverse @via hop.");
 
     /// <summary>
+    /// ADR-0074 — rows of this entity are only ever added, never updated or deleted.
+    /// Registered ONLY on object.entity; description is single-sourced from spec/metamodel/object.json.
+    /// </summary>
+    public static readonly AttrSchema AppendOnlyAttr =
+        new AttrSchema(
+            Name: ObjectConstants.OBJECT_ATTR_APPEND_ONLY,
+            ValueType: AttrConstants.ATTR_SUBTYPE_BOOLEAN,
+            Required: false,
+            Description:
+                "Rows of this entity are only ever added, never updated or deleted (ADR-0074).");
+
+    /// <summary>
     /// #207 — the optional row-scope @filter on an object.projection (a portable
     /// attr.filter object, the same subType origin.aggregate's @filter uses). Selects
     /// which rows the derived view returns; lowered to an outer SQL WHERE. Registered

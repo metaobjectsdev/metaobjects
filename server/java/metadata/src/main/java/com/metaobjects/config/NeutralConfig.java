@@ -80,7 +80,6 @@ public final class NeutralConfig {
     private EnumDefaults enumDefaults = EnumDefaults.DEFAULT;
     private ApiSettings apiSettings = ApiSettings.DEFAULT;
     private boolean tenancySet;
-    private boolean appendOnlySet;
     private MigrateSettings migrateSettings = MigrateSettings.DEFAULT;
     private List<String> requirementsInherit = List.of();
     private RulesSettings rulesSettings = RulesSettings.DEFAULT;
@@ -188,14 +187,6 @@ public final class NeutralConfig {
      */
     public boolean isTenancySet() {
         return tenancySet;
-    }
-
-    /**
-     * Whether {@code appendOnly} lists an object (ADR-0074). This port does not leave a listed object's
-     * update and delete out yet, so the same generators refuse; anything but an empty list counts as set.
-     */
-    public boolean isAppendOnlySet() {
-        return appendOnlySet;
     }
 
     /** The schema settings a mapping generator agrees with ({@code migrate.foreignKeyIndexes} and friends). */
@@ -431,9 +422,10 @@ public final class NeutralConfig {
         cfg.enumDefaults = parseEnums(root.get("enums"), origin);
         cfg.apiSettings = parseApi(root.get("api"), origin);
         cfg.tenancySet = root.has("tenancy");
-        JsonElement appendOnly = root.get("appendOnly");
-        cfg.appendOnlySet = appendOnly != null
-            && !(appendOnly.isJsonArray() && appendOnly.getAsJsonArray().isEmpty());
+        if (root.has("appendOnly")) {
+            throw bad(origin + ": \"appendOnly\" was removed from .metaobjects/config.json; "
+                + "mark each append-only object.entity with @appendOnly: true in the model instead (ADR-0074)");
+        }
         cfg.migrateSettings = parseMigrateSettings(root.get("migrate"));
         cfg.requirementsInherit = parseRequirementsInherit(root.get("requirements"), origin);
         cfg.rulesSettings = parseRulesSettings(root.get("rules"), root.get("verify"), origin);

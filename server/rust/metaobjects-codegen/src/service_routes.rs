@@ -661,9 +661,15 @@ fn mounts(r: &RoutesPackage) -> Vec<PathRoutes> {
         } else {
             add(&mut routes, path, "post", format!("create_{m}"));
             if keyed {
-                add(&mut routes, &item_path, "patch", format!("update_{m}"));
-                add(&mut routes, &item_path, "put", format!("update_{m}"));
-                add(&mut routes, &item_path, "delete", format!("delete_{m}"));
+                if st.append_only {
+                    for verb in ["patch", "put", "delete"] {
+                        add(&mut routes, &item_path, verb, REFUSED.to_string());
+                    }
+                } else {
+                    add(&mut routes, &item_path, "patch", format!("update_{m}"));
+                    add(&mut routes, &item_path, "put", format!("update_{m}"));
+                    add(&mut routes, &item_path, "delete", format!("delete_{m}"));
+                }
             }
         }
         if keyed {
@@ -866,7 +872,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                     ),
                 ],
             );
-            if keyed {
+            if keyed && !st.append_only {
                 let name = format!("update_{m}");
                 handler(
                     &mut body,

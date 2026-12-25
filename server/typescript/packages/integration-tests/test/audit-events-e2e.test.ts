@@ -80,7 +80,6 @@ async function loadShop(tenancy = true): Promise<MetaRoot> {
     ...(tenancy ? [source("metaobjects::audit", OWNED_ENTRY)] : []),
   ]);
   expect(errors.map((e) => e.message)).toEqual([]);
-  root.appendOnly = [ENTRY];
   if (tenancy) root.tenancy = { tenant: "acme::shop::Organisation", shared: [], sharedDefaults: [], ownedBy: {} };
   return root;
 }
