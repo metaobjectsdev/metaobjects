@@ -419,4 +419,3 @@ fn the_append_only_cascade_delete_rule_flags_exactly_the_shared_cases() {
     got.sort();
     assert_eq!(json!(got), shared["findings"]);
 }
-

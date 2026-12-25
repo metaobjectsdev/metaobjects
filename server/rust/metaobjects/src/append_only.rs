@@ -152,12 +152,7 @@ fn is_own_top_level(model: &ModelView<'_>, top: NodeId) -> bool {
     !model.imported_packages.contains(package_of_key(&key)) && !model.reference_nodes.contains(&key)
 }
 
-fn references_to(
-    tree: &Tree,
-    index: &ObjectIndex,
-    child: NodeId,
-    parent: NodeId,
-) -> Vec<NodeId> {
+fn references_to(tree: &Tree, index: &ObjectIndex, child: NodeId, parent: NodeId) -> Vec<NodeId> {
     // ADR-0039: resolving, an inherited `identity.reference` is a foreign key too.
     tree.children(child)
         .iter()
@@ -205,8 +200,8 @@ fn check_relationship(
         .attr(rel, ATTR_ON_DELETE)
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty());
-    let effective = explicit.or((n.sub_type == RELATIONSHIP_SUBTYPE_COMPOSITION)
-        .then_some(REFERENTIAL_ACTION_CASCADE));
+    let effective = explicit
+        .or((n.sub_type == RELATIONSHIP_SUBTYPE_COMPOSITION).then_some(REFERENTIAL_ACTION_CASCADE));
     if effective != Some(REFERENTIAL_ACTION_CASCADE) {
         return;
     }
