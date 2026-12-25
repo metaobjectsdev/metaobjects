@@ -102,7 +102,7 @@ class KotlinSpringControllerGeneratorTest {
             // The open bag is not in the sort dispatch; the genuinely-sortable fields still are.
             assertTrue("\"payload\" ->" !in src,
                 "jsonb open bag must not be in the sort dispatch; saw:\n$src")
-            assertTrue("\"title\" -> DocumentTable.title" in src,
+            assertTrue("\"title\" to DocumentTable.title" in src,
                 "genuinely-sortable fields must remain in the sort dispatch; saw:\n$src")
         } finally {
             outDir.toFile().deleteRecursively()
@@ -133,12 +133,9 @@ class KotlinSpringControllerGeneratorTest {
             gen.execute(loadString("ctrl-wc", authorFixture))
 
             val src = Files.readString(outDir.resolve("acme/blog/AuthorController.kt"))
-            // Both the envelope path AND the bare-rows path must be emitted.
-            assertTrue("mapOf(\"rows\" to rows, \"total\" to total)" in src,
-                "expected {rows,total} envelope on withCount=1; saw:\n$src")
-            // Bare rows path: `ResponseEntity.ok(rows as Any)` (no envelope).
-            assertTrue("ResponseEntity.ok(rows as Any)" in src,
-                "expected bare-rows OK response on default list; saw:\n$src")
+            // Envelope + bare-rows dispatch via ListMarker.pageBody.
+            assertTrue("ListMarker.pageBody(" in src,
+                "expected ListMarker.pageBody envelope dispatch; saw:\n$src")
             // The withCount parameter itself is declared on the list handler.
             assertTrue("name = \"withCount\"" in src,
                 "expected withCount @RequestParam; saw:\n$src")

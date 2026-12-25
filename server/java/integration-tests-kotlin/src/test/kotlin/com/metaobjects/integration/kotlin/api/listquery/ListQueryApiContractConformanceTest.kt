@@ -6,6 +6,7 @@ import com.metaobjects.generator.kotlin.KotlinEntityGenerator
 import com.metaobjects.generator.kotlin.KotlinExposedTableGenerator
 import com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator
 import com.metaobjects.generator.kotlin.KotlinNamesGenerator
+import com.metaobjects.generator.kotlin.KotlinReportExportGenerator
 import com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator
 import com.metaobjects.integration.kotlin.PostgresContainer
 import com.metaobjects.integration.kotlin.api.ApiContractAssertions
@@ -39,11 +40,20 @@ internal class ListQueryApiContractConformanceTest {
     fun scenario(name: String, scenario: ApiScenario) {
         assertDoesNotThrow {
             reset()
+            val vars = HashMap<String, String>()
             for (req in scenario.requests) {
+                var path = req.path
+                for ((k, v) in vars) path = path.replace("{{$k}}", v)
                 val body = req.rawBody ?: req.body?.let { MAPPER.writeValueAsString(it) }
-                val res = HOST.exchange(req.method, req.path, body, req.headers)
+                val res = HOST.exchange(req.method, path, body, req.headers)
                 val parsed = TomcatHost.parseBody(MAPPER, res.body)
                 ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed, res.body, res.headers)
+                if (req.capture.isNotEmpty() && parsed is Map<*, *>) {
+                    for ((fieldName, varName) in req.capture) {
+                        val v = parsed[fieldName]
+                        if (v != null) vars[varName] = v.toString()
+                    }
+                }
             }
         }
     }
@@ -83,8 +93,9 @@ internal class ListQueryApiContractConformanceTest {
                     root().resolve("list-query/meta.json"), root(), genDir,
                     listOf(
                         KotlinEntityGenerator(), KotlinNamesGenerator(), KotlinExposedTableGenerator(),
-                        KotlinFilterAllowlistGenerator(), KotlinSpringControllerGenerator(),
+                        KotlinFilterAllowlistGenerator(), KotlinReportExportGenerator(), KotlinSpringControllerGenerator(),
                     ),
+                    mapOf("maxRows" to "60"),
                 )
             } finally {
                 genDir.toFile().deleteRecursively()

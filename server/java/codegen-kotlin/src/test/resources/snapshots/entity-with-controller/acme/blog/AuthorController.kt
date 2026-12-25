@@ -11,7 +11,6 @@ import java.time.LocalTime
 import org.jetbrains.exposed.sql.Column
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
-import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
@@ -79,6 +78,38 @@ private fun AuthorLeafOp(leaf: FilterLeaf): Op<Boolean> {
 /** GENERATED — the text columns `?search=` reads. */
 private val AuthorSearchColumns: Map<String, Column<*>> = mapOf("name" to AuthorTable.name)
 
+private val AuthorSortColumns: Map<String, Column<*>> = mapOf("id" to AuthorTable.id, "name" to AuthorTable.name)
+private val AuthorIdentityFields: List<String> = listOf("id")
+private val AuthorNonNullFields: Set<String> = setOf("id", "name")
+
+private fun AuthorKeysetOp(field: String, op: String, value: Any): Op<Boolean> {
+    return with(SqlExpressionBuilder) {
+        when (field) {
+            "id" -> {
+                val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
+                when (op) { "eq" -> AuthorTable.id eq v; "gt" -> AuthorTable.id greater v; "lt" -> AuthorTable.id less v; else -> error(op) }
+            }
+            "name" -> {
+                val v = value as String
+                when (op) { "eq" -> AuthorTable.name eq v; "gt" -> AuthorTable.name greater v; "lt" -> AuthorTable.name less v; else -> error(op) }
+            }
+            else -> throw IllegalArgumentException("Author: unknown sort key: " + field)
+        }
+    }
+}
+
+private fun AuthorKeyValue(row: Author, field: String): Any? {
+    val raw: Any? = when (field) {
+        "id" -> row.id
+        "name" -> row.name
+        else -> error("Author: key field not mapped: " + field)
+    }
+    return when (raw) {
+        null, is Boolean, is Int, is Long, is Double, is Float, is String -> raw
+        else -> raw.toString()
+    }
+}
+
 /** GENERATED — map an Exposed ResultRow to the Author data class. */
 private fun rowToAuthor(row: ResultRow): Author = Author(
     id = row[AuthorTable.id],
@@ -109,23 +140,29 @@ class AuthorController(private val objectMapper: ObjectMapper, private val valid
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, AuthorIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, AuthorNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, AuthorSortColumns, AuthorNonNullFields, ::AuthorKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
             val where = listWhere(listQuery, AuthorSearchColumns, ::AuthorLeafOp)
-            var q = if (where != null) AuthorTable.selectAll().where { where } else AuthorTable.selectAll()
-            listQuery.sort?.let { sort ->
-                val field = sort.field
-                val dir = if (sort.descending) SortOrder.DESC_NULLS_FIRST else SortOrder.ASC_NULLS_LAST
-                q = q.orderBy(when (field) {
-                    "name" -> AuthorTable.name
-                    else -> error("Author: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
-            val total: Long = if (withCount == 1) q.count() else -1L
+            val baseQ = if (where != null) AuthorTable.selectAll().where { where } else AuthorTable.selectAll()
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) AuthorTable.selectAll().where { if (where != null) where and keyset else keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, AuthorSortColumns))
             val effectiveLimit = listQuery.limit?.toInt() ?: 50
             val effectiveOffset = listQuery.offset ?: 0L
-            val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToAuthor(it) }
-            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-            else ResponseEntity.ok(rows as Any)
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToAuthor(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { AuthorKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 

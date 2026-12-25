@@ -27,6 +27,7 @@ object KotlinListQueryEmitter {
         w.use("java.time.LocalTime")
         w.use("java.time.OffsetDateTime")
         w.use("java.time.ZoneOffset")
+        w.use("java.util.Base64")
         w.text(
             """
         /** GENERATED — a parsed filter: a neutral tree of leaves joined by and / or. */
@@ -49,8 +50,12 @@ object KotlinListQueryEmitter {
             val filter: FilterNode? = null,
             val search: ListSearch? = null,
             val sort: ListSort? = null,
+            val sorts: List<ListSort> = listOfNotNull(sort),
             val limit: Long? = null,
             val offset: Long? = null,
+            val withMore: Boolean = false,
+            val withNext: Boolean = false,
+            val after: String? = null,
         )
 
         /** Why a list request was refused; [body] is the exact 400 body. */
@@ -83,12 +88,15 @@ object KotlinListQueryEmitter {
         object ListQueryParser {
             const val MAX_NESTING = 5
             const val MAX_IN_LIST = 100
+            const val MAX_SORT_KEYS = 3
             const val SORT_EXPECTED = "sort=<field>:asc|desc"
             const val PAGINATION_EXPECTED = "a non-negative integer (0 or more)"
+            const val AFTER_EXPECTED = "a marker from this list's `next`, sent with the same sort"
+            const val LIMIT_WITH_NEXT_EXPECTED = "an integer of 1 or more when paging with withNext or after"
 
             private const val MAX_SAFE_INTEGER = 9007199254740991L
             private const val INTEGER_EXPECTED = "integer (a whole number)"
-            private val RESERVED = setOf("filter", "sort", "limit", "offset", "search", "withCount")
+            private val RESERVED = setOf("filter", "sort", "limit", "offset", "search", "withCount", "withMore", "withNext", "after")
 
             private class Refusal(val refused: ListQueryError) : RuntimeException()
 
@@ -97,7 +105,8 @@ object KotlinListQueryEmitter {
 
             /**
              * Parse the RAW query string against the ordered rules. The first fault wins: bare field
-             * parameters, limit, offset, filter (depth first, in the order sent), sort.
+             * parameters, limit, offset, filter (depth first, in the order sent), sort, withMore /
+             * withNext / after, search.
              */
             fun parse(
                 rawQuery: String?,
@@ -111,13 +120,57 @@ object KotlinListQueryEmitter {
                 val limit = pageBound(q, "limit")
                 val offset = pageBound(q, "offset")
                 val filter = (q.children["filter"])?.takeIf { it.isMap }?.let { parseNode(it, rules, 0) }
-                val sort = q.children["sort"]?.scalar?.let { parseSort(it, sortRules) }
+                val sorts = q.children["sort"]?.scalar?.let { parseSorts(it, sortRules) } ?: emptyList()
+                val withMore = flag(q, "withMore")
+                val withNext = flag(q, "withNext")
+                val after = parseAfter(q, offset)
+                if ((withNext || after != null) && limit != null && limit == 0L) {
+                    refuse("pagination.invalid_value", "param" to "limit", "value" to "0", "expected" to LIMIT_WITH_NEXT_EXPECTED)
+                }
                 val term = q.children["search"]?.scalar.orEmpty()
                 val searchFields = rules.filterValues { it.kind == ListValueKind.STRING && it.format == null && "like" in it.ops }.keys.toList()
                 val search = if (term.isEmpty() || searchFields.isEmpty()) null else ListSearch(term, searchFields)
-                ListQueryResult(ListQuery(filter, search, sort, limit, offset), null)
+                ListQueryResult(ListQuery(filter, search, sorts.firstOrNull(), sorts, limit, offset, withMore, withNext, after), null)
             } catch (r: Refusal) {
                 ListQueryResult(ListQuery(), r.refused)
+            }
+
+            /** The 400 body when `after` fails marker decode or sort match. */
+            fun brokenMarker(raw: String): ListQueryError =
+                ListQueryError("pagination.invalid_value", listOf("param" to "after", "value" to raw, "expected" to AFTER_EXPECTED))
+
+            /** The 400 body when `withNext` or `after` is sent to a keyless list. */
+            fun noIdentity(param: String): ListQueryError =
+                ListQueryError("pagination.no_identity", listOf("param" to param))
+
+            /** Append the object's identity fields (unless already named) in the direction of the last sort key (or asc). */
+            fun effectiveSort(sorts: List<ListSort>, identity: List<String>): List<ListSort> {
+                val tieOrder = sorts.lastOrNull()?.order ?: "asc"
+                val out = ArrayList<ListSort>(sorts.size + identity.size)
+                val seen = HashSet<String>()
+                for (s in sorts) {
+                    out.add(s)
+                    seen.add(s.field)
+                }
+                for (id in identity) {
+                    if (seen.add(id)) out.add(ListSort(id, tieOrder))
+                }
+                return out
+            }
+
+            private fun flag(q: QueryNode, param: String): Boolean {
+                val s = q.children[param]?.scalar ?: return false
+                return s == "1" || s.equals("true", ignoreCase = true)
+            }
+
+            private fun parseAfter(q: QueryNode, offset: Long?): String? {
+                val node = q.children["after"] ?: return null
+                val raw = node.scalar
+                if (raw == null || raw.isEmpty()) {
+                    refuse("pagination.invalid_value", "param" to "after", "value" to node.text(), "expected" to AFTER_EXPECTED)
+                }
+                if (offset != null) refuse("pagination.after_with_offset")
+                return raw
             }
 
             private fun rejectBareFields(q: QueryNode, rules: Map<String, ListFilterRule>, fieldNames: Set<String>, reserved: Set<String>) {
@@ -226,14 +279,257 @@ object KotlinListQueryEmitter {
                 else -> invalid(field, op, "boolean")
             }
 
-            private fun parseSort(spec: String, sortRules: Map<String, ListSortRule>): ListSort {
-                val field = spec.substringBefore(':')
-                val rule = sortRules[field]
-                val order = if (':' in spec) spec.substringAfter(':').lowercase() else rule?.defaultOrder ?: "asc"
-                if (rule == null || (order != "asc" && order != "desc")) {
-                    refuse("invalid_sort", "field" to field, "expected" to SORT_EXPECTED, "allowed" to sortRules.keys.toList())
+            private fun parseSorts(spec: String, sortRules: Map<String, ListSortRule>): List<ListSort> {
+                val parts = spec.split(',')
+                if (parts.size > MAX_SORT_KEYS) {
+                    refuse("sort.too_many_keys", "limit" to MAX_SORT_KEYS)
                 }
-                return ListSort(field, order)
+                val out = ArrayList<ListSort>(parts.size)
+                val seen = HashSet<String>()
+                for (part in parts) {
+                    val field = part.substringBefore(':')
+                    val rule = sortRules[field]
+                    val order = if (':' in part) part.substringAfter(':').lowercase() else rule?.defaultOrder ?: "asc"
+                    if (rule == null || (order != "asc" && order != "desc")) {
+                        refuse("invalid_sort", "field" to field, "expected" to SORT_EXPECTED, "allowed" to sortRules.keys.toList())
+                    }
+                    if (!seen.add(field)) {
+                        refuse("invalid_sort", "field" to field, "expected" to "each field at most once", "allowed" to sortRules.keys.toList())
+                    }
+                    out.add(ListSort(field, order))
+                }
+                return out
+            }
+        }
+
+        /**
+         * Opaque keyset pagination marker and additive list-page envelope.
+         * Payload: UTF-8 JSON `{"s":[[field,order],...],"v":[val,...]}` as paddingless base64url.
+         */
+        object ListMarker {
+            fun encode(sorts: List<ListSort>, values: List<Any?>): String {
+                val sb = StringBuilder(64)
+                sb.append("{\"s\":[")
+                for (i in sorts.indices) {
+                    if (i > 0) sb.append(',')
+                    sb.append('[')
+                    appendJsonString(sb, sorts[i].field)
+                    sb.append(',')
+                    appendJsonString(sb, sorts[i].order)
+                    sb.append(']')
+                }
+                sb.append("],\"v\":[")
+                for (i in values.indices) {
+                    if (i > 0) sb.append(',')
+                    appendJsonScalar(sb, values[i])
+                }
+                sb.append("]}")
+                return Base64.getUrlEncoder().withoutPadding().encodeToString(sb.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            fun decode(raw: String, expectedSort: List<ListSort>, nonNullFields: Set<String>): List<Any?>? {
+                if (raw.isEmpty() || !raw.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' }) return null
+                val text = try {
+                    String(Base64.getUrlDecoder().decode(raw), Charsets.UTF_8)
+                } catch (_: IllegalArgumentException) {
+                    return null
+                }
+                val parsed = JsonReader(text).parseRootObject() ?: return null
+                if (parsed.size != 2 || !parsed.containsKey("s") || !parsed.containsKey("v")) return null
+                val sList = parsed["s"] as? List<*> ?: return null
+                val vList = parsed["v"] as? List<*> ?: return null
+                if (sList.size != expectedSort.size || vList.size != expectedSort.size) return null
+                for (i in expectedSort.indices) {
+                    val pair = sList[i] as? List<*> ?: return null
+                    if (pair.size != 2 || pair[0] != expectedSort[i].field || pair[1] != expectedSort[i].order) return null
+                    val v = vList[i]
+                    if (v is List<*> || v is Map<*, *>) return null
+                    if (v == null && expectedSort[i].field in nonNullFields) return null
+                }
+                return vList
+            }
+
+            fun pageBody(rows: Any, total: Long?, more: Boolean?, includeNext: Boolean, next: String?): Any {
+                if (total == null && more == null && !includeNext) return rows
+                val body = LinkedHashMap<String, Any?>()
+                body["rows"] = rows
+                if (total != null) body["total"] = total
+                if (more != null) body["more"] = more
+                if (includeNext) body["next"] = next
+                return body
+            }
+
+            private fun appendJsonScalar(sb: StringBuilder, v: Any?) {
+                when (v) {
+                    null -> sb.append("null")
+                    is Boolean -> sb.append(if (v) "true" else "false")
+                    is Number -> sb.append(v.toString())
+                    else -> appendJsonString(sb, v.toString())
+                }
+            }
+
+            private fun appendJsonString(sb: StringBuilder, s: String) {
+                sb.append('"')
+                for (c in s) {
+                    when (c) {
+                        '"' -> sb.append("\\\"")
+                        '\\' -> sb.append("\\\\")
+                        '\b' -> sb.append("\\b")
+                        '\u000C' -> sb.append("\\f")
+                        '\n' -> sb.append("\\n")
+                        '\r' -> sb.append("\\r")
+                        '\t' -> sb.append("\\t")
+                        else -> if (c.code < 0x20) sb.append("\\u%04x".format(c.code)) else sb.append(c)
+                    }
+                }
+                sb.append('"')
+            }
+
+            private class JsonReader(private val s: String) {
+                private var pos = 0
+
+                fun parseRootObject(): Map<String, Any?>? {
+                    skipWs()
+                    val obj = readObject() ?: return null
+                    skipWs()
+                    return if (pos == s.length) obj else null
+                }
+
+                private fun skipWs() {
+                    while (pos < s.length && (s[pos] == ' ' || s[pos] == '\t' || s[pos] == '\r' || s[pos] == '\n')) pos++
+                }
+
+                private fun readValue(): Any? {
+                    skipWs()
+                    if (pos >= s.length) return INVALID
+                    return when (s[pos]) {
+                        '{' -> readObject() ?: INVALID
+                        '[' -> readArray() ?: INVALID
+                        '"' -> readString() ?: INVALID
+                        't' -> if (s.startsWith("true", pos)) true.also { pos += 4 } else INVALID
+                        'f' -> if (s.startsWith("false", pos)) false.also { pos += 5 } else INVALID
+                        'n' -> if (s.startsWith("null", pos)) null.also { pos += 4 } else INVALID
+                        else -> readNumber()
+                    }
+                }
+
+                private fun readObject(): Map<String, Any?>? {
+                    if (pos >= s.length || s[pos] != '{') return null
+                    pos++
+                    skipWs()
+                    val out = LinkedHashMap<String, Any?>()
+                    if (pos < s.length && s[pos] == '}') {
+                        pos++
+                        return out
+                    }
+                    while (true) {
+                        skipWs()
+                        val key = readString() ?: return null
+                        skipWs()
+                        if (pos >= s.length || s[pos] != ':') return null
+                        pos++
+                        val v = readValue()
+                        if (v === INVALID) return null
+                        out[key] = v
+                        skipWs()
+                        if (pos >= s.length) return null
+                        if (s[pos] == '}') {
+                            pos++
+                            return out
+                        }
+                        if (s[pos] != ',') return null
+                        pos++
+                    }
+                }
+
+                private fun readArray(): List<Any?>? {
+                    if (pos >= s.length || s[pos] != '[') return null
+                    pos++
+                    skipWs()
+                    val out = ArrayList<Any?>()
+                    if (pos < s.length && s[pos] == ']') {
+                        pos++
+                        return out
+                    }
+                    while (true) {
+                        val v = readValue()
+                        if (v === INVALID) return null
+                        out.add(v)
+                        skipWs()
+                        if (pos >= s.length) return null
+                        if (s[pos] == ']') {
+                            pos++
+                            return out
+                        }
+                        if (s[pos] != ',') return null
+                        pos++
+                    }
+                }
+
+                private fun readString(): String? {
+                    if (pos >= s.length || s[pos] != '"') return null
+                    pos++
+                    val sb = StringBuilder()
+                    while (pos < s.length) {
+                        val c = s[pos++]
+                        if (c == '"') return sb.toString()
+                        if (c.code < 0x20) return null
+                        if (c == '\\') {
+                            if (pos >= s.length) return null
+                            when (val e = s[pos++]) {
+                                '"' -> sb.append('"')
+                                '\\' -> sb.append('\\')
+                                '/' -> sb.append('/')
+                                'b' -> sb.append('\b')
+                                'f' -> sb.append('\u000C')
+                                'n' -> sb.append('\n')
+                                'r' -> sb.append('\r')
+                                't' -> sb.append('\t')
+                                'u' -> {
+                                    if (pos + 4 > s.length) return null
+                                    val code = s.substring(pos, pos + 4).toIntOrNull(16) ?: return null
+                                    sb.append(code.toChar())
+                                    pos += 4
+                                }
+                                else -> return null
+                            }
+                        } else {
+                            sb.append(c)
+                        }
+                    }
+                    return null
+                }
+
+                private fun readNumber(): Any {
+                    val start = pos
+                    if (pos < s.length && s[pos] == '-') pos++
+                    if (pos >= s.length || s[pos] !in '0'..'9') return INVALID
+                    if (s[pos] == '0') pos++ else while (pos < s.length && s[pos] in '0'..'9') pos++
+                    var isFloat = false
+                    if (pos < s.length && s[pos] == '.') {
+                        isFloat = true
+                        pos++
+                        if (pos >= s.length || s[pos] !in '0'..'9') return INVALID
+                        while (pos < s.length && s[pos] in '0'..'9') pos++
+                    }
+                    if (pos < s.length && (s[pos] == 'e' || s[pos] == 'E')) {
+                        isFloat = true
+                        pos++
+                        if (pos < s.length && (s[pos] == '+' || s[pos] == '-')) pos++
+                        if (pos >= s.length || s[pos] !in '0'..'9') return INVALID
+                        while (pos < s.length && s[pos] in '0'..'9') pos++
+                    }
+                    val token = s.substring(start, pos)
+                    return if (!isFloat) {
+                        token.toLongOrNull() ?: token.toDoubleOrNull()?.takeIf { it.isFinite() } ?: INVALID
+                    } else {
+                        token.toDoubleOrNull()?.takeIf { it.isFinite() } ?: INVALID
+                    }
+                }
+
+                companion object {
+                    private val INVALID = Any()
+                }
             }
         }
 

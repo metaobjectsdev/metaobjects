@@ -52,9 +52,18 @@ internal class ListQueryConformanceTest {
     private fun list(query: Any): Map<String, Any> = buildMap {
         call(query, "getFilter")?.let { put("filter", node(it)) }
         call(query, "getSearch")?.let { put("search", mapOf("term" to call(it, "getTerm"), "fields" to call(it, "getFields"))) }
-        call(query, "getSort")?.let { put("sort", mapOf("field" to call(it, "getField"), "order" to call(it, "getOrder"))) }
+        val sorts = call(query, "getSorts") as? List<*> ?: emptyList<Any>()
+        if (sorts.isNotEmpty()) {
+            put("sort", mapOf("field" to call(sorts[0], "getField"), "order" to call(sorts[0], "getOrder")))
+            if (sorts.size > 1) {
+                put("thenBy", sorts.drop(1).map { mapOf("field" to call(it, "getField"), "order" to call(it, "getOrder")) })
+            }
+        }
         call(query, "getLimit")?.let { put("limit", it) }
         call(query, "getOffset")?.let { put("offset", it) }
+        if (call(query, "getWithMore") == true) put("withMore", true)
+        if (call(query, "getWithNext") == true) put("withNext", true)
+        call(query, "getAfter")?.let { put("after", it) }
     }
 
     private fun node(n: Any): Any = when (n.javaClass.simpleName) {

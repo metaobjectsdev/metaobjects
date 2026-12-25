@@ -12,7 +12,6 @@ import java.time.LocalTime
 import org.jetbrains.exposed.sql.Column
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
-import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.TextColumnType
 import org.jetbrains.exposed.sql.and
@@ -126,6 +125,49 @@ private val AuthSearchColumns: Map<String, Column<*>> = mapOf(
     "permitNumber" to AuthTable.permitNumber,
 )
 
+private val AuthSortColumns: Map<String, Column<*>> = mapOf(
+    "id" to AuthTable.id,
+    "type" to AuthTable.type,
+    "reference" to AuthTable.reference,
+)
+private val AuthIdentityFields: List<String> = listOf("id")
+private val AuthNonNullFields: Set<String> = setOf("id", "reference")
+
+private fun AuthKeysetOp(field: String, op: String, value: Any): Op<Boolean> {
+    return with(SqlExpressionBuilder) {
+        when (field) {
+            "id" -> {
+                val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
+                when (op) { "eq" -> AuthTable.id eq v; "gt" -> AuthTable.id greater v; "lt" -> AuthTable.id less v; else -> error(op) }
+            }
+            "type" -> {
+                val v = value as String
+                when (op) { "eq" -> AuthTable.type.castTo<String>(TextColumnType()) eq v; "gt" -> AuthTable.type.castTo<String>(TextColumnType()) greater v; "lt" -> AuthTable.type.castTo<String>(TextColumnType()) less v; else -> error(op) }
+            }
+            "reference" -> {
+                val v = value as String
+                when (op) { "eq" -> AuthTable.reference eq v; "gt" -> AuthTable.reference greater v; "lt" -> AuthTable.reference less v; else -> error(op) }
+            }
+            else -> throw IllegalArgumentException("Auth: unknown sort key: " + field)
+        }
+    }
+}
+
+private fun AuthKeyValue(row: Auth, field: String): Any? {
+    val raw: Any? = when (field) {
+        "id" -> row.id
+        "type" -> row.type
+        "reference" -> row.reference
+        else -> error("Auth: key field not mapped: " + field)
+    }
+    return when (raw) {
+        null, is Boolean, is Int, is Long, is Double, is Float, is String -> raw
+        is BigDecimal -> if (raw.signum() == 0) "0" else raw.stripTrailingZeros().toPlainString()
+        is Enum<*> -> raw.name
+        else -> raw.toString()
+    }
+}
+
 /** GENERATED — map an Exposed ResultRow to the union Auth data class. */
 private fun rowToAuth(row: ResultRow): Auth = Auth(
     id = row[AuthTable.id],
@@ -160,23 +202,29 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, AuthIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, AuthNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, AuthSortColumns, AuthNonNullFields, ::AuthKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
             val where = listWhere(listQuery, AuthSearchColumns, ::AuthLeafOp)
-            var q = if (where != null) AuthTable.selectAll().where { where } else AuthTable.selectAll()
-            listQuery.sort?.let { sort ->
-                val field = sort.field
-                val dir = if (sort.descending) SortOrder.DESC_NULLS_FIRST else SortOrder.ASC_NULLS_LAST
-                q = q.orderBy(when (field) {
-                    "id" -> AuthTable.id
-                    "type" -> AuthTable.type
-                    "reference" -> AuthTable.reference
-                    else -> error("Auth: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
-            val total: Long = if (withCount == 1) q.count() else -1L
-            val rows = q.limit(listQuery.limit?.toInt() ?: 50, listQuery.offset ?: 0L).map { rowToAuth(it) }
-            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-            else ResponseEntity.ok(rows as Any)
+            val baseQ = if (where != null) AuthTable.selectAll().where { where } else AuthTable.selectAll()
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) AuthTable.selectAll().where { if (where != null) where and keyset else keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, AuthSortColumns))
+            val effectiveLimit = listQuery.limit?.toInt() ?: 50
+            val effectiveOffset = listQuery.offset ?: 0L
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToAuth(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { AuthKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 
@@ -190,30 +238,38 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
     // --- subtype Bridge (segment /bridge) ---
     @GetMapping("/bridge")
     fun listBridge(
+        @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
         val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthFilterAllowlist.SORT, AuthFilterAllowlist.FIELD_NAMES)
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, AuthIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, AuthNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, AuthSortColumns, AuthNonNullFields, ::AuthKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
             val whereOp = listWhere(listQuery, AuthSearchColumns, ::AuthLeafOp)
-            var q = AuthTable.selectAll().where {
-                val d = AuthTable.type eq AuthType.Bridge
-                if (whereOp != null) d and whereOp else d
-            }
-            listQuery.sort?.let { sort ->
-                val field = sort.field
-                val dir = if (sort.descending) SortOrder.DESC_NULLS_FIRST else SortOrder.ASC_NULLS_LAST
-                q = q.orderBy(when (field) {
-                    "id" -> AuthTable.id
-                    "type" -> AuthTable.type
-                    "reference" -> AuthTable.reference
-                    else -> error("Auth: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
-            val rows = q.limit(listQuery.limit?.toInt() ?: 50, listQuery.offset ?: 0L).map { rowToAuth(it) }
-            ResponseEntity.ok(rows as Any)
+            val discOp = AuthTable.type eq AuthType.Bridge
+            val baseWhere = if (whereOp != null) discOp and whereOp else discOp
+            val baseQ = AuthTable.selectAll().where { baseWhere }
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) AuthTable.selectAll().where { baseWhere and keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, AuthSortColumns))
+            val effectiveLimit = listQuery.limit?.toInt() ?: 50
+            val effectiveOffset = listQuery.offset ?: 0L
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToAuth(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { AuthKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 
@@ -295,30 +351,38 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
     // --- subtype Coupon (segment /coupon) ---
     @GetMapping("/coupon")
     fun listCoupon(
+        @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
         val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthFilterAllowlist.SORT, AuthFilterAllowlist.FIELD_NAMES)
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, AuthIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, AuthNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, AuthSortColumns, AuthNonNullFields, ::AuthKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
             val whereOp = listWhere(listQuery, AuthSearchColumns, ::AuthLeafOp)
-            var q = AuthTable.selectAll().where {
-                val d = AuthTable.type eq AuthType.Coupon
-                if (whereOp != null) d and whereOp else d
-            }
-            listQuery.sort?.let { sort ->
-                val field = sort.field
-                val dir = if (sort.descending) SortOrder.DESC_NULLS_FIRST else SortOrder.ASC_NULLS_LAST
-                q = q.orderBy(when (field) {
-                    "id" -> AuthTable.id
-                    "type" -> AuthTable.type
-                    "reference" -> AuthTable.reference
-                    else -> error("Auth: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
-            val rows = q.limit(listQuery.limit?.toInt() ?: 50, listQuery.offset ?: 0L).map { rowToAuth(it) }
-            ResponseEntity.ok(rows as Any)
+            val discOp = AuthTable.type eq AuthType.Coupon
+            val baseWhere = if (whereOp != null) discOp and whereOp else discOp
+            val baseQ = AuthTable.selectAll().where { baseWhere }
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) AuthTable.selectAll().where { baseWhere and keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, AuthSortColumns))
+            val effectiveLimit = listQuery.limit?.toInt() ?: 50
+            val effectiveOffset = listQuery.offset ?: 0L
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToAuth(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { AuthKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 
@@ -401,30 +465,38 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
     // --- subtype Permit (segment /permit) ---
     @GetMapping("/permit")
     fun listPermit(
+        @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
         val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthFilterAllowlist.SORT, AuthFilterAllowlist.FIELD_NAMES)
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, AuthIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, AuthNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, AuthSortColumns, AuthNonNullFields, ::AuthKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
             val whereOp = listWhere(listQuery, AuthSearchColumns, ::AuthLeafOp)
-            var q = AuthTable.selectAll().where {
-                val d = AuthTable.type eq AuthType.Permit
-                if (whereOp != null) d and whereOp else d
-            }
-            listQuery.sort?.let { sort ->
-                val field = sort.field
-                val dir = if (sort.descending) SortOrder.DESC_NULLS_FIRST else SortOrder.ASC_NULLS_LAST
-                q = q.orderBy(when (field) {
-                    "id" -> AuthTable.id
-                    "type" -> AuthTable.type
-                    "reference" -> AuthTable.reference
-                    else -> error("Auth: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
-            val rows = q.limit(listQuery.limit?.toInt() ?: 50, listQuery.offset ?: 0L).map { rowToAuth(it) }
-            ResponseEntity.ok(rows as Any)
+            val discOp = AuthTable.type eq AuthType.Permit
+            val baseWhere = if (whereOp != null) discOp and whereOp else discOp
+            val baseQ = AuthTable.selectAll().where { baseWhere }
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) AuthTable.selectAll().where { baseWhere and keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, AuthSortColumns))
+            val effectiveLimit = listQuery.limit?.toInt() ?: 50
+            val effectiveOffset = listQuery.offset ?: 0L
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToAuth(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { AuthKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 

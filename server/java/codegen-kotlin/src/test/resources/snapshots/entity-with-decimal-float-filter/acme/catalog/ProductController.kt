@@ -12,7 +12,6 @@ import java.time.LocalTime
 import org.jetbrains.exposed.sql.Column
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
-import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
@@ -104,6 +103,48 @@ private fun ProductLeafOp(leaf: FilterLeaf): Op<Boolean> {
 /** GENERATED — the text columns `?search=` reads. */
 private val ProductSearchColumns: Map<String, Column<*>> = mapOf("name" to ProductTable.name)
 
+private val ProductSortColumns: Map<String, Column<*>> = mapOf(
+    "id" to ProductTable.id,
+    "price" to ProductTable.price,
+    "rating" to ProductTable.rating,
+)
+private val ProductIdentityFields: List<String> = listOf("id")
+private val ProductNonNullFields: Set<String> = setOf("id", "name")
+
+private fun ProductKeysetOp(field: String, op: String, value: Any): Op<Boolean> {
+    return with(SqlExpressionBuilder) {
+        when (field) {
+            "id" -> {
+                val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
+                when (op) { "eq" -> ProductTable.id eq v; "gt" -> ProductTable.id greater v; "lt" -> ProductTable.id less v; else -> error(op) }
+            }
+            "price" -> {
+                val v = BigDecimal(value.toString())
+                when (op) { "eq" -> ProductTable.price eq v; "gt" -> ProductTable.price greater v; "lt" -> ProductTable.price less v; else -> error(op) }
+            }
+            "rating" -> {
+                val v = (value as Number).toFloat()
+                when (op) { "eq" -> ProductTable.rating eq v; "gt" -> ProductTable.rating greater v; "lt" -> ProductTable.rating less v; else -> error(op) }
+            }
+            else -> throw IllegalArgumentException("Product: unknown sort key: " + field)
+        }
+    }
+}
+
+private fun ProductKeyValue(row: Product, field: String): Any? {
+    val raw: Any? = when (field) {
+        "id" -> row.id
+        "price" -> row.price
+        "rating" -> row.rating
+        else -> error("Product: key field not mapped: " + field)
+    }
+    return when (raw) {
+        null, is Boolean, is Int, is Long, is Double, is Float, is String -> raw
+        is BigDecimal -> if (raw.signum() == 0) "0" else raw.stripTrailingZeros().toPlainString()
+        else -> raw.toString()
+    }
+}
+
 /** GENERATED — map an Exposed ResultRow to the Product data class. */
 private fun rowToProduct(row: ResultRow): Product = Product(
     id = row[ProductTable.id],
@@ -136,24 +177,29 @@ class ProductController(private val objectMapper: ObjectMapper, private val vali
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, ProductIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, ProductNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, ProductSortColumns, ProductNonNullFields, ::ProductKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
             val where = listWhere(listQuery, ProductSearchColumns, ::ProductLeafOp)
-            var q = if (where != null) ProductTable.selectAll().where { where } else ProductTable.selectAll()
-            listQuery.sort?.let { sort ->
-                val field = sort.field
-                val dir = if (sort.descending) SortOrder.DESC_NULLS_FIRST else SortOrder.ASC_NULLS_LAST
-                q = q.orderBy(when (field) {
-                    "price" -> ProductTable.price
-                    "rating" -> ProductTable.rating
-                    else -> error("Product: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
-            val total: Long = if (withCount == 1) q.count() else -1L
+            val baseQ = if (where != null) ProductTable.selectAll().where { where } else ProductTable.selectAll()
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) ProductTable.selectAll().where { if (where != null) where and keyset else keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, ProductSortColumns))
             val effectiveLimit = listQuery.limit?.toInt() ?: 50
             val effectiveOffset = listQuery.offset ?: 0L
-            val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToProduct(it) }
-            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-            else ResponseEntity.ok(rows as Any)
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToProduct(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { ProductKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 

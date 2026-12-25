@@ -7,7 +7,6 @@ import java.time.LocalTime
 import org.jetbrains.exposed.sql.Column
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
-import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.selectAll
@@ -72,6 +71,10 @@ private fun SalesReportLeafOp(leaf: FilterLeaf): Op<Boolean> {
 /** GENERATED — the text columns `?search=` reads. */
 private val SalesReportSearchColumns: Map<String, Column<*>> = mapOf("regionName" to SalesReportTable.regionName)
 
+private val SalesReportSortColumns: Map<String, Column<*>> = emptyMap()
+private val SalesReportIdentityFields: List<String> = emptyList()
+private val SalesReportNonNullFields: Set<String> = emptySet()
+
 /** GENERATED — map an Exposed ResultRow to the SalesReport data class. */
 private fun rowToSalesReport(row: ResultRow): SalesReport = SalesReport(
     id = row[SalesReportTable.id],
@@ -103,15 +106,25 @@ class SalesReportController {
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        if (listQuery.after != null) return ResponseEntity.badRequest().body(ListQueryParser.noIdentity("after").body() as Any)
+        if (listQuery.withNext) return ResponseEntity.badRequest().body(ListQueryParser.noIdentity("withNext").body() as Any)
+        val effectiveSorts = listQuery.sorts
         return transaction {
             val where = listWhere(listQuery, SalesReportSearchColumns, ::SalesReportLeafOp)
-            var q = if (where != null) SalesReportTable.selectAll().where { where } else SalesReportTable.selectAll()
-            val total: Long = if (withCount == 1) q.count() else -1L
+            val baseQ = if (where != null) SalesReportTable.selectAll().where { where } else SalesReportTable.selectAll()
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, SalesReportSortColumns))
             val effectiveLimit = listQuery.limit?.toInt() ?: 50
             val effectiveOffset = listQuery.offset ?: 0L
-            val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToSalesReport(it) }
-            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-            else ResponseEntity.ok(rows as Any)
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToSalesReport(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker: String? = null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 

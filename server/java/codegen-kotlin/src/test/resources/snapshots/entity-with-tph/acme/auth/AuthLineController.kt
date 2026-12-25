@@ -11,7 +11,6 @@ import java.time.LocalTime
 import org.jetbrains.exposed.sql.Column
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
-import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
@@ -79,6 +78,33 @@ private fun AuthLineLeafOp(leaf: FilterLeaf): Op<Boolean> {
 /** GENERATED — the text columns `?search=` reads. */
 private val AuthLineSearchColumns: Map<String, Column<*>> = mapOf("label" to AuthLineTable.label)
 
+private val AuthLineSortColumns: Map<String, Column<*>> = mapOf("id" to AuthLineTable.id)
+private val AuthLineIdentityFields: List<String> = listOf("id")
+private val AuthLineNonNullFields: Set<String> = setOf("id")
+
+private fun AuthLineKeysetOp(field: String, op: String, value: Any): Op<Boolean> {
+    return with(SqlExpressionBuilder) {
+        when (field) {
+            "id" -> {
+                val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
+                when (op) { "eq" -> AuthLineTable.id eq v; "gt" -> AuthLineTable.id greater v; "lt" -> AuthLineTable.id less v; else -> error(op) }
+            }
+            else -> throw IllegalArgumentException("AuthLine: unknown sort key: " + field)
+        }
+    }
+}
+
+private fun AuthLineKeyValue(row: AuthLine, field: String): Any? {
+    val raw: Any? = when (field) {
+        "id" -> row.id
+        else -> error("AuthLine: key field not mapped: " + field)
+    }
+    return when (raw) {
+        null, is Boolean, is Int, is Long, is Double, is Float, is String -> raw
+        else -> raw.toString()
+    }
+}
+
 /** GENERATED — map an Exposed ResultRow to the AuthLine data class. */
 private fun rowToAuthLine(row: ResultRow): AuthLine = AuthLine(
     id = row[AuthLineTable.id],
@@ -109,15 +135,29 @@ class AuthLineController(private val objectMapper: ObjectMapper, private val val
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, AuthLineIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, AuthLineNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, AuthLineSortColumns, AuthLineNonNullFields, ::AuthLineKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
             val where = listWhere(listQuery, AuthLineSearchColumns, ::AuthLineLeafOp)
-            var q = if (where != null) AuthLineTable.selectAll().where { where } else AuthLineTable.selectAll()
-            val total: Long = if (withCount == 1) q.count() else -1L
+            val baseQ = if (where != null) AuthLineTable.selectAll().where { where } else AuthLineTable.selectAll()
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) AuthLineTable.selectAll().where { if (where != null) where and keyset else keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, AuthLineSortColumns))
             val effectiveLimit = listQuery.limit?.toInt() ?: 50
             val effectiveOffset = listQuery.offset ?: 0L
-            val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToAuthLine(it) }
-            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-            else ResponseEntity.ok(rows as Any)
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToAuthLine(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { AuthLineKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 

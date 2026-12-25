@@ -18,6 +18,7 @@ internal fun generateAndCompile(
     namingRoot: Path?,
     genDir: Path,
     generators: List<Generator>,
+    extraArgs: Map<String, String> = emptyMap(),
 ): ClassLoader {
     val uri = URIHelper.toURI("model:file:" + metaJson.toAbsolutePath().toString().replace('\\', '/'))
     val loader = loadUris("list-query", listOf(uri))
@@ -31,7 +32,7 @@ internal fun generateAndCompile(
     Files.createDirectories(srcDir)
     for (g in generators) {
         if (g is RunAware) g.setRun(generators)
-        g.setArgs(mapOf("outputDir" to srcDir.toString(), "useNames" to "true"))
+        g.setArgs(mapOf("outputDir" to srcDir.toString(), "useNames" to "true") + extraArgs)
         g.execute(loader)
     }
     val paths = Files.walk(srcDir).use { s -> s.filter { it.isRegularFile() && it.toString().endsWith(".kt") }.toList() }

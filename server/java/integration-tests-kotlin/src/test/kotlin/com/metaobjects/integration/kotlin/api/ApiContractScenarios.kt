@@ -23,6 +23,8 @@ object ApiContractScenarios {
         val rawBody: String? = null,
         /** `expect.headers`: lower-cased name to its exact value, `null` = the header is absent. */
         val expectHeaders: Map<String, Any?> = emptyMap(),
+        /** `capture`: variable name -> response body field name to save for `{{var}}` interpolation. */
+        val capture: Map<String, String> = emptyMap(),
     )
 
     /** A scenario file (one `.yaml` under `scenarios/`). */

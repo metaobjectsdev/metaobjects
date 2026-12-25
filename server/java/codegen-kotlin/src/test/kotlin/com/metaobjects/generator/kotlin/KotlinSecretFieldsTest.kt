@@ -47,7 +47,7 @@ class KotlinSecretFieldsTest {
         val (controller, entity) = controllerAndEntity(marked = true)
         assertTrue("stripCredentials(mapper, row, \"pinHash\")" in controller, controller)
         assertFalse("tokenHash\"" in controller.substringAfter("private fun redactAccount").substringBefore("\n\n"), controller)
-        assertTrue("redactAccount(objectMapper, rowToAccount(it))" in controller, controller)
+        assertTrue("redactAccount(objectMapper, it)" in controller && "redactAccount(objectMapper, rowToAccount(row))" in controller, controller)
         assertTrue("tokenHash = row[AccountTable.tokenHash]," in controller, controller)
         assertTrue("pinHash = row[AccountTable.pinHash]," in controller, controller)
         assertFalse("JsonInclude" in entity, entity)

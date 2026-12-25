@@ -1,7 +1,9 @@
 package acme.report
 
 import org.jetbrains.exposed.sql.Column
+import org.jetbrains.exposed.sql.Expression
 import org.jetbrains.exposed.sql.Op
+import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.TextColumnType
 import org.jetbrains.exposed.sql.and
@@ -9,6 +11,7 @@ import org.jetbrains.exposed.sql.castTo
 import org.jetbrains.exposed.sql.compoundAnd
 import org.jetbrains.exposed.sql.compoundOr
 import org.jetbrains.exposed.sql.lowerCase
+import org.jetbrains.exposed.sql.or
 
 /**
  * GENERATED — the WHERE of a list: the filter tree, ANDed with the search (a case-insensitive
@@ -26,4 +29,45 @@ internal fun listWhere(query: ListQuery, columns: Map<String, Column<*>>, leaf: 
         s.fields.map { with(SqlExpressionBuilder) { columns.getValue(it).castTo<String>(TextColumnType()).lowerCase() like pattern } }.compoundOr()
     }
     return if (filter != null && search != null) filter and search else filter ?: search
+}
+
+/** GENERATED — ORDER BY pairs for the effective sort list; NULLs sort as larger. */
+internal fun listOrderBy(sorts: List<ListSort>, columns: Map<String, Column<*>>): Array<Pair<Expression<*>, SortOrder>> =
+    sorts.map { columns.getValue(it.field) to if (it.descending) SortOrder.DESC_NULLS_FIRST else SortOrder.ASC_NULLS_LAST }.toTypedArray()
+
+/**
+ * GENERATED — keyset WHERE predicate strictly after [values] under [sorts], with NULLs
+ * sorting as larger (ASC NULLS LAST, DESC NULLS FIRST).
+ */
+internal fun listKeysetWhere(
+    sorts: List<ListSort>,
+    values: List<Any?>,
+    columns: Map<String, Column<*>>,
+    nonNullFields: Set<String>,
+    compare: (field: String, op: String, value: Any) -> Op<Boolean>,
+): Op<Boolean> {
+    val branches = ArrayList<Op<Boolean>>(sorts.size)
+    for (i in sorts.indices) {
+        val s = sorts[i]
+        val v = values[i]
+        val col = columns.getValue(s.field)
+        val nullable = s.field !in nonNullFields
+        val strict: Op<Boolean> = if (s.descending) {
+            if (v == null) with(SqlExpressionBuilder) { col.isNotNull() } else compare(s.field, "lt", v)
+        } else {
+            if (v == null) continue
+            val gt = compare(s.field, "gt", v)
+            if (nullable) gt or (with(SqlExpressionBuilder) { col.isNull() }) else gt
+        }
+        val parts = ArrayList<Op<Boolean>>(i + 1)
+        for (p in 0 until i) {
+            val ps = sorts[p]
+            val pv = values[p]
+            val pcol = columns.getValue(ps.field)
+            parts.add(if (pv == null) with(SqlExpressionBuilder) { pcol.isNull() } else compare(ps.field, "eq", pv))
+        }
+        parts.add(strict)
+        branches.add(parts.compoundAnd())
+    }
+    return if (branches.isEmpty()) Op.FALSE else branches.compoundOr()
 }

@@ -242,14 +242,27 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("var q = if (where != null) $table.selectAll().where { where } else $table.selectAll()")
     }
 
-    /** ORDER BY the parsed sort, inside the transaction. NULLs sort as larger. */
-    private fun appendOrderBy(w: KotlinWriter, table: String, shortName: String, sortFields: List<String>) {
-        if (sortFields.isEmpty()) return // the parser refuses every sort, so there is nothing to order by
-        w.open("listQuery.sort?.let { sort ->")
-        w.line("val field = sort.field")
-        w.line("val dir = if (sort.descending) SortOrder.DESC_NULLS_FIRST else SortOrder.ASC_NULLS_LAST")
-        writeOrderBy(w, table, shortName, sortFields, exposedApi())
-        w.close("}")
+    /** ORDER BY the effective sort list, inside the transaction. NULLs sort as larger. */
+    private fun appendOrderBy(w: KotlinWriter, shortName: String, sortsExpr: String) {
+        w.line("if ($sortsExpr.isNotEmpty()) q = q.orderBy(*listOrderBy($sortsExpr, ${shortName}SortColumns))")
+    }
+
+    /** Primary identity field names for keyset tie-breaking and `withNext`/`after` (empty for reports and keyless projections). */
+    private fun identityFieldsOf(entity: MetaObject): List<String> {
+        if (GeneratorUtil.isReport(entity)) return emptyList()
+        val primary = entity.getIdentities(true)
+            .filterIsInstance<MetaIdentity>()
+            .firstOrNull { it.isPrimary } ?: return emptyList()
+        return KotlinGenUtil.keyFields(entity, primary)
+    }
+
+    /** Fields known to be non-null in the read model (identity fields plus non-nullable read columns). */
+    private fun nonNullFieldsOf(entity: MetaObject, identityFields: List<String>): Set<String> {
+        val out = LinkedHashSet<String>(identityFields)
+        for (f in entity.metaFields) {
+            if (!KotlinGenUtil.isNullableReadProperty(f)) out.add(f.name)
+        }
+        return out
     }
 
     /**
@@ -601,12 +614,16 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             .map { ScalarFieldSpec(it.name, it.subType, columnElementType(it), intBackedEnumType(it, entity)) }
 
         val allowlistName = "${shortName}FilterAllowlist"
+        val identityFields = identityFieldsOf(entity)
+        val nonNullFields = nonNullFieldsOf(entity, identityFields)
+        val keysetNames = (sortFields + identityFields).toSet()
+        val keysetSpecs = scalarFields.filter { it.name in keysetNames }
         // FR-018: M:N navs declared on this entity (derived junction FK fields via the
         // cross-port SSOT). Drives the GET /{id}/<relationName> traversal sub-resources.
         val m2mNavs = KotlinM2mSupport.resolve(entity, loader, providedEnums)
         val w = KotlinWriter().packageName(pkg)
         w.use(ExposedImports.core(api, "Op"))
-        w.use(ExposedImports.core(api, "SortOrder"))
+        if (m2mNavs.isNotEmpty()) w.use(ExposedImports.core(api, "SortOrder"))
         w.use(ExposedImports.core(api, "Column"))
         w.use(ExposedImports.core(api, "ResultRow"))
         // issue #390 (review fix): under 1.x, SqlExpressionBuilder is gone — every operator
@@ -615,7 +632,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // exactly what this entity's scalarFields will make emitFilterPipeline emit — see
         // v1FilterOperatorImports.
         if (api == ExposedApi.V1) {
-            for (op in v1FilterOperatorImports(scalarFields)) w.use(ExposedImports.core(api, op))
+            for (op in v1FilterOperatorImports(scalarFields, keysetSpecs)) w.use(ExposedImports.core(api, op))
         } else {
             w.use("org.jetbrains.exposed.sql.SqlExpressionBuilder")
         }
@@ -688,7 +705,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // FR-009 (#179): a filterable enum column is compared as its stored string via
         // `col.castTo<String>(TextColumnType())`; import both only when such a column exists
         // so entities without a filterable enum stay byte-identical.
-        if (scalarFields.any { needsStringCastDispatch(it.subType, it.elementType, it.intBackedEnumType) }) {
+        if (scalarFields.any { needsStringCastDispatch(it.subType, it.elementType, it.intBackedEnumType) } ||
+            keysetSpecs.any { it.elementType == "InetAddress" }
+        ) {
             w.use(ExposedImports.core(api, "TextColumnType"))
             w.use(ExposedImports.core(api, "castTo"))
         }
@@ -704,7 +723,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // FR-009: ListQueryParser does the parse; this emits the typed column comparisons.
         // #214: the filter + sort surface reads through the READ object (the view for a
         // write-through entity), so its per-field Exposed dispatch binds against `readObj`.
-        emitFilterPipeline(w, shortName, readObj, allowlistName, scalarFields)
+        emitFilterPipeline(w, shortName, readObj, allowlistName, scalarFields, keysetSpecs, identityFields, nonNullFields)
 
         appendRowToMapper(w, shortName, entity, readObj)
         appendRedactor(w, shortName, creds, strips)
@@ -740,7 +759,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val typeParam = if (guardRequired) "<A>" else ""
         w.open("class ${shortName}Controller$typeParam(${ctorParams.joinToString(", ")}) {").blank()
 
-        appendListHandler(w, shortName, readObj, sortFields, creds, listPerm)
+        appendListHandler(w, shortName, readObj, identityFields, reportExport(), creds, listPerm)
 
         appendGetHandler(w, shortName, readObj, pkFieldName, pkParamType, creds, getPerm)
 
@@ -1139,16 +1158,21 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             (listOf(baseM2mNavs) + plan.subtypes.map { subtypeM2mNavs(it) }).any { navs -> navs.any { it.targetCredentialFields.isNotEmpty() } }
         val needsMapper = anyPatchFields || rejectUnknown || strips
 
+        val identityFields = identityFieldsOf(base)
+        val nonNullFields = nonNullFieldsOf(base, identityFields)
+        val keysetNames = (sortFields + identityFields).toSet()
+        val keysetSpecs = filterSpecs.filter { it.name in keysetNames }
+        val tphNavs = baseM2mNavs + plan.subtypes.flatMap { subtypeM2mNavs(it) }
         val w = KotlinWriter().packageName(pkg)
         w.use(ExposedImports.core(api, "Op"))
         w.use(ExposedImports.core(api, "ResultRow"))
-        w.use(ExposedImports.core(api, "SortOrder"))
+        if (tphNavs.isNotEmpty()) w.use(ExposedImports.core(api, "SortOrder"))
         w.use(ExposedImports.core(api, "Column"))
         // issue #390 (review fix): see emit()'s identical comment above — same scoping,
         // against this TPH base's filterSpecs (the union of its own + every subtype's
         // scalar columns) rather than a single entity's scalarFields.
         if (api == ExposedApi.V1) {
-            for (op in v1FilterOperatorImports(filterSpecs)) w.use(ExposedImports.core(api, op))
+            for (op in v1FilterOperatorImports(filterSpecs, keysetSpecs)) w.use(ExposedImports.core(api, op))
         } else {
             w.use("org.jetbrains.exposed.sql.SqlExpressionBuilder")
         }
@@ -1217,14 +1241,15 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // FR-009 (#179): a filterable enum in the union — the discriminator included — is
         // compared as its stored string via `col.castTo<String>(TextColumnType())`; same
         // conditional imports as the vanilla controller.
-        if (filterSpecs.any { needsStringCastDispatch(it.subType, it.elementType, it.intBackedEnumType) }) {
+        if (filterSpecs.any { needsStringCastDispatch(it.subType, it.elementType, it.intBackedEnumType) } ||
+            keysetSpecs.any { it.elementType == "InetAddress" }
+        ) {
             w.use(ExposedImports.core(api, "TextColumnType"))
             w.use(ExposedImports.core(api, "castTo"))
         }
         w.use("java.time.LocalDate")
         w.use("java.time.LocalDateTime")
         w.use("java.time.LocalTime")
-        val tphNavs = baseM2mNavs + plan.subtypes.flatMap { subtypeM2mNavs(it) }
         for (line in KotlinM2mSupport.importLines(tphNavs, pkg, junction = false, dataClass = true)) {
             w.use("$line")
         }
@@ -1235,7 +1260,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         appendKnownFields(w, shortName, base.metaFields.map { it.name } + plan.subtypes.flatMap { st -> st.entity.metaFields.map { it.name } })
         // FR-009 filter pipeline over the UNION columns (parse + per-field Exposed Op dispatch),
         // shared by the polymorphic + per-subtype list handlers — matches the Python/TS TPH lanes.
-        emitFilterPipeline(w, shortName, table, allowlistName, filterSpecs)
+        emitFilterPipeline(w, shortName, table, allowlistName, filterSpecs, keysetSpecs, identityFields, nonNullFields)
 
         // rowTo<Base>: union ResultRow → data class
         w.line("/** GENERATED — map an Exposed ResultRow to the union $shortName data class. */")
@@ -1279,28 +1304,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
 
         // polymorphic list
-        w.line("@GetMapping")
-        w.open("fun list(")
-        w.line("@RequestParam(required = false, name = \"withCount\") withCount: Int?,")
-        w.line("request: HttpServletRequest,")
-        reopenCheckedHandler(w, "ResponseEntity<Any>", baseListPerm)
-        appendParse(w, shortName, "ResponseEntity.badRequest().body(parsed.error.body() as Any)")
-        appendLimitGuard(w)
-        openTransactionBody(w)
-        appendWhere(w, table, shortName)
-        appendOrderBy(w, table, shortName, sortFields)
-        w.line("val total: Long = if (withCount == 1) q.count() else -1L")
-        // issue #390: Exposed 1.x's Query.limit(count) dropped the 0.x 2-arg
-        // limit(count, offset) overload — offset is now its OWN chained call.
-        if (api == ExposedApi.V1) {
-            w.line("val rows = q.limit(listQuery.limit?.toInt() ?: ${defaultLimit()}).offset(listQuery.offset ?: 0L).map { ${wireRow(shortName, creds, "it")} }")
-        } else {
-            w.line("val rows = q.limit(listQuery.limit?.toInt() ?: ${defaultLimit()}, listQuery.offset ?: 0L).map { ${wireRow(shortName, creds, "it")} }")
-        }
-        w.line("if (withCount == 1) ResponseEntity.ok(mapOf(\"rows\" to rows, \"total\" to total) as Any)")
-        w.line("else ResponseEntity.ok(rows as Any)")
-        closeCheckedHandler(w)
-        w.blank()
+        appendListHandler(w, shortName, table, identityFields, reportExport(), creds, baseListPerm)
 
         // polymorphic get
         w.line("@GetMapping(\"/{id}\")")
@@ -1343,25 +1347,41 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // per-subtype list (discriminator scope AND'd with the FR-009 filter)
             w.line("@GetMapping(\"/$seg\")")
             w.open("fun list$sfx(")
+            w.line("@RequestParam(required = false, name = \"withCount\") withCount: Int?,")
             w.line("request: HttpServletRequest,")
             reopenCheckedHandler(w, "ResponseEntity<Any>", stListPerm)
             appendParse(w, shortName, "ResponseEntity.badRequest().body(parsed.error.body() as Any)")
             appendLimitGuard(w)
+            w.line("val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, ${shortName}IdentityFields)")
+            w.open("val keyset: Op<Boolean>? = if (listQuery.after != null) {")
+            w.line("val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, ${shortName}NonNullFields)")
+            w.indented { w.line("?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)") }
+            w.line("try { listKeysetWhere(effectiveSorts, afterValues, ${shortName}SortColumns, ${shortName}NonNullFields, ::${shortName}KeysetOp) }")
+            w.indented { w.line("catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }") }
+            w.close("} else null")
             openTransactionBody(w)
             w.line("val whereOp = listWhere(listQuery, ${shortName}SearchColumns, ::${shortName}LeafOp)")
-            w.open("var q = $table.selectAll().where {")
-            w.line("val d = $table.${plan.discriminatorField} eq $disc")
-            w.line("if (whereOp != null) d and whereOp else d")
-            w.close("}")
-            appendOrderBy(w, table, shortName, sortFields)
-            // issue #390: Exposed 1.x's Query.limit(count) dropped the 0.x 2-arg
-        // limit(count, offset) overload — offset is now its OWN chained call.
-        if (api == ExposedApi.V1) {
-            w.line("val rows = q.limit(listQuery.limit?.toInt() ?: ${defaultLimit()}).offset(listQuery.offset ?: 0L).map { ${wireRow(shortName, creds, "it")} }")
-        } else {
-            w.line("val rows = q.limit(listQuery.limit?.toInt() ?: ${defaultLimit()}, listQuery.offset ?: 0L).map { ${wireRow(shortName, creds, "it")} }")
-        }
-            w.line("ResponseEntity.ok(rows as Any)")
+            w.line("val discOp = $table.${plan.discriminatorField} eq $disc")
+            w.line("val baseWhere = if (whereOp != null) discOp and whereOp else discOp")
+            w.line("val baseQ = $table.selectAll().where { baseWhere }")
+            w.line("val total: Long? = if (withCount == 1) baseQ.count() else null")
+            w.line("var q = if (keyset != null) $table.selectAll().where { baseWhere and keyset } else baseQ")
+            appendOrderBy(w, shortName, "effectiveSorts")
+            w.line("val effectiveLimit = listQuery.limit?.toInt() ?: ${defaultLimit()}")
+            w.line("val effectiveOffset = listQuery.offset ?: 0L")
+            w.line("val wantMore = listQuery.withMore")
+            w.line("val wantNext = listQuery.withNext || listQuery.after != null")
+            w.line("val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit")
+            if (api == ExposedApi.V1) {
+                w.line("val rawRows = q.limit(fetchLimit).offset(effectiveOffset).map { rowTo${shortName}(it) }")
+            } else {
+                w.line("val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowTo${shortName}(it) }")
+            }
+            w.line("val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit")
+            w.line("val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows")
+            w.line("val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { ${shortName}KeyValue(pageRows.last(), it.field) }) else null")
+            val wireList = if (creds.isEmpty()) "pageRows" else "pageRows.map { redact${shortName}(objectMapper, it) }"
+            w.line("ResponseEntity.ok(ListMarker.pageBody($wireList, total, if (wantMore) hasMore else null, wantNext, nextMarker))")
             closeCheckedHandler(w)
             w.blank()
 
@@ -1791,8 +1811,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * band admits it. Returns empty for an empty [fields] (no per-field arm, hence no operator, is
      * ever emitted — the comparison function still compiles on `and` alone).
      */
-    private fun v1FilterOperatorImports(fields: List<ScalarFieldSpec>): List<String> {
-        if (fields.isEmpty()) return emptyList()
+    private fun v1FilterOperatorImports(
+        fields: List<ScalarFieldSpec>,
+        keysetSpecs: List<ScalarFieldSpec> = emptyList(),
+    ): List<String> {
+        if (fields.isEmpty() && keysetSpecs.isEmpty()) return emptyList()
         val ops = sortedSetOf("eq", "isNull", "isNotNull")
         for (f in fields) {
             val band = fieldFilterBand(f.subType, f.intBackedEnumType)
@@ -1803,13 +1826,17 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             }
             if (FilterOps.FILTER_OP_LIKE in band) ops += "like"
         }
+        if (keysetSpecs.isNotEmpty()) {
+            ops += "greater"; ops += "less"
+        }
         return ops.toList()
     }
 
     /**
      * Emit the entity's half of the filter pipeline: `<Entity>FilterPredicate`, `<Entity>LeafOp`
-     * (operand conversion, then one comparison arm per column) and the searched columns.
-     * The parse is the emitted `ListQueryParser`.
+     * (operand conversion, then one comparison arm per column), the searched columns, and the
+     * sort/keyset helpers (`<Entity>SortColumns`, `<Entity>IdentityFields`, `<Entity>NonNullFields`,
+     * `<Entity>KeysetOp`, `<Entity>KeyValue`). The parse is the emitted `ListQueryParser`.
      */
     protected open fun emitFilterPipeline(
         w: KotlinWriter,
@@ -1817,6 +1844,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         tableObjectName: String,
         allowlistName: String,
         scalarFields: List<ScalarFieldSpec>,
+        keysetSpecs: List<ScalarFieldSpec> = emptyList(),
+        identityFields: List<String> = emptyList(),
+        nonNullFields: Set<String> = emptySet(),
     ) {
         val api = exposedApi()
         w.line("/** GENERATED — one leaf with its value in the column's own type. */")
@@ -1873,6 +1903,103 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             ),
         )
         w.blank()
+
+        val distinctKeyset = keysetSpecs.distinctBy { it.name }
+        w.line(
+            "private val ${shortName}SortColumns: Map<String, Column<*>> = ",
+            if (distinctKeyset.isEmpty()) "emptyMap()"
+            else KotlinWriter.call(
+                "mapOf",
+                *distinctKeyset.map {
+                    "\"${it.name}\" to $tableObjectName.${KotlinNaming.safeColumnProperty(it.name, api)}"
+                }.toTypedArray(),
+            ),
+        )
+        w.line(
+            "private val ${shortName}IdentityFields: List<String> = ",
+            if (identityFields.isEmpty()) "emptyList()"
+            else KotlinWriter.call("listOf", *identityFields.map { KotlinWriter.str(it) }.toTypedArray()),
+        )
+        w.line(
+            "private val ${shortName}NonNullFields: Set<String> = ",
+            if (nonNullFields.isEmpty()) "emptySet()"
+            else KotlinWriter.call("setOf", *nonNullFields.map { KotlinWriter.str(it) }.toTypedArray()),
+        )
+        w.blank()
+
+        if (identityFields.isNotEmpty()) {
+            w.open("private fun ${shortName}KeysetOp(field: String, op: String, value: Any): Op<Boolean> {")
+            if (api != ExposedApi.V1) w.open("return with(SqlExpressionBuilder) {")
+            w.open(if (api == ExposedApi.V1) "return when (field) {" else "when (field) {")
+            for (spec in distinctKeyset) {
+                emitKeysetDispatchArm(w, tableObjectName, spec)
+            }
+            w.line("else -> throw IllegalArgumentException(\"$shortName: unknown sort key: \" + field)")
+            w.close("}")
+            if (api != ExposedApi.V1) w.close("}")
+            w.close("}").blank()
+
+            w.open("private fun ${shortName}KeyValue(row: $shortName, field: String): Any? {")
+            w.open("val raw: Any? = when (field) {")
+            for (spec in distinctKeyset) {
+                w.line("\"${spec.name}\" -> row.${spec.name}")
+            }
+            w.line("else -> error(\"$shortName: key field not mapped: \" + field)")
+            w.close("}")
+            w.open("return when (raw) {")
+            w.line("null, is Boolean, is Int, is Long, is Double, is Float, is String -> raw")
+            if (scalarFields.any { it.elementType == "BigDecimal" }) {
+                w.line("is BigDecimal -> if (raw.signum() == 0) \"0\" else raw.stripTrailingZeros().toPlainString()")
+            }
+            if (scalarFields.any { it.subType == EnumField.SUBTYPE_ENUM }) {
+                w.line("is Enum<*> -> raw.name")
+            }
+            if (scalarFields.any { it.elementType == "Duration" }) {
+                w.line("is Duration -> MetaDurationWire.format(raw)")
+            }
+            if (scalarFields.any { it.elementType == "InetAddress" }) {
+                w.line("is InetAddress -> raw.hostAddress")
+            }
+            w.line("else -> raw.toString()")
+            w.close("}")
+            w.close("}").blank()
+        }
+    }
+
+    private fun emitKeysetDispatchArm(w: KotlinWriter, tableObjectName: String, spec: ScalarFieldSpec) {
+        val column = "$tableObjectName.${KotlinNaming.safeColumnProperty(spec.name, exposedApi())}"
+        if (spec.intBackedEnumType != null) {
+            w.open("\"${spec.name}\" -> {")
+            w.line("val v = ${spec.intBackedEnumType}.entries.firstOrNull { it.name == (value as String) } ?: throw IllegalArgumentException(\"unknown enum\")")
+            w.line("when (op) { \"eq\" -> $column eq v; \"gt\" -> $column greater v; \"lt\" -> $column less v; else -> error(op) }")
+            w.close("}")
+            return
+        }
+        val isStringEnum = spec.subType == EnumField.SUBTYPE_ENUM
+        val isInet = spec.elementType == "InetAddress"
+        val col = if (isStringEnum || isInet) "$column.castTo<String>(TextColumnType())" else column
+        val conv = when {
+            isStringEnum || isInet -> "value as String"
+            spec.elementType == "Int" -> "when (value) { is Long -> Math.toIntExact(value); is Int -> value; else -> throw IllegalArgumentException(\"not int\") }"
+            spec.elementType == "Long" -> "when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException(\"not long\") }"
+            spec.elementType == "Double" -> "(value as Number).toDouble()"
+            spec.elementType == "Float" -> "(value as Number).toFloat()"
+            spec.elementType == "BigDecimal" -> "BigDecimal(value.toString())"
+            spec.elementType == "Boolean" -> "value as Boolean"
+            spec.elementType == "String" -> "value as String"
+            spec.elementType == "Instant" -> "ValueFormat.instant(value as String)"
+            spec.elementType == "LocalDateTime" -> "ValueFormat.localDateTime(value as String)"
+            spec.elementType == "LocalDate" -> "LocalDate.parse(value as String)"
+            spec.elementType == "LocalTime" -> "LocalTime.parse(value as String)"
+            spec.elementType == "UUID" -> "UUID.fromString(value as String)"
+            spec.elementType == "Duration" -> "MetaDurationWire.parse(value as String)"
+            spec.elementType == "URI" -> "URI.create(value as String)"
+            else -> "value as ${spec.elementType}"
+        }
+        w.open("\"${spec.name}\" -> {")
+        w.line("val v = $conv")
+        w.line("when (op) { \"eq\" -> $col eq v; \"gt\" -> $col greater v; \"lt\" -> $col less v; else -> error(op) }")
+        w.close("}")
     }
 
     /** The Kotlin expression turning a parsed operand (`it`) into [spec]'s column type, or null when it already is one. */
@@ -2261,6 +2388,10 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 )
             }
         val allowlistName = "${shortName}FilterAllowlist"
+        val identityFields = identityFieldsOf(entity)
+        val nonNullFields = nonNullFieldsOf(entity, identityFields)
+        val keysetNames = (sortFields + identityFields).toSet()
+        val keysetSpecs = scalarFields.filter { it.name in keysetNames }
         // "report" or "projection", for generated prose only.
         val noun = KotlinNaming.readOnlyNoun(entity)
 
@@ -2274,12 +2405,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // Validator, DeleteMapping / RequestBody, and the constraint @ExceptionHandler).
         // Kept in the same order so a reader diffing the two files sees only the absences.
         w.use(ExposedImports.core(api, "Op"))
-        w.use(ExposedImports.core(api, "SortOrder"))
         w.use(ExposedImports.core(api, "Column"))
         w.use(ExposedImports.core(api, "ResultRow"))
         // issue #390 (review fix): see emit()'s identical comment above.
         if (api == ExposedApi.V1) {
-            for (op in v1FilterOperatorImports(scalarFields)) w.use(ExposedImports.core(api, op))
+            for (op in v1FilterOperatorImports(scalarFields, keysetSpecs)) w.use(ExposedImports.core(api, op))
         } else {
             w.use("org.jetbrains.exposed.sql.SqlExpressionBuilder")
         }
@@ -2321,7 +2451,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (scalarFields.any { it.elementType == "Duration" }) {
             w.use("java.time.Duration")
         }
-        if (scalarFields.any { needsStringCastDispatch(it.subType, it.elementType, it.intBackedEnumType) }) {
+        if (scalarFields.any { needsStringCastDispatch(it.subType, it.elementType, it.intBackedEnumType) } ||
+            keysetSpecs.any { it.elementType == "InetAddress" }
+        ) {
             w.use(ExposedImports.core(api, "TextColumnType"))
             w.use(ExposedImports.core(api, "castTo"))
         }
@@ -2330,7 +2462,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.use("java.time.LocalTime")
         w.blank()
 
-        emitFilterPipeline(w, shortName, readObj, allowlistName, scalarFields)
+        emitFilterPipeline(w, shortName, readObj, allowlistName, scalarFields, keysetSpecs, identityFields, nonNullFields)
         appendRowToMapper(w, shortName, entity, readObj)
         appendRedactor(w, shortName, creds, creds.isNotEmpty())
 
@@ -2359,9 +2491,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         else w.open("class ${shortName}Controller {").blank()
 
         if (GeneratorUtil.isReport(entity)) {
-            appendReportListHandler(w, shortName, readObj, sortFields, reportMaxRows(), reportExport(), creds, listPerm)
+            appendReportListHandler(w, shortName, readObj, reportMaxRows(), reportExport(), creds, listPerm)
         } else {
-            appendListHandler(w, shortName, readObj, sortFields, creds, listPerm)
+            appendListHandler(w, shortName, readObj, identityFields, reportExport(), creds, listPerm)
         }
         if (hasItem) {
             appendGetHandler(w, shortName, readObj, pkFieldName, pkParamType, creds, getPerm)
@@ -2435,41 +2567,138 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.close(")").blank()
     }
 
-    /** GET (list) — pagination + sort + withCount + the FR-009 filter operators. */
+    /** GET (list) — pagination + multi-sort + withCount/withMore/withNext/after + optional CSV export + FR-009 filters. */
     private fun appendListHandler(
-        w: KotlinWriter, shortName: String, readObj: String, sortFields: List<String>,
+        w: KotlinWriter, shortName: String, readObj: String, identityFields: List<String>,
+        export: Boolean,
         creds: Collection<String> = emptyList(),
         permission: String? = null,
     ) {
         val api = exposedApi()
-        // List handler — pagination + sort + withCount + FR-009 filter operators.
-        //
-        // The filter reads `request.queryString` raw rather than Spring's parameter map:
-        // Tomcat drops a parameter holding a malformed escape, which silently unfiltered
-        // the list (see ListQueryParser).
+        val bad = if (export) "jsonBadRequest(" else "ResponseEntity.badRequest().body("
+        val okBody = if (export) "jsonOk(" else "ResponseEntity.ok("
+        val reserved = if (export) ", reserved = setOf(\"format\")" else ""
         w.line("@GetMapping")
         w.open("fun list(")
-        w.line("@RequestParam(required = false, name = \"withCount\") withCount: Int?,")
+        if (export) {
+            w.line("@RequestParam(required = false, name = \"withCount\") withCount: String?,")
+            w.line("@RequestParam(required = false, name = \"format\") format: String?,")
+        } else {
+            w.line("@RequestParam(required = false, name = \"withCount\") withCount: Int?,")
+        }
         w.line("request: HttpServletRequest,")
-        reopenCheckedHandler(w, "ResponseEntity<Any>", permission)
-        appendParse(w, shortName, "ResponseEntity.badRequest().body(parsed.error.body() as Any)")
-        appendLimitGuard(w)
+        if (export) {
+            if (permission == null) {
+                w.close("): ResponseEntity<Any> =")
+                w.indented { w.line("if (format != null) export(format, withCount, request)") }
+                w.indented { w.line("else listRows(withCount, request)") }.blank()
+            } else {
+                w.reopen("): ResponseEntity<Any> {")
+                w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
+                w.line("return if (format != null) export(format, withCount, request)")
+                w.indented { w.line("else listRows(withCount, request)") }
+                w.close("}").blank()
+            }
+            w.open("private fun listRows(")
+            w.line("withCount: String?, request: HttpServletRequest,")
+            w.reopen("): ResponseEntity<Any> {")
+        } else {
+            reopenCheckedHandler(w, "ResponseEntity<Any>", permission)
+        }
+        val withCountOne = if (export) "withCount == \"1\"" else "withCount == 1"
+        appendParse(w, shortName, "${bad}parsed.error.body() as Any)", reserved)
+        val maxLimit = apiSettings.pagination()?.maxLimit() ?: ApiSettings.DEFAULT_MAX_PAGE_LIMIT
+        w.line("if ((listQuery.limit ?: 0L) > ${maxLimit}L) return ${bad}${limitTooLargeBodyExpr(maxLimit)})")
+        if (identityFields.isEmpty()) {
+            w.line("if (listQuery.after != null) return ${bad}ListQueryParser.noIdentity(\"after\").body() as Any)")
+            w.line("if (listQuery.withNext) return ${bad}ListQueryParser.noIdentity(\"withNext\").body() as Any)")
+            w.line("val effectiveSorts = listQuery.sorts")
+        } else {
+            w.line("val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, ${shortName}IdentityFields)")
+            w.open("val keyset: Op<Boolean>? = if (listQuery.after != null) {")
+            w.line("val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, ${shortName}NonNullFields)")
+            w.indented { w.line("?: return ${bad}ListQueryParser.brokenMarker(listQuery.after).body() as Any)") }
+            w.line("try { listKeysetWhere(effectiveSorts, afterValues, ${shortName}SortColumns, ${shortName}NonNullFields, ::${shortName}KeysetOp) }")
+            w.indented { w.line("catch (_: RuntimeException) { return ${bad}ListQueryParser.brokenMarker(listQuery.after).body() as Any) }") }
+            w.close("} else null")
+        }
         openTransactionBody(w)
-        appendWhere(w, readObj, shortName)
-        appendOrderBy(w, readObj, shortName, sortFields)
-        w.line("val total: Long = if (withCount == 1) q.count() else -1L")
+        w.line("val where = listWhere(listQuery, ${shortName}SearchColumns, ::${shortName}LeafOp)")
+        w.line("val baseQ = if (where != null) $readObj.selectAll().where { where } else $readObj.selectAll()")
+        w.line("val total: Long? = if ($withCountOne) baseQ.count() else null")
+        if (identityFields.isEmpty()) {
+            w.line("var q = baseQ")
+        } else {
+            w.line("var q = if (keyset != null) $readObj.selectAll().where { if (where != null) where and keyset else keyset } else baseQ")
+        }
+        appendOrderBy(w, shortName, "effectiveSorts")
         w.line("val effectiveLimit = listQuery.limit?.toInt() ?: ${defaultLimit()}")
         w.line("val effectiveOffset = listQuery.offset ?: 0L")
-        // issue #390: see the vanilla/TPH controllers' identical comment above.
+        w.line("val wantMore = listQuery.withMore")
+        w.line("val wantNext = listQuery.withNext || listQuery.after != null")
+        w.line("val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit")
         if (api == ExposedApi.V1) {
-            w.line("val rows = q.limit(effectiveLimit).offset(effectiveOffset).map { ${wireRow(shortName, creds, "it")} }")
+            w.line("val rawRows = q.limit(fetchLimit).offset(effectiveOffset).map { rowTo${shortName}(it) }")
         } else {
-            w.line("val rows = q.limit(effectiveLimit, effectiveOffset).map { ${wireRow(shortName, creds, "it")} }")
+            w.line("val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowTo${shortName}(it) }")
         }
-        w.line("if (withCount == 1) ResponseEntity.ok(mapOf(\"rows\" to rows, \"total\" to total) as Any)")
-        w.line("else ResponseEntity.ok(rows as Any)")
+        w.line("val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit")
+        w.line("val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows")
+        if (identityFields.isEmpty()) {
+            w.line("val nextMarker: String? = null")
+        } else {
+            w.line("val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { ${shortName}KeyValue(pageRows.last(), it.field) }) else null")
+        }
+        val wireList = if (creds.isEmpty()) "pageRows" else "pageRows.map { redact${shortName}(objectMapper, it) }"
+        w.line("${okBody}ListMarker.pageBody($wireList, total, if (wantMore) hasMore else null, wantNext, nextMarker))")
         closeCheckedHandler(w)
         w.blank()
+        if (export) appendEntityExportHandler(w, shortName, readObj)
+    }
+
+    /** `GET ?format=csv` on an entity or projection list, wired when `report-export` is in the run. */
+    private fun appendEntityExportHandler(w: KotlinWriter, shortName: String, readObj: String) {
+        val api = exposedApi()
+        val x = "${shortName}Export"
+        w.open("private fun export(")
+        w.line("format: String, withCount: String?, request: HttpServletRequest,")
+        w.reopen("): ResponseEntity<Any> {")
+        w.line("val maxRows = $x.MAX_ROWS")
+        w.line("if (!$x.isFormat(format)) return jsonBadRequest($x.invalidFormat())")
+        w.line("if ($x.isTruthy(withCount)) return jsonBadRequest($x.withCountRefused())")
+        appendParse(w, shortName, "jsonBadRequest(parsed.error.body())", ", reserved = setOf(\"format\")")
+        w.line("if (listQuery.withMore) return jsonBadRequest($x.withPagingRefused(\"withMore\"))")
+        w.line("if (listQuery.withNext) return jsonBadRequest($x.withPagingRefused(\"withNext\"))")
+        w.line("if (listQuery.after != null) return jsonBadRequest($x.withPagingRefused(\"after\"))")
+        w.open("if (listQuery.limit != null) {")
+        w.line("if (listQuery.limit == 0L) return jsonBadRequest(mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"limit\", \"value\" to \"0\", \"expected\" to \"an integer from 1 to \$maxRows\"))")
+        w.line("if (listQuery.limit > maxRows) return jsonBadRequest($x.tooLarge())")
+        w.close("}")
+        openTransactionBody(w)
+        appendWhere(w, readObj, shortName)
+        w.line("val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, ${shortName}IdentityFields)")
+        appendOrderBy(w, shortName, "effectiveSorts")
+        w.line("val requestedLimit = listQuery.limit?.toInt()")
+        w.line("val effectiveLimit = requestedLimit ?: (maxRows + 1)")
+        w.line("val effectiveOffset = listQuery.offset ?: 0L")
+        if (api == ExposedApi.V1) {
+            w.line("val rows = q.limit(effectiveLimit).offset(effectiveOffset).map { rowTo${shortName}(it) }")
+        } else {
+            w.line("val rows = q.limit(effectiveLimit, effectiveOffset).map { rowTo${shortName}(it) }")
+        }
+        w.line("if (requestedLimit == null && rows.size > maxRows) return@transaction jsonBadRequest($x.tooLarge())")
+        w.line("ResponseEntity.ok()")
+        w.indented {
+            w.line(".header(\"Content-Disposition\", $x.contentDisposition(format))")
+            w.line(".header(\"Content-Type\", $x.contentType(format))")
+            w.line(".body($x.csv(rows) as Any)")
+        }
+        closeCheckedHandler(w)
+        w.blank()
+        w.line("private fun jsonBadRequest(body: Any): ResponseEntity<Any> =")
+        w.indented { w.line("ResponseEntity.badRequest().contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(body)") }.blank()
+        w.line("private fun jsonOk(body: Any): ResponseEntity<Any> =")
+        w.indented { w.line("ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(body)") }.blank()
     }
 
     /**
@@ -2481,15 +2710,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * mounts use. The bounds arrive as text so this handler, not Spring, decides what a bad one answers.
      */
     private fun appendReportListHandler(
-        w: KotlinWriter, shortName: String, readObj: String, sortFields: List<String>, maxRows: Int,
+        w: KotlinWriter, shortName: String, readObj: String, maxRows: Int,
         export: Boolean, creds: Collection<String> = emptyList(),
         permission: String? = null,
     ) {
         val api = exposedApi()
-        // With the export branch wired, no answer of the list route consults Accept (the selector
-        // is ?format): every body carries an explicit application/json, which Spring honours
-        // instead of negotiating against the request's Accept header. Without it the handler
-        // is byte-identical to a project that never wired the feature.
         val bad = if (export) "jsonBadRequest(" else "ResponseEntity.badRequest().body("
         val okBody = if (export) "jsonOk(" else "ResponseEntity.ok("
         w.line("@GetMapping")
@@ -2497,8 +2722,6 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("@RequestParam(required = false) limit: String?,")
         w.line("@RequestParam(required = false) offset: String?,")
         if (export) {
-            // Text, not Int: an export request spells the flag "true" as well as "1", and this
-            // handler, not Spring's conversion, decides what each answers.
             w.line("@RequestParam(required = false, name = \"withCount\") withCount: String?,")
             w.line("@RequestParam(required = false, name = \"format\") format: String?,")
         } else {
@@ -2536,36 +2759,33 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("val effectiveOffset: Long = if (offset == null) 0L else offset.toLongOrNull()?.takeIf { it >= 0 }")
         w.indented { w.line("?: return ${bad}mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"offset\", \"value\" to offset, \"expected\" to \"a non-negative integer (0 or more)\") as Any)") }
         appendParse(w, shortName, "${bad}parsed.error.body() as Any)", if (export) ", reserved = setOf(\"format\")" else "")
+        w.line("if (listQuery.after != null) return ${bad}ListQueryParser.noIdentity(\"after\").body() as Any)")
+        w.line("if (listQuery.withNext) return ${bad}ListQueryParser.noIdentity(\"withNext\").body() as Any)")
         openTransactionBody(w)
         appendWhere(w, readObj, shortName)
-        appendOrderBy(w, readObj, shortName, sortFields)
-        w.line("val total: Long = if ($withCountOne) q.count() else -1L")
-        w.line("val effectiveLimit = requestedLimit ?: (maxRows + 1)")
+        appendOrderBy(w, shortName, "listQuery.sorts")
+        w.line("val total: Long? = if ($withCountOne) q.count() else null")
+        w.line("val wantMore = listQuery.withMore")
+        w.line("val effectiveLimit = if (requestedLimit != null) (if (wantMore) requestedLimit + 1 else requestedLimit) else (maxRows + 1)")
         if (api == ExposedApi.V1) {
-            w.line("val rows = q.limit(effectiveLimit).offset(effectiveOffset).map { ${wireRow(shortName, creds, "it")} }")
+            w.line("val rawRows = q.limit(effectiveLimit).offset(effectiveOffset).map { ${wireRow(shortName, creds, "it")} }")
         } else {
-            w.line("val rows = q.limit(effectiveLimit, effectiveOffset).map { ${wireRow(shortName, creds, "it")} }")
+            w.line("val rawRows = q.limit(effectiveLimit, effectiveOffset).map { ${wireRow(shortName, creds, "it")} }")
         }
-        w.line("if (requestedLimit == null && rows.size > maxRows) return@transaction tooLarge")
-        w.line("if ($withCountOne) ${okBody}mapOf(\"rows\" to rows, \"total\" to total) as Any)")
-        w.line("else ${okBody}rows as Any)")
+        w.line("if (requestedLimit == null && rawRows.size > maxRows) return@transaction tooLarge")
+        w.line("val hasMore = wantMore && requestedLimit != null && rawRows.size > requestedLimit")
+        w.line("val rows = if (hasMore) rawRows.take(requestedLimit!!) else rawRows")
+        w.line("${okBody}ListMarker.pageBody(rows, total, if (wantMore) hasMore else null, false, null))")
         closeCheckedHandler(w)
         w.blank()
-        if (export) appendReportExportHandler(w, shortName, readObj, sortFields, creds)
+        if (export) appendReportExportHandler(w, shortName, readObj, creds)
     }
 
     /**
-     * `GET ?format=csv|json|xml` of a report, the `report-export` branch of the list route. The
-     * same sort and filter parsing, allowlists and 400 envelopes as the list; the differences are
-     * the cap and the body. An absent `limit` reads every row up to `<Report>Export.MAX_ROWS` (one
-     * more row is read to tell the cap from more than the cap, and the answer is
-     * `export_too_large` before a byte is written); an explicit `limit` above the cap is the same
-     * refusal, and one within it pages. With a format the export cap governs and
-     * `report_too_large` never answers. `withCount` is refused with CSV and XML; a JSON export with
-     * `withCount=1` is the list route's `{ rows, total }` envelope. `Accept` is never read.
+     * `GET ?format=csv|json|xml` of a report, the `report-export` branch of the list route.
      */
     private fun appendReportExportHandler(
-        w: KotlinWriter, shortName: String, readObj: String, sortFields: List<String>,
+        w: KotlinWriter, shortName: String, readObj: String,
         creds: Collection<String> = emptyList(),
     ) {
         val api = exposedApi()
@@ -2586,9 +2806,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("val effectiveOffset: Long = if (offset == null) 0L else offset.toLongOrNull()?.takeIf { it >= 0 }")
         w.indented { w.line("?: return jsonBadRequest(mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"offset\", \"value\" to offset, \"expected\" to \"a non-negative integer (0 or more)\"))") }
         appendParse(w, shortName, "jsonBadRequest(parsed.error.body())", ", reserved = setOf(\"format\")")
+        w.open("if (format != \"json\") {")
+        w.line("if (listQuery.withMore) return jsonBadRequest($x.withPagingRefused(\"withMore\"))")
+        w.line("if (listQuery.withNext) return jsonBadRequest($x.withPagingRefused(\"withNext\"))")
+        w.line("if (listQuery.after != null) return jsonBadRequest($x.withPagingRefused(\"after\"))")
+        w.close("}")
         openTransactionBody(w)
         appendWhere(w, readObj, shortName)
-        appendOrderBy(w, readObj, shortName, sortFields)
+        appendOrderBy(w, shortName, "listQuery.sorts")
         w.line("val total: Long = if (withCount == \"1\") q.count() else -1L")
         w.line("val effectiveLimit = requestedLimit ?: (maxRows + 1)")
         if (api == ExposedApi.V1) {
@@ -2678,32 +2903,4 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         PackageMapping.splitFqn(md.name).first.replace('.', '/')
     override fun getSingleOutputFilename(md: MetaObject): String =
         KotlinNaming.controllerName(PackageMapping.splitFqn(md.name).second) + ".kt"
-}
-
-/**
- * Writes the `q = q.orderBy(...)` statement whose `when` resolves a sort FIELD NAME to its Exposed column.
- *
- * Deliberately NOT `$table.columns.first { it.name == field }`. Exposed's `Column.name` is
- * the PHYSICAL SQL identifier — `created_at` under the default snake_case strategy — while
- * the query string carries the METADATA field name, `createdAt`. Comparing the two threw
- * `NoSuchElementException: Collection contains no element matching the predicate` out of the
- * request handler, i.e. an HTTP 500 on `?sort=<field>` for every multi-word sortable field.
- * The api-contract corpus never caught it because its only sort scenario sorted on `name`,
- * a single word where both spellings coincide.
- *
- * The dispatch pairs each name with `$table.<prop>` using the SAME
- * [KotlinNaming.safeColumnProperty] the table generator uses to emit that property, so the
- * two cannot drift, and `@column` overrides need no special case — the reference is the
- * property itself, never a name string.
- *
- * The `else` arm is unreachable by construction: the sort allowlist (the generated `SORT` rules)
- * gates against is built from this same `sortFields` list. It throws rather than returning
- * `null` so a future divergence between the two surfaces a generator bug instead of
- * answering a valid request with a 400.
- */
-private fun writeOrderBy(w: KotlinWriter, tableVar: String, shortName: String, sortFields: List<String>, api: ExposedApi) {
-    w.block("q = q.orderBy(when (field) {", "} to dir)") {
-        for (name in sortFields) w.line("\"$name\" -> $tableVar.${KotlinNaming.safeColumnProperty(name, api)}")
-        w.line("else -> error(\"$shortName: sort field has no column (generator drift): \" + field)")
-    }
 }

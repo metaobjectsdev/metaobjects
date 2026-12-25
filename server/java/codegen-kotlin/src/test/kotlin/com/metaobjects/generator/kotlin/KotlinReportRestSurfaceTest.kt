@@ -313,9 +313,9 @@ class KotlinReportRestSurfaceTest {
         assertTrue("StoreTotalsFilterAllowlist.RULES" in src, src)
         assertTrue("StoreTotalsFilterAllowlist.SORT" in src, src)
         // Every derived field is sortable.
-        assertTrue("\"purchases\" -> StoreTotalsTable.purchases" in src, src)
-        assertTrue("\"buyers\" -> StoreTotalsTable.buyers" in src, src)
-        assertTrue("\"revenue\" -> StoreTotalsTable.revenue" in src, src)
+        assertTrue("\"purchases\" to StoreTotalsTable.purchases" in src, src)
+        assertTrue("\"buyers\" to StoreTotalsTable.buyers" in src, src)
+        assertTrue("\"revenue\" to StoreTotalsTable.revenue" in src, src)
         // No write path, and the prose names what it is.
         for (write in listOf(".insert", ".update", "deleteWhere", "RequestBody", "Validator")) {
             assertFalse(write in src, "$write in:\n$src")
@@ -349,7 +349,7 @@ class KotlinReportRestSurfaceTest {
         val src = files.getValue("acme/shop/SaleTotalsController.kt")
         assertTrue("    source = row[SaleTotalsTable.sourceColumn],\n" in src, src)
         assertTrue("\"eq\" -> SaleTotalsTable.sourceColumn eq (p.value as String)" in src, src)
-        assertTrue("\"source\" -> SaleTotalsTable.sourceColumn\n" in src, src)
+        assertTrue("\"source\" to SaleTotalsTable.sourceColumn" in src, src)
         assertFalse("SaleTotalsTable.source]" in src || "SaleTotalsTable.source " in src, src)
     }
 
