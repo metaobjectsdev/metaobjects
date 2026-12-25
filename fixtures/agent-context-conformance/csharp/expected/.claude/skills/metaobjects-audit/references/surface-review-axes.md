@@ -214,20 +214,22 @@ The full hunt for each axis of Phase 1b (Partial / Deep path). Each axis runs in
   status column and list the unguarded ones; also state whether the allowed `from` states are
   written down anywhere, because a rule held only in scattered `WHERE` clauses is a second
   source of truth.
-  **The remedy never uses raw SQL.** Raw SQL spells the table, the column and the enum member by
+  **The remedy never types a name into SQL.** Hand-written SQL spells the table, the column and the enum member by
   hand, and those names drift. At a minimum the guarded write references the generated constants
   for the table, the field and the enum member; ideally it goes through the port's ORM, which
   carries them as typed handles, with the constraints the model already generates (the enum's
   `CHECK`) behind it. Per port the guard is a predicate on the current value inside the ORM
   update: Drizzle / Kysely `.where(and(eq(t.id, id), eq(t.status, <from>)))` on TypeScript;
-  SQLAlchemy `update(T).where(T.id == id, T.status == <from>)` or the `ObjectManager` on Python;
-  OMDB or the generated repository, or a JPA modifying query over entity attributes, on Java;
+  the project's own ORM on Python (SQLAlchemy `update(T).where(T.id == id, T.status == <from>)`)
+  and Java (a JPA modifying query over entity attributes), or, where it has none, one
+  parameterised statement built from the `<Entity>Names` constants, because the `ObjectManager`
+  on those two ports updates by primary key only;
   Exposed `T.update({ (T.id eq id) and (T.status eq <from>) })` on Kotlin; EF Core
   `ExecuteUpdateAsync` after a `Where(x => x.Status == <from>)` on C#. Each checks the
   affected-row count. `<from>` is the generated enum constant, never a literal (signature 13 in
   `drift-signatures.md`). **The allowed transitions have a declared form**, `transition.action`
   under a `field.enum` (ADR-0066, experimental): cite that table in the sketch, never a new
-  attribute (ADR-0023). The sketch proposes the ORM guard. Pillar `runtime`, surface `repository`.
+  attribute (ADR-0023). The sketch proposes the guard in that form. Pillar `runtime`, surface `repository`.
 
 - [ ] **H. Authoring-correctness / ADR-conformance (deep).** Invented/unregistered
   `@`-attrs or post-bootstrap registration (ADR-0023 — custom attrs belong in a registered

@@ -204,4 +204,25 @@ describe("promptRender() factory", () => {
     expect(content).toContain('import type { PayloadB } from "./PayloadB.js";');
     expect(content).not.toContain("Lens");
   });
+
+  test("exports a prompt's declared @model and @maxTokens as <Name>Settings, inherited ones included", async () => {
+    const payload = { "object.value": { name: "P", children: [{ "field.string": { name: "x", "@required": true } }] } };
+    const prompt = (name: string, extra: Record<string, unknown>) => ({
+      "template.prompt": { name, "@payloadRef": "P", "@textRef": `p/${name}`, "@format": "text", ...extra },
+    });
+    const root = await loadRoot([
+      payload,
+      { "template.prompt": { name: "basePrompt", abstract: true, "@payloadRef": "P", "@textRef": "p/base", "@model": "model-a" } },
+      prompt("both", { "@model": "model-b", "@maxTokens": 1024 }),
+      prompt("budgetOnly", { "@maxTokens": 64 }),
+      prompt("inherits", { extends: "basePrompt" }),
+      prompt("neither", {}),
+    ]);
+    const content = (await promptRender().generate(makeCtx(root)))[0]!.content;
+    expect(content).toContain('export const BothSettings = {\n  model: "model-b",\n  maxTokens: 1024,\n} as const;');
+    expect(content).toContain("export const BudgetOnlySettings = {\n  maxTokens: 64,\n} as const;");
+    expect(content).toContain('export const InheritsSettings = {\n  model: "model-a",\n} as const;');
+    // Nothing declared, nothing emitted: a project without the attributes gets the same file.
+    expect(content).not.toContain("NeitherSettings");
+  });
 });

@@ -14,7 +14,9 @@
 //                `render<Name>(payload, provider)` handle per prompt instead of calling
 //                `render({ ref, ... })` with a loose payload by hand.
 // emits:         <target>/prompts.ts — one render handle per template.prompt that carries a
-//                resolvable @payloadRef. Nothing when the model declares no prompts.
+//                resolvable @payloadRef, and a `<Name>Settings` constant (`model`, `maxTokens`)
+//                beside it when the prompt declares @model or @maxTokens. Nothing when the
+//                model declares no prompts.
 // customize:     the handle's name and signature, the output file (`outFile`), extra
 //                wrappers (a default provider, logging, a token budget check). What you own
 //                is the HANDLE; the engine it calls, and the byte-identical rendering it
@@ -32,6 +34,8 @@ import {
   TEMPLATE_ATTR_PAYLOAD_REF,
   TEMPLATE_ATTR_TEXT_REF,
   TEMPLATE_ATTR_FORMAT,
+  TEMPLATE_ATTR_MODEL,
+  TEMPLATE_ATTR_MAX_TOKENS,
   refTarget,
   type MetaData,
 } from "@metaobjectsdev/metadata";
@@ -73,6 +77,22 @@ function writeHandle(w: TsWriter, tmpl: MetaData, payloadType: string, payloadVo
   });
 }
 
+/**
+ * The prompt's declared model settings as a constant the call site imports: `<Name>Settings`
+ * with `model` and `maxTokens`, each present only when the template declares it. Nothing when
+ * it declares neither.
+ */
+function writeSettings(w: TsWriter, tmpl: MetaData): void {
+  // Resolving accessors (ADR-0039): a template may inherit its settings via extends.
+  const model = tmpl.attr(TEMPLATE_ATTR_MODEL);
+  const maxTokens = tmpl.attr(TEMPLATE_ATTR_MAX_TOKENS);
+  if (model === undefined && maxTokens === undefined) return;
+  w.blank().block(`export const ${templateSymbolBase(tmpl.name)}Settings = {`, () => {
+    if (model !== undefined) w.line(`model: ${JSON.stringify(model)},`);
+    if (maxTokens !== undefined) w.line(`maxTokens: ${JSON.stringify(maxTokens)},`);
+  }, "} as const;");
+}
+
 export const promptRender = function promptRender(opts?: PromptRenderOpts): Generator {
   const outFile = opts?.outFile ?? "prompts.ts";
   const generator: Generator = {
@@ -91,6 +111,7 @@ export const promptRender = function promptRender(opts?: PromptRenderOpts): Gene
         const imp = valueObjectImport(ctx.renderContext, vo, outFile, ctx.config.extStyle ?? "js");
         // The payload value object's own interface, imported type-only under its local name.
         writeHandle(w, t, w.useType(imp.exported, imp.specifier, imp.name), vo);
+        writeSettings(w, t);
         handles++;
       }
       if (handles === 0) return [];

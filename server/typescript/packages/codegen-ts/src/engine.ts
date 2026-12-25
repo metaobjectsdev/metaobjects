@@ -21,6 +21,7 @@ export * from "./docs-run.js";
 export * from "./enum-import.js";
 export * from "./enum-meta.js";
 export * from "./enum-shared.js";
+export * from "./enum-constant-names.js";
 export * from "./flattened.js";
 export * from "./foreign-key-indexes.js";
 export * from "./generator.js";

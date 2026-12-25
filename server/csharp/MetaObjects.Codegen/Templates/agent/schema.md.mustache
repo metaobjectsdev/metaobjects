@@ -114,10 +114,14 @@ Declared by `{{{.}}}`.
 ## Enums
 
 Members are the values the wire and the generated types use.{{#physical}} Whether the DATABASE also refuses a value outside the set is that table's **Checks** above — an `@isArray` enum carries none, and neither does a view column.{{/physical}}
+{{#hasEnumConstants}}
 
-| Field | Members | Storage |
-|---|---|---|
+Write a member through its constant, never as a literal: `<Constant>.enum.<member>`. The TypeScript `entity` generator exports it from the object's module; if the import does not resolve, wire that generator.
+{{/hasEnumConstants}}
+
+| Field | Members | Storage |{{#hasEnumConstants}} Constant |{{/hasEnumConstants}}
+|---|---|---|{{#hasEnumConstants}}---|{{/hasEnumConstants}}
 {{#enums}}
-| `{{{field}}}` | {{{members}}} | {{{storage}}} |
+| `{{{field}}}` | {{{members}}} | {{{storage}}} |{{#hasEnumConstants}} {{{constant}}} |{{/hasEnumConstants}}
 {{/enums}}
 {{/hasEnums}}
