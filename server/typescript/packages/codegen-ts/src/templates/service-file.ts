@@ -24,7 +24,7 @@ import { pkInfoOf } from "../pk-resolver.js";
 import { createBodySchema, createTakesNull, hasInsertRefinements } from "./zod-validators.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { withExtIfRelative, type RenderContext } from "../render-context.js";
-import { knownFieldsMembers, paginationMembers, refuseSecretOutput, refuseSentSecrets, restPath, sentRowHiddenNames, wireOptionMembers, writeDeniedColumnsMembers } from "../api-surface.js";
+import { keyColumnsMembers, knownFieldsMembers, paginationMembers, refuseSecretOutput, refuseSentSecrets, restPath, sentRowHiddenNames, wireOptionMembers, writeDeniedColumnsMembers } from "../api-surface.js";
 import { writeDbType } from "../dialect-module.js";
 import { contractObjectPath, contractOperationsPath, contractSpecifier } from "../contract-walk.js";
 import { toPascalCase } from "../naming.js";
@@ -355,7 +355,7 @@ function renderOperation(
     const filter = w.use(`${name}FilterAllowlist`, mods.entity);
     const sort = w.use(`${name}SortAllowlist`, mods.entity);
     const report = e.kind === "report";
-    const exported = report && ctx.includeReportExport;
+    const exported = ctx.includeReportExport;
     const keyed = e.verbs.includes("get");
     w.doc(
       ...(report
@@ -382,6 +382,7 @@ function renderOperation(
               `sortAllowlist: ${sort},`,
               `dialect: ${dialect},`,
               ...(keyed && e.keyField !== "id" ? [`idColumn: ${keyField},`] : []),
+              ...(keyed ? keyColumnsMembers(obj) : ["keyColumns: [],"]),
               ...(report ? ["report: true,"] : []),
               ...(report && pkg.reportMaxRows !== undefined ? [`reportMaxRows: ${pkg.reportMaxRows},`] : []),
               ...(exported ? [`export: ${w.use(`${name}Export`, exportSpecifier(path, obj, ctx))},`] : []),
@@ -420,6 +421,7 @@ function renderOperation(
     const inReadScope = w.use("inReadScope", runtime);
     const filter = w.use(`${name}FilterAllowlist`, mods.entity);
     const sort = w.use(`${name}SortAllowlist`, mods.entity);
+    const exported = ctx.includeReportExport;
     w.doc(
       `A page of ${name} rows: the filter, search, sort and page of \`query\` (the bracketed tree a`,
       "query string parses to), checked against the allowlists; ordered by the key when it names no sort.",
@@ -440,6 +442,7 @@ function renderOperation(
               `sortAllowlist: ${sort},`,
               `dialect: ${dialect},`,
               `keyField: ${keyField},`,
+              ...(exported ? [`export: ${w.use(`${name}Export`, exportSpecifier(path, obj, ctx))},`] : []),
               ...paginationMembers(obj, ctx.loadedRoot),
               ...(scope === undefined ? [] : [`scope: ${scope},`]),
             ],
@@ -1438,7 +1441,7 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
         const keyed = e.verbs.includes("get");
         if (e.kind !== "entity") {
           const listPage = w.use("sendListPage", runtime);
-          const exported = e.kind === "report" && ctx.includeReportExport;
+          const exported = ctx.includeReportExport;
           const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${base} }` : "";
           w.line(
             `${app}.get(${base}, ro, async (req, reply) => ${listPage}(reply, await service.${o.list}(${parseQuery}(${rawQuery}(req.raw.url)), await actorOf(req)), ${toWire}${exportOf}));`,
@@ -1451,12 +1454,12 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
           if (keyed) for (const verb of ["patch", "put", "delete"]) w.line(`${app}.${verb}(${item}, ro, ${lowerFirst(e.obj.name)}ReadOnly);`);
           continue;
         }
-        w.block(`${app}.get(${base}, ro, async (req, reply) => {`, () => {
-          w.line(`const result = await service.${o.list}(${parseQuery}(${rawQuery}(req.raw.url)), await actorOf(req));`);
-          w.line(
-            `return ${send}(reply, result, 200, (page) => (page.total === undefined ? page.rows.map(${toWire}) : { rows: page.rows.map(${toWire}), total: page.total }));`,
-          );
-        }, "});");
+        const listPage = w.use("sendListPage", runtime);
+        const exported = ctx.includeReportExport;
+        const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${base} }` : "";
+        w.line(
+          `${app}.get(${base}, ro, async (req, reply) => ${listPage}(reply, await service.${o.list}(${parseQuery}(${rawQuery}(req.raw.url)), await actorOf(req)), ${toWire}${exportOf}));`,
+        );
         w.line(`${app}.get<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.get}(req.params.id, await actorOf(req)), 200, ${toWire}));`);
         const writeWire = e.readView && (e.verbs.includes("create") || e.verbs.includes("update")) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
         const declared = new Set<string>();
@@ -1593,7 +1596,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       if (e.kind !== "entity") {
         const listPage = w.use("sendListPage", runtime);
         const notAllowed = w.use("methodNotAllowed", runtime);
-        const exported = e.kind === "report" && ctx.includeReportExport;
+        const exported = ctx.includeReportExport;
         const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${str(basePath)} }` : "";
         const kind = str(e.kind);
         route(basePath, () => {
@@ -1616,13 +1619,11 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       const patch = writable ? w.useType(`${e.obj.name}Patch`, mods.contract) : "";
       const refuse = (write: RefusedWrite) => `(c) => ${w.use("methodNotAllowed", runtime)}(c, ${refusalOf(e, write).resource})`;
       const writeWire = e.readView && (creates || writable) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
+      const listPage = w.use("sendListPage", runtime);
+      const exported = ctx.includeReportExport;
+      const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${str(basePath)} }` : "";
       route(basePath, () => {
-        w.block(`app.get(${base}, ${guard}(async (c) => {`, () => {
-          w.line(`const result = await service.${o.list}(${parseQuery}(${rawQuery}(c.req.url)), await actorOf(c));`);
-          w.line(
-            `return ${send}(c, result, 200, (page) => (page.total === undefined ? page.rows.map(${toWire}) : { rows: page.rows.map(${toWire}), total: page.total }));`,
-          );
-        }, "}));");
+        w.line(`app.get(${base}, ${guard}(async (c) => ${listPage}(c, await service.${o.list}(${parseQuery}(${rawQuery}(c.req.url)), await actorOf(c)), ${toWire}${exportOf})));`);
         if (e.refusedVerbs.includes("create")) {
           w.line(refusalOf(e, "create").note);
           w.line(`app.post(${base}, ${refuse("create")});`);

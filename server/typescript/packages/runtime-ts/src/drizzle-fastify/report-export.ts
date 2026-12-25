@@ -28,6 +28,8 @@ export type ExportRows = readonly Record<string, unknown>[];
 export interface ReportExportSpec {
   /** The export row cap (generator option `maxRows`, default 100000). */
   readonly maxRows: number;
+  /** Whether `?format=json` is wired. Default true (reports); false for CSV-only entity/projection lists. */
+  readonly json?: boolean;
   readonly csv?: (rows: ExportRows) => string;
   readonly xml?: (rows: ExportRows) => string;
 }
@@ -50,7 +52,7 @@ export class ReportExportError extends Error {
 
 /** The formats a spec wires, in contract order. */
 export function wiredExportFormats(spec: ReportExportSpec): ExportFormat[] {
-  return EXPORT_FORMATS.filter((f) => f === "json" || spec[f] !== undefined);
+  return EXPORT_FORMATS.filter((f) => (f === "json" ? spec.json !== false : spec[f] !== undefined));
 }
 
 /**

@@ -30,6 +30,7 @@ import {
   entityOutputPath,
   isReport,
   refuseTenantScoped,
+  servesReadApi,
   type EmittedFile,
   type GenContext,
   type Generator,
@@ -91,18 +92,20 @@ export function reportExport(opts?: ReportExportOpts): Generator {
       const extStyle = ctx.config.extStyle ?? "js";
       const selfTarget = ctx.renderContext?.selfTarget;
       if (selfTarget === undefined) throw new Error("report-export: no render context (run it through runGen).");
-      const reports = ctx.entities.filter(ctx.matches).filter(isReport);
-      if (reports.length === 0) return [];
+      const matched = ctx.entities.filter(ctx.matches);
+      // Reports first, then served entities and projections (tenancy refusal names a report first).
+      const targets = [...matched.filter(isReport), ...matched.filter((e) => !isReport(e) && servesReadApi(e))];
+      if (targets.length === 0) return [];
       const out: EmittedFile[] = [
         { path: `${EXPORT_WRITERS_BASENAME}.ts`, content: renderExportWriters(emit) },
       ];
-      // One module per report `meta gen <Entity>` named; the writers above serve them all.
-      for (const report of reports.filter((r) => ctx.selected?.(r) ?? true)) {
-        refuseTenantScoped("report-export", report, ctx.loadedRoot, "The flat list route it extends is not generated for this report either; leave the report out with this generator's `filter`.");
-        const pkg = effectivePackage(report);
+      // One module per object `meta gen <Entity>` named; the writers above serve them all.
+      for (const obj of targets.filter((o) => ctx.selected?.(o) ?? true)) {
+        refuseTenantScoped("report-export", obj, ctx.loadedRoot, "The flat list route it extends is not generated for this object either; leave it out with this generator's `filter`.");
+        const pkg = effectivePackage(obj);
         out.push({
-          path: entityOutputPath(layout, pkg, `${report.name}.export.ts`),
-          content: renderReportExportModule(report, { selfTarget, pkg, extStyle }, emit),
+          path: entityOutputPath(layout, pkg, `${obj.name}.export.ts`),
+          content: renderReportExportModule(obj, { selfTarget, pkg, extStyle, root: ctx.loadedRoot }, emit),
         });
       }
       return out;

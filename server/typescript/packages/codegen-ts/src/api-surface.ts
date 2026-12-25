@@ -365,6 +365,16 @@ export function idColumnMembers(entity: MetaObject): string[] {
 }
 
 /**
+ * `keyColumns: [...],` for a composite-key object so list tie-breaking and marker paging end on
+ * every component of the key. Single-key objects emit nothing (`idColumn` or `"id"` suffices).
+ */
+export function keyColumnsMembers(entity: MetaObject): string[] {
+  if (isReport(entity)) return [];
+  const fields = getPkFields(entity).filter((f) => entity.findField(f) !== undefined);
+  return fields.length > 1 ? [`keyColumns: ${jsonLiteral(fields)},`] : [];
+}
+
+/**
  * The `knownFields` option of a mount that accepts writes: present when the project refuses
  * undeclared body keys (`api.unknownFields: reject`, the default), and absent under `drop`, which
  * keeps the mount dropping them silently. `root` is the loaded root the setting is read from.
@@ -471,11 +481,14 @@ export function readOnlyMountMembers(
   const report = isReport(entity);
   const lines: string[] = [];
   if (idField !== undefined && idField !== DEFAULT_ID_FIELD) lines.push(`idColumn: ${JSON.stringify(idField)},`);
+  if (idField !== undefined) lines.push(...keyColumnsMembers(entity));
   if (idField === undefined) lines.push("itemRoutes: false,");
   if (report) {
     lines.push(`resource: "report",`);
     if (opts.reportMaxRows !== undefined) lines.push(`reportMaxRows: ${opts.reportMaxRows},`);
     if (opts.exportRef !== undefined) lines.push(`export: ${opts.exportRef},`);
+  } else if (opts.exportRef !== undefined) {
+    lines.push(`export: ${opts.exportRef},`);
   }
   lines.push(...decimalColumnsMembers(entity, root));
   if (!report) lines.push(...paginationMembers(entity, root));

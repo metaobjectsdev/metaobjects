@@ -1,0 +1,32 @@
+name: projection-with-next-keyless-refused
+description: >
+  A keyless projection (InvoiceStub) has no primary identity, so withNext=1 and after=<marker>
+  are refused with 400 pagination.no_identity naming the parameter. withMore=1 still works because
+  it needs no marker.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/invoice_stubs?withNext=1"
+    expect:
+      status: 400
+      body:
+        error: "pagination.no_identity"
+        param: "withNext"
+  - id: r2
+    method: GET
+    path: "/api/invoice_stubs?after=abc"
+    expect:
+      status: 400
+      body:
+        error: "pagination.no_identity"
+        param: "after"
+  - id: r3
+    method: GET
+    path: "/api/invoice_stubs?sort=id:asc&limit=2&withMore=1"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [1, 2]
+        more: true
+        absent: ["total", "next"]

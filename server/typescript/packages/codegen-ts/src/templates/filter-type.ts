@@ -87,7 +87,9 @@ export function renderFilterType(entity: MetaObject, exclude?: string, root?: Me
 }
 
 /** The list options a filter carries beside its fields. */
-const PAGE_KEYS: ReadonlySet<string> = new Set(["limit", "offset", "sort"]);
+const PAGE_KEYS: ReadonlySet<string> = new Set([
+  "limit", "offset", "sort", "search", "withCount", "withMore", "withNext", "after", "format",
+]);
 /** The keys that join branches; every reader takes them as that, so no field can have one. */
 const BRANCH_KEYS: ReadonlySet<string> = new Set(["or", "and"]);
 
@@ -112,9 +114,12 @@ export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: strin
   const sortFieldNames = allFields.filter(isSortableField).map((f) => `"${f.name}"`);
 
   const sortUnion = sortFieldNames.join(" | ");
-  const sortType = sortFieldNames.length === 0
+  const sortKeyType = sortFieldNames.length === 0
     ? "string"
     : `\`\${${sortUnion}}:\${"asc" | "desc"}\` | ${sortUnion}`;
+  const sortType = sortFieldNames.length === 0
+    ? "string | readonly string[]"
+    : `(${sortKeyType}) | readonly (${sortKeyType})[]`;
 
   const member = (f: MetaField): string => `${f.name}?: ${renderFieldUnion(f)};`;
   const branch = branchOnly.length === 0
@@ -126,6 +131,12 @@ export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: strin
     w.line("limit?: number;");
     w.line("offset?: number;");
     w.line(`sort?: ${sortType};`);
+    w.line("search?: string;");
+    w.line("withCount?: boolean | 1;");
+    w.line("withMore?: boolean | 1;");
+    w.line("withNext?: boolean | 1;");
+    w.line("after?: string;");
+    w.line('format?: "csv" | "json" | "xml";');
     for (const f of filterableFieldsList) if (!PAGE_KEYS.has(f.name)) w.line(member(f));
     w.line(`or?: ${branch}[];`);
     w.line(`and?: ${branch}[];`);
