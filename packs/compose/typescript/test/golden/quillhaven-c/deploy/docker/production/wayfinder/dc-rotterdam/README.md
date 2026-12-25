@@ -25,7 +25,7 @@ Run a job with `docker compose run --rm <job>`.
 - `deploy.sh` reads which image each app's tag names, and runs that image by its digest: a tag moved later changes nothing until the next deployment.
   A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
 - `deploy.sh` and `build.sh` refuse a checkout with uncommitted changes, and `deploy.sh` an image built from one. No setting allows it.
-- `deploy.sh` starts no job, so a job runs what its tag names. For the exact image: `WAYFINDER_NIGHTLY_SOLVE_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.corvid.example/wayfinder/solver:4.2.0") docker compose run --rm nightly-solve`.
+- `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `WAYFINDER_NIGHTLY_SOLVE_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.corvid.example/wayfinder/solver:4.2.0") docker compose run --rm nightly-solve`.
 
 To see the record of each running container:
 

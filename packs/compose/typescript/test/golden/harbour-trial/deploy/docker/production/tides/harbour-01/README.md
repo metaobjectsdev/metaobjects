@@ -25,7 +25,7 @@ Run a job with `docker compose run --rm <job>`.
 - `deploy.sh` reads which image each app's tag names, and runs that image by its digest: a tag moved later changes nothing until the next deployment.
   A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
 - `deploy.sh` and `build.sh` refuse a checkout with uncommitted changes, and `deploy.sh` an image built from one. No setting allows it.
-- `deploy.sh` starts no job, so a job runs what its tag names. For the exact image: `TIDES_SWEEP_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.harbour.example/tides/sweep:2.1.0") docker compose run --rm sweep`.
+- `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `TIDES_SWEEP_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.harbour.example/tides/sweep:2.1.0") docker compose run --rm sweep`.
 
 To see the record of each running container:
 

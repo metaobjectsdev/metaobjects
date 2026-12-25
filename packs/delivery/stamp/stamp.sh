@@ -6,7 +6,7 @@
 #   sh stamp.sh [options]                    prints the release as shell assignments:
 #                                            RELEASE_COMMIT, RELEASE_VERSION, RELEASE_CREATED (the commit's
 #                                            time), RELEASE_REPOSITORY and RELEASE_MODEL
-#   sh stamp.sh build-info [options] --system S [--app A] [--owner O]
+#   sh stamp.sh build-info [options] --system S [--app A] [--owner O] [--deployment D]
 #                                            prints build-info.json, for the artifact being built
 #   sh stamp.sh pin [options] IMAGE          pulls IMAGE and prints the exact image to run: its digest, or
 #                                            its id when no registry has it
@@ -57,9 +57,12 @@ json() {
   printf '"%s"' "$(plain "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
 }
 
-# Whether a version is one `git describe` counts past a tag, or no more than a commit.
+# past_tag VERSION COMMIT: whether `git describe` counted the version past a tag, or it is no more than COMMIT.
 past_tag() {
-  printf '%s\n' "$1" | grep -Eq -e '-[0-9]+-g[0-9a-f]+(-dirty)?$' -e '^[0-9a-f]{7,64}(-dirty)?$'
+  if printf '%s\n' "$1" | grep -Eq -e '-[0-9]+-g[0-9a-f]+(-dirty)?$'; then return 0; fi
+  printf '%s\n' "${1%-dirty}" | grep -Eqx '[0-9a-f]{7,64}' || return 1
+  case $2 in "${1%-dirty}"*) return 0 ;; esac
+  return 1
 }
 
 # refuse VERSION TAGGED WHAT: stops when --check rules this version out.
@@ -106,7 +109,7 @@ release() {
     fi
     printf '%s\n' "$commit" | grep -Eqx '[0-9a-f]{40}|[0-9a-f]{64}' || fail "RELEASE_COMMIT is not a full commit"
     printf '%s\n' "$created" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z' || fail "RELEASE_CREATED is not a UTC time like 2026-01-31T09:30:00Z"
-    past_tag "$version" || tagged=yes
+    past_tag "$version" "$commit" || tagged=yes
   fi
   version=$(plain "$version")
   repository=$(address "$repository")
@@ -142,6 +145,7 @@ build_info() {
   printf '{\n'
   field system "$system"
   field app "$app"
+  field deployment "$deployment"
   field owner "$owner"
   field source "$repository"
   field revision "$commit"
@@ -164,8 +168,14 @@ pin() {
   if [ -n "$purpose" ]; then
     version=$(image_label "$1" org.opencontainers.image.version)
     tagged=yes
-    if [ -z "$version" ] || past_tag "$version"; then tagged=no; fi
-    refuse "$version" "$tagged" "image $1"
+    what="image $1"
+    if [ -z "$(image_label "$1" dev.metaobjects.model)" ]; then
+      tagged=no
+      what="image $1, which build.sh did not build,"
+    elif [ -z "$version" ] || past_tag "$version" "$(image_label "$1" org.opencontainers.image.revision)"; then
+      tagged=no
+    fi
+    refuse "$version" "$tagged" "$what"
     [ -n "$(image_label "$1" dev.metaobjects.model)" ] ||
       note "image $1 was not built by the generated build.sh: it does not say which commit it was built from, so uncommitted changes in it cannot be ruled out"
   fi
@@ -197,9 +207,10 @@ show_compose() {
     # Quoted by docker, so each fact is one line whatever it holds; of the environment only two names are kept.
     facts=$(docker inspect --format '{{range $k, $v := .Config.Labels}}{{printf "label:%s=%q\n" $k $v}}{{end}}image={{printf "%q" .Config.Image}}
 id={{printf "%q" .Image}}
+deployed={{printf "%q" .Created}}
 started={{printf "%q" .State.StartedAt}}
 {{range .Config.Env}}{{printf "env:%q\n" .}}{{end}}' "$id" |
-      sed -n -e '/^label:/p' -e '/^image=/p' -e '/^id=/p' -e '/^started=/p' -e 's/^env:"\(RELEASE_VERSION\)=\(.*\)$/env:\1="\2/p' -e 's/^env:"\(RELEASE_DEPLOY_COMMIT\)=\(.*\)$/env:\1="\2/p')
+      sed -n -e '/^label:/p' -e '/^image=/p' -e '/^id=/p' -e '/^deployed=/p' -e '/^started=/p' -e 's/^env:"\(RELEASE_VERSION\)=\(.*\)$/env:\1="\2/p' -e 's/^env:"\(RELEASE_DEPLOY_COMMIT\)=\(.*\)$/env:\1="\2/p')
     fact() { printf '%s\n' "$facts" | awk -v key="$1=" 'index($0, key) == 1 { v = substr($0, length(key) + 2); print substr(v, 1, length(v) - 1); exit }'; }
     oci() { fact "label:org.opencontainers.image.$1"; }
     missing='(not recorded: the image has no such label)'
@@ -218,6 +229,7 @@ started={{printf "%q" .State.StartedAt}}
     row image "$(fact image)"
     row image-id "$(fact id)"
     row deployed-from "$(fact env:RELEASE_DEPLOY_COMMIT)"
+    row deployed "$(fact deployed)"
     row started "$(fact started)"
   done
 }
@@ -253,6 +265,7 @@ fi
 system=''
 app=''
 owner=''
+deployment=''
 image=''
 while [ $# -gt 0 ]; do
   case $1 in
@@ -261,7 +274,7 @@ while [ $# -gt 0 ]; do
       shift
       continue
       ;;
-    --check | --commit | -C | --system | --app | --owner)
+    --check | --commit | -C | --system | --app | --owner | --deployment)
       [ $# -ge 2 ] || fail "$1 needs a value"
       case $1 in
         --check) purpose=$2 ;;
@@ -270,6 +283,7 @@ while [ $# -gt 0 ]; do
         --system) system=$2 ;;
         --app) app=$2 ;;
         --owner) owner=$2 ;;
+        --deployment) deployment=$2 ;;
       esac
       shift 2
       ;;

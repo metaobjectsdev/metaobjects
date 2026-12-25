@@ -152,6 +152,7 @@ export {
   identityLabels,
   imageDigest,
   imageName,
+  isOn,
   ownerOf,
   stampChecks,
   stampFiles,

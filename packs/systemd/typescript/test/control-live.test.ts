@@ -158,7 +158,7 @@ live("status and logs say what runs, and change nothing", () => {
   const before = snapshot();
   const status = control("light", "status");
   expect(status.status).toBe(0);
-  expect(status.out).toMatch(/^buoy-production-light on beacon-01\n  web +running +since .* UTC  health ok\n  worker +running +since .* UTC\n  release +1\.0\.0\b/);
+  expect(status.out).toMatch(/^buoy-production-light on beacon-01\n  web +running +since .* UTC  health ok\n  worker +running +since .* UTC\n  release +1\.0\.0 +deployed \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ  deployment \S+/);
   const one = control("light", "status", "worker");
   expect(one.status).toBe(0);
   expect(one.out).not.toContain("web");

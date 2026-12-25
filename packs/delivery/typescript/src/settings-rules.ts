@@ -108,6 +108,7 @@ import {
 import { Estate, nodeAddress, regionOf, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
 import { variableClashes } from "./app-settings.js";
 import { contractVariables } from "./names.js";
+import { readBuild } from "./readers.js";
 import { SETTING_DIGEST, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_TAG, isOn } from "./stamp.js";
 import { CAPABILITY_TEXT, productFacts, type ProductCapability } from "./products.js";
 
@@ -760,7 +761,7 @@ function* checkPinned(model: Model, settings: Settings): Iterable<ModelRuleFindi
     if (env?.purpose !== PRODUCTION) continue;
     const values = resolveApp(settings, { app: nodeAddress(app), environment: env });
     const tag = values.get(SETTING_TAG);
-    if (tag === undefined || values.has(SETTING_DIGEST)) continue;
+    if (tag === undefined || values.has(SETTING_DIGEST) || readBuild(app)?.repository === undefined) continue;
     const key = `${environment.resolutionKey()} ${nodeAddress(app)}`;
     if (seen.has(key)) continue;
     seen.add(key);

@@ -389,8 +389,8 @@ Where there is no git checkout (an image build in another system), the same name
 environment. When commit, version or commit time is missing the script stops: it never writes `unknown`.
 
 `build-info.json` goes into the built artifact: `system`, `app`, `owner`, `source`, `revision`, `version`,
-`created`, `model`, `metamodelVersion` and `managedBy`. It names no environment, since one artifact may be
-deployed to several.
+`created` (the commit's time), `model`, `metamodelVersion` and `managedBy`, and under systemd `deployment`. It
+names no environment, since one artifact may be deployed to several.
 
 ### What production refuses
 
@@ -399,7 +399,7 @@ deployed to several.
 | Rule | In production | Setting |
 |---|---|---|
 | A build or a deployment with uncommitted changes | refused | none: nothing allows it |
-| A commit no tag names | allowed | `requireReleaseTag` refuses it |
+| A commit no tag names | allowed | `requireReleaseTag` refuses it, and an image `build.sh` did not build, whose tag is not known |
 | An image named by a tag alone | `meta verify` advises (`WARN_IMAGE_NOT_PINNED`) | `requireImageDigest` makes it an error |
 
 The settings are plain values of an app, for a purpose or for one environment, and so is `digest`, the exact

@@ -118,6 +118,7 @@ main() {
       printf 'RELEASE_PROJECT=%s\n' "$PROJECT"
       printf 'RELEASE_APP=%s\n' "$APP"
       printf 'RELEASE_ENVIRONMENT=%s\n' "$ENVIRONMENT"
+      printf 'RELEASE_DEPLOYMENT=%s\n' "$DEPLOYMENT"
       printf 'RELEASE_VERSION=%s\n' "$(plain "$version")"
       printf 'RELEASE_COMMIT=%s\n' "$(plain "$source_commit")"
       printf 'RELEASE_REPOSITORY=%s\n' "$(plain "$repository")"
@@ -322,6 +323,8 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
     say "no migration command is set, so none ran. $ROLLBACK_NOTE"
   fi
 
+  sed -i '/^RELEASE_DEPLOYED=/d' "$releases/$sha/${RELEASE_DIR}/${RELEASE_FILE}"
+  printf 'RELEASE_DEPLOYED=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$releases/$sha/${RELEASE_DIR}/${RELEASE_FILE}"
   say "starting release $sha"
   if start_release "$sha" "$([ "$sha" = "$previous" ] || printf '%s' "$previous")" && healthy "$sha"; then
     [ -z "$previous" ] || [ "$sha" = "$previous" ] || ln -sfn "releases/$previous" "$dir/previous"
@@ -459,7 +462,10 @@ control() { # <word> <one process, or nothing> <1 to follow the logs, or nothing
       return ;;
     status)
       for i in "\${!bases[@]}"; do report "$i" || code=1; done
-      row release "$(sed -n 's/^RELEASE_VERSION=//p' "$dir/current/${RELEASE_DIR}/${RELEASE_FILE}")" ""
+      local record="$dir/current/${RELEASE_DIR}/${RELEASE_FILE}" at by
+      at="$(sed -n 's/^RELEASE_DEPLOYED=//p' "$record")"
+      by="$(sed -n 's/^RELEASE_DEPLOYMENT=//p' "$record")"
+      row release "$(sed -n 's/^RELEASE_VERSION=//p' "$record")" "\${at:+deployed $at}\${by:+  deployment $by}"
       return "$code" ;;
   esac
 

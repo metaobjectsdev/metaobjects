@@ -182,6 +182,8 @@ image was built, and `unexpressed.md` says so: pin its `digest`.
 The record has not been tried on Railway: the tests read the generated files as text and run `deploy.sh` with a
 stand-in `railway`, and contact no host.
 
+When a service was deployed is in Railway's deployment history; `RELEASE_CREATED` is the commit's time.
+
 `RELEASE_DEPLOY_COMMIT` is always listed: naming the deploying repository's commit in the file would
 change the file at every commit.
 

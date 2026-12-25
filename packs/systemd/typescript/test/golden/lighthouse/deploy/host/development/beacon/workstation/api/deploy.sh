@@ -12,7 +12,8 @@ APP='lighthouse::Beacon.api'
 ENVIRONMENT='Development'
 STAMP=../../../../../stamp.sh
 CHECKS=(--check development)
-IDENTITY=(--system "$PROJECT" --app "$APP" --owner 'Lighthouse')
+DEPLOYMENT='lighthouse::beacon-api-development'
+IDENTITY=(--system "$PROJECT" --app "$APP" --deployment "$DEPLOYMENT" --owner 'Lighthouse')
 # shellcheck disable=SC2034 # an app has a build command or an image, and the other is empty
 BUILD_COMMAND='sh app/build.sh'
 IMAGE='' IMAGE_TAG=''
@@ -105,6 +106,7 @@ main() {
       printf 'RELEASE_PROJECT=%s\n' "$PROJECT"
       printf 'RELEASE_APP=%s\n' "$APP"
       printf 'RELEASE_ENVIRONMENT=%s\n' "$ENVIRONMENT"
+      printf 'RELEASE_DEPLOYMENT=%s\n' "$DEPLOYMENT"
       printf 'RELEASE_VERSION=%s\n' "$(plain "$version")"
       printf 'RELEASE_COMMIT=%s\n' "$(plain "$source_commit")"
       printf 'RELEASE_REPOSITORY=%s\n' "$(plain "$repository")"

@@ -157,6 +157,8 @@ interface Host {
 interface App {
   readonly node: MetaData;
   readonly environment: MetaData;
+  /** The deployment.system or deployment.app that places it. */
+  readonly deployment: MetaData;
   readonly on: Host;
   /** The unit's and the install directory's name: `<system>-<environment>-<app>`. */
   readonly name: string;
@@ -351,6 +353,7 @@ function apps(
     out.push({
       node,
       environment,
+      deployment: placed.deployment,
       on: host,
       name,
       group,
@@ -577,7 +580,8 @@ function deploySh(a: App, send: SnapshotStep | undefined, project: string): stri
     `ENVIRONMENT=${shell(a.environment.name)}`,
     `STAMP=${stampFrom(a.dir)}`,
     `CHECKS=(${a.checks.trim()})`,
-    `IDENTITY=(--system "$PROJECT" --app "$APP"${owner === undefined ? "" : ` --owner ${shell(owner.name)}`})`,
+    `DEPLOYMENT=${shell(nodeAddress(a.deployment))}`,
+    `IDENTITY=(--system "$PROJECT" --app "$APP" --deployment "$DEPLOYMENT"${owner === undefined ? "" : ` --owner ${shell(owner.name)}`})`,
     // Both kinds of build are assigned, so the body reads no unset variable; only one is non-empty.
     "# shellcheck disable=SC2034 # an app has a build command or an image, and the other is empty",
     `BUILD_COMMAND=${shell("command" in a.build ? a.build.command : "")}`,
@@ -774,9 +778,9 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     "",
     "## What is running",
     "",
-    `\`${dir}/current/${RELEASE_DIR}/${RELEASE_FILE}\` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (${RELEASE_VARIABLES.map((v) => `\`${v}\``).join(", ")}).`,
+    `\`${dir}/current/${RELEASE_DIR}/${RELEASE_FILE}\` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (${RELEASE_VARIABLES.map((v) => `\`${v}\``).join(", ")}). It also names the deployment (\`RELEASE_DEPLOYMENT\`) and when \`deploy.sh\` last started the release (\`RELEASE_DEPLOYED\`), which \`status\` prints.`,
     "",
-    `\`${dir}/current/${RELEASE_DIR}/${BUILD_INFO_FILE}\` is the record of what it was built from: the system and app, the repository, commit, version and commit time, and the hash of the model. To see it:`,
+    `\`${dir}/current/${RELEASE_DIR}/${BUILD_INFO_FILE}\` is the record of what it was built from: the system, app and deployment, the repository, commit, version and the commit's time (\`created\`), and the hash of the model. To see it:`,
     "",
     "```bash",
     host === HOST_LOCAL ? `sh ${stampFrom(a.dir)} show file ${dir}/current/${RELEASE_DIR}` : `ssh ${host} sh -s -- show file ${dir}/current/${RELEASE_DIR} < ${stampFrom(a.dir)}`,

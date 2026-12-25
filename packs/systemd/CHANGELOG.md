@@ -6,6 +6,7 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 - **A running app shows its record.** Each release has a `.release/build-info.json` with its system, app,
   repository, commit, version, commit time and model hash, and the app's README has the one command that shows it.
+  The record names the deployment too, and `control.sh status` prints it with when the release was deployed.
   An image may be named by `digest`. For production `deploy.sh` refuses an image built from uncommitted changes, and
   with `requireReleaseTag` a commit no tag names. `RELEASE_VERSION` no longer starts with a tag's `v`, and an
   image's is its version label when it has one.

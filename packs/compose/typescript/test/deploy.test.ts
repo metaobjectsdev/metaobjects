@@ -74,7 +74,8 @@ const edit = (dir: string): void => writeFileSync(join(dir, "new.txt"), "x");
 test("deploy.sh runs provision.sh, then starts every service, with the release read from the checkout", () => {
   const r = deploy();
   expect(r.status).toBe(0);
-  expect(r.calls[0]).toStartWith("pull --quiet registry.harbour.example/tides/web:2.1.0 ");
+  // The job's image is checked as the service's is.
+  expect(r.calls.filter((c) => c.startsWith("pull ")).map((c) => c.split(" ")[2])).toEqual(["registry.harbour.example/tides/sweep:2.1.0", "registry.harbour.example/tides/web:2.1.0"]);
   expect(r.calls.find((c) => c.startsWith("compose"))).toStartWith("compose up -d --wait db sessions ");
   expect(r.calls.at(-2)).toStartWith("compose up -d commit=");
   expect(r.calls.at(-1)).toBe(

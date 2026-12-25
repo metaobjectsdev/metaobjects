@@ -192,7 +192,7 @@ test("show file prints the record, from the file or its directory", () => {
 });
 
 /** docker, standing in: what each `image inspect` format prints, and whether a pull works. */
-function docker(facts: { version?: string; model?: string; digests?: string; pull?: boolean }): Record<string, string> {
+function docker(facts: { version?: string; revision?: string; model?: string; digests?: string; pull?: boolean }): Record<string, string> {
   const bin = join(scratch, `bin-${n++}`);
   mkdirSync(bin);
   writeFileSync(
@@ -201,6 +201,7 @@ function docker(facts: { version?: string; model?: string; digests?: string; pul
 case "$1 $2 $*" in
   pull*) exit ${facts.pull === false ? 1 : 0} ;;
   *image.version*) echo '${facts.version ?? ""}' ;;
+  *image.revision*) echo '${facts.revision ?? ""}' ;;
   *metaobjects.model*) echo '${facts.model ?? ""}' ;;
   *RepoDigests*) printf '${facts.digests ?? ""}' ;;
   *.Id*) echo 'sha256:theid' ;;
@@ -229,8 +230,14 @@ test("pin refuses an image built with uncommitted changes for production, and an
   expect(pin(["--check", "production"], { version: "1.4.0-dirty" }).err).toContain("never goes to production");
   expect(pin(["--check", "staging"], { version: "1.4.0-dirty" }).status).toBe(0);
   expect(pin(["--check", "production"], { version: "1.4.0-2-gabcdef1" }).status).toBe(0);
-  for (const version of ["1.4.0-2-gabcdef1", "abcdef1", ""]) expect(pin(["--check", "production", "--require-tag"], { version }).status).toBe(1);
+  for (const version of ["1.4.0-2-gabcdef1", ""]) expect(pin(["--check", "production", "--require-tag"], { version }).status).toBe(1);
   expect(pin(["--check", "production", "--require-tag"], { version: "1.4.0" }).status).toBe(0);
+  // A date tag is hexadecimal too, and is no commit.
+  expect(pin(["--check", "production", "--require-tag"], { version: "20260131", revision: "ab".repeat(20) }).status).toBe(0);
+  expect(pin(["--check", "production", "--require-tag"], { version: "abcdef1-dirty", revision: `abcdef1${"0".repeat(33)}` }).status).toBe(1);
+  expect(pin(["--check", "production", "--require-tag"], { version: "abcdef1", revision: `abcdef1${"0".repeat(33)}` }).status).toBe(1);
+  // A base image's version label names no tag of this release.
+  expect(pin(["--check", "production", "--require-tag"], { version: "24.04", model: "" }).status).toBe(1);
   expect(pin(["--check", "production"], { version: "", model: "" }).err).toContain("uncommitted changes in it cannot be ruled out");
 });
 
@@ -257,12 +264,13 @@ test("show compose prints each container's record, one line a fact, and none of 
   const c = checkout({ git: false });
   const label = (name: string, value: string): string => `label:${name}=${JSON.stringify(value)}`;
   const identity = [label("dev.metaobjects.system", "acme::Shop$(touch pwned)\n  version       9.9"), label("dev.metaobjects.app", "acme::Shop.api"), label("dev.metaobjects.environment", "Production")];
-  const tail = ['image="shop@sha256:cd"', 'id="sha256:theid"', 'started="2026-02-01T00:00:00Z"', 'env:"DB_PASSWORD=hunter2"', 'env:"RELEASE_DEPLOY_COMMIT=abc"'];
+  const tail = ['image="shop@sha256:cd"', 'id="sha256:theid"', 'deployed="2026-01-31T12:00:00Z"', 'started="2026-02-01T00:00:00Z"', 'env:"DB_PASSWORD=hunter2"', 'env:"RELEASE_DEPLOY_COMMIT=abc"'];
   const full = c.stamp(["show", "compose", "shop"], running([...identity, label("org.opencontainers.image.version", "1.4.0"), label("org.opencontainers.image.revision", "abc"), label("dev.metaobjects.model", "sha256:feed"), ...tail].join("\n")));
   expect(full.err).toBe("");
   expect(full.out).toContain("shop-api-1\n");
   expect(full.out).toMatch(/^ {2}version +1\.4\.0$/m);
   expect(full.out).toMatch(/^ {2}model +sha256:feed$/m);
+  expect(full.out).toMatch(/^ {2}deployed +2026-01-31T12:00:00Z$/m);
   expect(full.out).toMatch(/^ {2}image +shop@sha256:cd$/m);
   expect(full.out.match(/^ {2}version /gm)).toHaveLength(1);
   expect(full.out).toMatch(/^ {2}source +\(not recorded/m);

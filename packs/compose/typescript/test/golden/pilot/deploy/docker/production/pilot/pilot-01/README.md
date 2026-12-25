@@ -33,7 +33,7 @@ When one fails, the script names the service, shows the end of its log and stops
 - `deploy.sh` reads which image each app's tag names, and runs that image by its digest: a tag moved later changes nothing until the next deployment.
   A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
 - `deploy.sh` and `build.sh` refuse a checkout with uncommitted changes, and `deploy.sh` an image built from one. No setting allows it.
-- `deploy.sh` starts no job, so a job runs what its tag names. For the exact image: `PILOT_LOG_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pilotage.example/pilot/log:3.0.0") docker compose run --rm log`.
+- `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `PILOT_LOG_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pilotage.example/pilot/log:3.0.0") docker compose run --rm log`.
 
 To see the record of each running container:
 

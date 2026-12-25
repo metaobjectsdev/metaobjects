@@ -124,9 +124,10 @@ systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.
 - **A rollback swaps code only.** The schema stays as the migration left it; `deploy.sh` and the
   generated README say so. Write migrations the previous release can run on.
 - **Every release says what it is.** `release.env` holds the project, app, environment, version, git
-  commit and repository, and each process has them in its environment. An image with no revision
+  commit and repository, and each process has them in its environment. It also holds the deployment and when
+  `deploy.sh` last started the release, which `control.sh status` prints. An image with no revision
   label is refused. `build-info.json` beside it is [the record](../delivery/README.md#the-record-of-what-is-deployed):
-  the system, app and owner, the repository, commit, version, commit time and model hash. Each app's README has the
+  the system, app, deployment and owner, the repository, commit, version, commit time (`created`) and model hash. Each app's README has the
   command that shows it for the running release, which copies nothing to the host:
   `ssh <host> sh -s -- show file <install root>/<app>/current/.release < deploy/stamp.sh`.
 - **A production release has no uncommitted changes.** `deploy.sh` builds a commit, never the working tree, and

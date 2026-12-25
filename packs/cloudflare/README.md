@@ -157,6 +157,8 @@ is told them all at build time (`deploy.sh` exports them for the build) and reco
 deployment (`--commit-hash`); a Pages Function does not see them at runtime. No
 `build-info.json` is written into uploaded files, since they are public.
 
+When an app was deployed is in Cloudflare's deployment history; `RELEASE_CREATED` is the commit's time.
+
 For production `deploy.sh` refuses a checkout with uncommitted changes, and no setting allows one.
 
 The record has not been tried on Cloudflare: the tests read the generated files as text and run `deploy.sh`

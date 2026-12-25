@@ -59,6 +59,7 @@ import {
   SETTING_DIGEST,
   SETTING_REQUIRE_IMAGE_DIGEST,
   SETTING_REQUIRE_RELEASE_TAG,
+  isOn,
 } from "@metaobjectsdev/pack-delivery";
 import { resolveAdoptedStore, resolveApp, resolveCredentialStore, resolveGeneratedStore, resolveResource, resolveTarget, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
 import {
@@ -510,8 +511,10 @@ class Planner {
             : `builds in \`${context}\`, and only a GitHub source or an upload has a root directory in the file. Set the service's root directory in Railway.`,
         );
       }
-      if (repo !== undefined) source = { repo, ...(branch !== undefined ? { branch } : {}), ...(rooted ? { rootDirectory: `/${context}` } : {}), ...(checkSuites !== undefined ? { checkSuites } : {}) };
-      else if (upload) {
+      if (repo !== undefined) {
+        source = { repo, ...(branch !== undefined ? { branch } : {}), ...(rooted ? { rootDirectory: `/${context}` } : {}), ...(checkSuites !== undefined ? { checkSuites } : {}) };
+        if (isOn(values, SETTING_REQUIRE_RELEASE_TAG)) fact(`has \`${SETTING_REQUIRE_RELEASE_TAG}\` in the settings, and Railway builds ${repo} on each push: ${FILE_DEPLOY} checks only the checkout it runs in, so a commit no tag names can still be deployed. Let only tagged commits reach the branch.`);
+      } else if (upload) {
         source = { upload: rooted ? context : "" };
         const unused = ([[SETTING_BRANCH, branch], [SETTING_CHECK_SUITES, checkSuites]] as const).filter(([, v]) => v !== undefined);
         if (unused.length > 0) fact(`is uploaded, so the settings' ${unused.map(([k, v]) => `\`${k}\` ${JSON.stringify(v)}`).join(", ")} say nothing about it: an upload has no branch or check suites to wait for.`);

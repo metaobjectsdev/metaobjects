@@ -198,6 +198,8 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
     say "no migration command is set, so none ran. $ROLLBACK_NOTE"
   fi
 
+  sed -i '/^RELEASE_DEPLOYED=/d' "$releases/$sha/.release/release.env"
+  printf 'RELEASE_DEPLOYED=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$releases/$sha/.release/release.env"
   say "starting release $sha"
   if start_release "$sha" "$([ "$sha" = "$previous" ] || printf '%s' "$previous")" && healthy "$sha"; then
     [ -z "$previous" ] || [ "$sha" = "$previous" ] || ln -sfn "releases/$previous" "$dir/previous"
@@ -350,7 +352,10 @@ control() { # <word> <one process, or nothing> <1 to follow the logs, or nothing
       return ;;
     status)
       for i in "${!bases[@]}"; do report "$i" || code=1; done
-      row release "$(sed -n 's/^RELEASE_VERSION=//p' "$dir/current/.release/release.env")" ""
+      local record="$dir/current/.release/release.env" at by
+      at="$(sed -n 's/^RELEASE_DEPLOYED=//p' "$record")"
+      by="$(sed -n 's/^RELEASE_DEPLOYMENT=//p' "$record")"
+      row release "$(sed -n 's/^RELEASE_VERSION=//p' "$record")" "${at:+deployed $at}${by:+  deployment $by}"
       return "$code" ;;
   esac
 

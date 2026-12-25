@@ -870,9 +870,9 @@ const healthChecks = (p: Project): HealthCheck[] =>
     }),
   );
 
-/** Checks each service's image and holds its digest, so a tag moved after this cannot change what runs. A digest from the settings is only checked. */
+/** Checks each app's image, a job's too, and holds its digest, so a tag moved after this cannot change what runs. A digest from the settings is only checked. */
 function pinImages(p: Project): string[] {
-  return servicesOf(p).flatMap((a) => {
+  return p.apps.filter(served).flatMap((a) => {
     const { variable, shell } = imageOf(p, a);
     const pin = `sh ${stampFrom(p.dir)} pin${stampChecks(p.environment, [a.values])} "${shell}"`;
     return variable === undefined ? [`${pin} >/dev/null`] : [`${variable}=$(${pin})`, `export ${variable}`];
@@ -953,7 +953,7 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
     'cd "$(dirname "$0")"',
     "",
     "# The release: the checkout's commit, its version and its remote with any login dropped. Uncommitted changes never go to production.",
-    `stamp=$(sh ${stampFrom(p.dir)}${stampChecks(p.environment, servicesOf(p).map((a) => a.values))})`,
+    `stamp=$(sh ${stampFrom(p.dir)}${stampChecks(p.environment, p.apps.filter(served).map((a) => a.values))})`,
     'eval "$stamp"',
     'RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"',
     `export ${CHECKOUT_VARIABLES.join(" ")}`,
@@ -1201,7 +1201,7 @@ function recordReadme(p: Project): string[] {
     ...(jobImage?.variable === undefined
       ? []
       : [
-          `- \`deploy.sh\` starts no job, so a job runs what its tag names. For the exact image: \`${jobImage.variable}=$(sh ${stamp} pin${stampChecks(p.environment, [job!.values])} "${jobImage.shell}") docker compose run --rm ${job!.service}\`.`,
+          `- \`deploy.sh\` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: \`${jobImage.variable}=$(sh ${stamp} pin${stampChecks(p.environment, [job!.values])} "${jobImage.shell}") docker compose run --rm ${job!.service}\`.`,
         ]),
     "",
     "To see the record of each running container:",

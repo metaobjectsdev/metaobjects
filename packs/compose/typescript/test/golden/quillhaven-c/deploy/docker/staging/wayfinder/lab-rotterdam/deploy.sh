@@ -19,6 +19,8 @@ RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"
 export RELEASE_VERSION RELEASE_COMMIT RELEASE_REPOSITORY RELEASE_DEPLOY_COMMIT
 
 # The images: what each tag names now, held by its digest for the rest of this script.
+WAYFINDER_NIGHTLY_SOLVE_IMAGE=$(sh ../../../../stamp.sh pin --check staging "registry.corvid.example/wayfinder/solver:${WAYFINDER_NIGHTLY_SOLVE_TAG:?}")
+export WAYFINDER_NIGHTLY_SOLVE_IMAGE
 WAYFINDER_PLANNER_IMAGE=$(sh ../../../../stamp.sh pin --check staging "registry.corvid.example/wayfinder/planner:${WAYFINDER_PLANNER_TAG:?}")
 export WAYFINDER_PLANNER_IMAGE
 

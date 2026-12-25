@@ -97,6 +97,8 @@ PILOT_BOARD_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pil
 export PILOT_BOARD_IMAGE
 PILOT_GAUGE_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pilotage.example/pilot/gauge:3.0.0")
 export PILOT_GAUGE_IMAGE
+PILOT_LOG_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pilotage.example/pilot/log:3.0.0")
+export PILOT_LOG_IMAGE
 
 docker compose up -d
 # control.sh stop turns these restart rules off, and Compose does not put one back on a container it keeps.

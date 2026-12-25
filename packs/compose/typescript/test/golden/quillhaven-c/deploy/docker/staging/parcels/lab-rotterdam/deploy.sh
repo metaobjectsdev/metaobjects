@@ -25,6 +25,12 @@ PARCELS_INDEXER_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${PARCELS_I
 export PARCELS_INDEXER_IMAGE
 PARCELS_LABEL_WORKER_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${PARCELS_LABEL_WORKER_IMAGE:?}")
 export PARCELS_LABEL_WORKER_IMAGE
+PARCELS_MANIFEST_EXPORT_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${PARCELS_MANIFEST_EXPORT_IMAGE:?}")
+export PARCELS_MANIFEST_EXPORT_IMAGE
+PARCELS_ORDER_IMPORT_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${PARCELS_ORDER_IMPORT_IMAGE:?}")
+export PARCELS_ORDER_IMPORT_IMAGE
+PARCELS_SCAN_IMPORT_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${PARCELS_SCAN_IMPORT_IMAGE:?}")
+export PARCELS_SCAN_IMPORT_IMAGE
 
 bash provision.sh
 docker compose up -d

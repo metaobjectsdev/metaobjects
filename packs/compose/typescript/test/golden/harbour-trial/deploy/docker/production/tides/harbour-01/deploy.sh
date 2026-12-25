@@ -19,6 +19,8 @@ RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"
 export RELEASE_VERSION RELEASE_COMMIT RELEASE_REPOSITORY RELEASE_DEPLOY_COMMIT
 
 # The images: what each tag names now, held by its digest for the rest of this script.
+TIDES_SWEEP_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.harbour.example/tides/sweep:2.1.0")
+export TIDES_SWEEP_IMAGE
 TIDES_WEB_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.harbour.example/tides/web:2.1.0")
 export TIDES_WEB_IMAGE
 

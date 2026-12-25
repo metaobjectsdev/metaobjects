@@ -24,7 +24,7 @@ Run a job with `docker compose run --rm <job>`.
 - `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image and labels it with its commit, version, commit time and model.
 - `deploy.sh` reads which image each app's tag names, and runs that image by its digest: a tag moved later changes nothing until the next deployment.
   A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
-- `deploy.sh` starts no job, so a job runs what its tag names. For the exact image: `PARCELS_MANIFEST_EXPORT_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${PARCELS_MANIFEST_EXPORT_IMAGE:?}") docker compose run --rm manifest-export`.
+- `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `PARCELS_MANIFEST_EXPORT_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${PARCELS_MANIFEST_EXPORT_IMAGE:?}") docker compose run --rm manifest-export`.
 
 To see the record of each running container:
 

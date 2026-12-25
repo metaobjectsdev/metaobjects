@@ -207,16 +207,19 @@ live("a server: deploys, swaps, rolls back on a failing health check, and prunes
     "RELEASE_PROJECT=lighthouse::Beacon",
     "RELEASE_APP=lighthouse::Beacon.api",
     "RELEASE_ENVIRONMENT=Production",
+    expect.stringMatching(/^RELEASE_DEPLOYMENT=lighthouse::/),
     "RELEASE_VERSION=1.0.0",
     `RELEASE_COMMIT=${one}`,
     "RELEASE_REPOSITORY=https://git.lighthouse.example/beacon.git",
     `RELEASE_DEPLOY_COMMIT=${one}`,
+    expect.stringMatching(/^RELEASE_DEPLOYED=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/),
   ]);
   // The record of what runs, read on the host by the one command the README gives.
   const record = JSON.parse(ok(run("bash", ["-c", showCommand("api")], { env: viaSsh() }))) as Record<string, string>;
   expect(record).toEqual({
     system: "lighthouse::Beacon",
     app: "lighthouse::Beacon.api",
+    deployment: expect.stringMatching(/^lighthouse::/),
     owner: "Lighthouse",
     source: "https://git.lighthouse.example/beacon.git",
     revision: one,

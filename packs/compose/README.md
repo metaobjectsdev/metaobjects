@@ -189,8 +189,12 @@ tides-production-harbour-01-web-1
   image         registry.harbour.example/tides/web@sha256:…
   image-id      sha256:…
   deployed-from 2414721…
+  deployed      2026-02-01T07:59:12Z
   started       2026-02-01T08:00:00Z
 ```
+
+`created` is the time of the commit the image was built from. `deployed` is when the container was created: it
+survives a stop, a start and a reboot, and a deployment that changes nothing keeps it. `started` is its last start.
 
 **Building.** `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image from the
 checkout it is run in. An app whose model has a `build.dockerfile` needs no arguments. A Dockerfile that has the
@@ -200,13 +204,13 @@ other way still runs, and its record says which parts are missing.
 
 **What runs is the image, not the tag.** `deploy.sh` pulls each app's image and gives Compose its digest, or its
 id when it was built on that Docker host and never pushed. A tag moved later changes nothing until the next
-deployment. A `digest` in the settings pins it in `compose.yaml` itself, so commands run by hand use it too. A
-job is not started by `deploy.sh`, so it runs what its tag names; the project's README has the command that
-pins it. The databases and caches run by the version in the settings.
+deployment. A `digest` in the settings pins it in `compose.yaml` itself, so commands run by hand use it too.
+`deploy.sh` checks a job's image too, and starts no job, so a later run uses what its tag names; the project's
+README has the command that pins it. The databases and caches run by the version in the settings.
 
 **Production.** `build.sh` and `deploy.sh` refuse a checkout with uncommitted changes, and `deploy.sh` an image
 whose version says it was built from one; no setting allows it. `requireReleaseTag` also refuses a commit no
-tag names.
+tag names, and an image `build.sh` did not build.
 
 ### What a cache grant limits
 

@@ -170,6 +170,9 @@ export const RELEASE_VARIABLES = [
   "RELEASE_DEPLOY_COMMIT",
 ] as const;
 
+/** What a deploy script records beside {@link RELEASE_VARIABLES}: the settings can give an app none of these either. */
+export const RECORDED_VARIABLES = ["RELEASE_CREATED", "RELEASE_MODEL", "RELEASE_DEPLOYMENT", "RELEASE_DEPLOYED"] as const;
+
 /** How the address list says a called API's provider is reached. */
 export const ADDRESS_ADOPTED = "adopted";
 export const ADDRESS_BORROWED = "borrowed";

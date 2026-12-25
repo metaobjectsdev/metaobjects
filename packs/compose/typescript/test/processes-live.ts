@@ -39,7 +39,7 @@ export function checkProcesses(): void {
     return r;
   };
   try {
-    stageProject(root, "pilot", PROJECT, { "registry.pilotage.example/pilot/board:3.0.0": IMAGE, "registry.pilotage.example/pilot/gauge:3.0.0": IMAGE });
+    stageProject(root, "pilot", PROJECT, { "registry.pilotage.example/pilot/board:3.0.0": IMAGE, "registry.pilotage.example/pilot/gauge:3.0.0": IMAGE, "registry.pilotage.example/pilot/log:3.0.0": IMAGE });
     // Only what a shared machine needs: a public image with the fixture's scripts in it, and free ports.
     const app = `volumes: ["${FIXTURE_APP}:/app:ro"]`;
     writeFileSync(

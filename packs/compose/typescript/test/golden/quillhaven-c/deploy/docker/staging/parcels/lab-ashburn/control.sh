@@ -86,6 +86,10 @@ stop_one() { # <service or job> <name> <restart rule, or -> <seconds it is given
   local ids id code=0 ended status="" waiting
   SECONDS=0
   ids="$(containers "$1" "$2")"
+  # Docker starts an "always" container again after a reboot, even one stopped by hand.
+  for id in $ids; do
+    [ "$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$id")" != always ] || docker update --restart unless-stopped "$id" >/dev/null || code=1
+  done
   # Docker starts an on-failure container again after a reboot when it ended with an error, even one stopped by hand.
   if [ "$3" != - ] && [ -n "$ids" ]; then docker update --restart no $ids >/dev/null || code=1; fi
   ids="$(for id in $ids; do docker inspect --format '{{if or .State.Running .State.Restarting}}{{.Id}}{{end}}' "$id"; done | sed '/^$/d')"
@@ -94,14 +98,14 @@ stop_one() { # <service or job> <name> <restart rule, or -> <seconds it is given
     return "$code"
   fi
   # Asked before the stop: a job's container is removed as soon as it ends.
-  exec 4< <(docker wait $ids 2>/dev/null)
+  docker wait $ids > "$work/$2:ended" 2>/dev/null &
   waiting=$!
   docker stop $ids >/dev/null || { kill "$waiting" 2>/dev/null; row "$2" running "Docker could not stop it"; return 1; }
-  while read -r ended <&4; do
+  wait "$waiting" || true
+  while read -r ended; do
     [ "$ended" = 137 ] || [ "${status:-0}" = 0 ] || continue
     [ "$status" = 137 ] || status="$ended"
-  done
-  exec 4<&-
+  done < "$work/$2:ended"
   row "$2" stopped "$(ending "$SECONDS" "${status:--}" "$4")"
   return "$code"
 }
@@ -199,10 +203,10 @@ healthy() { # <service> <copies> <seconds it may take> <port or -> <path>
 # "2026-12-24T17:43:02.1Z" to the minute.
 when() { printf '%s %s UTC' "${1%%T*}" "$(cut -c12-16 <<<"$1")"; }
 
-release=""
+releases="" nl=$'\n'
 # Prints one service as it is. Succeeds when each copy of it runs and is healthy, or when a job has nothing in hand.
 report() { # <service or job> <name> <copies> <restart rule> <limit> <seconds> <port or -> <path>
-  local ids id facts state started health status up=0 since="" code said=""
+  local ids id facts state started health status up=0 since="" code said="" version=""
   ids="$(containers "$1" "$2")"
   if [ -z "$ids" ]; then
     if [ "$1" = job ]; then row "$2" idle "nothing here starts it on a schedule"; return 0; fi
@@ -212,7 +216,9 @@ report() { # <service or job> <name> <copies> <restart rule> <limit> <seconds> <
   for id in $ids; do
     facts="$(docker inspect --format '{{.State.Status}} {{.State.StartedAt}} {{.State.ExitCode}} {{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}}' "$id")"
     read -r state started status health <<<"$facts"
-    [ -n "$release" ] || release="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" | sed -n 's/^RELEASE_VERSION=//p')"
+    # The image's version is its own only when build.sh built it; else it may be its base image's.
+    [ -n "$version" ] || version="$(docker inspect --format '{{if index .Config.Labels "dev.metaobjects.model"}}{{index .Config.Labels "org.opencontainers.image.version"}}{{end}}' "$id")"
+    [ -n "$version" ] || version="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" | sed -n 's/^RELEASE_VERSION=//p')"
     case "$state" in
       running) up=$((up + 1)) since="since $(when "$started")" ;;
       restarting) said="Docker is starting it again: it ended with status $status"; continue ;;
@@ -228,6 +234,7 @@ report() { # <service or job> <name> <copies> <restart rule> <limit> <seconds> <
       *) said="health: $health" up=$((up - 1)) ;;
     esac
   done
+  releases="$releases$(row release "${version:-unknown}" "$2")$nl"
   if [ -z "$since" ]; then
     case "$said" in Docker*) row "$2" starting "$said" ;; *) row "$2" stopped "$said" ;; esac
     return 1
@@ -256,5 +263,8 @@ fi
 while read -r kind service copies rule limit seconds port path <&3; do
   report "$kind" "$service" "$copies" "$rule" "$limit" "$seconds" "$port" "$path" || code=1
 done 3<<<"$chosen"
-[ "$verb" != status ] || row release "${release:-unknown}" ""
+if [ "$verb" = status ]; then
+  [ -n "$releases" ] || releases="$(row release unknown "")$nl"
+  printf '%s' "$releases"
+fi
 exit "$code"

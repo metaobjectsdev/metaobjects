@@ -80,7 +80,7 @@ test.skipIf(!LIVE)("provision.sh sets up every login and cache user, twice, and 
 test.skipIf(!LIVE)("each process starts, passes its health check, finishes its work when stopped and is restarted after a crash", checkProcesses, 240_000);
 
 function check(): void {
-  stageProject(scratch, "harbour", PROJECT, { "registry.harbour.example/tides/web:2.1.0": "valkey/valkey:9" });
+  stageProject(scratch, "harbour", PROJECT, { "registry.harbour.example/tides/web:2.1.0": "valkey/valkey:9", "registry.harbour.example/tides/sweep:2.1.0": "valkey/valkey:9" });
   writeFileSync(join(dir, "test-override.yaml"), OVERRIDE);
   for (const attempt of [1, 2]) {
     const r = run("bash", ["provision.sh"]);

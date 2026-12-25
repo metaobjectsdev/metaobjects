@@ -23,6 +23,8 @@ LEDGER_API_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${LEDGER_API_IMA
 export LEDGER_API_IMAGE
 LEDGER_PAYMENTS_SYNC_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${LEDGER_PAYMENTS_SYNC_IMAGE:?}")
 export LEDGER_PAYMENTS_SYNC_IMAGE
+LEDGER_SETTLEMENT_EXPORT_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${LEDGER_SETTLEMENT_EXPORT_IMAGE:?}")
+export LEDGER_SETTLEMENT_EXPORT_IMAGE
 
 bash provision.sh
 docker compose up -d
