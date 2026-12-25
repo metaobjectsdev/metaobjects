@@ -1,11 +1,11 @@
 import { resolve as resolvePath } from "node:path";
 import { ENUM_LENGTH_HINT, isEnumLengthRefusal } from "../lib/enum-length-refusal.js";
-import { mkdir } from "node:fs/promises";
+import { mkdir, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { parseMigrateArgs } from "../lib/args.js";
 import { resolveMigrateConfig, MIGRATE_DEFAULT_OUT_DIR } from "../lib/config.js";
-import type { ResolvedMigrateConfig } from "../lib/config.js";
+import type { DatabaseUrlSource, ResolvedMigrateConfig } from "../lib/config.js";
 import { formatMigrateResult, formatMigrateResultToon, type BlockedEntry, type AmbiguousEntry, type MigrateResultShape, migrateResultToData } from "../lib/output.js";
 import { formatMigrateResultJson } from "../lib/output-json.js";
 import type { OutputFormat } from "../lib/format.js";
@@ -51,6 +51,7 @@ import {
   introspectD1,
   withoutFlywayHistory,
   applyPending,
+  migrationStatus,
   rollbackTo,
   findWranglerConfig,
   parseWranglerConfig,
@@ -100,7 +101,7 @@ import { describeError } from "../lib/error-text.js";
 export const MIGRATE_HELP_TEXT = `meta migrate — diff metadata vs live DB; emit migration SQL files
 
 USAGE:
-  meta migrate [baseline|apply-pending] [flags]
+  meta migrate [baseline|apply-pending|status] [flags]
 
 SUBCOMMANDS:
   baseline             Snapshot an EXISTING database's schema as the reference point
@@ -112,6 +113,12 @@ SUBCOMMANDS:
                        schema — 'meta verify --replay' proves that it does. A
                        database adopted via 'baseline --from-db' has no such
                        chain. postgres/sqlite only.
+  status               Report which migrations are applied, pending, or ahead in --db
+                       (read-only; never creates the ledger table or writes). Exits 0
+                       when up to date for this code (including when the database is
+                       ahead), 1 when behind, tampered, or missing the migrations
+                       directory, 2 when no database was given or the dialect/format
+                       is unsupported. postgres/sqlite only.
 
 MIGRATE FLAGS:
   --db <url>           DB connection URL (required for live-introspect / --apply / --rollback)
@@ -174,6 +181,8 @@ EXAMPLES:
   meta migrate baseline --from-db --db postgresql://localhost/mydb
   # Provision a fresh/CI database from the committed migration files:
   meta migrate apply-pending --db postgresql://localhost/mydb
+  # Check migration status against a database (read-only):
+  meta migrate status --db postgresql://localhost/mydb
 `;
 
 /** Emit a structured error on stdout (not stderr) in the active format, per axi. */
@@ -708,6 +717,15 @@ export async function migrateCommand(
       );
       return 2;
     }
+    if (config.status) {
+      log.error(`migrate status is not supported with --migration-format flyway — run 'flyway validate' to check migration status`);
+      emitStructuredError(
+        `migrate status is not supported with --migration-format flyway`,
+        "run 'flyway validate' to check migration status",
+        fmt,
+      );
+      return 2;
+    }
     if (config.rollback !== undefined) {
       log.error(`migrate: --rollback is not supported with --migration-format flyway — use 'flyway undo' (Teams) or roll forward`);
       emitStructuredError(
@@ -734,6 +752,15 @@ export async function migrateCommand(
       emitStructuredError(
         `migrate apply-pending is not supported for dialect 'd1'`,
         "use 'wrangler d1 migrations apply' to replay committed migrations for d1",
+        fmt,
+      );
+      return 2;
+    }
+    if (config.status) {
+      log.error(`migrate status is not supported for dialect 'd1' — use 'wrangler d1 migrations list' to check migration status`);
+      emitStructuredError(
+        `migrate status is not supported for dialect 'd1'`,
+        "use 'wrangler d1 migrations list' to check migration status for d1",
         fmt,
       );
       return 2;
@@ -794,6 +821,11 @@ export async function migrateCommand(
   // `migrate apply-pending` — replay committed migration files; no diff, no metadata load.
   if (config.applyPending) {
     return await runApplyPending(config, metaRoot, fmt);
+  }
+
+  // `migrate status` — read-only comparison of committed migration files against the ledger.
+  if (config.status) {
+    return await runStatus(config, metaRoot, fmt);
   }
 
   // Default = offline snapshot generation. The live-introspection path runs only
@@ -1468,6 +1500,208 @@ export async function runBaseline(
 }
 
 /**
+ * Human-readable database name (and host for network URLs) from a redacted URL,
+ * never including credentials. Printed on the first line of `status` and `apply-pending`.
+ */
+export function describeDatabaseTarget(displayUrl: string): string {
+  if (/^postgres(?:ql)?:\/\//i.test(displayUrl)) {
+    try {
+      const parsed = new URL(displayUrl);
+      const dbName = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+      if (dbName.length > 0 && parsed.host.length > 0) {
+        return `${dbName} on ${parsed.host}`;
+      }
+      if (parsed.host.length > 0) return parsed.host;
+    } catch {
+      // fall through to displayUrl
+    }
+  }
+  if (/^file:/i.test(displayUrl)) {
+    const rest = displayUrl.slice(5);
+    if (rest === "" || rest === ":memory:") return ":memory:";
+    if (rest.startsWith("///")) return rest.slice(2);
+    if (rest.startsWith("//localhost/")) return rest.slice("//localhost".length);
+    return rest;
+  }
+  if (/^libsql:\/\//i.test(displayUrl)) {
+    try {
+      const parsed = new URL(displayUrl);
+      const dbName = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+      if (dbName.length > 0 && parsed.host.length > 0) {
+        return `${dbName} on ${parsed.host}`;
+      }
+      if (parsed.host.length > 0) return parsed.host;
+    } catch {
+      // fall through to displayUrl
+    }
+  }
+  return displayUrl;
+}
+
+function formatDatabaseLabel(displayUrl: string, source: DatabaseUrlSource | undefined): string {
+  const target = describeDatabaseTarget(displayUrl);
+  return source !== undefined ? `${target} (from ${source})` : target;
+}
+
+function migrationCountText(n: number): string {
+  return `${n} ${n === 1 ? "migration" : "migrations"}`;
+}
+
+/**
+ * Verify that `dir` exists and is a directory before `apply-pending` or `status` reads from it.
+ * Kept in the CLI commands rather than `discoverMigrations`, which other callers
+ * (`meta verify --replay`, `meta migrate --apply`) rely on to treat an absent folder as empty.
+ */
+async function checkMigrationsDir(dir: string): Promise<string | undefined> {
+  try {
+    const info = await stat(dir);
+    if (!info.isDirectory()) {
+      return `migrations path is not a directory: ${dir}`;
+    }
+    return undefined;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === "ENOENT") {
+      return `migrations directory not found: ${dir}`;
+    }
+    if (code === "ENOTDIR") {
+      return `migrations path is not a directory: ${dir}`;
+    }
+    return `cannot read migrations directory ${dir}: ${describeError(err)}`;
+  }
+}
+
+/**
+ * `meta migrate status` — read-only comparison of committed migration files against
+ * the target DB's ledger. Never creates the ledger table or schema, takes no lock,
+ * and writes nothing. postgres/sqlite only.
+ *
+ * Exit codes:
+ *   0 — up to date for this code (including when the database is ahead)
+ *   1 — database is behind, an applied file's checksum changed, or the migrations
+ *       directory is missing / unreadable
+ *   2 — no database was given, bad URL/driver, or unsupported dialect/format
+ */
+export async function runStatus(
+  config: ResolvedMigrateConfig,
+  metaRoot: string,
+  fmt: OutputFormat = "text",
+): Promise<number> {
+  if (config.databaseUrl === undefined) {
+    log.error(
+      `migrate status: refused: no database was given ` +
+        `(pass --db <url>, set DATABASE_URL, or add migrate.databaseUrl to .metaobjects/config.json)`,
+    );
+    emitStructuredError(
+      `migrate status: refused: no database was given`,
+      "pass --db <url>, set DATABASE_URL, or add migrate.databaseUrl to .metaobjects/config.json",
+      fmt,
+    );
+    return 2;
+  }
+
+  let kysely;
+  try {
+    kysely = await buildKyselyFromUrl(config.databaseUrl, config.dialect);
+  } catch (err) {
+    const msg = `migrate status: ${describeError(err)}`;
+    log.error(msg);
+    emitStructuredError(msg, "check --db / DATABASE_URL / migrate.databaseUrl", fmt);
+    return 2;
+  }
+
+  const outDir = resolvePath(metaRoot, config.outDir);
+  const dirProblem = await checkMigrationsDir(outDir);
+  if (dirProblem !== undefined) {
+    await kysely.close();
+    const msg = `migrate status: ${dirProblem}`;
+    log.error(msg);
+    emitStructuredError(
+      msg,
+      "ensure the migrations directory exists, or pass --out-dir <path> (or set migrate.outDir in .metaobjects/config.json)",
+      fmt,
+    );
+    return 1;
+  }
+
+  let applied: string[] = [];
+  let pending: string[] = [];
+  let ahead: string[] = [];
+  try {
+    const result = await migrationStatus(kysely.db, outDir, {
+      dialect: kysely.dialect as "sqlite" | "postgres",
+    });
+    applied = [...result.applied];
+    pending = [...result.pending];
+    ahead = [...result.ahead];
+  } catch (err) {
+    const msg = `migrate status: ${describeError(err)}`;
+    log.error(msg);
+    emitStructuredError(msg, "check the database connection and migration checksums", fmt);
+    return 1;
+  } finally {
+    try {
+      await kysely.close();
+    } catch (err) {
+      log.warn(`migrate status: failed to close DB cleanly: ${describeError(err)}`);
+    }
+  }
+
+  const state =
+    pending.length > 0 && ahead.length > 0 ? "behind-and-ahead"
+    : pending.length > 0 ? "behind"
+    : ahead.length > 0 ? "ahead"
+    : "up-to-date";
+  const exitCode = pending.length > 0 ? 1 : 0;
+
+  const payload = {
+    command: "status",
+    dialect: kysely.dialect,
+    displayUrl: kysely.displayUrl,
+    ...(config.databaseUrlSource !== undefined ? { databaseSource: config.databaseUrlSource } : {}),
+    state,
+    applied,
+    pending,
+    ahead,
+  };
+  if (fmt === "json") {
+    log.info(JSON.stringify(payload, null, 2));
+  } else if (fmt === "toon") {
+    log.info(toonEncode(payload));
+  } else {
+    const dbLabel = formatDatabaseLabel(kysely.displayUrl, config.databaseUrlSource);
+    const upgradeCmd =
+      config.databaseUrlSource === "--db"
+        ? `meta migrate apply-pending --db ${kysely.displayUrl}`
+        : `meta migrate apply-pending`;
+    if (pending.length > 0) {
+      log.info(`${dbLabel}: BEHIND by ${pending.length}: ${pending.join(", ")}`);
+      if (ahead.length > 0) {
+        log.info(
+          `${ahead.length} more ${ahead.length === 1 ? "is" : "are"} applied that this code does not have: ${ahead.join(", ")}`,
+        );
+        log.info(
+          `This is expected after a rollback, when another project uses this database (sharing one ledger table), or when old migration folders were deleted.`,
+        );
+      }
+      log.info(`To upgrade: ${upgradeCmd}`);
+    } else if (ahead.length > 0) {
+      log.info(`${dbLabel}: up to date for this code (${migrationCountText(applied.length)}).`);
+      log.info(
+        `${ahead.length} more ${ahead.length === 1 ? "is" : "are"} applied that this code does not have: ${ahead.join(", ")}`,
+      );
+      log.info(
+        `This is expected after a rollback, when another project uses this database (sharing one ledger table), or when old migration folders were deleted.`,
+      );
+      log.info(`Nothing was changed.`);
+    } else {
+      log.info(`${dbLabel}: up to date (${migrationCountText(applied.length)})`);
+    }
+  }
+  return exitCode;
+}
+
+/**
  * `meta migrate apply-pending` — replay the committed migration files against the
  * target DB, ledger-tracked and transactional (no diff, no metadata load). This is the
  * fresh-DB / CI provisioning path the diff-first `--apply` cannot serve. postgres/sqlite
@@ -1497,9 +1731,24 @@ export async function runApplyPending(
   }
 
   const outDir = resolvePath(metaRoot, config.outDir);
+  const dirProblem = await checkMigrationsDir(outDir);
+  if (dirProblem !== undefined) {
+    await kysely.close();
+    const msg = `migrate apply-pending: ${dirProblem}`;
+    log.error(msg);
+    emitStructuredError(
+      msg,
+      "ensure the migrations directory exists, or pass --out-dir <path> (or set migrate.outDir in .metaobjects/config.json)",
+      fmt,
+    );
+    return 1;
+  }
+
   let exitCode = 0;
   let pendingNames: string[] = [];
   let appliedNames: string[] = [];
+  let alreadyAppliedCount = 0;
+  let unknownNames: string[] = [];
   try {
     const result = await applyPending(kysely.db, outDir, {
       dryRun: config.dryRun,
@@ -1507,6 +1756,8 @@ export async function runApplyPending(
     });
     pendingNames = [...result.pending];
     appliedNames = [...result.applied];
+    alreadyAppliedCount = result.alreadyApplied.length;
+    unknownNames = [...result.unknown];
   } catch (err) {
     log.error(`migrate apply-pending: apply failed: ${describeError(err)}`);
     exitCode = 1;
@@ -1523,26 +1774,46 @@ export async function runApplyPending(
     command: "apply-pending",
     dialect: kysely.dialect,
     displayUrl: kysely.displayUrl,
+    ...(config.databaseUrlSource !== undefined ? { databaseSource: config.databaseUrlSource } : {}),
     dryRun: config.dryRun,
     pending: pendingNames,
     applied: appliedNames,
+    unknown: unknownNames,
   };
   if (fmt === "json") {
     log.info(JSON.stringify(payload, null, 2));
   } else if (fmt === "toon") {
     log.info(toonEncode(payload));
-  } else if (config.dryRun) {
-    log.info(
-      pendingNames.length > 0
-        ? `migrate apply-pending (dry-run): ${pendingNames.length} pending: ${pendingNames.join(", ")}`
-        : `migrate apply-pending (dry-run): already up to date`,
-    );
   } else {
-    log.info(
-      appliedNames.length > 0
-        ? `migrate apply-pending: applied ${appliedNames.length} migration(s): ${appliedNames.join(", ")}`
-        : `migrate apply-pending: already up to date`,
-    );
+    const dbLabel = formatDatabaseLabel(kysely.displayUrl, config.databaseUrlSource);
+    const prefix = config.dryRun ? `${dbLabel} (dry-run)` : dbLabel;
+    const unknownCause =
+      "expected after rolling back to older code, or when two projects share one ledger table";
+    const listed = config.dryRun ? pendingNames : appliedNames;
+    if (listed.length > 0) {
+      if (unknownNames.length > 0) {
+        log.info(
+          `${prefix}: ${unknownNames.length} more ${unknownNames.length === 1 ? "is" : "are"} applied that this code does not have: ` +
+            `${unknownNames.join(", ")} (${unknownCause})`,
+        );
+      }
+      log.info(
+        config.dryRun
+          ? `${prefix}: ${pendingNames.length} pending: ${pendingNames.join(", ")}`
+          : `${prefix}: applied ${appliedNames.length} migration(s): ${appliedNames.join(", ")}`,
+      );
+    } else if (unknownNames.length > 0) {
+      log.info(`${prefix}: up to date for this code (${migrationCountText(alreadyAppliedCount)}).`);
+      log.info(
+        `${unknownNames.length} more ${unknownNames.length === 1 ? "is" : "are"} applied that this code does not have: ${unknownNames.join(", ")}`,
+      );
+      log.info(
+        `This is expected after rolling back to older code, when two projects share one ledger table, or when old migration folders were deleted.`,
+      );
+      log.info(`Nothing was changed.`);
+    } else {
+      log.info(`${prefix}: already up to date (${migrationCountText(alreadyAppliedCount)})`);
+    }
   }
   return 0;
 }

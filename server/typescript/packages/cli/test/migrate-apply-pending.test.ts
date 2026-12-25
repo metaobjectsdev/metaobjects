@@ -1,13 +1,21 @@
-import { describe, test, expect, afterAll } from "bun:test";
-import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
+import { describe, test, expect, afterAll, afterEach, spyOn } from "bun:test";
+import { chmod, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "kysely";
 import { migrateCommand } from "../src/commands/migrate.js";
 import { buildKyselyFromUrl } from "../src/lib/kysely.js";
+import { log } from "../src/lib/log.js";
 
 const dirs: string[] = [];
 afterAll(async () => { for (const d of dirs) await rm(d, { recursive: true, force: true }); });
+
+let infos: string[] = [];
+let errors: string[] = [];
+const infoSpy = spyOn(log, "info").mockImplementation((m: string) => { infos.push(m); });
+const errorSpy = spyOn(log, "error").mockImplementation((m: string) => { errors.push(m); });
+afterEach(() => { infos = []; errors = []; });
+afterAll(() => { infoSpy.mockRestore(); errorSpy.mockRestore(); });
 
 // A project root with two committed migration files under the default migrations dir.
 async function projectWithMigrations(): Promise<string> {
@@ -40,6 +48,7 @@ describe("meta migrate apply-pending", () => {
     const db = join(root, "t.db");
     const code = await migrateCommand(["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite"], root);
     expect(code).toBe(0);
+    expect(infos[0]).toContain(`${db} (from --db):`);
     const names = await relationNames(db);
     expect(names).toContain("widgets");
     expect(names).toContain("widget_names");
@@ -50,8 +59,10 @@ describe("meta migrate apply-pending", () => {
     const root = await projectWithMigrations();
     const db = join(root, "t.db");
     expect(await migrateCommand(["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite"], root)).toBe(0);
+    infos = [];
     // Second run: still exit 0, ledger unchanged (2 rows).
     expect(await migrateCommand(["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite"], root)).toBe(0);
+    expect(infos.join("\n")).toContain("already up to date");
     const k = await buildKyselyFromUrl(`file:${db}`, "sqlite");
     try {
       const r = await sql<{ n: number }>`SELECT count(*) AS n FROM _metaobjects_migrations`.execute(k.db);
@@ -59,15 +70,167 @@ describe("meta migrate apply-pending", () => {
     } finally { await k.close(); }
   });
 
-  test("--dry-run lists pending without applying", async () => {
+  test("--dry-run lists pending without applying or creating the ledger table", async () => {
     const root = await projectWithMigrations();
     const db = join(root, "t.db");
     const code = await migrateCommand(
       ["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite", "--dry-run"], root);
     expect(code).toBe(0);
-    // Nothing applied → the widgets table must NOT exist.
+    expect(infos.join("\n")).toContain("0001-init");
+    expect(infos.join("\n")).toContain("0002-view");
+    // Nothing applied and no ledger table created.
     const names = await relationNames(db);
     expect(names).not.toContain("widgets");
+    expect(names).not.toContain("_metaobjects_migrations");
+  });
+
+  test("--dry-run reads an existing ledger and writes nothing", async () => {
+    const root = await projectWithMigrations();
+    const db = join(root, "t.db");
+    // Remove 0002-view temporarily, apply 0001-init, then restore 0002-view.
+    await rm(join(root, ".metaobjects", "migrations", "0002-view"), { recursive: true, force: true });
+    expect(await migrateCommand(["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite"], root)).toBe(0);
+    await mkdir(join(root, ".metaobjects", "migrations", "0002-view"), { recursive: true });
+    await writeFile(join(root, ".metaobjects", "migrations", "0002-view", "up.sql"),
+      `CREATE VIEW "widget_names" AS SELECT "name" FROM "widgets";`, "utf8");
+    infos = [];
+
+    const code = await migrateCommand(
+      ["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite", "--dry-run"], root);
+    expect(code).toBe(0);
+    const out = infos.join("\n");
+    expect(out).toContain("1 pending: 0002-view");
+    expect(out).not.toContain("0001-init");
+    const names = await relationNames(db);
+    expect(names).not.toContain("widget_names");
+  });
+
+  test("--dry-run succeeds on a read-only SQLite database with no ledger table", async () => {
+    const root = await projectWithMigrations();
+    const db = join(root, "readonly.db");
+    // Create an existing empty SQLite database, then make it read-only.
+    const k = await buildKyselyFromUrl(`file:${db}`, "sqlite");
+    try {
+      await sql`CREATE TABLE "preexisting" ("id" integer primary key)`.execute(k.db);
+    } finally {
+      await k.close();
+    }
+    await chmod(db, 0o444);
+    try {
+      const code = await migrateCommand(
+        ["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite", "--dry-run"], root);
+      expect(code).toBe(0);
+      expect(infos.join("\n")).toContain("2 pending: 0001-init, 0002-view");
+      const names = await relationNames(db);
+      expect(names).toEqual(["preexisting"]);
+    } finally {
+      await chmod(db, 0o644);
+    }
+  });
+
+  test("missing migrations folder refuses with exit 1 and names the folder", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mts-applypending-missing-"));
+    dirs.push(root);
+    const db = join(root, "t.db");
+    const expectedDir = join(root, ".metaobjects", "migrations");
+
+    const code = await migrateCommand(["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite"], root);
+    expect(code).toBe(1);
+    expect(infos.join("\n")).not.toContain("already up to date");
+    expect(errors.join("\n")).toContain(expectedDir);
+  });
+
+  test("missing --out-dir folder refuses with exit 1 on --dry-run too, naming the folder", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mts-applypending-missing-custom-"));
+    dirs.push(root);
+    const db = join(root, "t.db");
+    const missing = join(root, "custom-migrations");
+
+    const code = await migrateCommand(
+      ["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite", "--out-dir", missing, "--dry-run"], root);
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain(missing);
+    expect(infos.join("\n")).not.toContain("already up to date");
+  });
+
+  test("existing empty migrations folder stays exit 0", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mts-applypending-empty-"));
+    dirs.push(root);
+    await mkdir(join(root, ".metaobjects", "migrations"), { recursive: true });
+    const db = join(root, "t.db");
+
+    const code = await migrateCommand(["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite"], root);
+    expect(code).toBe(0);
+    expect(infos.join("\n")).toContain("already up to date");
+  });
+
+  test("database ahead (migrations not in code) lists them, changes nothing, exits 0", async () => {
+    const root = await projectWithMigrations();
+    const db = join(root, "t.db");
+    // Apply both 0001-init and 0002-view, then simulate older code without 0002-view.
+    expect(await migrateCommand(["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite"], root)).toBe(0);
+    await rm(join(root, ".metaobjects", "migrations", "0002-view"), { recursive: true, force: true });
+    infos = [];
+    errors = [];
+
+    const code = await migrateCommand(["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite"], root);
+    expect(code).toBe(0);
+    const out = infos.join("\n");
+    expect(out).not.toContain("already up to date");
+    expect(out).toContain("0002-view");
+    expect(out).toMatch(/two projects.*ledger/i);
+    // Nothing changed: widget_names view and both ledger rows remain intact.
+    const names = await relationNames(db);
+    expect(names).toContain("widget_names");
+    const k = await buildKyselyFromUrl(`file:${db}`, "sqlite");
+    try {
+      const r = await sql<{ name: string }>`SELECT name FROM _metaobjects_migrations ORDER BY name`.execute(k.db);
+      expect(r.rows.map((row) => row.name)).toEqual(["0001-init", "0002-view"]);
+    } finally { await k.close(); }
+  });
+
+  test("database both behind and ahead applies pending and lists unknown migrations, exits 0", async () => {
+    const root = await projectWithMigrations();
+    const db = join(root, "t.db");
+    // Apply 0001-init and 0002-view, then drop 0002-view from disk and add 0003-extra.
+    expect(await migrateCommand(["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite"], root)).toBe(0);
+    await rm(join(root, ".metaobjects", "migrations", "0002-view"), { recursive: true, force: true });
+    await mkdir(join(root, ".metaobjects", "migrations", "0003-extra"), { recursive: true });
+    await writeFile(join(root, ".metaobjects", "migrations", "0003-extra", "up.sql"),
+      `CREATE TABLE "gadgets" ("id" integer primary key);`, "utf8");
+    infos = [];
+    errors = [];
+
+    const code = await migrateCommand(["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite"], root);
+    expect(code).toBe(0);
+    const out = infos.join("\n");
+    expect(out).toContain("0003-extra");
+    expect(out).toContain("0002-view");
+    expect(out).toMatch(/two projects.*ledger/i);
+    // Pending migration applied; unknown migration kept in ledger.
+    const names = await relationNames(db);
+    expect(names).toContain("gadgets");
+    const k = await buildKyselyFromUrl(`file:${db}`, "sqlite");
+    try {
+      const r = await sql<{ name: string }>`SELECT name FROM _metaobjects_migrations ORDER BY name`.execute(k.db);
+      expect(r.rows.map((row) => row.name)).toEqual(["0001-init", "0002-view", "0003-extra"]);
+    } finally { await k.close(); }
+  });
+
+  test("--format json reports unknown migrations in payload", async () => {
+    const root = await projectWithMigrations();
+    const db = join(root, "t.db");
+    expect(await migrateCommand(["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite"], root)).toBe(0);
+    await rm(join(root, ".metaobjects", "migrations", "0002-view"), { recursive: true, force: true });
+    infos = [];
+
+    const code = await migrateCommand(
+      ["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite"], root, undefined, "json");
+    expect(code).toBe(0);
+    const parsed = JSON.parse(infos.join("\n")) as { pending: string[]; applied: string[]; unknown: string[] };
+    expect(parsed.pending).toEqual([]);
+    expect(parsed.applied).toEqual([]);
+    expect(parsed.unknown).toEqual(["0002-view"]);
   });
 
   test("missing --db → exit 2", async () => {

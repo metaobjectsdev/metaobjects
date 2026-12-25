@@ -162,6 +162,7 @@ export { introspectD1, parseD1Rows, type D1Runner, type IntrospectD1Options } fr
 // Migration-history ledger + ordered transactional apply (postgres/sqlite)
 export {
   ensureLedger,
+  ledgerExists,
   recordApplied,
   deleteApplied,
   appliedNames,
@@ -177,10 +178,13 @@ export {
 } from "./apply/ledger.js";
 export {
   applyPending,
+  migrationStatus,
   MigrationApplyError,
   rollbackTo,
   type ApplyPendingOptions,
   type ApplyPendingResult,
+  type MigrationStatusOptions,
+  type MigrationStatusResult,
   type RollbackToOptions,
   type RollbackToResult,
 } from "./apply/apply.js";

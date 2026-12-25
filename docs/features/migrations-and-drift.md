@@ -78,7 +78,9 @@ meta schema --dialect postgres --as json --out schema.json
 
 **`meta migrate apply-pending`** replays the committed migration files against `--db`
 in order, ledger-tracked (`_metaobjects_migrations`) and transactional — with **no
-diff**. It loads the metadata only on Postgres, and only to learn which role owns the database
+diff**. It takes the database from `--db`, `DATABASE_URL` or `migrate.databaseUrl`, and
+prints the database name and which of the three it came from on its first line. It loads
+the metadata only on Postgres, and only to learn which role owns the database
 ([below](#migrations-run-as-the-databases-owner)); a project with no metadata replays as before. For a project whose chain *builds* the schema, it is the
 way to provision a fresh or CI database from the committed migrations; run
 [`meta verify --replay`](#meta-verify---replay--the-chain-applies-from-empty) to know
@@ -87,7 +89,54 @@ chain starts after the schema already existed, so there is nothing for `apply-pe
 to build. `meta migrate --apply`, by contrast, is diff-first — it authors a new
 migration from the metadata-vs-DB diff before applying it. `apply-pending` just runs
 the pending already-committed files, making it idempotent; `--dry-run` lists what would
-run. postgres/sqlite only — on D1 use `wrangler d1 migrations apply`.
+run without writing to the database — it reads `_metaobjects_migrations` if it exists
+and treats an absent ledger as empty, creating neither the ledger table nor (on
+Postgres) its schema. postgres/sqlite only — on D1 use `wrangler d1 migrations apply`.
+
+A deploy that stops partway continues when it is run again. Each migration executes and
+records its `_metaobjects_migrations` row in one transaction, so a migration that fails
+rolls back cleanly and stays unrecorded; fixing the cause and running `apply-pending`
+again picks up from the migration that failed (`meta migrate status` shows where it
+stopped).
+
+When the migrations directory does not exist, `apply-pending` refuses with exit 1 and
+names the directory it looked for rather than reporting up to date. A directory that
+exists and holds no migrations stays exit 0 (for example, a project adopted with
+`migrate baseline --from-db` before its first migration). For a project whose deploy has
+no migrations folder — because it has not written a migration yet, or because a release
+artifact or container image omitted the hidden `.metaobjects/` directory — `apply-pending`
+stops with exit 1 instead of silently succeeding; include the migrations directory in the
+deploy, create an empty directory if no migrations exist yet, or pass `--out-dir` to
+point at the right path.
+
+When `_metaobjects_migrations` holds migrations that are not present in the migrations
+directory, `apply-pending` lists them rather than saying `already up to date`, changes
+nothing for them, and exits 0 (if pending migrations are also present, it lists the extra
+migrations first and then applies the pending ones). This is expected after rolling back
+to older code, and can also happen when two projects share one ledger table.
+
+**`meta migrate status`** checks the database against the committed migrations directory
+without writing anything: it reads `_metaobjects_migrations` if it exists (treating an
+absent ledger as empty), creates neither the ledger table nor its Postgres schema, and
+takes no lock. It takes the database from `--db`, `DATABASE_URL` or `migrate.databaseUrl`
+and prints the database name and where the address came from, matching `apply-pending`:
+
+```bash
+meta migrate status --db postgresql://localhost/mydb
+meta migrate status --format json
+```
+
+Exit codes:
+
+- **0** — up to date for this code, including when the database also has extra migrations
+  this code does not have (expected after a rollback, when another project shares the
+  ledger table, or when old migration folders were deleted). A script that must stop on
+  extra migrations reads `ahead` from `--format json`.
+- **1** — the database is behind (lists pending migrations and prints the `apply-pending`
+  command to run), an already-applied migration's `up.sql` checksum changed, or the
+  migrations directory is missing or unreadable.
+- **2** — no database was given, or the project uses D1 or Flyway (refused with a pointer
+  to `wrangler d1 migrations list` or `flyway validate`).
 
 #### Migrations run as the database's owner
 

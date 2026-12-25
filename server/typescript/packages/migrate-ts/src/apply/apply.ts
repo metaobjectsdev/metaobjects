@@ -43,6 +43,37 @@ export interface ApplyPendingResult {
   pending: string[];
   /** Migration names that were applied this run, in order. Empty on dryRun. */
   applied: string[];
+  /**
+   * Migration names present in `dir` that were already recorded in the ledger
+   * before this run, in apply order.
+   */
+  alreadyApplied: string[];
+  /**
+   * Migration names recorded in the ledger that are absent from `dir`, in
+   * lexical order (e.g. after rolling back to older code, or when two projects
+   * share one ledger table).
+   */
+  unknown: string[];
+}
+
+export interface MigrationStatusOptions {
+  /** Target dialect. Decides ledger schema-qualification (pg). Defaults to `sqlite`. */
+  dialect?: LedgerDialect;
+  /** Multi-tenant ledger location. Defaults preserve current behavior. */
+  ledger?: LedgerOptions;
+}
+
+export interface MigrationStatusResult {
+  /** Migration names present in `dir` and recorded in the ledger, in apply order. */
+  applied: string[];
+  /** Migration names present in `dir` and not yet recorded in the ledger, in apply order. */
+  pending: string[];
+  /**
+   * Migration names recorded in the ledger that are absent from `dir`, in
+   * lexical order (e.g. after a rollback, when two projects share one ledger
+   * table, or when old migration folders were deleted).
+   */
+  ahead: string[];
 }
 
 /**
@@ -78,6 +109,72 @@ interface DiscoveredMigration {
 }
 
 /**
+ * Read-only comparison between committed migration files in `dir` and the
+ * database's ledger. Never creates the ledger table or schema, takes no lock,
+ * and applies nothing. Still enforces the checksum tamper guard on already-applied
+ * migrations present in `dir`.
+ */
+async function inspectMigrations(
+  db: Kysely<Record<string, unknown>>,
+  dir: string,
+  dialect: LedgerDialect,
+  ledger: LedgerOptions | undefined,
+): Promise<{
+  alreadyApplied: string[];
+  pending: DiscoveredMigration[];
+  ahead: string[];
+}> {
+  const recorded = await appliedRecords(db, dialect, ledger);
+  const discovered = await discoverMigrations(dir);
+
+  // Tamper guard: any already-applied migration whose current up.sql checksum
+  // differs from the recorded one is a hard error.
+  for (const m of discovered) {
+    const recordedChecksum = recorded.get(m.name);
+    if (recordedChecksum === undefined) continue;
+    const current = checksumOf(await readFile(m.upPath, "utf8"));
+    if (current !== recordedChecksum) {
+      throw new Error(
+        `migration '${m.name}' was already applied but its up.sql checksum changed ` +
+          `(recorded ${recordedChecksum.slice(0, 12)}…, current ${current.slice(0, 12)}…). ` +
+          `Applied migrations are immutable; revert the edit or author a new migration.`,
+      );
+    }
+  }
+
+  const discoveredNames = new Set(discovered.map((m) => m.name));
+  const ahead = [...recorded.keys()]
+    .filter((name) => !discoveredNames.has(name))
+    .sort(compareLexical);
+
+  const alreadyApplied = discovered
+    .filter((m) => recorded.has(m.name))
+    .map((m) => m.name);
+  const pending = discovered.filter((m) => !recorded.has(m.name));
+
+  return { alreadyApplied, pending, ahead };
+}
+
+/**
+ * Inspect migration status without writing anything to the database.
+ * Reads the ledger if it exists (treating an absent ledger as empty), compares
+ * it with `dir`, and verifies checksums of already-applied migrations.
+ */
+export async function migrationStatus(
+  db: Kysely<Record<string, unknown>>,
+  dir: string,
+  opts: MigrationStatusOptions = {},
+): Promise<MigrationStatusResult> {
+  const dialect = opts.dialect ?? "sqlite";
+  const { alreadyApplied, pending, ahead } = await inspectMigrations(db, dir, dialect, opts.ledger);
+  return {
+    applied: alreadyApplied,
+    pending: pending.map((m) => m.name),
+    ahead,
+  };
+}
+
+/**
  * Apply pending committed migration files in order, tracked by the
  * migration-history ledger, transactionally.
  *
@@ -98,34 +195,17 @@ export async function applyPending(
   const dialect = opts.dialect ?? "sqlite";
   const ledger = opts.ledger;
 
-  // Serialize concurrent applies against the same ledger with a Postgres
-  // session advisory lock (no-op on SQLite). Held for the whole apply duration.
-  return withAdvisoryLock(db, dialect, ledger, async () => {
-    await ensureLedger(db, dialect, ledger);
-    const recorded = await appliedRecords(db, dialect, ledger);
-
-    const discovered = await discoverMigrations(dir);
-
-    // Tamper guard: any already-applied migration whose current up.sql checksum
-    // differs from the recorded one is a hard error.
-    for (const m of discovered) {
-      const recordedChecksum = recorded.get(m.name);
-      if (recordedChecksum === undefined) continue;
-      const current = checksumOf(await readFile(m.upPath, "utf8"));
-      if (current !== recordedChecksum) {
-        throw new Error(
-          `migration '${m.name}' was already applied but its up.sql checksum changed ` +
-            `(recorded ${recordedChecksum.slice(0, 12)}…, current ${current.slice(0, 12)}…). ` +
-            `Applied migrations are immutable; revert the edit or author a new migration.`,
-        );
-      }
+  const runPlan = async (): Promise<ApplyPendingResult> => {
+    // A dry run must write nothing: skip ensureLedger and read the ledger only if it exists
+    // (appliedRecords treats a missing ledger as empty).
+    if (!opts.dryRun) {
+      await ensureLedger(db, dialect, ledger);
     }
-
-    const pending = discovered.filter((m) => !recorded.has(m.name));
+    const { alreadyApplied, pending, ahead: unknown } = await inspectMigrations(db, dir, dialect, ledger);
     const pendingNames = pending.map((m) => m.name);
 
     if (opts.dryRun) {
-      return { pending: pendingNames, applied: [] };
+      return { pending: pendingNames, applied: [], alreadyApplied, unknown };
     }
 
     const applied: string[] = [];
@@ -150,8 +230,15 @@ export async function applyPending(
       applied.push(m.name);
     }
 
-    return { pending: pendingNames, applied };
-  });
+    return { pending: pendingNames, applied, alreadyApplied, unknown };
+  };
+
+  if (opts.dryRun) {
+    return runPlan();
+  }
+  // Serialize concurrent applies against the same ledger with a Postgres
+  // session advisory lock (no-op on SQLite). Held for the whole apply duration.
+  return withAdvisoryLock(db, dialect, ledger, runPlan);
 }
 
 export interface RollbackToOptions {
