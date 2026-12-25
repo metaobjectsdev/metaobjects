@@ -1,12 +1,15 @@
 //! ADR-0072 section 6: this port refuses to generate data access when the project sets
-//! `tenancy`, and ADR-0074 when it lists `appendOnly` objects. It writes nothing.
+//! `tenancy`, ADR-0074 when it lists `appendOnly` objects, and ADR-0073 when `api.rowCheck` is
+//! on. It writes nothing.
 
 mod common;
 
 use std::path::PathBuf;
 
 use common::{Scratch, shop_files};
-use metaobjects_codegen::generator::{ERR_APPEND_ONLY_UNSUPPORTED, ERR_TENANCY_UNSUPPORTED};
+use metaobjects_codegen::generator::{
+    ERR_APPEND_ONLY_UNSUPPORTED, ERR_ROW_CHECK_UNSUPPORTED, ERR_TENANCY_UNSUPPORTED,
+};
 use metaobjects_codegen::{
     EmittedFile, GenContext, GenError, Generator, RunError, RunOptions, run,
 };
@@ -96,6 +99,25 @@ fn an_append_only_list_refuses_data_access_and_an_empty_one_does_not() {
     assert!(!p.exists("generated"));
     let empty = r#"{"schema_version": 1, "appendOnly": []}"#;
     let (p, result) = gen_configured("append-only-empty", empty, &names);
+    result.unwrap();
+    assert!(p.exists("generated/repository.txt"));
+}
+
+#[test]
+fn a_row_check_that_is_on_refuses_data_access_and_one_that_is_off_does_not() {
+    let names = ["entity", "rules-names", "contract-types", "repository"];
+    let on = r#"{"schema_version": 1, "api": {"guard": "required", "rowCheck": "on"}}"#;
+    let (p, result) = gen_configured("row-check", on, &names);
+    match result {
+        Err(RunError::Generator(e)) => assert_eq!(e.code, ERR_ROW_CHECK_UNSUPPORTED),
+        other => panic!("expected ERR_ROW_CHECK_UNSUPPORTED, got {other:?}"),
+    }
+    assert!(!p.exists("generated"));
+    gen_configured("row-check-entity", on, &names[..1])
+        .1
+        .unwrap();
+    let off = r#"{"schema_version": 1, "api": {"guard": "required", "rowCheck": "off"}}"#;
+    let (p, result) = gen_configured("row-check-off", off, &names);
     result.unwrap();
     assert!(p.exists("generated/repository.txt"));
 }

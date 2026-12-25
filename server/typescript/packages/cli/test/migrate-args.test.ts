@@ -76,7 +76,23 @@ describe("parseMigrateArgs — apply-pending subcommand", () => {
     expect(f.applyPending).toBe(false);
   });
 
-  test("an unknown subcommand still throws, now listing apply-pending", () => {
+  test("an unknown subcommand still throws, now listing apply-pending and status", () => {
     expect(() => parseMigrateArgs(["bogus"])).toThrow(/apply-pending/);
+    expect(() => parseMigrateArgs(["bogus"])).toThrow(/status/);
+  });
+});
+
+describe("parseMigrateArgs — status subcommand", () => {
+  test("recognizes the status positional", () => {
+    const f = parseMigrateArgs(["status", "--db", "file:t.db", "--dialect", "sqlite"]);
+    expect(f.status).toBe(true);
+    expect(f.baseline).toBe(false);
+    expect(f.applyPending).toBe(false);
+    expect(f.db).toBe("file:t.db");
+    expect(f.dialect).toBe("sqlite");
+  });
+
+  test("no subcommand → status false", () => {
+    expect(parseMigrateArgs([]).status).toBe(false);
   });
 });

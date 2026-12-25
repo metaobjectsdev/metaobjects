@@ -606,24 +606,37 @@ pub fn validate_filterable_has_index(ctx: &Ctx<'_>, out: &mut Findings) {
         let mut indexed: Option<HashSet<String>> = None;
         for &f in kids.iter() {
             if tree.node(f).type_name != TYPE_FIELD
-                || tree.attr(f, ATTR_FILTERABLE) != Some(&Value::Bool(true))
                 || tree.attr(f, ATTR_DB_INDEXED) == Some(&Value::Bool(true))
             {
                 continue;
             }
+            let marked = |attr| tree.attr(f, attr) == Some(&Value::Bool(true));
+            let (mark, usage) = if marked(ATTR_FILTERABLE) {
+                (ATTR_FILTERABLE, "Filtering")
+            } else if marked(ATTR_SORTABLE) {
+                (ATTR_SORTABLE, "Sorting")
+            } else {
+                continue;
+            };
             let set = indexed.get_or_insert_with(|| {
                 let mut s = HashSet::new();
-                for &i in kids
-                    .iter()
-                    .filter(|&&c| tree.node(c).type_name == TYPE_IDENTITY)
-                {
+                for &i in kids.iter() {
+                    // Every field of an identity, and the one an index.lookup starts with: a later
+                    // field does not help a query that names it alone.
+                    let served = match tree.node(i).type_name.as_str() {
+                        TYPE_IDENTITY => usize::MAX,
+                        TYPE_INDEX => 1,
+                        _ => continue,
+                    };
                     match tree.attr(i, ATTR_FIELDS) {
                         Some(Value::String(v)) => {
-                            s.extend(v.split(',').map(|x| x.trim().to_string()))
+                            s.extend(v.split(',').take(served).map(|x| x.trim().to_string()))
                         }
-                        Some(Value::Array(a)) => {
-                            s.extend(a.iter().filter_map(|x| x.as_str().map(String::from)))
-                        }
+                        Some(Value::Array(a)) => s.extend(
+                            a.iter()
+                                .take(served)
+                                .filter_map(|x| x.as_str().map(String::from)),
+                        ),
                         _ => {}
                     }
                 }
@@ -634,7 +647,7 @@ pub fn validate_filterable_has_index(ctx: &Ctx<'_>, out: &mut Findings) {
                 continue;
             }
             out.warnings.push(MetaError::code(WARN_LEGACY, format!(
-                "[filterable-without-index] field \"{}.{fname}\" has @filterable: true but is not part of any identity. Filtering on this field will sequential-scan. Add @db.indexed: true to the field (when supported), or remove @filterable: true.",
+                "[filterable-without-index] field \"{}.{fname}\" has @{mark}: true but is not part of any identity and leads no index.lookup. {usage} on this field will sequential-scan. Add an index.lookup whose first field is this one, or remove @{mark}: true.",
                 tree.node(obj).name)));
         }
     }

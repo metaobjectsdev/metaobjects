@@ -179,6 +179,71 @@ describe("rulesNamesFile — what one package's file names", () => {
   });
 });
 
+describe("rulesNamesFile — an operation with no target that can be derived", () => {
+  /** A second package whose one query goes from one value object to another: no target derives. */
+  const deals = {
+    "metadata.root": {
+      package: "acme::deals",
+      children: [
+        { "object.value": { name: "DealQuery", children: [{ "field.string": { name: "region" } }] } },
+        { "object.value": { name: "DealSummary", children: [{ "field.int": { name: "count" } }] } },
+        { "api.operational": { name: "Deals", children: [
+          { "operation.query": { name: "findDeals", "@inputRef": "DealQuery", "@outputRef": "DealSummary" } },
+        ] } },
+      ],
+    },
+  };
+  const inPackage = (pkg: string) => (obj: { package?: string | undefined; resolutionKey(): string }) =>
+    obj.resolutionKey().startsWith(`${pkg}::`);
+
+  async function run(root: MetaRoot, filters: ((obj: never) => boolean)[]): Promise<{ outputs: string[][]; warnings: string[] }> {
+    const generators = filters.map((f) => rulesNamesFile({ filter: f as never }));
+    const warnings: string[] = [];
+    const outputs: string[][] = [];
+    for (const g of generators) {
+      const ctx = {
+        entities: root.objects(),
+        loadedRoot: root,
+        matches: (obj: never) => g.filter?.(obj) ?? true,
+        projectRoot: "/",
+        config: { outputLayout: "flat", outDir: "/", extStyle: "js", dbImport: "~/db", dialect: "postgres" },
+        generators,
+        warn: (m: string) => warnings.push(m),
+      } as unknown as GenContext;
+      outputs.push((await g.generate(ctx)).map((f) => f.content));
+    }
+    return { outputs, warnings };
+  }
+
+  test("an unfiltered entry keeps it, as before", async () => {
+    const files = await emit(await load(purchasing(), deals));
+    expect(files["acme/deals/rules.names.ts"]).toContain("findDeals");
+  });
+
+  test("entries split by package write it once, in the entry that keeps its package, and do not warn", async () => {
+    const root = await load(purchasing(), deals);
+    const { outputs, warnings } = await run(root, [inPackage("acme::purchasing"), inPackage("acme::deals")]);
+    expect(outputs[0]!.join("\n")).not.toContain("findDeals");
+    expect(outputs[1]!.join("\n")).toContain("findDeals");
+    expect(warnings).toEqual([]);
+  });
+
+  test("when no entry's filter keeps its package it is written nowhere, and the run says so once, by name", async () => {
+    const root = await load(purchasing(), deals);
+    const { outputs, warnings } = await run(root, [inPackage("acme::purchasing"), inPackage("acme::purchasing")]);
+    for (const o of outputs) expect(o.join("\n")).not.toContain("findDeals");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(`operation "acme::deals.findDeals" has no target that can be derived`);
+    expect(warnings[0]).toContain("@objectRef");
+  });
+
+  test("an operation with a derivable target still follows its target's entity", async () => {
+    const root = await load(purchasing(), deals);
+    const { outputs } = await run(root, [inPackage("acme::deals")]);
+    expect(outputs[0]!.join("\n")).not.toContain("openRequests");
+  });
+});
+
 describe("rulesNamesFile — the file compiles and its unions are narrow", () => {
   function diagnostics(files: Record<string, string>): string[] {
     const dir = makeScratchDir("rules-names-compile-");

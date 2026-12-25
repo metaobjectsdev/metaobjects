@@ -79,7 +79,8 @@ are part of the format. All are optional, and so is every key marked "may have":
 | `build` | May have `commit`, `version`, `builtAt`, and `tools` (the version of MetaObjects and of each generator package) |
 | `runtime` | Facts about the deployment in `header.environment`: may have `purposeDeclared`, `purpose`, `lifespan`, `owner`, `region`, `publicAddress`, `deployPack` |
 | `environments` | Every environment the project declares, by its full name, deployed to or not: each may have `purpose`, `lifespan`, `owner` |
-| `dependencies` | The project's `.metaobjects/deps.lock.json`, unchanged |
+| `sources` | Which file each declaration came from, and the packages the project publishes: `files`, and may have `repository`, `project` and `publishes`. See [below](#where-each-declaration-came-from) |
+| `dependencies` | The project's `.metaobjects/deps.lock.json`. The path of a dependency found by path is written by [the same rule](#the-path-of-a-dependency) as a source file's |
 | `checks` | What `meta verify --format json` printed. A check with `"ran": false` was not run, which is not a pass |
 | `tenancy` | The project's [tenant scoping](tenancy.md): `tenant`, `shared`, `ownedBy` and `sharedDefaults`. Absent when the project sets none |
 | `appendOnly` | The project's [append-only objects](audit.md#append-only-objects), by full name in `objects`. Absent when the project lists none |
@@ -98,6 +99,92 @@ mean the same in both blocks:
 `purpose`: do not work one out from the name. When it is `true`, `purpose` is there. A sender that
 leaves `purposeDeclared` out has not said either way.
 
+### Where each declaration came from
+
+A model that uses a shared file looks the same as one that happens to have a thing of the same name.
+The `sources` block lets a tool that reads the snapshots of many applications tell the two apart.
+
+```json
+"sources": { "version": 1, "data": {
+  "repository": "acme/shop",
+  "project": "apps/billing",
+  "files": [
+    { "path": "metaobjects/meta.billing.json", "from": "project",
+      "hash": "sha256-…", "names": ["acme::billing::Invoice"] },
+    { "path": "shared/meta.common.json", "from": "repository",
+      "hash": "sha256-…", "names": ["acme::common::Customer"] }
+  ],
+  "publishes": {
+    "acme-billing": { "version": "1.1.0", "metamodelVersion": "1.4",
+      "artifact": "acme-billing.metaobjects.json", "integrity": "sha256-…",
+      "packages": ["acme::billing"], "nodes": ["acme::billing::Invoice"] }
+  }
+} }
+```
+
+| Key | Meaning |
+|---|---|
+| `repository` | What the sender calls its repository, from `--repository`. Absent without the flag: the command does not read git's settings. Never without `project` |
+| `project` | The project's folder, from the top of the repository; `.` when it is the top. Absent when the top is not known |
+| `files` | Every metadata file of the project, sorted by path. A file of a [metadata dependency](metadata-dependencies.md) is not listed, because the `dependencies` block names it, and nor is a file of a [library](libraries.md) |
+| `path`, `from` | Where the file is, always with `/`. The table below says how |
+| `hash` | `sha256-` and the hex SHA-256 of the file's bytes, with each CRLF line end read as LF, because git may check a file out with either |
+| `names` | The full names of the top-level nodes the file declares or changes, sorted. An overlay's file has the name of what it changes. Empty when the file declares nothing |
+| `publishes` | The metadata packages the project publishes, by name, with the fields a lock file entry has except `resolvedFrom`: what `meta gen` would write now for each `sharedModelFile()` in `metaobjects.config.ts`. Absent when the command found none |
+
+| `from` | The file is | `path` |
+|---|---|---|
+| `project` | in the project's folder | from that folder |
+| `repository` | elsewhere in the repository | from the top of the repository |
+| `outside` | anywhere else | the file's name, and nothing more |
+
+A link is followed first, so a linked folder counts as the place it leads to. The top of the
+repository is the nearest folder above the project that holds `.git`, or the one
+`--repository-root` names. Without either, a file outside the project is `outside`. The same project
+checked out in two places gives the same block.
+
+**Reading the block:**
+
+- **A top-level node that no file and no dependency names came from a library.** `files` is
+  complete: a file that declares nothing is listed too.
+- **A block without `publishes` does not prove that the project publishes nothing.** It says only
+  that the command found nothing.
+
+**Writing the block with another tool.** These rules make its block equal to the command's:
+
+- **The project's folder** is the one that holds `.metaobjects/config.json`.
+- **`names` counts a change to any part of a node**, such as one attribute of one field. A file that
+  repeats a declaration word for word has its name too. A part inherited through `extends` does not
+  count: it belongs to the node that declares it.
+- **A top that holds home folders is not used** for a project or a file inside one of them, because
+  the path would show the user's name. The root of the file system is never a top.
+- **The order of `files` has no meaning.** Sort by `path`; two files outside the project can have the
+  same one, and a reader must not depend on which comes first.
+
+**A path outside the project shows the names of other folders.** With `repository`, a reader sees
+the names of the folders between the top of your repository and the file, and `project` shows those
+above your project. If such a name must stay private, do not send the snapshot to that reader. A
+full local path, a home folder and a user name are never written.
+
+**What the block cannot prove:**
+
+- **That two files are the same file.** The same hash means the same text. Two repositories can each
+  hold a copy, and only `repository` with `path` says that it is one file.
+- **That a changed copy was once a copy.** A file copied to another repository and then changed has
+  another hash and another place.
+- **That two repositories are one.** `repository` is what the sender typed. Two repositories given
+  the same name look like one.
+- **That a published package was published.** `publishes` is what this source would give, not what a
+  registry holds. A package that the build tool of another language publishes is not listed.
+
+#### The path of a dependency
+
+A dependency found by path has a `resolvedFrom` with a `path` in the lock file, exactly as somebody
+typed it. The snapshot writes that path by the rule above and adds the `from`:
+`{ "path": "libs/common", "from": "repository" }`, or for a folder outside the repository its last
+name only. The rest of the lock file is unchanged. A snapshot from before the `sources` block has the
+path as it was typed, and no `from`.
+
 **A block of your own** has a dot in its name and starts with your own prefix, such as
 `quillhaven.support`. A name without a dot is reserved for this format.
 
@@ -115,9 +202,12 @@ of one build or one deployment, it is a fact.
 - **Code.** Not the application's source, not generated files (their paths may be listed) and not
   the code of a provider.
 
+- **Where the files are on your machine.** [A path](#where-each-declaration-came-from) starts at the
+  project or its repository, never at a root or a home folder.
+
 The schema cannot check this for you in two places. Text you write in metadata, such as a
 `@default` or a description, is part of the model and travels with it, so never write a secret
-there. And a block of your own holds whatever you put in it: the same three rules apply.
+there. And a block of your own holds whatever you put in it: the same rules apply.
 
 ## Writing a snapshot
 
@@ -135,18 +225,23 @@ file goes to standard output. It sends nothing.
 | `--application <name>` | `header.application`. Default: the name of the one system the project itself declares |
 | `--organization <name>` | `header.organization`. Default: the organization that owns that system. An owner nested in an organization gives the outermost one |
 | `--environment <name>` | `header.environment` and the `runtime` block. See [below](#naming-the-environment) |
+| `--repository <name>` | `repository` in the `sources` block. A name such as `acme/shop`: an address, or a value that looks like a token, is refused. So is any name when the top of the repository is not known: add `--repository-root` |
+| `--repository-root <dir>` | The top of the repository, where there is no `.git` to find it by |
 | `--build <id>` | `header.build` |
 | `--commit <sha>`, `--build-version <v>`, `--built-at <time>` | `commit`, `version` and `builtAt` in the `build` block |
 | `--checks <file>` | The `checks` block, from a saved result of `meta verify --format json` |
 
+**A project with a `metaobjects.config.ts` must be able to load it where the snapshot is written**,
+even when it publishes nothing: install its packages first. The command exits 1 when the file does not
+load, or when a package it publishes cannot be made.
+
 For the application and the organization the command line wins over the model. When the model does not give a name, or gives
 more than one, the command fails and names the flag to pass.
 
-Five blocks need no flag: `build` always holds the version of the command in `tools`,
-`dependencies` is there when the project has a `.metaobjects/deps.lock.json`, `environments` when the
-project declares any, and `tenancy` and `appendOnly` when `.metaobjects/config.json` sets them. The
-command writes no
-`nodes`, and no `region`, `publicAddress` or `deployPack`: it reads a repository, not a deployment.
+Six blocks need no flag: `build` always holds the version of the command in `tools`, `sources` is
+always there, `dependencies` is there when the project has a `.metaobjects/deps.lock.json`,
+`environments` when the project declares any, and `tenancy` and `appendOnly` when
+`.metaobjects/config.json` sets them. The command writes no `nodes`, and no `region`, `publicAddress` or `deployPack`: it reads a repository, not a deployment.
 
 ### Naming the environment
 

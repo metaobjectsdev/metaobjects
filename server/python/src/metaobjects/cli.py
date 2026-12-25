@@ -167,6 +167,13 @@ from metaobjects.codegen.generator_registry import (
     resolve_options,
     unsatisfied_requires,
 )
+from metaobjects.codegen.generator_skeleton import (
+    SCOPES as GENERATOR_SCOPES,
+    factory_name_for,
+    is_kebab,
+    module_stem,
+    render_generator_skeleton,
+)
 from metaobjects.codegen.project_import import import_project_symbol
 from metaobjects.codegen.orphan_sweep import refused_orphan_message, sweep_orphans, sweep_scope
 from metaobjects.codegen.runner import run_gen
@@ -470,9 +477,11 @@ def _load_root(
 ) -> tuple[MetaData | None, list[str]]:
     """Load metadata; return ``(root, error_messages)``. ``root`` is None on error.
 
-    ``unknown_attr_out`` — when given on a LENIENT load, a second strict load of the
-    same metadata is run and its ``ERR_UNKNOWN_ATTR`` findings are appended, formatted,
-    so ``gen`` can warn about what ``verify`` would reject instead of staying silent.
+    ``unknown_attr_out`` — when given on a LENIENT load, the ERR_UNKNOWN_ATTR findings a
+    STRICT load of the same metadata would raise are appended, formatted, so ``gen`` can warn
+    about what ``verify`` would reject instead of staying silent. They are derived IN MEMORY
+    from the one lenient tree (Check 0 re-run over the loaded root — the TS
+    ``loadMemoryWithFindings`` derivation), so the model is never parsed a second time.
 
     ``strict`` (ADR-0023, #96) — when True, an undeclared own ``@attr`` →
     ``ERR_UNKNOWN_ATTR``. Defaults False so ``gen`` / ``docs`` keep the legacy
@@ -525,7 +534,9 @@ def _load_root(
     try:
         result = load(strict)
         if unknown_attr_out is not None and not strict and not result.errors:
-            unknown_attr_out.extend(_unknown_attr_findings(load(True)))
+            # See `_load_root_from_collection`: the strict findings, derived from this one
+            # lenient tree — Check 0 is a pure function of the tree and the registry.
+            unknown_attr_out.extend(_strict_unknown_attr_findings(result.root, providers))
     except OSError as e:
         # `DirectorySource.expand()` walks via `iterdir()` (not `rglob()`, so it
         # can follow a symlinked subdirectory — the I1 fix) and raises a plain
@@ -658,15 +669,13 @@ def _load_root_from_collection(
         msgs = [f"{e.code_name}: {e.message}" for e in result.errors]
         return None, msgs
     if unknown_attr_out is not None and not strict:
-        # See `_load_root`: what a strict load (`verify`) would reject, for `gen` to warn.
-        try:
-            strict_result = _load_collection_result(
-                collection, strict=True, providers=providers, libraries=libraries
-            )
-        except ParseError:
-            strict_result = None
-        if strict_result is not None:
-            unknown_attr_out.extend(_unknown_attr_findings(strict_result))
+        # See `_load_root`: what a strict load (`verify`) would reject, for `gen` to warn —
+        # derived IN MEMORY from the lenient tree above (Check 0 re-run over the loaded root),
+        # so `gen` parses the model ONCE, never a second strict pass (the TS
+        # `loadMemoryWithFindings` derivation). A strict load adds nothing over a lenient one
+        # for an `@attr` except that rejection, and Python's parser is strict-blind for bare
+        # keys (it drops them in BOTH modes), so there is no second-parse case here either.
+        unknown_attr_out.extend(_strict_unknown_attr_findings(result.root, providers))
     return result.root, []
 
 
@@ -692,12 +701,28 @@ def _format_unknown_attr(err: MetaError) -> str:
     return f"{head}\n  in {where}" if where else head
 
 
-def _unknown_attr_findings(result: LoadResult) -> list[str]:
-    """The ERR_UNKNOWN_ATTR findings of a STRICT load, formatted for ``gen``."""
+def _unknown_attr_findings_from_errors(errors: list[MetaError]) -> list[str]:
+    """Format the ERR_UNKNOWN_ATTR members of *errors* for ``gen`` (one line each)."""
     return [
-        _format_unknown_attr(e) for e in result.errors
+        _format_unknown_attr(e) for e in errors
         if (e.code.value if hasattr(e.code, "value") else e.code) == ErrorCode.ERR_UNKNOWN_ATTR.value
     ]
+
+
+def _strict_unknown_attr_findings(root: MetaData, providers: list[object] | None) -> list[str]:
+    """What a STRICT load of *root* would reject as unknown attributes, formatted for ``gen``.
+
+    Re-runs Check 0 of the attribute-schema pass IN MEMORY over the already-loaded tree with
+    the SAME registry the lenient load composed from the same providers — one parse, not two
+    (mirrors the TS ``loadMemoryWithFindings`` derivation)."""
+    from metaobjects.core_types import core_providers
+    from metaobjects.loader.validation_passes import strict_unknown_attr_errors
+    from metaobjects.provider import compose_registry
+
+    all_providers = [*core_providers, *providers] if providers else list(core_providers)
+    return _unknown_attr_findings_from_errors(
+        strict_unknown_attr_errors(root, compose_registry(all_providers))
+    )
 
 
 def _print_unknown_attr_warnings(findings: list[str]) -> None:
@@ -1071,6 +1096,7 @@ def _run_suite(
     baseline: str = "default",
     refused_out: list[str] | None = None,
     select: Callable[[str], bool] | None = None,
+    imported: Callable[[str], bool] | None = None,
     in_ledger: Callable[[str], bool] | None = None,
     api_prefix: str = DEFAULT_API_PREFIX,
     output_layout: str = "flat",
@@ -1146,7 +1172,7 @@ def _run_suite(
     suite = generators
     result = run_gen(
         config, root, generators=suite, entity_filter=entity_filter, select=select,
-        in_ledger=in_ledger, entity_scope=entity_scope,
+        imported=imported, in_ledger=in_ledger, entity_scope=entity_scope,
     )
     if overwrite_paths_out is not None:
         overwrite_paths_out.update(
@@ -1497,6 +1523,74 @@ def _cmd_eject(args: argparse.Namespace) -> int:
     return result.code
 
 
+def _cmd_generator_new(args: argparse.Namespace) -> int:
+    """Scaffold a generator of the adopter's OWN into ``codegen/generators/`` (ADR-0034
+    Amendment 4) — a NEW generator, not a copy of a reference one (that is ``eject``).
+
+    Mirrors TypeScript's ``meta generator new``: kebab-case name, refused when the name is
+    a reference generator's, a working commented skeleton whose ``generate()`` follows the
+    ``--scope``, and ``--force`` to replace an existing copy. Like ``eject``, it PRINTS the
+    ``module:symbol`` config entry rather than editing ``metaobjects.config.yaml``: a YAML
+    round-trip would drop the file's comments, and a project may name several targets, so
+    the author adds the entry to the target that should run it (``--no-wire`` silences the
+    hint)."""
+    root = Path(args.root) if args.root else Path.cwd()
+    name = args.name
+    if not is_kebab(name):
+        print(
+            f'error: generator name "{name}" must be kebab-case '
+            "(e.g. json-schema, openapi, data-dictionary).",
+            file=sys.stderr,
+        )
+        return 2
+    if name in GENERATOR_REGISTRY:
+        print(
+            f"error: \"{name}\" is a reference generator's name. Pick another name for your "
+            f"own generator, or take a copy of that one with `metaobjects eject {name}`.",
+            file=sys.stderr,
+        )
+        return 2
+    stem = module_stem(name)
+    rel = f"codegen/generators/{stem}.py"
+    target = root / "codegen" / "generators" / f"{stem}.py"
+    existed = target.exists()
+    if existed and not args.force:
+        print(
+            f"error: {rel} already exists — it is yours; edit it, or pass --force to "
+            "replace it.",
+            file=sys.stderr,
+        )
+        return 2
+    # The owned directory is a package (an empty __init__.py at each level), exactly as
+    # eject makes it, so `codegen.generators.<stem>` resolves when `metaobjects gen` imports it.
+    (root / "codegen" / "generators").mkdir(parents=True, exist_ok=True)
+    for init in (
+        root / "codegen" / "__init__.py",
+        root / "codegen" / "generators" / "__init__.py",
+    ):
+        if not init.exists():
+            init.write_text("", encoding="utf-8")
+    target.write_text(render_generator_skeleton(name, args.scope), encoding="utf-8")
+    token = f"codegen.generators.{stem}:{factory_name_for(name)}"
+    print(f"{'Overwrote' if existed else 'Created'} {rel} — yours to edit.")
+    if not args.no_wire:
+        print(
+            "Wire it into metaobjects.config.yaml — add the entry to the target that should "
+            "run it. This command never edits the config (a YAML round-trip would drop its "
+            "comments, and a project may name several targets):"
+        )
+        print(f"  generators: [..., {token}]")
+    print()
+    print("Next:")
+    print("  metaobjects gen                # runs it; output lands under the target's outDir")
+    print("  metaobjects verify --codegen   # drift-gates it (nothing to register)")
+    print(
+        f"Then edit {rel}: change what it emits, and keep reading the model through the "
+        "resolving accessors (fields(), is_required(), enum_values()) — ADR-0039."
+    )
+    return 0
+
+
 #: The metadata a fresh ``init`` writes: a loadable, empty model to author into.
 _INIT_METADATA = "metadata:\n  package: app\n  children: []\n"
 
@@ -1727,6 +1821,7 @@ def _run_gen_targets(
     baseline: str = "default",
     refused_out: list[str] | None = None,
     select: Callable[[str], bool] | None = None,
+    imported: Callable[[str], bool] | None = None,
     in_ledger: Callable[[str], bool] | None = None,
     build_ctx: GeneratorBuildContext | None = None,
     column_naming: str = DEFAULT_COLUMN_NAMING,
@@ -1888,6 +1983,7 @@ def _run_gen_targets(
             config, plan, root, seen, all_written, errors, session, template_root,
             gen_state_dir, project_root, baseline, refused_out, select, column_naming,
             targeted_out, overwrite_paths_out, emitted_out, record, sink, in_ledger, capture_for,
+            imported,
         )
     finally:
         if session is not None:
@@ -1916,6 +2012,7 @@ def _run_plan(
     sink: dict[str, str] | None = None,
     in_ledger: Callable[[str], bool] | None = None,
     capture_for: Callable[[str], CaptureKeys] | None = None,
+    imported: Callable[[str], bool] | None = None,
 ) -> tuple[list[str], list[str]]:
     from metaobjects.render.renderer import RenderError
 
@@ -1939,7 +2036,8 @@ def _run_plan(
                 results = _run_suite(
                     root, out_dir, gens, t.written_entities, gen_state_dir=gen_state_dir,
                     column_naming=column_naming, project_root=project_root, baseline=baseline,
-                    refused_out=refused_out, select=select, in_ledger=in_ledger,
+                    refused_out=refused_out, select=select, imported=imported,
+                    in_ledger=in_ledger,
                     api_prefix=config.api_prefix, output_layout=config.output_layout,
                     overwrite_hand_edits=overwrite, overwrite_paths_out=overwrite_paths_out,
                     manifest=session, sink=sink, entity_scope=t.entities, capture_keys=capture,
@@ -1950,7 +2048,8 @@ def _run_plan(
                     root, out_dir, spec_gens, t.written_entities, emit_package_init=False,
                     gen_state_dir=gen_state_dir, column_naming=column_naming,
                     project_root=project_root, baseline=baseline, refused_out=refused_out,
-                    select=select, in_ledger=in_ledger, api_prefix=config.api_prefix,
+                    select=select, imported=imported, in_ledger=in_ledger,
+                    api_prefix=config.api_prefix,
                     output_layout=config.output_layout, manifest=session, sink=sink,
                     entity_scope=t.entities, capture_keys=capture, plan=record,
                 )
@@ -2262,6 +2361,7 @@ def _cmd_gen_config_run(args: argparse.Namespace, state: _SkipState) -> int:
             baseline=baseline,
             refused_out=refused,
             select=collection.in_scope,
+            imported=collection.imported,
             in_ledger=collection.in_ledger,
             build_ctx=_build_context_for_project(template_root, config, collection, providers),
             column_naming=column_naming,
@@ -2700,6 +2800,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
         overwrite_paths: set[str] = set()
         regen = dict(
             select=collection.in_scope,
+            imported=collection.imported,
             in_ledger=collection.in_ledger,
             build_ctx=_build_context_for_project(template_root, config, collection, providers),
             # R31: the `names` generator's constants are strategy-dependent, so the regen
@@ -4003,6 +4104,40 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     eject_p.add_argument("--root", default=None, help="project root (default: cwd)")
     eject_p.set_defaults(func=_cmd_eject)
+
+    generator_p = sub.add_parser(
+        "generator",
+        help="scaffold a generator of your own (a NEW generator, not an ejected copy)",
+    )
+    gen_sub = generator_p.add_subparsers(dest="generator_command", required=True)
+    gen_new = gen_sub.add_parser(
+        "new",
+        help=(
+            "write a working, commented generator into codegen/generators/ and print the "
+            "config entry to wire it with"
+        ),
+    )
+    gen_new.add_argument(
+        "name", metavar="NAME",
+        help="kebab-case name for your generator (e.g. json-schema, openapi)",
+    )
+    gen_new.add_argument(
+        "--scope", choices=list(GENERATOR_SCOPES), default="entity",
+        help=(
+            "which objects the skeleton's generate() sees: entity (one file per object, the "
+            "default), package (one per metadata package), or model (one for the whole model)"
+        ),
+    )
+    gen_new.add_argument(
+        "--force", action="store_true",
+        help="replace an existing codegen/generators/<name>.py",
+    )
+    gen_new.add_argument(
+        "--no-wire", action="store_true",
+        help="do not print the config entry to wire the generator with",
+    )
+    gen_new.add_argument("--root", default=None, help="project root (default: cwd)")
+    gen_new.set_defaults(func=_cmd_generator_new)
 
     init_p = sub.add_parser(
         "init",

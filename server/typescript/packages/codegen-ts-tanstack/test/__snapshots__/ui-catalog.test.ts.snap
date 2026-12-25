@@ -17,7 +17,7 @@ import {
   SubscriberUpdateSchema,
 } from "./Subscriber";
 
-const BLANK_OPTIONAL_FIELDS = ["bio", "tier", "joinedOn", "vip"] as const;
+const BLANK_OPTIONAL_FIELDS = ["bio", "tier", "joinedOn", "vip", "feeCents"] as const;
 
 /**
  * Normalize blank optional inputs on the way out of the form (#223).
@@ -27,7 +27,7 @@ const BLANK_OPTIONAL_FIELDS = ["bio", "tier", "joinedOn", "vip"] as const;
 function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = { ...values };
   for (const key of BLANK_OPTIONAL_FIELDS) {
-    if (out[key] !== "") {
+    if (out[key] !== "" && (isEdit || out[key] !== undefined)) {
       continue;
     }
     if (isEdit) {
@@ -335,7 +335,7 @@ const BLANK_OPTIONAL_FIELDS = ["code"] as const;
 function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = { ...values };
   for (const key of BLANK_OPTIONAL_FIELDS) {
-    if (out[key] !== "") {
+    if (out[key] !== "" && (isEdit || out[key] !== undefined)) {
       continue;
     }
     if (isEdit) {
@@ -511,7 +511,7 @@ import {
 } from "./Subscriber";
 import { components as ui } from "./ui/component-map";
 
-const BLANK_OPTIONAL_FIELDS = ["bio", "tier", "joinedOn", "vip"] as const;
+const BLANK_OPTIONAL_FIELDS = ["bio", "tier", "joinedOn", "vip", "feeCents"] as const;
 
 /**
  * Normalize blank optional inputs on the way out of the form (#223).
@@ -521,7 +521,7 @@ const BLANK_OPTIONAL_FIELDS = ["bio", "tier", "joinedOn", "vip"] as const;
 function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = { ...values };
   for (const key of BLANK_OPTIONAL_FIELDS) {
-    if (out[key] !== "") {
+    if (out[key] !== "" && (isEdit || out[key] !== undefined)) {
       continue;
     }
     if (isEdit) {
@@ -814,7 +814,7 @@ const BLANK_OPTIONAL_FIELDS = ["code"] as const;
 function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = { ...values };
   for (const key of BLANK_OPTIONAL_FIELDS) {
-    if (out[key] !== "") {
+    if (out[key] !== "" && (isEdit || out[key] !== undefined)) {
       continue;
     }
     if (isEdit) {

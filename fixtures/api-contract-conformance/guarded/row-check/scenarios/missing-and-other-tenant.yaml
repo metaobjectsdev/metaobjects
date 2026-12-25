@@ -1,0 +1,64 @@
+name: missing-and-other-tenant
+description: >
+  A row that is not there and another tenant's row are 404 on every verb, before the policy
+  is asked about a row. Note 3 is written by the same person in another tenant, so the
+  policy alone would allow it.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/notes/99"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r2
+    method: PATCH
+    path: "/api/notes/99"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    body: { title: "New" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r3
+    method: DELETE
+    path: "/api/notes/99"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r4
+    method: POST
+    path: "/api/notes/99/file"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r5
+    method: GET
+    path: "/api/notes/3"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r6
+    method: PATCH
+    path: "/api/notes/3"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    body: { title: "New" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r7
+    method: DELETE
+    path: "/api/notes/3"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }
+  - id: r8
+    method: POST
+    path: "/api/notes/3/file"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }

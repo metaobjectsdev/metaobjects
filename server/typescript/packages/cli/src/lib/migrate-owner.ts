@@ -2,7 +2,7 @@
 // migrates (round 2 design slice 6, part 2; migrate-ts owner.ts holds the rule).
 //
 // Every subcommand that connects (`--from-db`, `--apply`, `--rollback`, `baseline`,
-// `apply-pending`) goes through here first, once, so they cannot disagree about who they are:
+// `apply-pending`, `status`) goes through here first, once, so they cannot disagree about who they are:
 // the model says which role, the address and the environment say how to log in as it, and the
 // login is checked on the server before anything runs. A model whose sources name no
 // `resource.rdb`, a project with no model at all, and every dialect but PostgreSQL keep the

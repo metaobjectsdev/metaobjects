@@ -182,12 +182,11 @@ import {
 import { describeLoadError, reportLoadError } from "../lib/load-error.js";
 import { describeError } from "../lib/error-text.js";
 import { governedBy } from "../lib/migrate-owner.js";
+import { promptsDirOrigin, resolvePromptsDir } from "../lib/prompts-dir.js";
 import {
   scanUuidPlaces, uuidPlacesOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumnResult, type UuidScanDialect,
 } from "../lib/uuid-values-check.js";
 import { sql } from "kysely";
-
-const DEFAULT_PROMPTS_DIR = "prompts";
 
 // Loader error code (from @metaobjectsdev/metadata's ERROR_CODES) raised by the
 // ADR-0023 strict-attr check for an undeclared/typo'd own @attr. Not individually
@@ -211,7 +210,7 @@ const EMPTY_MIGRATE_FLAGS = {
   db: undefined, dialect: undefined, format: undefined, outDir: undefined, slug: undefined,
   allow: [], onAmbiguous: undefined, renames: [], dryRun: false, d1Binding: undefined, remote: false,
   apply: false, rollback: undefined, yes: false, fromDb: false, baseline: false,
-  applyPending: false,
+  applyPending: false, status: false,
 } as const satisfies MigrateFlags;
 
 /** Coerce a string-array attr (array, or a single string) into a string[]. */
@@ -477,7 +476,9 @@ export async function verifyCommand(
   // loaded, which is every project that declares no scope.
   const schemaScope = collection.inMigrateScope;
 
-  const promptsDir = join(projectRoot, flags.prompts ?? DEFAULT_PROMPTS_DIR);
+  // `--prompts`, else `templates` in metaobjects.config.ts, else `prompts/` (lib/prompts-dir.ts).
+  const { dir: promptsDir, source: promptsDirSource } =
+    resolvePromptsDir(projectRoot, genConfigDir, flags.prompts, forgeConfig?.templates);
   const provider = new FileProvider(promptsDir);
   /** What the codegen gate's fresh render produced, by generator: the self-cleanup advisory
    *  groups output into categories from it. Unset when the gate did not render. */
@@ -1618,7 +1619,8 @@ export async function verifyCommand(
         if (text === undefined) {
           log.error(
             `[${tmpl.name}] (${label}) ${ERR_PARTIAL_UNRESOLVED}: ref "${ref}" did not resolve under ${promptsDir}` +
-              ` — create ${join(promptsDir, `${ref}.mustache`)} (or .jinja, .j2, .txt), or point --prompts at the directory that holds it`,
+              ` (${promptsDirOrigin(promptsDirSource)})` +
+              ` — create ${join(promptsDir, `${ref}.mustache`)} (or .jinja, .j2, .txt), or point \`templates\` in metaobjects.config.ts (or --prompts) at the directory that holds it`,
           );
           errorCount++;
           anyErrorHere = true;
@@ -1642,7 +1644,11 @@ export async function verifyCommand(
             log.warn(`[${tmpl.name}] (${label}) ${e.code}: ${e.path}${where(e.path)}`);
             warnCount++;
           } else {
-            log.error(`[${tmpl.name}] (${label}) ${e.code}: ${e.path}${where(e.path)}`);
+            const searched =
+              e.code === ERR_PARTIAL_UNRESOLVED
+                ? ` did not resolve under ${promptsDir} (${promptsDirOrigin(promptsDirSource)})`
+                : "";
+            log.error(`[${tmpl.name}] (${label}) ${e.code}: ${e.path}${searched}${where(e.path)}`);
             errorCount++;
             anyErrorHere = true;
           }
@@ -2270,6 +2276,7 @@ export async function verifyCommand(
         schemaSettings: codegenSchema,
         requirementLedger,
         inLedger: genCollection.inLedger,
+        imported: genCollection.imported,
       });
       codegenRenderedBy = result.renderedBy;
     } catch (err) {
@@ -2296,6 +2303,7 @@ export async function verifyCommand(
               schemaSettings: codegenSchema,
               requirementLedger,
               inLedger: genCollection.inLedger,
+              imported: genCollection.imported,
             });
           return probe.error === undefined && probe.clean;
         } finally {

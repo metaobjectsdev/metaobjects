@@ -15,7 +15,10 @@
       "maxLength": 200
     },
     "delivered": {
-      "type": "boolean"
+      "type": [
+        "boolean",
+        "null"
+      ]
     }
   },
   "required": [

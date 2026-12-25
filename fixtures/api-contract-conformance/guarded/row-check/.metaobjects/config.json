@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "naming": { "columns": "literal" },
+  "wire": { "decimals": "string", "nullMembers": "omit", "durations": "iso" },
+  "api": { "guard": "required", "rowCheck": "on", "unknownFields": "drop" },
+  "tenancy": { "tenant": "acme::files::Org" }
+}

@@ -112,7 +112,7 @@ lives. FRs shipped before issues were kept have no issue.
 | — | Outbound webhooks | [#784](https://github.com/metaobjectsdev/metaobjects/issues/784) | — (design pending) |
 | — | File uploads and storage | [#785](https://github.com/metaobjectsdev/metaobjects/issues/785) | — (design pending) |
 | — | Translation and localization | [#786](https://github.com/metaobjectsdev/metaobjects/issues/786) | — (design pending) |
-| — | Multi-tenancy | [#787](https://github.com/metaobjectsdev/metaobjects/issues/787) (relates to [#757](https://github.com/metaobjectsdev/metaobjects/issues/757)) | [ADR-0072](../spec/decisions/ADR-0072-tenant-scoping.md) (tenant scoping, TypeScript built), [ADR-0073](../spec/decisions/ADR-0073-row-ownership.md) (row ownership, `api.rowCheck` not built) |
+| — | Multi-tenancy | [#787](https://github.com/metaobjectsdev/metaobjects/issues/787) (relates to [#757](https://github.com/metaobjectsdev/metaobjects/issues/757)) | [ADR-0072](../spec/decisions/ADR-0072-tenant-scoping.md) (tenant scoping, TypeScript built), [ADR-0073](../spec/decisions/ADR-0073-row-ownership.md) (row ownership, `api.rowCheck` TypeScript built, other ports refuse) |
 | — | API versioning and deprecation | [#788](https://github.com/metaobjectsdev/metaobjects/issues/788) | — (design pending) |
 | — | Cost and usage quotas | [#789](https://github.com/metaobjectsdev/metaobjects/issues/789) | — (design pending) |
 | — | Sign-in and identity providers (OAuth/OIDC as metadata) | [#790](https://github.com/metaobjectsdev/metaobjects/issues/790) | — (design pending) |

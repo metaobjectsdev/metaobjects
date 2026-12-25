@@ -1,0 +1,39 @@
+name: create-null-stores-null
+description: >
+  An explicit null on a create is a value, not an omission: a `field.enum` that is not required
+  stores NULL even though it carries `@default`. Leaving the key out still takes the default (see
+  create-omitted-takes-default), and a required field still refuses null. The GET by id proves
+  NULL was stored and not only echoed. The seed holds ids 1 and 2, so the created row is 3.
+requests:
+  - id: r1
+    method: POST
+    path: /api/tickets
+    body:
+      title: "Untriaged"
+      priority: null
+    expect:
+      status: 201
+      body:
+        row:
+          title: "Untriaged"
+          priority: null
+        hasId: true
+  - id: r2
+    method: GET
+    path: /api/tickets/3
+    expect:
+      status: 200
+      body:
+        equals:
+          id: 3
+          title: "Untriaged"
+          priority: null
+  - id: r3
+    method: POST
+    path: /api/tickets
+    body:
+      title: null
+    expect:
+      status: 400
+      body:
+        error: "validation"

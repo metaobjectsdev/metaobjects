@@ -1,5 +1,6 @@
 // node-sqlite-queries.ts: the `<Entity>.sqlite.ts` module, the functions `queriesFile()` writes
-// over Drizzle, written as parameterised SQL over a node:sqlite `DatabaseSync` the caller passes in.
+// over Drizzle, written as parameterised SQL over a node:sqlite `DatabaseSync` the caller passes in,
+// and a `find<Entity>By<Key>` for each unique key.
 //
 // The module declares its own types and imports the shared support module and nothing else, so it
 // runs in a package that installs neither Drizzle, Zod nor MetaObjects. Which functions exist, their
@@ -12,7 +13,7 @@ import {
   FIELD_ATTR_VALUE_TYPE,
   FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG,
   FIELD_SUBTYPE_MAP, FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_TIMESTAMP,
-  GENERATION_UUID, IDENTITY_ATTR_GENERATION,
+  GENERATION_UUID, IDENTITY_ATTR_EXPR, IDENTITY_ATTR_GENERATION, IDENTITY_ATTR_WHERE,
   OBJECT_ATTR_DISCRIMINATOR, OBJECT_ATTR_DISCRIMINATOR_VALUE,
   apiPaginationOf,
   isMetaObject,
@@ -26,8 +27,8 @@ import { GENERATED_EDIT_NOTE, GENERATED_HEADER, sidecarComment } from "../consta
 import { effectivePackage } from "../docs-paths.js";
 import { flatSurfaceFields, flattenedMembersOf } from "../flattened.js";
 import {
-  createFnName, deleteByIdFnName, findByIdFnName, insertPreservingFnName, listFnName,
-  reverseFinderFnName, reverseFinderInFnName, tableNameFromEntity, updateFnName,
+  createFnName, deleteByIdFnName, findByIdFnName, findByKeyFnName, insertPreservingFnName, listFnName,
+  reverseFinderFnName, reverseFinderInFnName, tableNameFromEntity, TS_RESERVED_WORDS, updateFnName,
 } from "../naming.js";
 import { relativeModuleSpecifier } from "../import-path.js";
 import { getPkFields, getPkInfo, pkInfoOf, subTypeToTsType } from "../pk-resolver.js";
@@ -44,7 +45,7 @@ import { NODE_SQLITE_SUPPORT_MODULE } from "./node-sqlite-support.js";
 import { reverseFksFor } from "./queries.js";
 import { collectTphSubtypeFields, isTphDiscriminatorBase, tphConcreteSubtypes } from "./tph-discriminator.js";
 import {
-  hasAutoSetFields, insertSchemaFields, isTphReadNullTolerant, primaryIdentityFieldNames, updateSchemaFields,
+  createTakesNull, hasAutoSetFields, insertSchemaFields, isTphReadNullTolerant, primaryIdentityFieldNames, updateSchemaFields,
   type SchemaFieldShape,
 } from "./zod-validators.js";
 
@@ -64,6 +65,8 @@ interface Column {
 /** What the shared function writers need of one object (or one single-table subtype). */
 interface Surface {
   readonly obj: MetaObject;
+  /** The columns `selectConst` reads. */
+  readonly columns: readonly Column[];
   /** Names of the module's constants. */
   readonly columnsConst: string;
   readonly rulesConst: string;
@@ -117,10 +120,12 @@ function writeEntityFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void
   writeSelect(w, "SELECT", read, throughView ? projectionViewName(obj, ctx.columnNamingStrategy) : tableName(obj, ctx));
 
   const surface: Surface = {
-    obj, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
+    obj, columns: read, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
     decode: (row) => `${w.use("decodeRow", s)}<${obj.name}>(COLUMNS, ${row})`,
   };
   writeFindById(w, findByIdFnName(obj.name), surface, ctx);
+  const reverse = reverseFksFor(obj).flatMap((fk) => [reverseFinderFnName(obj, fk.fkField), reverseFinderInFnName(obj, fk.fkField)]);
+  writeFindByKeys(w, surface, ctx, obj, reverse);
   writeList(w, surface, ctx);
   const { fieldName: pk, tsType: pkType } = getPkInfo(obj, ctx);
   const db = w.useType("DatabaseSync", "node:sqlite");
@@ -140,13 +145,13 @@ function writeEntityFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void
   };
 
   w.blank();
-  w.block(`export function ${createFnName(obj.name)}(db: ${db}, data: ${obj.name}Create): ${obj.name} {`, () => {
+  w.block(`export function ${createFnName(obj.name)}(db: ${db}, data: ${createInputName(obj)}): ${obj.name} {`, () => {
     returnRow(`${w.use("insertRow", s)}(db, TABLE, data)`);
   });
   if (hasAutoSetFields(obj)) {
     w.blank();
     w.line("/** A create that keeps the automatic timestamps `data` carries, for an import or a restore. */");
-    w.block(`export function ${insertPreservingFnName(obj.name)}(db: ${db}, data: ${obj.name}Create): ${obj.name} {`, () => {
+    w.block(`export function ${insertPreservingFnName(obj.name)}(db: ${db}, data: ${createInputName(obj)}): ${obj.name} {`, () => {
       returnRow(`${w.use("insertRow", s)}(db, TABLE, data, true)`);
     });
   }
@@ -176,10 +181,11 @@ function writeReadOnlyFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): vo
   writeRules(w, "LIST", "COLUMNS", obj, ctx, s);
   writeSelect(w, "SELECT", read, projectionViewName(obj, ctx.columnNamingStrategy));
   const surface: Surface = {
-    obj, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
+    obj, columns: read, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
     decode: (row) => `${w.use("decodeRow", s)}<${obj.name}>(COLUMNS, ${row})`,
   };
   if (hasItemRoute(obj)) writeFindById(w, findByIdFnName(obj.name), surface, ctx);
+  writeFindByKeys(w, surface, ctx);
   writeList(w, surface, ctx);
 }
 
@@ -239,14 +245,15 @@ function writeTphFile(w: TsWriter, base: MetaObject, ctx: RenderContext): void {
   });
 
   const baseSurface: Surface = {
-    obj: base, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
+    obj: base, columns: shared, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
     decode: (row) => `decode${base.name}(${row})`,
   };
   writeFindById(w, `find${base.name}ById`, baseSurface, ctx);
+  writeFindByKeys(w, baseSurface, ctx);
   writeList(w, baseSurface, ctx);
-  for (const { sub, prefix, value } of subs) {
+  for (const { sub, prefix, columns, value } of subs) {
     const surface: Surface = {
-      obj: sub, columnsConst: `${prefix}_COLUMNS`, rulesConst: `${prefix}_LIST`, selectConst: `${prefix}_SELECT`,
+      obj: sub, columns, columnsConst: `${prefix}_COLUMNS`, rulesConst: `${prefix}_LIST`, selectConst: `${prefix}_SELECT`,
       decode: (row) => `${w.use("decodeRow", s)}<${sub.name}>(${prefix}_COLUMNS, ${row})`,
       scope: `${prefix}_ROWS`,
     };
@@ -268,8 +275,9 @@ function writeSubtypeFns(
   const where = `${w.use("whereBoth", s)}(${w.use("whereField", s)}(${surface.columnsConst}, ${str(pk)}, ${pk}), ${surface.scope})`;
   writeList(w, surface, ctx, base);
   writeFindById(w, `find${name}ById`, surface, ctx, base);
+  writeFindByKeys(w, surface, ctx, base);
   w.blank();
-  w.block(`export function create${name}(db: ${db}, data: ${name}Create): ${name} {`, () => {
+  w.block(`export function create${name}(db: ${db}, data: ${createInputName(surface.obj)}): ${name} {`, () => {
     w.line(`return ${surface.decode(`${w.use("insertRow", s)}(db, ${of.table}, { ...data, ${of.disc}: ${str(of.value)} })`)};`);
   });
   if (isAppendOnlyObject(surface.obj)) return;
@@ -303,15 +311,55 @@ function writeUpdateBody(
 
 /** `keyed` is the object whose key and package the module goes by: the base, for a subtype. */
 function writeFindById(w: TsWriter, fnName: string, surface: Surface, ctx: RenderContext, keyed: MetaObject = surface.obj): void {
-  const { fieldName: pk, tsType: pkType } = getPkInfo(keyed, ctx);
-  const s = support(keyed, ctx);
-  const byKey = `${w.use("whereField", s)}(${surface.columnsConst}, ${str(pk)}, ${pk})`;
+  const { fieldName, tsType: type } = getPkInfo(keyed, ctx);
+  writeFindOne(w, fnName, [{ field: fieldName, param: fieldName, type }], surface, support(keyed, ctx));
+}
+
+/**
+ * `find<Entity>By<Key>` for each `identity.secondary`. One with a `@where` or an `@expr` is left out:
+ * its fields alone do not name one row. Two keys over the same fields share the one function.
+ * A name in `taken` (a reverse finder of the same module) stays with its owner, so that key gets none.
+ */
+function writeFindByKeys(w: TsWriter, surface: Surface, ctx: RenderContext, keyed: MetaObject = surface.obj, taken: readonly string[] = []): void {
+  const { obj } = surface;
+  const columns = new Map(surface.columns.map((c) => [c.key, c.field]));
+  const written = new Set([findByIdFnName(obj.name), ...taken]);
+  for (const identity of obj.secondaryIdentities()) {
+    if (identity.attr(IDENTITY_ATTR_WHERE) !== undefined || identity.attr(IDENTITY_ATTR_EXPR) !== undefined) continue;
+    const { fields } = identity;
+    const fnName = findByKeyFnName(obj.name, fields);
+    if (fields.length === 0 || written.has(fnName) || !fields.every((f) => columns.has(f))) continue;
+    written.add(fnName);
+    const key = fields.map((f) => ({ field: f, param: paramName(f), type: tsType(undefined, columns.get(f)!, ctx) }));
+    writeFindOne(w, fnName, key, surface, support(keyed, ctx));
+  }
+}
+
+function writeFindOne(
+  w: TsWriter,
+  fnName: string,
+  key: readonly { readonly field: string; readonly param: string; readonly type: string }[],
+  surface: Surface,
+  supportSpec: string,
+): void {
+  const conditions = key.map((k) => `${w.use("whereField", supportSpec)}(${surface.columnsConst}, ${str(k.field)}, ${k.param})`);
+  if (surface.scope !== undefined) conditions.push(surface.scope);
+  const where = conditions.reduce((a, b) => `${w.use("whereBoth", supportSpec)}(${a}, ${b})`);
+  const params = key.map((k) => `, ${k.param}: ${k.type}`).join("");
   w.blank();
-  w.block(`export function ${fnName}(db: ${w.useType("DatabaseSync", "node:sqlite")}, ${pk}: ${pkType}): ${surface.obj.name} | null {`, () => {
-    w.line(`const where = ${surface.scope === undefined ? byKey : `${w.use("whereBoth", s)}(${byKey}, ${surface.scope})`};`);
-    w.line(`const row = ${w.use("selectOne", s)}(db, { sql: ${surface.selectConst} + " WHERE " + where.sql + " LIMIT 1", params: where.params });`);
+  w.block(`export function ${fnName}(db: ${w.useType("DatabaseSync", "node:sqlite")}${params}): ${surface.obj.name} | null {`, () => {
+    w.line(`const where = ${where};`);
+    w.line(`const row = ${w.use("selectOne", supportSpec)}(db, { sql: ${surface.selectConst} + " WHERE " + where.sql + " LIMIT 1", params: where.params });`);
     w.line(`return row === undefined ? null : ${surface.decode("row")};`);
   });
+}
+
+/** The names a finder's body declares. */
+const FINDER_LOCALS: ReadonlySet<string> = new Set(["db", "where", "row"]);
+
+/** A key field as a parameter name. */
+function paramName(field: string): string {
+  return FINDER_LOCALS.has(field) || TS_RESERVED_WORDS.has(field) ? `${field}Value` : field;
 }
 
 function writeList(w: TsWriter, surface: Surface, ctx: RenderContext, keyed: MetaObject = surface.obj): void {
@@ -426,6 +474,7 @@ function writeRules(w: TsWriter, constName: string, columnsConst: string, obj: M
       return `${name}: { ops: ${list(rule.ops)}${members} },`;
     }));
     writeEntries(w, "sort", sort.map(([name, rule]) => `${name}: ${str(rule.defaultOrder ?? "asc")},`));
+    w.line(`key: ${list(primaryIdentityFieldNames(obj))},`);
     w.line(`maxLimit: ${isReport(obj) ? REPORT_MAX_LIMIT : maxLimit},`);
   }, "};");
 }
@@ -485,6 +534,11 @@ function writeReadType(
   });
 }
 
+/** The type a create function of `obj` takes. */
+function createInputName(obj: MetaObject): string {
+  return `${obj.name}Create${createTakesNull(obj) ? "WithNulls" : ""}`;
+}
+
 function writeInputTypes(w: TsWriter, obj: MetaObject, columns: readonly Column[], ctx: RenderContext): void {
   const byKey = new Map(columns.map((c) => [c.key, c.field]));
   // A decimal is text, so it stays exact; a number is taken too, as the column's own NUMERIC does.
@@ -501,6 +555,12 @@ function writeInputTypes(w: TsWriter, obj: MetaObject, columns: readonly Column[
       w.line(f.optional ? `${f.name}?: ${type(f.name)} | undefined;` : `${f.name}: ${type(f.name)};`);
     }
   });
+  if (createTakesNull(obj)) {
+    const keys = insertSchemaFields(obj).filter((f) => f.nullable === true).map((f) => str(f.name)).join(" | ");
+    w.blank();
+    w.line(`/** What the create functions accept: ${obj.name}Create, and an explicit null, which stores no value. */`);
+    w.line(`export type ${createInputName(obj)} = { [K in keyof ${obj.name}Create]: ${obj.name}Create[K] | (K extends ${keys} ? null : never) };`);
+  }
   if (isAppendOnlyObject(obj)) return;
   w.blank();
   w.line("/** What an update may change; an omitted field is left as it is. */");

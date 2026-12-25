@@ -12,6 +12,7 @@
 // renderer keeps calling this walk, so what the model means stays packaged while the file's shape
 // is the adopter's.
 
+import type { GenContext, Generator } from "./generator.js";
 import {
   OPERATION_ATTR_ERRORS,
   OPERATION_ATTR_TRANSITIONS,
@@ -21,6 +22,7 @@ import {
   commandPermission,
   derivedCommandsOf,
   effectivePackageOf,
+  isMetaObject,
   isPublicPoint,
   lifecyclesOf,
   modelEntities,
@@ -33,6 +35,7 @@ import {
   transitionFrom,
   transitionTo,
   type MetaData,
+  type MetaObject,
 } from "@metaobjectsdev/metadata";
 
 /** The wire codes the enforcing shell answers on its own (ADR-0066 §6): the first five of the
@@ -103,8 +106,42 @@ export interface RulesNamesPackage {
 
 export interface RulesNamesOpts {
   /** Narrow which entities are walked (a generator's `filter`). An operation is kept when its
-   *  target entity matches or it has none. */
+   *  target entity matches; for one with no target, see `filtered`. */
   readonly matches?: (obj: MetaData) => boolean;
+  /**
+   * True when `matches` is a generator's own `filter`. An operation whose target cannot be derived
+   * (a query from one value object to another, with no `@objectRef`) is then placed by the rule
+   * every rules layer uses for it, its PACKAGE (ADR-0067: one service per package, whose surface is
+   * the package's operations): it is kept only where `matches` keeps an object of that package
+   * (see `untargetedOperationPlaced`). Absent or false: every such operation is kept, as before.
+   */
+  readonly filtered?: boolean;
+}
+
+/** One declared operation whose target cannot be derived. */
+export interface UntargetedOperation {
+  readonly package: string;
+  readonly name: string;
+}
+
+/** Whether `matches` keeps an object of package `pkg`: where an untargeted operation of `pkg` goes. */
+export function untargetedOperationPlaced(root: MetaData, pkg: string, matches: (obj: MetaData) => boolean): boolean {
+  return root.children().some((c) => isMetaObject(c) && packageOf(c) === pkg && matches(c));
+}
+
+/** The model's declared operations whose target cannot be derived, once each, in model order. */
+export function untargetedOperationsOf(root: MetaData): UntargetedOperation[] {
+  const seen = new Set<string>();
+  const out: UntargetedOperation[] = [];
+  for (const op of modelOperations(root)) {
+    if (operationTarget(op) !== undefined) continue;
+    const pkg = packageOf(op);
+    const id = `${pkg}\u0000${op.name.toLowerCase()}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ package: pkg, name: op.name });
+  }
+  return out;
 }
 
 function strings(node: MetaData, attr: string): string[] {
@@ -176,6 +213,7 @@ export function rulesNamesOf(root: MetaData, opts: RulesNamesOpts = {}): RulesNa
     const target = operationTarget(op);
     if (target !== undefined && !matches(target)) continue;
     const pkg = packageOf(op);
+    if (target === undefined && opts.filtered === true && !untargetedOperationPlaced(root, pkg, matches)) continue;
     const id = `${pkg}\u0000${op.name.toLowerCase()}`;
     if (seen.has(id)) continue;
     seen.add(id);
@@ -196,4 +234,31 @@ export function rulesNamesOf(root: MetaData, opts: RulesNamesOpts = {}): RulesNa
       errors: [...errors].sort(),
     };
   });
+}
+
+/**
+ * Warn, once per run, about each operation with no derivable target that no rules names entry
+ * writes: every entry of `self`'s name has a `filter`, and none of them keeps an object of the
+ * operation's package. Called by each entry; only the run's first entry of that name speaks, so
+ * the warning appears once however many entries there are. With no `ctx.generators` (a direct
+ * `.generate(ctx)` call) `self` is the only entry.
+ */
+export function warnUnplacedOperations(ctx: GenContext, self: Generator): void {
+  const peers = ctx.generators?.filter((g) => g.name === self.name) ?? [self];
+  if (peers[0] !== self) return;
+  const filters: ((obj: MetaObject) => boolean)[] = [];
+  for (const g of peers) {
+    if (g.filter === undefined) return;
+    filters.push(g.filter);
+  }
+  for (const op of untargetedOperationsOf(ctx.loadedRoot)) {
+    const placed = filters.some((f) => untargetedOperationPlaced(ctx.loadedRoot, op.package, (obj) => isMetaObject(obj) && f(obj)));
+    if (placed) continue;
+    const where = op.package === "" ? "the root package" : `package "${op.package}"`;
+    ctx.warn(
+      `operation "${op.package === "" ? op.name : `${op.package}.${op.name}`}" has no target that can be derived, and no ` +
+        `${self.name} entry's filter keeps an object of ${where}, so no rules.names.ts lists it. Declare @objectRef on ` +
+        `it to place it with that entity, or let one entry's filter keep an object of ${where}.`,
+    );
+  }
 }

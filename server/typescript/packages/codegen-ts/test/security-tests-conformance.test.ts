@@ -36,10 +36,11 @@ describe("fixtures/security-tests-conformance (cross-port security-tests plan)",
       const cfgPath = join(dir, ".metaobjects", "config.json");
       if (existsSync(cfgPath)) {
         const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as {
-          api?: { guard?: "required" | "open"; pagination?: { defaultLimit: number; maxLimit: number } };
+          api?: { guard?: "required" | "open"; rowCheck?: "on" | "off"; pagination?: { defaultLimit: number; maxLimit: number } };
           rules?: RulesConfigBlocks["rules"];
         };
         if (cfg.api?.guard !== undefined) loaded.root.apiGuard = cfg.api.guard;
+        if (cfg.api?.rowCheck !== undefined) loaded.root.apiRowCheck = cfg.api.rowCheck;
         if (cfg.api?.pagination !== undefined) loaded.root.apiPagination = cfg.api.pagination;
         if (cfg.rules !== undefined) loaded.root.rulesSettings = rulesSettingsOf({ rules: cfg.rules });
       }

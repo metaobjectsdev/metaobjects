@@ -4,7 +4,9 @@
 // at least one concrete entity field references via `extends` of a root-level
 // abstract `field.enum`. Each enum yields:
 //   • `export type <E> = "A" | "B";`   — the cross-port type identity
-//   • `export const <E>Enum = z.enum(["A","B"]);` — the shared Zod validator
+//   • `export const <E>Values = ["A", "B"] as const;` — the members, usable without zod
+//   • `export const <E>Enum = z.enum(<E>Values);` — the shared Zod validator, marked pure so
+//     a bundler drops it (and zod with it) from a bundle that imports only the members
 //
 // Consuming entity files import these instead of redeclaring the union inline.
 // @provided enums are NEVER materialized here (they live in hand-written code,
@@ -24,12 +26,19 @@ export function sharedEnumZodConstName(enumName: string): string {
   return `${enumName}Enum`;
 }
 
-/** One enum's two declarations (type alias + shared z.enum const). */
+/** The exported member-list constant of a shared enum (`<E>Values`). */
+export function sharedEnumValuesConstName(enumName: string): string {
+  return `${enumName}Values`;
+}
+
+/** One enum's declarations: the type alias, the member list and the shared z.enum const. */
 export function writeOneSharedEnum(w: TsWriter, e: SharedEnum): void {
   const z = w.use("z", "zod");
   const members = e.values.map((v) => JSON.stringify(v)).join(", ");
   w.line(`export type ${e.name} = ${enumUnionString(e.values)};`);
-  w.line(`export const ${sharedEnumZodConstName(e.name)} = ${z}.enum([${members}]);`);
+  const valuesConst = sharedEnumValuesConstName(e.name);
+  w.line(`export const ${valuesConst} = [${members}] as const;`);
+  w.line(`export const ${sharedEnumZodConstName(e.name)} = /* @__PURE__ */ ${z}.enum(${valuesConst});`);
 }
 
 /**

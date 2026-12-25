@@ -10,8 +10,8 @@
 //   • inline: a plain <Entity><Field> union is unchanged (no enums.ts, no import).
 
 import { describe, test, expect } from "bun:test";
-import { readFileSync, existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { runGen, defineConfig } from "../../src/index.js";
 import { barrel } from "../../src/generators/barrel.js";
 import { entityFile } from "../../src/generators/entity-file.js";
@@ -105,7 +105,8 @@ describe("FR-019 enum-shared-materialized-once", () => {
     expect(enums.split('export type Status =').length - 1).toBe(1);
     expect(enums).toContain('export type Status = "DRAFT" | "PUBLISHED" | "ARCHIVED";');
     expect(enums.split("export const StatusEnum =").length - 1).toBe(1);
-    expect(enums).toContain('z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"])');
+    expect(enums).toContain('export const StatusValues = ["DRAFT", "PUBLISHED", "ARCHIVED"] as const;');
+    expect(enums).toContain("export const StatusEnum = /* @__PURE__ */ z.enum(StatusValues);");
 
     // Neither entity file redeclares the union — each references the shared type.
     for (const name of ["Order.ts", "Article.ts"]) {
@@ -117,6 +118,35 @@ describe("FR-019 enum-shared-materialized-once", () => {
       expect(f).toContain("StatusEnum");
       expect(f).not.toContain('z.enum(["DRAFT"');
     }
+  });
+});
+
+describe("the shared enums module without zod", () => {
+  /** A minified browser bundle of one entry that logs one export of the generated module. */
+  async function bundle(exported: string): Promise<string> {
+    const { files } = await gen(await loadRoot(sharedModel()));
+    const tmp = makeScratchDir("enum-bundle-");
+    try {
+      // The scratch directory is outside the workspace, so it borrows this package's zod.
+      mkdirSync(join(tmp, "node_modules"));
+      symlinkSync(dirname(Bun.resolveSync("zod/package.json", import.meta.dir)), join(tmp, "node_modules", "zod"));
+      writeFileSync(join(tmp, "enums.ts"), files["enums.ts"]!);
+      writeFileSync(join(tmp, "entry.ts"), `import { ${exported} } from "./enums";\nconsole.log(${exported});\n`);
+      const built = await Bun.build({ entrypoints: [join(tmp, "entry.ts")], target: "browser", minify: true });
+      expect(built.logs).toEqual([]);
+      return await built.outputs[0]!.text();
+    } finally {
+      removeTree(tmp);
+    }
+  }
+
+  test("importing only <E>Values bundles the members and no zod", async () => {
+    const out = await bundle("StatusValues");
+    expect(out).toContain("PUBLISHED");
+    expect(out).not.toMatch(/zod/i);
+    expect(out.length).toBeLessThan(500);
+    // The control: the same bundle of the validator does carry zod, so the check can fail.
+    expect(await bundle("StatusEnum")).toMatch(/zod/i);
   });
 });
 

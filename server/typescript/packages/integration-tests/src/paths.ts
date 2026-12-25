@@ -56,6 +56,8 @@ export const API_CONTRACT_ENUM_DEFAULT_DIR = resolve(API_CONTRACT_DIR, "enum-def
 export const API_CONTRACT_ENUM_DEFAULT_SCENARIOS_DIR = resolve(API_CONTRACT_ENUM_DEFAULT_DIR, "scenarios");
 
 // Non-sequence primary keys (uuid, natural string, int) subcorpus (GENERATED lane only, every port).
+// The root model and seed, sorting on declared fields only.
+export const API_CONTRACT_DECLARED_SORT_SCENARIOS_DIR = resolve(API_CONTRACT_DIR, "declared-sort", "scenarios");
 export const API_CONTRACT_KEY_TYPES_DIR = resolve(API_CONTRACT_DIR, "key-types");
 export const API_CONTRACT_KEY_TYPES_SCENARIOS_DIR = resolve(API_CONTRACT_KEY_TYPES_DIR, "scenarios");
 export const API_CONTRACT_RULES_DIR = resolve(API_CONTRACT_DIR, "rules");
@@ -68,6 +70,10 @@ export const API_CONTRACT_OPERATIONS_SCENARIOS_DIR = resolve(API_CONTRACT_OPERAT
 // and the 401/403 refusal contract under `api.guard: required` (GENERATED lane only).
 export const API_CONTRACT_GUARDED_DIR = resolve(API_CONTRACT_DIR, "guarded");
 export const API_CONTRACT_GUARDED_SCENARIOS_DIR = resolve(API_CONTRACT_GUARDED_DIR, "scenarios");
+// guarded/row-check/ — ADR-0073 `api.rowCheck: on` (GENERATED service lanes only: the flat routes'
+// policy takes no row, so they refuse).
+export const API_CONTRACT_ROW_CHECK_DIR = resolve(API_CONTRACT_GUARDED_DIR, "row-check");
+export const API_CONTRACT_ROW_CHECK_SCENARIOS_DIR = resolve(API_CONTRACT_ROW_CHECK_DIR, "scenarios");
 
 // fixtures/api-contract-conformance/tenant/ — ADR-0072 tenant scoping (GENERATED service lanes only:
 // the flat routes refuse an owned object).

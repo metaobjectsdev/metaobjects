@@ -12,7 +12,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { type ApiGuardMode, type ApiPagination, loadUris, type MetaObject, type MetaRoot, type UnknownFieldsMode, type WireFormat, wireFormatOf } from "@metaobjectsdev/metadata";
+import { type ApiGuardMode, type ApiRowCheckMode, type ApiPagination, loadUris, type MetaObject, type MetaRoot, type UnknownFieldsMode, type WireFormat, wireFormatOf } from "@metaobjectsdev/metadata";
 import { defineConfig, type Generator, runGen } from "../src/index.js";
 import { jsonSchemaFile, openApiFile } from "../src/generators/index.js";
 import { readTree } from "./gen-cube-model-canonical.js";
@@ -27,6 +27,7 @@ interface ApiSettings {
   readonly pagination?: ApiPagination;
   readonly unknownFields?: UnknownFieldsMode;
   readonly guard?: ApiGuardMode;
+  readonly rowCheck?: ApiRowCheckMode;
 }
 
 /** This script, as a failing test names it. */
@@ -90,6 +91,7 @@ export async function loadCaseModel(c: ContractCase): Promise<MetaRoot> {
   if (c.api?.pagination !== undefined) result.root.apiPagination = c.api.pagination;
   if (c.api?.unknownFields !== undefined) result.root.apiUnknownFields = c.api.unknownFields;
   if (c.api?.guard !== undefined) result.root.apiGuard = c.api.guard;
+  if (c.api?.rowCheck !== undefined) result.root.apiRowCheck = c.api.rowCheck;
   return result.root;
 }
 

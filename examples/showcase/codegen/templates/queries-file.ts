@@ -15,6 +15,7 @@ import {
   writeListFn,
   writeCreateFn,
   writeInsertPreservingFn,
+  useCreateSchemas,
   writeUpdateFn,
   writeDeleteByIdFn,
   writeReverseFinderFns,
@@ -30,7 +31,7 @@ import { isTphDiscriminatorBase, tphConcreteSubtypes } from "./tph-discriminator
 import { isProjection, isWriteThrough } from "@metaobjectsdev/codegen-ts/engine";
 import { isReport } from "@metaobjectsdev/codegen-ts/engine";
 import { hasItemRoute } from "@metaobjectsdev/codegen-ts/engine";
-import { hasAutoSetFields, hasInsertRefinements } from "./zod-validators.js";
+import { createTakesNull, hasAutoSetFields, hasInsertRefinements } from "./zod-validators.js";
 import { isAppendOnlyObject } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
 import { str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
@@ -109,8 +110,7 @@ export function writeQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContex
   w.use(ctx.collectionName(entityName), spec);
   w.useType(entityName, spec);
   if (changes) w.useType(`${entityName}Patch`, spec);
-  w.use(`${entityName}InsertSchema`, spec);
-  if (autoSet) w.use(`${entityName}InsertPreservingSchema`, spec);
+  useCreateSchemas(w, obj, ctx);
   if (changes) w.use(`${entityName}UpdateSchema`, spec);
 
   const sections: Array<() => void> = [
@@ -215,7 +215,6 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   const singularVar = singleRowVarName(entityName, tableVar);
   const { fieldName: pkField, tsType: pkType } = getPkInfo(obj, ctx);
   const pkFields = getPkFields(obj);
-  const autoSet = hasAutoSetFields(obj);
   // ADR-0074 — an `appendOnly` object keeps its reads and its create, and nothing changes a row.
   const changes = !isAppendOnlyObject(obj);
 
@@ -226,8 +225,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   w.use(tableVar, spec);
   w.useType(entityName, spec);
   if (changes) w.useType(`${entityName}Patch`, spec);
-  w.use(`${entityName}InsertSchema`, spec);
-  if (autoSet) w.use(`${entityName}InsertPreservingSchema`, spec);
+  const schemas = useCreateSchemas(w, obj, ctx);
   if (changes) w.use(`${entityName}UpdateSchema`, spec);
 
   // The view re-read predicate keyed on ALL primary-key columns of `source` (the
@@ -298,8 +296,8 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
     () => writeFindByIdFn(w, obj, ctx, viewVar),
     () => writeListFn(w, obj, ctx, viewVar),
     // Writes target the table (create/update re-read through the view; delete is boolean).
-    insertReturningView(createFnName(entityName), `${entityName}InsertSchema`),
-    ...(autoSet ? [insertReturningView(insertPreservingFnName(entityName), `${entityName}InsertPreservingSchema`)] : []),
+    insertReturningView(createFnName(entityName), schemas.create),
+    ...(schemas.preserving !== undefined ? [insertReturningView(insertPreservingFnName(entityName), schemas.preserving)] : []),
     ...(changes ? [updateFn, () => writeDeleteByIdFn(w, obj, ctx)] : []),
   ];
   // Reverse finders are reads → route to the view.
@@ -370,17 +368,24 @@ function writeTphSubtypeFns(
   const subSpec = entitySpecifier(sub, ctx);
   const subType = w.useType(sub.name, subSpec);
   const subSchema = w.use(`${sub.name}Schema`, subSpec);
-  const subInsert = w.use(`${sub.name}InsertSchema`, subSpec);
+  // `subShape` is the unrefined create shape, discriminator included, with an explicit null for the
+  // fields that take one. A subtype with cross-field rules refines it: its schema with nulls carries
+  // the rules and leaves the discriminator out, so a create checks that member beside it.
+  const refined = hasInsertRefinements(sub);
+  const takesNull = ctx.entityCreateBody !== false && createTakesNull(sub);
+  const subShape = w.use(`${sub.name}${takesNull ? "InsertWithNullsBaseSchema" : refined ? "InsertBaseSchema" : "InsertSchema"}`, subSpec);
+  const subInsert = !refined
+    ? subShape
+    : takesNull
+      ? `${subShape}.pick({ ${discField}: true }).and(${w.use(`${sub.name}InsertWithNullsSchema`, subSpec)})`
+      : w.use(`${sub.name}InsertSchema`, subSpec);
   // Typed write inputs (the subtype's insert-schema INPUT type): a misspelt field is a
   // compile error at the call site; the schema still parses at runtime. Spelled through
   // the schema (useSchemaInputType), so a subtype module from an owned entity generator
   // that predates the `<Sub>Create` alias still satisfies it.
-  const subCreate = useSchemaInputType(w, subInsert);
+  const subCreate = useSchemaInputType(w, subShape);
   // ADR-0074 — a subtype of an `appendOnly` table keeps its reads and its create alone.
   const changes = !isAppendOnlyObject(sub);
-  // A refined (cross-field) InsertSchema has no `.partial()`; the partial update reads
-  // the unrefined shape, as an unrefined subtype's does.
-  const subPartial = changes && hasInsertRefinements(sub) ? w.use(`${sub.name}InsertBaseSchema`, subSpec) : subInsert;
   const eq = w.use("eq", "drizzle-orm");
   const and = w.use("and", "drizzle-orm");
   const byDisc = `${eq}(${table}.${discField}, ${valueLit})`;
@@ -419,7 +424,7 @@ function writeTphSubtypeFns(
   if (!changes) return;
   w.blank();
   w.block(`export async function update${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}, data: Partial<${subCreate}>): Promise<${subType} | null> {`, () => {
-    w.line(`const validated = ${subPartial}.partial().parse(data) as Record<string, unknown>;`);
+    w.line(`const validated = ${subShape}.partial().parse(data) as Record<string, unknown>;`);
     tenant.checkUpdate(pkField, true);
     w.line(`// The discriminator is immutable — a ${sub.name} can never become another subtype.`);
     w.line(`const { [${str(discField)}]: _disc, ...safe } = validated;`);

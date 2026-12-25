@@ -467,9 +467,10 @@ gate_bun_version() { scripts/check-bun-version.sh; }
 # them as installable. Offline check; see scripts/check-publish-intent.sh.
 gate_publish_intent() { scripts/check-publish-intent.sh; }
 
-# ── publish set: the two publish paths must agree on WHICH packages ship ──────
-# `bun run release` and .github/workflows/publish-npm.yml both publish the npm
-# lockstep set. release.mjs DERIVED it; the workflow HARDCODED 13 directories — and
+# ── publish set: the publish paths must agree on WHICH packages ship ──────────
+# `bun run release` (staging) and .github/workflows/publish-npm.yml (manual
+# fallback) both move the npm lockstep set. release.mjs DERIVED it; the workflow
+# HARDCODED 13 directories — and
 # they drifted. @metaobjectsdev/docs-site is a runtime dependency of
 # @metaobjectsdev/cli and was absent from the workflow's list, so a release cut
 # through the workflow would have published a cli pinning a docs-site version that
@@ -744,7 +745,7 @@ gate_site_reference() { bun_install && bun scripts/build-site-reference.ts --che
 # exercised) are the ones worth a test at all. See scripts/maven-coordinate.mjs.
 # And the publish workflows' tag check (scripts/check-release-tag.mjs), whose test also reads
 # each real manifest, so a layout change fails here rather than on a release tag.
-gate_release_tag() { bun test scripts/finish-release.test.ts scripts/eject-release-gate.test.ts && node scripts/test-maven-coordinate.mjs && node scripts/test-prerelease-version.mjs && node scripts/test-check-release-tag.mjs && node scripts/test-changelog-promote.mjs && node scripts/test-release-branch.mjs && node scripts/test-release-ci.mjs && node scripts/test-rust-release.mjs && bash tools/prerelease/test-prerelease-link.sh && bash tools/prerelease/test-estate-run.sh; }
+gate_release_tag() { bun test scripts/finish-release.test.ts scripts/eject-release-gate.test.ts && node scripts/test-maven-coordinate.mjs && node scripts/test-prerelease-version.mjs && node scripts/test-check-release-tag.mjs && node scripts/test-changelog-promote.mjs && node scripts/test-release-branch.mjs && node scripts/test-release-ci.mjs && node scripts/test-lock-versions.mjs && node scripts/test-npm-tarballs.mjs && node scripts/test-npm-dist-tag.mjs && node scripts/test-check-release-ci.mjs && node scripts/test-rust-release.mjs && bash tools/prerelease/test-prerelease-link.sh && bash tools/prerelease/test-estate-run.sh; }
 
 # ── repo-root scripts/ typechecks ─────────────────────────────────────────────
 # `bun test` transpiles per file and never typechecks, and `bun run
@@ -1248,6 +1249,9 @@ gate_java_reactor() {
 # integration lanes read it side by side, and installing there too would race them over
 # the same jars. No `clean`: it reuses the reactor step's compiled classes.
 gate_java_install() { ( cd server/java && mvn -q -DskipTests -Djacoco.skip=true install ); }
+# The shaded `cli` jar of codegen-spring, booted with `java -jar` (and by Ant when it is on
+# PATH): the reactor's `verify` packaged it, so nothing is built here.
+gate_java_cli_smoke() { scripts/java-cli-smoke.sh --no-build; }
 # ── The mutation (completeness) gate: two scopes over ONE file list ───────────
 # Stryker mutates the files listed in `mutate` in server/typescript/packages/metadata/
 # stryker.conf.mjs — the ONLY copy of that list; both scopes read it from there.
@@ -1894,6 +1898,7 @@ lane_java() {
   if want java; then
     echo "  (conformance: java / kotlin run inside java-reactor — every class they name is in a reactor module)"
     step_if mvn "java-reactor" gate_java_reactor
+    run_java_cli_smoke
     step_if mvn "export surface (jvm)" gate_export_surface_jvm
     # The reactor installs nothing, so the integration lanes get their jars HERE, whether
     # the reactor passed or not: a red module still leaves them their own verdict.
@@ -2015,9 +2020,16 @@ run_python_steps()  {
   if want python; then step_if uv "export surface (python)" gate_export_surface_python; fi
 }
 run_rust_steps()    { if want rust; then step_if cargo "conformance: rust" gate_conf_rust; fi; }
+# Only on a green reactor: a red one may have packaged no jar, and says why already.
+run_java_cli_smoke() {
+  if [ "${MO_CI_LIST_ONLY:-0}" = "1" ] || step_passed "java-reactor"; then
+    step_if mvn "java cli jar smoke" gate_java_cli_smoke
+  fi
+}
 run_java_reactor_steps() {
   if want_any java java-slow; then
     step_if mvn "java-reactor" gate_java_reactor
+    run_java_cli_smoke
     step_if mvn "export surface (jvm)" gate_export_surface_jvm
   fi
 }

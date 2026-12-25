@@ -94,7 +94,8 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   `@dbColumnType` (hand native-type override), `@example` / `@instruction` (hand prompt
   hints), `@xmlText` (hand XML-text mapping). The `@db.indexed` attr suppresses the
   *`@filterable`-without-index* Loader warning (you assert the column is indexed by other
-  means); it is a dotted attr name but canonical JSON still authors it WITH the sigil:
+  means; it creates no index, which `index.lookup` does); it is a dotted
+  attr name but canonical JSON still authors it WITH the sigil:
   `"@db.indexed": true`.
 - *Layers: persistence.* **`source.rdb`** (`@table`, `@schema`) — hunt hard-coded physical table/schema names that
   diverge from the default naming the source models, AND any physical table/column/schema

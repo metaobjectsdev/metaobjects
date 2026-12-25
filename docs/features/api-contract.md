@@ -120,7 +120,7 @@ list names anything. See [append-only objects](audit.md#append-only-objects).
 Under `"api": { "guard": "required" }` in `.metaobjects/config.json`, every derived CRUD route
 is a permission point asking the project's policy for `<package>.<Entity>.<verb>` (`list`,
 `get`, `create`, `update`, `delete`; `PUT` asks `update`) with the permission name and the actor
-— never a row:
+— never a row, unless [`api.rowCheck`](#one-record-at-a-time-apirowcheck-adr-0073) is on:
 
 - A read-only projection or view-backed report asks `list` (and `get` when keyed) under its own
   name; write verbs on projections and reports still answer `405 { "error": "method_not_allowed" }`
@@ -151,6 +151,68 @@ Java and Kotlin on the generated guarded Spring controllers and `service`; Pytho
 `service` and `routes` in both output layouts),
 [`fixtures/contract-conformance/guarded/`](../../fixtures/contract-conformance/guarded/) for the OpenAPI document, and
 [`fixtures/security-tests-conformance/`](../../fixtures/security-tests-conformance/) for the generated HTTP security test suite (`security-tests`, wired in all six ports: TypeScript, C#, Java, Kotlin, Python and Rust; Rust/axum omits route inventory).
+
+#### One record at a time: `api.rowCheck` (ADR-0073)
+
+The questions above carry no row, so a policy cannot let an author edit their own note and refuse
+someone else's. Switch the row check on and it can:
+
+```json
+{ "api": { "guard": "required", "rowCheck": "on" } }
+```
+
+It is `"off"` when absent, and `"on"` needs `"guard": "required"`. A route for one record then asks
+the same `policy` twice. The first question is the one above, with no row. The second comes after the
+row is read:
+
+```ts
+const policy: Policy<Actor> = {
+  allows: (permission, actor, row, input) => {
+    if (!holds(actor, permission)) return false;            // both questions
+    if (permission === "acme::notes.Note.update" && row !== undefined) {
+      return (row as Note).authorId === actor.id;           // the second one
+    }
+    return true;
+  },
+};
+```
+
+Answer the question with no row from the permission alone, because it is also the only one a list
+asks. A policy that never looks at the row answers as it did before.
+
+| Route | The second question gets |
+|---|---|
+| `GET /{id}`, a projection's included | the row |
+| `PATCH` and `PUT /{id}` | the row before the change, and the validated change as the input |
+| `DELETE /{id}` | the row |
+| A transition, or a declared operation that finds its target by key | the row, and the input if it has one |
+| `POST` | no row; the validated input |
+
+- **Order.** Permission, then the row. A missing row, or one `tenancy` hides, answers `404`. An
+  invalid body answers `400`. Then a row the policy refuses answers
+  `403 { "error": "forbidden" }`, before the state of a lifecycle is checked (`409`) and before any
+  hook, body or write runs.
+- **One transaction.** A write reads the row under a lock and asks inside the transaction that
+  writes. With `serviceFile({ interactiveTransactions: false })` (Cloudflare D1) there is none, so the
+  row the policy saw can be out of date by one concurrent write; the generated file says so.
+- **Hooks.** With the setting on, a create or update body is validated before the before hook runs,
+  so a hook can no longer complete a body that is invalid without it. What the hook changes is
+  validated again, and the policy is not asked about it.
+- **Lists are not narrowed.** A list, a search, a report and a many-to-many traversal ask once, with
+  no row, and return every row they would have returned before.
+- **`@public` operations** ask neither question.
+- **Use the service.** `serviceFile()` with `serviceRoutesFile()` or `serviceRoutesHonoFile()` asks
+  the second question. `routesFile()` and `routesFileHono()` hand their policy no row, so with the
+  setting on they refuse an object that has a route for one record.
+- **Generated tests.** `securityTests()` adds a case for each such route: a row the policy refuses
+  answers `403`. Your harness gains `rowCheck`, which names a refused and an allowed row per entity;
+  answer `null` for an entity your policy has no row limit for.
+- **Over the `iam` library**, give `iamPolicyFile()`'s policy your limit as
+  [`allowsRow`](libraries.md#iam-the-generated-policy).
+
+TypeScript only so far. In the other languages every generator that writes data access refuses to run
+while the setting is on. The shared scenarios are
+[`fixtures/api-contract-conformance/guarded/row-check/`](../../fixtures/api-contract-conformance/guarded/row-check/).
 
 #### The `<entity>` segment
 
@@ -311,6 +373,8 @@ each handler they register instead; an `HTTPException` is rethrown to your
 
 - `sort=<field>:asc|desc` — single sort key (multi-sort not in the
   default contract). Field must appear in `<Entity>SortAllowlist`.
+  C# lists sort on every scalar field unless the routes generator is set to
+  [`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on).
 - `sort=<field>` — the `:asc|desc` half is OPTIONAL, and when omitted the
   direction comes from that field's `@sortableDefaultOrder`, defaulting to
   `asc` for a field that declares none. An order the caller DOES supply always
@@ -788,7 +852,12 @@ Java and Kotlin fill it in the generated handler; TypeScript, C# and Python leav
 INSERT, so the column default that `meta migrate` writes applies. A value the body does supply is
 kept.
 
+An explicit `null` is a supplied value, not an omission. On a field that is not `@required` the create
+stores `NULL`, even when the field declares a `@default`, as a `PATCH` does; on a `@required` field it is
+`400 {"error":"validation"}`. A null `@autoSet` timestamp is ignored, and the server stamps it.
+
 `fixtures/api-contract-conformance/enum-default/` pins this for an enum in the generated lane of every port.
+A port that does not yet store the `null` is listed in that corpus's README.
 
 ## Read-only projections
 

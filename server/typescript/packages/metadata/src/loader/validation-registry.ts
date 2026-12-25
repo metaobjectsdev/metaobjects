@@ -43,10 +43,10 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
 
   /** A type's references: the descriptors set in code plus every attribute (its own
    *  and the common ones) whose schema carries the reference facet. */
-  function descriptorsOf(def: TypeDefinition): readonly ReferenceDescriptor[] {
+  function descriptorsOf(def: TypeDefinition, node: MetaData): readonly ReferenceDescriptor[] {
     let out = descriptorCache.get(def);
     if (out === undefined) {
-      out = [...(def.references ?? []), ...referenceAttrDescriptors(def, registry)];
+      out = [...codeDescriptors(def, node, ctx), ...referenceAttrDescriptors(def, registry)];
       descriptorCache.set(def, out);
     }
     return out;
@@ -219,7 +219,7 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
         : referrerPkg;
     const def = registry.find(node.type, node.subType);
     if (def) {
-      const descs = descriptorsOf(def);
+      const descs = descriptorsOf(def, node);
       for (const desc of descs) checkReference(node, desc, descs);
       def.validate?.(node, ctx);
     }
@@ -230,6 +230,58 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
     const childrenAreTopLevel = node === root;
     for (const child of node.ownChildren()) walk(child, pkg, childrenAreTopLevel);
   }
+}
+
+/** The descriptors a provider set in code, with the 1.3.6 names read as their 1.4.0
+ *  replacements — THE one place the old names are read, so every check below sees only
+ *  the new names: `targetSubType` (one name) becomes a one-element `targetSubTypes`,
+ *  and `dottedFieldPath` becomes `fieldPath`. Both spellings with the same meaning are
+ *  fine (the new name is what the checks read); in conflict one error per pair, naming
+ *  the attribute and both settings — a registry-state condition, so it is reported once
+ *  per type, on the first node that uses it (the shape the attr-schema conflicts take),
+ *  and the new name still wins for enforcement. */
+function codeDescriptors(
+  def: TypeDefinition,
+  node: MetaData,
+  ctx: ValidationContext,
+): ReferenceDescriptor[] {
+  const out: ReferenceDescriptor[] = [];
+  for (const desc of def.references ?? []) {
+    // The rest-spread drops the deprecated keys, so the checks read only the new names.
+    const { targetSubType, dottedFieldPath, ...facet } = desc;
+    let resolved: ReferenceDescriptor = facet;
+    if (targetSubType !== undefined) {
+      if (facet.targetSubTypes === undefined) {
+        resolved = { ...resolved, targetSubTypes: [targetSubType] };
+      } else if (
+        facet.targetSubTypes.length === 0 ||
+        !facet.targetSubTypes.every((s) => s === targetSubType)
+      ) {
+        ctx.error(
+          "ERR_BAD_ATTR_VALUE",
+          node,
+          `reference descriptor for attr "${desc.attr}" on ${def.typeId} sets both ` +
+            `targetSubType "${targetSubType}" and targetSubTypes [${facet.targetSubTypes.map((s) => `"${s}"`).join(", ")}] — ` +
+            `the deprecated name and its replacement disagree; keep one (targetSubTypes replaces targetSubType).`,
+        );
+      }
+    }
+    if (dottedFieldPath !== undefined) {
+      if (facet.fieldPath === undefined) {
+        resolved = { ...resolved, fieldPath: dottedFieldPath };
+      } else if (facet.fieldPath !== dottedFieldPath) {
+        ctx.error(
+          "ERR_BAD_ATTR_VALUE",
+          node,
+          `reference descriptor for attr "${desc.attr}" on ${def.typeId} sets both ` +
+            `dottedFieldPath ${dottedFieldPath} and fieldPath ${facet.fieldPath} — ` +
+            `the deprecated name and its replacement disagree; keep one (fieldPath replaces dottedFieldPath).`,
+        );
+      }
+    }
+    out.push(resolved);
+  }
+  return out;
 }
 
 /** Reference descriptors for every attribute of `def` (and every common attribute)

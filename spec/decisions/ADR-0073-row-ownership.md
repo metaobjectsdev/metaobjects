@@ -2,7 +2,7 @@
 
 ## Status
 
-**Accepted** (2026-12-24). `api.rowCheck` is not built yet; TypeScript is first. The order of steps
+**Accepted** (2026-12-24). `api.rowCheck` is built in TypeScript; the other ports refuse it. The order of steps
 in section 3 is what the TypeScript service already follows when `tenancy` (ADR-0072) is set. This
 record registers no vocabulary. It adds one project setting, `api.rowCheck`, beside `api.guard` in
 `.metaobjects/config.json`, and it corrects one sentence of ADR-0066 Amendment 1.

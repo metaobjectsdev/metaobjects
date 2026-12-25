@@ -92,6 +92,7 @@ this tree is documentation, not the source of truth.
 | Build on a metadata model another repository publishes (`dependencies`, `meta deps sync`, overlay/extend across the boundary) | [`features/metadata-dependencies.md`](features/metadata-dependencies.md) |
 | Adopt a design MetaObjects already ships — users/groups/roles, an LLM trace envelope — instead of authoring it (`libraries`, `meta eject <library>`) | [`features/libraries.md`](features/libraries.md) |
 | Serve several customers from one database and keep their rows apart (the `tenancy` setting, TypeScript) | [`features/tenancy.md`](features/tenancy.md) |
+| Let someone act on one record and refuse them another (`api.rowCheck`, TypeScript) | [`features/api-contract.md`](features/api-contract.md#one-record-at-a-time-apirowcheck-adr-0073) |
 | Record who changed what, with the values before and after (the `audit` library, preview) | [`features/audit.md`](features/audit.md) |
 | Record what the system is supposed to do, and stop agents reviving retired features | [`features/requirements.md`](features/requirements.md) |
 | Declare what the application does: named commands and queries, who may run them, and the allowed moves of a status field (`api.operational`, `operation.*`, `transition.action`; load-time checked, with a rules gate in `verify`) | [`features/business-rules.md`](features/business-rules.md) |
@@ -103,6 +104,7 @@ this tree is documentation, not the source of truth.
 | Map one logical field name to different database, file, env, or wire names (`@column`, `@fileKey`, `@fileFormat`, `@fileListFormat`) | [`features/target-naming.md`](features/target-naming.md) |
 | Generate zero-dependency TypeScript codecs for local JSON, JSON Lines, and `key=value` files and wire Node file I/O + Bash/`jq` validation | [`recipes/read-and-write-record-files.md`](recipes/read-and-write-record-files.md) |
 | Restyle the generated forms and grids with your own components, or generate a list, create and edit screen per entity (`componentMap`, `recordAdmin()`; TypeScript) | [`features/ui-catalog.md`](features/ui-catalog.md) |
+| Order events, history replacement, live updates, and browser tests for hand-written screens around generated lists and forms | [`recipes/screen-events.md`](recipes/screen-events.md) |
 | Export the reporting vocabulary to Cube (`cube-model`: cubes, joins, rollups; the `cube` lane that checks it against a real Cube) | [`features/cube-export.md`](features/cube-export.md) |
 | Build the data a model explorer reads (the docs view, `explorer.json`, from the loaded model, `meta verify --format json`, the generated-file manifest and the routes) | [`features/docs-view.md`](features/docs-view.md), [`features/explorer-data.md`](features/explorer-data.md) |
 | Send an application's metadata to a server that does not have its code, your own types included (the metadata snapshot file; read in TypeScript) | [`features/metadata-snapshot-format.md`](features/metadata-snapshot-format.md) |

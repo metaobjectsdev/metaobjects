@@ -7,7 +7,7 @@ import type { Hono } from "hono";
 import {
   Author,
   AuthorFilterAllowlist,
-  AuthorInsertSchema,
+  AuthorInsertWithNullsSchema,
   AuthorSortAllowlist,
   AuthorUpdateSchema,
   authors,
@@ -38,7 +38,7 @@ export function registerAuthorRoutes(app: Hono<any, any, any>, deps: { db: unkno
     path: Author.$path,
     db: deps.db,
     table: authors,
-    insertSchema: AuthorInsertSchema,
+    insertSchema: AuthorInsertWithNullsSchema,
     updateSchema: AuthorUpdateSchema,
     filterAllowlist: AuthorFilterAllowlist,
     sortAllowlist: AuthorSortAllowlist,

@@ -513,7 +513,7 @@ manifest:
 
 ```ts
 // metaobjects.config.ts (publisher)
-import { sharedModelFile } from "@metaobjectsdev/codegen-ts";
+import { sharedModelFile } from "@metaobjectsdev/codegen-ts/generators";
 
 export default defineConfig({
   generators: [
@@ -545,7 +545,8 @@ it:
    with the model it describes, so a consumer can inherit it (see
    [Inheriting a dependency's requirements](#inheriting-a-dependencys-requirements)).
    Java and Kotlin take the same switch as the generator arg `requirements`, and C# as
-   `SharedModelGenerator.Requirements`.
+   `SharedModelGenerator.Requirements`. A model that holds only requirements so far, with
+   no object, is published the same way.
 3. **Checks the selection is closed** — every `extends` target and every ref-bearing
    attribute of a selected node (and its descendants) must resolve to another
    *selected* node, or the build fails naming the `(referrer → target)` pairs. This
@@ -851,17 +852,18 @@ but **not** built yet — do not assume any of the following exists:
 
 ## Verified by
 
-- [`fixtures/dependency-conformance/`](../../fixtures/dependency-conformance/) — 47
-  cases. 36 pin resolution (including `npm`, `python`, `maven` and `nuget` dependencies loading from their
+- [`fixtures/dependency-conformance/`](../../fixtures/dependency-conformance/) — 48
+  cases. 37 pin resolution (including `npm`, `python`, `maven` and `nuget` dependencies loading from their
   committed snapshot with nothing installed), the exhaustive `imported`/`inScope`/`inMigrateScope` sets,
   overlay/extends/reference behavior against a synced snapshot, and every load- and
   resolution-time error above. 11 pin the upstream check (`current`, `drifted`, `unresolved`).
-  Four artifacts under `fixtures/dependency-conformance/artifacts/` are
+  Five artifacts under `fixtures/dependency-conformance/artifacts/` are
   pinned by sha256 in the README so the corpus itself can never silently drift.
   Seven resolution cases also pin the ledger (`expectLedger`, `expectCoverageMeasured`):
-  which requirements are the project's own and whether coverage is measured. Which ports run
-  which arm, and how each asserts the ledger:
-  [`CONFORMANCE.md`](../CONFORMANCE.md#fixturesdependency-conformance-47-cases--32-transport-cases).
+  which requirements are the project's own and whether coverage is measured. One
+  (`expectRules`) pins that the business-rules gate leaves a dependency's operations alone. Which
+  ports run which arm, and how each asserts the ledger:
+  [`CONFORMANCE.md`](../CONFORMANCE.md#fixturesdependency-conformance-48-cases--32-transport-cases).
   `transport-cases.json` beside it pins the `npm`, `python`, `maven` and `nuget` transports
   themselves (32 cases: packages laid out under a temp `node_modules`, on a temp
   Python import path, as a jar in a temp local Maven repository and as a package in a temp NuGet

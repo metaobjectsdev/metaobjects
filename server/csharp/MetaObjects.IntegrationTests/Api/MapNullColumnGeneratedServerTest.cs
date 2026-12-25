@@ -49,6 +49,9 @@ public sealed class MapNullColumnGeneratedServerTest
 {
     private const string GeneratedNamespace = "MetaObjects.IntegrationTests.MapNullGenerated";
 
+    // Compiled once per test run: every test still boots a fresh host over a fresh database.
+    private static readonly Lazy<(Assembly Assembly, IReadOnlyList<string> RouteEntities)> Compiled = new(CompileGeneratedServer);
+
     // One scalar-valued nullable map (labels), one value-object-valued nullable map
     // (addresses), and one @required map (tags) so both nullability arms of the
     // emission are live in the same model.
@@ -219,7 +222,7 @@ public sealed class MapNullColumnGeneratedServerTest
     // (JsonbGeneratedServerFactory's pattern, inlined for this one-model lane).
     private static async Task<(string BaseUrl, WebApplication App)> StartGeneratedServerAsync(PostgresContainer pg)
     {
-        var (assembly, routeEntities) = CompileGeneratedServer();
+        var (assembly, routeEntities) = Compiled.Value;
         var dbContextType = MetaObjects.IntegrationTests.GeneratedTypes.Find(assembly, $"{GeneratedNamespace}.AppDbContext")
             ?? throw new InvalidOperationException("generated AppDbContext type not found");
 

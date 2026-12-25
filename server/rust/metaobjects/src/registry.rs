@@ -272,7 +272,7 @@ impl TypeRegistry {
             .insert(name.to_string(), provider);
     }
 
-    fn check_attr_ownership(
+    pub(crate) fn check_attr_ownership(
         &self,
         type_name: &str,
         sub_type: &str,
@@ -387,12 +387,17 @@ impl TypeRegistry {
         // subtype with `extendsBase`, e.g. object.report) is the base owner's, not a new
         // claim: it is not checked against the registering provider, and is stamped with
         // the owner the base attribute already has.
+        // Only an attribute identical to the registered base's is exempt (TypeScript compares
+        // the folded object itself); one redeclared under a base name is a claim.
         let base_names: HashSet<String> = if def.sub_type == SUBTYPE_BASE || !def.extends_base {
             HashSet::new()
         } else {
-            self.find(&def.type_name, SUBTYPE_BASE)
-                .map(|b| b.attributes.iter().map(|a| a.name.clone()).collect())
-                .unwrap_or_default()
+            let base = self.find(&def.type_name, SUBTYPE_BASE);
+            def.attributes
+                .iter()
+                .filter(|a| base.is_some_and(|b| b.attributes.iter().any(|ba| ba == *a)))
+                .map(|a| a.name.clone())
+                .collect()
         };
         for attr in def
             .attributes

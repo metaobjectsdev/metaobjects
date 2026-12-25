@@ -69,7 +69,8 @@ Routes mount under `/api`. `seed.json` seeds three `items` (1 and 2 in `hardware
 | `PUT /api/assets/book/{id}` | `acme::catalog.BookAsset.update` |
 | `DELETE /api/assets/book/{id}` | `acme::catalog.BookAsset.delete` |
 
-A derived CRUD point passes the permission name and the actor to the policy, and **never a row**.
+A derived CRUD point passes the permission name and the actor to the policy, and **never a row**. The second
+question, with the row, is `api.rowCheck`, gated by [`row-check/`](row-check/README.md).
 
 ## The hand-written pieces every lane implements
 

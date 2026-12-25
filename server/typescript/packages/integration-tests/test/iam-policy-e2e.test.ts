@@ -73,8 +73,8 @@ async function generate(root: MetaRoot, dialect: "postgres" | "sqlite" | "mysql"
       outDir: dir, extStyle, outputLayout, dialect, dbImport: "./db", apiPrefix: "/api",
       generators: [
         entityFile(), contractTypes(), serviceFile({ filter: inShop }), iamPolicyFile(),
-        // The flat routes take no tenant, so a tenant's objects are served by the service alone.
-        ...(root.tenancy === undefined ? [routesFile({ registerAll: true })] : []),
+        // The flat routes take no tenant and their policy no row, so the service alone serves those.
+        ...(root.tenancy === undefined && root.apiRowCheck === undefined ? [routesFile({ registerAll: true })] : []),
         // The library's junctions carry no tenant, so a project with `tenancy` leaves them out of its API.
         securityTests({ framework: "bun", ...(root.tenancy !== undefined && { filter: inShop }) }),
       ],
@@ -146,6 +146,83 @@ describe("the generated policy tests on SQLite", () => {
         expect(red.exitCode, `without ${rule}`).not.toBe(0);
         expect(red.output).toMatch(new RegExp(`\\(fail\\).*${name}`));
       }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// ADR-0073: with `api.rowCheck` on, the application's own `allowsRow` narrows what a role gives.
+describe("the generated policy with the row check on, on SQLite", () => {
+  test("its tests are green, and red when the limit is not asked or replaces the roles", async () => {
+    const root = await loadShop();
+    root.apiRowCheck = "on";
+    const dir = await generate(root, "sqlite");
+    try {
+      writeDb(dir, sqliteDb(await generateCanonicalSchemaSql(root, { dialect: "sqlite" })));
+      const green = runPolicyTests(dir);
+      expect(green.exitCode, green.output).toBe(0);
+
+      const path = join(dir, "security", "policy.ts");
+      const policy = readFileSync(path, "utf8");
+      const broken: ReadonlyArray<readonly [string, string]> = [
+        ["return (await deps.allowsRow({ permission, actor, row, input, db })) === true;", "return true;"],
+        ["if (!(await holdsInOrganisation(db, userId, organisationId, permission))) return false;", ""],
+      ];
+      for (const [rule, instead] of broken) {
+        expect(policy).toContain(rule);
+        writeFileSync(path, policy.replace(rule, instead), "utf8");
+        const red = runPolicyTests(dir);
+        expect(red.exitCode, `without ${rule}`).not.toBe(0);
+        expect(red.output).toMatch(/\(fail\).*the application's row limit narrows what a role allows, and never widens it/);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the generated service refuses one order and allows another to the same person", async () => {
+    const root = await loadShop();
+    root.apiRowCheck = "on";
+    const dir = await generate(root, "sqlite", "package");
+    try {
+      writeDb(dir, sqliteDb(await generateCanonicalSchemaSql(root, { dialect: "sqlite" })));
+      const load = async (path: string): Promise<any> => import(pathToFileURL(join(dir, path)).href);
+      const { db } = await load("db.ts");
+      const { iamPolicy, seedPermissions } = await load("security/policy.ts");
+      const { createShopService } = await load("acme/shop/service/index.ts");
+      await seedPermissions(db);
+      const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+      const [type, org, person, clerk, own, other] = [1, 2, 3, 4, 5, 6].map(id);
+      const at = "'2026-01-01T00:00:00.000Z'";
+      for (const statement of [
+        `INSERT INTO iam_group_type (id, key, name, created_at, updated_at) VALUES ('${type}', 'org', 'Organisation', ${at}, ${at})`,
+        `INSERT INTO iam_group (id, group_type_id, organisation_id, key, name, created_at, updated_at) VALUES ('${org}', '${type}', '${org}', 'acme', 'Acme', ${at}, ${at})`,
+        `INSERT INTO iam_user (id, username, email, display_name, created_at, updated_at) VALUES ('${person}', 'p', 'p@example.test', 'P', ${at}, ${at})`,
+        `INSERT INTO iam_group_member (user_id, group_id, joined_at) VALUES ('${person}', '${org}', ${at})`,
+        `INSERT INTO iam_role (id, key, name, created_at, updated_at) VALUES ('${clerk}', 'clerk', 'Clerk', ${at}, ${at})`,
+        `INSERT INTO iam_role_permission (role_id, permission_id) SELECT '${clerk}', id FROM iam_permission WHERE key LIKE 'acme::shop.Order.%' OR key = 'orders.pay'`,
+        `INSERT INTO iam_group_member_role (user_id, group_id, role_id, granted_at) VALUES ('${person}', '${org}', '${clerk}', ${at})`,
+        `INSERT INTO orders (id, organisation_id, title, status) VALUES ('${own}', '${org}', 'Mine', 'open'), ('${other}', '${org}', 'Theirs', 'open')`,
+      ]) db.run(statement);
+
+      const deps = { db, userOf: (a: string) => a, organisationOf: () => org };
+      const status = async (call: Promise<{ ok: true } | { ok: false; status: number }>): Promise<unknown> => call.then((r) => (r.ok ? "ok" : r.status));
+      const answers = async (policy: unknown, key: string): Promise<unknown[]> => {
+        const service = createShopService({ db, policy });
+        const by = { actor: person };
+        return [
+          await status(service.getOrder(key, by)),
+          await status(service.updateOrder(key, { title: "New" }, by)),
+          await status(service.payOrder(key, by)),
+          await status(service.deleteOrder(key, by)),
+        ];
+      };
+      const limited = iamPolicy({ ...deps, allowsRow: (q: { row: { id: string } }) => q.row.id === own });
+      expect(await answers(limited, other!)).toEqual([403, 403, 403, 403]);
+      expect(await answers(limited, own!)).toEqual(["ok", "ok", "ok", "ok"]);
+      // Without a limit the roles alone decide, as before.
+      expect(await answers(iamPolicy(deps), other!)).toEqual(["ok", "ok", "ok", "ok"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -354,6 +431,38 @@ export const wire = (db: IamPolicyDeps<Actor>["db"]) => {
 `;
 
 describe("the generated policy compiles", () => {
+  test("with the row check on, and the application's limit wired", async () => {
+    const root = await loadShop();
+    root.apiRowCheck = "on";
+    const dir = await generate(root, "postgres", "flat", "js");
+    try {
+      writeFileSync(join(dir, "wiring.ts"), `
+import type { ServiceDeps } from "./acme/shop/service/index.js";
+import { iamPolicy, type IamPolicyDeps } from "./security/policy.js";
+interface Actor { readonly userId: string; readonly organisationId: string }
+export const wire = (db: IamPolicyDeps<Actor>["db"]): ServiceDeps<Actor>["policy"] =>
+  iamPolicy<Actor>({
+    db, userOf: (a) => a.userId, organisationOf: (a) => a.organisationId,
+    allowsRow: async ({ permission, actor, row }) => permission !== "orders.pay" || (row as { organisationId: string }).organisationId === actor.organisationId,
+  });
+`);
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(dir, "security", "security.harness.ts"), [
+        'import type { PolicyHarness } from "./policy.test.js";',
+        'import type { SecurityHarness } from "./security.test.js";',
+        "export declare const harness: SecurityHarness;",
+        "export declare const policyHarness: PolicyHarness;",
+      ].join("\n"));
+      const files = [BUN_TYPES, join(dir, "wiring.ts"), ...readdirSync(join(dir, "security")).map((f) => join(dir, "security", f))];
+      for (const [, options] of PROFILES) {
+        const program = ts.createProgram(files, { ...options, noEmit: true });
+        expect(ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"))).toEqual([]);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   for (const layout of ["flat", "package"] as const) {
     for (const dialect of ["postgres", "sqlite", "mysql"] as const) {
       for (const [profile, options] of PROFILES) {

@@ -1,6 +1,7 @@
 import { parseCommandArgs } from "./strict-args.js";
 import type { DeclaredRename } from "@metaobjectsdev/migrate-ts";
 import { parseAdvisoryLimit } from "./advisory.js";
+import { assertRepositoryName } from "./snapshot-paths.js";
 
 // ---------------------------------------------------------------------------
 // init flags
@@ -267,6 +268,10 @@ export interface MetadataSnapshotFlags {
   commit: string | undefined;
   buildVersion: string | undefined;
   builtAt: string | undefined;
+  /** `sources.repository`: the sender's own name for the repository. */
+  repository: string | undefined;
+  /** The top of the repository, where there is no `.git` to find it by. */
+  repositoryRoot: string | undefined;
 }
 
 /** The flag table `parseMetadataSnapshotArgs` parses. Exported so the help text can be gated against it. */
@@ -280,6 +285,8 @@ export const METADATA_SNAPSHOT_OPTIONS = {
   commit: { type: "string" },
   "build-version": { type: "string" },
   "built-at": { type: "string" },
+  repository: { type: "string" },
+  "repository-root": { type: "string" },
 } as const;
 
 /** The format's timestamp: UTC, ending in Z. */
@@ -301,6 +308,7 @@ export function parseMetadataSnapshotArgs(argv: string[]): MetadataSnapshotFlags
   if (builtAt !== undefined && (!UTC_TIMESTAMP.test(builtAt) || Number.isNaN(Date.parse(builtAt)))) {
     throw new Error(`invalid --built-at '${builtAt}'; expected a UTC time such as 2026-12-23T09:00:00Z`);
   }
+  if (values.repository !== undefined) assertRepositoryName(values.repository);
   return {
     out: values.out,
     application: values.application,
@@ -311,6 +319,8 @@ export function parseMetadataSnapshotArgs(argv: string[]): MetadataSnapshotFlags
     commit: values.commit,
     buildVersion: values["build-version"],
     builtAt,
+    repository: values.repository,
+    repositoryRoot: values["repository-root"],
   };
 }
 
@@ -914,6 +924,8 @@ export interface MigrateFlags {
   baseline: boolean;
   /** `migrate apply-pending` subcommand: replay committed migration files, no diff. */
   applyPending: boolean;
+  /** `migrate status` subcommand: read-only report of applied, pending, and ahead migrations. */
+  status: boolean;
 }
 
 /** The flag table `parseMigrateArgs` parses. Exported so the help text can be gated against it. */
@@ -947,8 +959,9 @@ export function parseMigrateArgs(argv: string[]): MigrateFlags {
 
   const baseline = positionals[0] === "baseline";
   const applyPending = positionals[0] === "apply-pending";
-  if (positionals.length > 0 && !baseline && !applyPending) {
-    throw new Error(`unknown migrate subcommand '${positionals[0]}'; expected 'baseline', 'apply-pending', or no subcommand`);
+  const status = positionals[0] === "status";
+  if (positionals.length > 0 && !baseline && !applyPending && !status) {
+    throw new Error(`unknown migrate subcommand '${positionals[0]}'; expected 'baseline', 'apply-pending', 'status', or no subcommand`);
   }
 
   if (values.rollback !== undefined && values.apply === true) {
@@ -989,6 +1002,7 @@ export function parseMigrateArgs(argv: string[]): MigrateFlags {
     ...(values["shadow-db"] !== undefined ? { shadowDb: values["shadow-db"] as string } : {}),
     baseline,
     applyPending,
+    status,
   };
 }
 

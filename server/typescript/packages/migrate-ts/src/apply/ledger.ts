@@ -166,7 +166,43 @@ export async function deleteApplied(
   `.execute(db);
 }
 
-/** Return the set of applied migration names. */
+/**
+ * True when the ledger table already exists in the database (read-only: never
+ * creates the schema or table).
+ *
+ * Queries `pg_catalog.pg_class` + `pg_catalog.pg_namespace` on Postgres (readable
+ * by every role, so an existing table the caller lacks SELECT on still reads as
+ * present and fails on SELECT rather than silently reading as empty) and
+ * `sqlite_master` on SQLite.
+ */
+export async function ledgerExists(
+  db: Kysely<Record<string, unknown>>,
+  dialect: LedgerDialect = "sqlite",
+  opts?: LedgerOptions,
+): Promise<boolean> {
+  const ledger = resolveLedger(dialect, opts);
+  if (ledger.dialect === "postgres") {
+    const result = await sql<{ found: number }>`
+      SELECT 1 AS found
+      FROM pg_catalog.pg_class c
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = ${ledger.schema}
+        AND c.relname = ${ledger.table}
+        AND c.relkind IN ('r', 'p')
+      LIMIT 1
+    `.execute(db);
+    return result.rows.length > 0;
+  }
+  const result = await sql<{ found: number }>`
+    SELECT 1 AS found
+    FROM sqlite_master
+    WHERE type = 'table' AND name = ${ledger.table}
+    LIMIT 1
+  `.execute(db);
+  return result.rows.length > 0;
+}
+
+/** Return the set of applied migration names (empty if the ledger does not exist yet). */
 export async function appliedNames(
   db: Kysely<Record<string, unknown>>,
   dialect: LedgerDialect = "sqlite",
@@ -177,6 +213,10 @@ export async function appliedNames(
 
 /**
  * Return a name→checksum map for all applied migrations (tamper-guard input).
+ *
+ * When the ledger table does not exist yet, returns an empty map without
+ * creating the table or schema — so read-only callers (such as dry runs) can
+ * inspect migration state without writing.
  *
  * The {@link BASELINE_NAME} marker row is excluded at the SQL level: it is a
  * marker, NOT a migration, so no migration-listing consumer (e.g. rollback-all,
@@ -189,6 +229,9 @@ export async function appliedRecords(
   opts?: LedgerOptions,
 ): Promise<Map<string, string>> {
   const ledger = resolveLedger(dialect, opts);
+  if (!(await ledgerExists(db, dialect, opts))) {
+    return new Map();
+  }
   // Raw select keeps this dialect-portable and sidesteps typing the dynamic
   // table name against the untyped Kysely<Record<string, unknown>> schema.
   const result = await sql<{ name: string; checksum: string }>`

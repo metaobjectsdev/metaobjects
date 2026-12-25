@@ -1,0 +1,29 @@
+{
+  "metadata.root": {
+    "package": "acme::notes",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Note",
+          "children": [
+            { "source.rdb": { "@table": "notes" } },
+            { "field.long": { "name": "id", "@filterable": true } },
+            { "field.string": { "name": "author", "@required": true, "@maxLength": 40, "@filterable": true } },
+            { "field.string": { "name": "title", "@required": true, "@maxLength": 80 } },
+            {
+              "field.enum": {
+                "name": "status",
+                "@values": ["draft", "filed"],
+                "@default": "draft",
+                "children": [
+                  { "transition.action": { "name": "file", "@from": ["draft"], "@to": "filed" } }
+                ]
+              }
+            },
+            { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+          ]
+        }
+      }
+    ]
+  }
+}

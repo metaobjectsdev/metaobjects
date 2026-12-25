@@ -32,8 +32,18 @@ def _find_corpus_root() -> Path:
 
 
 _CORPUS = _find_corpus_root()
+# Scenarios this port fails today, with the reason (codegen/KNOWN_GAPS.md). Strict: one that starts
+# to pass fails the run, so its entry is removed with the gap.
+_KNOWN_GAPS = {
+    "create-null-stores-null": "a create refuses an explicit null for a field with a @default",
+}
 _SCENARIOS = [
-    (raw["name"], raw)
+    pytest.param(
+        raw["name"],
+        raw,
+        id=raw["name"],
+        marks=[pytest.mark.xfail(strict=True, reason=_KNOWN_GAPS[raw["name"]])] if raw["name"] in _KNOWN_GAPS else [],
+    )
     for raw in (yaml.safe_load(p.read_text()) for p in sorted((_CORPUS / "scenarios").glob("*.yaml")))
 ]
 _SEED_ROWS = json.loads((_CORPUS / "seed.json").read_text())["rows"]
@@ -50,7 +60,7 @@ def _parse(text: str | None) -> Any:
         return text
 
 
-@pytest.mark.parametrize("scenario_name,scenario", _SCENARIOS, ids=[n for n, _ in _SCENARIOS])
+@pytest.mark.parametrize("scenario_name,scenario", _SCENARIOS)
 def test_enum_default_scenario(scenario_name: str, scenario: dict[str, Any]) -> None:
     _REPO.reset()
     _REPO.seed(_SEED_ROWS)

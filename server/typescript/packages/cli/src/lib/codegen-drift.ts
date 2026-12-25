@@ -182,7 +182,7 @@ export async function computeCodegenDrift(
   projectRoot: string,
   scope?: (fqn: string) => boolean,
   sourceFiles?: readonly string[],
-  run?: Pick<RunGenOpts, "sourceRoots" | "agentSchema" | "schemaSettings" | "requirementLedger" | "inLedger">,
+  run?: Pick<RunGenOpts, "sourceRoots" | "agentSchema" | "schemaSettings" | "requirementLedger" | "inLedger" | "imported">,
 ): Promise<CodegenDriftResult> {
   const root = isAbsolute(projectRoot) ? projectRoot : resolve(projectRoot);
   // `generatorsOff` resolved against the COMPOSED catalog (the runner here gets only codegen-ts's
@@ -237,6 +237,7 @@ export async function computeCodegenDrift(
       ...(run?.schemaSettings !== undefined ? { schemaSettings: run.schemaSettings } : {}),
       ...(run?.requirementLedger !== undefined ? { requirementLedger: run.requirementLedger } : {}),
       ...(run?.inLedger !== undefined ? { inLedger: run.inLedger } : {}),
+      ...(run?.imported !== undefined ? { imported: run.imported } : {}),
     });
     const rendered = regen.rendered ?? new Map<string, string>();
     /** The rendered files under `dir`, by path relative to it. */

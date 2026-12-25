@@ -57,9 +57,9 @@ fixtures/api-contract-conformance/
     └── filter-invalid-value.yaml   # uncoercible value → 400; the fourth envelope, previously ungated
 ```
 
-Beside the 35 core scenarios above sit seventeen **sub-corpora**, each a directory with its
-own `meta.json`, `seed.json`, `scenarios/` and `README.md` (207 scenarios in all, 242 with the
-core):
+Beside the 35 core scenarios above sit nineteen **sub-corpora**, each a directory with its
+own `meta.json`, `seed.json`, `scenarios/` and `README.md` (`declared-sort/` runs over the root model
+and seed; 222 scenarios in all, 257 with the core):
 
 | Directory | Scenarios | Gates | Lanes |
 |---|---|---|---|
@@ -68,7 +68,8 @@ core):
 | `jsonb/` | 6 | typed value-object columns, the numbers inside them, and an undeclared nested member dropped (a double stays a JSON number; a decimal is a canonical string, option A of the 1.1.0 review) | both |
 | `write-through/` | 2 | an entity that writes a table and reads a view | generated only |
 | `secret-fields/` | 4 | #484: a `@formExclude` or credential (`view.password`) field is ignored on create, PATCH and PUT, and a credential is never returned; a `readOnly` field is ignored the same way and still returned; a credential is on no filter or sort allowlist, so a filter or sort naming it is `400` (the `tph/` sub-directory checks this for a column one subtype of a single-table hierarchy marks as a credential) | generated only |
-| `enum-default/` | 2 | a create that omits a `field.enum` carrying `@default` stores the default (echo and GET by id), and a supplied member is kept | generated only |
+| `enum-default/` | 3 | a create that omits a `field.enum` carrying `@default` stores the default (echo and GET by id), a supplied member is kept, and an explicit null stores NULL | generated only |
+| `declared-sort/` | 2 | a list that sorts only on the fields the metadata marks sortable: a marked field sorts, one that says `@sortable: false` and an unmarked one are each `400 invalid_sort` | generated only; TypeScript and Rust as shipped, C# with `RoutesSort.Declared` |
 | `key-types/` | 12 | generated CRUD routes for a primary key that is not an integer sequence: a `field.uuid` key (`Device`), a natural `field.string` key (`Country`, a code) and a `field.int` key (`Level`), each client-assigned (`@generation: assigned`): list, GET by key, a missing key is `404`, create `201` with the key in the body, PATCH, DELETE `204`, then `404` | generated only |
 | `projection/` | 12 | a read-only `object.projection`: reads served, every write `405`; no declared identity means no `/{id}` route; a key not named `id` addresses the row; decimal and float filters. Its `docs-routes.json` pins the routes each port documents | generated only |
 | `report/` | 37 | a view-backed `object.report` (FR-044): list, filter, sort and paging on derived fields, `POST` is `405`, no `/{id}` route; a `@spine` report keeps a row with no facts, and a measure with `@default` filters and sorts as its default; a dimension over an array or a map is neither filterable nor sortable. Also carries `schema.postgres.sql`, the TypeScript-produced table and views the C# lane executes | generated only |
@@ -79,6 +80,7 @@ core):
 | `rules/` | 17 | ADR-0066 through a generated service: a derived transition command and its derived permission name, a declared `@permission`, 401 `unauthenticated` with no actor and 403 `forbidden` with one, the three 409 codes (`invalid_transition`, `transition_condition_failed`, `state_managed` on update and create), a declared command and its declared error, a `@public` command and query, a claimed transition with no command of its own, and a hook's and the event hook's refusal rolling the write back; `settings/` runs `rules.lifecycle.create: any` and `rules.lifecycle.commands: all` and `none` over the same model | generated only, TypeScript only until each port's 1.3.0 service work |
 | `operations/` | 9 | declared operations (ADR-0066 §1) mounted as thin shells over a hand-written body: a command and a query at their `binding.rest`, a derived path, input from the body or the query string, a keyed operation whose borrowed key is filled from the path, `400` `unknown_fields` and `validation` before the permission point, `403 forbidden`, a declared error as `409`, and `204` for a command with no output | generated only; TypeScript, Java, Kotlin, Python and C# |
 | `guarded/` | 12 | derived CRUD permission points and the 401/403 refusal contract under `api.guard: required` (ADR-0066 Amendment 1, ADR-0067 §7): every entity verb (PUT included asks `update`), M:N traversal asking the target's `list`, read-only projection and view-backed report reads under their own names with writes staying `405 method_not_allowed` before any permission check, and TPH base and subtype verbs under each concrete name | generated only; all six ports wired |
+| `guarded/row-check/` | 12 | the row check (ADR-0073): with `api.rowCheck` on the policy is asked again with the loaded row, so one person reads, changes, deletes and files one note and is refused another with `403`; a missing or hidden row stays `404`, and a list asks once. TypeScript only so far | generated only |
 | `tenant/` | 29 | tenant scoping (ADR-0072): every read and write of a tenant's row carries the tenant of the signed-in actor, a reference and a junction stay inside one tenant, shared objects are read-only, and built-in rows are readable by everyone and writable by nobody; `401` with no actor, `403` with no tenant, `404` for another tenant's row. TypeScript only so far | generated only |
 
 `meta.json` declares a single canonical `Author` entity in the `acme::blog`

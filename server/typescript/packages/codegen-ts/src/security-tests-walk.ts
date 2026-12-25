@@ -14,6 +14,10 @@
 // Under `tenancy` (ADR-0072) one more, per object whose rows belong to a tenant. It needs a real row
 // of another tenant, which the harness names:
 //   6. `cross_tenant`     — another tenant's row, by id, with the route's permission -> 404
+//
+// Under `api.rowCheck` (ADR-0073) one more, per route that acts on one record. It needs a row the
+// project's policy refuses, which the harness names:
+//   7. `refused_row`      — a row the policy refuses, with the route's permission -> 403
 
 import {
   API_GUARD_REQUIRED,
@@ -56,7 +60,7 @@ import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
 import { CRUD_VERBS, type CrudVerb, type ExposeOption, intersectExpose, resolveExpose, TPH_POLYMORPHIC_VERBS } from "./routes-expose.js";
 import { serviceModelOf, type ServiceEntity, type ServiceOperation } from "./service-walk.js";
 import { refusedVerb } from "./append-only.js";
-import { tenantScopedClassOf } from "./service-tenancy.js";
+import { rowCheckOn, tenantScopedClassOf } from "./service-tenancy.js";
 import { generatableObjects, isReport } from "./source-detect.js";
 import { pkInfoOf } from "./pk-resolver.js";
 import { tphPlan } from "./templates/tph-discriminator.js";
@@ -70,6 +74,7 @@ export type SecurityTestCaseKind =
   | "granted"
   | "limit_too_large"
   | "cross_tenant"
+  | "refused_row"
   | "route_inventory";
 
 export const SECURITY_TEST_SURFACES = ["all", "routes", "routes-hono", "service"] as const;
@@ -100,6 +105,10 @@ export interface SecurityTestRouteEntry {
   readonly readOnlyRefusal?: true;
   /** True on the one item route per object that must hide another tenant's row (ADR-0072). */
   readonly crossTenant?: true;
+  /** True on a route that asks the policy again with the stored row (ADR-0073). */
+  readonly rowChecked?: true;
+  /** The path parameter that carries the row's key, when it is not `id`. */
+  readonly keyParam?: string;
   /** Owning entity/object name for `harness.sampleId(entity, param)` lookups (renderer hint). */
   readonly entityName?: string;
   /** Default sample values for `{param}` path segments (renderer hint). */
@@ -118,8 +127,8 @@ export interface SecurityTestCase {
   readonly path: string | null;
   readonly case: SecurityTestCaseKind;
   /**
-   * Permission the test passes to `harness.as([permission])` (`granted`, and `limit_too_large` and
-   * `cross_tenant` when the route is guarded); `null` otherwise.
+   * Permission the test passes to `harness.as([permission])` (`granted`, and `limit_too_large`,
+   * `cross_tenant` and `refused_row` when the route is guarded); `null` otherwise.
    */
   readonly permission: string | null;
   /** Present only on `limit_too_large`: `maxLimit + 1`. */
@@ -424,7 +433,7 @@ function addCrudRoutesForObject(
 }
 
 /** A lifecycle's derived commands; on a shared object each is a write, so it answers 405 (ADR-0072). */
-function addTransitionRoutes(out: SecurityTestRouteEntry[], e: ServiceEntity, basePath: string, sampleId: string): void {
+function addTransitionRoutes(out: SecurityTestRouteEntry[], e: ServiceEntity, basePath: string, sampleId: string, rowCheck: boolean): void {
   const route = (name: string) => ({
     method: "POST" as const,
     path: `${basePath}/{id}/${name}`,
@@ -433,7 +442,10 @@ function addTransitionRoutes(out: SecurityTestRouteEntry[], e: ServiceEntity, ba
     sampleParams: { id: sampleId },
     sampleBody: {},
   });
-  for (const c of e.commands) out.push({ ...route(c.transition.name), permission: c.permission ?? null });
+  for (const c of e.commands) {
+    const permission = c.permission ?? null;
+    out.push({ ...route(c.transition.name), permission, ...(rowCheck && permission !== null && { rowChecked: true }) });
+  }
   for (const name of e.refusedTransitions) out.push({ ...route(name), permission: null, readOnlyRefusal: true });
 }
 
@@ -451,6 +463,7 @@ function addDeclaredOperationRoute(
   out: SecurityTestRouteEntry[],
   op: ServiceOperation,
   prefix: string,
+  rowCheck: boolean,
 ): void {
   const path = canonicalPath(withPrefix(prefix, op.path));
   const fromQuery = op.method === "GET" || op.method === "DELETE";
@@ -479,6 +492,7 @@ function addDeclaredOperationRoute(
     ...(Object.keys(params).length > 0 && { sampleParams: params }),
     ...(sampleBody !== undefined && { sampleBody }),
     ...(sampleQuery !== undefined && { sampleQuery }),
+    ...(rowCheck && op.keyed && op.permission !== undefined && { rowChecked: true as const, keyParam: op.target!.keyField }),
   });
 }
 
@@ -515,8 +529,11 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
 
   const rawRoutes: SecurityTestRouteEntry[] = [];
   const tenantItemPaths = new Set<string>();
+  const rowCheck = rowCheckOn(root);
+  const itemPaths = new Set<string>();
   const addCrud = (obj: MetaObject, basePath: string, ...rest: CrudRouteShape): void => {
     if (tenantScopedClassOf(obj, root) !== undefined) tenantItemPaths.add(`${basePath}/{id}`);
+    if (rowCheck) itemPaths.add(`${basePath}/{id}`);
     addCrudRoutesForObject(rawRoutes, root, obj, basePath, ...rest);
   };
 
@@ -540,10 +557,10 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
             sampleParams: { id: sampleId },
           });
         }
-        addTransitionRoutes(rawRoutes, e, basePath, sampleId);
+        addTransitionRoutes(rawRoutes, e, basePath, sampleId, rowCheck);
       }
       for (const op of pkg.operations) {
-        addDeclaredOperationRoute(rawRoutes, op, prefix);
+        addDeclaredOperationRoute(rawRoutes, op, prefix, rowCheck);
       }
     }
   } else {
@@ -609,16 +626,17 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
         for (const e of pkg.entities) {
           const basePath = withPrefix(prefix, e.path);
           const sampleId = sampleIdForSubtype(keySubtypeOf(e.obj, e.keyField));
-          addTransitionRoutes(rawRoutes, e, basePath, sampleId);
+          addTransitionRoutes(rawRoutes, e, basePath, sampleId, rowCheck);
         }
         for (const op of pkg.operations) {
-          addDeclaredOperationRoute(rawRoutes, op, prefix);
+          addDeclaredOperationRoute(rawRoutes, op, prefix, rowCheck);
         }
       }
     }
   }
 
-  const routes = markCrossTenant(deduplicateAndSort(rawRoutes), tenantItemPaths);
+  const routes = markCrossTenant(deduplicateAndSort(rawRoutes), tenantItemPaths)
+    .map((r) => (r.permission !== null && itemPaths.has(r.path) ? { ...r, rowChecked: true as const } : r));
   const cases: SecurityTestCase[] = [];
   for (const r of routes) {
     if (r.permission !== null) {
@@ -630,6 +648,9 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
     }
     if (r.crossTenant === true) {
       cases.push({ method: r.method, path: r.path, case: "cross_tenant", permission: r.permission });
+    }
+    if (r.rowChecked === true) {
+      cases.push({ method: r.method, path: r.path, case: "refused_row", permission: r.permission });
     }
     if (r.paginated) {
       cases.push({

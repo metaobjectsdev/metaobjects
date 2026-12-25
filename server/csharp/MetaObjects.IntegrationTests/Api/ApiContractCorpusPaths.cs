@@ -132,6 +132,9 @@ internal static class ApiContractCorpusPaths
     public static readonly string ApiSettingsSeedFile = Path.Combine(ApiSettingsDir, "seed.json");
     public static readonly string ApiSettingsMetaJson = Path.Combine(ApiSettingsDir, "meta.json");
 
+    // declared-sort subcorpus: the root model and seed, served with RoutesSort.Declared.
+    public static readonly string DeclaredSortScenariosDir = Path.Combine(Corpus, "declared-sort", "scenarios");
+
     // enum-default subcorpus (a defaulted enum on create), generated lane only.
     public static readonly string EnumDefaultDir = Path.Combine(Corpus, "enum-default");
     public static readonly string EnumDefaultScenariosDir = Path.Combine(EnumDefaultDir, "scenarios");

@@ -18,6 +18,283 @@ here.**
   receives (one HTTPS `POST` of the file with a bearer token, any 2xx is success), with the plain
   command for a pipeline ([Sending a snapshot](docs/features/metadata-snapshot-format.md#sending-a-snapshot)).
 
+## [1.3.6] — 2026-12-24
+
+_npm `1.3.6` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.6`, NuGet `1.3.6`, Maven Central `8.3.6` and crates.io `1.3.6`._
+
+**A one-off exception to the patch rule.** The compatibility policy puts a new command or a new
+public API in a MINOR release, and it still does. By the owner's decision of 2026-12-23, this patch
+ships the runnable Java jar below (a new command, and the `metaobjects-codegen-base` and
+`metaobjects-metadata` classes its runner moved into), together with
+`metaobjects generator new` and `route_surface` (Python), `GenContext.generators` (TypeScript
+codegen) and the `viewSelectsStar` export of `migrate-ts`. This does not change the rule or set a
+precedent. `metamodelVersion` stays `1.3`: nothing in this release adds, removes or changes
+modelling vocabulary.
+
+- **java: Java codegen without Maven, from a runnable jar.** `metaobjects-codegen-spring` now
+  publishes a second jar, classifier `cli` (`metaobjects-codegen-spring-8.3.6-cli.jar`), that runs
+  the Java generators on a model file: `java -jar ...-cli.jar gen --model build/meta.json
+  --generators names,value-object,dto --out src-gen`. A project that builds with Ant, Gradle or
+  plain `javac` gets its `<Entity>Names` constants, DTOs and shared enums without a `pom.xml`. It
+  is the Maven plugin's runner, moved where both can call it (the `requires` check, the model
+  refusals, `.metaobjects/config.json`, the hash manifest and the hand-edit refusal), so one model
+  gives byte-identical files through `mvn metaobjects:generate` and through the jar. The plugin
+  behaves as before. The jar runs the Java generators only and is published to Maven Central only.
+  Usage, the compile classpath of the output and an Ant target:
+  [docs/ports/java.md](docs/ports/java.md#without-maven-ant-gradle-plain-java).
+
+- **python: `metaobjects generator new` scaffolds a generator you own.**
+  `metaobjects generator new <name> [--scope entity|package|model] [--force] [--no-wire]` writes a
+  working generator under `codegen/generators/` and prints the config entry to add, as
+  `meta generator new` does in TypeScript.
+
+- **python: `route_surface(entity, api_prefix)` gives the routes generated code serves.** It returns
+  an entity's collection path, item path, id field and verbs, so your own generator can name the
+  routes without re-deriving them. For a served `object.report` it returns the path the router
+  serves, which follows the default naming rule and not the report's `@collectionName`. Python
+  only; TypeScript has no equivalent.
+
+- **python, C#: `metaobjects gen` and `dotnet meta gen` load the model once.** They loaded it twice
+  in the default (lenient) mode. The unknown-attribute warnings now come from the one load, and
+  errors, warnings, their order and exit codes are unchanged. On a 200-entity model a run takes
+  between a third and a half less time in Python and about a seventh less in C#.
+
+- **verify: `rules.permissions.names` no longer judges a dependency's operations.** Under `advise`
+  or `require`, the business-rules gate reported an operation with no `@permission`, or a
+  transition's derived command, even when it came from a dependency package the project loads but
+  does not own. The project cannot edit a publisher's contract, so under `require` it could never
+  pass. The check now skips an operation a dependency declares, and the command derived from a
+  dependency's transition for a dependency's entity, in TypeScript, Python, Java, Kotlin and C#.
+  The project's own are still reported, including what it adds by overlay. The lifecycle warnings
+  are unchanged. Rust does not load dependency snapshots, so it was never affected. A new rules arm
+  in `fixtures/dependency-conformance/` pins it.
+
+- **cli: `meta verify --templates` and `meta prompt-snapshot` read the template directory from
+  `templates` in `metaobjects.config.ts`.** They always looked in `prompts/`, while the Python port
+  reads the same `templates` key from `metaobjects.config.yaml`, so a project whose bodies live
+  elsewhere failed only in TypeScript. The key is relative to the config file. An explicit
+  `--prompts <dir>` still wins, and with neither the default stays `prompts/`. An unresolved ref's
+  or partial's `ERR_PARTIAL_UNRESOLVED` names the directory it searched and where that directory
+  came from.
+
+- **cli: `meta init --server python|java|kotlin|csharp|rust` no longer writes a TypeScript
+  project.** The full scaffold (`metaobjects.config.ts`, `codegen/generators/`) is read by nothing
+  those ports run, so a `--server` list with no TypeScript server now exits 2, writes nothing, and
+  names that port's own init (`metaobjects init`, `mvn metaobjects:init`, `dotnet meta init`,
+  `cargo meta init`) or `meta init --docs-only --server <port>` for the agent context alone.
+  `--docs-only` and `--config-only` are unchanged, as is a stack that includes `typescript`.
+
+- **`meta gen` merges a hand edit on a fresh clone.** The snapshot bodies in
+  `.metaobjects/.gen-state/` are gitignored, so a clone or a CI runner had nothing to merge an
+  edited generated file against and refused it. `meta gen` now rebuilds the last generated text
+  from the metadata committed at HEAD, in memory, and merges when that text hashes to the committed
+  `.hashes/` record. It reads HEAD only, so a shallow clone works. The file is still refused, with
+  the same message, when there is no git repository or commit, when the generators or the config
+  differ from HEAD, or when the hash does not match. TypeScript only.
+
+- **TypeScript (`cli`): `meta verify` advises against `SELECT *` in a hand-written view.** Postgres
+  expands `*` when the view is created, so a column added to a table later makes the live view
+  drift. `meta verify` now names each `@sql` view whose column list has `*` or `alias.*` (rule
+  `view-selects-star`) and says to list the columns. It never changes the exit code, and is not
+  given for SQLite or D1, which expand `*` on read. `migrate-ts` exports `viewSelectsStar`.
+
+- **TypeScript (`cli`): `meta verify --db` builds the Postgres scratch schema once per run.** The
+  drift comparison and the committed-snapshot check now share one scratch catalog when both ask for
+  the same expected schema; a different schema still builds its own. Results and messages do not
+  change.
+
+- **TypeScript: a create stores an explicit null.** The generated routes, create functions and service
+  now take `null` for a field that is not required, and the create stores NULL, even when the field has a
+  `@default`. Leaving the field out still gives the default, a required field still refuses null, and an
+  `@autoSet` timestamp is still stamped. The generated `node:sqlite` module does the same. Before this,
+  null was a 400 on the routes and was read as "left out" by the SQLite module.
+  **What your code already imports does not change.** `<Entity>InsertSchema`, `<Entity>Create` and the
+  generated form are as in 1.3.5 and take no null. A required field made with
+  `<Entity>InsertSchema.shape.status.unwrap()` still refuses a missing value and a null, and a value typed
+  `<Entity>Create` still goes into `create<Entity>`.
+  An entity with a field that takes null also gets **`<Entity>InsertWithNullsSchema`**: the insert schema
+  plus null for those fields. The generated code parses a create with it; use it where your own code should
+  take null too. For an entity with an `@autoSet` field, `<Entity>InsertPreservingWithNullsSchema` is the
+  same thing for `insertPreserving<Entity>`. For a subtype of a single-table hierarchy,
+  `<Subtype>InsertWithNullsSchema` leaves out the discriminator and `<Subtype>InsertWithNullsBaseSchema`
+  keeps it. The plain contracts and the `node:sqlite` module name the type `<Entity>CreateWithNulls`, and
+  the plain contracts add `parse<Entity>CreateWithNulls`.
+  An owned generator from an earlier release (`meta eject`) keeps working, and what it writes refuses null
+  as in 1.3.5. If you own the entity generator, or give `entityFile()` a `writer` that overrides
+  `writeValidators`, `compose`, `writeTableModule` or `writeShape`, even one that calls `super`, the
+  packaged generators beside it also refuse null on a create, as in 1.3.5.
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+  The Python port does not store the null yet.
+- **cli: `meta eject` and `meta gen` warn when a tsconfig's `rootDir` leaves out `codegen/runtime/`.**
+  An ejected `entity` or `routes` generator imports the owned HTTP adapter from there, so a project
+  that compiles with `rootDir: "src"` generated and verified green while its own `tsc` failed with
+  `TS6059`. The warning names the tsconfig and the way out: `runtimeImport:
+  "@metaobjectsdev/runtime-ts"` on those generators, plus `npm i -D @types/qs`. It never changes an
+  exit code. The settings are read with the project's own `typescript`, so comments and `extends`
+  count, and nothing is said when they cannot be read. `meta eject --format json` and `toon` carry it
+  in a new `warnings` list. The
+  [1.2 to 1.3 guide](docs/features/migrations/owned-generators-1.2-to-1.3.md) covers the case.
+- **codegen-ts-react, react: a generated form's number inputs submit numbers.** An integer,
+  long, double, float or currency input submitted its text, so the generated Zod schema refused
+  every value typed into it. It now submits a number. An emptied optional input is still omitted
+  on create and sent as `null` on edit, never 0 or NaN, and a decimal still submits text. The fix
+  for a form's ordinary inputs is in `useEntityForm`; inputs inside a nested value object, and
+  numeric fields shown with another view such as `view.textarea`, are fixed in the generated
+  form. Generated-output change — regenerate to pick it
+  up; three-way merge preserves hand edits.
+  (See Upgrading.)
+
+- **codegen-ts-react: a create form is checked against the fields it shows.** A required field the
+  form leaves out (`@formExclude`, a credential, an assigned primary key) made every create fail
+  in the browser with no message. The form's create check now covers only the fields it holds,
+  and the cross-field rules that read only those. The server's check is unchanged: it still
+  refuses a create without the field, and the generated form's doc comment names each one.
+  Generated-output change — regenerate to pick it
+  up; three-way merge preserves hand edits.
+  (See Upgrading.)
+
+- **tanstack: a grid no longer treats a total of 0 as known while it is loading.** A generated
+  grid hook returns `rowCount: 0` until the first response, and `<EntityGrid>` took that as the
+  real total. While `isLoading` is true it now treats a `rowCount` of 0 as not known yet: a user
+  who has paged forward keeps the pager, which reads "Total unknown" until the page arrives. A 0
+  after loading is still a real 0. `rowCount` also accepts `undefined`, for a grid whose state you
+  own. Generated code does not change.
+
+- **TypeScript: the generated `node:sqlite` queries find a row by its unique key, and sorted pages are
+  stable.** `nodeSqliteQueriesFile()` (preview) now writes a `find<Entity>By<Key>` for each
+  `identity.secondary`, for example `findUserByEmail(db, email)`. A key with a `@where` or an `@expr`
+  gets none. A list given a `sort` orders rows with equal values by primary key, so a page never
+  repeats or skips one. Lists filter and sort by the fields marked `@filterable` and `@sortable`, which
+  the TypeScript guide now explains. `node-sqlite-support.ts` and every `<Entity>.sqlite.ts` change.
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+- **codegen-ts: the shared enums module exports its members without zod.** `enums.ts` now emits
+  `export const <E>Values = [...] as const;` beside each shared enum and builds `<E>Enum` from it,
+  marked `/* @__PURE__ */`. A browser bundle that imports only `<E>Values` carries no zod.
+  `<E>Enum` and the union type are unchanged. Regenerate to pick it up; an ejected `enums-file.ts`
+  keeps its own output.
+
+- **codegen-ts: the strict contract schema lists a small integer range as a closed set.** With
+  `jsonSchemaFile({ profile: "strict" })`, a `field.int` whose declared range (`@min` and `@max` on a
+  `validator.numeric`) holds at most 16 values is written as an integer `enum` instead of
+  "Minimum: … Maximum: …" prose, so a structured-output host can enforce it. Wider ranges are
+  unchanged, and `maxIntegerEnumValues` moves the limit (`0` turns it off). **Regenerated strict
+  schemas change** for such fields: commit the new files, or `meta verify --codegen` reports drift.
+
+- **C#: a list can be limited to the fields you mark sortable.** By default a generated C# list sorts on
+  every scalar field that is not a credential, and a sort on a column with no index reads the whole
+  table. With `new RoutesGenerator { Sort = RoutesSort.Declared }` it accepts only fields with
+  `@sortable: true`, or `@filterable: true` and no `@sortable`, and answers any other with
+  `400 invalid_sort`, as the TypeScript routes do. The default is unchanged.
+
+- **Every port: the `[filterable-without-index]` warning covers sorting and knows `index.lookup`.** A
+  field with `@sortable: true` and no index now gets the warning too. A field that an `index.lookup`
+  starts with no longer gets it. The message now recommends an `index.lookup`; it used to recommend
+  `@db.indexed`, which silences the warning but creates no index. You may see new warnings on fields
+  you sort by. They fail nothing.
+
+- **A project that has written only requirements can publish them as a shared model.** On a model
+  with no object, `meta gen` stopped before any generator ran, so `sharedModelFile()` with
+  `requirements: true` wrote nothing and the run still exited 0; `meta verify --codegen` could not
+  see an out-of-date artifact either. Generators that need no entity now run on such a model, and
+  the drift gate covers what they write. The generators that render entities still write nothing,
+  and a run that generates nothing still says "No entities to generate". `metaobjects gen` (Python)
+  already published such a model but printed that warning beside the files; it no longer does.
+
+- **The skills' first pages are shorter.** Seven passages that repeated a page's own Essentials or
+  a reference are gone, and long examples moved to the reference they belong with: the JSON-column
+  lines, the prompt payload example (now one page that every stack installs) and the CI ratchet scripts. An
+  agent reads less before it starts, and no rule changed.
+
+- **codegen-ts: a filtered `rulesNamesFile()` no longer writes an operation it cannot place into
+  every file.** An operation with no target to derive (a query from one `object.value` to another,
+  no `@objectRef`) passed every entry's filter, so splitting the names across targets wrote it into
+  each of them. It now goes with its package: a filtered entry writes it when its filter keeps an
+  object of that package, and when every entry is filtered and none keeps one, `meta gen` warns
+  once and names the operation. An unfiltered entry's output is unchanged. `GenContext` gains
+  `generators`, the run's configured list, so a generator can see its peers.
+
+- **Kotlin (`codegen-kotlin`): generated controllers and repositories run fewer queries and check a
+  request before they open a transaction.** On PostgreSQL a create is one `INSERT … RETURNING`, not
+  an `INSERT` and then a `SELECT`; on another database, and for an entity read through a view, it
+  still reads the row back. A many-to-many read selects the target's columns only, not the
+  junction's. A request refused with a 400 (a bad body, filter, sort or limit) no longer opens a
+  transaction. Response bodies, status codes and error text are unchanged. Generated-output change —
+  regenerate to pick it up; three-way merge preserves hand edits. (See Upgrading.)
+
+- **Kotlin (`codegen-kotlin`): four optional additions to the generated repository.** In the
+  `<args>` of `KotlinRepositoryGenerator`: `emitIndexFinders` writes one `findBy…` per key and
+  lookup index the model declares, `emitFindAll` writes `findAll()`, `emitColumnWriter` writes a
+  public `writeColumns(stmt, dto)` for your own inserts and upserts, and `emitTransactionHook` runs
+  every method in an `inTransaction` you can override. Each is off by default, and generated output
+  is unchanged when all are off. See `docs/ports/kotlin.md`.
+
+- **Kotlin (`codegen-kotlin`): the entity generator can write a builder on a projection.** Set
+  `<emitProjectionBuilder>true</emitProjectionBuilder>` in the `<args>` of `KotlinEntityGenerator`
+  and each `object.projection` data class gets the nested `Builder` and `builder()` that entities
+  and value objects already have, for a Java caller that builds one itself. Off by default, and
+  generated output is unchanged when it is off. The row of an `object.report` never has one.
+
+- **Kotlin (`codegen-kotlin`): the repository of an entity with a field that is both `@required`
+  and `@autoSet` compiles.** Its `applyAutoSetColumns` wrote a nullable value into a non-null
+  column. `insertPreserving` now refuses a missing value for such a field by name.
+
+- **Java (`codegen-spring`): the value-object generator can write `toBuilder()`.** Set
+  `<emitToBuilder>true</emitToBuilder>` in its `<args>` and each generated value-object record that
+  has a `builder()` also has `toBuilder()`, a builder that starts from the record's own values. Off
+  by default, and generated output is unchanged when it is off. A record with a component named
+  `toBuilder` keeps its `builder()` and gets no copy method.
+
+- **Java (`codegen-spring`): `mvn metaobjects:eject` hands over the text of an enum declaration.**
+  `dto`, `value-object` and `output-parser` now copy `SpringEnumWriter`, which writes every enum
+  those generators emit: a shared enum's own file and an enum nested in a record. Before, the text
+  stayed in the packaged `SpringTypeMapper`, so an owned generator could not change it. Generated
+  output is unchanged. `SpringTypeMapper.writeEnumDeclaration` is deprecated and still works, so a
+  copy ejected earlier compiles as it is.
+
+- **Maven plugin: the Kotlin parser is downloaded only when there is Kotlin to check.** Since the
+  `ERR_GEN_SYNTAX` check arrived, `metaobjects-maven-plugin` pulled in the Kotlin compiler (61 MB)
+  for every project, Java-only ones included. The check still runs by default, but the parser,
+  `org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.24`, is now fetched through Maven the first
+  time `generate` or `verify` has a `.kt` file to check, using your `settings.xml`, mirrors and
+  local repository. A first install of the plugin goes from about 73 MB to about 9 MB.
+  `metaobjects-metadata` also no longer depends on `xercesImpl`, `xml-apis` or
+  `commons-collections4`, which it did not use. (See Upgrading.)
+
+- **rust: a provider subtype with `extendsBase` may no longer redeclare a base attribute under its
+  own name.** The Rust registry exempted every attribute that shared a name with `<type>.base` from
+  the ADR-0062 ownership check once `extendsBase` was set, so it accepted a provider definition
+  TypeScript and C# refuse with `ERR_PROVIDER_ATTR_SHADOW`. Reading a provider definition now
+  refuses a subtype that redeclares an attribute of a base another provider registered, identical
+  or not, and the registry exempts only an attribute identical to the base's. A plain fold
+  registers as before. `TypeDefinition` is unchanged.
+
+- **metamodel: the `operation.*`, `transition.action` and `api.operational` descriptions no longer
+  say "no shell is generated yet".** `meta types --detail` repeated it for `@permission`, `@public`,
+  `@errors` and `@condition`, though the `service` generator writes that shell. Wording only:
+  `metamodelVersion` does not move.
+
+### Upgrading from 1.3.5
+
+- **Generated forms:** upgrade `@metaobjectsdev/react` together with the generators. A form of your
+  own that uses `useEntityForm` now receives a number from `form.input.<field>` for integer, long,
+  double, float and currency fields, so remove any conversion that expects a string. When a form's
+  doc comment lists fields under "Not shown here", add their values in `onSubmit` before you send
+  the create.
+- **Strict JSON schemas:** a small declared integer range is now an `enum`. Commit the regenerated
+  files, or `meta verify --codegen` reports drift.
+- **Kotlin, regenerated controllers and repositories:** the new code calls Exposed's
+  `insertReturning`, which the documented version (0.55.0) and 1.x have. On an older 0.x without
+  it, move Exposed up before you regenerate.
+- **Maven plugin, offline Kotlin builds:** a Kotlin project whose build runs offline must have the
+  parser in its local repository first
+  (`mvn dependency:get -Dartifact=org.jetbrains.kotlin:kotlin-compiler-embeddable:1.9.24`); without
+  it the goal fails and names the artifact.
+- **`metaobjects-metadata` dependencies:** an application that used Xerces, `xml-apis` or Commons
+  Collections 4 only because `metaobjects-metadata` brought it in must now declare it itself.
+- **Coming from 1.3.4: a generated list route refuses `?limit=` above 1,000.** Since 1.3.5 it answers
+  `400 limit_too_large` unless `api.pagination.maxLimit` is set higher (see the 1.3.5 entry).
+
 ## [1.3.5] — 2026-12-22
 
 _npm `1.3.5` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.3.5`, NuGet `1.3.5`, Maven Central `8.3.5` and crates.io `1.3.5`._

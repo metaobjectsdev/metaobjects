@@ -49,6 +49,14 @@ public class ApiSettingsTests
     }
 
     [Fact]
+    public void The_row_check_is_off_unless_set()
+    {
+        Assert.False(Read("""{ "schema_version": 1, "api": { "guard": "required" } }""").RowCheck);
+        Assert.False(Read("""{ "schema_version": 1, "api": { "rowCheck": "off" } }""").RowCheck);
+        Assert.True(Read("""{ "schema_version": 1, "api": { "rowCheck": "on", "guard": "required" } }""").RowCheck);
+    }
+
+    [Fact]
     public void Explicit_open_guard_is_distinguished_from_absent()
     {
         var open = Read("""{ "schema_version": 1, "api": { "guard": "open" } }""");
@@ -66,6 +74,9 @@ public class ApiSettingsTests
     [InlineData("""{ "schema_version": 1, "api": { "guard": true } }""", "\"api.guard\" must be \"required\" or \"open\"")]
     [InlineData("""{ "schema_version": 1, "api": { "guard": null } }""", "\"api.guard\" must be \"required\" or \"open\"")]
     [InlineData("""{ "schema_version": 1, "api": { "guard": 1 } }""", "\"api.guard\" must be \"required\" or \"open\"")]
+    [InlineData("""{ "schema_version": 1, "api": { "guard": "required", "rowCheck": true } }""", "\"api.rowCheck\" must be \"on\" or \"off\"")]
+    [InlineData("""{ "schema_version": 1, "api": { "rowCheck": "on" } }""", "\"api.rowCheck\": \"on\" needs \"api.guard\": \"required\"")]
+    [InlineData("""{ "schema_version": 1, "api": { "guard": "open", "rowCheck": "on" } }""", "\"api.rowCheck\": \"on\" needs \"api.guard\": \"required\"")]
     public void A_bad_block_is_a_load_error_naming_the_key(string config, string message)
     {
         var e = Assert.Throws<MetaModelException>(() => Read(config));
