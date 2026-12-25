@@ -61,6 +61,8 @@ open class KotlinValidatorGenerator : MultiFileDirectGeneratorBase<MetaObject>()
             // FR-017 TPH: a subtype folds into its base's single table — never register a per-
             // subtype table (it no longer exists). Mirror the table/controller skip.
             .filter { !KotlinTphPlan.isTphSubtype(it) }
+            // An extended object's table is its base's, which has its own entry.
+            .filter { KotlinTphPlan.extendedTableOwner(it) == null }
             // ADR-0039: resolving source lookup (inherited source.rdb via extends).
             .filter { KotlinGenUtil.hasRdbSource(it) }
             .map { entity ->

@@ -38,6 +38,7 @@ pub mod scope;
 pub mod serializer;
 pub mod sha256;
 pub mod shared_model;
+pub mod shared_table;
 pub mod source;
 pub mod sources;
 pub mod systems_cron;

@@ -164,7 +164,8 @@ origins live on `object.projection` only.
   + GET by id; every write verb answers `405 {"error":"method_not_allowed"}`),
   read-only hooks.
 - Write-through (`@role:primary` table + `@role:replica` view) → mutations target
-  the table, reads route through the view.
+  the table, reads route through the view. The table may be inherited: an entity that extends
+  a saved entity and adds only the view writes through its base's table mapping.
 - Vanilla entity → standard behavior.
 
 Gated end-to-end by `fixtures/api-contract-conformance/projection/` (view-only)

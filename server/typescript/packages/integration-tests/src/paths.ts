@@ -42,6 +42,10 @@ export const API_CONTRACT_JSONB_SCENARIOS_DIR = resolve(API_CONTRACT_JSONB_DIR, 
 // #214 write-through read-your-writes subcorpus.
 export const API_CONTRACT_WRITE_THROUGH_DIR = resolve(API_CONTRACT_DIR, "write-through");
 export const API_CONTRACT_WRITE_THROUGH_SCENARIOS_DIR = resolve(API_CONTRACT_WRITE_THROUGH_DIR, "scenarios");
+// An entity and the entity that extends it, over one table (GENERATED lane only).
+export const API_CONTRACT_EXTENDED_DIR = resolve(API_CONTRACT_DIR, "extended");
+export const API_CONTRACT_EXTENDED_SCENARIOS_DIR = resolve(API_CONTRACT_EXTENDED_DIR, "scenarios");
+export const API_CONTRACT_EXTENDED_SCHEMA_SQL_PATH = resolve(API_CONTRACT_EXTENDED_DIR, "schema.postgres.sql");
 // F22 view-only projection subcorpus (GENERATED lane only, every port).
 export const API_CONTRACT_SECRET_FIELDS_DIR = resolve(API_CONTRACT_DIR, "secret-fields");
 export const API_CONTRACT_SECRET_FIELDS_SCENARIOS_DIR = resolve(API_CONTRACT_SECRET_FIELDS_DIR, "scenarios");

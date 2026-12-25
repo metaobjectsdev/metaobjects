@@ -26,7 +26,7 @@ export function writeRelationsBlock(w: TsWriter, entity: MetaObject, ctx: Render
   const entries = ctx.relationMap.get(entity.name);
   if (!entries || entries.length === 0) return false;
 
-  const varName = ctx.collectionName(entity.name);
+  const varName = ctx.collectionName(entity);
   const relationsFn = w.use("relations", "drizzle-orm");
   const relationsVarName = `${varName}Relations`;
 
@@ -69,7 +69,7 @@ function relationEntry(
       entry.junctionEntity,
       ctx.extStyle,
     );
-    return `${entry.name}: many(${w.use(ctx.collectionName(entry.junctionEntity), junctionSpec)})`;
+    return `${entry.name}: many(${w.use(ctx.collectionName(entry.junction), junctionSpec)})`;
   }
 
   // Bind to the table that stores the target's rows: a TPH subtype's module has no
@@ -81,7 +81,7 @@ function relationEntry(
   // its declaration (TS2440). Otherwise the writer collects the cross-entity import.
   const targetVar = targetTable === thisEntity
     ? thisVarName
-    : w.use(ctx.collectionName(targetTableEntity), crossEntitySpecifier(
+    : w.use(ctx.collectionName(targetTable), crossEntitySpecifier(
       ctx.outputLayout,
       thisEntityPackage,
       effectivePackage(targetTable),

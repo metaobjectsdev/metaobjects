@@ -117,6 +117,9 @@ const exampleCustomVocabularyProvider: MetaDataTypeProvider = {
   },
 };
 
+/** A plain node for an application's own words; `MetaData` itself is abstract. */
+class AppOwnNode extends MetaDataBase {}
+
 /**
  * Downstream project vocabulary case (ADR-0075 / group-beside-app-own-words):
  * registers `group.fields` (with `@fields` string array) and `action.delete`
@@ -131,7 +134,7 @@ const exampleAppOwnGroupsProvider: MetaDataTypeProvider = {
     registry.register({
       typeId: new TypeId(TYPE_GROUP, "fields"),
       description: "Application-owned field list group — test-only.",
-      factory: (typeId, name) => new MetaDataBase(typeId, name),
+      factory: (typeId, name) => new AppOwnNode(typeId, name),
       childRules: [
         { childType: TYPE_ATTR, childSubType: CHILD_RULE_WILDCARD, childName: CHILD_RULE_WILDCARD },
       ],
@@ -142,7 +145,7 @@ const exampleAppOwnGroupsProvider: MetaDataTypeProvider = {
     registry.register({
       typeId: new TypeId("action", "delete"),
       description: "Application-owned delete action — test-only.",
-      factory: (typeId, name) => new MetaDataBase(typeId, name),
+      factory: (typeId, name) => new AppOwnNode(typeId, name),
       childRules: [
         { childType: TYPE_ATTR, childSubType: CHILD_RULE_WILDCARD, childName: CHILD_RULE_WILDCARD },
       ],

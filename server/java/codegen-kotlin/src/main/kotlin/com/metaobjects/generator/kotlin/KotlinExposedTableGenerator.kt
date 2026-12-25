@@ -202,9 +202,10 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
             // a partial column set (a footgun). The subtype inherits source.rdb via extends, so
             // the resolving lookup below would otherwise emit one — mirror the controller's skip.
             if (KotlinTphPlan.isTphSubtype(entity)) continue
-            // #214 FR-024 §7: a WRITE-THROUGH entity read-view (own writable table source + own
+            // #214 FR-024 §7: a WRITE-THROUGH entity read-view (writable table source + own
             // read-only replica view source + derived origin.* fields) emits TWO Exposed objects:
             // the derived-free write `<Short>Table` AND the derived-carrying read-only `<Short>View`.
+            // One that extends the entity its table belongs to emits only the view.
             // Detected order-independently via MetaObject.isWriteThrough() — NEVER firstRdbSource,
             // which returns the FIRST-declared source and can't pick table-vs-view. A projection
             // owns only a read-only source (isWriteThrough() = false), so it stays on the single-
@@ -342,10 +343,11 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
     /**
      * #214 FR-024 §7 — emit the TWO Exposed objects of a write-through entity read-view:
      *
-     *  - the WRITE `<Short>Table` from the entity's OWN writable `source.rdb` (physical `@table`
+     *  - the WRITE `<Short>Table` from the entity's writable `source.rdb` (physical `@table`
      *    name), EXCLUDING derived (`origin.*`) fields but keeping the PK / autoIncrement /
      *    `.references(...)` / `uniqueIndex` write shape (`excludeDerivedFields = true`,
-     *    `isView` = false since the source is a table kind);
+     *    `isView` = false since the source is a table kind). An extended object
+     *    ([KotlinTphPlan.extendedTableOwner]) has none: its base's `<Base>Table` is the same table;
      *  - the READ `<Short>View` from the entity's OWN read-only replica view source (physical
      *    name via [RdbSource.getPhysicalName]), carrying ALL fields incl. derived, in the
      *    read-only shape (no autoIncrement / references / uniqueIndex — the existing view-kind
@@ -380,7 +382,8 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
             return
         }
         // WRITE table: derived-free, full write shape (PK/autoIncrement/references/uniqueIndex).
-        val usedInstantTzWrite = emit(
+        // An extended object writes its base's table object; a second one would map the table twice.
+        val usedInstantTzWrite = KotlinTphPlan.extendedTableOwner(entity) == null && emit(
             entity, writeSource, outRoot, loader,
             fkMap[entity.name].orEmpty(), refDecorationMap[entity.name].orEmpty(),
             objectNameOverride = KotlinNaming.tableObjectName(shortName),
@@ -2341,9 +2344,13 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
             // composition is already covered by the base's inverse FK — emitting one per subtype
             // would target the folded-away <Sub>Table. Mirror the table-emission skip.
             if (KotlinTphPlan.isTphSubtype(entity)) continue
+            // An extended object shares its base's table too, so the base covers what it inherits.
+            val tableOwner = KotlinTphPlan.extendedTableOwner(entity)
+            val covered = tableOwner?.relationships?.map { it.name }?.toSet().orEmpty()
             // ADR-0039: relationships are inheritable — RESOLVE via entity.relationships;
             // entity.children (own-only) would miss an inherited relationship.
             for (child in entity.relationships) {
+                if (child.name in covered) continue
                 if (child.subType != CompositionRelationship.SUBTYPE_COMPOSITION) continue
 
                 val objectRef = child.objectRef ?: continue
@@ -2352,8 +2359,9 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
                 if (child.cardinality == MetaRelationship.CARDINALITY_MANY) {
                     // Inferred: FK belongs on `target`, pointing back at `entity`.
                     val spec = buildInverseFkSpec(entity, child) ?: continue
-                    acc.getOrPut(target.name) { mutableListOf() }.add(spec)
-                } else {
+                    val targetOwner = KotlinTphPlan.extendedTableOwner(target) ?: target
+                    acc.getOrPut(targetOwner.name) { mutableListOf() }.add(spec)
+                } else if (tableOwner == null) {
                     // Declared (cardinality "one" or unspecified): FK belongs on `entity`.
                     val spec = buildDeclaredFkSpec(target, child) ?: continue
                     acc.getOrPut(entity.name) { mutableListOf() }.add(spec)
