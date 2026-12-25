@@ -2,7 +2,7 @@
 // Source metadata: Exercise (Exercise)
 // Extend in your own module (e.g. Exercise.extra.tsx) — nothing imports it for you.
 
-import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
+import { useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { z } from "zod";

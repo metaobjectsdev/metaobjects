@@ -708,8 +708,8 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
   const name = field.name;
   const lock = lockOnEdit && editable ? " disabled={props.defaultValues !== undefined}" : "";
   const isEdit = editable ? "props.defaultValues !== undefined" : "false";
-  const registerCall = `{...form.register(${str(name)}${submitsNumber(field) ? `, ${numberOptions(w, isEdit)}` : ""})}`;
-  const register = `${registerCall}${lock}`;
+  const registerCall = () => `{...form.register(${str(name)}${submitsNumber(field) ? `, ${numberOptions(w, isEdit)}` : ""})}`;
+  const register = () => `${registerCall()}${lock}`;
   const ariaLabel = `aria-label={${entityRef}.${name}.label}`;
   // #356 + ADR-0039: the view declared for the FORM, resolving through extends.
   const view = viewForContext(field, VIEW_CONTEXT_FORM);
@@ -717,7 +717,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
   // `form.input` already submits a number for a number or currency view; another view on a
   // numeric field (view.text, say) has to ask for it.
   const bound = kind === null || kind === VIEW_SUBTYPE_NUMBER || kind === VIEW_SUBTYPE_CURRENCY || !submitsNumber(field);
-  const rebind = bound ? "" : ` ${registerCall}`;
+  const rebind = () => bound ? "" : ` ${registerCall()}`;
   // Enum member symbols are validated to /^[A-Za-z_][A-Za-z0-9_]*$/, so raw
   // interpolation into JSX attribute/text positions is safe (no escaping).
   writeLabelAndError(w, entityRef, name, () => {
@@ -731,7 +731,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
       return;
     }
     if (kind === VIEW_SUBTYPE_DROPDOWN) {
-      w.block(`<select ${ariaLabel} className="metaobjects-field-input" ${register}>`, () => {
+      w.block(`<select ${ariaLabel} className="metaobjects-field-input" ${register()}>`, () => {
         if (field.attr(FIELD_ATTR_REQUIRED) !== true) w.line(`<option value="">Select…</option>`);
         for (const v of enumValues(field)) w.line(`<option value=${str(v)}>${v}</option>`);
       }, "</select>");
@@ -739,17 +739,17 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
     }
     if (kind === VIEW_SUBTYPE_TEXTAREA) {
       const rows = (view?.attr(VIEW_TEXTAREA_ATTR_ROWS) as number | undefined) ?? 4;
-      w.line(`<textarea ${ariaLabel} className="metaobjects-field-input" rows={${rows}} ${register} />`);
+      w.line(`<textarea ${ariaLabel} className="metaobjects-field-input" rows={${rows}} ${register()} />`);
       return;
     }
     if (kind === VIEW_SUBTYPE_CHECKBOX) {
-      w.line(`<input ${ariaLabel} type="checkbox" className="metaobjects-field-checkbox" ${register} />`);
+      w.line(`<input ${ariaLabel} type="checkbox" className="metaobjects-field-checkbox" ${register()} />`);
       return;
     }
     if (kind === VIEW_SUBTYPE_RADIO) {
       w.block(`<fieldset ${ariaLabel} className="metaobjects-field-radios">`, () => {
         for (const v of enumValues(field)) {
-          w.line(`<label className="metaobjects-field-radio"><input type="radio" value=${str(v)} ${register} /> ${v}</label>`);
+          w.line(`<label className="metaobjects-field-radio"><input type="radio" value=${str(v)} ${register()} /> ${v}</label>`);
         }
       }, "</fieldset>");
       return;
@@ -764,7 +764,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
       }, ")} />");
       return;
     }
-    w.line(`<input className="metaobjects-field-input" {...form.input.${name}}${rebind}${lock} />`);
+    w.line(`<input className="metaobjects-field-input" {...form.input.${name}}${rebind()}${lock} />`);
   }, ui);
 }
 
@@ -818,31 +818,31 @@ function writeCatalogControl(
   kind: string | null,
   view: MetaView | undefined,
   ui: string,
-  register: string,
+  register: () => string,
   ariaLabel: string,
   name: string,
-  rebind: string,
+  rebind: () => string,
   lock: string,
 ): void {
   if (kind === VIEW_SUBTYPE_DROPDOWN) {
     const placeholder = field.attr(FIELD_ATTR_REQUIRED) !== true ? ` placeholder="Select…"` : "";
-    w.line(`<${ui}.Select ${register} ${ariaLabel} options=${optionsProp(field)}${placeholder} />`);
+    w.line(`<${ui}.Select ${register()} ${ariaLabel} options=${optionsProp(field)}${placeholder} />`);
     return;
   }
   if (kind === VIEW_SUBTYPE_TEXTAREA) {
     const rows = (view?.attr(VIEW_TEXTAREA_ATTR_ROWS) as number | undefined) ?? 4;
-    w.line(`<${ui}.TextArea ${register} ${ariaLabel} rows={${rows}} />`);
+    w.line(`<${ui}.TextArea ${register()} ${ariaLabel} rows={${rows}} />`);
     return;
   }
   if (kind === VIEW_SUBTYPE_CHECKBOX || (kind === null && field.subType === FIELD_SUBTYPE_BOOLEAN)) {
-    w.line(`<${ui}.Checkbox ${register} ${ariaLabel} />`);
+    w.line(`<${ui}.Checkbox ${register()} ${ariaLabel} />`);
     return;
   }
   if (kind === VIEW_SUBTYPE_RADIO) {
-    w.line(`<${ui}.RadioGroup ${register} ${ariaLabel} options=${optionsProp(field)} />`);
+    w.line(`<${ui}.RadioGroup ${register()} ${ariaLabel} options=${optionsProp(field)} />`);
     return;
   }
-  w.line(`<${ui}.TextInput {...form.input.${name}}${rebind}${lock} />`);
+  w.line(`<${ui}.TextInput {...form.input.${name}}${rebind()}${lock} />`);
 }
 
 /**

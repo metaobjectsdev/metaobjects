@@ -2,7 +2,7 @@
 // Source metadata: Lesson (Lesson)
 // Extend in your own module (e.g. Lesson.extra.tsx) — nothing imports it for you.
 
-import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
+import { useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { Lesson, LessonInsertSchema, type Lesson as LessonRow, LessonUpdateSchema } from "./Lesson";

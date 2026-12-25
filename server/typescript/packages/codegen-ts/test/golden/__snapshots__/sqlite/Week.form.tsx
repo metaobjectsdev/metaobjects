@@ -2,7 +2,7 @@
 // Source metadata: Week (Week)
 // Extend in your own module (e.g. Week.extra.tsx) — nothing imports it for you.
 
-import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
+import { useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { Week, WeekInsertSchema, type Week as WeekRow, WeekUpdateSchema } from "./Week";

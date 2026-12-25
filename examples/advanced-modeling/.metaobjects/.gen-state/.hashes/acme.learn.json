@@ -25,7 +25,7 @@
     "sourceNode": "acme::learn::InstructorProfile"
   },
   "src/generated/Lesson.form.tsx": {
-    "hash": "380a69e158952ed65adefe2ac8720392c3f3489a8237a0f32fbf1dc643df39cd",
+    "hash": "2f3049b0d00b2eec408a70317294fc9eac19efb148af7f724d23a132c95fe18a",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::Lesson"
   },
@@ -86,7 +86,7 @@
     "sourceNode": "acme::learn::ProgramSummary"
   },
   "src/generated/Purchase.form.tsx": {
-    "hash": "20c39576e11841c970efce959058cf9950164f745a63d3c64d4a2d90d6588f1a",
+    "hash": "3286adac89ca45b69e0b9133ecd2ad30c4043e908e8a6d64ba0f8acbe8263b2b",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::Purchase"
   },

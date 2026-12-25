@@ -2,7 +2,7 @@
 // Source metadata: Tag (Tag)
 // Extend in your own module (e.g. Tag.extra.tsx) — nothing imports it for you.
 
-import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
+import { useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { Tag, TagInsertSchema, type Tag as TagRow, TagUpdateSchema } from "./Tag";

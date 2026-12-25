@@ -178,7 +178,7 @@ describe.each(zods)("a generated form submits numbers as numbers (%s)", (version
 });
 
 /** Type errors in one generated form, with `zod` resolved from one package. */
-function typeErrors(zodFrom: NodeRequire, module: string): string[] {
+function typeErrors(zodFrom: NodeRequire, module: string, options: ts.CompilerOptions = {}): string[] {
   const packageDir = (from: NodeRequire, name: string) => dirname(from.resolve(`${name}/package.json`));
   const program = ts.createProgram([join(tmp, `${module}.form.tsx`)], {
     strict: true, exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: true, types: [],
@@ -193,11 +193,22 @@ function typeErrors(zodFrom: NodeRequire, module: string): string[] {
       "drizzle-orm/*": [join(packageDir(fromCodegen, "drizzle-orm"), "*")],
       "@metaobjectsdev/react": [join(REACT_PKG, "src/index.ts")],
     },
+    ...options,
   });
   return ts.getPreEmitDiagnostics(program)
     .filter((d) => d.file === undefined || d.file.fileName.endsWith(".form.tsx"))
     .map((d) => `${basename(d.file?.fileName ?? "")}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`);
 }
+
+test("numeric fields bound without a number setter compile with noUnusedLocals", async () => {
+  await generated([entity("Item", [
+    ...PK,
+    { "field.int": { name: "qty" } },
+    { "field.currency": { name: "price", "@currency": "USD" } },
+    { "field.currency": { name: "fee", "@currency": "USD", children: [{ "view.text": { name: "v" } }] } },
+  ])], fromCodegen("zod"));
+  expect(typeErrors(fromCodegen, "Item", { noUnusedLocals: true })).toEqual([]);
+}, 60_000);
 
 describe.each(zods)("a create form is checked against the fields it shows (%s)", (version, zod) => {
   const HIDDEN: Json = { "field.string": { name: "tenantId", "@required": true, "@formExclude": true } };

@@ -2,7 +2,7 @@
 // Source metadata: Order (shop::commerce::Order)
 // Extend in your own module (e.g. Order.extra.tsx) — nothing imports it for you.
 
-import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
+import { useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { Order, OrderInsertSchema, type Order as OrderRow, OrderUpdateSchema } from "./Order";

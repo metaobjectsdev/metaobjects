@@ -2,7 +2,7 @@
 // Source metadata: WorkoutEvent (WorkoutEvent)
 // Extend in your own module (e.g. WorkoutEvent.extra.tsx) — nothing imports it for you.
 
-import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
+import { useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
 import { z } from "zod";

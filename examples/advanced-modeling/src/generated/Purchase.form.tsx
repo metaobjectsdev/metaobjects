@@ -2,7 +2,7 @@
 // Source metadata: Purchase (Purchase)
 // Extend in your own module (e.g. Purchase.extra.tsx) — nothing imports it for you.
 
-import { CurrencyInput, numberValueAs, useEntityForm } from "@metaobjectsdev/react";
+import { CurrencyInput, useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import { Controller, type SubmitHandler } from "react-hook-form";
 import { z } from "zod";
