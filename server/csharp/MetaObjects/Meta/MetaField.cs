@@ -100,7 +100,8 @@ public class MetaField(TypeId typeId, string name) : MetaData(typeId, name), IDa
 
     /// <summary>
     /// The default value for this field, converted to the field's own DataType.
-    /// Returns <see langword="null"/> when <c>@default</c> is not set on this field.
+    /// Returns <see langword="null"/> when <c>@default</c> is not set on this field, or holds an old
+    /// spelling the database works out (<see cref="MetaObjects.Persistence.Db.DatabaseDefault"/>).
     /// Mirrors TS <c>MetaField.defaultValue()</c> — uses the DataConverter for type coercion.
     /// </summary>
     public object? DefaultValue()
@@ -108,7 +109,7 @@ public class MetaField(TypeId typeId, string name) : MetaData(typeId, name), IDa
         return Cached("defaultValue", () =>
         {
             // ADR-0039: resolving — inherit @default from an abstract base via extends.
-            var raw = Attr(FIELD_ATTR_DEFAULT);
+            var raw = MetaObjects.Persistence.Db.DatabaseDefault.Plain(this);
             if (raw is null) return null;
             return DataConverter.ConvertToDataType(DataType, raw);
         });

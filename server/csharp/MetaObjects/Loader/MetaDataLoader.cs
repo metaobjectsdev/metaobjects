@@ -556,6 +556,7 @@ public class MetaDataLoader
             errors.AddRange(ValidationPasses.ValidateIdentitySequence(root));
             errors.AddRange(ValidationPasses.ValidateCrossFieldValidators(root, _strict));
             errors.AddRange(ValidationPasses.ValidateDbCheck(root));
+            errors.AddRange(ValidationPasses.ValidateDbDefault(root));
 
             // Pass 9: template @payloadRef / @requiredSlots resolution
             errors.AddRange(ValidationPasses.ValidateTemplatePayloadRefs(root));
