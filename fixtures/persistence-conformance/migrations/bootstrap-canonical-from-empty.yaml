@@ -95,3 +95,5 @@ expect:
       - { table_name: "sessions" }
       - { table_name: "tags" }
       - { table_name: "weeks" }
+      # worksheets: a plain default beside two the database works out (roundtrip-db-default).
+      - { table_name: "worksheets" }

@@ -26,11 +26,11 @@ public sealed class ReportViewsDbContext : AppDbContext
 {
     public ReportViewsDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
-    // The tables the non-Postgres scenarios write: `Entry` (the decimal scenarios) and
+    // The tables the non-Postgres scenarios write: `Entry` (the decimal scenarios),
     // `IntEnumArray` (an int-backed enum array, a primitive collection every engine maps — as
-    // JSON text off Postgres). Both are plain columns, so they stay in the model. The other
-    // tables carry Postgres-only columns (jsonb, inet, uuid).
-    private static readonly HashSet<Type> WritableTables = [typeof(Entry), typeof(IntEnumArray)];
+    // JSON text off Postgres) and `Worksheet` (the defaults the database works out). All are
+    // plain columns, so they stay in the model. The other tables carry Postgres-only columns (jsonb, inet, uuid).
+    private static readonly HashSet<Type> WritableTables = [typeof(Entry), typeof(IntEnumArray), typeof(Worksheet)];
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
