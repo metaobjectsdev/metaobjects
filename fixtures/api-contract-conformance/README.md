@@ -59,7 +59,7 @@ fixtures/api-contract-conformance/
 
 Beside the 35 core scenarios above sit twenty **sub-corpora**, each a directory with its
 own `meta.json`, `seed.json`, `scenarios/` and `README.md` (`declared-sort/` runs over the root model
-and seed; 228 scenarios in all, 263 with the core):
+and seed; 229 scenarios in all, 264 with the core):
 
 | Directory | Scenarios | Gates | Lanes |
 |---|---|---|---|
