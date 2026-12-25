@@ -1,0 +1,43 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "OrderBase",
+          "abstract": true,
+          "children": [
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "OrderExtended",
+          "extends": "demo::OrderBase",
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "view",
+                "@role": "replica",
+                "@view": "v_order_extended"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

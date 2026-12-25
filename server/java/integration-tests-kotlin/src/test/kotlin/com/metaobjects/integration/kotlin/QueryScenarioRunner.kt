@@ -45,6 +45,8 @@ import com.metaobjects.integration.kotlin.tables.AllTypesTable
 import com.metaobjects.integration.kotlin.tables.IntBackedEnumArrayColumnType
 import com.metaobjects.integration.kotlin.tables.IntBackedEnumColumnType
 import com.metaobjects.integration.kotlin.tables.IntEnumArrayTable
+import com.metaobjects.integration.kotlin.tables.EnrollmentExtendedTable
+import com.metaobjects.integration.kotlin.tables.EnrollmentExtendedView
 import com.metaobjects.integration.kotlin.tables.WorksheetTable
 import java.math.BigDecimal
 import java.net.URI
@@ -188,6 +190,7 @@ object QueryScenarioRunner {
         if (spec.op == "relate") return dispatchRelate(spec, root)
 
         val table = tableFor(spec.entity)
+        val readTable = readTableFor(spec.entity)
 
         // FR-017 TPH: when the entity is a discriminator base or subtype it maps to the SINGLE
         // shared table. A subtype's create injects its discriminator; its reads/updates/deletes are
@@ -209,7 +212,7 @@ object QueryScenarioRunner {
                 ?: emptyMap()
 
         // op:roundtrip — WRITE the insert row through Exposed, read back by PK, drop PK.
-        if (spec.op == "roundtrip") return dispatchRoundtrip(spec, table, columnToField)
+        if (spec.op == "roundtrip") return dispatchRoundtrip(spec, table, readTable, columnToField)
         // op:create — INSERT a row (TPH: discriminator injected from the entity), read back by PK (PK retained).
         if (spec.op == "create") return dispatchCreate(spec, table, tph, projectFields, columnToField)
         // op:update — PATCH a row through the Exposed write path, read back by PK (PK retained).
@@ -219,25 +222,25 @@ object QueryScenarioRunner {
 
         return when (spec.op) {
             "count" -> {
-                val q = table.selectAll()
-                applyFilter(q, table, spec.filter)
-                scope(q, table, tph)
+                val q = readTable.selectAll()
+                applyFilter(q, readTable, spec.filter)
+                scope(q, readTable, tph)
                 q.count()
             }
             "get" -> {
-                val q = table.selectAll()
-                applyBy(q, table, spec.by)
-                scope(q, table, tph)
+                val q = readTable.selectAll()
+                applyBy(q, readTable, spec.by)
+                scope(q, readTable, tph)
                 val row = q.singleOrNull()
-                row?.let { rowToMap(it, table, projectFields, columnToField) }
+                row?.let { rowToMap(it, readTable, projectFields, columnToField) }
             }
             "list" -> {
-                val q = table.selectAll()
-                applyFilter(q, table, spec.filter)
-                scope(q, table, tph)
-                applySort(q, table, spec.sort)
+                val q = readTable.selectAll()
+                applyFilter(q, readTable, spec.filter)
+                scope(q, readTable, tph)
+                applySort(q, readTable, spec.sort)
                 spec.limit?.let { q.limit(it, (spec.offset ?: 0).toLong()) }
-                q.map { rowToMap(it, table, projectFields, columnToField) }
+                q.map { rowToMap(it, readTable, projectFields, columnToField) }
             }
             else -> error("Unsupported op '${spec.op}' for ${spec.name}")
         }
@@ -349,7 +352,7 @@ object QueryScenarioRunner {
      */
     @Suppress("UNCHECKED_CAST")
     private fun dispatchRoundtrip(
-        spec: QuerySpec, table: Table, columnToField: Map<String, String>,
+        spec: QuerySpec, table: Table, readTable: Table, columnToField: Map<String, String>,
     ): Map<String, Any?>? {
         val insertRow = spec.insert
             ?: error("op:roundtrip / ${spec.name}: an `insert` block (the row to write) is required")
@@ -369,10 +372,11 @@ object QueryScenarioRunner {
         val pkValue = statement[pkCol as Column<Any?>]
             ?: error("op:roundtrip / ${spec.name}: insert did not yield a primary key value")
 
-        // 3. Read back BY PK (fresh SELECT → the read codec runs).
-        val q = table.selectAll()
-        q.adjustWhere { buildEq(pkCol, pkValue) }
-        val row = q.singleOrNull()?.let { rowToMap(it, table, null, columnToField) } ?: return null
+        // 3. Read back BY PK through the read relation (replica view for an extended entity).
+        val readPkCol = columnFor(readTable, pkCol.name)
+        val q = readTable.selectAll()
+        q.adjustWhere { buildEq(readPkCol, pkValue) }
+        val row = q.singleOrNull()?.let { rowToMap(it, readTable, null, columnToField) } ?: return null
 
         // 4. Drop the (server-generated) PK — it's non-deterministic, not part of the expectation.
         return row - pkCol.name
@@ -554,6 +558,8 @@ object QueryScenarioRunner {
             "IntEnumArray" -> IntEnumArrayTable
             // A plain `@default` beside two `@dbDefault` expressions.
             "Worksheet" -> WorksheetTable
+            // Extended object with writable table and read-only replica view.
+            "EnrollmentExtended" -> EnrollmentExtendedTable
             // ADR-0019 Amendment 1: the decimal subject table.
             "Entry" -> EntryTable
             // Two same-named tables in two schemas (`@schema`).
@@ -563,6 +569,12 @@ object QueryScenarioRunner {
             "Auth", "BridgeAuth", "CouponAuth", "PermitAuth" -> AuthTable
             else -> error("No Exposed Table registered for entity '$entity' — extend QueryScenarioRunner.tableFor or tables/ReportViews")
         }
+
+    /** The relation reads select from: the replica view for a write-through extended entity, else [tableFor]. */
+    private fun readTableFor(entity: String): Table = when (entity) {
+        "EnrollmentExtended" -> EnrollmentExtendedView
+        else -> tableFor(entity)
+    }
 
     // -----------------------------------------------------------------------
     // Filter / by / sort

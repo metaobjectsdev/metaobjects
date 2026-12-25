@@ -89,6 +89,8 @@ describe("bundled agent-context content", () => {
     ];
     const kept = built("joined-capabilities");
     const repoOnly = ["claim-lint", "capabilities", "ledger-link", "guidance-integrity"].flatMap(built);
-    expect(packedFiles([...kept, ...repoOnly])).toEqual([...kept, "package.json"].sort());
+    expect(packedFiles([...kept, ...repoOnly])).toEqual(
+      [...kept.filter((f) => !f.endsWith(".js.map")), "package.json"].sort(),
+    );
   });
 });

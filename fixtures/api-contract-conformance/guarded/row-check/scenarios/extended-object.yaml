@@ -1,0 +1,71 @@
+name: extended-object
+description: >
+  An extended object declares a writable table (`cards`) and a read-only view (`v_card_extended`)
+  that joins `folderOwner` from `Folder`. The row rule decides from `folderOwner`, so read, update
+  and delete must all receive the view row carrying `folderOwner`: the owner's own card passes
+  GET, PATCH and DELETE, while another owner's card is 403 on every verb and stays unchanged.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/card_extendeds/1"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 200
+      body: { row: { id: 1, title: "Draft", folderOwner: "ann" } }
+  - id: r2
+    method: GET
+    path: "/api/card_extendeds/2"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r3
+    method: PATCH
+    path: "/api/card_extendeds/1"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    body: { title: "Updated" }
+    expect:
+      status: 200
+      body: { row: { id: 1, title: "Updated", folderOwner: "ann" } }
+  - id: r4
+    method: PATCH
+    path: "/api/card_extendeds/2"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    body: { title: "Hijack" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r5
+    method: GET
+    path: "/api/card_extendeds/2"
+    headers: { x-actor: "ben", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 200
+      body: { row: { id: 2, title: "Private", folderOwner: "ben" } }
+  - id: r6
+    method: DELETE
+    path: "/api/card_extendeds/2"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r7
+    method: GET
+    path: "/api/card_extendeds/2"
+    headers: { x-actor: "ben", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 200
+      body: { row: { id: 2, title: "Private", folderOwner: "ben" } }
+  - id: r8
+    method: DELETE
+    path: "/api/card_extendeds/1"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 204
+  - id: r9
+    method: GET
+    path: "/api/card_extendeds/1"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }

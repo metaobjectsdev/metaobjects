@@ -68,6 +68,9 @@ public class MetaSource(TypeId typeId, string name) : MetaData(typeId, name)
         }
     }
 
+    /// <summary>A source replaces the inherited source of the same role only.</summary>
+    protected override string ShadowRole => Role;
+
     /// <summary>Optional database schema namespace (the <c>@schema</c> attr).
     /// ADR-0039: resolving — inheritable via extends.</summary>
     public string? Schema

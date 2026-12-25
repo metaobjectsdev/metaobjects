@@ -17,6 +17,9 @@ public class AppDbContext : DbContext
     public DbSet<AssetDays> AssetDays { get; set; } = default!;
     public DbSet<Auth> Auths { get; set; } = default!;
     public DbSet<AuthsByKind> AuthsByKinds { get; set; } = default!;
+    public DbSet<EnrollmentExtended> EnrollmentExtendeds { get; set; } = default!;
+    /// <summary>Read-model view for write-through entity EnrollmentExtended (reads route here; carries the derived fields).</summary>
+    public DbSet<EnrollmentExtendedView> EnrollmentExtendedViews { get; set; } = default!;
     public DbSet<Entry> Entries { get; set; } = default!;
     public DbSet<EntryTotals> EntryTotals { get; set; } = default!;
     public DbSet<FitnessTotals> FitnessTotals { get; set; } = default!;
@@ -116,6 +119,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Auth>().HasDiscriminator(e => e.Type).HasValue<BridgeAuth>(Auth.AuthType.Bridge).HasValue<CouponAuth>(Auth.AuthType.Coupon).HasValue<PermitAuth>(Auth.AuthType.Permit).HasValue<ReferralAuth>(Auth.AuthType.Referral);
         modelBuilder.Entity<CouponAuth>().Property(x => x.CouponAmount).HasPrecision(10, 2);
         modelBuilder.Entity<ReferralAuth>().Property(x => x.Urgency).HasDefaultValue("routine").HasSentinel("routine");
+        modelBuilder.Entity<EnrollmentExtended>().HasOne<Program>().WithMany().HasForeignKey(e => e.ProgramId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Entry>().Property(x => x.Amount).HasPrecision(28, 10);
         modelBuilder.Entity<Follow>().HasOne<Person>().WithMany().HasForeignKey(e => e.FollowerId).OnDelete(DeleteBehavior.NoAction);
         modelBuilder.Entity<Follow>().HasOne<Person>().WithMany().HasForeignKey(e => e.FolloweeId).OnDelete(DeleteBehavior.NoAction);
@@ -137,6 +141,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Worksheet>().Property(x => x.Title).HasDefaultValue("Untitled()").HasSentinel("Untitled()");
         modelBuilder.Entity<Worksheet>().Property(x => x.Region).IsRequired().HasDefaultValueSql("upper('eu')");
         modelBuilder.Entity<Worksheet>().Property(x => x.Priority).IsRequired().HasDefaultValueSql("2 + 3");
+        modelBuilder.Entity<EnrollmentExtendedView>().ToView(EnrollmentExtendedNames.SourceReplicaView);
     }
 
     /// <summary>

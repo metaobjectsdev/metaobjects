@@ -360,13 +360,28 @@ public class RoutesGenerator : PerEntityGenerator
     {
         /// <summary>The generated DbContext's type, as the route handlers name it.</summary>
         public string ContextType => ValueObjectNames.ContextTypeRef(Ctx.Config);
+
+        /// <summary>The class a write binds and stores: <see cref="Cls"/>, or the base's class for an
+        /// entity stored in its base's table (<see cref="CSharpNaming.StoredAs"/>).</summary>
+        public string WriteCls { get; init; } = Cls;
     }
 
     /// <summary>Work out what the standard routes file for <paramref name="entity"/> serves.</summary>
     protected virtual StandardRoutesPlan PlanStandardRoutes(MetaObject entity, GenContext ctx)
     {
         var cls = CSharpNaming.Pascal(entity.Name);
-        var dbSet = CSharpNaming.DbSetName(entity);
+        // Writes go to the class that holds the table: the base's, for an entity that extends a
+        // stored entity and adds only a view.
+        var store = CSharpNaming.StoredAs(entity);
+        if (!ReferenceEquals(store, entity))
+        {
+            // ADR-0039 own: only a field this entity declares again can carry rules the base's class lacks.
+            var again = entity.OwnFields().Where(f => !f.IsDerived()).Select(f => f.Name).ToList();
+            if (again.Count > 0)
+                ctx.Warn($"{Name}: \"{entity.Name}\" is stored by the class of \"{store.Name}\", so its writes follow the rules " +
+                    $"\"{store.Name}\" declares for {string.Join(", ", again)}, not its own.");
+        }
+        var dbSet = CSharpNaming.DbSetName(store);
         var route = CSharpNaming.RoutePath(entity);
 
         var pkFields = entity.PrimaryIdentity()?.Fields ?? [];
@@ -415,7 +430,7 @@ public class RoutesGenerator : PerEntityGenerator
         // writes [] for a null nav, so a nullable array column is NULLed via raw SQL). Both
         // are C# EXPRESSIONS — the <Entity>Names constant when the names artifact is in this
         // run, the quoted literal otherwise — spliced into that SQL by WriteArrayNullClears.
-        var tableRef = CSharpNaming.NameRef(entity, ctx.Config.ColumnNamingStrategy, ctx.Config.IncludeNames, CSharpNaming.Table(entity), qualify: ctx.Config);
+        var tableRef = CSharpNaming.NameRef(store, ctx.Config.ColumnNamingStrategy, ctx.Config.IncludeNames, CSharpNaming.Table(store), qualify: ctx.Config);
         var pkColumnRef = pkFields.Count == 1 && entity.Fields().FirstOrDefault(f => f.Name == pkFields[0]) is { } pkf
             ? CSharpNaming.ColumnRef(entity, pkf, ctx.Config.ColumnNamingStrategy, ctx.Config.IncludeNames, ctx.Config)
             : "\"id\"";
@@ -460,7 +475,12 @@ public class RoutesGenerator : PerEntityGenerator
             isProjection, hasItem, writable, writeThrough, readCls, readDbSet,
             voFields, mapVoFields, autoSetFields, frozenNavs, deniedFields, credentials,
             tableRef, pkColumnRef, isReport, export, sortFieldNodes, sortFields, decimalSortFields, sqliteSort,
-            identityProps, nonNullProps);
+            identityProps, nonNullProps)
+        {
+            WriteCls = ReferenceEquals(store, entity)
+                ? cls
+                : ValueObjectNames.TypeRef(store, ctx.Root, ctx.Config, ValueObjectNames.Namespace(entity, ctx.Config)),
+        };
     }
 
     protected virtual EmittedFile GenerateStandardRoutes(MetaObject entity, GenContext ctx)
@@ -530,7 +550,7 @@ public class RoutesGenerator : PerEntityGenerator
         // Issue #203 — the verbatim-insert escape hatch, only for an entity with @autoSet
         // fields (writable entities only; a read-only projection has no insert path).
         if (p.Writable && p.AutoSetFields.Count > 0)
-            WriteInsertPreserving(w, p.Cls, p.DbSet, p.ContextType);
+            WriteInsertPreserving(w, p.WriteCls, p.DbSet, p.ContextType);
         WriteOmitResultClass(w, p.Credentials.Count > 0 || (p.HasItem && M2mTargetHasCredentials([entity], ctx.Root, ctx.Config)));
         w.Close("}");
 
@@ -698,11 +718,11 @@ public class RoutesGenerator : PerEntityGenerator
         // #214 — a write-through create binds the derived-FREE WRITE entity, persists to
         // the table, then RE-READS the row through the replica view by PK so the returned
         // body carries the derived (view-computed) fields (read-your-writes).
-        WriteCreateHandler(w, "/" + p.Route, p.Cls, p.ContextType, p.DbSet, requiredKeys,
+        WriteCreateHandler(w, "/" + p.Route, p.WriteCls, p.ContextType, p.DbSet, requiredKeys,
             CreatedResult("prefix + \"/" + p.Route + "\"", "input", p.Credentials), p.VoFields, p.MapVoFields, p.AutoSetFields,
             p.WriteThrough ? (p.ReadDbSet, p.PkProp!, p.Route) : null,
             p.DeniedFields.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList(), p.Credentials,
-            ServerOwnedCreateResets(entity, ctx.Root, ctx.Config), ctx.Root, RequiredReadOnlyProps(entity, ctx.Config),
+            ServerOwnedCreateResets(entity, ctx.Root, ctx.Config, navOwner: CSharpNaming.StoredAs(entity)), ctx.Root, RequiredReadOnlyProps(entity, ctx.Config),
             guardTarget: entity, guardHome: entity, guardConfig: ctx.Config);
     }
 
@@ -1609,7 +1629,7 @@ public class RoutesGenerator : PerEntityGenerator
             list.Add($"input.{CSharpNaming.PropertyName(discField, config)} = default!;");
         foreach (var nav in M2MNavigationBuilder.For(navOwner ?? entity, root, _ => { }))
         {
-            var target = ValueObjectNames.Ref(nav.Target, config);
+            var target = ValueObjectNames.Ref(CSharpNaming.StoredAs(nav.Target), config);
             list.Add($"input.{CSharpNaming.Pascal(nav.Name)} = new {Fx}System.Collections.Generic.List<{target}>();");
         }
         return list;
@@ -2214,16 +2234,18 @@ public class RoutesGenerator : PerEntityGenerator
     {
         SentSecrets.Refuse($"\"{(home ?? nav.Junction).Name}.{nav.Name}\"", nav.Target, root);
         var relSeg = nav.Name;                                    // relationship name segment
-        var targetCls = ValueObjectNames.Ref(nav.Target, config);
+        // Rows of an extended target are the base's rows, in the base's DbSet.
+        var targetStore = CSharpNaming.StoredAs(nav.Target);
+        var targetCls = ValueObjectNames.Ref(targetStore, config);
         // Defect B — a TPH subtype target is folded into its discriminator base's single
         // table (no DbSet of its own). Bind to the BASE's DbSet and narrow with
         // OfType<Sub>() so the emitted db.<DbSet> always names a real property; every
         // other target keeps binding to its own pluralized DbSet, byte-identical to before.
         var targetFrom = TphPlanBuilder.IsTphSubtype(nav.Target, root)
             ? $"db.{CSharpNaming.DbSetName(TphPlanBuilder.DiscriminatorRoot(nav.Target)!)}.OfType<{targetCls}>()"
-            : $"db.{CSharpNaming.DbSetName(nav.Target)}";
+            : $"db.{CSharpNaming.DbSetName(targetStore)}";
         // The DbSet the context declares for the junction, @collectionName included (item 17).
-        var junctionDbSet = CSharpNaming.DbSetName(nav.Junction);
+        var junctionDbSet = CSharpNaming.DbSetName(CSharpNaming.StoredAs(nav.Junction));
         var srcFkProp = JunctionProperty(nav.Junction, nav.SourceField, config);
         var tgtFkProp = JunctionProperty(nav.Junction, nav.TargetField, config);
 

@@ -71,6 +71,8 @@ import {
   STORAGE_FLATTENED,
   DOC_ATTR_DESCRIPTION,
   applyColumnNamingStrategy, physicalNamingOf,
+  sharedTableBase,
+  sharedTableDifferences,
   resolveTableName, resolveColumnName, resolveFlattenedColumnName, resolveTableSchema, resolveIndexName,
   resolveFieldPathColumn,
   resolveEnumMaxLength,
@@ -239,7 +241,8 @@ interface TableOwner { entity: MetaObject; tableName: string }
  * Pass 1 of the schema build: which objects own a table, and the table every object's rows
  * live in. `entities` are the tables this build emits; `fkTargetOnly` are `@unmanaged` tables
  * (no descriptor, still a table in the database); `byKey` maps every object that has rows —
- * a table owner, or a TPH member folded into its base — to that table's name.
+ * a table owner, a TPH member folded into its base, or an entity that extends a table owner
+ * and shares its table — to that table's name.
  */
 function collectTableOwners(root: MetaData): {
   entities: TableOwner[];
@@ -266,6 +269,7 @@ function collectTableOwners(root: MetaData): {
   // them outright dropped every such FK from the expected schema, and `meta verify --db`
   // diffs against this builder, so the drop was silent.
   const tphMembers: { entity: MetaObject; base: MetaData }[] = [];
+  const sharedTables: { entity: MetaObject; base: MetaData }[] = [];
   // ADR-0039: effective children — resolve rather than rely on root being unextended.
   for (const child of root.children()) {
     if (child.type !== TYPE_OBJECT) continue;
@@ -289,6 +293,13 @@ function collectTableOwners(root: MetaData): {
     // and silently drop this entity's table from the expected schema.
     const hasWritableSource = child.children().some(isWritableSource);
     if (!hasWritableSource) continue;
+    // An entity on the table of the entity it extends emits no second table; like a TPH
+    // member it stays an FK target, on the base's table.
+    const tableOwner = sharedTableBase(child);
+    if (tableOwner !== undefined) {
+      sharedTables.push({ entity: child as MetaObject, base: tableOwner });
+      continue;
+    }
     const tableName = resolveTableName(child);
     // #208 §7 — an @unmanaged writable (table) source: emit no descriptor, but keep the
     // entity in entityToTable so an inbound FK resolves the physical name. OWN-source
@@ -308,7 +319,7 @@ function collectTableOwners(root: MetaData): {
   const byKey = new Map<string, string>();
   const tableOwners = [...entities, ...fkTargetOnly];
   const baseTables = new Map(tableOwners.map((e) => [e.entity.resolutionKey(), e.tableName]));
-  const subtypeTargets = tphMembers.flatMap(({ entity, base }) => {
+  const subtypeTargets = [...tphMembers, ...sharedTables].flatMap(({ entity, base }) => {
     // A base that emits no table (itself sourceless) gives its subtypes nothing to target.
     const tableName = baseTables.get(base.resolutionKey());
     return tableName === undefined ? [] : [{ entity, tableName }];
@@ -590,10 +601,17 @@ export function buildExpectedSchemaWithProvenance(
           const normalized = normalizeBooleanLiteralForSqlite(col.default.value);
           if (normalized !== undefined) col.default = { kind: "literal", value: normalized };
         }
-        // A duration's default is built in the Postgres interval spelling; the SQLite column holds
-        // the microsecond integer, which is what the runtime writes there.
-        if (kindBefore === "interval" && col.default?.kind === "literal") {
-          col.default = { kind: "literal", value: String(parsePostgresInterval(col.default.value)) };
+        // A duration's default from @default is built in the Postgres interval spelling; the SQLite
+        // column holds the microsecond integer, which is what the runtime writes there. A @dbDefault
+        // may already be an integer ("60000000", "(60000000)", "0") or arbitrary SQL text ("'1 hour'");
+        // keep integers as written and convert only text that parses as a Postgres interval, never
+        // throwing on a @dbDefault spelling.
+        if (kindBefore === "interval" && col.default?.kind === "literal" && !/^[-+]?\d+$/.test(col.default.value)) {
+          try {
+            col.default = { kind: "literal", value: String(parsePostgresInterval(col.default.value)) };
+          } catch {
+            // Not a fixed-length Postgres interval: keep as written rather than failing schema build.
+          }
         }
         // `now()` is Postgres-only; SQLite has no such function, so a
         // `DEFAULT now()` (the @autoSet insert-time default, and any authored
@@ -677,9 +695,11 @@ export function buildExpectedSchemaWithProvenance(
     if (list) list.push(label);
     else sqlNameOwners.set(key, [label]);
   };
+  const storageDifferences = new Map<string, string[]>();
   const indexOwnerLabels = new Map<string, string>();
   for (const { entity, tableName } of entities) {
     addOwner(resolveTableSchema(entity), tableName, `table ${entity.resolutionKey()}`);
+    storageDifferences.set(`table ${entity.resolutionKey()}`, sharedTableDifferences(entity));
     // Name the DECLARATION an index came from, so a collision says where to rename it.
     for (const node of [...entity.secondaryIdentities(), ...entity.lookupIndexes()]) {
       indexOwnerLabels.set(
@@ -721,6 +741,7 @@ export function buildExpectedSchemaWithProvenance(
       name: key.slice(key.indexOf(".") + 1),
       owners,
       involvesIndex: owners.some((o) => indexOwners.has(o)),
+      storageDifferences: owners.flatMap((o) => storageDifferences.get(o) ?? []),
     }));
   if (collisions.length > 0) throw new DuplicateSqlNameError(collisions);
 

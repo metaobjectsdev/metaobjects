@@ -6,6 +6,7 @@ import com.metaobjects.field.ObjectField
 import com.metaobjects.identity.MetaIdentity
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.`object`.MetaObject
+import com.metaobjects.source.SharedTable
 import java.util.Locale
 
 /**
@@ -109,7 +110,8 @@ object KotlinTphPlan {
     /**
      * FW-3 — the Exposed-table-bearing "storage object" for [obj]: itself, unless [obj] is a TPH
      * subtype OR an abstract intermediate level folded into a discriminator base's single table,
-     * in which case it is that base. Every FK / M:N-target-table computation in the Kotlin
+     * in which case it is that base, or an extended object stored in its base's table
+     * ([extendedTableOwner]), in which case it is that base. Every FK / M:N-target-table computation in the Kotlin
      * generators MUST resolve through this before naming a `<Foo>Table` object or a `<Foo>` data
      * class — a `BridgeAuth` has neither; its rows live in `AuthTable` and its shape is `Auth`
      * (the union data class). [discriminatorBaseOf] returns null for a non-subtype (right for its
@@ -117,7 +119,16 @@ object KotlinTphPlan {
      * forgotten `?:` reintroduces this defect one site at a time). Total, unlike
      * [discriminatorBaseOf]: returns [obj] itself when it is not folded away by a hierarchy.
      */
-    fun storageObjectOf(obj: MetaObject): MetaObject = discriminatorBaseOf(obj) ?: obj
+    fun storageObjectOf(obj: MetaObject): MetaObject = discriminatorBaseOf(obj) ?: extendedTableOwner(obj) ?: obj
+
+    /**
+     * The entity whose Exposed table an EXTENDED object writes, or null when [obj] owns its table.
+     * An extended object is an entity that extends a stored entity and adds a read-only view: its
+     * rows are the base's rows, so it writes the base's `<Base>Table`, reads its own `<Obj>View`,
+     * and has no `<Obj>Table`.
+     */
+    fun extendedTableOwner(obj: MetaObject): MetaObject? =
+        if (obj.subType == MetaObject.SUBTYPE_ENTITY && obj.isWriteThrough) SharedTable.baseOf(obj) else null
 
     /**
      * The `@discriminator` field NAME governing [obj] (the nearest `@discriminator`-bearing

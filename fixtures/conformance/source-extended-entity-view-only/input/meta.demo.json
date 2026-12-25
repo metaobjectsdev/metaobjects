@@ -1,0 +1,140 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Customer",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "customers"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "orders"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "customerId"
+              }
+            },
+            {
+              "relationship.association": {
+                "name": "customer",
+                "@cardinality": "one",
+                "@objectRef": "demo::Customer"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ]
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkCustomer",
+                "@fields": [
+                  "customerId"
+                ],
+                "@references": "demo::Customer"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "OrderExtended",
+          "extends": "demo::Order",
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "view",
+                "@role": "replica",
+                "@view": "v_order_extended"
+              }
+            },
+            {
+              "field.string": {
+                "name": "customerName",
+                "children": [
+                  {
+                    "origin.passthrough": {
+                      "@from": "demo::Customer.name",
+                      "@via": "demo::Order.customer"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "OrderListed",
+          "extends": "demo::Order",
+          "children": [
+            {
+              "source.rdb": {
+                "name": "readView",
+                "@kind": "view",
+                "@role": "replica",
+                "@view": "v_order_listed"
+              }
+            },
+            {
+              "field.string": {
+                "name": "customerName",
+                "children": [
+                  {
+                    "origin.passthrough": {
+                      "@from": "demo::Customer.name",
+                      "@via": "demo::Order.customer"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

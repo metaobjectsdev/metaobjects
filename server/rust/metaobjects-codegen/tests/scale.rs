@@ -41,8 +41,9 @@ const SHARED: &[&str] = &[
 /// reports and 3 projections are each a model type and a store module (about 2 KB apiece).
 /// The service crate (ADR-0067 layer 4) adds about 185 KB: each writable entity's file holds
 /// its create, update and delete twice (the write and its `_in` twin) with their checks. A
-/// writable entity costs about 16 KB in all, which is what `Worksheet` added.
-const BUDGET_BYTES: usize = 620_000;
+/// writable entity costs about 16–17 KB in all (which is what `Worksheet` and
+/// `EnrollmentExtended` each added).
+const BUDGET_BYTES: usize = 645_000;
 /// The longest generated file for the fitness model, in lines.
 const BUDGET_LONGEST_FILE: usize = 500;
 const CEILING_GEN: Duration = Duration::from_secs(120);

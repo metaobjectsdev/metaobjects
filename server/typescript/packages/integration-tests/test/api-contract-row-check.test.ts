@@ -29,11 +29,16 @@ const SCENARIOS = loadScenarios(API_CONTRACT_ROW_CHECK_SCENARIOS_DIR);
 const LANES: readonly TenantLane[] = ["service", "service-hono"];
 
 const authorOf = (value: unknown): string | undefined => (value as { author?: string } | undefined)?.author;
+const folderOwnerOf = (value: unknown): string | undefined => (value as { folderOwner?: string } | undefined)?.folderOwner;
 
 const deps: TenantDeps = {
   policy: {
     allows: (permission, actor, row, input) => {
       if (actor === undefined || !(actor.grants.includes("*") || actor.grants.includes(permission))) return false;
+      // CardExtended's owner lives on the joined Folder row (v_card_extended): require the joined field on every verb.
+      if (permission.startsWith("acme::files.CardExtended.") && row !== undefined) {
+        return folderOwnerOf(row) === actor.name;
+      }
       // The README's limit: a note is its author's, before the change and after it.
       return [authorOf(row), authorOf(input)].every((author) => author === undefined || author === actor.name);
     },

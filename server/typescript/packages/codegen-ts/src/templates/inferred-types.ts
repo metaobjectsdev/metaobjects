@@ -81,7 +81,7 @@ export function writeInferredTypes(
   // resolve to the SAME (possibly overridden) collection name the schema emits.
   // ctx is optional for bare unit-test calls — those fall back to the default
   // always-pluralize spelling.
-  const varName = ctx ? ctx.collectionName(entity.name) : variableNameFromEntity(entity.name);
+  const varName = ctx ? ctx.collectionName(entity) : variableNameFromEntity(entity.name);
   const { row: rowName, insert: insertName, update: updateName } = entityTypeNames(entity, { tphBase });
   w.blank();
   // #214 — a write-through entity read-view routes READS to the replica view, so the

@@ -527,7 +527,10 @@ fn entity_arms(store: &Path) -> (String, String) {
                 key.expect("a traversal has a keyed source")
             ));
         }
-        if text.contains("writable: false") {
+        // A write-through entity emits both a writable `TABLE` and a read-only `VIEW`, so
+        // check whether the module declares a writable table rather than whether `writable: false`
+        // appears anywhere in the file.
+        if !text.contains("writable: true") {
             let key = key.map(|k| format!(", {k}")).unwrap_or_default();
             arms.push_str(&format!(
                 "        \"{object}\" => entity!(c, s, {module}, read{key}),\n"

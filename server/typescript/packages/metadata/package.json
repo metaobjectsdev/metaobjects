@@ -39,6 +39,7 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.js.map",
     "src",
     "README.md",
     "LICENSE"

@@ -22,6 +22,8 @@
 // The rules:
 //   1. Storage. An object's rows live in the table of the nearest object, itself or an
 //      ancestor, that declares `@discriminator`; with none, in its own. (TPH, FR-017.)
+//      An entity that extends a stored entity and resolves to the same table name stores
+//      its rows in that entity's table.
 //   2. Tables. A concrete object whose storing object has a writable source has a table.
 //   3. Columns. Every non-derived field of every such object is a column of its storing
 //      table — including fields declared on a subtype or an abstract level in between.
@@ -81,7 +83,14 @@ export function storingObject(obj: MetaObject): MetaObject {
     const parent: unknown = cursor.superResolved;
     cursor = parent !== undefined && isMetaObject(parent) ? parent : undefined;
   }
-  return obj;
+  // An entity that extends a stored entity and lands on the same table stores its rows there.
+  let owner = obj;
+  for (let p: unknown = obj.superResolved; p !== undefined && isMetaObject(p as MetaObject); p = (p as MetaObject).superResolved) {
+    const parent = p as MetaObject;
+    if (!parent.isAbstract && parent.children().some(isWritableSource) &&
+        resolveTableName(parent) === resolveTableName(obj)) owner = parent;
+  }
+  return owner;
 }
 
 /** Rule 2: every concrete object with a table, paired with the object storing its rows. */

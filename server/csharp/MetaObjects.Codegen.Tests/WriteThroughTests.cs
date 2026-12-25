@@ -191,4 +191,124 @@ public class WriteThroughTests
         var dbctx = Assert.Single(new DbContextGenerator().Generate(Ctx(Load()))).Content;
         Assert.DoesNotContain("CustomerView", dbctx);
     }
+
+    // ---- An entity that extends a stored entity and adds only a view -------------
+
+    // OrderListing extends Order: one table, two objects. Note references a listing row, and
+    // Tag is many-to-many with it, so every place that names an entity's class is covered.
+    private const string ExtendedModel = """
+    { "metadata.root": { "package": "acme", "children": [
+      { "object.entity": { "name": "Customer", "children": [
+        { "source.rdb": { "@table": "customers" } },
+        { "field.long":   { "name": "id" } },
+        { "field.string": { "name": "name", "@required": true } },
+        { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+      ]}},
+      { "object.entity": { "name": "Order", "children": [
+        { "source.rdb": { "@table": "orders" } },
+        { "field.long":   { "name": "id" } },
+        { "field.long":   { "name": "customerId", "@required": true } },
+        { "relationship.association": { "name": "customer", "@cardinality": "one", "@objectRef": "Customer" } },
+        { "identity.primary":   { "name": "pk", "@fields": "id", "@generation": "increment" } },
+        { "identity.reference": { "name": "refCustomer", "@fields": "customerId", "@references": "Customer" } }
+      ]}},
+      { "object.entity": { "name": "OrderListing", "extends": "Order", "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "field.string": { "name": "customerName", "extends": "Customer.name", "children": [
+          { "origin.passthrough": { "@from": "Customer.name" } }
+        ]}}
+      ]}},
+      { "object.entity": { "name": "Tag", "children": [
+        { "source.rdb": { "@table": "tags" } },
+        { "field.long": { "name": "id" } },
+        { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+        { "relationship.association": { "name": "listings", "@cardinality": "many", "@objectRef": "OrderListing", "@through": "Note" } }
+      ]}},
+      { "object.entity": { "name": "Note", "children": [
+        { "source.rdb": { "@table": "notes" } },
+        { "field.long": { "name": "listingId", "@required": true } },
+        { "field.long": { "name": "tagId", "@required": true } },
+        { "identity.primary": { "name": "pk", "@fields": ["listingId", "tagId"] } },
+        { "identity.reference": { "name": "refListing", "@fields": "listingId", "@references": "OrderListing" } },
+        { "identity.reference": { "name": "refTag", "@fields": "tagId", "@references": "Tag" } }
+      ]}}
+    ]}}
+    """;
+
+    private static MetaRoot LoadExtended()
+    {
+        var r = new MetaDataLoader().Load([new InMemoryStringSource(ExtendedModel, id: "extended.json")]);
+        Assert.Empty(r.Errors);
+        return r.Root;
+    }
+
+    [Fact]
+    public void An_extension_that_adds_only_a_view_is_write_through_and_stored_by_its_base()
+    {
+        var root = LoadExtended();
+        var listing = root.FindObject("OrderListing")!;
+        Assert.True(listing.IsWriteThrough());
+        Assert.False(listing.IsReadOnlyProjection());
+        Assert.Same(root.FindObject("Order"), SharedTable.BaseOf(listing));
+        Assert.Same(root.FindObject("Order"), CSharpNaming.StoredAs(listing));
+        Assert.Same(root.FindObject("Order"), CSharpNaming.StoredAs(root.FindObject("Order")!));
+    }
+
+    [Fact]
+    public void An_extension_that_moves_a_field_to_another_column_keeps_a_table_of_its_own()
+    {
+        const string view = "\"v_order_listing\" } },";
+        Assert.Contains(view, ExtendedModel);
+        var model = ExtendedModel.Replace(view,
+            view + """{ "field.long": { "name": "customerId", "@column": "buyer_id", "@required": true } },""");
+        var r = new MetaDataLoader().Load([new InMemoryStringSource(model, id: "extended.json")]);
+        Assert.Empty(r.Errors);
+        Assert.Null(SharedTable.BaseOf(r.Root.FindObject("OrderListing")!));
+    }
+
+    [Fact]
+    public void An_extended_entity_maps_no_second_class_to_the_table()
+    {
+        var ctx = Ctx(LoadExtended());
+        var dbctx = Assert.Single(new DbContextGenerator().Generate(ctx)).Content;
+        Assert.Contains("DbSet<Order> Orders", dbctx);
+        Assert.Contains("DbSet<OrderListingView> OrderListingViews", dbctx);
+        Assert.DoesNotContain("DbSet<OrderListing>", dbctx);
+        Assert.DoesNotContain("Entity<OrderListing>", dbctx);
+        Assert.DoesNotContain("HasOne<OrderListing>", dbctx);
+
+        var listing = Src(new EntityGenerator().Generate(ctx), "OrderListing.g.cs");
+        Assert.Contains("[NotMapped]", listing);
+        Assert.DoesNotContain("[Table(", listing);
+    }
+
+    [Fact]
+    public void An_extended_entity_writes_through_the_base_and_reads_through_its_view()
+    {
+        var src = Src(new RoutesGenerator().Generate(Ctx(LoadExtended())), "OrderListingRoutes.g.cs");
+        Assert.Contains("db.Orders", src);
+        Assert.Contains("db.OrderListingViews", src);
+        Assert.DoesNotContain("db.OrderListings", src);
+    }
+
+    [Theory]
+    [InlineData(OutputLayout.Flat)]
+    [InlineData(OutputLayout.Package)]
+    public void An_extended_entity_compiles_with_references_and_many_to_many_onto_it(OutputLayout layout)
+    {
+        var root = LoadExtended();
+        var generators = new IGenerator[]
+        {
+            new EntityGenerator(), new DbContextGenerator(), new FilterAllowlistGenerator(),
+            new RoutesGenerator(), new NamesGenerator(),
+        };
+        var ctx = new GenContext
+        {
+            Entities = root.Objects(), Root = root, Generators = generators,
+            Config = new GenConfig { OutDir = "/unused", Namespace = "Acme.Generated", IncludeNames = true, OutputLayout = layout },
+        };
+        Assert.Empty(GuardedRoutesCompileTests.Compile(
+            generators.SelectMany(g => g.Generate(ctx)).Select(f => (f.Path, f.Content)),
+            GuardedRoutesCompileTests.AspNetReferences()).Select(d => d.ToString()));
+    }
 }

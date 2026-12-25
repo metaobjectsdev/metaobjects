@@ -193,8 +193,12 @@ asks. A policy that never looks at the row answers as it did before.
   `403 { "error": "forbidden" }`, before the state of a lifecycle is checked (`409`) and before any
   hook, body or write runs.
 - **One transaction.** A write reads the row under a lock and asks inside the transaction that
-  writes. With `serviceFile({ interactiveTransactions: false })` (Cloudflare D1) there is none, so the
-  row the policy saw can be out of date by one concurrent write; the generated file says so.
+  writes. When the object also declares a read-only view (an extended object or write-through
+  entity), update, delete, transitions and keyed commands lock the base table row and then read
+  the row through that read source in the same transaction, so the policy sees the joined and
+  derived fields on every verb. With `serviceFile({ interactiveTransactions: false })` (Cloudflare
+  D1) there is none, so the row the policy saw can be out of date by one concurrent write; the
+  generated file says so.
 - **Hooks.** With the setting on, a create or update body is validated before the before hook runs,
   so a hook can no longer complete a body that is invalid without it. What the hook changes is
   validated again, and the policy is not asked about it.

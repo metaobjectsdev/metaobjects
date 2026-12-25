@@ -37,6 +37,10 @@ export {
   isReadOnlyMutability,
   isWriteOnceMutability,
 } from "./core/field/validate-field-mutability.js";
+export {
+  takesInput,
+  type InputMode,
+} from "./core/field/takes-input.js";
 export * from "./core/attr/attr-constants.js";
 export * from "./core/documentation/doc-constants.js";
 export * from "./core/validator/validator-constants.js";
@@ -534,6 +538,7 @@ export {
   buildNameMap,
   stripPackage, packageOfResolutionKey,
 } from "./naming.js";
+export { sharedTableBase, sharedTableDifferences } from "./persistence/source/shared-table.js";
 export type {
   EntityNameMap, ColumnNamingStrategy, PhysicalNaming, TableNamingRule, NamingFunction,
   BuiltinColumnNamingStrategy, BuiltinTableNamingRule, NamingKind,

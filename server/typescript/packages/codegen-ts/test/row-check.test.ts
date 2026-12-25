@@ -3,6 +3,7 @@
 // shared `guarded/row-check` corpus gates the answers; here is what no request can tell apart.
 
 import { describe, expect, test } from "bun:test";
+import ts from "typescript";
 import { InMemoryStringSource, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
 import { librarySources } from "@metaobjectsdev/metadata/library";
 import { contractTypes, entityFile, iamPolicyFile, routesFile, routesFileHono, securityTests, serviceFile } from "../src/generators/index.js";
@@ -156,6 +157,63 @@ describe("the generated service with api.rowCheck on", () => {
     const plain = await load();
     plain.apiGuard = undefined;
     expect(await generate(root, entityFile(), serviceFile())).toEqual(await generate(plain, entityFile(), serviceFile()));
+  });
+
+  test("an extended object with a read view locks the table row, then reads the view before the row check", async () => {
+    const extended = [
+      {
+        "object.entity": {
+          name: "Folder",
+          children: [
+            { "source.rdb": { "@table": "folders" } },
+            { "field.long": { name: "id" } },
+            { "field.string": { name: "owner", "@required": true, "@maxLength": 80 } },
+            pk,
+          ],
+        },
+      },
+      {
+        "object.entity": {
+          name: "Card",
+          children: [
+            { "source.rdb": { "@role": "primary", "@table": "cards" } },
+            { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_cards" } },
+            { "field.long": { name: "id" } },
+            { "field.long": { name: "folderId", "@required": true } },
+            { "field.string": { name: "title", "@required": true, "@maxLength": 80 } },
+            {
+              "field.enum": {
+                name: "status", "@values": ["draft", "filed"], "@default": "draft",
+                children: [{ "transition.action": { name: "file", "@from": ["draft"], "@to": "filed" } }],
+              },
+            },
+            {
+              "field.string": {
+                name: "folderOwner",
+                children: [{ "origin.passthrough": { "@from": "Folder.owner", "@via": "Card.folder" } }],
+              },
+            },
+            { "relationship.association": { name: "folder", "@objectRef": "Folder", "@cardinality": "one" } },
+            pk,
+            { "identity.reference": { name: "fkFolder", "@fields": "folderId", "@references": "Folder" } },
+          ],
+        },
+      },
+    ];
+    const files = await generate(await load({ children: extended, rowCheck: "on" }), entityFile(), serviceFile());
+    inOrder(files.updateCard!, "loadForWrite(", "notFound();", "readThroughView(tx, cardView", 'checkPermission(deps.policy, "acme.Card.update", opts.actor, current, data, tx)');
+    inOrder(files.deleteCard!, "loadForWrite(", "notFound();", "readThroughView(tx, cardView", 'checkPermission(deps.policy, "acme.Card.delete", opts.actor, current, undefined, tx)');
+    inOrder(files.fileCard!, "loadForWrite(", "notFound();", "readThroughView(tx, cardView", 'checkPermission(deps.policy, "acme.Card.file", opts.actor, current, undefined, tx)');
+
+    const input = { "object.value": { name: "PeekInput", children: [{ "field.long": { name: "cardId", extends: "Card.id" } }] } };
+    const api = { "api.operational": { name: "Cards", children: [{ "operation.query": { name: "peekCard", "@inputRef": "PeekInput", "@outputRef": "Card" } }] } };
+    const { peekCard } = await generate(await load({ children: [...extended, input, api], rowCheck: "on" }), entityFile(), serviceFile());
+    const source = ts.createSourceFile("peekCard.ts", peekCard!, ts.ScriptTarget.ES2022, true);
+    const host = ts.createCompilerHost({});
+    host.getSourceFile = (name) => (name === "peekCard.ts" ? source : undefined);
+    const program = ts.createProgram(["peekCard.ts"], { noUnusedLocals: true, noLib: true, noResolve: true }, host);
+    const unused = program.getSemanticDiagnostics(source).filter((d) => d.code === 6133 || d.code === 6192 || d.code === 6196);
+    expect(unused.map((d) => ts.flattenDiagnosticMessageText(d.messageText, " "))).toEqual([]);
   });
 });
 

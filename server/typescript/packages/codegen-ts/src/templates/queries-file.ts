@@ -28,6 +28,7 @@ import { getPkInfo, getPkFields } from "../pk-resolver.js";
 import { findByIdFnName, listFnName, createFnName, insertPreservingFnName, updateFnName, singleRowVarName } from "../naming.js";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "../constants.js";
 import { isTphDiscriminatorBase, tphConcreteSubtypes } from "./tph-discriminator.js";
+import { tphStorageObject } from "../tph.js";
 import { isProjection, isWriteThrough } from "../projection/projection-detector.js";
 import { isReport } from "../source-detect.js";
 import { hasItemRoute } from "../api-surface.js";
@@ -107,7 +108,7 @@ export function writeQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContex
   // ADR-0074 — an `appendOnly` object keeps its reads and its create, and nothing changes a row.
   const changes = !isAppendOnlyObject(obj);
   const spec = entitySpecifier(obj, ctx);
-  w.use(ctx.collectionName(entityName), spec);
+  w.use(ctx.collectionName(obj), spec);
   w.useType(entityName, spec);
   if (changes) w.useType(`${entityName}Patch`, spec);
   useCreateSchemas(w, obj, ctx);
@@ -211,7 +212,7 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
 function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void {
   const entityName = obj.name;
   const viewVar = `${entityName.charAt(0).toLowerCase() + entityName.slice(1)}View`;
-  const tableVar = ctx.collectionName(entityName);
+  const tableVar = ctx.collectionName(obj);
   const singularVar = singleRowVarName(entityName, tableVar);
   const { fieldName: pkField, tsType: pkType } = getPkInfo(obj, ctx);
   const pkFields = getPkFields(obj);
@@ -222,7 +223,8 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   writeDbType(w, ctx.dialect);
   const spec = entitySpecifier(obj, ctx);
   w.use(viewVar, spec);
-  w.use(tableVar, spec);
+  // An extended object writes the table of the entity it extends, from that entity's module.
+  w.use(tableVar, entitySpecifier(tphStorageObject(obj), ctx));
   w.useType(entityName, spec);
   if (changes) w.useType(`${entityName}Patch`, spec);
   const schemas = useCreateSchemas(w, obj, ctx);
@@ -257,7 +259,8 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
         w.line(`const [row] = await db.select().from(${viewVar}).where(${readBack(viewByAllPk(`${singularVar}!`))}).limit(1);`);
       } else {
         w.line(`const [inserted] = await db.insert(${tableVar}).values(${tenant.stamped("validated")}).$returningId();`);
-        w.line("const written = { ...validated, ...inserted } as Record<string, unknown>;");
+        const pkUnion = (pkFields.length > 0 ? pkFields : [pkField]).map((f) => JSON.stringify(f)).join(" | ");
+        w.line(`const written = { ...validated, ...inserted } as unknown as Pick<${entityName}, ${pkUnion}>;`);
         w.line(`const [row] = await db.select().from(${viewVar}).where(${readBack(viewByAllPk("written"))}).limit(1);`);
       }
       w.line("return row!;");

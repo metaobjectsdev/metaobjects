@@ -15,6 +15,7 @@ use super::util::{ObjectIndex, error_at};
 use super::{Ctx, Findings};
 use crate::errors::{ERR_BAD_ATTR_VALUE, MetaError};
 use crate::loader::{resolved_source, split_child_tail};
+use crate::naming::{source_is_read_only, source_is_writable};
 use crate::node::{NodeId, Tree};
 
 pub const ERR_INVALID_RELATIONSHIP: &str = "ERR_INVALID_RELATIONSHIP";
@@ -22,10 +23,8 @@ pub const ERR_INVALID_RELATIONSHIP: &str = "ERR_INVALID_RELATIONSHIP";
 const TYPE_OBJECT: &str = "object";
 const TYPE_IDENTITY: &str = "identity";
 const TYPE_RELATIONSHIP: &str = "relationship";
-const TYPE_SOURCE: &str = "source";
 const SUB_ENTITY: &str = "entity";
 const SUB_REFERENCE: &str = "reference";
-const SUB_RDB: &str = "rdb";
 const ATTR_THROUGH: &str = "through";
 const ATTR_SOURCE_REF_FIELD: &str = "sourceRefField";
 const ATTR_SYMMETRIC: &str = "symmetric";
@@ -33,11 +32,8 @@ const ATTR_CARDINALITY: &str = "cardinality";
 const ATTR_OBJECT_REF: &str = "objectRef";
 const ATTR_REFERENCES: &str = "references";
 const ATTR_FIELDS: &str = "fields";
-const ATTR_KIND: &str = "kind";
 const CARDINALITY_ONE: &str = "one";
 const CARDINALITY_MANY: &str = "many";
-/// Source kinds that are read-only (a view-like source); `table` is the writable default.
-const READ_ONLY_KINDS: &[&str] = &["view", "materializedView", "storedProc", "tableFunction"];
 /// Suffixes stripped from a candidate's name/FK field when building pairing keys, in order.
 const PAIRING_SUFFIXES: &[&str] = &["reference", "ref", "id", "key"];
 
@@ -344,23 +340,19 @@ pub fn validate_one_side_reference_resolution(ctx: &Ctx<'_>, out: &mut Findings)
     }
 }
 
-/// A projection: its own sources include a read-only one and no writable one.
+/// A projection: its own sources include a read-only one, and it has no writable one.
 fn is_projection_object(tree: &Tree, obj: NodeId) -> bool {
-    let (mut read_only, mut writable) = (false, false);
-    // ADR-0039: own: projection-ness is the entity's OWN declared source @kind.
-    for &c in tree.own_children(obj) {
-        let n = tree.node(c);
-        if n.type_name != TYPE_SOURCE || n.sub_type != SUB_RDB {
-            continue;
-        }
-        let kind = nonempty_attr(tree, c, ATTR_KIND).unwrap_or("table");
-        if READ_ONLY_KINDS.contains(&kind) {
-            read_only = true;
-        } else {
-            writable = true;
-        }
-    }
-    read_only && !writable
+    // ADR-0039: own: projection-ness is the object's OWN declared source @kind; an entity's
+    // writable table may be the one it inherits.
+    let own = tree.own_children(obj);
+    let is_entity = tree.node(obj).sub_type == SUB_ENTITY;
+    own.iter().any(|&c| source_is_read_only(tree, c))
+        && !own.iter().any(|&c| source_is_writable(tree, c))
+        && !(is_entity
+            && tree
+                .children(obj)
+                .iter()
+                .any(|&c| source_is_writable(tree, c)))
 }
 
 /// The junction shape faults rule (d) already reports, so rule (f) stays silent on them.

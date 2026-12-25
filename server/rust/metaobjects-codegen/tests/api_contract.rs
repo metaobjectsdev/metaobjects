@@ -4,8 +4,8 @@
 //! every scenario), and every scenario's requests are sent to it and checked against what the
 //! scenario expects.
 //!
-//! The Rust lane runs `core` (the root corpus), `declared-sort`, `write-through`, `secret-fields`, `list-query`,
-//! `key-types`, `guarded` and `rules` with its settings variants. The rest are on [`LEDGER`]: what
+//! The Rust lane runs `core` (the root corpus), `declared-sort`, `write-through`, `extended`,
+//! `secret-fields`, `list-query`, `key-types`, `guarded` and `rules` with its settings variants. The rest are on [`LEDGER`]: what
 //! each needs is a capability the Rust port does not have yet, and `docs/ports/rust.md` lists the
 //! same set.
 
@@ -115,6 +115,21 @@ pub const TABLES: &[(&str, &meta_store::Table)] = &[
 pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
     acme_orders_http::router(acme_orders_service::OrdersService::<_, ()>::new(pool), ())
 }
+"#;
+
+const EXTENDED_SCHEMA: &str = r#"CREATE TABLE "customers" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "orders" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    "customerId" INTEGER NOT NULL REFERENCES "customers" ("id"),
+    "note" TEXT
+);
+CREATE VIEW "v_order_listing" AS
+    SELECT o."id" AS "id", o."customerId" AS "customerId", o."note" AS "note",
+        c."name" AS "customerName"
+    FROM "orders" o LEFT OUTER JOIN "customers" c ON c."id" = o."customerId";
 "#;
 
 const SECRET_SCHEMA: &str = r#"CREATE TABLE "accounts" (
@@ -351,6 +366,19 @@ fn corpora() -> Vec<Corpus> {
             schema: CORE_SCHEMA,
             module: CORE_MODULE,
             crates: &["acme_blog_store", "acme_blog_service", "acme_blog_http"],
+        },
+        Corpus {
+            tag: "extended",
+            dir: "extended",
+            config: Some(ROOT_CONFIG),
+            scenarios: "extended/scenarios",
+            schema: EXTENDED_SCHEMA,
+            module: WRITE_THROUGH_MODULE,
+            crates: &[
+                "acme_orders_store",
+                "acme_orders_service",
+                "acme_orders_http",
+            ],
         },
         Corpus {
             tag: "write-through",

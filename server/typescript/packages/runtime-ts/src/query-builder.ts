@@ -1,11 +1,13 @@
 import type { ColumnNamingStrategy, ExprNode, MetaData } from "@metaobjectsdev/metadata";
 import {
-  TYPE_FIELD, TYPE_IDENTITY,
+  TYPE_FIELD, TYPE_IDENTITY, TYPE_ORIGIN,
   IDENTITY_SUBTYPE_PRIMARY,
   IDENTITY_ATTR_FIELDS,
-  OBJECT_SUBTYPE_REPORT,
+  OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_REPORT,
+  isReadOnlySource, isWritableSource,
   DEFAULT_COLUMN_NAMING_STRATEGY,
   FIELD_SUBTYPE_DURATION, FIELD_SUBTYPE_ENUM,
+  MetaSource, SOURCE_ATTR_SCHEMA, SOURCE_ROLE_PRIMARY,
   storedEnumValue, stringValueMapOf,
   resolveTableName, resolveTableSchema, resolveColumnName,
   durationToStoredMicros, formatPostgresInterval, parseDurationLiteral,
@@ -20,10 +22,36 @@ import type {
 
 export { resolveTableName } from "@metaobjectsdev/metadata";
 
-/** The relation an entity reads and writes: its table and, when its source declares one, its @schema. */
+/** The relation writes target: its primary table and, when its source declares one, its @schema. */
 export function tableTarget(entity: MetaData): TableTarget {
   const schema = resolveTableSchema(entity);
   return schema === undefined ? { table: resolveTableName(entity) } : { table: resolveTableName(entity), schema };
+}
+
+/**
+ * The relation reads select from: an own read-only source (`@role: primary` first, else an own
+ * `@role: replica` view on a write-through / extended entity) when declared, else `tableTarget`.
+ */
+export function readTableTarget(entity: MetaData): TableTarget {
+  const ownSources = entity.ownChildren().filter((c): c is MetaSource => c instanceof MetaSource && c.isReadOnly());
+  const readSource = ownSources.find((s) => s.role === SOURCE_ROLE_PRIMARY) ?? ownSources[0];
+  if (readSource !== undefined && readSource.physicalName !== "") {
+    const schema = readSource.attr(SOURCE_ATTR_SCHEMA);
+    return typeof schema === "string" && schema !== ""
+      ? { table: readSource.physicalName, schema }
+      : { table: readSource.physicalName };
+  }
+  return tableTarget(entity);
+}
+
+/** True when `entity` declares an own read-only source beside a writable table (write-through / extended). */
+export function hasOwnReadView(entity: MetaData): boolean {
+  // ADR-0039: own — the read view is classified by the source the object itself declares.
+  if (!entity.ownChildren().some(isReadOnlySource)) return false;
+  // ADR-0039: resolving for an entity, which may inherit its table through extends; own for any
+  // other object, whose read-only-ness no `extends` changes.
+  const sources = entity.subType === OBJECT_SUBTYPE_ENTITY ? entity.children() : entity.ownChildren();
+  return sources.some(isWritableSource);
 }
 
 export type Filter = Record<string, FilterValue> | { $and: Filter[] } | { $or: Filter[] };
@@ -72,6 +100,18 @@ function listFieldNames(entity: MetaData): string[] {
   // Effective children so a TPH subtype's column set is base fields + own.
   for (const child of entity.children()) {
     if (child.type === TYPE_FIELD) out.push(child.name);
+  }
+  return out;
+}
+
+/** Non-derived field names stored on the write table (excludes `origin.*` view-only fields). */
+export function listWritableFieldNames(entity: MetaData): string[] {
+  const out: string[] = [];
+  for (const child of entity.children()) {
+    if (child.type !== TYPE_FIELD) continue;
+    // ADR-0039 own (category 4): origin.* never inherits (ADR-0029).
+    if (child.ownChildren().some((c) => c.type === TYPE_ORIGIN)) continue;
+    out.push(child.name);
   }
   return out;
 }
@@ -286,7 +326,7 @@ export function buildSelectSpec(
   const orderBy = normalizeOrderBy(opts.orderBy, entity, strategy);
 
   const spec: SelectSpec = {
-    ...tableTarget(entity),
+    ...readTableTarget(entity),
     columns,
   };
   const where = filter !== undefined ? compileFilter(entity, filter, strategy, dialect) : null;
@@ -302,18 +342,34 @@ export function buildCountSpec(
   strategy: ColumnNamingStrategy = DEFAULT_COLUMN_NAMING_STRATEGY,
   dialect?: Dialect,
 ): CountSpec {
-  const spec: CountSpec = tableTarget(entity);
+  const spec: CountSpec = readTableTarget(entity);
   const where = filter !== undefined ? compileFilter(entity, filter, strategy, dialect) : null;
   if (where !== null) spec.where = where;
   return spec;
+}
+
+/** Drop ONLY declared derived (`origin.*`) fields from a write payload; unknown keys stay so `rowToColumns` rejects them. */
+export function stripDerivedFields(entity: MetaData, data: Row): Row {
+  const derived = new Set(
+    entity.children()
+      // ADR-0039 own (category 4): origin.* never inherits (ADR-0029).
+      .filter((c) => c.type === TYPE_FIELD && c.ownChildren().some((g) => g.type === TYPE_ORIGIN))
+      .map((c) => c.name),
+  );
+  if (derived.size === 0) return data;
+  const out: Row = {};
+  for (const [k, v] of Object.entries(data)) {
+    if (!derived.has(k)) out[k] = v;
+  }
+  return out;
 }
 
 export function buildInsertSpec(
   entity: MetaData, data: Row,
   strategy: ColumnNamingStrategy = DEFAULT_COLUMN_NAMING_STRATEGY,
 ): InsertSpec {
-  const values = rowToColumns(entity, data, strategy);
-  const allFields = listFieldNames(entity);
+  const values = rowToColumns(entity, stripDerivedFields(entity, data), strategy);
+  const allFields = listWritableFieldNames(entity);
   return {
     ...tableTarget(entity),
     values,
@@ -357,7 +413,7 @@ export function buildUpdateSpec(
   strategy: ColumnNamingStrategy = DEFAULT_COLUMN_NAMING_STRATEGY,
   scope?: DiscriminatorScope,
 ): UpdateSpec {
-  const values = rowToColumns(entity, data, strategy);
+  const values = rowToColumns(entity, stripDerivedFields(entity, data), strategy);
   const pkFields = resolvePkFields(entity);
   if (pkFields.length !== 1) {
     throw new MetadataError(
@@ -369,7 +425,7 @@ export function buildUpdateSpec(
     ...tableTarget(entity),
     values,
     where: byIdWhere(entity, id, scope, strategy),
-    returning: listFieldNames(entity).map((f) => columnOf(entity, f, strategy)),
+    returning: listWritableFieldNames(entity).map((f) => columnOf(entity, f, strategy)),
   };
 }
 
