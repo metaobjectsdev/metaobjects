@@ -9,7 +9,7 @@
 import { splitSqlStatements } from "@metaobjectsdev/migrate-ts";
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test";
 import {
-  buildExpectedSchema, collectUnmanagedNames, computeDriftFromActual, diff, emit, introspectPostgres, postgresViewReplaceProbe,
+  buildExpectedSchema, collectUnmanagedNames, computeDriftFromActual, diff, emit, introspectPostgres, postgresExprCanonProbe, postgresViewReplaceProbe,
   isViewRecreateOnly, type SchemaSnapshot,
 } from "@metaobjectsdev/migrate-ts";
 import { buildProjectionViews } from "@metaobjectsdev/codegen-ts";
@@ -77,7 +77,7 @@ async function applyRaw(text: string): Promise<void> {
 async function migrate(allow = {}) {
   const expected = expectedForRun();
   const unmanagedNames = collectUnmanagedNames(canonical);
-  const result = await diff({ expected, actual: await introspectPostgres(k), dialect: "postgres", viewReplaceProbe: postgresViewReplaceProbe(k), allow, unmanagedNames });
+  const result = await diff({ expected, actual: await introspectPostgres(k), dialect: "postgres", viewReplaceProbe: postgresViewReplaceProbe(k), exprCanonProbe: postgresExprCanonProbe(k), allow, unmanagedNames });
   expect(result.blocked).toEqual([]);
   const { up } = result.changes.length === 0 ? { up: "" } : emit(result.changes, { dialect: "postgres" });
   if (up.trim().length > 0) await applyRaw(up);
@@ -101,6 +101,7 @@ describe("D3 — a view recreated only around a column change is not drift (post
       { kind: "integer", bits: 64 };
     const drift = await computeDriftFromActual(actual, "postgres", canonical, {
       views: views(),
+      exprCanonProbe: postgresExprCanonProbe(k),
     });
     expect(drift.changes.map((c) => c.kind)).toEqual(["change-column-type"]);
     expect(drift.blocked.filter(isViewChange)).toEqual([]);
@@ -122,6 +123,7 @@ describe("D3 — a view recreated only around a column change is not drift (post
       actual: await introspectPostgres(k),
       dialect: "postgres",
       viewReplaceProbe: postgresViewReplaceProbe(k),
+      exprCanonProbe: postgresExprCanonProbe(k),
       unmanagedNames: collectUnmanagedNames(canonical),
     });
     expect(followup.changes).toEqual([]);

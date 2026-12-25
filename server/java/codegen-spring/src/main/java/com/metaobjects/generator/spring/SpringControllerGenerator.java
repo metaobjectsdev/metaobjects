@@ -2400,15 +2400,19 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         List<String> serverOwned = new ArrayList<>(serverOwnedOnCreate(entity));
         List<MetaField> databaseFilled = databaseFilledOnCreate(entity);
         if (serverOwned.isEmpty() && databaseFilled.isEmpty()) return;
-        w.text(databaseFilled.isEmpty() ? """
-            /** Components the server owns on create (primary key, @autoSet): a
-             *  @NotNull on one of these describes the RESPONSE shape and must not
-             *  reject a create body that legitimately omits it. */
-            """ : """
-            /** Components the server or the database fills on create (primary key,
-             *  @autoSet, @dbDefault): a @NotNull on one of these describes the RESPONSE
-             *  shape and must not reject a create body that legitimately omits it. */
-            """);
+        if (databaseFilled.isEmpty()) {
+            w.text("""
+                /** Components the server owns on create (primary key, @autoSet): a
+                 *  @NotNull on one of these describes the RESPONSE shape and must not
+                 *  reject a create body that legitimately omits it. */
+                """);
+        } else {
+            w.text("""
+                /** Components the server or the database fills on create (primary key,
+                 *  @autoSet, @dbDefault): a @NotNull on one of these describes the RESPONSE
+                 *  shape and must not reject a create body that legitimately omits it. */
+                """);
+        }
         for (MetaField f : databaseFilled) serverOwned.add(SpringNaming.recordComponentName(f.getName()));
         List<String> quoted = new ArrayList<>(serverOwned.size());
         for (String s : serverOwned) quoted.add('"' + s + '"');

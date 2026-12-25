@@ -45,6 +45,146 @@
             }
           ]
         }
+      },
+      {
+        "object.value": {
+          "name": "Point",
+          "children": [
+            {
+              "field.int": {
+                "name": "x"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "EveryType",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.boolean": {
+                "name": "fBoolean",
+                "@dbDefault": "1 = 1"
+              }
+            },
+            {
+              "field.currency": {
+                "name": "fCurrency",
+                "@dbDefault": "100 * 2"
+              }
+            },
+            {
+              "field.date": {
+                "name": "fDate",
+                "@dbDefault": "CURRENT_DATE"
+              }
+            },
+            {
+              "field.decimal": {
+                "name": "fDecimal",
+                "@dbDefault": "1.5 + 1"
+              }
+            },
+            {
+              "field.double": {
+                "name": "fDouble",
+                "@dbDefault": "random()"
+              }
+            },
+            {
+              "field.duration": {
+                "name": "fDuration",
+                "@dbDefault": "make_interval(days => 1)"
+              }
+            },
+            {
+              "field.enum": {
+                "name": "fEnum",
+                "@dbDefault": "upper('a')",
+                "@values": [
+                  "A",
+                  "B"
+                ]
+              }
+            },
+            {
+              "field.float": {
+                "name": "fFloat",
+                "@dbDefault": "random()"
+              }
+            },
+            {
+              "field.inet": {
+                "name": "fInet",
+                "@dbDefault": "inet_client_addr()"
+              }
+            },
+            {
+              "field.int": {
+                "name": "fInt",
+                "@dbDefault": "2 + 3"
+              }
+            },
+            {
+              "field.long": {
+                "name": "fLong",
+                "@dbDefault": "2 + 3"
+              }
+            },
+            {
+              "field.map": {
+                "name": "fMap",
+                "@dbDefault": "jsonb_build_object()",
+                "@valueType": "string"
+              }
+            },
+            {
+              "field.object": {
+                "name": "fObject",
+                "@dbDefault": "jsonb_build_object('x', 1)",
+                "@objectRef": "acme::defaults::Point"
+              }
+            },
+            {
+              "field.string": {
+                "name": "fString",
+                "@dbDefault": "upper('eu')"
+              }
+            },
+            {
+              "field.time": {
+                "name": "fTime",
+                "@dbDefault": "CURRENT_TIME"
+              }
+            },
+            {
+              "field.uri": {
+                "name": "fUri",
+                "@dbDefault": "lower('HTTPS://EXAMPLE.COM')"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "fUuid",
+                "@dbDefault": "gen_random_uuid()"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
       }
     ]
   }
