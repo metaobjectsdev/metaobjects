@@ -1,10 +1,9 @@
 // The golden deploy scripts run for real when MO_SYSTEMD_LIVE=1 (the `estate` lane), against a
 // throwaway container whose PID 1 is systemd (host/Dockerfile) and never against this machine.
 //
-// The container gets no privilege and nothing of the host's: no --privileged, no added capability,
-// no mount, private cgroups (writable inside it only), tmpfs for /run and /tmp, no published port.
-// The server's deploy.sh runs here and reaches it through an `ssh` of this test's own, first on
-// PATH, that is `docker exec` into that container; the workstation's runs inside it.
+// The container gets no privilege and nothing of the host's (host.ts). The server's deploy.sh runs here
+// and reaches it through an `ssh` of this test's own, first on PATH, that is `docker exec` into that
+// container; the workstation's runs inside it.
 //
 // The host already runs a PostgreSQL 18 cluster (on a tmpfs, durability off) that serves another
 // app's database. The resources' provision.sh scripts add the estate's database to it, and a SQLite
@@ -14,12 +13,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GOLDEN, LIVE } from "./golden.js";
+import { IMAGE, ok, run, startHost, type Result } from "./host.js";
 
-const IMAGE = "mo-systemd-host:test";
 const prefix = process.env["MO_SYSTEMD_LIVE_PREFIX"] ?? `mo-systemd-live-${process.pid}`;
 const container = `${prefix}-host`;
 const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-systemd-live-"));
@@ -31,21 +30,6 @@ const PGDATA = "/var/lib/postgresql/18/main";
 // The workstation's account (test/host/Dockerfile). The container has no user namespace, and the kernel
 // counts inotify instances per uid: a uid the machine's own login has can leave the user manager none.
 const KEEPER = 47011;
-
-interface Result {
-  readonly status: number | null;
-  readonly out: string;
-}
-
-function run(cmd: string, args: readonly string[], options: { input?: string | undefined; cwd?: string; env?: NodeJS.ProcessEnv } = {}): Result {
-  const r = spawnSync(cmd, args, { encoding: "utf8", ...options });
-  return { status: r.status, out: `${r.stdout}${r.stderr}` };
-}
-
-function ok(r: Result): string {
-  if (r.status !== 0) throw new Error(`exit ${r.status}:\n${r.out}`);
-  return r.out.trim();
-}
 
 const git = (...args: string[]): string =>
   ok(run("git", ["-c", "user.name=test", "-c", "user.email=test@lighthouse.example", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", repo, ...args]));
@@ -104,24 +88,7 @@ const releases = (): string[] => ok(inHost(`ls -A ${API}/releases`)).split("\n")
 
 beforeAll(async () => {
   if (!LIVE) return;
-  const dockerfile = join(import.meta.dir, "host");
-  // Run by its id: another checkout's run may give the tag to its own build at any moment.
-  ok(run("docker", ["build", "--quiet", "--tag", IMAGE, "--iidfile", join(scratch, "image"), dockerfile]));
-  const image = readFileSync(join(scratch, "image"), "utf8").trim();
-  ok(
-    run("docker", [
-      "run", "--detach", "--rm", "--name", container,
-      "--cap-drop", "MKNOD", "--cap-drop", "NET_RAW", "--cgroupns", "private", "--security-opt", "writable-cgroups=true",
-      "--tmpfs", "/run", "--tmpfs", "/run/lock", "--tmpfs", "/tmp", "--tmpfs", "/opt:mode=755,size=64m",
-      "--tmpfs", "/var/lib/postgresql:size=2g", "--env", "container=docker", image,
-    ]),
-  );
-  for (let i = 0; ; i++) {
-    const state = inHost("systemctl is-system-running").out.trim();
-    if (state === "running") break;
-    if (i === 60) throw new Error(`the container's systemd is "${state}":\n${inHost("systemctl --failed --no-pager").out}`);
-    await Bun.sleep(500);
-  }
+  await startHost(container, scratch, ["--rm", "--tmpfs", "/opt:mode=755,size=64m", "--tmpfs", "/var/lib/postgresql:size=2g"]);
   // The cluster the host already runs: its administrator is postgres over the local socket (and
   // keeper, the workstation's account, may act as it), apps log in with a password over TCP.
   ok(
@@ -139,9 +106,6 @@ beforeAll(async () => {
   // And another app's database in it, which nothing here may touch.
   sql("CREATE ROLE harbour_app LOGIN PASSWORD 'theirs';\nCREATE DATABASE harbour OWNER harbour_app;\n");
   sql("SET ROLE harbour_app;\nCREATE TABLE berths (id int PRIMARY KEY, name text);\nINSERT INTO berths VALUES (1, 'north'), (2, 'south');\n", "harbour");
-  mkdirSync(join(scratch, "bin"));
-  writeFileSync(join(scratch, "bin/ssh"), `#!/bin/sh\nwhile [ "$1" = -o ]; do shift 2; done\n[ "$1" = deploy@beacon-01.lighthouse.example ] || exit 64\nshift\nexec docker exec -i ${container} bash -c "$*"\n`);
-  chmodSync(join(scratch, "bin/ssh"), 0o755);
   cpSync(GOLDEN, repo, { recursive: true });
   cpSync(join(import.meta.dir, "host/app"), join(repo, "app"), { recursive: true });
   git("init", "--quiet");

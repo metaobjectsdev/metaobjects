@@ -98,6 +98,7 @@ deploy/<platform>/
     ├── wrangler.sh               wrangler as the narrow deploy token, the global-key variables unset
     ├── deploy.sh                 bash deploy.sh <environment>
     ├── sync-secrets.sh           copies each secret from its Infisical store to Cloudflare
+    ├── control.sh                status and logs; not tried on Cloudflare
     └── doctor.sh                 keys, secrets, the configuration and the hosts, by name only
 .claude/skills/<platform>-<system>-<app>/SKILL.md   how an agent deploys with them
 ```
@@ -126,6 +127,21 @@ schema.
 **Hand edits are kept.** A key the model does not hold (a rate limiting binding, `observability`,
 `placement`, a service binding, a second custom domain) is added by hand to the block it applies to;
 `meta gen` keeps it by its three-way merge, and `unexpressed.md` lists each with the step.
+
+## Look
+
+`bash control.sh <environment> status` says whether the Worker or Pages project is deployed and whether each of
+its domains answers. `bash control.sh <environment> logs --follow` shows its log while it is written. Both only
+read, through `wrangler.sh` ([deployments](https://developers.cloudflare.com/workers/wrangler/commands/workers/),
+[tail](https://developers.cloudflare.com/workers/observability/logs/real-time-logs/)). Exit 0 means it is
+deployed and healthy or the word worked, 1 that it is not, 2 wrong use or that Cloudflare cannot do it.
+
+**Neither has been tried on Cloudflare.** They follow its documentation, and the tests run them against a stand-in.
+
+`start`, `stop` and `restart` say that Cloudflare does this itself, and exit 2. Nothing there is a process:
+Cloudflare runs the code when a request, a queue or a schedule calls it, for as long as it is deployed. A
+Worker's cron job therefore keeps its schedule. `logs` without `--follow` exits 2 too, because `wrangler` shows
+a log only while it is written.
 
 ## Which release is running
 

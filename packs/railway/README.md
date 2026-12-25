@@ -91,6 +91,7 @@ deploy/<platform>/
     ├── sync-secrets.sh            copies each key from its Infisical store to Railway
     ├── provision.sh               sets up each database's roles, schemas and passwords
     ├── provision/<database>.sql   the delivery pack's script for each database
+    ├── control.sh                 starts, stops, restarts and shows the services; not tried on Railway
     └── doctor.sh                  keys, variables, the plan and the health paths, by name only
 .claude/skills/<platform>-<project>/SKILL.md   how an agent deploys with them, and the rules it keeps
 ```
@@ -122,6 +123,32 @@ services again; an upload has just been deployed.
 variable an app needs that no grant or API gives it belongs under `variables` in the settings.
 
 **A kept name is a kept service.** Railway matches services and databases by name.
+
+## Start, stop and look
+
+`bash control.sh <environment> start|stop|restart|status|logs [<service>] [--follow]` runs what `deploy.sh`
+deployed, through Railway's own commands. It needs `railway` (logged in), `jq` and `curl`. Exit 0 means the
+services run and are healthy or the word worked, 1 that they do not, 2 wrong use or that Railway cannot do it.
+
+**None of these words has been tried on Railway.** They follow its documentation, and the tests run them
+against a stand-in.
+
+| Word | Runs | What Railway's documentation leaves open |
+|---|---|---|
+| `stop` | [`railway down`](https://docs.railway.com/cli/down), which removes the latest successful deployment | Whether an older deployment can take its place |
+| `start` | [`railway redeploy`](https://docs.railway.com/cli/redeploy), when nothing serves | Whether it works after `down`. If not, run `deploy.sh <environment> --redeploy` |
+| `restart` | [`railway restart`](https://docs.railway.com/cli/restart), which does not build again | |
+| `status` | [`railway deployment list`](https://docs.railway.com/cli/deployment), then the health page of each public service | |
+| `logs` | [`railway logs`](https://docs.railway.com/cli/logs); `--follow` takes one service at a time | |
+
+- **`status` and `logs` change nothing on Railway.** Like the other scripts, they link this directory to the
+  project and environment first, which the `railway` CLI records on your machine.
+- **A push to a connected branch is a deploy**, so it starts a stopped service again.
+- **The stop time** (`@drainSeconds`, Railway's `drainingSeconds`) is documented for a deployment that a new one
+  replaces. Railway does not say whether `down` and `restart` keep to it.
+- **A scheduled job**: `stop` removes its deployment, and Railway does not document what that does to its
+  schedule. `restart` leaves a job alone. Look at `status`.
+- **The project's databases and caches** are left alone by every word.
 
 ## Schedules
 

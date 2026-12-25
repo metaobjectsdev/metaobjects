@@ -28,6 +28,11 @@ A hand edit to wrangler.jsonc for what the model does not say, such as a rate li
 2. `bash deploy/cloudflare/desk-admin/deploy.sh <environment>`.
 3. `bash deploy/cloudflare/desk-admin/doctor.sh <environment>` again. Every line should be `ok`.
 
+## Look
+
+`bash deploy/cloudflare/desk-admin/control.sh <environment> status` says whether it is deployed and its domains answer; `logs --follow` shows
+its log as it is written. Both only read. There is nothing to start or stop: Cloudflare runs it when it is called, for as long as it is deployed.
+
 ## Rules
 
 - Never print a secret value, put one on a command line, or paste one into a file.

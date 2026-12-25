@@ -19,6 +19,7 @@ RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"
 export RELEASE_VERSION RELEASE_COMMIT RELEASE_REPOSITORY RELEASE_DEPLOY_COMMIT
 
 name=pilot-production-pilot-01
+compose() { docker compose "$@"; }
 
 # A health page is asked on the machine Docker runs on, where its port is open on 127.0.0.1: this one, or the one
 # Docker is reached on over ssh. The image needs no program for it.
@@ -44,7 +45,7 @@ on_docker_host sh -c 'command -v curl' >/dev/null || {
 
 # Each running copy of a service, one a line: its container and when that started.
 running() { # <service>
-  docker compose ps --quiet "$1" | while read -r id; do
+  compose ps --quiet "$1" | while read -r id; do
     docker inspect --format '{{if eq .State.Status "running"}}{{.Id}} {{.State.StartedAt}}{{end}}' "$id" 2>/dev/null || true
   done | sed '/^$/d'
 }
@@ -84,7 +85,7 @@ healthy() { # <service> <copies> <seconds it may take> <port or -> <path>
       else
         echo "$name: service $1 was not healthy within $3 seconds (GET $5 on port $4: ${code:-no answer})" >&2
       fi
-      docker compose logs --no-color --tail 20 "$1" >&2 || true
+      compose logs --no-color --tail 20 "$1" >&2 || true
       return 1
     fi
     sleep 1
@@ -98,6 +99,8 @@ PILOT_GAUGE_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pil
 export PILOT_GAUGE_IMAGE
 
 docker compose up -d
+# control.sh stop turns these restart rules off, and Compose does not put one back on a container it keeps.
+docker compose ps --all --quiet board-worker | while read -r id; do docker update --restart on-failure "$id"; done >/dev/null
 healthy board 1 10 8080 /health
 healthy board-worker 1 60 -
 healthy gauge 1 60 -

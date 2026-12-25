@@ -189,7 +189,7 @@ function pilotWith(...edits: (readonly [string, string])[]) {
 
 test("a web part and a worker are two services of one image, each with its own command, port, stop time and restart rule", async () => {
   const { board, "board-worker": worker } = servicesIn(composeTree(await pilot(), await pilotSettings()));
-  expect(board).toMatchObject({ entrypoint: ["/bin/sh", "-c"], command: ["exec python3 -u /app/server.py 8080"], ports: ["127.0.0.1:8080:8080"], stop_grace_period: "5s", restart: "always" });
+  expect(board).toMatchObject({ entrypoint: ["/bin/sh", "-c"], command: ["exec python3 -u /app/server.py 8080"], ports: ["127.0.0.1:8080:8080"], stop_grace_period: "5s", restart: "unless-stopped" });
   expect(worker).toMatchObject({ command: ['exec python3 -u /app/worker.py "100%" "$$RELEASE_APP"'], stop_grace_period: "20s", restart: "on-failure" });
   expect(worker!.ports).toBeUndefined();
 });
@@ -282,4 +282,10 @@ test("a Dockerfile the model names is built from the project's root with no argu
   expect(at("build.sh")).toContain("      set -- --file 'docker/it'\\''s.Dockerfile' -- 'web app'\n");
   expect(at("build.sh")).toContain("    image=${TIDES_WEB_IMAGE:?the image to build, with its tag}\n");
   expect(at("deploy.sh")).toContain('pin --check production "${TIDES_WEB_IMAGE:?}")');
+});
+
+test.each(["$(touch x)", "a;b", "`id`", "a b", "../x", "-x"])("a process called %p is refused: services and scripts carry its name", async (name) => {
+  const root = await pilotWith(["                    name: worker\n", `                    name: ${JSON.stringify(name)}\n`]);
+  const settings = await pilotSettings();
+  expect(() => composeTree(root, settings)).toThrow("would name a project, service or process");
 });

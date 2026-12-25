@@ -158,6 +158,7 @@ export {
   stampFrom,
   type StampFile,
 } from "./stamp.js";
+export { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_NAME, CONTROL_ROW_SH, CONTROL_ROWS_SH, FILE_CONTROL, STAYS_STOPPED, controlUsage } from "./control.js";
 export { PRODUCTS, productFacts, type ProductCapability, type ProductFacts } from "./products.js";
 
 export { DELIVERY_DEFINITION };

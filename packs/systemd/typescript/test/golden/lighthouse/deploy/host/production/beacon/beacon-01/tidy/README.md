@@ -38,6 +38,18 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 `*/15 3 1,15 * 1` in UTC, as `beacon-production-tidy.timer`. A run that is still going when the next is due is not started twice, and a run missed while the host was off is not made up.
 
+## Start, stop and look
+
+```bash
+bash control.sh status             # each process, its health and the release
+bash control.sh stop               # start and restart too; add a process name for one
+bash control.sh logs [--follow]
+```
+
+The processes are `run`. It needs only bash and ssh here, and nothing on the host that deploy.sh did not. `status` and `logs` only read. It exits 0 when the app runs and is healthy or the word worked, 1 when not, 2 for wrong use.
+
+`stop` stops the schedule and a run in hand, which gets systemd's own 90 seconds to finish. No run starts until `start` or the next deploy, also after a reboot. `restart` restarts the schedule and leaves a run in hand alone.
+
 ## What is running
 
 `/opt/apps/beacon-production-tidy/current/.release/release.env` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (`RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT`, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT`).
@@ -46,11 +58,4 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 ```bash
 ssh deploy@beacon-01.lighthouse.example sh -s -- show file /opt/apps/beacon-production-tidy/current/.release < ../../../../../stamp.sh
-```
-
-The state and the log:
-
-```bash
-systemctl status beacon-production-tidy.timer
-journalctl --unit beacon-production-tidy.service
 ```

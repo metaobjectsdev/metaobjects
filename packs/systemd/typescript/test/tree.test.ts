@@ -1,6 +1,6 @@
 // systemdTree's refusals and rules that the golden tree does not show on its own.
 import { expect, test } from "bun:test";
-import { ERR_SYSTEMD_SCHEDULE, ERR_SYSTEMD_SETTING, ERR_SYSTEMD_UNIT_CLASH, SystemdError, systemdTree, type HostFile } from "../src/index.js";
+import { ERR_SYSTEMD_NAME, ERR_SYSTEMD_SCHEDULE, ERR_SYSTEMD_SETTING, ERR_SYSTEMD_UNIT_CLASH, SystemdError, systemdTree, type HostFile } from "../src/index.js";
 import { SETTINGS, YAML, lighthouse, settingsFrom } from "./lighthouse.js";
 
 /** `text` with one piece replaced, which has to be there. */
@@ -150,4 +150,10 @@ test("production is checked in every deploy.sh, and a release tag only where the
   const asked = await tree(YAML, edit(SETTINGS, '"tag": "1.4.0"', '"tag": "1.4.0", "requireReleaseTag": true'));
   expect(script(asked, "tiles")).toContain("CHECKS=(--check production --require-tag)");
   expect(script(asked, "api")).toContain("CHECKS=(--check production)");
+});
+
+test.each(["$(touch x)", "a;b", "`id`", "a b", "../x", "-x"])("a process called %p is refused: units and scripts carry its name", async (name) => {
+  const e = await refusal(edit(YAML, "                    name: worker\n", `                    name: ${JSON.stringify(name)}\n`), SETTINGS);
+  expect(e.code).toBe(ERR_SYSTEMD_NAME);
+  expect(e.message).toContain(`${name}": units and scripts carry these names`);
 });

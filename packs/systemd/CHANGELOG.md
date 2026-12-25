@@ -11,6 +11,13 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   image's is its version label when it has one.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 
+- **New: `control.sh`.** `start`, `stop`, `restart`, `status` and `logs` for an app that `deploy.sh`
+  deployed, or for one of its processes. A stopped app, its scheduled jobs included, stays stopped after a
+  reboot, until `start` or the next deploy. It needs no MetaObjects and no Node on the host. Each release
+  gains `.release/processes`, so an app deployed before this needs one deploy before `control.sh` can act on it.
+- **Refused: a name that a unit or a script cannot carry** (`ERR_SYSTEMD_NAME`), such as a process called `$(reboot)`.
+- **`@drainSeconds: 0` ends a process at once.** It was written as `TimeoutStopSec=0`, which systemd reads as no limit.
+
 - **`deploy.sh` can send the metadata snapshot.** When the settings have a `snapshotServer`, the last step
   sends the [metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
   to it once the deployment has succeeded. Whatever goes wrong there is a warning, and the script still

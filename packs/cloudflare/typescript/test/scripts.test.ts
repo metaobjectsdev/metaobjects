@@ -6,7 +6,8 @@
 //             `--only` name a value of its own (`value-of-<NAME>`; empty for $STUB_EMPTY), but
 //             $STUB_MISSING, then runs the command
 //   npx       logs its arguments, its environment and its stdin; `secret list` and
-//             `pages secret list` list the names as wrangler prints them
+//             `pages secret list` list the names as wrangler prints them; `deployments status` and
+//             `pages deployment list` say there is one (the latter prints $STUB_DEPLOYMENTS)
 //   curl      fails when $STUB_CURL_FAIL is 1
 //   npm       logs its arguments and the environment it builds in
 // jq is the real one: the doctor reads the stubs' JSON through it.
@@ -57,6 +58,8 @@ echo "npx $*" >> "$STUB_DIR/npx.log"
 env | sort > "$STUB_DIR/npx.env"
 cat >> "$STUB_DIR/npx.stdin"
 case "$*" in
+  *" deployments status "*) printf '{"created_on":"2026-01-02T03:04:05Z"}' ;;
+  *" pages deployment list "*) printf '%s' "\${STUB_DEPLOYMENTS:-[1]}" ;;
   *" secret list"*" --format json")
     out="[" sep=""
     one() { out="$out$sep{\\"name\\":\\"$n\\",\\"type\\":\\"secret\\"}"; sep=","; }
@@ -386,5 +389,47 @@ describe("a Worker's doctor.sh", () => {
     ]);
     const down = run(dir, `${TRIPS}/doctor.sh`, ["production"], { STUB_CURL_FAIL: "1" });
     expect({ status: down.status, findings: findings(down) }).toEqual({ status: 1, findings: ["FAIL https://trips.example.com/health does not answer 2xx"] });
+  });
+});
+
+describe("control.sh", () => {
+  test("start, stop and restart are Cloudflare's own, wrong use is refused, and nothing is called", () => {
+    const dir = stage("waypost", [TRIPS_TOKEN]);
+    for (const args of [["production", "start"], ["production", "stop"], ["production", "restart"]]) {
+      const r = run(dir, `${TRIPS}/control.sh`, args);
+      expect({ status: r.status, npx: r.calls("npx") }).toEqual({ status: 2, npx: [] });
+      expect(r.stderr).toContain("Cloudflare does this itself");
+    }
+    for (const args of [[], ["production"], ["production", "pause"], ["elsewhere", "status"], ["production", "status", "$(touch pwned)"], ["production", "logs"]]) {
+      const r = run(dir, `${TRIPS}/control.sh`, args);
+      expect({ args, status: r.status, npx: r.calls("npx") }).toEqual({ args, status: 2, npx: [] });
+    }
+  });
+
+  doctorTest("status of a Worker reads its deployment and asks its domain", () => {
+    const dir = stage("waypost", [TRIPS_TOKEN]);
+    const ok = run(dir, `${TRIPS}/control.sh`, ["production", "status"]);
+    expect({ status: ok.status, stderr: ok.stderr }).toEqual({ status: 0, stderr: "" });
+    expect(ok.stdout).toContain("since 2026-01-02T03:04:05Z  https://trips.example.com/health answers");
+    expect(ok.calls("npx")).toEqual([`npx --yes wrangler@${W} deployments status --config ${TRIPS}/wrangler.jsonc --json`]);
+    const down = run(dir, `${TRIPS}/control.sh`, ["production", "status"], { STUB_CURL_FAIL: "1" });
+    expect(down.status).toBe(1);
+    expect(down.stdout).toContain("https://trips.example.com/health does not answer 2xx");
+  });
+
+  doctorTest("status of a Pages project is 1 when nothing is deployed", () => {
+    const dir = stage("waypost", [TRIPS_TOKEN]);
+    const ok = run(dir, `${DOCS}/control.sh`, ["production", "status"]);
+    expect({ status: ok.status, stderr: ok.stderr }).toEqual({ status: 0, stderr: "" });
+    expect(ok.calls("npx")).toEqual([`npx --yes wrangler@${W} pages deployment list --project-name docs --environment production --json`]);
+    const none = run(dir, `${DOCS}/control.sh`, ["production", "status"], { STUB_DEPLOYMENTS: "[]" });
+    expect(none.status).toBe(1);
+    expect(none.stdout).toContain("it has no deployment: run deploy.sh");
+  });
+
+  test("logs --follow tails", () => {
+    const dir = stage("waypost", [TRIPS_TOKEN]);
+    expect(run(dir, `${TRIPS}/control.sh`, ["production", "logs", "--follow"]).calls("npx")).toEqual([`npx --yes wrangler@${W} tail --config ${TRIPS}/wrangler.jsonc`]);
+    expect(run(dir, `${DOCS}/control.sh`, ["production", "logs", "--follow"]).calls("npx")).toEqual([`npx --yes wrangler@${W} pages deployment tail --project-name docs --environment production`]);
   });
 });
