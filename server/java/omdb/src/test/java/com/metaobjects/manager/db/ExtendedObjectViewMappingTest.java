@@ -87,13 +87,24 @@ public class ExtendedObjectViewMappingTest {
         }
         """;
 
+    /** The same pair with a stored base: the extension adds only its view and inherits the table. */
+    private static final String VIEW_ONLY_MODEL = MODEL
+        .replace("\"abstract\": true,", "")
+        .replace("{ \"field.string\": { \"name\": \"orderNumber\"",
+            "{ \"source.rdb\": { \"@table\": \"orders\" } }, { \"field.string\": { \"name\": \"orderNumber\"")
+        .replace("{ \"source.rdb\": { \"@role\": \"primary\", \"@table\": \"orders\" } },", "");
+
     private static MetaRoot loadModel() throws Exception {
+        return loadModel(MODEL);
+    }
+
+    private static MetaRoot loadModel(String model) throws Exception {
         MetaDataLoader loader = new MetaDataLoader(
             LoaderOptions.create(false, false, true),
             MetaDataLoader.SUBTYPE_MANUAL,
             "extended_object_view_mapping_" + System.nanoTime());
         loader.init();
-        loader.load(List.of(new InMemoryStringSource(MODEL, "model.json")));
+        loader.load(List.of(new InMemoryStringSource(model, "model.json")));
         return loader.getRoot();
     }
 
@@ -112,7 +123,18 @@ public class ExtendedObjectViewMappingTest {
 
     @Test
     public void readsThroughReplicaViewAndWritesToBaseTable() throws Exception {
-        MetaRoot root = loadModel();
+        assertReadsViewAndWritesTable(loadModel());
+    }
+
+    @Test
+    public void anExtensionThatAddsOnlyTheViewWritesTheInheritedTable() throws Exception {
+        MetaRoot root = loadModel(VIEW_ONLY_MODEL);
+        assertEquals("the extension declares only its view", 1,
+            findObject(root, "OrderExtended").getSources(false).size());
+        assertReadsViewAndWritesTable(root);
+    }
+
+    private static void assertReadsViewAndWritesTable(MetaRoot root) {
         MetaObject orderExt = findObject(root, "OrderExtended");
         SimpleMappingHandlerDB handler = new SimpleMappingHandlerDB();
 
