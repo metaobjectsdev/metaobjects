@@ -1,5 +1,6 @@
 package acme.shop;
 
+import com.metaobjects.generator.spring.runtime.ListMarker;
 import com.metaobjects.generator.spring.runtime.ListQuery;
 import com.metaobjects.generator.spring.runtime.ListQueryParser;
 import com.metaobjects.generator.spring.runtime.ListQueryRules;
@@ -40,6 +41,9 @@ public class OrderSummaryController {
             List.of("id", "total", "placedOn"),
             Map.ofEntries());
 
+    private static final List<String> IDENTITY_FIELDS = List.of("id");
+    private static final Set<String> NON_NULL_FIELDS = Set.of("id", "total", "placedOn");
+
     private final OrderSummaryRepository repository;
 
     public OrderSummaryController(OrderSummaryRepository repository) {
@@ -55,18 +59,36 @@ public class OrderSummaryController {
             return ResponseEntity.badRequest().body(parsed.error());
         }
         ListQuery query = parsed.query();
+        if (IDENTITY_FIELDS.isEmpty() && (query.withNext() || query.after() != null)) {
+            return ResponseEntity.badRequest().body(ListQueryParser.noIdentity(query.after() != null ? "after" : "withNext"));
+        }
+        List<ListQuery.Sort> effectiveSort = ListQueryParser.effectiveSort(query.sort(), IDENTITY_FIELDS);
+        List<Object> afterValues = null;
+        if (query.after() != null) {
+            afterValues = ListMarker.decode(query.after(), effectiveSort, NON_NULL_FIELDS, LIST_RULES);
+            if (afterValues == null) {
+                return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(query.after()));
+            }
+        }
+        query = query.withSortAndAfter(effectiveSort, afterValues);
         if (query.limit() != null && query.limit() > 1000) {
             return ResponseEntity.badRequest().body(Map.of("error", "limit_too_large", "maxLimit", 1000, "message", "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."));
         }
         int actualLimit = query.limit() != null ? query.limit().intValue() : 50;
         int actualOffset = query.offset() != null ? (int) Math.min(query.offset(), Integer.MAX_VALUE) : 0;
-        query = query.page(actualLimit, actualOffset);
-        List<OrderSummaryDto> rows = repository.list(query);
-        if (withCount != null && withCount == 1) {
-            long total = repository.count(query);
-            return ResponseEntity.ok(Map.of("rows", rows, "total", total));
+        boolean wantNext = query.withNext() || query.after() != null;
+        boolean needMore = query.withMore() || wantNext;
+        int fetchLimit = (needMore && actualLimit > 0) ? actualLimit + 1 : actualLimit;
+        List<OrderSummaryDto> fetched = repository.list(query.page(fetchLimit, actualOffset));
+        boolean hasMore = needMore && fetched.size() > actualLimit;
+        List<OrderSummaryDto> rows = hasMore ? fetched.subList(0, actualLimit) : fetched;
+        boolean wantCount = withCount != null && withCount == 1;
+        if (!wantCount && !query.withMore() && !wantNext) {
+            return ResponseEntity.ok(rows);
         }
-        return ResponseEntity.ok(rows);
+        Long total = wantCount ? repository.count(query.withoutAfter()) : null;
+        String next = wantNext ? (hasMore && !rows.isEmpty() ? ListMarker.encode(rows.get(rows.size() - 1), effectiveSort) : null) : null;
+        return ResponseEntity.ok(ListMarker.pageBody(rows, total, query.withMore() ? hasMore : null, wantNext, next));
     }
 
     @GetMapping("/{id}")

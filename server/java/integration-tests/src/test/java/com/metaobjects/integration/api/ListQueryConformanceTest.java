@@ -75,12 +75,22 @@ final class ListQueryConformanceTest {
             out.put("search", Map.of("term", query.search().term(), "fields", query.search().fields()));
         }
         if (!query.sort().isEmpty()) {
-            // The grammar gives one sort key, which the corpus writes as one object.
             ListQuery.Sort sort = query.sort().get(0);
             out.put("sort", Map.of("field", sort.field(), "order", sort.order()));
+            if (query.sort().size() > 1) {
+                List<Map<String, String>> thenBy = new ArrayList<>();
+                for (int i = 1; i < query.sort().size(); i++) {
+                    ListQuery.Sort s = query.sort().get(i);
+                    thenBy.add(Map.of("field", s.field(), "order", s.order()));
+                }
+                out.put("thenBy", thenBy);
+            }
         }
         if (query.limit() != null) out.put("limit", query.limit());
         if (query.offset() != null) out.put("offset", query.offset());
+        if (query.withMore()) out.put("withMore", true);
+        if (query.withNext()) out.put("withNext", true);
+        if (query.after() != null) out.put("after", query.after());
         return out;
     }
 

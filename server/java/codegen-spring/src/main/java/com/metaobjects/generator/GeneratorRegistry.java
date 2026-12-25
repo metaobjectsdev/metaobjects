@@ -284,7 +284,7 @@ public final class GeneratorRegistry {
      *  {@code REGISTRY}: static initializers run in order. */
     private static final List<String> ROUTES_RUNTIME = List.of(
             "CanonicalDecimal", "CanonicalDuration", "ConstraintErrors", "FieldRule",
-            "FilterPredicate", "FilterValueFormat", "ListQuery", "ListQueryParser",
+            "FilterPredicate", "FilterValueFormat", "ListMarker", "ListQuery", "ListQueryParser",
             "ListQueryRules", "ListQuerySql", "PatchValidationException", "PermissionRequest",
             "RecordComponentNames", "ReportExport", "ServiceRefusal", "UnknownBodyKeys",
             "UnreadableBody", "ValidationIssues");

@@ -1,5 +1,6 @@
 package acme.shop;
 
+import com.metaobjects.generator.spring.runtime.ListMarker;
 import com.metaobjects.generator.spring.runtime.ListQuery;
 import com.metaobjects.generator.spring.runtime.ListQueryParser;
 import com.metaobjects.generator.spring.runtime.ListQueryRules;
@@ -39,6 +40,9 @@ public class CustomerStatusTotalsController {
             List.of("status", "customers", "activeCustomers"),
             Map.ofEntries());
 
+    private static final List<String> IDENTITY_FIELDS = List.of();
+    private static final Set<String> NON_NULL_FIELDS = Set.of("status", "customers", "activeCustomers");
+
     private final CustomerStatusTotalsRepository repository;
 
     public CustomerStatusTotalsController(CustomerStatusTotalsRepository repository) {
@@ -74,6 +78,9 @@ public class CustomerStatusTotalsController {
         ListQueryParser.Result parsed = ListQueryParser.parseWithoutPage(request.getQueryString(), LIST_RULES);
         if (parsed.error() != null) {
             return ResponseEntity.badRequest().body(parsed.error());
+        }
+        if (parsed.query().withNext() || parsed.query().after() != null) {
+            return ResponseEntity.badRequest().body(ListQueryParser.noIdentity(parsed.query().after() != null ? "after" : "withNext"));
         }
         ListQuery query = parsed.query().page(requestedLimit != null ? requestedLimit : maxRows + 1, actualOffset);
         List<CustomerStatusTotalsDto> rows = repository.list(query);

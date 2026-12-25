@@ -21,7 +21,7 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
 
     /** Render with every operand bound as parsed. */
     public static ListQuerySql of(ListQuery query, Map<String, String> columns) {
-        return of(query, columns, Map.of());
+        return of(query, columns, Map.of(), java.util.Set.of());
     }
 
     /**
@@ -30,6 +30,16 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
      */
     public static ListQuerySql of(ListQuery query, Map<String, String> columns,
                                   Map<String, Function<Object, Object>> stored) {
+        return of(query, columns, stored, java.util.Set.of());
+    }
+
+    /**
+     * Render {@code query} with optional {@code nonNullFields} (used to simplify ASC keyset arms
+     * on non-nullable columns so Postgres can use plain index range scans).
+     */
+    public static ListQuerySql of(ListQuery query, Map<String, String> columns,
+                                  Map<String, Function<Object, Object>> stored,
+                                  java.util.Set<String> nonNullFields) {
         List<Object> params = new ArrayList<>();
         List<String> conditions = new ArrayList<>();
         if (query.filter() != null) conditions.add(condition(query.filter(), columns, stored, params));
@@ -41,6 +51,9 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
             }
             conditions.add("(" + String.join(" OR ", matches) + ")");
         }
+        if (query.afterValues() != null && !query.sort().isEmpty()) {
+            conditions.add(keysetCondition(query.sort(), query.afterValues(), columns, stored, nonNullFields, params));
+        }
         List<String> order = new ArrayList<>();
         for (ListQuery.Sort key : query.sort()) {
             // Nulls sort as larger than any value.
@@ -49,6 +62,53 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
         }
         return new ListQuerySql(String.join(" AND ", conditions), Collections.unmodifiableList(params),
             String.join(", ", order));
+    }
+
+    private static String keysetCondition(List<ListQuery.Sort> sort, List<Object> values,
+                                          Map<String, String> columns,
+                                          Map<String, Function<Object, Object>> stored,
+                                          java.util.Set<String> nonNullFields,
+                                          List<Object> params) {
+        List<String> disjuncts = new ArrayList<>();
+        for (int i = 0; i < sort.size(); i++) {
+            ListQuery.Sort key = sort.get(i);
+            boolean desc = ListQuery.DESC.equals(key.order());
+            Object val = values.get(i);
+            if (!desc && val == null) continue; // ASC NULLS LAST: nothing strictly greater than NULL
+
+            List<String> parts = new ArrayList<>(i + 1);
+            for (int j = 0; j < i; j++) {
+                String pField = sort.get(j).field();
+                String pCol = column(columns, pField);
+                Object pVal = values.get(j);
+                if (pVal == null) {
+                    parts.add(pCol + " IS NULL");
+                } else {
+                    parts.add(pCol + " = ?");
+                    params.add(stored.getOrDefault(pField, Function.identity()).apply(pVal));
+                }
+            }
+
+            String col = column(columns, key.field());
+            if (desc && val == null) {
+                parts.add(col + " IS NOT NULL");
+            } else {
+                Object bound = stored.getOrDefault(key.field(), Function.identity()).apply(val);
+                if (!desc) {
+                    params.add(bound);
+                    if (nonNullFields != null && nonNullFields.contains(key.field())) {
+                        parts.add(col + " > ?");
+                    } else {
+                        parts.add("(" + col + " > ? OR " + col + " IS NULL)");
+                    }
+                } else {
+                    params.add(bound);
+                    parts.add(col + " < ?");
+                }
+            }
+            disjuncts.add("(" + String.join(" AND ", parts) + ")");
+        }
+        return disjuncts.isEmpty() ? "FALSE" : "(" + String.join(" OR ", disjuncts) + ")";
     }
 
     /**

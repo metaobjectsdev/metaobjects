@@ -6,13 +6,26 @@ import java.util.List;
 /**
  * A parsed list query: what a list route was asked for, free of any query library.
  *
- * @param filter the condition tree, or null when the request filtered on nothing
- * @param search the {@code ?search=} term and the fields it matches, or null
- * @param sort   the sort keys, most significant first; empty when the request named none
- * @param limit  the page size, or null when the request named none
- * @param offset the rows to skip, or null when the request named none
+ * @param filter      the condition tree, or null when the request filtered on nothing
+ * @param search      the {@code ?search=} term and the fields it matches, or null
+ * @param sort        the sort keys, most significant first; empty when the request named none
+ * @param limit       the page size, or null when the request named none
+ * @param offset      the rows to skip, or null when the request named none
+ * @param withMore    whether {@code withMore=1} was asked
+ * @param withNext    whether {@code withNext=1} was asked
+ * @param after       the raw {@code ?after=} marker, or null
+ * @param afterValues the decoded marker values matching {@code sort}, or null when no marker is active
  */
-public record ListQuery(Node filter, Search search, List<Sort> sort, Long limit, Long offset) {
+public record ListQuery(
+        Node filter,
+        Search search,
+        List<Sort> sort,
+        Long limit,
+        Long offset,
+        boolean withMore,
+        boolean withNext,
+        String after,
+        List<Object> afterValues) {
 
     public static final String ASC = "asc";
     public static final String DESC = "desc";
@@ -29,11 +42,18 @@ public record ListQuery(Node filter, Search search, List<Sort> sort, Long limit,
 
     public ListQuery {
         sort = sort == null ? List.of() : List.copyOf(sort);
+        // afterValues may hold null elements (for nullable sort columns), so keep an unmodifiable list rather than List.copyOf.
+        afterValues = afterValues == null ? null : java.util.Collections.unmodifiableList(new ArrayList<>(afterValues));
+    }
+
+    /** Back-compatible constructor for callers constructing a 1.3 query without marker or withMore flags. */
+    public ListQuery(Node filter, Search search, List<Sort> sort, Long limit, Long offset) {
+        this(filter, search, sort, limit, offset, false, false, null, null);
     }
 
     /** A query with no conditions, sort or page. */
     public static ListQuery all() {
-        return new ListQuery(null, null, List.of(), null, null);
+        return new ListQuery(null, null, List.of(), null, null, false, false, null, null);
     }
 
     /** A condition: one leaf, or a group of conditions. */
@@ -76,7 +96,17 @@ public record ListQuery(Node filter, Search search, List<Sort> sort, Long limit,
 
     /** This query for one page. */
     public ListQuery page(long pageLimit, long pageOffset) {
-        return new ListQuery(filter, search, sort, pageLimit, pageOffset);
+        return new ListQuery(filter, search, sort, pageLimit, pageOffset, withMore, withNext, after, afterValues);
+    }
+
+    /** This query with its effective sort (including primary-identity tie-break) and decoded keyset marker values. */
+    public ListQuery withSortAndAfter(List<Sort> effectiveSort, List<Object> decodedAfterValues) {
+        return new ListQuery(filter, search, effectiveSort, limit, offset, withMore, withNext, after, decodedAfterValues);
+    }
+
+    /** This query without any keyset marker (used by {@code count} so {@code total} ignores {@code after}). */
+    public ListQuery withoutAfter() {
+        return new ListQuery(filter, search, sort, limit, offset, withMore, withNext, null, null);
     }
 
     /**
@@ -93,12 +123,12 @@ public record ListQuery(Node filter, Search search, List<Sort> sort, Long limit,
     }
 
     /**
-     * The only sort key, or null when there is none.
+     * The primary sort key for legacy 4-arg repositories, or null when there is none.
      *
-     * @throws UnsupportedOperationException when there are several
+     * @throws UnsupportedOperationException when a keyset {@code ?after=} marker is active
      */
     public Sort singleSort() {
-        if (sort.size() > 1) throw unsupported("several sort keys");
+        if (after != null) throw unsupported("?after=");
         return sort.isEmpty() ? null : sort.get(0);
     }
 

@@ -19,16 +19,24 @@ public final class ListQueryParser {
 
     public static final int MAX_NESTING = 5;
     public static final int MAX_IN_LIST = 100;
+    public static final int MAX_SORT_KEYS = 3;
 
     private static final String FILTER = "filter";
     private static final String SORT = "sort";
     private static final String LIMIT = "limit";
     private static final String OFFSET = "offset";
     private static final String SEARCH = "search";
-    private static final Set<String> RESERVED = Set.of(FILTER, SORT, LIMIT, OFFSET, SEARCH, "withCount");
+    private static final String WITH_MORE = "withMore";
+    private static final String WITH_NEXT = "withNext";
+    private static final String AFTER = "after";
+    private static final Set<String> RESERVED = Set.of(
+        FILTER, SORT, LIMIT, OFFSET, SEARCH, "withCount", WITH_MORE, WITH_NEXT, AFTER);
 
     private static final String SORT_EXPECTED = "sort=<field>:asc|desc";
+    private static final String SORT_REPEATED_EXPECTED = "each field at most once";
     private static final String PAGE_EXPECTED = "a non-negative integer (0 or more)";
+    public static final String AFTER_EXPECTED = "a marker from this list's `next`, sent with the same sort";
+    private static final String MARKER_LIMIT_EXPECTED = "an integer of 1 or more when paging with withNext or after";
     private static final long MAX_PAGE_VALUE = (1L << 53) - 1;
     private static final Pattern DIGITS = Pattern.compile("\\d+");
     private static final Pattern NUMBER = Pattern.compile("\\s*[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\s*");
@@ -44,12 +52,52 @@ public final class ListQueryParser {
         return parse(rawQuery, rules, Set.of(), true);
     }
 
+    /** Parse {@code rawQuery} with additional route-owned reserved parameter names (e.g. {@code "format"}). */
+    public static Result parse(String rawQuery, ListQueryRules rules, String... routeParams) {
+        return parse(rawQuery, rules, Set.of(routeParams), true);
+    }
+
     /**
      * Parse the filter, sort and search of a route that reads {@code limit} and {@code offset}
      * itself. {@code routeParams} are further parameter names the route owns.
      */
     public static Result parseWithoutPage(String rawQuery, ListQueryRules rules, String... routeParams) {
         return parse(rawQuery, rules, Set.of(routeParams), false);
+    }
+
+    /** The 400 body for a broken or mismatched {@code ?after=} marker. */
+    public static Map<String, Object> brokenMarker(String raw) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "pagination.invalid_value");
+        body.put("param", AFTER);
+        body.put("value", raw);
+        body.put("expected", AFTER_EXPECTED);
+        return body;
+    }
+
+    /** The 400 body for {@code withNext} or {@code after} on a keyless list (report or keyless projection). */
+    public static Map<String, Object> noIdentity(String param) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "pagination.no_identity");
+        body.put("param", param);
+        return body;
+    }
+
+    /**
+     * The effective sort order: the requested sort keys followed by any missing primary-identity
+     * fields in the direction of the last requested key ({@code asc} when none).
+     */
+    public static List<ListQuery.Sort> effectiveSort(List<ListQuery.Sort> sorts, List<String> identity) {
+        List<ListQuery.Sort> out = new ArrayList<>(sorts.size() + identity.size());
+        Set<String> seen = new java.util.HashSet<>();
+        for (ListQuery.Sort s : sorts) {
+            if (seen.add(s.field())) out.add(s);
+        }
+        String tieOrder = out.isEmpty() ? ListQuery.ASC : out.get(out.size() - 1).order();
+        for (String id : identity) {
+            if (seen.add(id)) out.add(new ListQuery.Sort(id, tieOrder));
+        }
+        return List.copyOf(out);
     }
 
     private static Result parse(String rawQuery, ListQueryRules rules, Set<String> routeParams, boolean page) {
@@ -64,17 +112,42 @@ public final class ListQueryParser {
             if (query.get(FILTER) instanceof Map<?, ?> tree) filter = node(tree, rules, 0);
 
             List<ListQuery.Sort> sort = List.of();
-            if (query.get(SORT) instanceof String raw) sort = List.of(sort(raw, rules));
+            if (query.get(SORT) instanceof String raw) sort = sorts(raw, rules);
+
+            boolean withMore = boolFlag(query, WITH_MORE, repeated);
+            boolean withNext = boolFlag(query, WITH_NEXT, repeated);
+            String after = null;
+            if (query.containsKey(AFTER)) {
+                Object rawAfter = query.get(AFTER);
+                if (!(rawAfter instanceof String s) || s.isEmpty() || repeated.contains(AFTER)) {
+                    throw new Refusal("pagination.invalid_value",
+                        "param", AFTER, "value", text(rawAfter), "expected", AFTER_EXPECTED);
+                }
+                after = s;
+            }
+            if (after != null && offset != null) {
+                throw new Refusal("pagination.after_with_offset");
+            }
+            if ((withNext || after != null) && limit != null && limit == 0L) {
+                throw new Refusal("pagination.invalid_value",
+                    "param", LIMIT, "value", "0", "expected", MARKER_LIMIT_EXPECTED);
+            }
 
             ListQuery.Search search = null;
             if (query.get(SEARCH) instanceof String term && !term.isEmpty()) {
                 List<String> fields = rules.searchFields();
                 if (!fields.isEmpty()) search = new ListQuery.Search(term, fields);
             }
-            return new Result(new ListQuery(filter, search, sort, limit, offset), null);
+            return new Result(new ListQuery(filter, search, sort, limit, offset, withMore, withNext, after, null), null);
         } catch (Refusal refusal) {
             return new Result(null, refusal.body);
         }
+    }
+
+    private static boolean boolFlag(Map<String, Object> query, String name, Set<String> repeated) {
+        if (repeated.contains(name)) return false;
+        Object raw = query.get(name);
+        return raw instanceof String s && ("1".equals(s) || "true".equalsIgnoreCase(s));
     }
 
     // ---- refusals ----------------------------------------------------------
@@ -251,18 +324,32 @@ public final class ListQueryParser {
         return null;
     }
 
-    private static ListQuery.Sort sort(String raw, ListQueryRules rules) {
-        int colon = raw.indexOf(':');
-        String field = colon < 0 ? raw : raw.substring(0, colon);
-        String sent = colon < 0 ? null : raw.substring(colon + 1);
-        String defaultOrder = rules.sorts().get(field);
-        String order = sent != null ? sent.toLowerCase(java.util.Locale.ROOT) : defaultOrder;
-        if (defaultOrder == null || (!ListQuery.ASC.equals(order) && !ListQuery.DESC.equals(order))) {
-            List<Object> details = new ArrayList<>(List.of("field", field));
-            details.addAll(List.of("expected", SORT_EXPECTED, "allowed", List.copyOf(rules.sorts().keySet())));
-            throw new Refusal("invalid_sort", details.toArray());
+    private static List<ListQuery.Sort> sorts(String raw, ListQueryRules rules) {
+        String[] parts = raw.split(",", -1);
+        if (parts.length > MAX_SORT_KEYS) {
+            throw new Refusal("sort.too_many_keys", "limit", MAX_SORT_KEYS);
         }
-        return new ListQuery.Sort(field, order);
+        List<ListQuery.Sort> out = new ArrayList<>(parts.length);
+        Set<String> seen = new java.util.HashSet<>();
+        List<String> allowed = List.copyOf(rules.sorts().keySet());
+        for (String part : parts) {
+            int colon = part.indexOf(':');
+            String field = colon < 0 ? part : part.substring(0, colon);
+            String sent = colon < 0 ? null : part.substring(colon + 1);
+            String defaultOrder = rules.sorts().get(field);
+            if (defaultOrder == null) {
+                throw new Refusal("invalid_sort", "field", field, "expected", SORT_EXPECTED, "allowed", allowed);
+            }
+            if (!seen.add(field)) {
+                throw new Refusal("invalid_sort", "field", field, "expected", SORT_REPEATED_EXPECTED, "allowed", allowed);
+            }
+            String order = sent != null ? sent.toLowerCase(java.util.Locale.ROOT) : defaultOrder;
+            if (!ListQuery.ASC.equals(order) && !ListQuery.DESC.equals(order)) {
+                throw new Refusal("invalid_sort", "field", field, "expected", SORT_EXPECTED, "allowed", allowed);
+            }
+            out.add(new ListQuery.Sort(field, order));
+        }
+        return List.copyOf(out);
     }
 
     // ---- the query string --------------------------------------------------

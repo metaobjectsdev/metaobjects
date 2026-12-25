@@ -318,6 +318,7 @@
                                         <include>FieldRule.java</include>
                                         <include>FilterPredicate.java</include>
                                         <include>FilterValueFormat.java</include>
+                                        <include>ListMarker.java</include>
                                         <include>ListQuery.java</include>
                                         <include>ListQueryParser.java</include>
                                         <include>ListQueryRules.java</include>

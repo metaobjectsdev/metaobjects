@@ -25,11 +25,16 @@ final class ApiContractScenarios {
         int expectStatus,
         Map<String, Object> expectBody, // nullable
         Map<String, String> headers,    // request headers; empty when none
-        Map<String, Object> expectHeaders // lower-cased name -> exact value, null = absent; empty when none
+        Map<String, Object> expectHeaders, // lower-cased name -> exact value, null = absent; empty when none
+        Map<String, String> capture     // response key -> variable name for {{var}} substitution; empty when none
     ) {
         ApiRequest(String id, String method, String path, Object body, int expectStatus,
                    Map<String, Object> expectBody) {
-            this(id, method, path, body, expectStatus, expectBody, Map.of(), Map.of());
+            this(id, method, path, body, expectStatus, expectBody, Map.of(), Map.of(), Map.of());
+        }
+        ApiRequest(String id, String method, String path, Object body, int expectStatus,
+                   Map<String, Object> expectBody, Map<String, String> headers, Map<String, Object> expectHeaders) {
+            this(id, method, path, body, expectStatus, expectBody, headers, expectHeaders, Map.of());
         }
     }
 

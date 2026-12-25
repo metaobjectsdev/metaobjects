@@ -72,6 +72,7 @@ final class InMemoryProjectionRepositorySource {
         package __PKG__;
 
         import com.metaobjects.generator.spring.runtime.FilterPredicate;
+        import com.metaobjects.generator.spring.runtime.ListQuery;
 
         import java.lang.reflect.RecordComponent;
         import java.math.BigDecimal;
@@ -79,7 +80,7 @@ final class InMemoryProjectionRepositorySource {
         import java.util.ArrayList;
         import java.util.Comparator;
         import java.util.List;
-import java.util.Optional;
+        import java.util.Optional;
 
         /**
          * Hand-written in-memory {@link __NAME__Repository} (the read-only consumer seam).
@@ -91,6 +92,30 @@ import java.util.Optional;
 
             public InMemory__NAME__Repository(List<__NAME__Dto> seed) {
                 rows.addAll(seed);
+            }
+
+            public List<__NAME__Dto> list(ListQuery query) {
+                List<__NAME__Dto> out = new ArrayList<>();
+                for (__NAME__Dto r : rows) {
+                    if (matchesAll(r, query.predicates())) out.add(r);
+                }
+                if (!query.sort().isEmpty()) {
+                    Comparator<__NAME__Dto> cmp = null;
+                    for (ListQuery.Sort s : query.sort()) {
+                        Comparator<__NAME__Dto> next = comparatorFor(new SortClause(s.field(), s.order()));
+                        cmp = cmp == null ? next : cmp.thenComparing(next);
+                    }
+                    if (cmp != null) out.sort(cmp);
+                }
+                int offset = query.offset() == null ? 0 : (int) Math.min(query.offset(), Integer.MAX_VALUE);
+                int limit = query.limit() == null ? out.size() : (int) Math.min(query.limit(), Integer.MAX_VALUE);
+                int from = Math.min(offset, out.size());
+                int to = Math.min(from + limit, out.size());
+                return new ArrayList<>(out.subList(from, to));
+            }
+
+            public long count(ListQuery query) {
+                return count(query.predicates());
             }
 
             @Override

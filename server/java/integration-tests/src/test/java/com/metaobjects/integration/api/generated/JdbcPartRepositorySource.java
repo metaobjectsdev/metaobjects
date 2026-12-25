@@ -32,6 +32,7 @@ public final class JdbcPartRepositorySource {
 
         public final class JdbcPartRepository implements PartRepository {
             private static final List<String> FIELDS = List.of("id", "name", "sku", "category", "stock", "notes");
+            private static final java.util.Set<String> NON_NULL = java.util.Set.of("id", "name", "sku", "category", "stock");
             private static final Map<String, String> COLUMNS = new LinkedHashMap<>();
             static {
                 for (String f : FIELDS) COLUMNS.put(f, f);
@@ -50,14 +51,14 @@ public final class JdbcPartRepositorySource {
 
             // No @Override on the two ListQuery methods: the interface's defaults are what they replace.
             public List<PartDto> list(ListQuery query) {
-                ListQuerySql sql = ListQuerySql.of(query, COLUMNS);
-                String orderBy = sql.orderBy().isEmpty() ? "\\"id\\" ASC" : sql.orderBy() + ", \\"id\\" ASC";
+                ListQuerySql sql = ListQuerySql.of(query, COLUMNS, Map.of(), NON_NULL);
+                String orderBy = sql.orderBy().isEmpty() ? "\\"id\\" ASC" : sql.orderBy();
                 String text = "SELECT * FROM \\"parts\\"" + where(sql) + " ORDER BY " + orderBy + " LIMIT ? OFFSET ?";
                 return run(text, sql, List.of(query.limit(), query.offset()), this::rows);
             }
 
             public long count(ListQuery query) {
-                ListQuerySql sql = ListQuerySql.of(query, COLUMNS);
+                ListQuerySql sql = ListQuerySql.of(query.withoutAfter(), COLUMNS, Map.of(), NON_NULL);
                 return run("SELECT COUNT(*) FROM \\"parts\\"" + where(sql), sql, List.of(), ps -> {
                     try (ResultSet rs = ps.executeQuery()) {
                         rs.next();
@@ -99,12 +100,29 @@ public final class JdbcPartRepositorySource {
 
             @Override
             public Optional<PartDto> patch(Long id, PartPatch patch) {
-                throw new UnsupportedOperationException("no scenario applies a patch");
+                Optional<PartDto> cur = findById(id);
+                if (cur.isEmpty()) return Optional.empty();
+                PartDto prev = cur.get();
+                Object name = patch.hasName() ? patch.name() : prev.name();
+                Object sku = patch.hasSku() ? patch.sku() : prev.sku();
+                Object category = patch.hasCategory() ? patch.category() : prev.category();
+                Object stock = patch.hasStock() ? patch.stock() : prev.stock();
+                Object notes = patch.hasNotes() ? patch.notes() : prev.notes();
+                List<PartDto> updated = query(
+                    "UPDATE \\"parts\\" SET \\"name\\" = ?, \\"sku\\" = ?, \\"category\\" = ?, \\"stock\\" = ?, \\"notes\\" = ? WHERE \\"id\\" = ? RETURNING *",
+                    java.util.Arrays.asList(name, sku, category == null ? null : category.toString(), stock, notes, id));
+                return updated.stream().findFirst();
             }
 
             @Override
             public boolean delete(Long id) {
-                throw new UnsupportedOperationException("no scenario deletes a part");
+                try (Connection c = DriverManager.getConnection(url, user, password);
+                     PreparedStatement ps = c.prepareStatement("DELETE FROM \\"parts\\" WHERE \\"id\\" = ?")) {
+                    ps.setObject(1, id);
+                    return ps.executeUpdate() > 0;
+                } catch (SQLException e) {
+                    throw new IllegalStateException(e.getMessage(), e);
+                }
             }
 
             private static ListQuery.Node and(List<FilterPredicate> filters) {

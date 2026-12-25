@@ -157,9 +157,9 @@ public class SpringControllerGeneratorTest extends SharedRegistryTestBase {
         gen.execute(loader);
 
         String src = Files.readString(outDir.resolve("acme/blog/AuthorController.java"));
-        // Both the envelope path AND the bare-rows path must be emitted.
-        assertTrue("expected {rows,total} envelope on withCount=1; saw:\n" + src,
-            src.contains("Map.of(\"rows\", rows, \"total\", total)"));
+        // Both the additive envelope path AND the bare-rows path must be emitted.
+        assertTrue("expected additive envelope on withCount=1; saw:\n" + src,
+            src.contains("ListMarker.pageBody(rows, total,"));
         // Bare rows path: `ResponseEntity.ok(rows)` (no envelope).
         assertTrue("expected bare-rows OK response on default list; saw:\n" + src,
             src.contains("return ResponseEntity.ok(rows);"));
@@ -222,9 +222,9 @@ public class SpringControllerGeneratorTest extends SharedRegistryTestBase {
         assertTrue("expected parsed.error() returned on 400; saw:\n" + src,
             src.contains("return ResponseEntity.badRequest().body(parsed.error());"));
         assertTrue("expected ListQuery passed into repository.list; saw:\n" + src,
-            src.contains("repository.list(query)"));
+            src.contains("repository.list(query.page("));
         assertTrue("expected ListQuery passed into repository.count; saw:\n" + src,
-            src.contains("repository.count(query)"));
+            src.contains("repository.count(query.withoutAfter())"));
     }
 
     @Test

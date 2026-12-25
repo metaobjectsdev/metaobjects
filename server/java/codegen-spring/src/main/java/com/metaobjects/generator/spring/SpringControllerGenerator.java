@@ -333,6 +333,10 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         w.use("org.springframework.web.bind.annotation.RequestParam");
         w.use("org.springframework.web.bind.annotation.RestController");
         useFilterImports(w);
+        if (reportExport) {
+            w.use(runtimeType("ReportExport"));
+            w.use("org.springframework.http.MediaType");
+        }
         w.use("jakarta.servlet.http.HttpServletRequest");
         w.use("jakarta.validation.Validator");
         useCollectionImports(w);
@@ -350,7 +354,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         w.use("org.springframework.web.bind.annotation.RequestParam");
         w.use("org.springframework.web.bind.annotation.RestController");
         useFilterImports(w);
-        if (reportExport && com.metaobjects.generator.util.GeneratorUtil.isReport(entity)) {
+        if (reportExport) {
             w.use(runtimeType("ReportExport"));
             w.use("org.springframework.http.MediaType");
         }
@@ -359,6 +363,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     }
 
     protected void useFilterImports(SpringJavaWriter w) {
+        w.use(runtimeType("ListMarker"));
         w.use(runtimeType("ListQuery"));
         w.use(runtimeType("ListQueryParser"));
         w.use(runtimeType("ListQueryRules"));
@@ -547,9 +552,10 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             if (guarded) writeGuardHelpers(w);
             if (redacts) writeRedactHelpers(w);
 
-            // GET (list) — pagination + sort + withCount + FR-009 filter operators.
+            // GET (list) — pagination + sort + withCount + withMore + withNext + FR-009 filter operators.
             writeListHandler(w, shortName, dtoName, repoName, hidden, api.pagination(),
-                guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_LIST) : null);
+                guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_LIST) : null,
+                reportExport, routeBase);
             // GET /{id} — single by primary key.
             writeGetByIdHandler(w, pkType, hidden,
                 guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_GET) : null);
@@ -1028,7 +1034,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                     guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_LIST) : null);
             } else {
                 writeListHandler(w, shortName, dtoName, repoName, hidden, api.pagination(),
-                    guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_LIST) : null);
+                    guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_LIST) : null,
+                    reportExport, routeBase);
             }
             if (hasItem) {
                 writeGetByIdHandler(w, pkType, hidden,
@@ -1170,14 +1177,49 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         if (declaredSort) {
             w.line("private static final ListQueryRules LIST_RULES = " + rules + ";");
             w.blank();
-            return;
+        } else {
+            List<String> quoted = new ArrayList<>(sortFields.size());
+            // The sortable names are the model's own and are written unescaped, as they always were.
+            for (String f : sortFields) quoted.add('"' + f + '"');
+            w.line("private static final ListQueryRules LIST_RULES = " + rules + ".withSorts(");
+            w.continuation("List.of(" + String.join(", ", quoted) + "),");
+            writeSortDefaultOrders(w, owner, sortFields);
         }
-        List<String> quoted = new ArrayList<>(sortFields.size());
-        // The sortable names are the model's own and are written unescaped, as they always were.
-        for (String f : sortFields) quoted.add('"' + f + '"');
-        w.line("private static final ListQueryRules LIST_RULES = " + rules + ".withSorts(");
-        w.continuation("List.of(" + String.join(", ", quoted) + "),");
-        writeSortDefaultOrders(w, owner, sortFields);
+        writeIdentityConstants(w, owner);
+    }
+
+    /** Primary-identity and non-null field lists for multi-sort tie-breaking and keyset markers. */
+    protected void writeIdentityConstants(SpringJavaWriter w, MetaObject owner) {
+        boolean isReport = com.metaobjects.generator.util.GeneratorUtil.isReport(owner);
+        List<String> identity = new ArrayList<>();
+        if (!isReport) {
+            com.metaobjects.identity.PrimaryIdentity pk = owner.getPrimaryIdentity();
+            if (pk != null && pk.getFields() != null) {
+                for (String pkField : pk.getFields()) {
+                    if (owner.hasMetaField(pkField)) {
+                        identity.add(pkField);
+                    } else {
+                        for (MetaField f : owner.getMetaFields()) {
+                            boolean matches = false;
+                            for (com.metaobjects.MetaData s = f.getSuperData(); s != null; s = s.getSuperData()) {
+                                if (pkField.equals(s.getShortName())) { matches = true; break; }
+                            }
+                            if (matches) { identity.add(f.getName()); break; }
+                        }
+                    }
+                }
+            }
+        }
+        Set<String> idSet = new java.util.LinkedHashSet<>(identity);
+        List<String> nonNull = new ArrayList<>();
+        for (MetaField f : owner.getMetaFields()) {
+            if (SpringGeneratorSupport.isRequired(f) || idSet.contains(f.getName())) {
+                nonNull.add(f.getName());
+            }
+        }
+        w.line("private static final List<String> IDENTITY_FIELDS = List.of(" + quotedList(identity) + ");");
+        w.line("private static final Set<String> NON_NULL_FIELDS = Set.of(" + quotedList(nonNull) + ");");
+        w.blank();
     }
 
     /** A path id that cannot be the key's type answers {@code 400 {"error":"invalid_id"}}. */
@@ -1225,39 +1267,137 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         }
     }
 
+    /** Parse, resolve effective sort + keyset marker, and leave {@code query} and {@code effectiveSort} in scope. */
+    protected void writeListQueryCore(SpringJavaWriter w, String parseArgs, String badRequest) {
+        writeQueryParse(w, "parse(" + parseArgs + ")", badRequest);
+        w.line("ListQuery query = parsed.query();");
+        try (CodeWriter.Block b = w.block("if (IDENTITY_FIELDS.isEmpty() && (query.withNext() || query.after() != null)) {")) {
+            w.line("return " + badRequest + "ListQueryParser.noIdentity(query.after() != null ? \"after\" : \"withNext\"));");
+        }
+        w.line("List<ListQuery.Sort> effectiveSort = ListQueryParser.effectiveSort(query.sort(), IDENTITY_FIELDS);");
+        w.line("List<Object> afterValues = null;");
+        try (CodeWriter.Block b = w.block("if (query.after() != null) {")) {
+            w.line("afterValues = ListMarker.decode(query.after(), effectiveSort, NON_NULL_FIELDS, LIST_RULES);");
+            try (CodeWriter.Block c = w.block("if (afterValues == null) {")) {
+                w.line("return " + badRequest + "ListQueryParser.brokenMarker(query.after()));");
+            }
+        }
+        w.line("query = query.withSortAndAfter(effectiveSort, afterValues);");
+    }
+
     /** Parse, bound the page, and leave the query to run in {@code query}. */
     protected void writeListQuery(SpringJavaWriter w, ApiSettings.Pagination page) {
-        writeQueryParse(w, "parse(request.getQueryString(), LIST_RULES)", "ResponseEntity.badRequest().body(");
-        w.line("ListQuery query = parsed.query();");
+        writeListQueryCore(w, "request.getQueryString(), LIST_RULES", "ResponseEntity.badRequest().body(");
         writeLimit(w, page);
         w.line("int actualOffset = query.offset() != null ? (int) Math.min(query.offset(), Integer.MAX_VALUE) : 0;");
         w.line("query = query.page(actualLimit, actualOffset);");
     }
 
     /**
-     * GET (list) — pagination + sort + withCount + FR-009 filter operators.
-     * HttpServletRequest carries the raw query string so the bracketed
-     * filter[&lt;field&gt;][&lt;op&gt;]=&lt;value&gt; grammar reaches FilterParser intact
-     * (Spring's {@code @RequestParam} would collapse same-key occurrences).
+     * GET (list) — pagination + multi-sort + withCount + withMore + withNext/after + CSV export + FR-009 filters.
      */
     protected void writeListHandler(SpringJavaWriter w, String shortName, String dtoName, String repoName,
                                     List<String> hidden, ApiSettings.Pagination page) {
-        writeListHandler(w, shortName, dtoName, repoName, hidden, page, null);
+        writeListHandler(w, shortName, dtoName, repoName, hidden, page, null, false, null);
     }
 
     protected void writeListHandler(SpringJavaWriter w, String shortName, String dtoName, String repoName,
                                     List<String> hidden, ApiSettings.Pagination page, String permission) {
+        writeListHandler(w, shortName, dtoName, repoName, hidden, page, permission, false, null);
+    }
+
+    protected void writeListHandler(SpringJavaWriter w, String shortName, String dtoName, String repoName,
+                                    List<String> hidden, ApiSettings.Pagination page, String permission,
+                                    boolean export, String routeBase) {
+        List<String> params = new ArrayList<>();
+        if (export) {
+            params.add("@RequestParam(required = false, name = \"withCount\") String withCount");
+            params.add("@RequestParam(required = false, name = \"format\") String format");
+        } else {
+            params.add(PARAM_WITH_COUNT);
+        }
+        params.add(PARAM_REQUEST);
         w.line("@GetMapping");
-        try (CodeWriter.Block m = openHandler(w, "list",
-                List.of(PARAM_WITH_COUNT, PARAM_REQUEST))) {
+        try (CodeWriter.Block m = openHandler(w, "list", params)) {
             writePermissionCheck(w, permission);
-            writeListQuery(w, page);
-            w.line("List<" + dtoName + "> rows = repository.list(query);");
-            try (CodeWriter.Block b = w.block("if (withCount != null && withCount == 1) {")) {
-                w.line("long total = repository.count(query);");
-                w.line("return ResponseEntity.ok(Map.of(\"rows\", " + redactAll("rows", hidden) + ", \"total\", total));");
+            if (export) {
+                try (CodeWriter.Block b = w.block("if (format != null) {")) {
+                    w.line("return exportCsv(format, withCount, request);");
+                }
             }
-            w.line("return ResponseEntity.ok(" + redactAll("rows", hidden) + ");");
+            String bad = export ? "badRequest(" : "ResponseEntity.badRequest().body(";
+            String ok = export ? "ok(" : "ResponseEntity.ok(";
+            writeListQueryCore(w, "request.getQueryString(), LIST_RULES" + (export ? ", \"format\"" : ""), bad);
+            writeLimit(w, page);
+            w.line("int actualOffset = query.offset() != null ? (int) Math.min(query.offset(), Integer.MAX_VALUE) : 0;");
+            w.line("boolean wantNext = query.withNext() || query.after() != null;");
+            w.line("boolean needMore = query.withMore() || wantNext;");
+            w.line("int fetchLimit = (needMore && actualLimit > 0) ? actualLimit + 1 : actualLimit;");
+            w.line("List<" + dtoName + "> fetched = repository.list(query.page(fetchLimit, actualOffset));");
+            w.line("boolean hasMore = needMore && fetched.size() > actualLimit;");
+            w.line("List<" + dtoName + "> rows = hasMore ? fetched.subList(0, actualLimit) : fetched;");
+            w.line(export
+                ? "boolean wantCount = \"1\".equals(withCount) || \"true\".equalsIgnoreCase(withCount);"
+                : "boolean wantCount = withCount != null && withCount == 1;");
+            try (CodeWriter.Block b = w.block("if (!wantCount && !query.withMore() && !wantNext) {")) {
+                w.line("return " + ok + redactAll("rows", hidden) + ");");
+            }
+            w.line("Long total = wantCount ? repository.count(query.withoutAfter()) : null;");
+            w.line("String next = wantNext ? (hasMore && !rows.isEmpty() ? ListMarker.encode(rows.get(rows.size() - 1), effectiveSort) : null) : null;");
+            w.line("return " + ok + "ListMarker.pageBody(" + redactAll("rows", hidden)
+                + ", total, query.withMore() ? hasMore : null, wantNext, next));");
+        }
+        w.blank();
+        if (export && routeBase != null) {
+            writeEntityCsvExportHandler(w, shortName, dtoName, routeBase);
+            w.text("""
+                private static ResponseEntity<Object> badRequest(Object body) {
+                    return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(body);
+                }
+
+                private static ResponseEntity<Object> ok(Object body) {
+                    return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body);
+                }
+                """);
+            w.blank();
+        }
+    }
+
+    /** Entity/projection {@code GET ?format=csv} export handler reusing the shared {@code report-export} writer and cap. */
+    protected void writeEntityCsvExportHandler(SpringJavaWriter w, String shortName, String dtoName, String routeBase) {
+        String exportName = shortName + "Export";
+        String segment = routeBase.substring(routeBase.lastIndexOf('/') + 1);
+        try (CodeWriter.Block m = w.block("private ResponseEntity<?> exportCsv(String format, String withCount, HttpServletRequest request) {")) {
+            w.text("""
+                if (!ReportExport.isEntityFormat(format)) {
+                    return badRequest(ReportExport.invalidEntityFormat());
+                }
+                if (ReportExport.isTruthy(withCount)) {
+                    return badRequest(ReportExport.withCount());
+                }
+                Map<String, Object> pagingRefusal = ReportExport.refusePaging(
+                        format, request.getParameter("withMore"), request.getParameter("withNext"), request.getParameter("after"));
+                if (pagingRefusal != null) {
+                    return badRequest(pagingRefusal);
+                }
+                """);
+            writeQueryParse(w, "parse(request.getQueryString(), LIST_RULES, \"format\")", "badRequest(");
+            w.line("ListQuery query = parsed.query();");
+            w.line("final int maxRows = " + exportName + ".MAX_ROWS;");
+            try (CodeWriter.Block b = w.block("if (query.limit() != null && query.limit() > maxRows) {")) {
+                w.line("return badRequest(ReportExport.tooLarge(maxRows));");
+            }
+            w.line("int actualOffset = query.offset() != null ? (int) Math.min(query.offset(), Integer.MAX_VALUE) : 0;");
+            w.line("long fetchLimit = query.limit() != null ? query.limit() : (long) maxRows + 1L;");
+            w.line("List<ListQuery.Sort> effectiveSort = ListQueryParser.effectiveSort(query.sort(), IDENTITY_FIELDS);");
+            w.line("List<" + dtoName + "> rows = repository.list(query.withSortAndAfter(effectiveSort, null).page(fetchLimit, actualOffset));");
+            try (CodeWriter.Block b = w.block("if (query.limit() == null && rows.size() > maxRows) {")) {
+                w.line("return badRequest(ReportExport.tooLarge(maxRows));");
+            }
+            w.line("return ResponseEntity.ok()");
+            w.continuation(".header(\"Content-Disposition\", ReportExport.contentDisposition(\"" + segment + "\", format))");
+            w.continuation(".header(\"Content-Type\", ReportExport.contentType(format))");
+            w.continuation(".body(" + exportName + ".csv(rows));");
         }
         w.blank();
     }
@@ -1311,6 +1451,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             writeReportBounds(w, bad, "Map.of(\"error\", \"report_too_large\", \"maxRows\", maxRows)");
             writeQueryParse(w, "parseWithoutPage(request.getQueryString(), LIST_RULES"
                 + (export ? ", \"format\"" : "") + ")", bad);
+            try (CodeWriter.Block b = w.block("if (parsed.query().withNext() || parsed.query().after() != null) {")) {
+                w.line("return " + bad + "ListQueryParser.noIdentity(parsed.query().after() != null ? \"after\" : \"withNext\"));");
+            }
             w.line("ListQuery query = parsed.query().page(requestedLimit != null ? requestedLimit : maxRows + 1, actualOffset);");
             w.line("List<" + dtoName + "> rows = repository.list(query);");
             try (CodeWriter.Block b = w.block("if (requestedLimit == null && rows.size() > maxRows) {")) {
@@ -1410,6 +1553,11 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                 }
                 if (!ReportExport.JSON.equals(format) && ReportExport.isTruthy(withCount)) {
                     return badRequest(ReportExport.withCount());
+                }
+                Map<String, Object> pagingRefusal = ReportExport.refusePaging(
+                        format, request.getParameter("withMore"), request.getParameter("withNext"), request.getParameter("after"));
+                if (pagingRefusal != null) {
+                    return badRequest(pagingRefusal);
                 }
                 """);
             writeReportBounds(w, bad, "ReportExport.tooLarge(maxRows)");
@@ -1601,13 +1749,23 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         try (CodeWriter.Block m = openHandler(w, "list",
                 List.of(PARAM_WITH_COUNT, PARAM_REQUEST))) {
             writePermissionCheck(w, permission);
-            writeListQuery(w, api.pagination());
-            w.line("List<" + dtoName + "> rows = repository.list(query);");
-            try (CodeWriter.Block b = w.block("if (withCount != null && withCount == 1) {")) {
-                w.line("return ResponseEntity.ok(Map.of(\"rows\", " + redactAll("rows", hidden)
-                    + ", \"total\", repository.count(query)));");
+            writeListQueryCore(w, "request.getQueryString(), LIST_RULES", "ResponseEntity.badRequest().body(");
+            writeLimit(w, api.pagination());
+            w.line("int actualOffset = query.offset() != null ? (int) Math.min(query.offset(), Integer.MAX_VALUE) : 0;");
+            w.line("boolean wantNext = query.withNext() || query.after() != null;");
+            w.line("boolean needMore = query.withMore() || wantNext;");
+            w.line("int fetchLimit = (needMore && actualLimit > 0) ? actualLimit + 1 : actualLimit;");
+            w.line("List<" + dtoName + "> fetched = repository.list(query.page(fetchLimit, actualOffset));");
+            w.line("boolean hasMore = needMore && fetched.size() > actualLimit;");
+            w.line("List<" + dtoName + "> rows = hasMore ? fetched.subList(0, actualLimit) : fetched;");
+            w.line("boolean wantCount = withCount != null && withCount == 1;");
+            try (CodeWriter.Block b = w.block("if (!wantCount && !query.withMore() && !wantNext) {")) {
+                w.line("return ResponseEntity.ok(" + redactAll("rows", hidden) + ");");
             }
-            w.line("return ResponseEntity.ok(" + redactAll("rows", hidden) + ");");
+            w.line("Long total = wantCount ? repository.count(query.withoutAfter()) : null;");
+            w.line("String next = wantNext ? (hasMore && !rows.isEmpty() ? ListMarker.encode(rows.get(rows.size() - 1), effectiveSort) : null) : null;");
+            w.line("return ResponseEntity.ok(ListMarker.pageBody(" + redactAll("rows", hidden)
+                + ", total, query.withMore() ? hasMore : null, wantNext, next));");
         }
         w.blank();
     }

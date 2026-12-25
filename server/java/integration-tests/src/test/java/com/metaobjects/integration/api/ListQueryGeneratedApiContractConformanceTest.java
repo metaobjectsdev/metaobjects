@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.generator.spring.SpringControllerGenerator;
 import com.metaobjects.generator.spring.SpringDtoGenerator;
 import com.metaobjects.generator.spring.SpringFilterAllowlistGenerator;
+import com.metaobjects.generator.spring.SpringReportExportGenerator;
 import com.metaobjects.generator.spring.SpringRepositoryGenerator;
 import com.metaobjects.integration.PostgresContainer;
 import com.metaobjects.integration.api.generated.JdbcPartRepositorySource;
@@ -65,7 +66,11 @@ final class ListQueryGeneratedApiContractConformanceTest {
         loader.getRoot().setPhysicalNaming(com.metaobjects.config.SourceResolver.resolvePhysicalNaming(corpus));
         loader.getRoot().setWireFormat(com.metaobjects.config.SourceResolver
             .discoverWireFormat(List.of(corpus.toUri())).orElse(com.metaobjects.config.WireFormat.DEFAULT));
-        ListQuerySources.generate(new SpringControllerGenerator(), loader, src, Map.of("listSort", "declared"));
+        SpringControllerGenerator controllerGen = new SpringControllerGenerator();
+        SpringReportExportGenerator exportGen = new SpringReportExportGenerator();
+        controllerGen.setRun(List.of(controllerGen, exportGen));
+        ListQuerySources.generate(controllerGen, loader, src, Map.of("listSort", "declared"));
+        ListQuerySources.generate(exportGen, loader, src, Map.of("maxRows", "60"));
         ListQuerySources.generate(new SpringDtoGenerator(), loader, src, Map.of());
         ListQuerySources.generate(new SpringRepositoryGenerator(), loader, src, Map.of());
         ListQuerySources.generate(new SpringFilterAllowlistGenerator(), loader, src, Map.of());
@@ -95,11 +100,20 @@ final class ListQueryGeneratedApiContractConformanceTest {
 
     @SuppressWarnings("unchecked")
     private static void seed() throws Exception {
+        try (Connection c = DriverManager.getConnection(postgres.jdbcUrl(), postgres.username(), postgres.password());
+             Statement s = c.createStatement()) {
+            s.execute(DDL);
+        }
+        reseed();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void reseed() throws Exception {
         List<Map<String, Object>> rows = (List<Map<String, Object>>)
             MAPPER.readValue(corpus.resolve("seed.json").toFile(), Map.class).get("rows");
         try (Connection c = DriverManager.getConnection(postgres.jdbcUrl(), postgres.username(), postgres.password());
              Statement s = c.createStatement()) {
-            s.execute(DDL);
+            s.execute("TRUNCATE TABLE \"parts\" RESTART IDENTITY");
             try (PreparedStatement insert = c.prepareStatement(
                     "INSERT INTO \"parts\" (\"id\",\"name\",\"sku\",\"category\",\"stock\",\"notes\") VALUES (?,?,?,?,?,?)")) {
                 for (Map<String, Object> row : rows) {
@@ -122,20 +136,37 @@ final class ListQueryGeneratedApiContractConformanceTest {
         if (postgres != null) postgres.close();
     }
 
-    /** No scenario changes a row it reads, so one seeded database serves them all. */
     @Test
     void everyScenarioAnswersAsTheCorpusSays() throws Exception {
         var scenarios = ApiContractScenarioLoader.loadScenarios(corpus.resolve("scenarios"));
         List<String> failures = new ArrayList<>();
         for (var scenario : scenarios) {
+            reseed();
+            Map<String, String> captured = new java.util.LinkedHashMap<>();
             try {
                 for (var request : scenario.requests()) {
+                    String path = request.path();
+                    for (var entry : captured.entrySet()) {
+                        path = path.replace("{{" + entry.getKey() + "}}",
+                            java.net.URLEncoder.encode(entry.getValue(), java.nio.charset.StandardCharsets.UTF_8));
+                    }
                     String body = request.body() == null ? null
                         : request.body() instanceof ApiContractScenarios.RawBody raw ? raw.text()
                         : MAPPER.writeValueAsString(request.body());
-                    TomcatHost.Response response = host.exchange(request.method(), request.path(), body);
+                    TomcatHost.Response response = host.exchange(request.method(), path, body, request.headers());
+                    Object parsed = TomcatHost.parseBody(MAPPER, response.body());
                     ApiContractAssertions.assertResponse(scenario.name(), request, response.status(),
-                        TomcatHost.parseBody(MAPPER, response.body()));
+                        parsed, response.body(), response.headers());
+                    if (!request.capture().isEmpty() && parsed instanceof Map<?, ?> map) {
+                        for (var cap : request.capture().entrySet()) {
+                            Object val = map.get(cap.getKey());
+                            if (!(val instanceof String s) || s.isEmpty()) {
+                                throw new AssertionError(scenario.name() + " / " + request.id()
+                                    + ": capture." + cap.getKey() + " missing or not a non-empty string in " + response.body());
+                            }
+                            captured.put(cap.getValue(), s);
+                        }
+                    }
                 }
             } catch (AssertionError e) {
                 failures.add(scenario.name() + ": " + e.getMessage());
