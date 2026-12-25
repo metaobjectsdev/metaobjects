@@ -4,8 +4,6 @@
 // All helpers take a MetaField node.
 
 import { MetaField } from "@metaobjectsdev/metadata";
-import type { MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
-import { stripPackage } from "@metaobjectsdev/metadata";
 import {
   FIELD_SUBTYPE_STRING,
   FIELD_SUBTYPE_INT,
@@ -24,7 +22,6 @@ import {
   FIELD_SUBTYPE_INET,
   FIELD_SUBTYPE_DURATION,
   FIELD_SUBTYPE_OBJECT,
-  FIELD_ATTR_OBJECT_REF,
   FIELD_ATTR_DB_COLUMN_TYPE,
   DB_COLUMN_TYPE_JSONB,
   FIELD_ATTR_STRING_FORMAT,
@@ -44,7 +41,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import { enumValues } from "@metaobjectsdev/codegen-ts/engine";
 import { zodEnumExpr } from "./zod-enum.js";
-import { viewForContext } from "@metaobjectsdev/codegen-ts/engine";
+import { viewForContext, valueObjectFor } from "@metaobjectsdev/codegen-ts/engine";
 import { ZOD_INET_EXPR } from "./net-regex.js";
 import { ZOD_DURATION_EXPR } from "./duration-wire-helper.js";
 
@@ -240,14 +237,7 @@ export function currencyMetaFor(
  * form nests. A package-aware resolution is a separate decision with its own blast
  * radius (ADR-0042).
  */
-export function valueObjectFor(field: MetaField, root: MetaRoot): MetaObject | undefined {
-  if (field.subType !== FIELD_SUBTYPE_OBJECT) return undefined;
-  // ADR-0039: resolving — @objectRef may be inherited via extends.
-  const ref = field.attr(FIELD_ATTR_OBJECT_REF);
-  if (typeof ref !== "string" || ref.length === 0) return undefined;
-  const base = stripPackage(ref);
-  return root.objects().find((o) => o.name === base);
-}
+export { valueObjectFor };
 
 // ---------------------------------------------------------------------------
 // labelFor
