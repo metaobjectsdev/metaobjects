@@ -338,6 +338,49 @@ describe("the generated security tests with api.rowCheck on", () => {
     expect(out).toContain('test.skip("POST /notes/{id}/unlockNote (unlockNote) — a row the policy refuses -> 403 (not covered:');
     expect(out).toContain('test.skip("POST /notes/{id}/rangeNote (rangeNote) — a row the policy refuses -> 403 (not covered:');
   });
+
+  test("judges a sample's cross-field validators by value, not by its written form", async () => {
+    const cases = {
+      decimalAbove: { "validator.comparison": { name: "v", "@left": "amount", "@op": "gt", "@right": "floor" } },
+      decimalSame: { "validator.comparison": { name: "v", "@left": "amount", "@op": "eq", "@right": "floor" } },
+      decimalGate: { "validator.requiredWhen": { name: "v", "@field": "memo", "@when": "amount", "@equals": "1" } },
+      booleanGate: { "validator.requiredWhen": { name: "v", "@field": "memo", "@when": "flag", "@equals": "1" } },
+    };
+    const root = await load({
+      rowCheck: "on",
+      children: [
+        NOTE,
+        ...Object.entries(cases).map(([name, validator]) => ({
+          "object.value": {
+            name: `${name}Input`,
+            children: [
+              { "field.long": { name: "noteId", extends: "Note.id" } },
+              { "field.decimal": { name: "amount", "@precision": 5, "@scale": 2, "@required": true } },
+              { "field.int": { name: "floor", "@required": true } },
+              { "field.boolean": { name: "flag", "@required": true } },
+              { "field.string": { name: "memo" } },
+              validator,
+            ],
+          },
+        })),
+        {
+          "api.operational": {
+            name: "Notes",
+            children: Object.keys(cases).map((name) => ({
+              "operation.command": { name, "@inputRef": `${name}Input`, "@outputRef": "Note" },
+            })),
+          },
+        },
+      ],
+    });
+
+    const routes = securityTestPlan(root, { surface: "service" }).routes;
+    const reason = (name: string) => routes.find((r) => r.operationName === name)!.rowCheckNotCoveredReason;
+    expect(reason("decimalAbove")).toContain("comparison");
+    expect(reason("decimalSame")).toBeUndefined();
+    expect(reason("decimalGate")).toContain("requiredWhen");
+    expect(reason("booleanGate")).toContain("requiredWhen");
+  });
 });
 
 describe("the generated iam policy with api.rowCheck on", () => {

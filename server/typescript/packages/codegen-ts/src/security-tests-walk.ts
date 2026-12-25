@@ -68,7 +68,7 @@ import { rowCheckOn, tenantScopedClassOf } from "./service-tenancy.js";
 import { generatableObjects, isReport } from "./source-detect.js";
 import { pkInfoOf } from "./pk-resolver.js";
 import { tphPlan } from "./templates/tph-discriminator.js";
-import { fieldBounds } from "./templates/zod-validators.js";
+import { compareKind, crossFieldLiteral, fieldBounds } from "./templates/zod-validators.js";
 import { isTphSubtype } from "./tph.js";
 
 export type SecurityHttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -354,12 +354,17 @@ function checkCrossFieldValidators(input: MetaObject, out: Readonly<Record<strin
       const target = v.attr(VALIDATOR_ATTR_FIELD), when = v.attr(VALIDATOR_ATTR_WHEN), equals = v.attr(VALIDATOR_ATTR_EQUALS);
       if (typeof target !== "string" || typeof when !== "string") continue;
       if (when === excludeKeyField && (v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF || !present(target))) return `validator.${v.subType} on "${target}" depends on runtime key "${when}"`;
-      const open = Object.hasOwn(out, when) && String(out[when]) === String(equals);
+      const whenField = input.fields().find((f) => f.name === when);
+      let open = false;
+      if (whenField !== undefined && Object.hasOwn(out, when)) {
+        const { lit, numeric } = crossFieldLiteral(equals, whenField);
+        open = numeric ? Number(out[when]) === Number(lit) : out[when] === JSON.parse(lit);
+      }
       if ((open && !present(target)) || (v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF && !open && present(target))) return `validator.${v.subType} on "${target}" is not met by the plain sample`;
     } else if (v.subType === VALIDATOR_SUBTYPE_COMPARISON) {
       const left = v.attr(VALIDATOR_ATTR_LEFT), right = v.attr(VALIDATOR_ATTR_RIGHT), op = v.attr(VALIDATOR_ATTR_OP);
       if (typeof left !== "string" || typeof right !== "string" || typeof op !== "string" || !present(left) || !present(right)) continue;
-      const d = typeof out[left] === "number" && typeof out[right] === "number" ? out[left] - out[right] : String(out[left]) < String(out[right]) ? -1 : String(out[left]) > String(out[right]) ? 1 : 0;
+      const d = compareKind(input.fields().find((f) => f.name === left)) === "number" ? Number(out[left]) - Number(out[right]) : String(out[left]) < String(out[right]) ? -1 : String(out[left]) > String(out[right]) ? 1 : 0;
       const ok = op === "lt" ? d < 0 : op === "lte" ? d <= 0 : op === "gt" ? d > 0 : op === "gte" ? d >= 0 : op === "eq" ? d === 0 : op === "ne" ? d !== 0 : false;
       if (left === excludeKeyField || right === excludeKeyField || !ok) return `validator.comparison (${left} ${op} ${right}) is not met by the plain sample`;
     }
