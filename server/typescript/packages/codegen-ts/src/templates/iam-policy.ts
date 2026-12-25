@@ -16,6 +16,7 @@ import {
 import type { ResolvedTarget } from "../import-path.js";
 import type { RenderContext } from "../render-context.js";
 import type { RequirementTestFramework } from "../requirement-walk.js";
+import { rowCheckOn } from "../service-tenancy.js";
 import { TEST_RUNNER_MODULE } from "./security-tests.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 
@@ -55,6 +56,8 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
   const w = new TsWriter();
   header(w, "The policy the generated services and routes ask, answered from the iam library's tables.");
   const t = tablesOf(w, model, IAM_POLICY_PATH, ctx.selfTarget, ctx);
+  // ADR-0073: with the row check off nothing passes a row, and the file is what it was before.
+  const rowCheck = rowCheckOn(ctx.loadedRoot);
   const own = entityTargetSpecifier(IAM_POLICY_PATH, IAM_PERMISSIONS_PATH, ctx.selfTarget, ctx);
   const permission = w.useType("Permission", own);
   const op = (name: string): string => w.use(name, "drizzle-orm");
@@ -71,6 +74,21 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
   w.line(`type UserId = (typeof ${users}.$inferSelect)["id"];`);
   w.line(`type OrganisationId = (typeof ${groups}.$inferSelect)["id"];`);
 
+  if (rowCheck) {
+    w.blank();
+    w.doc("What `allowsRow` is asked: a permission the actor's roles already allow, and what it is for.");
+    w.block("export interface IamRowQuestion<A> {", () => {
+      w.line(`readonly permission: ${permission};`);
+      w.line("readonly actor: A;");
+      w.doc("The stored row, as it is before the change. Undefined where there is none, as on a create.");
+      w.line("readonly row: unknown;");
+      w.doc("The validated input: the values to insert, the change, or a command's input. Undefined where there is none.");
+      w.line("readonly input: unknown;");
+      w.doc("The connection the caller works on: a write's own transaction.");
+      w.line("readonly db: Db;");
+    });
+  }
+
   w.blank();
   w.block("export interface IamPolicyDeps<A> {", () => {
     w.doc("Read when the caller passes no transaction, as the flat routes do not.");
@@ -83,6 +101,15 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
       "With no answer, no role held in a group counts.",
     );
     w.line("readonly organisationOf: (actor: A) => OrganisationId | null | undefined | Promise<OrganisationId | null | undefined>;");
+    if (rowCheck) {
+      w.doc(
+        "This application's own limit on one record (`api.rowCheck`, ADR-0073), kept in your own code.",
+        "It is asked after a role has allowed the permission, so it can only narrow what a role gives:",
+        "`true` allows the record, anything else refuses it with 403 `forbidden`. It is never asked for a",
+        "list. Absent, the roles alone decide.",
+      );
+      w.line("readonly allowsRow?: ((question: IamRowQuestion<A>) => boolean | Promise<boolean>) | undefined;");
+    }
   });
 
   w.blank();
@@ -100,16 +127,34 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
     "owned by that organisation, while the user's membership of the group is `active`.",
     "",
     "Anything else is refused. A read that fails throws, so the request fails and nothing is allowed.",
-    "`row` and `input` are what the caller acts on, when it has them. This policy answers from roles",
-    "alone; a finer limit reads them here, and no caller changes.",
+    ...(rowCheck
+      ? [
+          "`row` and `input` are what the caller acts on. With neither, the question is whether the actor may",
+          "do this at all, and roles alone answer it. With either, a role must allow it and then `allowsRow`,",
+          "when the application gives one.",
+        ]
+      : [
+          "`row` and `input` are what the caller acts on, when it has them. This policy answers from roles",
+          "alone; a finer limit reads them here, and no caller changes.",
+        ]),
   );
   w.block("export function iamPolicy<A>(deps: IamPolicyDeps<A>): IamPolicy<A> {", () => {
     w.block("return {", () => {
-      w.block("async allows(permission, actor, _row, _input, tx) {", () => {
+      w.block(rowCheck ? "async allows(permission, actor, row, input, tx) {" : "async allows(permission, actor, _row, _input, tx) {", () => {
         w.line(`if (!${w.use("isPermission", own)}(permission) || actor === undefined || actor === null) return false;`);
         w.line("const userId = await deps.userOf(actor);");
         w.line('if (userId === undefined || userId === null || userId === "") return false;');
         w.line("const db = tx ?? deps.db;");
+        if (rowCheck) {
+          w.block("if (!(await holdsEverywhere(db, userId, permission))) {", () => {
+            w.line("const organisationId = await deps.organisationOf(actor);");
+            w.line('if (organisationId === undefined || organisationId === null || organisationId === "") return false;');
+            w.line("if (!(await holdsInOrganisation(db, userId, organisationId, permission))) return false;");
+          });
+          w.line("if (deps.allowsRow === undefined || (row === undefined && input === undefined)) return true;");
+          w.line("return (await deps.allowsRow({ permission, actor, row, input, db })) === true;");
+          return;
+        }
         w.line("if (await holdsEverywhere(db, userId, permission)) return true;");
         w.line("const organisationId = await deps.organisationOf(actor);");
         w.line('if (organisationId === undefined || organisationId === null || organisationId === "") return false;');
@@ -327,6 +372,19 @@ export function renderIamPolicyTest(model: IamPolicyModel, ctx: RenderContext, o
       w.line(`const policy = ${iamPolicy}<Actor>({ db: on, userOf: (a) => a.userId, organisationOf: (a) => a.organisationId });`);
       w.line("return policy.allows(permission, actor);");
     });
+    if (rowCheckOn(ctx.loadedRoot)) {
+      w.blank();
+      w.line("/** The answer about one record, for an application whose `allowsRow` lets an actor act on its own. */");
+      w.block("function allowsRecord(actor: Actor, row: unknown, input?: unknown): Promise<boolean> {", () => {
+        w.block(`const policy = ${iamPolicy}<Actor>({`, () => {
+          w.line("db,");
+          w.line("userOf: (a) => a.userId,");
+          w.line("organisationOf: (a) => a.organisationId,");
+          w.line("allowsRow: (q) => ((q.row ?? q.input) as { ownerId?: string }).ownerId === q.actor.userId,");
+        }, "});");
+        w.line("return policy.allows(asked, actor, row, input);");
+      });
+    }
     const check = (name: string, body: readonly string[]): void => {
       w.blank();
       w.block(`${test}(${str(name)}, async () => {`, () => {
@@ -358,6 +416,20 @@ export function renderIamPolicyTest(model: IamPolicyModel, ctx: RenderContext, o
       "await grant(userId, organisationId, await role(null));",
       `for (const p of ${permissions}) expect(await allows({ userId, organisationId }, p)).toBe(p === asked);`,
     ]);
+    if (rowCheckOn(ctx.loadedRoot)) {
+      check("the application's row limit narrows what a role allows, and never widens it", [
+        ...member,
+        "const actor = { userId, organisationId };",
+        "expect(await allowsRecord(actor, { ownerId: userId })).toBe(false);",
+        "await join(userId, organisationId);",
+        "await grant(userId, organisationId, await role(null));",
+        "expect(await allowsRecord(actor, undefined)).toBe(true);",
+        "expect(await allowsRecord(actor, { ownerId: userId })).toBe(true);",
+        'expect(await allowsRecord(actor, { ownerId: "another" })).toBe(false);',
+        "expect(await allowsRecord(actor, undefined, { ownerId: userId })).toBe(true);",
+        'expect(await allowsRecord(actor, undefined, { ownerId: "another" })).toBe(false);',
+      ]);
+    }
     check("an organisation's own role counts the same as a built-in one", [
       ...member,
       "await join(userId, organisationId);",

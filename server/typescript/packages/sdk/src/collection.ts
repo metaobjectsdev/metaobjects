@@ -26,12 +26,13 @@ import {
   type RulesSettings,
   type EnumDefaults,
   type ApiGuardMode,
+  type ApiRowCheckMode,
   type TenancySettings,
   type ApiPagination,
   type UnknownFieldsMode,
   DEFAULT_ENUM_DEFAULTS,
 } from "@metaobjectsdev/metadata";
-import { appendOnlyFromConfig, apiGuardFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, CONFIG_FILE, enumDefaultsFromConfig, loadConfig, physicalNamingFromConfig, rulesSettingsFromConfig, tenancyFromConfig, tenancyGlobalKeysFromConfig, wireFormatFromConfig, type Config, type HandEditsPolicy } from "./config.js";
+import { appendOnlyFromConfig, apiGuardFromConfig, apiRowCheckFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, CONFIG_FILE, enumDefaultsFromConfig, loadConfig, physicalNamingFromConfig, rulesSettingsFromConfig, tenancyFromConfig, tenancyGlobalKeysFromConfig, wireFormatFromConfig, type Config, type HandEditsPolicy } from "./config.js";
 import { discoverCollectionRoot, exists, isDir } from "./discovery.js";
 import { compileScope, matchesScope, type Scope } from "./scope.js";
 import { DEFAULT_METADATA_DIR, DEFAULT_METAOBJECTS_DIR, isMetadataFile } from "./metadata-files.js";
@@ -108,6 +109,8 @@ export interface Collection {
   readonly apiUnknownFields?: UnknownFieldsMode | undefined;
   /** `api.guard`, undefined when the config declares none (behaves as `open`, with `WARN_ROUTES_UNGUARDED`). */
   readonly apiGuard?: ApiGuardMode | undefined;
+  /** `api.rowCheck` (ADR-0073), undefined when the config declares none (behaves as `off`). */
+  readonly apiRowCheck?: ApiRowCheckMode | undefined;
   /** Tenant scoping (`tenancy`, ADR-0072); undefined when the project declares none. */
   readonly tenancy?: TenancySettings | undefined;
   /** The append-only objects (`appendOnly`, ADR-0074); undefined when the project lists none. */
@@ -340,6 +343,7 @@ export async function resolveCollection(
   let apiPagination: ApiPagination | undefined;
   let apiUnknownFields: UnknownFieldsMode | undefined;
   let apiGuard: ApiGuardMode | undefined;
+  let apiRowCheck: ApiRowCheckMode | undefined;
   let tenancy: TenancySettings | undefined;
   let appendOnly: readonly string[] | undefined;
   let tenancyGlobalKeys: readonly string[] = [];
@@ -371,6 +375,7 @@ export async function resolveCollection(
     apiPagination = apiPaginationFromConfig(cfg);
     apiUnknownFields = apiUnknownFieldsFromConfig(cfg);
     apiGuard = apiGuardFromConfig(cfg);
+    apiRowCheck = apiRowCheckFromConfig(cfg);
     tenancy = tenancyFromConfig(cfg);
     appendOnly = appendOnlyFromConfig(cfg);
     tenancyGlobalKeys = tenancyGlobalKeysFromConfig(cfg);
@@ -507,6 +512,7 @@ export async function resolveCollection(
     apiPagination,
     apiUnknownFields,
     apiGuard,
+    apiRowCheck,
     tenancy,
     appendOnly,
     tenancyGlobalKeys,

@@ -243,7 +243,7 @@ is derived and includes its owner:
   every derived CRUD route: `<package>.<Entity>.<verb>` (`list`, `get`, `create`, `update`,
   `delete`, with `PUT` asking `update`, M:N traversals asking the target's `list`, and TPH
   subtypes, projections and reports asking under their own names). Derived CRUD points pass the
-  permission name and actor (never a row) and are exempt from `WARN_PERMISSION_DERIVED_NAME` and
+  permission name and actor (never a row, unless [`api.rowCheck`](api-contract.md#one-record-at-a-time-apirowcheck-adr-0073) is on) and are exempt from `WARN_PERMISSION_DERIVED_NAME` and
   `rules.permissions.names: require`. Across every permission point, a refusal with no actor
   answers `401 {"error": "unauthenticated"}` and a refusal with an actor answers
   `403 {"error": "forbidden"}` (pinned by `fixtures/api-contract-conformance/guarded/`; each port

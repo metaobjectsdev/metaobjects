@@ -7,9 +7,14 @@ from pathlib import Path
 
 from metaobjects.api_settings import (
     API_KEY_GUARD,
+    API_KEY_ROW_CHECK,
     API_KEY_PAGINATION,
     API_KEY_UNKNOWN_FIELDS,
     GUARD_MODES,
+    GUARD_REQUIRED,
+    ROW_CHECK_MODES,
+    ROW_CHECK_OFF,
+    ROW_CHECK_ON,
     PAGINATION_KEY_DEFAULT_LIMIT,
     PAGINATION_KEY_MAX_LIMIT,
     UNKNOWN_FIELDS_MODES,
@@ -542,10 +547,11 @@ def _read_api(raw: dict[str, object], path: Path) -> ApiSettings:
     if not isinstance(api, dict):
         raise ParseError(f'{path}: "api" must be an object', code=ErrorCode.ERR_COLLECTION_NOT_FOUND)
     for key in api:
-        if key not in (API_KEY_PAGINATION, API_KEY_UNKNOWN_FIELDS, API_KEY_GUARD):
+        if key not in (API_KEY_PAGINATION, API_KEY_UNKNOWN_FIELDS, API_KEY_GUARD, API_KEY_ROW_CHECK):
             raise ParseError(
                 f'{path}: "api" has an unknown key "{key}" '
-                f'(expected "{API_KEY_PAGINATION}", "{API_KEY_UNKNOWN_FIELDS}" or "{API_KEY_GUARD}")',
+                f'(expected "{API_KEY_PAGINATION}", "{API_KEY_UNKNOWN_FIELDS}", "{API_KEY_GUARD}" '
+                f'or "{API_KEY_ROW_CHECK}")',
                 code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
             )
     pagination: ApiPagination | None = None
@@ -592,7 +598,19 @@ def _read_api(raw: dict[str, object], path: Path) -> ApiSettings:
                 code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
             )
         guard = raw_guard
-    return ApiSettings(pagination=pagination, unknown_fields=unknown_fields, guard=guard)
+    row_check = api.get(API_KEY_ROW_CHECK, ROW_CHECK_OFF)
+    if not isinstance(row_check, str) or row_check not in ROW_CHECK_MODES:
+        choices = " or ".join(f'"{m}"' for m in ROW_CHECK_MODES)
+        raise ParseError(
+            f'{path}: "api.{API_KEY_ROW_CHECK}" must be {choices}',
+            code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
+        )
+    if row_check == ROW_CHECK_ON and guard != GUARD_REQUIRED:
+        raise ParseError(
+            f'{path}: "api.{API_KEY_ROW_CHECK}": "{ROW_CHECK_ON}" needs "api.{API_KEY_GUARD}": "{GUARD_REQUIRED}"',
+            code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
+        )
+    return ApiSettings(pagination=pagination, unknown_fields=unknown_fields, guard=guard, row_check=row_check)
 
 
 #: Every key the `enums` block accepts, and the ONLY ones it accepts (refused, not ignored, like `naming`).

@@ -20,7 +20,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /** ADR-0072 section 6: this port refuses to generate data access when the project sets {@code tenancy},
- * and ADR-0074 when it lists {@code appendOnly} objects. */
+ * ADR-0074 when it lists {@code appendOnly} objects, and ADR-0073 when {@code api.rowCheck} is on. */
 public class TenancyRefusalTest extends SharedRegistryTestBase {
 
     @Rule
@@ -67,6 +67,21 @@ public class TenancyRefusalTest extends SharedRegistryTestBase {
     public void refusesEveryDataAccessGeneratorWhenAnObjectIsAppendOnly() throws Exception {
         assertRefused(load("\"appendOnly\": [\"acme::shop::Item\"]"),
             "`appendOnly` lists objects in .metaobjects/config.json");
+    }
+
+    @Test
+    public void refusesEveryDataAccessGeneratorWhenTheRowCheckIsOn() throws Exception {
+        assertRefused(load("\"api\": { \"guard\": \"required\", \"rowCheck\": \"on\" }"),
+            "`api.rowCheck` is on in .metaobjects/config.json");
+    }
+
+    @Test
+    public void aRowCheckThatIsOffRefusesNothing() throws Exception {
+        Path out = tempFolder.newFolder().toPath();
+        SpringRepositoryGenerator repository = new SpringRepositoryGenerator();
+        repository.setArgs(Map.of("outputDir", out.toString()));
+        repository.execute(load("\"api\": { \"guard\": \"required\", \"rowCheck\": \"off\" }"));
+        assertTrue(filesIn(out) > 0);
     }
 
     @Test

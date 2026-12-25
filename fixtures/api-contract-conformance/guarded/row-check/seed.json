@@ -1,0 +1,13 @@
+{
+  "orgs": [
+    {"id": 1, "name": "Acme"},
+    {"id": 2, "name": "Globex"}
+  ],
+  "notes": [
+    {"id": 1, "orgId": 1, "author": "ann", "title": "Plan", "status": "draft"},
+    {"id": 2, "orgId": 1, "author": "ben", "title": "Budget", "status": "draft"},
+    {"id": 3, "orgId": 2, "author": "ann", "title": "Elsewhere", "status": "draft"},
+    {"id": 4, "orgId": 1, "author": "ben", "title": "Closed", "status": "filed"},
+    {"id": 5, "orgId": 1, "author": "ann", "title": "Done", "status": "filed"}
+  ]
+}

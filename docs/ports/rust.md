@@ -743,7 +743,8 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   (`metaobjects-codegen/tests/api_contract.rs`): `tph` and `secret-fields/tph` (single-table
   inheritance), `m2m` (many-to-many traversal), `jsonb` (object fields stored as JSON),
   `projection`, `report`, `decimal`, `duration`, `api-settings`, `enum-default`, `tenant` (tenant
-  scoping, which the port refuses) and `operations` (declared operations over hand-written bodies,
+  scoping, which the port refuses), `guarded/row-check` (`api.rowCheck`, which the port refuses too)
+  and `operations` (declared operations over hand-written bodies,
   which the transport serves under `rules`; the probe does not carry that corpus's bodies yet).
 - **Other gates.** `verify --codegen`, `verify --templates`, `verify --deps`, the business-rules gate
   and the model-rules gate are the ones it has. There is no requirement gate and no `fmt`.

@@ -100,7 +100,7 @@ import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
 import { pkInfoOf } from "./pk-resolver.js";
 import { isAppendOnlyObject, refusedVerb } from "./append-only.js";
 import { rulesNamesOf } from "./rules-walk.js";
-import { isSharedObject, stampsTenant, tenantModelOf, tenantOfModel, tenantScopedClassOf, type TenantModel } from "./service-tenancy.js";
+import { isSharedObject, rowCheckOn, stampsTenant, tenantModelOf, tenantOfModel, tenantScopedClassOf, type TenantModel } from "./service-tenancy.js";
 import { listFnName, toCamelCase, toPascalCase, toSnakeCase } from "./naming.js";
 
 /** The folder a package's service files go in, under the package's directory in either layout. */
@@ -261,6 +261,11 @@ export interface ServicePackage {
   readonly settings: RulesSettings;
   /** True under `api.guard: required` (ADR-0066 Amendment 1): derived CRUD and traversals ask the policy. */
   readonly guarded: boolean;
+  /**
+   * True under `api.rowCheck: on` (ADR-0073): an operation on one record asks the policy with no row
+   * (the gate), reads the row, then asks again with it. Never true unless {@link guarded}.
+   */
+  readonly rowCheck: boolean;
   /**
    * The type of the tenant's id, when the package needs one (`ServiceDeps.tenantOf`, ADR-0072): it
    * has an object whose rows carry a tenant, or a declared operation, whose body receives it.
@@ -521,7 +526,7 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
     const needsTenant =
       operations.length > 0 ||
       entities.some((e) => e.tenant !== undefined || e.relations.some((r) => r.junctionTenant !== undefined || r.targetTenant !== undefined));
-    return { package: pkg, entities, operations, permissions: [...permissions].sort(), settings, guarded, tenantId: needsTenant ? tenantId : undefined };
+    return { package: pkg, entities, operations, permissions: [...permissions].sort(), settings, guarded, rowCheck: rowCheckOn(root), tenantId: needsTenant ? tenantId : undefined };
   });
 }
 

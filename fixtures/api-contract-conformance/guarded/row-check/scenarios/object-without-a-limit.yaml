@@ -1,0 +1,26 @@
+name: object-without-a-limit
+description: >
+  The policy has no limit for an organisation, so its answers are the ones it gave before.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/orgs/1"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 200
+      body: { row: { id: 1, name: "Acme" } }
+  - id: r2
+    method: PATCH
+    path: "/api/orgs/1"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    body: { name: "Acme Two" }
+    expect:
+      status: 200
+      body: { row: { id: 1, name: "Acme Two" } }
+  - id: r3
+    method: GET
+    path: "/api/orgs/2"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }

@@ -20,6 +20,7 @@ import {
   type WireFormat,
   type EnumDefaults,
   type ApiGuardMode,
+  type ApiRowCheckMode,
   type TenancySettings,
   type ApiPagination,
   type UnknownFieldsMode,
@@ -138,6 +139,8 @@ export interface LoadMemoryOptions {
   apiUnknownFields?: UnknownFieldsMode | undefined;
   /** `api.guard`; on the no-`files` arm the collection supplies it. */
   apiGuard?: ApiGuardMode | undefined;
+  /** `api.rowCheck`; on the no-`files` arm the collection supplies it. */
+  apiRowCheck?: ApiRowCheckMode | undefined;
   /** Tenant scoping (`tenancy`, ADR-0072), set on the loaded root. */
   tenancy?: TenancySettings | undefined;
   /** The append-only objects (`appendOnly`, ADR-0074), set on the loaded root. */
@@ -242,7 +245,7 @@ type RawLoad = Awaited<ReturnType<typeof loadCollectionRaw>>;
 
 /** The checks {@link loadMemory} makes after the loader, and the root they leave. */
 function finishLoad(run: RawLoad): MetaRoot {
-  const { result, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, tenancy, appendOnly, rulesSettings } = run;
+  const { result, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, apiRowCheck, tenancy, appendOnly, rulesSettings } = run;
 
   if (result.errors.length > 0) {
     const first = result.errors[0]!;
@@ -272,6 +275,7 @@ function finishLoad(run: RawLoad): MetaRoot {
   if (apiPagination !== undefined) result.root.apiPagination = apiPagination;
   if (apiUnknownFields !== undefined) result.root.apiUnknownFields = apiUnknownFields;
   if (apiGuard !== undefined) result.root.apiGuard = apiGuard;
+  if (apiRowCheck !== undefined) result.root.apiRowCheck = apiRowCheck;
   if (tenancy !== undefined) result.root.tenancy = tenancy;
   if (appendOnly !== undefined) result.root.appendOnly = appendOnly;
   if (rulesSettings !== undefined) result.root.rulesSettings = rulesSettings;
@@ -393,6 +397,7 @@ async function loadCollectionRaw(
   apiPagination: ApiPagination | undefined;
   apiUnknownFields: UnknownFieldsMode | undefined;
   apiGuard: ApiGuardMode | undefined;
+  apiRowCheck: ApiRowCheckMode | undefined;
   tenancy: TenancySettings | undefined;
   appendOnly: readonly string[] | undefined;
   rulesSettings: RulesSettings | undefined;
@@ -429,6 +434,7 @@ async function loadCollectionRaw(
   let apiPagination: ApiPagination | undefined = options?.apiPagination;
   let apiUnknownFields: UnknownFieldsMode | undefined = options?.apiUnknownFields;
   let apiGuard: ApiGuardMode | undefined = options?.apiGuard;
+  let apiRowCheck: ApiRowCheckMode | undefined = options?.apiRowCheck;
   let tenancy: TenancySettings | undefined = options?.tenancy;
   let appendOnly: readonly string[] | undefined = options?.appendOnly;
   let rulesSettings: RulesSettings | undefined = options?.rulesSettings;
@@ -458,6 +464,7 @@ async function loadCollectionRaw(
     apiPagination ??= collection.apiPagination;
     apiUnknownFields ??= collection.apiUnknownFields;
     apiGuard ??= collection.apiGuard;
+    apiRowCheck ??= collection.apiRowCheck;
     tenancy ??= collection.tenancy;
     appendOnly ??= collection.appendOnly;
     rulesSettings ??= collection.rulesSettings;
@@ -486,7 +493,7 @@ async function loadCollectionRaw(
       return id === undefined ? new FileSource(p) : new FileSource(p, { id });
     }),
   ]);
-  return { result, registry, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, tenancy, appendOnly, rulesSettings };
+  return { result, registry, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, apiRowCheck, tenancy, appendOnly, rulesSettings };
 }
 
 /** Every source file that contributed to a node, across the envelope variants that
