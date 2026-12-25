@@ -457,7 +457,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (650)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (653)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -1074,8 +1074,8 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 650 + yaml 19 + verify 45
-+ render 26 + persistence 71 + api-contract 258 + source-resolution 30 + scope 10 +
+The fixtures in the nine corpora mapped above (metamodel 653 + yaml 19 + verify 45
++ render 26 + persistence 71 + api-contract 260 + source-resolution 30 + scope 10 +
 dependency 48) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
