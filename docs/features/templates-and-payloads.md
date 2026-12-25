@@ -119,8 +119,9 @@ The rule does **not** cover:
 
 - a value derived from a credential: an `origin.computed` expression, an `origin.function` argument, or a `count`,
   `avg`, `any`, `all` or non-currency `sum`;
-- a `view.password` without `@secret` on a value object's member. That view only masks a form input there, and
-  `WARN_CREDENTIAL_BY_VIEW` names the member. Mark it `@secret` and the rule applies;
+- a `view.password` without `@secret` declared on a value object's member. That view only masks a form input there,
+  and `WARN_CREDENTIAL_BY_VIEW` names the member. Mark it `@secret` and the rule applies. A member that `extends` a
+  credential declared outside a value object, such as an entity field, is a credential;
 - a `template.output` or a `template.toolcall`;
 - text a program puts in a prompt itself, and what it writes to a log.
 

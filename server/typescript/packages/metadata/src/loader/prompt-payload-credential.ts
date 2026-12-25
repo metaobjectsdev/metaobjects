@@ -90,10 +90,22 @@ function credentialName({ owner, field, embedding }: FieldOn): string | undefine
   const name = (f: MetaData): string => `${owner.name}${CHILD_REF_SEPARATOR}${f.name}`;
   // A flattened value object's members are columns of the owning row, so its mark covers them.
   if (embedding !== undefined && hasCredentialMark(embedding)) return name(embedding);
-  // `view.password` on a value object's own member only masks a form input
-  // (WARN_CREDENTIAL_BY_VIEW says so); `@secret` is what marks it.
-  const marked = owner.subType === OBJECT_SUBTYPE_VALUE ? isSecretField(field) : hasCredentialMark(field);
+  const marked = owner.subType === OBJECT_SUBTYPE_VALUE ? isValueMemberCredential(field) : hasCredentialMark(field);
   return marked ? name(field) : undefined;
+}
+
+/**
+ * `view.password` on a value object's member only masks a form input (WARN_CREDENTIAL_BY_VIEW says
+ * so); `@secret` marks it, and so does a credential it `extends` from outside a value object.
+ */
+function isValueMemberCredential(field: MetaData): boolean {
+  if (isSecretField(field)) return true;
+  const seen = new Set<MetaData>();
+  for (let at: MetaData | undefined = field; at !== undefined && !seen.has(at); at = at.superData) {
+    seen.add(at);
+    if (at.parent?.subType !== OBJECT_SUBTYPE_VALUE && hasCredentialMark(at)) return true;
+  }
+  return false;
 }
 
 /** `starts`, then every field their values are copied from, however many origins away. */

@@ -89,10 +89,28 @@ def _credential_name(at: _FieldOn) -> str | None:
     # A flattened value object's members are columns of the owning row, so its mark covers them.
     if at.embedding is not None and is_credential_field(at.embedding):  # type: ignore[arg-type]
         return f"{at.owner.name}.{at.embedding.name}"
-    # ``view.password`` on a value object's own member only masks a form input
-    # (WARN_CREDENTIAL_BY_VIEW says so); ``@secret`` is what marks it.
-    marked = is_secret_field if at.owner.sub_type == OBJECT_SUBTYPE_VALUE else is_credential_field
+    marked = (
+        _is_value_member_credential if at.owner.sub_type == OBJECT_SUBTYPE_VALUE else is_credential_field
+    )
     return f"{at.owner.name}.{at.field.name}" if marked(at.field) else None  # type: ignore[arg-type]
+
+
+def _is_value_member_credential(field: MetaData) -> bool:
+    """``view.password`` on a value object's member only masks a form input
+    (WARN_CREDENTIAL_BY_VIEW says so); ``@secret`` marks it, and so does a credential it
+    ``extends`` from outside a value object."""
+    if is_secret_field(field):
+        return True
+    at: MetaData | None = field
+    seen: set[int] = set()
+    while at is not None and id(at) not in seen:
+        seen.add(id(at))
+        parent = at.parent
+        outside = parent is None or parent.sub_type != OBJECT_SUBTYPE_VALUE
+        if outside and is_credential_field(at):  # type: ignore[arg-type]
+            return True
+        at = at.super_data
+    return False
 
 
 def _value_sources(starts: list[_FieldOn]) -> list[_FieldOn]:

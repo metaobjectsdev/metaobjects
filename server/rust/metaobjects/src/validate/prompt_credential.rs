@@ -129,14 +129,24 @@ impl Walk<'_> {
         if let Some(e) = at.embedding.filter(|&e| is_credential(self.tree, e)) {
             return Some(name(e));
         }
-        // `view.password` on a value object's own member only masks a form input
-        // (WARN_CREDENTIAL_BY_VIEW says so); `@secret` is what marks it.
         let marked = if owner.sub_type == OBJECT_SUBTYPE_VALUE {
-            is_secret(self.tree, at.field)
+            self.is_value_member_credential(at.field)
         } else {
             is_credential(self.tree, at.field)
         };
         marked.then(|| name(at.field))
+    }
+
+    /// `view.password` on a value object's member only masks a form input
+    /// (WARN_CREDENTIAL_BY_VIEW says so); `@secret` marks it, and so does a credential it
+    /// `extends` from outside a value object.
+    fn is_value_member_credential(&self, field: NodeId) -> bool {
+        is_secret(self.tree, field)
+            || self.tree.super_chain(field).into_iter().any(|at| {
+                let parent = self.tree.node(at).parent;
+                parent.is_none_or(|p| self.tree.node(p).sub_type != OBJECT_SUBTYPE_VALUE)
+                    && is_credential(self.tree, at)
+            })
     }
 
     /// `out`, then every field its values are copied from, however many origins away.

@@ -90,6 +90,12 @@
                   }
                 ]
               }
+            },
+            {
+              "field.string": {
+                "name": "confirmPin",
+                "extends": "demo::Login.pin"
+              }
             }
           ]
         }

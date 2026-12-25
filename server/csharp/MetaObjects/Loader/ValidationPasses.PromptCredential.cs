@@ -66,12 +66,26 @@ public static partial class ValidationPasses
     {
         // A flattened value object's members are columns of the owning row, so its mark covers them.
         if (at.Embedding is { } embedding && CredentialFields.IsCredential(embedding)) return $"{at.Owner.Name}.{embedding.Name}";
-        // `view.password` on a value object's own member only masks a form input
-        // (WARN_CREDENTIAL_BY_VIEW says so); `@secret` is what marks it.
         var marked = at.Owner.SubType == OBJECT_SUBTYPE_VALUE
-            ? CredentialFields.IsSecret(at.Field)
+            ? IsValueMemberCredential(at.Field)
             : CredentialFields.IsCredential(at.Field);
         return marked ? $"{at.Owner.Name}.{at.Field.Name}" : null;
+    }
+
+    /// <summary>
+    /// <c>view.password</c> on a value object's member only masks a form input (WARN_CREDENTIAL_BY_VIEW
+    /// says so); <c>@secret</c> marks it, and so does a credential it <c>extends</c> from outside a value object.
+    /// </summary>
+    private static bool IsValueMemberCredential(MetaData field)
+    {
+        if (CredentialFields.IsSecret(field)) return true;
+        var seen = new List<MetaData>();
+        for (var at = field; at is not null && !seen.Any(s => ReferenceEquals(s, at)); at = at.SuperData)
+        {
+            seen.Add(at);
+            if (at.Parent?.SubType != OBJECT_SUBTYPE_VALUE && CredentialFields.IsCredential(at)) return true;
+        }
+        return false;
     }
 
     /// <summary><paramref name="starts"/>, then every field their values are copied from, however many origins away.</summary>

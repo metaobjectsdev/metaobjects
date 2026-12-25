@@ -123,12 +123,25 @@ final class PromptPayloadCredentials {
         if (at.embedding != null && CredentialFields.isCredential(at.embedding)) {
             return owner + at.embedding.getShortName();
         }
-        // view.password on a value object's own member only masks a form input
-        // (WARN_CREDENTIAL_BY_VIEW says so); @secret is what marks it.
         boolean marked = MetaObject.SUBTYPE_VALUE.equals(at.owner.getSubType())
-            ? CredentialFields.isSecret(at.field)
+            ? isValueMemberCredential(at.field)
             : CredentialFields.isCredential(at.field);
         return marked ? owner + at.field.getShortName() : null;
+    }
+
+    /**
+     * {@code view.password} on a value object's member only masks a form input
+     * (WARN_CREDENTIAL_BY_VIEW says so); {@code @secret} marks it, and so does a credential it
+     * extends from outside a value object.
+     */
+    private static boolean isValueMemberCredential(MetaField<?> field) {
+        if (CredentialFields.isSecret(field)) return true;
+        for (MetaField<?> at = field; at != null; at = at.getSuperData()) {
+            MetaData parent = at.getParent();
+            if ((parent == null || !MetaObject.SUBTYPE_VALUE.equals(parent.getSubType()))
+                    && CredentialFields.isCredential(at)) return true;
+        }
+        return false;
     }
 
     /** Append every field the values of {@code sources} are copied from, however many origins away. */
