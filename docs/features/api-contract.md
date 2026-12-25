@@ -209,10 +209,11 @@ asks. A policy that never looks at the row answers as it did before.
   answer `null` for an entity your policy has no row limit for. On a derived `GET /{id}` the allowed
   row must answer `200`; on a keyed declared `GET` operation any non-`401`, non-`403`, non-`5xx`
   answer passes so a hand-written body may rightly answer `404` or `409`. For declared operations
-  with an `@inputRef`, the generator synthesizes sample input from the field metadata (`@required`,
-  length, numeric range, pattern, enum, array bounds, and cross-field rules); where those rules
-  cannot be satisfied automatically, the refused-row test is emitted as `test.skip` naming the
-  operation and reason rather than failing with `400` or passing silently.
+  with an `@inputRef`, the generator builds sample input from required fields, length, numeric range
+  and precision, formats (`email`, `hostname`, `uri`, dates), enums, and array bounds, and checks
+  plain candidates against any declared pattern; a pattern none of them matches, or a cross-field
+  validator the plain sample breaks, is emitted as `test.skip` naming the operation and reason
+  rather than failing with `400` or passing silently.
 - **Over the `iam` library**, give `iamPolicyFile()`'s policy your limit as
   [`allowsRow`](libraries.md#iam-the-generated-policy).
 

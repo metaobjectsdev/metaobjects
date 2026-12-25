@@ -799,9 +799,12 @@ export const harness = {
                 },
                 {
                   "field.string": {
-                    name: "ticket",
+                    name: "code",
                     "@required": true,
-                    children: [{ "validator.regex": { name: "ticketFmt", "@pattern": "^[A-Z]{3}-[0-9]{3}$" } }],
+                    children: [
+                      { "validator.length": { name: "codeLen", "@min": 4 } },
+                      { "validator.regex": { name: "codeFmt", "@pattern": "^[0-9]{4}$" } },
+                    ],
                   },
                 },
                 {
@@ -825,7 +828,7 @@ export const harness = {
                     "@required": true,
                     children: [
                       { "validator.length": { name: "tokenLen", "@min": 6 } },
-                      { "validator.regex": { name: "tokenFmt", "@pattern": "^[a-z]{4}[0-9]{2}$" } },
+                      { "validator.regex": { name: "tokenFmt", "@pattern": "^[a-z]+$" } },
                     ],
                   },
                 },
@@ -839,10 +842,10 @@ export const harness = {
                 { "field.long": { name: "noteId", extends: "Note.code" } },
                 {
                   "field.string": {
-                    name: "secret",
+                    name: "ticket",
                     "@required": true,
                     children: [
-                      { "validator.regex": { name: "secretFmt", "@pattern": "^(?=.*[A-Z])(?=.*[0-9])[A-Za-z0-9]{8,}$" } },
+                      { "validator.regex": { name: "ticketFmt", "@pattern": "^[A-Z]{3}-[0-9]{3}$" } },
                     ],
                   },
                 },
@@ -929,7 +932,7 @@ export const harness = {
           expect(res.exitCode, res.output).toBe(0);
           expect(res.output).toMatch(/\(pass\).*POST \/api\/notes\/\{code\}\/tagNote — a row the policy refuses -> 403/);
           expect(res.output).toMatch(/\(pass\).*GET \/api\/notes\/\{code\}\/checkNote — a row the policy refuses -> 403/);
-          // verifySecret has a lookahead regex sample synthesis cannot satisfy: visibly skipped (not passed).
+          // verifySecret has a pattern no plain sample matches: visibly skipped (not passed).
           expect(res.output).toMatch(/(?:\(skip\)|»).*verifySecret.*not covered/i);
           expect(res.output).toMatch(/\b1 skip\b/);
           expect(res.output).not.toMatch(/\(pass\).*POST \/api\/notes\/\{code\}\/verifySecret — a row the policy refuses/);

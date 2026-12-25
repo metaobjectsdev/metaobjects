@@ -253,7 +253,10 @@ describe("the generated security tests with api.rowCheck on", () => {
                 "field.string": {
                   name: "code",
                   "@required": true,
-                  children: [{ "validator.regex": { name: "pat", "@pattern": "^[A-Z]{2}-[0-9]{3}$" } }],
+                  children: [
+                    { "validator.length": { name: "codeLen", "@min": 4 } },
+                    { "validator.regex": { name: "pat", "@pattern": "^[0-9]{4}$" } },
+                  ],
                 },
               },
               {
@@ -281,9 +284,9 @@ describe("the generated security tests with api.rowCheck on", () => {
               { "field.long": { name: "noteId", extends: "Note.id" } },
               {
                 "field.string": {
-                  name: "secret",
+                  name: "ticket",
                   "@required": true,
-                  children: [{ "validator.regex": { name: "pw", "@pattern": "^(?=.*[A-Z])(?=.*[0-9]).{8,}$" } }],
+                  children: [{ "validator.regex": { name: "pw", "@pattern": "^[A-Z]{3}-[0-9]{3}$" } }],
                 },
               },
             ],
@@ -319,13 +322,13 @@ describe("the generated security tests with api.rowCheck on", () => {
     expect(tagRoute.sampleBody).toEqual({
       label: "aaaaa",
       score: 10,
-      code: "AA-000",
+      code: "0000",
       kind: "urgent",
       tags: ["a", "a"],
     });
 
     const unlockRoute = plan.routes.find((r) => r.operationName === "unlockNote")!;
-    expect(unlockRoute.rowCheckNotCoveredReason).toContain("secret");
+    expect(unlockRoute.rowCheckNotCoveredReason).toContain("ticket");
 
     const rangeRoute = plan.routes.find((r) => r.operationName === "rangeNote")!;
     expect(rangeRoute.rowCheckNotCoveredReason).toContain("comparison");
