@@ -95,8 +95,8 @@ change. The trail never skips a row quietly.
 
 ## Secrets
 
-**A field the model marks as a credential is never recorded.** That is a field with a
-`view.password`, the same fields generated reads leave out, and it also holds inside a stored value
+**A field the model marks as a credential is never recorded.** That is a field with
+`@secret: true` (or the deprecated `view.password`), the same fields generated reads leave out, and it also holds inside a stored value
 object.
 
 **Nothing marks any other secret, so you must name it.** The hash of a session, invitation or API

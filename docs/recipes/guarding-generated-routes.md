@@ -148,7 +148,7 @@ without it, the routes are not permission-checked. That is why the owned entity 
 also mounts derived CRUD for every entity that passes the filter, so register those routes inside
 your authenticated scope.
 
-Credential fields marked `view.password` are already excluded from generated reads and writes.
+Credential fields marked `@secret: true` (or the deprecated `view.password`) are already excluded from generated reads and writes.
 A non-API response (an HTML page, SSE) may be hand-written, and asks the same policy.
 
 ## Narrowing stock CRUD with `expose`
