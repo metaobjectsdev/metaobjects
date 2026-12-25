@@ -50,7 +50,7 @@ internal sealed class AppendOnlyGeneratedServerFactory : IAsyncDisposable
                 );
                 CREATE TABLE IF NOT EXISTS "inherited_entries" (
                   "id" bigserial PRIMARY KEY,
-                  "source" varchar(60) NOT NULL,
+                  "origin" varchar(60) NOT NULL,
                   "detail" varchar(200) NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS "notes" (
@@ -102,9 +102,9 @@ internal sealed class AppendOnlyGeneratedServerFactory : IAsyncDisposable
         }
         foreach (var r in doc.RootElement.GetProperty("inherited_entries").EnumerateArray())
         {
-            await using var ins = new NpgsqlCommand("INSERT INTO inherited_entries (id, source, detail) VALUES (@id, @s, @d)", conn);
+            await using var ins = new NpgsqlCommand("INSERT INTO inherited_entries (id, origin, detail) VALUES (@id, @s, @d)", conn);
             ins.Parameters.AddWithValue("id", r.GetProperty("id").GetInt64());
-            ins.Parameters.AddWithValue("s", r.GetProperty("source").GetString()!);
+            ins.Parameters.AddWithValue("s", r.GetProperty("origin").GetString()!);
             ins.Parameters.AddWithValue("d", r.GetProperty("detail").GetString()!);
             await ins.ExecuteNonQueryAsync();
         }

@@ -1423,13 +1423,14 @@ class RouterGenerator:
         self.report_max_rows = report_max_rows
 
     def _emit_repository_protocol(
-        self, w: PyWriter, repo_class: str, m2m: list[M2mDescriptor], pk_type: str, *, append_only: bool = False
+        self, w: PyWriter, repo_class: str, m2m: list[M2mDescriptor], pk_type: str
     ) -> None:
         """The repository ``Protocol`` block, left open (see the class docstring). Returns/
         accepts ``Any`` so this module stays decoupled from the entity-model import;
         *pk_type* is the PK's Python annotation text (metadata-derived — e.g. ``uuid.UUID``
         / ``int`` / ``str``). Override to add custom finder signatures or change the seam
         shape."""
+        append_only = bool(getattr(self, "_current_append_only", False))
         w.gap()
         w.open(f"class {repo_class}(Protocol):")
         w.doc("GENERATED — consumer implements with their preferred persistence layer.")
@@ -2369,7 +2370,11 @@ class RouterGenerator:
         denied_names = _denied_names(entity)
         _write_denied_const(w, denied_names)
         _write_sort_parse_fn(w)
-        self._emit_repository_protocol(w, repo_class, m2m, pk_type, append_only=append_only)
+        self._current_append_only = append_only
+        try:
+            self._emit_repository_protocol(w, repo_class, m2m, pk_type)
+        finally:
+            self._current_append_only = False
         self._emit_reverse_finders(w, entity)
         w.dedent()
         _write_get_repository(w, repo_class)

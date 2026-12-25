@@ -15,7 +15,7 @@ import { loadMetadataFile } from "./load-metadata.ts";
 
 export interface AppendOnlySeed {
   audit_entries: Array<{ id: number; actor: string; message: string }>;
-  inherited_entries: Array<{ id: number; source: string; detail: string }>;
+  inherited_entries: Array<{ id: number; origin: string; detail: string }>;
   notes: Array<{ id: number; body: string }>;
 }
 
@@ -74,7 +74,7 @@ export const db = drizzle(pool);
      );
      CREATE TABLE IF NOT EXISTS "inherited_entries" (
        "id" bigserial PRIMARY KEY,
-       "source" varchar(60) NOT NULL,
+       "origin" varchar(60) NOT NULL,
        "detail" varchar(200) NOT NULL
      );
      CREATE TABLE IF NOT EXISTS "notes" (
@@ -96,7 +96,7 @@ export const db = drizzle(pool);
         await executeSql(connectionUri, `INSERT INTO "audit_entries" ("id","actor","message") VALUES (${r.id}, ${str(r.actor)}, ${str(r.message)})`);
       }
       for (const r of seed.inherited_entries) {
-        await executeSql(connectionUri, `INSERT INTO "inherited_entries" ("id","source","detail") VALUES (${r.id}, ${str(r.source)}, ${str(r.detail)})`);
+        await executeSql(connectionUri, `INSERT INTO "inherited_entries" ("id","origin","detail") VALUES (${r.id}, ${str(r.origin)}, ${str(r.detail)})`);
       }
       for (const r of seed.notes) {
         await executeSql(connectionUri, `INSERT INTO "notes" ("id","body") VALUES (${r.id}, ${str(r.body)})`);

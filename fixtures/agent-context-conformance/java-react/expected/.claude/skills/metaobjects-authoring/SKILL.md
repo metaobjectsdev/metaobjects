@@ -32,9 +32,9 @@ emits code in each language from it, and the drift gates check everything agains
 - **A relationship's subtype sets the default delete action, and the FK-owning (child) side
   governs.** Modeling every link as `composition` arms cascades nobody asked for.
 - **Records that may only be added, never changed or removed, take `@appendOnly: true`** (YAML:
-  `appendOnly: true`) on `object.entity` (inherited via `extends`). Every port leaves out update,
-  delete and transitions (refused HTTP verbs answer `405`), runtime `ObjectManager`s refuse
-  update/delete, and generated database rights leave out `UPDATE`, `DELETE` and `TRUNCATE`.
+  `appendOnly: true`) on `object.entity` (inherited via `extends`). Generated code leaves out
+  update, delete and transitions (refused HTTP verbs answer `405`), runtime `ObjectManager`s
+  refuse update/delete, and generated database rights leave out `UPDATE`, `DELETE` and `TRUNCATE`.
 - **In YAML, quote any scalar that looks like a boolean, number, date or null.**
 
 Metadata lives in files under the project's metadata directory (`metaobjects/` unless the
