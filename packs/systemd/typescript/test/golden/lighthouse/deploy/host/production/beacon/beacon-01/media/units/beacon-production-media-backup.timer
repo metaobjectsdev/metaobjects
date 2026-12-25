@@ -5,7 +5,7 @@
 Description=lighthouse::Beacon.media, backup schedule (Production)
 
 [Timer]
-# "0 3 * * *", in UTC (the settings' backup).
+# "0 3 * * *", in UTC (the settings' backupSchedule).
 OnCalendar=*-*-* 03:00:00 UTC
 
 [Install]

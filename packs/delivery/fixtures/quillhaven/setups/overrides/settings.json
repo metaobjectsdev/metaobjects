@@ -1,0 +1,22 @@
+{
+  "extends": "../c/settings.json",
+  "apps": {
+    "quillhaven::parcels::Parcels.indexer": { "consumerGroup": "parcels.custom-indexer" }
+  },
+  "environments": {
+    "Production": {
+      "resources": {
+        "quillhaven::parcels::Parcels.documents": { "name": "quillhaven-prod-documents" },
+        "quillhaven::ledger::Ledger.db": { "provision": "existing", "name": "ledger_prod_existing" }
+      },
+      "paths": {
+        "quillhaven::parcels::Parcels.api": ["/api/*", "/health"]
+      }
+    },
+    "Staging": {
+      "resources": {
+        "quillhaven::parcels::Parcels.documents": { "name": "quillhaven-staging-documents" }
+      }
+    }
+  }
+}

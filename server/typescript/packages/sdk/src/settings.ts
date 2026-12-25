@@ -13,14 +13,15 @@
 //
 //   1. generator   — the default a generator passes in
 //   2. resourceDefaults.<platform>.<kind>   (resources: product and version)
-//   3. purposes.<purpose>                   (sizes and counts for every environment of that purpose)
-//   4. environments.<environment>.apps|provisions.<node name>   (one environment, one node)
+//   3. resources.<resource> / apps.<app>    (one resource or one app across every environment)
+//   4. purposes.<purpose>                   (sizes and counts for every environment of that purpose)
+//   5. environments.<environment>.apps|resources|provisions.<node name>   (one environment, one node;
+//                                            for a resource, its provision wins over the resource block)
 //
 // Which target a LOCATION means is `placement`: rules this module checks the shape of, and the
 // delivery pack's settings rule reads against the model (it knows what a location, a system and an
-// environment are). A product for one named resource, over its platform's default, is `resources`.
-// The file-transport products (`fileTransports`) belong to a later change; the block is accepted so
-// a complete settings file loads.
+// environment are). The file-transport products (`fileTransports`) belong to a later change; the
+// block is accepted so a complete settings file loads.
 
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -34,6 +35,39 @@ export const SETTINGS_FILE = "settings.json";
 /** The closed set of environment purposes (ADR-0070, call 4: `environment.stage @purpose`). */
 export const SETTINGS_PURPOSES = ["production", "staging", "test", "development"] as const;
 export type SettingsPurpose = (typeof SETTINGS_PURPOSES)[number];
+
+/** Whether a generator creates a resource (`create`, the default) or wires an existing one (`existing`). */
+export const PROVISION_CREATE = "create";
+export const PROVISION_EXISTING = "existing";
+export const PROVISION_MODES = [PROVISION_CREATE, PROVISION_EXISTING] as const;
+export type ProvisionMode = (typeof PROVISION_MODES)[number];
+
+/** Reserved settings keys shared across every deploy pack. */
+export const SETTING_PROVISION = "provision";
+export const SETTING_RESOURCE_NAME = "name";
+export const SETTING_BACKUP_SCHEDULE = "backupSchedule";
+export const SETTING_BACKUP_DAYS = "backupDays";
+export const SETTING_CONSUMER_GROUP = "consumerGroup";
+
+/**
+ * The open settings keys one generator reads from `.metaobjects/settings.json`.
+ * Each pack declares this once from its own constants and attaches it to its generator;
+ * `meta verify` collects every installed generator's declaration so no key is ignored in silence.
+ */
+export interface SettingsKeys {
+  /** The `platforms.<p>.emitter` value this generator handles, when it is a platform emitter. */
+  readonly emitter?: string;
+  /** Extra keys read on `targets.<name>` (beyond `platform`, `country`, `region`, `zones`). */
+  readonly target?: readonly string[];
+  /** Extra keys read on `platforms.<name>` (beyond `emitter`). */
+  readonly platform?: readonly string[];
+  /** Keys read on an app (`apps.<app>`, `purposes.<p>`, `environments.<Env>.apps.<app>`). */
+  readonly app?: readonly string[];
+  /** Keys read on a resource (`resourceDefaults.<p>.<k>`, `resources.<r>`, `purposes.<p>.<k>`, `environments.<Env>.resources.<r>`, `environments.<Env>.provisions.<prov>`). */
+  readonly resource?: readonly string[];
+  /** Extra keys read on `secrets.stores.<name>`, keyed by store `product`. */
+  readonly stores?: Readonly<Record<string, readonly string[]>>;
+}
 
 /** The codes a settings failure carries. Settings are read by TypeScript only, so these are not loader codes. */
 export const SETTINGS_ERROR_CODES = [
@@ -72,8 +106,85 @@ export type SettingValue = z.infer<typeof SettingValue>;
 const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const VARIABLE_NAME_TEXT = "an environment variable's name has letters, digits and _, and does not start with a digit";
 
+const PHYSICAL_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+
 /** A node's settings: a flat record of plain values (`replicas`, `memoryMb`, `instanceClass`). */
 const NodeSettings = z.record(Name, SettingValue);
+
+/** Reserved resource keys: checked on every block that can hold resource settings. */
+function checkResourceSettings(record: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  if (Object.hasOwn(record, "backup")) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["backup"],
+      message: `"backup" was renamed to "${SETTING_BACKUP_SCHEDULE}" (a five-field cron expression in UTC)`,
+    });
+  }
+  if (Object.hasOwn(record, "keepBackups")) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["keepBackups"],
+      message: `"keepBackups" was renamed to "${SETTING_BACKUP_DAYS}" (how many days backups are kept)`,
+    });
+  }
+  if (Object.hasOwn(record, SETTING_PROVISION)) {
+    const v = record[SETTING_PROVISION];
+    if (v !== PROVISION_CREATE && v !== PROVISION_EXISTING) {
+      ctx.addIssue({
+        code: "custom",
+        path: [SETTING_PROVISION],
+        message: `${SETTING_PROVISION} must be "${PROVISION_CREATE}" or "${PROVISION_EXISTING}" (got ${JSON.stringify(v)})`,
+      });
+    }
+  }
+  if (Object.hasOwn(record, SETTING_BACKUP_DAYS)) {
+    const v = record[SETTING_BACKUP_DAYS];
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: [SETTING_BACKUP_DAYS],
+        message: `${SETTING_BACKUP_DAYS} must be a whole number, 0 or more`,
+      });
+    }
+  }
+  if (Object.hasOwn(record, SETTING_BACKUP_SCHEDULE)) {
+    const v = record[SETTING_BACKUP_SCHEDULE];
+    if (typeof v !== "string" || v.trim() === "") {
+      ctx.addIssue({
+        code: "custom",
+        path: [SETTING_BACKUP_SCHEDULE],
+        message: `${SETTING_BACKUP_SCHEDULE} must be a non-empty five-field cron expression in UTC`,
+      });
+    }
+  }
+  if (Object.hasOwn(record, SETTING_RESOURCE_NAME)) {
+    const v = record[SETTING_RESOURCE_NAME];
+    if (typeof v !== "string" || !PHYSICAL_NAME.test(v)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [SETTING_RESOURCE_NAME],
+        message: `${SETTING_RESOURCE_NAME} must be letters, digits, _, . and -, not starting with . or - (got ${JSON.stringify(v)})`,
+      });
+    }
+  }
+}
+
+/** Reserved app keys: checked on every block that can hold app settings. */
+function checkAppSettings(record: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  if (Object.hasOwn(record, SETTING_CONSUMER_GROUP)) {
+    const v = record[SETTING_CONSUMER_GROUP];
+    if (typeof v !== "string" || v.trim() === "") {
+      ctx.addIssue({
+        code: "custom",
+        path: [SETTING_CONSUMER_GROUP],
+        message: `${SETTING_CONSUMER_GROUP} must be a non-empty string`,
+      });
+    }
+  }
+}
+
+const ResourceNodeSettings = NodeSettings.superRefine(checkResourceSettings);
+const AppNodeSettings = NodeSettings.superRefine(checkAppSettings);
 
 /**
  * The schema, built twice. A file in an `extends` chain may leave out what the file it extends
@@ -98,10 +209,16 @@ function settingsSchema(complete: boolean) {
 
   const platform = z.object({ emitter: req(Name) }).catchall(z.string());
 
-  const resourceDefault = z.object({ product: req(Name), version: Name.optional() }).catchall(SettingValue);
+  const resourceDefault = z.object({ product: req(Name), version: Name.optional() }).catchall(SettingValue).superRefine(checkResourceSettings);
 
   /** A purpose block: plain values apply to apps; an object value is one resource kind's block. */
-  const purpose = z.record(Name, z.union([SettingValue, NodeSettings]));
+  const purpose = z.record(Name, z.union([SettingValue, ResourceNodeSettings])).superRefine((block, ctx) => {
+    const appPlain: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(block)) {
+      if (typeof v !== "object" || v === null) appPlain[k] = v;
+    }
+    checkAppSettings(appPlain, ctx);
+  });
 
   const address = z.union([Name, z.object({ borrow: Name }).strict()]);
 
@@ -115,10 +232,13 @@ function settingsSchema(complete: boolean) {
 
   const environment = z
     .object({
-      apps: z.record(Name, NodeSettings).optional(),
-      provisions: z.record(Name, NodeSettings).optional(),
+      apps: z.record(Name, AppNodeSettings).optional(),
+      resources: z.record(Name, ResourceNodeSettings).optional(),
+      provisions: z.record(Name, ResourceNodeSettings).optional(),
       /** Public host names: one name, or one per jurisdiction. */
       hosts: z.record(Name, z.union([Name, z.record(Name, Name)])).optional(),
+      /** Route paths for an app (e.g. ["/api/*", "/v2/*"]), beside `hosts`. */
+      paths: z.record(Name, z.array(Name)).optional(),
       /** The address of each API on this environment's address list, or the environment it borrows it from. */
       addresses: z.record(Name, address).optional(),
       /** An app's own environment variables, beside the ones its grants give it: keyed by app, then by variable name. */
@@ -170,8 +290,10 @@ function settingsSchema(complete: boolean) {
       secrets: secrets.optional(),
       /** Which target each location means; the narrowest matching rule wins. */
       placement: z.array(placementRule).optional(),
-      /** One resource's settings over its platform's `resourceDefaults`: chiefly its `product`. Keyed by `pkg::System.resource`. */
-      resources: z.record(Name, NodeSettings).optional(),
+      /** One app's settings for every environment: over generator defaults, under purpose and environment. Keyed by `pkg::System.app`. */
+      apps: z.record(Name, AppNodeSettings).optional(),
+      /** One resource's settings over its platform's `resourceDefaults`: chiefly its `product`, `name` or `provision`. Keyed by `pkg::System.resource`. */
+      resources: z.record(Name, ResourceNodeSettings).optional(),
       /**
        * Where each declared credential's key is kept, keyed by the credential's fully qualified
        * name (`pkg::System.credential`): the key's name in its store and the store. Absent, the
@@ -412,7 +534,7 @@ function checkNames(data: SettingsFile, file: string): void {
 // ---------------------------------------------------------------------------------------------
 
 /** The layer a resolved value came from, lowest first. */
-export const SETTINGS_LAYERS = ["generator", "resourceDefaults", "resource", "purpose", "environment"] as const;
+export const SETTINGS_LAYERS = ["generator", "resourceDefaults", "resource", "app", "purpose", "environment"] as const;
 export type SettingsLayer = (typeof SETTINGS_LAYERS)[number];
 
 /** One resolved value, the layer that supplied it and, unless it is the generator's, the file that wrote it. */
@@ -508,9 +630,10 @@ export interface ResolvedResource {
 
 /**
  * The product, version and sizes of one resource on one target: the generator's defaults, then
- * `resourceDefaults.<platform>.<kind>`, then `resources.<resource>` (a product chosen for this
- * resource alone), then the environment purpose's `<kind>` block, then
- * `environments.<name>.provisions.<provision>`. Each value says which layer and file supplied it.
+ * `resourceDefaults.<platform>.<kind>`, then `resources.<resource>` (a product or name chosen for
+ * this resource alone), then the environment purpose's `<kind>` block, then
+ * `environments.<name>.resources.<resource>`, then `environments.<name>.provisions.<provision>`
+ * (the more specific wins). Each value says which layer and file supplied it.
  */
 export function resolveResource(settings: Settings, input: ResolveResourceInput): ResolvedResource {
   const target = resolveTarget(settings, input.target);
@@ -527,8 +650,13 @@ export function resolveResource(settings: Settings, input: ResolveResourceInput)
     if (isPlainObject(block)) {
       layerValues(values, block, "purpose", settings, ["purposes", purpose, input.kind], isSettingValue);
     }
+    const env = own(d.environments, name);
+    if (input.resource !== undefined) {
+      layerValues(values, own(env?.resources, input.resource), "environment", settings,
+        ["environments", name, "resources", input.resource], isSettingValue);
+    }
     if (input.provision !== undefined) {
-      layerValues(values, own(own(d.environments, name)?.provisions, input.provision), "environment", settings,
+      layerValues(values, own(env?.provisions, input.provision), "environment", settings,
         ["environments", name, "provisions", input.provision], isSettingValue);
     }
   }
@@ -543,11 +671,13 @@ export interface ResolveAppInput {
 }
 
 /**
- * The sizes, counts and tag of one app: the generator's defaults, then the plain values of the
- * environment purpose's block (`replicas`), then `environments.<name>.apps.<app>`.
+ * The sizes, counts and tag of one app: the generator's defaults, then `apps.<app>` (for every
+ * environment), then the plain values of the environment purpose's block (`replicas`), then
+ * `environments.<name>.apps.<app>`.
  */
 export function resolveApp(settings: Settings, input: ResolveAppInput): ReadonlyMap<string, Resolved> {
   const values = generatorLayer(input.generatorDefaults);
+  layerValues(values, own(settings.data.apps, input.app), "app", settings, ["apps", input.app], isSettingValue);
   if (input.environment !== undefined) {
     const { name, purpose } = input.environment;
     layerValues(values, own(settings.data.purposes, purpose), "purpose", settings, ["purposes", purpose], isSettingValue);

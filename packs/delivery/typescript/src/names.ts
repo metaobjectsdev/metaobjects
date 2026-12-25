@@ -5,9 +5,15 @@
 // so an app built once runs under any setup without a rebuild. The wiring, how each name gets
 // its value in one environment, is each platform emitter's own; the names are not.
 //
+// Each `value` in `names.json` is the default name: an emitter may qualify or override it per
+// environment (for example from a resource's `name` setting or an app's `consumerGroup` setting),
+// and an app reads the variable, never the literal. An emitter may also leave a login or secret
+// variable unset where the platform supplies the identity (such as IAM roles), and then says so
+// in its notes (`unexpressed.md`).
+//
 //   namesContract(root)          what `names.json` holds: per system the deployed estate runs,
-//                                each role's own name, each resource's physical names (database,
-//                                bucket, queue, topics, consumer groups) and each app's
+//                                each role's own name, each resource's default physical names
+//                                (database, bucket, queue, topics, consumer groups) and each app's
 //                                variables, a secret one with the key-store name it is kept under.
 //   deliveryNames(root, settings) both files as text: `names.json`, and `addresses.md`, every
 //                                address the settings must supply, per environment. The settings
@@ -59,7 +65,7 @@ import { addressList, calls, type AddressEntry } from "./residency.js";
 /** Where a secret variable's value comes from: made by the generators, or a key someone else issued. */
 export type KeySource = "generated" | "adopted";
 
-/** One variable an app reads. */
+/** One variable an app reads. An app reads the variable, never the literal. */
 export interface NameVariable {
   /** The variable's name, upper snake case. */
   readonly name: string;
@@ -67,9 +73,17 @@ export interface NameVariable {
   readonly of: string;
   /** Which of that thing's outputs it holds: host, port, database, username, password, address, credential, … */
   readonly output: string;
-  /** The value, when the model fixes it (a database or bucket name, a login, a consumer group); else a platform wires it. */
+  /**
+   * The default name derived from the model (a database or bucket name, a login, a consumer
+   * group). An emitter may qualify or override it per environment; an app reads the variable,
+   * never the literal. Absent when a platform always wires the value (host, port, endpoint, address).
+   */
   readonly value?: string;
-  /** True when the value is a secret: it is kept in a key store under `key` and never written into a generated file. */
+  /**
+   * True when the value is a secret: it is kept in a key store under `key` and never written
+   * into a generated file. An emitter may leave a login or secret variable unset where the
+   * platform supplies the identity, and then says so in its notes.
+   */
   readonly secret?: true;
   /** The secret's key-store name. */
   readonly key?: string;
@@ -99,6 +113,10 @@ export interface NameRole {
   readonly name: string;
 }
 
+/**
+ * Default physical names of one resource derived from the model. An emitter may qualify or
+ * override a physical name per environment; an app reads its variable, never the literal.
+ */
 export interface NameResource {
   readonly resource: string;
   readonly kind: string;
@@ -200,9 +218,22 @@ export function roleName(role: MetaData): string {
   return roleLoginName(role);
 }
 
-/** A consumer group: `<system>.<role>`, the consuming role's own system. */
-function groupName(role: MetaData): string {
+/** A consumer group for an app: `<system>.<app>`, the consuming app's own system. */
+function appGroupName(app: MetaData): string {
+  return `${kebab(sys(app.parent!))}.${kebab(app.name)}`;
+}
+
+/** Fallback consumer group for a consuming role that no app runs as (such as an external `role.token`). */
+function roleGroupName(role: MetaData): string {
   return `${kebab(sys(role.parent!))}.${kebab(role.name)}`;
+}
+
+/** Every app, in any system of the model, that runs as `role`. */
+function appsRunningAs(root: MetaRoot, role: MetaData): MetaData[] {
+  return root
+    .children()
+    .flatMap((top) => top.children().filter((c) => c.type === TYPE_APP))
+    .filter((app) => roleOf(app) === role);
 }
 
 function physical(resource: MetaData): string {
@@ -280,8 +311,14 @@ function resourceNames(root: MetaRoot, resource: MetaData): NameResource {
       const ownConsumers = grants
         .filter((g) => g.subType === GRANT_SUBTYPE_STREAM && g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME)
         .map((g) => g.parent!);
-      const consumers = [...ownConsumers, ...apiConsumers(root, new Set(carried))];
-      return { ...base, ...list("topics", topics), ...list("consumerGroups", consumers.map(groupName)) };
+      const consumerRoles = new Set([...ownConsumers, ...apiConsumers(root, new Set(carried))]);
+      const groups: string[] = [];
+      for (const role of consumerRoles) {
+        const apps = appsRunningAs(root, role);
+        if (apps.length > 0) groups.push(...apps.map(appGroupName));
+        else groups.push(roleGroupName(role));
+      }
+      return { ...base, ...list("topics", topics), ...list("consumerGroups", groups) };
     }
     default:
       return { ...base, volume: physical(resource) };
@@ -348,13 +385,13 @@ export function contractVariables(app: MetaData): NameVariable[] {
         ...(o.secret === true ? { secret: true as const, ...resourceKey(role, system, resource, o.output) } : {}),
       });
     }
-    // A stream the role consumes from: the group it reads in.
+    // A stream the role consumes from: the group this app reads in (`<system>.<app>`).
     if (resource.subType === RESOURCE_SUBTYPE_STREAM && role !== undefined) {
       // ADR-0039: resolving, the grants the role effectively holds.
       const consumes = role
         .children()
         .some((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_STREAM && grantResource(g) === resource && g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME);
-      if (consumes) out.push({ name: `${prefix}_GROUP`, of: nodeAddress(resource), output: "group", value: groupName(role) });
+      if (consumes) out.push({ name: `${prefix}_GROUP`, of: nodeAddress(resource), output: "group", value: appGroupName(app) });
     }
   }
   for (const { grant, api } of calls(app)) {
@@ -372,7 +409,7 @@ export function contractVariables(app: MetaData): NameVariable[] {
     if (declared !== undefined) presents.set(variable, declared);
     out.push(variable);
     if (api.subType === API_SUBTYPE_EVENTING && role !== undefined) {
-      out.push({ name: `${prefix}_GROUP`, of, output: "group", value: groupName(role) });
+      out.push({ name: `${prefix}_GROUP`, of, output: "group", value: appGroupName(app) });
     }
   }
   return out.sort((a, b) => cmp(a.name, b.name));

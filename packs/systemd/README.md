@@ -39,21 +39,26 @@ export default defineConfig({ providers: [deliveryProvider, systemdProvider], ge
 | app `keepReleases` | How many releases the host keeps: 5 unless set, 2 at least |
 | app `tag`, `digest` | The image's tag, or its exact digest (`sha256:…`), for a `build.image`. The digest wins |
 | app `requireReleaseTag`, `requireImageDigest` | Stricter rules for production: [what production refuses](../delivery/README.md#what-production-refuses) |
+| app `consumerGroup` | Overrides the derived `<system>.<app>` consumer group name |
 
 `host`, `scope` and `installRoot` have no default: a target without one is refused
-(`ERR_SYSTEMD_SETTING`).
+(`ERR_SYSTEMD_SETTING`). `systemdFiles()` declares the settings keys this pack reads
+(`SYSTEMD_SETTINGS_KEYS`) so `meta verify` reports any unread key.
 
-A resource's block (`resourceDefaults.<platform>.<kind>`, `resources.<pkg::System.resource>`, or a
-provision's block under `environments`) chooses what is set up for it:
+A resource's block (`resourceDefaults.<platform>.<kind>`, `resources.<pkg::System.resource>`,
+`environments.<Env>.resources.<pkg::System.resource>`, or a provision's block under `environments`)
+chooses what is set up for it:
 
 | Setting | Means |
 |---|---|
 | `product` | For a `resource.rdb`: `postgres`, a database in the PostgreSQL cluster already on the host, or `sqlite`, a file. Any other product is listed as unexpressed, to set up by hand. A `resource.volume` is a directory and needs none |
+| `name` | Physical database or SQLite file name in this environment, overriding the default from `names.json` |
+| `provision` | `"create"` (default) or `"existing"`. When `"existing"`, this pack creates no directory, `provision.sh`, `backup.sh` or backup timer and skips pre-migration dumps, while still wiring the app's physical name and `app.env` connection variables |
 | `version` | For `postgres`: below 16 the database is unexpressed, since its provisioning script grants `WITH INHERIT, SET` |
 | `port` | For `postgres`: the port the cluster listens on, 5432 unless set. A host may run several clusters |
 | `admin` | For `postgres`: the account psql runs as, and the role it connects as, over the local socket; `postgres` unless set |
-| `backup` | For a file or a volume: when its timer backs it up, a five-field cron expression in UTC; `0 3 * * *` unless set |
-| `keepBackups` | How many backups the host keeps of it: 7 unless set |
+| `backupSchedule` | For a file or a volume: when its timer backs it up, a five-field cron expression in UTC; `0 3 * * *` unless set (replaces `backup`) |
+| `backupDays` | How many days backups are kept: 7 unless set, `0` turns backups off (replaces `keepBackups`) |
 | `user` | For a file or a volume on system units: the account that owns its `data/` directory |
 
 A resource is kept on a target when an app deployed there uses it (a `grant.*`), or when a
@@ -108,7 +113,7 @@ On the host:
 └── releases/<commit>/                           the built files, .release/release.env and .release/build-info.json
 <install root>/<system>-<environment>-<resource>/
 ├── backup.sh
-├── backups/                                     mode 700: the newest keepBackups backups
+├── backups/                                     mode 700: backups kept for backupDays days
 └── data/                                        a SQLite file (<database>.sqlite3) or a volume's files
 ```
 

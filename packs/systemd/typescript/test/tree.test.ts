@@ -1,6 +1,6 @@
 // systemdTree's refusals and rules that the golden tree does not show on its own.
 import { expect, test } from "bun:test";
-import { ERR_SYSTEMD_NAME, ERR_SYSTEMD_SCHEDULE, ERR_SYSTEMD_SETTING, ERR_SYSTEMD_UNIT_CLASH, SystemdError, systemdTree, type HostFile } from "../src/index.js";
+import { ERR_SYSTEMD_NAME, ERR_SYSTEMD_SCHEDULE, ERR_SYSTEMD_SETTING, ERR_SYSTEMD_UNIT_CLASH, SystemdError, systemdFiles, systemdTree, type HostFile } from "../src/index.js";
 import { SETTINGS, YAML, lighthouse, settingsFrom } from "./lighthouse.js";
 
 /** `text` with one piece replaced, which has to be there. */
@@ -89,7 +89,6 @@ test("a resource is a directory beside the apps: one named like an app is refuse
 });
 
 test.each([
-  ['"keepBackups": 3', '"keepBackups": 0', "resources.lighthouse::Beacon.ledger.keepBackups"],
   ['"user": "beacon" }\n  },', '"user": "a b" }\n  },', "resources.lighthouse::Beacon.ledger.user"],
   ['"version": "18" }', '"version": "18", "port": 70000 }', "resourceDefaults.host.rdb.port"],
   ['"version": "18" }', '"version": "18", "admin": "-oProxy" }', "resourceDefaults.host.rdb.admin"],
@@ -100,7 +99,7 @@ test.each([
 });
 
 test("a backup schedule with no exact systemd form is refused", async () => {
-  const e = await refusal(YAML, edit(SETTINGS, '"backup": "30 2 * * *"', '"backup": "@daily"'));
+  const e = await refusal(YAML, edit(SETTINGS, '"backupSchedule": "30 2 * * *"', '"backupSchedule": "@daily"'));
   expect(e.code).toBe(ERR_SYSTEMD_SCHEDULE);
   expect(e.message).toContain("resource.rdb Beacon.ledger");
 });
@@ -126,6 +125,49 @@ test("an app reaches a database in the cluster on its own host on 127.0.0.1, at 
   expect(unit).toContain('Environment="DB_HOST=127.0.0.1"');
   expect(unit).toContain('Environment="DB_PORT=5433"');
   expect(files.find((f) => f.path.endsWith("beacon-01/db/host.sh"))!.content).toContain("PORT=5433 ADMIN=postgres DATABASE=beacon_db");
+});
+
+test("provision: existing omits creation, backup and removal of a resource, and still wires its physical name and connection vars", async () => {
+  const doc = JSON.parse(SETTINGS) as { environments: Record<string, Record<string, unknown>> };
+  doc.environments["Production"]!["resources"] = {
+    "lighthouse::Beacon.db": { provision: "existing", name: "beacon_prod_existing" },
+  };
+  const files = await tree(YAML, JSON.stringify(doc));
+  expect(files.some((f) => f.path.includes("beacon-01/db/"))).toBe(false);
+  const host = files.find((f) => f.path.endsWith("beacon-01/api/host.sh"))!.content;
+  expect(host).toContain("BACKUPS=()");
+  expect(host).toContain("REQUIRED=(DB_HOST DB_PASSWORD DB_PORT)");
+  const unit = files.find((f) => f.path.endsWith("units/beacon-production-api.service"))!.content;
+  expect(unit).toContain('Environment="DB_NAME=beacon_prod_existing"');
+  expect(files.find((f) => f.path.endsWith("unexpressed.md"))!.content).toContain('resource.rdb Beacon.db is marked provision: "existing"');
+  // In Development Beacon.db is NOT marked existing, so it is still provisioned.
+  expect(files.some((f) => f.path.includes("workstation/db/provision.sh"))).toBe(true);
+});
+
+test("backupDays: 0 disables backup.sh and backup timer units, and a custom name renames the SQLite file and Postgres SQL", async () => {
+  const doc = JSON.parse(SETTINGS) as { resources: Record<string, Record<string, unknown>> };
+  doc.resources["lighthouse::Beacon.ledger"]!["backupDays"] = 0;
+  doc.resources["lighthouse::Beacon.ledger"]!["name"] = "ledger_custom";
+  doc.resources["lighthouse::Beacon.db"] = { name: "beacon_custom_db" };
+  const files = await tree(YAML, JSON.stringify(doc));
+  expect(files.some((f) => f.path.endsWith("beacon-01/ledger/backup.sh"))).toBe(false);
+  expect(files.some((f) => f.path.includes("beacon-production-ledger-backup"))).toBe(false);
+  expect(files.find((f) => f.path.endsWith("beacon-01/ledger/README.md"))!.content).toContain("ledger_custom.sqlite3");
+  expect(files.some((f) => f.path.endsWith("beacon-01/db/beacon_custom_db.sql"))).toBe(true);
+  expect(files.find((f) => f.path.endsWith("units/beacon-production-api.service"))!.content).toContain('Environment="DB_NAME=beacon_custom_db"');
+});
+
+test("old backup spellings are refused with the new names, and systemdFiles declares its settingsKeys", async () => {
+  await expect(settingsFrom(edit(SETTINGS, '"backupSchedule":', '"backup":'))).rejects.toThrow("backupSchedule");
+  await expect(settingsFrom(edit(SETTINGS, '"backupDays":', '"keepBackups":'))).rejects.toThrow("backupDays");
+  const keys = systemdFiles().settingsKeys;
+  expect(keys?.emitter).toBe("systemd");
+  expect(keys?.target).toContain("installRoot");
+  expect(keys?.app).toContain("migrate");
+  expect(keys?.resource).toContain("backupSchedule");
+  expect(keys?.resource).toContain("backupDays");
+  expect(keys?.resource).toContain("provision");
+  expect(keys?.resource).toContain("name");
 });
 
 test("a user unit's backup under ~ names the account's home by systemd's %h specifier, not a literal %%h", async () => {
