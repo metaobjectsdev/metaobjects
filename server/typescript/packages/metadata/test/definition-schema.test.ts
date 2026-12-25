@@ -51,8 +51,8 @@ function withAttr(attr: Record<string, unknown>): unknown {
 }
 
 describe("definition schema — the existing definition files", () => {
-  test("spec/metamodel holds the 23 core definition files", () => {
-    expect(definitionFiles.length).toBe(23);
+  test("spec/metamodel holds the 24 core definition files", () => {
+    expect(definitionFiles.length).toBe(24);
   });
 
   for (const file of definitionFiles) {

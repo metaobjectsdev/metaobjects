@@ -14,6 +14,7 @@ from metaobjects.meta.core.reporting.reporting_provider import reporting_provide
 from metaobjects.meta.core.requirement.requirements_provider import requirements_provider
 from metaobjects.meta.core.rules.rules_provider import rules_provider
 from metaobjects.meta.core.systems.systems_provider import systems_provider
+from metaobjects.meta.presentation.screens.screens_provider import screens_provider
 from metaobjects.meta.persistence.db.db_provider import db_provider
 from metaobjects.meta.persistence.view_expressions.view_expressions_provider import (
     view_expressions_provider,
@@ -109,6 +110,46 @@ def _example_custom_vocabulary_provider() -> Provider:
     return p
 
 
+def _example_app_own_groups_provider() -> Provider:
+    """Test-only — a downstream project's own group.fields and action.delete beside metaobjects-screens."""
+    from metaobjects.meta.meta_data import MetaData as _MetaData
+    from metaobjects.shared.base_types import TYPE_GROUP, TYPE_OBJECT
+
+    p = Provider("example-app-own-groups", dependencies=("metaobjects-core-types",))
+    p.add(
+        TypeDefinition(
+            type=TYPE_GROUP,
+            sub_type="fields",
+            factory=_MetaData,
+            attrs=[AttrSchema("fields", "string", required=False, is_array=True)],
+            child_rules=[ChildRule(TYPE_ATTR, "*")],
+        )
+    )
+    p.add(
+        TypeDefinition(
+            type="action",
+            sub_type="delete",
+            factory=_MetaData,
+            attrs=[AttrSchema("confirm", "string", required=False)],
+            child_rules=[ChildRule(TYPE_ATTR, "*")],
+        )
+    )
+
+    def _extend(registry) -> None:
+        for st in list(registry.all_sub_types_of(TYPE_OBJECT)):
+            registry.extend(
+                TYPE_OBJECT,
+                st,
+                child_rules=[
+                    ChildRule(TYPE_GROUP, "*", "*", min=0, max=None),
+                    ChildRule("action", "*", "*", min=0, max=None),
+                ],
+            )
+
+    p.on_register(_extend)
+    return p
+
+
 def _noop_provider(provider_id: str, *deps: str) -> Provider:
     return Provider(provider_id, dependencies=tuple(deps))
 
@@ -144,6 +185,7 @@ _PROVIDER_MAP: dict[str, Provider] = {
     reporting_provider.id: reporting_provider,      # "metaobjects-reporting"
     requirements_provider.id: requirements_provider,  # "metaobjects-requirements"
     systems_provider.id: systems_provider,          # "metaobjects-systems-core"
+    screens_provider.id: screens_provider,          # "metaobjects-screens"
     # Back-compat alias: pre-rename fixtures (and other ports' fixtures) still name the
     # provider "metaobjects-template"; map it to the renamed prompt provider — the same
     # alias the TS adapter keeps (adapter.ts: "metaobjects-template": promptProvider).
@@ -151,6 +193,7 @@ _PROVIDER_MAP: dict[str, Provider] = {
     # Test-only — provider-extension-* fixtures.
     "example-template-briefing": _example_template_briefing_provider(),
     "example-custom-vocabulary": _example_custom_vocabulary_provider(),
+    "example-app-own-groups": _example_app_own_groups_provider(),
     "cycle-a": _noop_provider("cycle-a", "cycle-b"),
     "cycle-b": _noop_provider("cycle-b", "cycle-a"),
     "depends-on-missing": _noop_provider("depends-on-missing", "does-not-exist"),

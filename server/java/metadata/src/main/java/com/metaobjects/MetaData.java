@@ -1472,16 +1472,21 @@ public class MetaData implements Cloneable, Serializable {
         // every walk over a large root quadratic (1,160 objects took longer than 30 s).
         // It is needed only when there is a super node to repeat a child of this one.
         Set<String> keys = includeParentData && getSuperData() != null ? new HashSet<>() : null;
+        Set<MetaData> visited = includeParentData && getSuperData() != null
+            ? Collections.newSetFromMap(new java.util.IdentityHashMap<>()) : null;
         List<T> items = new ArrayList<>();
-        addChildren( keys, items, type, c, includeParentData, false, false );
+        addChildren( keys, visited, items, type, c, includeParentData, false, false );
         return items;
     }
 
     /** Add all the matching children to the map - refactored for better maintainability */
     @SuppressWarnings("unchecked")
-    private <T extends MetaData> void addChildren( Set<String> keys, List<T> items, String type, Class<T> c, boolean includeParentData, boolean isParent, boolean firstOnly ) {
+    private <T extends MetaData> void addChildren( Set<String> keys, Set<MetaData> visited, List<T> items, String type, Class<T> c, boolean includeParentData, boolean isParent, boolean firstOnly ) {
+        if (visited != null && !visited.add(this)) {
+            return;
+        }
         addLocalChildren(keys, items, type, c, isParent, firstOnly);
-        addParentChildren(keys, items, type, c, includeParentData, firstOnly);
+        addParentChildren(keys, visited, items, type, c, includeParentData, firstOnly);
     }
     
     /**
@@ -1504,9 +1509,9 @@ public class MetaData implements Cloneable, Serializable {
     /**
      * Recursively adds children from parent metadata
      */
-    private <T extends MetaData> void addParentChildren(Set<String> keys, List<T> items, String type, Class<T> c, boolean includeParentData, boolean firstOnly) {
+    private <T extends MetaData> void addParentChildren(Set<String> keys, Set<MetaData> visited, List<T> items, String type, Class<T> c, boolean includeParentData, boolean firstOnly) {
         if (getSuperData() != null && includeParentData) {
-            getSuperData().addChildren(keys, items, type, c, true, true, firstOnly);
+            getSuperData().addChildren(keys, visited, items, type, c, true, true, firstOnly);
         }
     }
     

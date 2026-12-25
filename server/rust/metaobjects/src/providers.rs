@@ -31,6 +31,7 @@ pub const DOCUMENTATION_ID: &str = "metaobjects-documentation";
 pub const REPORTING_ID: &str = "metaobjects-reporting";
 pub const REQUIREMENTS_ID: &str = "metaobjects-requirements";
 pub const SYSTEMS_CORE_ID: &str = "metaobjects-systems-core";
+pub const SCREENS_ID: &str = "metaobjects-screens";
 pub const RULES_ID: &str = "metaobjects-rules";
 pub const VIEW_EXPRESSIONS_ID: &str = "metaobjects-view-expressions";
 pub const PROMPT_ID: &str = "metaobjects-prompt";
@@ -102,6 +103,7 @@ const RULES_FAMILIES: &[(&str, &str)] = &[spec!("api"), spec!("transition")];
 const REPORTING_SPEC: (&str, &str) = spec!("reporting");
 const REQUIREMENT_SPEC: (&str, &str) = spec!("requirement");
 const SYSTEMS_SPEC: (&str, &str) = spec!("systems");
+const SCREENS_SPEC: (&str, &str) = spec!("screens");
 const VIEW_EXPRESSIONS_SPEC: (&str, &str) = spec!("view-expressions");
 const DB_SPEC: (&str, &str) = spec!("db");
 const DOCUMENTATION_SPEC: (&str, &str) = spec!("documentation");
@@ -136,6 +138,7 @@ pub const DEFINITION_SOURCES: &[(&str, &str)] = &[
     spec!("reporting"),
     spec!("requirement"),
     spec!("systems"),
+    spec!("screens"),
 ];
 
 /// One child entry of a provider definition: an attr, or a structural child rule.
@@ -306,6 +309,7 @@ struct Definitions {
     reporting: ProviderDefinition,
     requirements: ProviderDefinition,
     systems: ProviderDefinition,
+    screens: ProviderDefinition,
     db: ProviderDefinition,
     documentation: ProviderDefinition,
     prompt: ProviderDefinition,
@@ -324,6 +328,7 @@ fn definitions() -> &'static Definitions {
             reporting: p(REPORTING_SPEC),
             requirements: p(REQUIREMENT_SPEC),
             systems: p(SYSTEMS_SPEC),
+            screens: p(SCREENS_SPEC),
             db: p(DB_SPEC),
             documentation: p(DOCUMENTATION_SPEC),
             prompt: p(PROMPT_SPEC),
@@ -893,6 +898,21 @@ pub fn ui_web_provider() -> Provider {
     )
 }
 
+/// The screens pack (ADR-0075): `group.views` (default subtype `group`), admitting `group.*`
+/// on every `object.*`, and admitting `validator.*` under every `view.*`.
+pub fn screens_provider() -> Provider {
+    Provider::new(
+        SCREENS_ID,
+        &[CORE_TYPES_ID],
+        "Screens: named view groups (group.views) on objects and validators under views.",
+        |r| {
+            apply_definition(r, &definitions().screens)?;
+            r.set_default_sub_type("group", "views")?;
+            Ok(())
+        },
+    )
+}
+
 /// The full built-in set, as the registry manifest is built from it.
 pub fn core_providers() -> Vec<Provider> {
     vec![
@@ -907,6 +927,7 @@ pub fn core_providers() -> Vec<Provider> {
         reporting_provider(),
         requirements_provider(),
         systems_core_provider(),
+        screens_provider(),
     ]
 }
 

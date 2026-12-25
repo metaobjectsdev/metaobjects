@@ -39,6 +39,8 @@ TYPE_GRANT = "grant"
 # ADR-0070 -- the ``credential`` type: the reference facet's unresolved message adds how to
 # declare one when a reference targets it.
 TYPE_CREDENTIAL = "credential"
+# ADR-0075 -- screens view groups (group.views).
+TYPE_GROUP = "group"
 
 SUBTYPE_BASE = "base"
 SUBTYPE_ROOT = "root"

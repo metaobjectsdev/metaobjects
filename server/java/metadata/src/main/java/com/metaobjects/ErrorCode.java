@@ -274,6 +274,18 @@ public enum ErrorCode {
     /** A {@code template.prompt}'s @payloadRef object reaches a credential field ({@code @secret} or {@code view.password}). */
     ERR_PROMPT_PAYLOAD_CREDENTIAL,
 
+    /** ADR-0075: an entry in a {@code group.views} {@code @views} list does not resolve to an effective field or {@code field.view}. */
+    ERR_GROUP_VIEW_UNRESOLVED,
+
+    /** ADR-0075: an entry in a {@code group.views} {@code @views} list matches more than one target on the owning object. */
+    ERR_GROUP_VIEW_AMBIGUOUS,
+
+    /** ADR-0075: a {@code group.views}'s {@code extends} resolves to a node that is not a group. */
+    ERR_GROUP_EXTENDS_NOT_GROUP,
+
+    /** ADR-0075: a {@code group.views}'s {@code extends} chain forms a cycle. */
+    ERR_GROUP_EXTENDS_CYCLE,
+
     /** Build-time verify: a template variable references a field the payload does not declare. */
     ERR_VAR_NOT_ON_PAYLOAD,
 

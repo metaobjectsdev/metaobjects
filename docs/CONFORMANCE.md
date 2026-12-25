@@ -26,8 +26,8 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 653 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (653 / 653, empty ledger) |
-| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 19 | 19 / 19 | 19 / 19 | inherits via Java | 18 / 19 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 19 / 19 | 19 / 19 |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 663 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (663 / 663, empty ledger) |
+| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 20 | 20 / 20 | 20 / 20 | inherits via Java | 19 / 20 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 20 / 20 | 20 / 20 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
 | [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 26 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
@@ -89,7 +89,7 @@ and render ledgers; the api-contract runner's list of sub-corpora not built yet)
 shrink, and the corpora without one assert each case outright. A new fixture that fails in
 Rust and is not on the ledger prints a warning and does not fail the lane; it becomes a hard
 failure when ADR-0065 turns the warning off. A regression still fails: the ledger's
-`minPassing` (653) is the number of fixtures known to pass, and the run fails when fewer do.
+`minPassing` (663) is the number of fixtures known to pass, and the run fails when fewer do.
 Beside the corpora it runs the codegen-compile gate (below) with every shipped generator, a
 scale gate over twenty copies of the fitness model, and `examples/rust-service/`'s HTTP test.
 [The Rust port page](ports/rust.md#conformance) has the detail.
@@ -460,7 +460,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (653)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (663)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -490,12 +490,13 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 | `provider-extension-*`, `provider-custom-vocabulary-*` | [features/extending-with-providers.md](features/extending-with-providers.md) (a project's own provider: a new subtype plus attributes on an existing type load with it and are refused without it, every port writing the provider in its own language) |
 | `error-packs-left-out-*` | [features/extending-with-providers.md](features/extending-with-providers.md) ([Where vocabulary lives](features/extending-with-providers.md#where-vocabulary-lives): a model that uses a left-out pack's type fails to load, naming the unknown type or subtype) |
 | `object-collection-name` | [features/migrations/physical-naming.md](features/migrations/physical-naming.md) (`@collectionName` and the `collections` pluralizer) |
+| `group-*`, `error-group-*`, `no-groups-unchanged` | [spec/decisions/ADR-0075-view-groups.md](../spec/decisions/ADR-0075-view-groups.md) (named view groups `group.views`, validators under `view.*`, inheritance via `extends`, the load checks, coexistence with custom app vocabulary, and 1.3.6 canonical byte-identity when no groups are declared) |
 | `smoke-empty-metadata` | [features/entities.md](features/entities.md) |
 
-### `fixtures/yaml-conformance/` (19)
+### `fixtures/yaml-conformance/` (20)
 
-All 19 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
-splits into 12 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
+All 20 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
+splits into 13 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
 block scalars, mixed bare-and-prefixed, quoted leading zero, an overlay declared
 before its base in one file, parent-relative and root-escape `ref`s, a bare `of`
 on a reporting measure, etc.) and 7 `error-yaml-*` fixtures that pin the
@@ -1089,7 +1090,7 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 653 + yaml 19 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 663 + yaml 20 + verify 45
 + render 26 + persistence 72 + api-contract 264 + source-resolution 30 + scope 10 +
 dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `shared-table-conformance`, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining

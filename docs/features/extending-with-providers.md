@@ -131,7 +131,10 @@ vocabulary is [ADR-0037](../../spec/decisions/ADR-0037-metamodel-vocabulary-expa
 `origin.aggregate` and `origin.first`, provider `metaobjects-reporting`) and requirements
 (`requirement.*`, provider `metaobjects-requirements`) are packs: each is its own provider, in
 the default bundle of every port, and an embedder can leave it out. A model that uses a left-out
-pack's types gets a loader error naming the unknown type, subtype or attribute. With the
+pack's types gets a loader error naming the unknown type, subtype or attribute. View groups
+(`group.views`) and validators under `view.*` are the exception: provider `metaobjects-screens`
+([ADR-0075](../../spec/decisions/ADR-0075-view-groups.md)) is bundled in core, not a pack, because
+core's form, grid, record and route generators read groups (ADR-0069). With the
 requirements pack left out, a model with no `requirement.*` node gets an empty `verify` ledger. `object.report` shows the one thing a pack subtype may borrow from core:
 declared with `extendsBase`, it folds in `object.base`, which core registers, and those folded
 attributes stay owned by core. New vocabulary follows the same path: a gate

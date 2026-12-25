@@ -205,6 +205,7 @@ public class YamlConformanceTests
             MetaObjects.Persistence.Db.DbMetaDataProvider.Instance,
             MetaObjects.Core.Reporting.ReportingMetaDataProvider.Instance,
             MetaObjects.Core.Requirement.RequirementsMetaDataProvider.Instance,
+            MetaObjects.Presentation.Screens.ScreensMetaDataProvider.Instance,
         ]);
         var parseOpts = new ParseOptions(registry)
         {
@@ -267,7 +268,7 @@ public class YamlConformanceTests
                 Strict = parseOpts.Strict,
                 SourceName = parseOpts.SourceName,
                 IntoRoot = parseOpts.IntoRoot,
-                DeferSuperResolution = parseOpts.DeferSuperResolution,
+                DeferSuperResolution = true,
                 SourceFormat = MetaDataFormat.Yaml,
                 YamlPositionsByPath = desugared.PositionsByPath,
             };
@@ -275,6 +276,22 @@ public class YamlConformanceTests
             {
                 var result = Parser.ParseJson(canonicalJson, yamlParseOpts);
                 foreach (var e in result.Errors) AddEnvelope(e);
+
+                // Resolve deferred extends after the whole document is parsed so
+                // self-object dotted extends (e.g. Client.create on Client.update) resolve.
+                foreach (var failure in SuperResolve.ResolveDeferredSupers(result.Root))
+                {
+                    var code = failure.Kind switch
+                    {
+                        SuperResolve.SuperFailureKind.TargetMismatch => ErrorCode.ERR_EXTENDS_TARGET_MISMATCH,
+                        SuperResolve.SuperFailureKind.OverDrop => ErrorCode.ERR_BAD_ATTR_VALUE,
+                        _ => ErrorCode.ERR_UNRESOLVED_SUPER,
+                    };
+                    ErrorSource src = failure.Node is not null
+                        ? ResolvedSource.From(failure.Node.Source, failure.NodeFqn, failure.Ref)
+                        : new ResolvedSource(Array.Empty<string>(), failure.NodeFqn, failure.Ref);
+                    AddEnvelope(new MetaError($"Unresolved super '{failure.Ref}'", code, Envelope: src));
+                }
 
                 // 3. Run the post-load validation passes against the parsed tree —
                 //    mirrors what MetaDataLoader.Load() does after each source.

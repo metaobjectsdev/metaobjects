@@ -515,6 +515,21 @@
       ]
     },
     {
+      "id": "metaobjects-screens",
+      "hasDescription": true,
+      "description": "Screens (ADR-0075): named, ordered view groups (`group.views`) on any `object.*`, and validators (`validator.*`) allowed under any `view.*`.",
+      "hasOwns": true,
+      "owns": "`group.views`",
+      "hasUniversal": false,
+      "hasContributes": true,
+      "contributes": [
+        {
+          "typeSubType": "group.views",
+          "attrs": "`@views`"
+        }
+      ]
+    },
+    {
       "id": "metaobjects-systems-core",
       "hasDescription": true,
       "description": "Systems (ADR-0070, experimental): organization, system.software, app (service, client, job), build.image, resource, role, grant and credential, and the resource reference on source.rdb, source.document and source.search.",

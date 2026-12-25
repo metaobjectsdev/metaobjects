@@ -15,6 +15,7 @@ pub mod dependency_check;
 pub mod docs_view;
 pub mod errors;
 pub mod field_input;
+pub mod groups;
 pub mod json;
 pub mod library;
 pub mod loader;
@@ -46,6 +47,7 @@ pub mod validate;
 pub mod yaml;
 
 pub use errors::MetaError;
+pub use groups::{GroupViewEntry, group_views};
 pub use loader::{LoadResult, Loader};
 pub use node::{Attr, Node, NodeId, Tree};
 pub use providers::{Provider, compose_registry, core_providers, default_registry};
