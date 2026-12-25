@@ -847,7 +847,12 @@ pub fn db_provider() -> Provider {
         DB_ID,
         &[CORE_TYPES_ID],
         "DB-domain attributes: column names, indexes and physical column types.",
-        |r| apply_definition(r, &definitions().db),
+        |r| {
+            apply_definition(r, &definitions().db)?;
+            r.register_model_rule(std::sync::Arc::new(
+                crate::default_expression::DefaultIsExpressionRule,
+            ))
+        },
     )
 }
 

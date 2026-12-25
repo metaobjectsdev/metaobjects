@@ -13,6 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use metaobjects::collection::Collection;
+use metaobjects::default_expression::has_starting_value;
 use metaobjects::naming::{
     NamingCtx, NamingRegistry, collection_segment, emits_instance_artifacts, is_tph_subtype,
     primary_rdb_source, source_effective_kind, source_is_read_only, source_role,
@@ -86,7 +87,6 @@ const ATTR_REQUIRED: &str = "required";
 const ATTR_FIELDS: &str = "fields";
 const ATTR_GENERATION: &str = "generation";
 const ATTR_MUTABILITY: &str = "mutability";
-const ATTR_DEFAULT: &str = "default";
 const ATTR_AUTO_SET: &str = "autoSet";
 const ATTR_LENIENT: &str = "lenient";
 const ATTR_LOCAL_TIME: &str = "localTime";
@@ -1094,7 +1094,7 @@ impl Plan {
                 let mutability = str_attr(tree, f, ATTR_MUTABILITY).unwrap_or("");
                 let is_pinned = pinned.as_deref() == Some(fnode.name.as_str());
                 let server_filled =
-                    tree.attr(f, ATTR_DEFAULT).is_some() || tree.attr(f, ATTR_AUTO_SET).is_some();
+                    has_starting_value(tree, f) || tree.attr(f, ATTR_AUTO_SET).is_some();
                 let create = if !is_entity
                     || generated_key.contains(&fnode.name)
                     || mutability == MUTABILITY_READ_ONLY

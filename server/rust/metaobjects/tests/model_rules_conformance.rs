@@ -236,7 +236,7 @@ fn model_rules_conformance() {
 }
 
 #[test]
-fn the_bundled_systems_provider_registers_four_rules() {
+fn the_bundled_providers_register_their_rules_in_order() {
     let registry = compose_registry(&core_providers()).unwrap();
     let ids: Vec<(&str, Option<&str>)> = registry
         .model_rules()
@@ -247,6 +247,7 @@ fn the_bundled_systems_provider_registers_four_rules() {
     assert_eq!(
         ids,
         [
+            ("default-is-expression", Some("metaobjects-db")),
             ("apis", systems),
             ("extracts", systems),
             ("schedules", systems),
