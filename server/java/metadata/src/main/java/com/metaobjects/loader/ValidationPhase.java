@@ -284,6 +284,7 @@ public final class ValidationPhase {
         validateCrossFieldValidators(root, collected,
             loader != null && loader.getLoaderOptions() != null && loader.getLoaderOptions().isStrict());
         validateDbCheck(root, collected);
+        validateDbDefault(root, collected);
         pass(collected, () -> validateFieldMap(root));
         pass(collected, () -> validateIdentityFields(root));
         // FR-024 B3/B4a — subtype rules (identity-name, value purity, projection licensing).
@@ -3025,6 +3026,46 @@ public final class ValidationPhase {
         }
         String next = ("object".equals(node.getType()) || "field".equals(node.getType())) ? node.getShortName() : owner;
         for (MetaData child : node.getChildren(MetaData.class, false)) visitDbCheck(child, next, out);
+    }
+
+    // =========================================================================
+    // @dbDefault (db provider) is a SQL expression, so a blank one says nothing (ERR_BAD_ATTR_VALUE),
+    // and a field has one starting value, so it and @default together are refused
+    // (ERR_DEFAULT_AND_DB_DEFAULT). Read RESOLVING (ADR-0039), reported on each field that declares
+    // either of the two itself. Mirrors TS validateDbDefault.
+    // =========================================================================
+
+    static void validateDbDefault(MetaRoot root, List<MetaDataException> out) {
+        for (MetaData child : root.getChildren(MetaData.class, false)) visitDbDefault(child, null, out);
+    }
+
+    private static void visitDbDefault(MetaData node, String owner, List<MetaDataException> out) {
+        if (node instanceof com.metaobjects.attr.MetaAttribute) return;
+        if (node instanceof MetaField<?> field) {
+            String dbDefault = MetaField.ATTR_DB_DEFAULT;
+            String plain = MetaField.ATTR_DEFAULT;
+            String label = node.getType() + "." + node.getSubType() + " \"" + (owner == null ? "" : owner + ".")
+                + node.getShortName() + "\"";
+            // ADR-0039 sanctioned own: reported where the node declares either attr itself.
+            boolean own = field.hasMetaAttr(dbDefault, false);
+            String ownValue = own ? field.getMetaAttr(dbDefault, false).getValueAsString() : null;
+            if (own && (ownValue == null || ownValue.isBlank())) {
+                out.add(new MetaDataException(
+                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
+                        + ": " + label + " sets a blank @dbDefault. Write the SQL expression the database works out,"
+                        + " or remove it.",
+                    ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource()));
+            } else if ((own || field.hasMetaAttr(plain, false))
+                    && field.hasMetaAttr(dbDefault) && field.hasMetaAttr(plain)) {
+                out.add(new MetaDataException(
+                    ErrorMessageConstants.ERR_DEFAULT_AND_DB_DEFAULT
+                        + ": " + label + " sets both @default and @dbDefault, itself or through extends; a field has"
+                        + " one starting value. Keep @default for a plain value, or @dbDefault for a SQL expression.",
+                    ErrorCode.ERR_DEFAULT_AND_DB_DEFAULT, node.getSource()));
+            }
+        }
+        String next = ("object".equals(node.getType()) || "field".equals(node.getType())) ? node.getShortName() : owner;
+        for (MetaData child : node.getChildren(MetaData.class, false)) visitDbDefault(child, next, out);
     }
 
 

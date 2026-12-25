@@ -236,6 +236,14 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
     /** Physical column-type escape hatch (string). Cross-port name {@code dbColumnType}. */
     public static final String ATTR_DB_COLUMN_TYPE = "dbColumnType";
 
+    /**
+     * {@code @dbDefault}: a SQL expression the database works out for a row that gives the field no
+     * value. {@code @default} is the plain-value counterpart; a field has one of the two
+     * ({@code ERR_DEFAULT_AND_DB_DEFAULT}). Read both through
+     * {@link com.metaobjects.database.DatabaseDefault}.
+     */
+    public static final String ATTR_DB_DEFAULT = "dbDefault";
+
     /** Universal array modifier - any field can be an array */
     public static final String ATTR_IS_ARRAY = "isArray";
 
@@ -345,6 +353,10 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
                    .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
                 def.optionalAttributeWithConstraints(ATTR_COLUMN)
                    .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
+                def.optionalAttributeWithConstraints(ATTR_DB_DEFAULT)
+                   .ofType(StringAttribute.SUBTYPE_STRING)
+                   .asSingle();
+
                 def.optionalAttributeWithConstraints(ATTR_DB_COLUMN_TYPE)
                    .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
             });
@@ -445,7 +457,10 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
             // single absent-fill default source shared by tolerant extract and newInstance-time
             // population (MetaObject.setDefaultValues). It is preferred; the legacy @defaultValue
             // (column default) remains a fallback for back-compat.
-            if (hasMetaAttr(MetaField.ATTR_DEFAULT)) {
+            if (com.metaobjects.database.DatabaseDefault.expression(this) != null) {
+                // The database works this one out, so a new object leaves the field unset.
+                defaultValue = null;
+            } else if (hasMetaAttr(MetaField.ATTR_DEFAULT)) {
                 Object o = getMetaAttr(MetaField.ATTR_DEFAULT).getValue();
                 defaultValue = convertDefaultValue(o);
             } else if (hasMetaAttr(MetaField.ATTR_DEFAULT_VALUE)) {

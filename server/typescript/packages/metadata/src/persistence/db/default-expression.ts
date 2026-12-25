@@ -3,7 +3,7 @@
 // `@default` is a plain value. `@dbDefault` is a SQL expression the database works out. The
 // one overlap is the list below: before `@dbDefault` existed, `@default` carried these
 // spellings, and models written that way keep working. The list is matched whole and is the
-// same in every port (`fixtures/default-expression-conformance/cases.json`). Nothing else is
+// same in every port (`fixtures/default-expression-conformance/expected.json`). Nothing else is
 // read as SQL, so `Untitled()` is text.
 
 import type { ModelRule, ModelRuleFinding } from "../../model-rules.js";

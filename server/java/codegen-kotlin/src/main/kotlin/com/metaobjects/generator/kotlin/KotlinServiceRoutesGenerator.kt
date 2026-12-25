@@ -14,6 +14,7 @@ import com.metaobjects.generator.kotlin.PackageMapping
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
 
 import com.metaobjects.config.WireFormat
+import com.metaobjects.database.DatabaseDefault
 import com.metaobjects.field.MetaField
 import com.metaobjects.generator.FileEmittingGenerator
 import com.metaobjects.generator.FileEmittingGenerator.EmittedFile
@@ -258,7 +259,7 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
          */
         @JvmStatic
         fun mustBeSent(field: MetaField<*>): Boolean =
-            !KotlinGenUtil.isNullableShapeProperty(field) && !field.hasMetaAttr(MetaField.ATTR_DEFAULT)
+            !KotlinGenUtil.isNullableShapeProperty(field) && !DatabaseDefault.hasStartingValue(field)
 
         /** The constant holding an operation's input members: `SEARCH_NOTES_INPUT`. */
         @JvmStatic

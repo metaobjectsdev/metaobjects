@@ -643,13 +643,19 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             // and only by TOP-LEVEL property name — a nested path like "labels[0].code" can never
             // match, so cascaded constraints still reject.
             // Every violation is listed (never just the first): the issues are collected, then answered once.
-            if (serverOwnedOnCreate(entity).isEmpty()) {
+            if (serverOwnedOnCreate(entity).isEmpty() && databaseFilledOnCreate(entity).isEmpty()) {
                 w.line("ValidationIssues __issues = new ValidationIssues().addViolations(validator.validate(dto));");
             } else {
                 w.text("""
                     ValidationIssues __issues = new ValidationIssues()
                             .addViolationsExcept(validator.validate(dto), SERVER_OWNED_ON_CREATE);
                     """);
+                // Only the absence is forgiven: a value the caller did send keeps every constraint.
+                for (MetaField f : databaseFilledOnCreate(entity)) {
+                    String component = SpringNaming.recordComponentName(f.getName());
+                    w.line("if (dto." + component + "() != null) __issues.addAt(validator.validateValue(" + dtoName + ".class, \""
+                        + component + "\", dto." + component + "()), \"" + SpringGeneratorSupport.escapeJavaString(f.getName()) + "\");");
+                }
             }
             writeIssuesVerdict(w);
             // Issue #203: honor @autoSet — stamp EVERY onCreate AND onUpdate column with now() before
@@ -1763,7 +1769,10 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                 // Bean Validation resolves a record's property by its COMPONENT, and
                 // `dto.notify()` would bind to Object.notify().
                 String vc = SpringNaming.recordComponentName(vf.getName());
-                w.line("__issues.addAt(validator.validateValue(" + subDto + ".class, \"" + vc + "\", dto." + vc
+                // The database fills an absent one, so only a value the caller sent is checked.
+                String present = com.metaobjects.database.DatabaseDefault.expression(vf) != null
+                    ? "if (dto." + vc + "() != null) " : "";
+                w.line(present + "__issues.addAt(validator.validateValue(" + subDto + ".class, \"" + vc + "\", dto." + vc
                     + "()), \"" + SpringGeneratorSupport.escapeJavaString(vf.getName()) + "\");");
             }
             for (Map.Entry<MetaValidator, String> rule : crossFieldRules) {
@@ -2100,6 +2109,24 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     }
 
     /**
+     * The {@code @required} fields a create may leave out because the database works out their
+     * starting value ({@code @dbDefault}, or a listed {@code @default} spelling such as
+     * {@code now()}), less the ones {@link #serverOwnedOnCreate} already covers. The
+     * {@code @NotNull} stays on the DTO: a PATCH that sends an explicit null is still refused.
+     */
+    protected static List<MetaField> databaseFilledOnCreate(MetaObject entity) {
+        List<String> serverOwned = serverOwnedOnCreate(entity);
+        List<MetaField> out = new ArrayList<>();
+        for (MetaField f : SpringGeneratorSupport.dtoComponentFields(entity)) {
+            if (com.metaobjects.database.DatabaseDefault.expression(f) != null && SpringGeneratorSupport.isRequired(f)
+                    && !serverOwned.contains(SpringNaming.recordComponentName(f.getName()))) {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    /**
      * One {@code filled.put(...)} statement per DTO component with a literal {@code @default}
      * this can spell (an enum member, a boolean, a number, a string), guarded by its absence from
      * the body. A SQL-expression default is the database's, an array or a temporal default has no
@@ -2112,8 +2139,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             if (f.isArrayType() || serverOwned.contains(f.getName()) || AutoSetSupport.isAutoSet(f)) continue;
             if (f.isDerived()) continue;
             // ADR-0039: resolving — @default may be inherited via extends.
-            if (!f.hasMetaAttr(MetaField.ATTR_DEFAULT)) continue;
-            Object raw = f.getMetaAttr(MetaField.ATTR_DEFAULT).getValue();
+            // A default the database works out (@dbDefault, now()) is the database's to fill.
+            Object raw = com.metaobjects.database.DatabaseDefault.plainDefault(f);
             if (raw == null) continue;
             String text = raw.toString();
             String value = switch (f.getSubType()) {
@@ -2130,9 +2157,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                     text.matches("-?\\d+(\\.\\d+)?([eE][-+]?\\d+)?") ? text + "d" : null;
                 case com.metaobjects.field.DecimalField.SUBTYPE_DECIMAL ->
                     text.matches("-?\\d+(\\.\\d+)?") ? "new java.math.BigDecimal(\"" + text + "\")" : null;
-                // A database expression (now(), gen_random_uuid()) is the database's to fill.
-                case com.metaobjects.field.StringField.SUBTYPE_STRING ->
-                    com.metaobjects.generator.util.GeneratorUtil.isSqlExpressionDefault(text) ? null : javaLiteral(text);
+                case com.metaobjects.field.StringField.SUBTYPE_STRING -> javaLiteral(text);
                 default -> null;
             };
             if (value == null) continue;
@@ -2426,13 +2451,19 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     /** The {@code SERVER_OWNED_ON_CREATE} constant; nothing, and the create handler keeps its old shape, when none. */
     protected void writeServerOwnedOnCreate(SpringJavaWriter w, MetaObject entity) {
-        List<String> serverOwned = serverOwnedOnCreate(entity);
-        if (serverOwned.isEmpty()) return;
-        w.text("""
+        List<String> serverOwned = new ArrayList<>(serverOwnedOnCreate(entity));
+        List<MetaField> databaseFilled = databaseFilledOnCreate(entity);
+        if (serverOwned.isEmpty() && databaseFilled.isEmpty()) return;
+        w.text(databaseFilled.isEmpty() ? """
             /** Components the server owns on create (primary key, @autoSet): a
              *  @NotNull on one of these describes the RESPONSE shape and must not
              *  reject a create body that legitimately omits it. */
+            """ : """
+            /** Components the server or the database fills on create (primary key,
+             *  @autoSet, @dbDefault): a @NotNull on one of these describes the RESPONSE
+             *  shape and must not reject a create body that legitimately omits it. */
             """);
+        for (MetaField f : databaseFilled) serverOwned.add(SpringNaming.recordComponentName(f.getName()));
         List<String> quoted = new ArrayList<>(serverOwned.size());
         for (String s : serverOwned) quoted.add('"' + s + '"');
         w.line("private static final Set<String> SERVER_OWNED_ON_CREATE = Set.of(" + String.join(", ", quoted) + ");");

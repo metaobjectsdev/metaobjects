@@ -26,7 +26,7 @@ public sealed class DbMetaDataProvider : IMetaDataTypeProvider
     public string Id => "metaobjects-db";
 
     public string? Description =>
-        "DB-domain attributes — @column / @db.indexed / @dbColumnType on every field subtype.";
+        "DB-domain attributes — @column / @db.indexed / @dbColumnType / @dbDefault on every field subtype.";
 
     public IReadOnlyList<string> Dependencies => ["metaobjects-core-types"];
 

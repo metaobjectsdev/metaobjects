@@ -1168,7 +1168,10 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
                 val decoration = refDecorations[field.name]
                 val decorated = if (decoration != null && decoration.emitsReference)
                     "$withAuto.references(${decoration.targetTable}.${decoration.targetPkProperty}${decoration.refSuffix})" else withAuto
-                val full = if (nullable) "$decorated.nullable()" else decorated
+                // Exposed writes NULL for an omitted nullable column unless it is marked this way, which
+                // would be stored in place of the default the database works out.
+                val databaseGenerated = if (!isPk && !isView && KotlinGenUtil.isDatabaseFilled(field)) ".databaseGenerated()" else ""
+                val full = (if (nullable) "$decorated.nullable()" else decorated) + databaseGenerated
                 w.line("val ${KotlinNaming.safeColumnProperty(field.name, exposedApi())} = $full")
             }
             // FR-017 TPH: a discriminator base's single table also carries every subtype-only
@@ -1192,7 +1195,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
                 } else {
                     KotlinTypeMapper.exposedColumnSpec(field, columnExprFor(field), api)
                 }
-                w.line("val ${KotlinNaming.safeColumnProperty(field.name, exposedApi())} = $baseSpec.nullable()")
+                w.line("val ${KotlinNaming.safeColumnProperty(field.name, exposedApi())} = $baseSpec.nullable()${if (KotlinGenUtil.isDatabaseFilled(field)) ".databaseGenerated()" else ""}")
             }
             for (oc in objectColumns) {
                 w.line("val ${KotlinNaming.safeColumnProperty(oc.propertyName, exposedApi())} = ${oc.columnExpr}")

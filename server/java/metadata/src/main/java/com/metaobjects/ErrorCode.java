@@ -315,6 +315,8 @@ public enum ErrorCode {
     ERR_CONSTRAINT_NAME_WITHOUT_CHECK,
     /** A cross-field validator (enforced only by its CHECK) sets @dbCheck: false. */
     ERR_CROSS_FIELD_WITHOUT_CHECK,
+    /** A field sets both @default (a plain value) and @dbDefault (a SQL expression). */
+    ERR_DEFAULT_AND_DB_DEFAULT,
 
     /** @storage was set on a field that has no @objectRef. */
     ERR_STORAGE_WITHOUT_OBJECT_REF,
