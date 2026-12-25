@@ -25,7 +25,7 @@ keyed by the node's name.
 | `build.dockerfile` | under an `app.*`, at most one build | Built as an image from a Dockerfile | `@path`, `@context`, `@watchInclude`, `@watchExclude` |
 | `build.command` | under an `app.*` | Built by a command the platform's builder runs | `@command`, `@watchInclude`, `@watchExclude` |
 | `build.static` | under an `app.*` | A directory of files served as they are | `@directory`, `@command`, `@watchInclude`, `@watchExclude` |
-| `runtime.process` | under an `app.*` | How one of its processes runs | `@command`, `@port`, `@healthPath`, `@healthTimeoutSeconds`, `@drainSeconds`, `@restart` (`always`, `onFailure`, `never`), `@pausable` |
+| `runtime.process` | under an `app.*` | How one of its processes runs | `@command`, `@port`, `@healthPath`, `@healthCommand`, `@healthTimeoutSeconds`, `@drainSeconds`, `@restart` (`always`, `onFailure`, `never`), `@pausable` |
 | `value.literal` | under a platform deployment | A setting's fixed value there | `@setting`, `@literal` |
 | `value.ref` | under a platform deployment | A setting's value produced by another node at deploy time | `@setting`, `@producedBy`, `@output`, `@path` |
 
@@ -45,6 +45,12 @@ keyed by the node's name.
   `multiWriter` and `strong`.
 - **A provision node is written only for more than one region.** A resource used from one region
   is provisioned there with no node.
+- **`@healthCommand`** is a list of strings (command and arguments) that exits 0 when a process
+  with no port is ready (`["worker", "--check"]`). A process may declare `@healthPath` or
+  `@healthCommand`, not both (`ERR_DELIVERY_HEALTH_CONFLICT`), and `@healthCommand` must be a
+  non-empty list whose first entry is non-empty (`ERR_BAD_ATTR_VALUE`). Compose writes it as the
+  container's `healthcheck` and waits for Docker's health status; systemd runs it in its health
+  step; Railway and Cloudflare note it in `unexpressed.md`.
 - **`@pausable`** marks a process that can wait while the rest of the app runs, such as a worker or a
   nightly job. `control.sh pause` of a deploy pack stops the marked processes and the timers of marked jobs,
   and `resume` starts them on the current release. A deploy, a rollback and a reboot keep the pause. A run
@@ -169,8 +175,8 @@ the call is made from and the copies reached (`deployment@region`). `residencyFi
 returns the findings without `meta verify`.
 
 The whole Quillhaven estate is the corpus [`fixtures/quillhaven/`](fixtures/quillhaven/README.md):
-its base raises no error and three advisories, derives 52 provisions, 11 addresses the settings
-must supply and 16 calls the nearest-copy rule resolves, and each of its cases raises its code.
+its base raises no error and three advisories, derives 52 provisions, 13 addresses the settings
+must supply and 21 calls the nearest-copy rule resolves, and each of its cases raises its code.
 
 ## Settings rules
 
@@ -195,7 +201,7 @@ an error unless marked advisory:
 | What the product gives up to offer what it offers (advisory) | `WARN_PRODUCT_LIMITATION` |
 | No plain value in `environments.<Env>.variables.<app>` for a secret variable (a secret output derived from the app's grants, or a `@secret` field of an `object.settings`) | `ERR_SECRET_VALUE_IN_SETTINGS` |
 | An app in a `production` environment runs its image by a `tag` and gives no `digest`: a tag can be moved to another image (advice; an error where `requireImageDigest` is set). Only which key is given counts, never what the tag looks like | `WARN_IMAGE_NOT_PINNED` |
-| Every target in use has a store for generated credentials; a model that presents a declared credential (`@credential` on a role or grant) names a store for it: its own (the `store` in its `credentials` setting entry) or the one for adopted keys | `ERR_SECRET_STORE_UNSET` |
+| Every target in use has a store for generated credentials; a model that presents a declared credential (`@credential` on a role or grant) or holds a cross-system token (`role.service @holds`) with secret outputs names a store for it: its own (the `store` in its `credentials` setting entry) or the one for adopted keys | `ERR_SECRET_STORE_UNSET` |
 | A key in an open settings block is read by no installed generator (advisory: names the file, the key and the nearest known key; each pack declares the keys it reads on `Generator.settingsKeys`) | `WARN_SETTING_UNREAD` |
 
 Placement rules are compared on what they name: an environment beats a system, which beats a
@@ -231,7 +237,7 @@ environment:
 | `resource.queue` | queue `<system>-<resource>`, and `<queue>-dead-letter` when `@deadLetter` |
 | `resource.stream` | a topic `<system>.<event>` per `operation.event` of each eventing API it `@carries`; a consumer group `<system>.<app>` per app whose role consumes it (a `grant.stream` with `consume`, or a `grant.api` on an API it carries, from any system; `<system>.<role>` only for a consuming role no app runs as, such as an external token). An app's `consumerGroup` setting overrides the derived name |
 | `resource.search`, `.keyValue`, `.volume` | the indexes `<system>-<index>` its grants name; the key prefixes its grants name; volume `<system>-<resource>` |
-| An app's variables | per resource it uses (its role's grants, and what carries an API it provides): `<RESOURCE>_<OUTPUT>`, the outputs by kind below; per API its role holds a `grant.api` on: `<API>_ADDRESS`, `<API>_CREDENTIAL`, and for an eventing API `<API>_GROUP` |
+| An app's variables | per resource it uses (its role's grants, and what carries an API it provides): `<RESOURCE>_<OUTPUT>`, the outputs by kind below; per API its role holds a `grant.api` on: `<API>_ADDRESS`, `<API>_CREDENTIAL`, and for an eventing API `<API>_GROUP`; per cross-system `role.token` its role `@holds`: `<TOKEN_SYSTEM>_<RESOURCE>_<OUTPUT>` and `<API>_ADDRESS` / `<API>_CREDENTIAL` (with the token's login and derived secret keys marked `keySource: "adopted"`) |
 
 | Kind | Outputs |
 |---|---|

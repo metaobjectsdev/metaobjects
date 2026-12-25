@@ -12,7 +12,7 @@ target=laptop
 
 usage() { printf '%s\n' 'usage: bash control.sh start|stop|restart|status [<process>]
        bash control.sh pause|resume
-       bash control.sh logs [<process>] [--follow]' 'processes: api, indexer, label-worker, manifest-export, order-import, scan-import' >&2; exit 2; }
+       bash control.sh logs [<process>] [--follow]' 'processes: api, indexer, label-batch, label-worker, manifest-export, order-import, scan-import' >&2; exit 2; }
 verb="${1:-}" process="" follow=""
 case "$verb" in start|stop|restart|pause|resume|status|logs) shift ;; *) usage ;; esac
 while [ $# -gt 0 ]; do
@@ -39,6 +39,7 @@ compose() { docker compose --project-name "$name" "$@"; }
 services="$(cat <<'SERVICES'
 service api 1 - - 60 - -
 service indexer 1 - - 60 - -
+job label-batch 1 - - 60 - -
 service label-worker 1 - - 60 - -
 job manifest-export 1 - - 60 - -
 job order-import 1 - - 60 - -
@@ -265,8 +266,8 @@ answer() { # <container> <port> <path>
   on_docker_host curl --silent --noproxy '*' --max-time 5 --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${at##*:}$3" || true
 }
 
-# Waits until every copy of a service answers 2xx on its health page, or, with -, until all have stayed up 5 seconds.
-healthy() { # <service> <copies> <seconds it may take> <port or -> <path>
+# Waits until every copy of a service answers 2xx on its health page, passes its container healthcheck (cmd), or, with -, stays up 5 seconds.
+healthy() { # <service> <copies> <seconds it may take> <port, cmd, or -> <path>
   local deadline=$((SECONDS + $3)) since=$SECONDS state last="" id code="" up
   while :; do
     state="$(running "$1")"
@@ -275,6 +276,14 @@ healthy() { # <service> <copies> <seconds it may take> <port or -> <path>
     if [ "$(grep -c . <<<"$state")" -ge "$2" ]; then
       if [ "$4" = - ]; then
         [ $((SECONDS - since)) -lt 5 ] || return 0
+      elif [ "$4" = cmd ]; then
+        up=1
+        while read -r id _; do
+          code="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id" 2>/dev/null || true)"
+          [ "$code" = healthy ] || { up="" && break; }
+        done <<<"$state"
+        # The same containers are still there, so it was they that passed.
+        [ -z "$up" ] || [ "$(running "$1")" != "$state" ] || return 0
       else
         up=1
         while read -r id _; do
@@ -289,6 +298,8 @@ healthy() { # <service> <copies> <seconds it may take> <port or -> <path>
       [ "$code" != 000 ] || code=""
       if [ "$4" = - ]; then
         echo "$name: service $1 did not stay up for 5 seconds within $3 seconds" >&2
+      elif [ "$4" = cmd ]; then
+        echo "$name: service $1 was not healthy within $3 seconds (healthcheck: ${code:-none})" >&2
       else
         echo "$name: service $1 was not healthy within $3 seconds (GET $5 on port $4: ${code:-no answer})" >&2
       fi
@@ -324,7 +335,7 @@ report() { # <service or job> <name> <copies> <restart rule> <limit> <seconds> <
       restarting) said="Docker is starting it again: it ended with status $status"; continue ;;
       *) [ "$status" = 0 ] || [ "$status" = 143 ] || [ "$status" = 137 ] || said="it ended with status $status"; continue ;;
     esac
-    if [ "$7" != - ]; then
+    if [ "$7" != - ] && [ "$7" != cmd ]; then
       code="$(answer "$id" "$7" "$8")"
       case "$code" in 2??) health=ok ;; "" | 000) health="no answer" ;; *) health="answers $code" ;; esac
     fi

@@ -1,0 +1,66 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "resource.queue": {
+                "name": "labelJobs"
+              }
+            },
+            {
+              "resource.objectStore": {
+                "name": "drops"
+              }
+            },
+            {
+              "role.service": {
+                "name": "worker",
+                "@holds": [
+                  "acme::ledger::Ledger.parcelsClient"
+                ],
+                "children": [
+                  {
+                    "grant.queue": {
+                      "@resource": "labelJobs",
+                      "@access": "consume"
+                    }
+                  },
+                  {
+                    "grant.objectStore": {
+                      "@resource": "drops",
+                      "@access": "read"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "acme::ledger::ChargeEvents"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.job": {
+                "name": "dispatch",
+                "@runsAs": "worker",
+                "@onMessages": [
+                  "labelJobs"
+                ],
+                "@onEvents": [
+                  "acme::ledger::ChargeEvents.chargeSettled"
+                ],
+                "@onFiles": [
+                  "drops"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

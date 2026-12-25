@@ -13,7 +13,9 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - resource.queue Parcels.labelJobs is not started: this pack starts no resource.queue on rabbitmq yet. Its apps read its outputs from variables README.md lists.
 - resource.search Parcels.search is not started: this pack starts no resource.search on opensearch yet. Its apps read its outputs from variables README.md lists.
 - resource.document Parcels.tracking is not started: this pack starts no resource.document on mongodb yet. Its apps read its outputs from variables README.md lists.
+- app.job Parcels.labelBatch declares @onMessages quillhaven::parcels::Parcels.labelJobs: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm label-batch`.
 - app.job Parcels.manifestExport runs on "0 2 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm manifest-export`.
+- app.job Parcels.orderImport declares @onFiles quillhaven::parcels::Parcels.drops: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm order-import`.
 - app.job Parcels.orderImport runs on "0 4 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm order-import`.
 - app.job Parcels.scanImport runs on "15 * * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm scan-import`.
 - app.client Parcels.tracker is not a server: Compose does not run it.
@@ -27,7 +29,9 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - resource.queue Parcels.labelJobs is not started: this pack starts no resource.queue on rabbitmq yet. Its apps read its outputs from variables README.md lists.
 - resource.search Parcels.search is not started: this pack starts no resource.search on opensearch yet. Its apps read its outputs from variables README.md lists.
 - resource.document Parcels.tracking is not started: this pack starts no resource.document on mongodb yet. Its apps read its outputs from variables README.md lists.
+- app.job Parcels.labelBatch declares @onMessages quillhaven::parcels::Parcels.labelJobs: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm label-batch`.
 - app.job Parcels.manifestExport runs on "0 2 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm manifest-export`.
+- app.job Parcels.orderImport declares @onFiles quillhaven::parcels::Parcels.drops: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm order-import`.
 - app.job Parcels.orderImport runs on "0 4 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm order-import`.
 - app.job Parcels.scanImport runs on "15 * * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm scan-import`.
 - app.client Parcels.tracker is not a server: Compose does not run it.
@@ -40,6 +44,8 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - Ledger.db is kept on dc-frankfurt, dc-rotterdam (provision ledger-db): each project runs its own copy, and nothing copies data between them.
 - Ledger.outbox is kept on dc-frankfurt, dc-rotterdam (provision ledger-outbox): each project runs its own copy, and nothing copies data between them.
 - resource.queue Ledger.outbox is not started: this pack starts no resource.queue on rabbitmq yet. Its apps read its outputs from variables README.md lists.
+- app.job Ledger.deliveryBilling declares @onEvents quillhaven::parcels::api::ShipmentEvents.shipmentDelivered: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm delivery-billing`.
+- app.service Ledger.paymentsSync has a process, worker, that is always restarted: Docker also starts it again after a reboot or its own restart, unless it was stopped.
 - app.job Ledger.settlementExport runs on "0 5 * * 1": nothing starts it on a schedule; a host timer runs `docker compose run --rm settlement-export`.
 
 ## deploy/docker/production/ledger/dc-rotterdam
@@ -50,6 +56,8 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - Ledger.db is kept on dc-frankfurt, dc-rotterdam (provision ledger-db): each project runs its own copy, and nothing copies data between them.
 - Ledger.outbox is kept on dc-frankfurt, dc-rotterdam (provision ledger-outbox): each project runs its own copy, and nothing copies data between them.
 - resource.queue Ledger.outbox is not started: this pack starts no resource.queue on rabbitmq yet. Its apps read its outputs from variables README.md lists.
+- app.job Ledger.deliveryBilling declares @onEvents quillhaven::parcels::api::ShipmentEvents.shipmentDelivered: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm delivery-billing`.
+- app.service Ledger.paymentsSync has a process, worker, that is always restarted: Docker also starts it again after a reboot or its own restart, unless it was stopped.
 - app.job Ledger.settlementExport runs on "0 5 * * 1": nothing starts it on a schedule; a host timer runs `docker compose run --rm settlement-export`.
 
 ## deploy/docker/production/parcels/dc-ashburn
@@ -68,7 +76,9 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - resource.search Parcels.search is not started: this pack starts no resource.search on opensearch yet. Its apps read its outputs from variables README.md lists.
 - Parcels.tracking is kept on dc-ashburn, dc-reno (provision parcels-tracking-us): each project runs its own copy, and nothing copies data between them.
 - resource.document Parcels.tracking is not started: this pack starts no resource.document on mongodb yet. Its apps read its outputs from variables README.md lists.
+- app.job Parcels.labelBatch declares @onMessages quillhaven::parcels::Parcels.labelJobs: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm label-batch`.
 - app.job Parcels.manifestExport runs on "0 2 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm manifest-export`.
+- app.job Parcels.orderImport declares @onFiles quillhaven::parcels::Parcels.drops: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm order-import`.
 - app.job Parcels.orderImport runs on "0 4 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm order-import`.
 - app.job Parcels.scanImport runs on "15 * * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm scan-import`.
 - app.client Parcels.tracker is not a server: Compose does not run it.
@@ -95,7 +105,9 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - resource.search Parcels.search is not started: this pack starts no resource.search on opensearch yet. Its apps read its outputs from variables README.md lists.
 - Parcels.tracking is kept on dc-ashburn, dc-reno (provision parcels-tracking-us): each project runs its own copy, and nothing copies data between them.
 - resource.document Parcels.tracking is not started: this pack starts no resource.document on mongodb yet. Its apps read its outputs from variables README.md lists.
+- app.job Parcels.labelBatch declares @onMessages quillhaven::parcels::Parcels.labelJobs: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm label-batch`.
 - app.job Parcels.manifestExport runs on "0 2 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm manifest-export`.
+- app.job Parcels.orderImport declares @onFiles quillhaven::parcels::Parcels.drops: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm order-import`.
 - app.job Parcels.orderImport runs on "0 4 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm order-import`.
 - app.job Parcels.scanImport runs on "15 * * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm scan-import`.
 - app.client Parcels.tracker is not a server: Compose does not run it.
@@ -111,7 +123,9 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - resource.queue Parcels.labelJobs is not started: this pack starts no resource.queue on rabbitmq yet. Its apps read its outputs from variables README.md lists.
 - resource.search Parcels.search is not started: this pack starts no resource.search on opensearch yet. Its apps read its outputs from variables README.md lists.
 - resource.document Parcels.tracking is not started: this pack starts no resource.document on mongodb yet. Its apps read its outputs from variables README.md lists.
+- app.job Parcels.labelBatch declares @onMessages quillhaven::parcels::Parcels.labelJobs: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm label-batch`.
 - app.job Parcels.manifestExport runs on "0 2 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm manifest-export`.
+- app.job Parcels.orderImport declares @onFiles quillhaven::parcels::Parcels.drops: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm order-import`.
 - app.job Parcels.orderImport runs on "0 4 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm order-import`.
 - app.job Parcels.scanImport runs on "15 * * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm scan-import`.
 - app.client Parcels.tracker is not a server: Compose does not run it.
@@ -146,6 +160,8 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 
 - resource.objectStore Ledger.archive is not started: this pack starts no resource.objectStore on seaweedfs yet. Its apps read its outputs from variables README.md lists.
 - resource.queue Ledger.outbox is not started: this pack starts no resource.queue on rabbitmq yet. Its apps read its outputs from variables README.md lists.
+- app.job Ledger.deliveryBilling declares @onEvents quillhaven::parcels::api::ShipmentEvents.shipmentDelivered: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm delivery-billing`.
+- app.service Ledger.paymentsSync has a process, worker, that is always restarted: Docker also starts it again after a reboot or its own restart, unless it was stopped.
 - app.job Ledger.settlementExport runs on "0 5 * * 1": nothing starts it on a schedule; a host timer runs `docker compose run --rm settlement-export`.
 
 ## deploy/docker/staging/parcels/lab-ashburn
@@ -164,7 +180,9 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - resource.search Parcels.search is not started: this pack starts no resource.search on opensearch yet. Its apps read its outputs from variables README.md lists.
 - Parcels.tracking is kept on lab-ashburn, lab-rotterdam (no provision): each project runs its own copy, and nothing copies data between them.
 - resource.document Parcels.tracking is not started: this pack starts no resource.document on mongodb yet. Its apps read its outputs from variables README.md lists.
+- app.job Parcels.labelBatch declares @onMessages quillhaven::parcels::Parcels.labelJobs: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm label-batch`.
 - app.job Parcels.manifestExport runs on "0 2 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm manifest-export`.
+- app.job Parcels.orderImport declares @onFiles quillhaven::parcels::Parcels.drops: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm order-import`.
 - app.job Parcels.orderImport runs on "0 4 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm order-import`.
 - app.job Parcels.scanImport runs on "15 * * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm scan-import`.
 - app.client Parcels.tracker is not a server: Compose does not run it.
@@ -185,7 +203,9 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - resource.search Parcels.search is not started: this pack starts no resource.search on opensearch yet. Its apps read its outputs from variables README.md lists.
 - Parcels.tracking is kept on lab-ashburn, lab-rotterdam (no provision): each project runs its own copy, and nothing copies data between them.
 - resource.document Parcels.tracking is not started: this pack starts no resource.document on mongodb yet. Its apps read its outputs from variables README.md lists.
+- app.job Parcels.labelBatch declares @onMessages quillhaven::parcels::Parcels.labelJobs: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm label-batch`.
 - app.job Parcels.manifestExport runs on "0 2 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm manifest-export`.
+- app.job Parcels.orderImport declares @onFiles quillhaven::parcels::Parcels.drops: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm order-import`.
 - app.job Parcels.orderImport runs on "0 4 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm order-import`.
 - app.job Parcels.scanImport runs on "15 * * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm scan-import`.
 - app.client Parcels.tracker is not a server: Compose does not run it.

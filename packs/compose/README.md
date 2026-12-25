@@ -33,7 +33,7 @@ itself:
 | What runs on each target | the delivery pack's placement (`estateTargets`), the one the settings rules check |
 | Every variable, role, database and key-store key name | the names contract (`namesContract`, `adminKey`, `roleSecretKey`) |
 | Each database's roles, schemas and grants | the delivery pack's provisioning script, copied byte for byte (`provisioningSql`) |
-| How each process starts, its port, health page, stop time and restart rule | `runtime.process`, as the delivery pack reads it (`readProcesses`) |
+| How each process starts, its port, health page or command, stop time and restart rule | `runtime.process`, as the delivery pack reads it (`readProcesses`) |
 | Product, version, tag and replicas | the settings (`resolveResource`, `resolveApp`) |
 | The store each key is read from | the settings' secret stores (`resolveGeneratedStore`, `resolveAdoptedStore`), and a declared credential's own (`resolveCredentialStore`) |
 | An API's address in an environment | `environments.<name>.addresses` in the settings |
@@ -117,6 +117,7 @@ service that its image starts by itself, with `restart: unless-stopped`.
 | `@command` | `/bin/sh -c "<command>"` in the image, whose own entrypoint it replaces. Without one the image starts as it does by itself |
 | `@port` | published on 127.0.0.1 of the machine Docker runs on, under the same number. Docker picks a free one where that number cannot be had: for several copies, for an ephemeral environment, in `compose.test.yaml`, and when two services on one machine want it |
 | `@healthPath`, `@healthTimeoutSeconds` | nothing but a comment: `deploy.sh` asks the page, [as below](#when-a-process-is-healthy) |
+| `@healthCommand` | `healthcheck:` (`test: ["CMD", ...]`) on the container; `deploy.sh` and `control.sh` wait for Docker's health status to reach `healthy` |
 | `@drainSeconds` | `stop_grace_period`: how long the process has to finish its work at any stop, whether by hand, at a restart or at a deployment. Without it Docker gives 10 seconds |
 | `@restart` | `restart`: `always` is `unless-stopped`, `onFailure` is `on-failure`, `never` is `no`; absent is `unless-stopped` |
 
@@ -124,14 +125,16 @@ service that its image starts by itself, with `restart: unless-stopped`.
 the container, which is the shell. A shell that waits for your program may not pass the signal on, and the
 program is then killed when its time is up, with its work unfinished.
 
-A job runs its first process. Its command and stop time are written; its port, health page and restart rule
-mean nothing to `docker compose run` and are listed in `unexpressed.md`.
+A job runs its first process. Its command and stop time are written; its port, health page or command,
+restart rule and any declared triggers (`@onMessages`, `@onEvents`, `@onFiles`) mean nothing to
+`docker compose run` and are listed in `unexpressed.md`.
 
 #### When a process is healthy
 
 `deploy.sh` decides it as the systemd pack does. With a port and a health page, the page must answer 2xx
-within `@healthTimeoutSeconds` (60 seconds when absent). Without both, the process must stay up for 5 seconds,
-and has at least 10 to do so. With several copies, each has to pass. When a process does not in time, the script
+within `@healthTimeoutSeconds` (60 seconds when absent). With `@healthCommand`, Docker runs the command
+inside the container and every copy must report `healthy` within `@healthTimeoutSeconds`. Without either,
+the process must stay up for 5 seconds, and has at least 10 to do so. With several copies, each has to pass. When a process does not in time, the script
 names the service, says what the page answered, shows the end of its log and ends with status 1:
 
 ```

@@ -224,4 +224,23 @@ describe("existing resources, physical names, backups and settingsKeys", () => {
     expect(keys?.resource).toContain("provision");
     expect(keys?.resource).toContain("name");
   });
+
+  test("@healthCommand and job triggers are listed in unexpressed.md", async () => {
+    const { switchyard, YAML: switchyardYaml, settingsFrom } = await import("./switchyard.js");
+    const editedYaml = switchyardYaml.replace(
+      "                - runtime.process:\n                    name: run\n",
+      "                - runtime.process:\n                    name: run\n                    healthCommand:\n                      - worker\n                      - --check\n",
+    ).replace(
+      "          - app.job:\n              name: tidy\n",
+      "          - resource.queue:\n              name: inbox\n          - app.job:\n              name: tidy\n              onMessages:\n                - inbox\n",
+    );
+    expect(editedYaml).not.toBe(switchyardYaml);
+    const { railwayTree } = await import("../src/index.js");
+    const files = railwayTree(await switchyard(editedYaml), await settingsFrom(), "0".repeat(64));
+    const notes = files.find((f) => f.path === "deploy/railway/unexpressed.md")!.content;
+    expect(notes).toContain("@healthCommand");
+    expect(notes).toContain("worker --check");
+    expect(notes).toContain("@onMessages");
+    expect(notes).toContain("inbox");
+  });
 });

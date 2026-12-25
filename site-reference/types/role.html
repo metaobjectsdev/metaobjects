@@ -156,6 +156,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td>The credential this role presents: a <code>credential</code> node of the role&#39;s own system, by name (<code>anthropicApiKey</code>). Written only for a key the model cannot create: a role&#39;s credential is otherwise implied, with a derived name. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
 </tr>
 <tr>
+<td><code>@holds</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The <code>role.token</code> nodes of other systems this service role presents, by name (<code>pkg::OtherSystem.token</code>). A token is refused unless its <code>@heldBy</code> names this role&#39;s system (ERR_TOKEN_NOT_HELD_BY_SYSTEM): the owner of the token still decides. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a token, is ERR_REF_WRONG_KIND.</td>
+</tr>
+<tr>
 <td><code>@memberOf</code></td>
 <td>string[]</td>
 <td>no</td>

@@ -195,7 +195,7 @@ Systems (ADR-0070, experimental): organization, system.software, app (service, c
 
 - `app.base`: `@runsAs`
 - `app.client`: `@shell`
-- `app.job`: `@extracts`, `@provides`, `@schedule`
+- `app.job`: `@extracts`, `@onEvents`, `@onFiles`, `@onMessages`, `@provides`, `@schedule`
 - `app.service`: `@provides`, `@public`
 - `build.image`: `@repository`
 - `credential.base`: `@issuerOrganization`, `@issuerSystem`, `@maxAge`
@@ -214,6 +214,7 @@ Systems (ADR-0070, experimental): organization, system.software, app (service, c
 - `resource.rdb`: `@schemas`
 - `resource.stream`: `@carries`
 - `role.base`: `@credential`, `@memberOf`
+- `role.service`: `@holds`
 - `role.token`: `@heldBy`
 - `source.document`: `@collection`, `@resource`
 - `source.rdb`: `@resource`

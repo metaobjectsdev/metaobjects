@@ -266,3 +266,37 @@ describe("existing resources, physical names, backups and settingsKeys", () => {
     expect(keys?.resource).toContain("name");
   });
 });
+
+describe("job triggers and healthCommand", () => {
+  test("a job with grant.queue consume and no @onMessages is refused with ERR_CLOUDFLARE_TRIGGER naming the job, queue and line to add", async () => {
+    const withoutTrigger = yamlOf("waypost").replace("              onMessages:\n                - events\n", "");
+    expect(withoutTrigger).not.toBe(yamlOf("waypost"));
+    const settings = await edited("waypost", () => {});
+    let err: unknown;
+    try {
+      cloudflareSites(await load("waypost", withoutTrigger), settings);
+    } catch (e) {
+      err = e;
+    }
+    expect(String(err)).toContain("ERR_CLOUDFLARE_TRIGGER");
+    expect(String(err)).toContain("app.job Trips.sweep");
+    expect(String(err)).toContain("resource.queue Trips.events");
+    expect(String(err)).toContain("onMessages: [events]");
+  });
+
+  test("@onMessages binds the queue consumer, and @onFiles and @healthCommand are listed in unexpressed.md", async () => {
+    const withMore = yamlOf("waypost")
+      .replace("              onMessages:\n                - events\n", "              onMessages:\n                - events\n              onFiles:\n                - photos\n")
+      .replace(
+        "                - runtime.process:\n                    name: web\n                    port: 8787\n                    healthPath: /health\n",
+        "                - runtime.process:\n                    name: web\n                    healthCommand:\n                      - worker\n                      - --check\n",
+      );
+    expect(withMore).not.toBe(yamlOf("waypost"));
+    const sites = cloudflareSites(await load("waypost", withMore), await edited("waypost", () => {}));
+    const trips = sites.find((s) => s.slug === "trips-api")!;
+    const prod = trips.environments.find((e) => e.name === "production")!;
+    expect(prod.bindings.some((b) => b.kind === "queue" && b.consumes)).toBe(true);
+    expect(prod.facts.some((f) => f.includes("@onFiles") && f.includes("photos"))).toBe(true);
+    expect(prod.facts.some((f) => f.includes("@healthCommand") && f.includes("worker --check"))).toBe(true);
+  });
+});

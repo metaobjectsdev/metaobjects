@@ -12,6 +12,9 @@
 // problem, and every problem is reported at once.
 
 import {
+  APP_ATTR_ON_EVENTS,
+  APP_ATTR_ON_FILES,
+  APP_ATTR_ON_MESSAGES,
   APP_ATTR_PUBLIC,
   APP_ATTR_SCHEDULE,
   APP_SUBTYPE_CLIENT,
@@ -27,6 +30,7 @@ import {
   RESOURCE_SUBTYPE_RDB,
   TYPE_API,
   TYPE_GRANT,
+  TYPE_RESOURCE,
   TYPE_ROLE,
   toKebabCase,
   toSnakeCase,
@@ -84,6 +88,7 @@ import {
   ERR_CLOUDFLARE_NAME_CLASH,
   ERR_CLOUDFLARE_SCHEDULE,
   ERR_CLOUDFLARE_SETTING,
+  ERR_CLOUDFLARE_TRIGGER,
   NOT_FOUND_VALUES,
   PAGES_ENV_PREVIEW,
   PAGES_ENV_PRODUCTION,
@@ -118,7 +123,7 @@ import {
 } from "./constants.js";
 
 export interface CloudflareProblem {
-  readonly code: typeof ERR_CLOUDFLARE_SETTING | typeof ERR_CLOUDFLARE_SCHEDULE | typeof ERR_CLOUDFLARE_NAME_CLASH;
+  readonly code: typeof ERR_CLOUDFLARE_SETTING | typeof ERR_CLOUDFLARE_SCHEDULE | typeof ERR_CLOUDFLARE_NAME_CLASH | typeof ERR_CLOUDFLARE_TRIGGER;
   readonly message: string;
 }
 
@@ -256,6 +261,21 @@ const marked = (app: MetaData): boolean => readProcesses(app).some((x) => x.paus
 
 /** The queue grants an app's role effectively holds: ADR-0039, resolving. */
 const queueGrants = (app: MetaData): MetaData[] => (roleOf(app)?.children() ?? []).filter((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_QUEUE && grantResource(g) !== undefined);
+
+/** The queues an app.job triggers on (`@onMessages`), resolved. */
+const onMessagesOf = (app: MetaData): MetaData[] =>
+  refList(app, APP_ATTR_ON_MESSAGES)
+    .map((raw) => resolveIn(app, APP_ATTR_ON_MESSAGES, raw, [TYPE_RESOURCE]))
+    .filter((r): r is MetaData => r?.type === TYPE_RESOURCE);
+
+/** The object stores an app.job triggers on (`@onFiles`), resolved. */
+const onFilesOf = (app: MetaData): MetaData[] =>
+  refList(app, APP_ATTR_ON_FILES)
+    .map((raw) => resolveIn(app, APP_ATTR_ON_FILES, raw, [TYPE_RESOURCE]))
+    .filter((r): r is MetaData => r?.type === TYPE_RESOURCE);
+
+/** The events an app.job triggers on (`@onEvents`), as written. */
+const onEventsOf = (app: MetaData): string[] => refList(app, APP_ATTR_ON_EVENTS);
 
 const what = (node: MetaData): string => `${node.type}.${node.subType} ${local(node)}`;
 
@@ -636,8 +656,20 @@ class Planner {
     const port = readProcesses(head.app)[0]?.port;
     if (port !== undefined) e.facts.push(`${what(head.app)} listens on port ${port} in the model: a Worker answers requests through its fetch handler, and no port is written.`);
     for (const m of members) {
-      if (m.app.subType === APP_SUBTYPE_JOB) this.cron(e, m, m === head ? undefined : head);
-      else if (m !== head) continue;
+      for (const proc of readProcesses(m.app)) {
+        if (proc.healthCommand !== undefined) {
+          e.facts.push(`${what(m.app)} has a process, ${proc.name}, with @healthCommand (${proc.healthCommand.join(" ")}): Cloudflare Workers have no container process to run a health command in, so no command health check is written.`);
+        }
+      }
+      if (m.app.subType === APP_SUBTYPE_JOB) {
+        this.cron(e, m, m === head ? undefined : head);
+        for (const store of onFilesOf(m.app)) {
+          e.facts.push(`${what(m.app)} triggers on new files in ${what(store)} (@onFiles): wrangler.jsonc has no bucket-notification trigger block. Configure an R2 event notification by hand (\`wrangler r2 bucket notification create <bucket> --event-type object-create --queue <queue>\`) to a Cloudflare Queue that the Worker consumes.`);
+        }
+        for (const ev of onEventsOf(m.app)) {
+          e.facts.push(`${what(m.app)} triggers on event ${ev} (@onEvents): Cloudflare Workers have no direct event-stream trigger in wrangler.jsonc; wire the event consumer by hand.`);
+        }
+      } else if (m !== head) continue;
       if (m !== head) this.unused(e, what(m.app), m.values, [SETTING_PRODUCT, SETTING_NAME]);
     }
     this.bind(e, members);
@@ -664,7 +696,10 @@ class Planner {
   private cron(e: SiteEnvironment, job: Placed, into: Placed | undefined): void {
     const schedule = stringAttr(job.app, APP_ATTR_SCHEDULE);
     if (schedule === undefined) {
-      e.facts.push(`${what(job.app)} has no schedule: a Worker runs only on a request or a Cron Trigger, so nothing starts it. Give it @schedule, or run it by hand.`);
+      const hasTriggers = onMessagesOf(job.app).length > 0 || onEventsOf(job.app).length > 0 || onFilesOf(job.app).length > 0;
+      if (!hasTriggers) {
+        e.facts.push(`${what(job.app)} has no schedule: a Worker runs only on a request, a queue consumer or a Cron Trigger, so nothing starts it. Give it @schedule or @onMessages, or run it by hand.`);
+      }
       return;
     }
     const c = readCron(schedule);
@@ -686,7 +721,7 @@ class Planner {
     const reading = new Set<Placed>();
     for (const b of e.bindings) {
       if (b.kind !== "queue" || !b.consumes) continue;
-      const readers = members.filter((m) => queueGrants(m.app).some((g) => nodeAddress(grantResource(g)!) === b.of && g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME));
+      const readers = members.filter((m) => m.app.subType === APP_SUBTYPE_JOB && onMessagesOf(m.app).some((q) => nodeAddress(q) === b.of));
       const free = readers.filter((m) => !marked(m.app));
       if (free.length === readers.length) continue;
       for (const m of readers) reading.add(m);
@@ -761,9 +796,24 @@ class Planner {
           if (existing) e.facts.push(`${r} is marked provision: "existing": bound by bucket_name, not created, backed up or removed.`);
           used = [...used, SETTING_BUCKET];
         } else if (kind === RESOURCE_SUBTYPE_QUEUE && product === PRODUCT_QUEUES) {
-          // Every app of the Worker's, a job's included.
+          // Queue consumers are declared by app.job @onMessages — never guessed from grant.queue consume.
           const grants = members.flatMap((x) => queueGrants(x.app)).filter((g) => grantResource(g) === resource);
-          const consumes = grants.some((g) => g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME);
+          const triggered = members.filter((x) => x.app.subType === APP_SUBTYPE_JOB && onMessagesOf(x.app).includes(resource));
+          const consumes = triggered.length > 0;
+          if (!consumes) {
+            for (const x of members) {
+              if (x.app.subType !== APP_SUBTYPE_JOB) continue;
+              const hasConsumeGrant = queueGrants(x.app).some(
+                (g) => grantResource(g) === resource && g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME,
+              );
+              if (hasConsumeGrant) {
+                this.problem(
+                  ERR_CLOUDFLARE_TRIGGER,
+                  `${what(x.app)} holds grant.queue @access: consume on ${what(resource)}, and no job on Worker \`${e.cfName}\` names it in @onMessages: a grant never starts a consumer. Add \`onMessages: [${resource.name}]\` to ${what(x.app)}.`,
+                );
+              }
+            }
+          }
           e.bindings.push({ kind: "queue", binding, from, of, queue: physicalName ?? text(SETTING_QUEUE, "the queue's name") ?? names?.queue ?? kebab(resource.name), consumes, publishes: grants.some((g) => g.attr(GRANT_ATTR_ACCESS) !== GRANT_ACCESS_CONSUME) });
           if (existing) e.facts.push(`${r} is marked provision: "existing": bound by queue name, not created, backed up or removed.`);
           used = [...used, SETTING_QUEUE];

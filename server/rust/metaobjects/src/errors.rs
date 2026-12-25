@@ -86,6 +86,10 @@ pub const ERR_GROUP_VIEW_AMBIGUOUS: &str = "ERR_GROUP_VIEW_AMBIGUOUS";
 pub const ERR_GROUP_EXTENDS_NOT_GROUP: &str = "ERR_GROUP_EXTENDS_NOT_GROUP";
 /// ADR-0075: a `group.views` has an extends cycle.
 pub const ERR_GROUP_EXTENDS_CYCLE: &str = "ERR_GROUP_EXTENDS_CYCLE";
+/// ADR-0070 Amendment 9: an `app.job`'s `@onMessages` or `@onFiles` names another system's resource.
+pub const ERR_TRIGGER_OTHER_SYSTEM: &str = "ERR_TRIGGER_OTHER_SYSTEM";
+/// ADR-0070 Amendment 9: a `role.service`'s `@holds` names a token whose `@heldBy` does not name its system.
+pub const ERR_TOKEN_NOT_HELD_BY_SYSTEM: &str = "ERR_TOKEN_NOT_HELD_BY_SYSTEM";
 
 /// The code reported for a failure that carries none (a programming error in a
 /// provider definition, say).
@@ -141,6 +145,8 @@ pub const ALL_CODES: &[&str] = &[
     ERR_GROUP_VIEW_AMBIGUOUS,
     ERR_GROUP_EXTENDS_NOT_GROUP,
     ERR_GROUP_EXTENDS_CYCLE,
+    ERR_TRIGGER_OTHER_SYSTEM,
+    ERR_TOKEN_NOT_HELD_BY_SYSTEM,
     ERR_UNKNOWN,
 ];
 

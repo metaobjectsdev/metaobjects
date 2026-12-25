@@ -88,9 +88,9 @@ reads (`CLOUDFLARE_SETTINGS_KEYS`) so `meta verify` reports any unread key.
 |---|---|
 | What runs on each target | the delivery pack's placement |
 | Every variable and key name | the names contract and the settings' `variables` (`appVariables`). An app gets the same names here as under Railway, Compose and systemd: `names.json` is byte-identical |
-| Which Worker binds which resource | the grants of the app's `@runsAs` role (`readWrite`, `publish`, `consume`, …), the resource kept in a Cloudflare product |
+| Which Worker binds which resource | the grants of the app's `@runsAs` role (`readWrite`, `publish`, …), the resource kept in a Cloudflare product |
+| What starts a job | `app.job @schedule` (`readCron`), `@onMessages` (`queues.consumers`), and `@onFiles` / `@onEvents` (listed in `unexpressed.md`). A grant never starts a job: a job with `grant.queue consume` and no `@onMessages` is refused (`ERR_CLOUDFLARE_TRIGGER`) naming the line to add |
 | The build | the model's `build.*` (`readBuild`) |
-| The schedule | `app.job @schedule`, through the reader every platform pack shares (`readCron`) |
 | The store each key is read from | the settings' secret stores, and a declared credential's own |
 | An API's address | the settings' `hosts` for an app of the model, `addresses` for one outside it |
 
@@ -122,7 +122,7 @@ Infisical one.
 | the app's settings variables, an API's address, `RELEASE_PROJECT` / `_APP` / `_ENVIRONMENT` | `vars` |
 | a secret variable, a declared credential | `secrets.required`, names only ([secrets](https://developers.cloudflare.com/workers/configuration/secrets/)) |
 | a granted `resource.rdb` / `.keyValue` / `.objectStore` on a Cloudflare product | `d1_databases`, `kv_namespaces`, `r2_buckets` ([bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/)) |
-| a granted `resource.queue`: `publish`, `consume` | `queues.producers`, `queues.consumers` ([queues](https://developers.cloudflare.com/queues/configuration/configure-queues/)) |
+| a granted `resource.queue` (`publish`), or an `app.job @onMessages` queue | `queues.producers`, `queues.consumers` ([queues](https://developers.cloudflare.com/queues/configuration/configure-queues/)) |
 
 A binding's name is the names contract's base for the resource (`PHOTOS` for `Trips.photos`). Wrangler
 does not inherit `vars`, `secrets` or any binding into an `env` block, so every env block is written

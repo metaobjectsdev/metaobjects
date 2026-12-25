@@ -72,6 +72,8 @@ export const ERR_CLOUDFLARE_SETTING = "ERR_CLOUDFLARE_SETTING";
 export const ERR_CLOUDFLARE_SCHEDULE = "ERR_CLOUDFLARE_SCHEDULE";
 /** Two things would be one Worker, one Pages project, one directory or one skill. */
 export const ERR_CLOUDFLARE_NAME_CLASH = "ERR_CLOUDFLARE_NAME_CLASH";
+/** A job relies on a consume grant without declaring @onMessages for its queue. */
+export const ERR_CLOUDFLARE_TRIGGER = "ERR_CLOUDFLARE_TRIGGER";
 
 // ── wrangler and the deploy token ─────────────────────────────────────────────
 

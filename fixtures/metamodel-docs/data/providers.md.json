@@ -548,7 +548,7 @@
         },
         {
           "typeSubType": "app.job",
-          "attrs": "`@extracts`, `@provides`, `@schedule`"
+          "attrs": "`@extracts`, `@onEvents`, `@onFiles`, `@onMessages`, `@provides`, `@schedule`"
         },
         {
           "typeSubType": "app.service",
@@ -621,6 +621,10 @@
         {
           "typeSubType": "role.base",
           "attrs": "`@credential`, `@memberOf`"
+        },
+        {
+          "typeSubType": "role.service",
+          "attrs": "`@holds`"
         },
         {
           "typeSubType": "role.token",

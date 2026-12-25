@@ -308,6 +308,10 @@ class ErrorCode(str, Enum):
     # operation its API does not declare.
     ERR_CREDENTIAL_OTHER_SYSTEM = "ERR_CREDENTIAL_OTHER_SYSTEM"
     ERR_GRANT_OPERATION_UNKNOWN = "ERR_GRANT_OPERATION_UNKNOWN"
+    # ADR-0070 Amendment 9 — a job triggering on another system's queue/objectStore,
+    # or a service role holding a token whose @heldBy does not name that role's system.
+    ERR_TRIGGER_OTHER_SYSTEM = "ERR_TRIGGER_OTHER_SYSTEM"
+    ERR_TOKEN_NOT_HELD_BY_SYSTEM = "ERR_TOKEN_NOT_HELD_BY_SYSTEM"
     # FR-033 — strict structural-placement vocabulary. ERR_CHILD_NOT_ALLOWED: a
     # structural child (field/identity/source/validator/… — not an attr) is placed
     # under a parent whose registered childRules do not admit it (the structural

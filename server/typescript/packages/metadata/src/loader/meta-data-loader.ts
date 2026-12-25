@@ -28,7 +28,7 @@ import { parseJson } from "../parser-json.js";
 import { validateDataGridSortFields, validateFilterableHasIndex, validateFilterableHasSupportedOps, validateSortableHasSupportedSubtype, validateOriginPaths, validateDerivedFieldProvidability, validateDataGridFilterValues, validateFieldObjectStorage, validateFieldMap,
   validateEnumMaxLength, validateIdentitySequence, validateCrossFieldValidators, validateDbCheck, validateDbDefault, validateTemplatePayloadRefs, validateFieldDefaults, validateRelationships, validateOneSideReferenceResolution, validateM2MJunctionPairing, validateIndexLookupFields, validateProjectionFilter, validateOriginSegmentsAndCorrelation, validateProjectionUnionAndGrain, validateDerivedCycles, validateExtenderSubtypeScope, validateRetiredRequirementLinks, validateColumnNameCollisions } from "./validation-passes.js";
 import { validateReporting } from "./reporting-validation.js";
-import { validateCredentials } from "./credential-validation.js";
+import { validateCredentials, validateTokenHolds } from "./credential-validation.js";
 import { validateRules } from "./rules-validation.js";
 import { runRegisteredValidation } from "./validation-registry.js";
 import { validateSourceRoles } from "../persistence/source/validate-source-roles.js";
@@ -682,6 +682,8 @@ export class MetaDataLoader {
 
       // ADR-0070 Amendment 3 — a credential has one issuer; its @maxAge is a duration.
       errors.push(...validateCredentials(root));
+      // ADR-0070 Amendment 9 — a role.service @holds a token only when its @heldBy names that role's system.
+      errors.push(...validateTokenHolds(root));
 
       // FR-017 — M:N relationship validation (deferred-resolution): @through names a
       // junction declaring two identity.reference children; @sourceRefField matches one;

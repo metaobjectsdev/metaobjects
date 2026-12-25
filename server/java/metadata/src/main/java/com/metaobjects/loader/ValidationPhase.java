@@ -221,6 +221,8 @@ public final class ValidationPhase {
             keyedByMessage.addAll(groupErrors);
             collected.addAll(groupErrors);
         });
+        // ADR-0070 Amendment 9 — a role.service @holds a token only when its @heldBy names that role's system.
+        pass(collected, () -> collected.addAll(CredentialValidation.validateTokenHolds(root)));
         pass(collected, () -> validateOnePrimarySource(root));
         // #208 — DDL-ownership escape valves (@sql/@unmanaged on source.rdb).
         // Sibling of the source-role pass above; must run after it.

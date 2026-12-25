@@ -146,6 +146,7 @@ pub const PASSES: &[(&str, PassFn)] = &[
     ("rules", rules::validate_rules),
     ("groups", groups::validate_groups),
     ("credentials", credentials::validate_credentials),
+    ("token holds", credentials::validate_token_holds),
     ("relationships", relationships::validate_relationships),
     (
         "one-side reference resolution",

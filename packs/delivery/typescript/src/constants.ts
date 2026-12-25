@@ -39,6 +39,7 @@ export const RUNTIME_SUBTYPE_PROCESS = "process";
 export const RUNTIME_ATTR_COMMAND = "command";
 export const RUNTIME_ATTR_PORT = "port";
 export const RUNTIME_ATTR_HEALTH_PATH = "healthPath";
+export const RUNTIME_ATTR_HEALTH_COMMAND = "healthCommand";
 export const RUNTIME_ATTR_HEALTH_TIMEOUT_SECONDS = "healthTimeoutSeconds";
 export const RUNTIME_ATTR_DRAIN_SECONDS = "drainSeconds";
 export const RUNTIME_ATTR_RESTART = "restart";
@@ -108,6 +109,9 @@ export const ERR_DELIVERY_DUPLICATE_DEPLOYMENT = "ERR_DELIVERY_DUPLICATE_DEPLOYM
 
 /** Raised when a value.ref asks its producer for an output it does not have: `@path` on an output that is not a URL, or an app asked for its url, user or password, or for its port with none declared. */
 export const ERR_DELIVERY_UNSUPPORTED_OUTPUT = "ERR_DELIVERY_UNSUPPORTED_OUTPUT";
+
+/** Raised when a runtime.process declares both `@healthPath` and `@healthCommand`. */
+export const ERR_DELIVERY_HEALTH_CONFLICT = "ERR_DELIVERY_HEALTH_CONFLICT";
 
 // The placement rules (`meta verify`, ADR-0070 rules P1 to P6, P9 and P11). Each is a model
 // rule: the loader never raises them.

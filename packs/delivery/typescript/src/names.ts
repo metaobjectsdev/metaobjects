@@ -25,6 +25,7 @@
 import {
   API_SUBTYPE_EVENTING,
   GRANT_ATTR_ACCESS,
+  GRANT_ATTR_API,
   GRANT_ATTR_COLLECTION,
   GRANT_ATTR_INDEX,
   GRANT_ATTR_KEY_PREFIX,
@@ -42,6 +43,7 @@ import {
   RESOURCE_SUBTYPE_SEARCH,
   RESOURCE_SUBTYPE_STREAM,
   RESOURCE_SUBTYPE_VOLUME,
+  TYPE_API,
   TYPE_APP,
   TYPE_GRANT,
   TYPE_OPERATION,
@@ -59,7 +61,8 @@ import {
 import type { Settings } from "@metaobjectsdev/sdk";
 import { ADDRESS_RESOLVED, ERR_NAMES_CLASH, GRANT_ACCESS_CONSUME } from "./constants.js";
 import { credentialKey, derivedCredentialKey, grantCredential } from "./credentials.js";
-import { Estate, carriedApis, grantResource, grantedApis, nodeAddress, roleOf, stringAttr, usesOf } from "./placement.js";
+import { Estate, carriedApis, grantResource, grantedApis, heldTokens, nodeAddress, roleOf, stringAttr, usesOf } from "./placement.js";
+import { refList, resolveIn } from "./refs.js";
 import { addressList, calls, type AddressEntry } from "./residency.js";
 
 /** Where a secret variable's value comes from: made by the generators, or a key someone else issued. */
@@ -99,6 +102,9 @@ export interface NameVariable {
 
 /** The declared credential each adopted variable presents: how a platform finds the settings of its key. */
 const presents = new WeakMap<NameVariable, MetaData>();
+
+/** The held token that owns a secret variable derived from `role.service @holds`. */
+const heldTokenOwners = new WeakMap<NameVariable, MetaData>();
 
 /** The declared credential `v` presents, when it is the credential variable of a call that presents one. */
 export function variableCredential(v: NameVariable): MetaData | undefined {
@@ -412,6 +418,88 @@ export function contractVariables(app: MetaData): NameVariable[] {
       out.push({ name: `${prefix}_GROUP`, of, output: "group", value: appGroupName(app) });
     }
   }
+  // Tokens of other systems this role presents (`role.service @holds`): each resource or API
+  // grant on the token gives the app its variables under the token's own login and key rules,
+  // with `keySource: "adopted"` since the token's owning system issues and owns the secret.
+  if (role !== undefined) {
+    for (const token of heldTokens(role)) {
+      const tokenSystem = token.parent!;
+      const seenResources = new Set<MetaData>();
+      const seenApis = new Set<MetaData>();
+      // ADR-0039: resolving, the grants the token effectively holds.
+      for (const grant of token.children()) {
+        if (grant.type !== TYPE_GRANT) continue;
+        if (grant.subType === GRANT_SUBTYPE_API) {
+          const raw = refList(grant, GRANT_ATTR_API)[0];
+          const api = raw === undefined ? undefined : resolveIn(grant, GRANT_ATTR_API, raw, [TYPE_API]);
+          if (api?.type !== TYPE_API || seenApis.has(api)) continue;
+          seenApis.add(api);
+          const prefix = upper(api.name);
+          const of = api.resolutionKey();
+          out.push({ name: `${prefix}_ADDRESS`, of, output: "address" });
+          const declared = grantCredential(grant);
+          const key =
+            declared !== undefined
+              ? derivedCredentialKey(declared)
+              : `${upper(sys(tokenSystem))}_${upper(token.name)}_${prefix}_CREDENTIAL`;
+          const variable: NameVariable = {
+            name: `${prefix}_CREDENTIAL`,
+            of,
+            output: "credential",
+            secret: true,
+            key,
+            keySource: "adopted",
+          };
+          if (declared !== undefined) presents.set(variable, declared);
+          heldTokenOwners.set(variable, token);
+          out.push(variable);
+          if (api.subType === API_SUBTYPE_EVENTING) {
+            out.push({ name: `${prefix}_GROUP`, of, output: "group", value: appGroupName(app) });
+          }
+          continue;
+        }
+        const resource = grantResource(grant);
+        if (resource === undefined || seenResources.has(resource)) continue;
+        seenResources.add(resource);
+        const prefix = `${upper(sys(tokenSystem))}_${upper(resource.name)}`;
+        const of = nodeAddress(resource);
+        for (const o of OUTPUTS[resource.subType] ?? []) {
+          const name = `${prefix}_${upper(o.output)}`;
+          const value =
+            o.fixed === "database"
+              ? databaseName(resource)
+              : o.fixed === "bucket" || o.fixed === "queue"
+                ? physical(resource)
+                : o.fixed === "login"
+                  ? roleName(token)
+                  : undefined;
+          const variable: NameVariable = {
+            name,
+            of,
+            output: o.output,
+            ...(value !== undefined ? { value } : {}),
+            ...(o.secret === true
+              ? { secret: true as const, key: coreRoleSecretKey(token, resource, o.output), keySource: "adopted" as const }
+              : {}),
+          };
+          if (o.secret === true) heldTokenOwners.set(variable, token);
+          out.push(variable);
+        }
+        if (resource.subType === RESOURCE_SUBTYPE_STREAM) {
+          const consumes = token
+            .children()
+            .some(
+              (g) =>
+                g.type === TYPE_GRANT &&
+                g.subType === GRANT_SUBTYPE_STREAM &&
+                grantResource(g) === resource &&
+                g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME,
+            );
+          if (consumes) out.push({ name: `${prefix}_GROUP`, of, output: "group", value: appGroupName(app) });
+        }
+      }
+    }
+  }
   return out.sort((a, b) => cmp(a.name, b.name));
 }
 
@@ -439,7 +527,10 @@ export function namesContract(root: MetaRoot): NamesContract {
     const key = `${space}\u0000${name}`;
     const first = taken.get(key);
     if (first === undefined) taken.set(key, owner);
-    else if (first !== owner) clashes.push(`${space} "${name}": ${first} and ${owner}`);
+    else if (first !== owner) {
+      const line = `${space} "${name}": ${first} and ${owner}`;
+      if (!clashes.includes(line)) clashes.push(line);
+    }
   };
   const systems = deployedSystems(root).map((system): NameSystem => {
     // ADR-0039: resolving, the system's effective roles, resources and apps.
@@ -473,7 +564,11 @@ export function namesContract(root: MetaRoot): NamesContract {
         const first = seen.get(v.name);
         if (first === undefined) seen.set(v.name, v.of);
         else clashes.push(`variable "${v.name}" of ${a.app}: ${first} and ${v.of}`);
-        if (v.key !== undefined) claim("key", v.key, `${a.runsAs ?? system.resolutionKey()} ${v.output} of ${v.of}`);
+        if (v.key !== undefined) {
+          const tokenOwner = heldTokenOwners.get(v);
+          const owner = tokenOwner !== undefined ? nodeAddress(tokenOwner) : (a.runsAs ?? system.resolutionKey());
+          claim("key", v.key, `${owner} ${v.output} of ${v.of}`);
+        }
       }
     }
     return { system: system.resolutionKey(), roles, resources, apps };

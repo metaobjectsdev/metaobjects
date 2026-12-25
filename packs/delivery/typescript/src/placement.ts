@@ -41,6 +41,8 @@ import {
   GRANT_ATTR_RESOURCE,
   GRANT_SUBTYPE_API,
   RESOURCE_ATTR_CARRIES,
+  ROLE_ATTR_HOLDS,
+  ROLE_SUBTYPE_TOKEN,
   TYPE_API,
   TYPE_APP,
   TYPE_GRANT,
@@ -326,6 +328,16 @@ export function roleOf(app: MetaData): MetaData | undefined {
   const raw = refList(app, APP_ATTR_RUNS_AS)[0];
   const role = raw === undefined ? undefined : resolveIn(app, APP_ATTR_RUNS_AS, raw, [TYPE_ROLE]);
   return role?.type === TYPE_ROLE ? role : undefined;
+}
+
+/** The `role.token` nodes a `role.service` presents (`@holds`), resolved, each once in order. */
+export function heldTokens(role: MetaData): MetaData[] {
+  const out: MetaData[] = [];
+  for (const raw of refList(role, ROLE_ATTR_HOLDS)) {
+    const token = resolveIn(role, ROLE_ATTR_HOLDS, raw, [TYPE_ROLE]);
+    if (token?.type === TYPE_ROLE && token.subType === ROLE_SUBTYPE_TOKEN && !out.includes(token)) out.push(token);
+  }
+  return out;
 }
 
 /** The resource a grant (other than grant.api) is on, resolved. */

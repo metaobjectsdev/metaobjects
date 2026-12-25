@@ -325,6 +325,7 @@ export {
   ERR_EXTRACT_NOT_GRANTED,
   ERR_EXTRACT_SHAPE_MISMATCH,
   ERR_SCHEDULE_BREAKS_PROMISE,
+  ERR_TRIGGER_NOT_GRANTED,
   WARN_CREDENTIAL_SHARED,
   WARN_GRANT_ALL_OPERATIONS,
   WARN_MATVIEW_NEVER_REFRESHED,
@@ -333,10 +334,12 @@ export {
   SYSTEMS_RULE_EXTRACTS,
   SYSTEMS_RULE_SCHEDULES,
   SYSTEMS_RULE_SECURITY,
+  SYSTEMS_RULE_TRIGGERS,
   apisRule,
   extractsRule,
   schedulesRule,
   securityRule,
+  triggersRule,
   isOwnTopLevel,
 } from "./core/systems/systems-rules.js";
 export { requirementsProvider, REQUIREMENTS_PROVIDER_ID } from "./core/requirement/requirements-provider.js";

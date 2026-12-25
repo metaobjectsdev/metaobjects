@@ -5,6 +5,7 @@
     "ERR_DELIVERY_DUPLICATE_SETTING": "A deployment holds two value.* nodes for one @setting. An estate overlay that overrides a value must reuse the value node's name so it merges.",
     "ERR_DELIVERY_DUPLICATE_DEPLOYMENT": "Two platform deployments (deployment.<platform>) target the same (@app, @environment), compared as resolved nodes.",
     "ERR_DELIVERY_UNSUPPORTED_OUTPUT": "A value.ref asks its producer for an output it does not have: @path on an output that is not a URL (url, privateUrl, publicUrl), an app asked for anything but host, port, privateUrl or publicUrl, or an app with no runtime.process @port asked for its port or privateUrl.",
+    "ERR_DELIVERY_HEALTH_CONFLICT": "A runtime.process declares both @healthPath and @healthCommand. A process checks health over HTTP or by a command, not both.",
     "ERR_DEPLOYMENT_MODE_UNDECLARED": "meta verify (placement, P1): a deployment.system or deployment.app over more than one region states no @mode.",
     "ERR_DEPLOYMENT_OVERLAP": "meta verify (placement, P2): two deployments place one app in one region of one environment. A deployment.app replaces its system's deployment for that app in the regions they share, so only two system deployments or two app deployments can overlap.",
     "ERR_REPLICATION_UNDECLARED": "meta verify (placement, P4): a provision.resource over more than one region states no @replication, or a deployment over more than one region uses a resource no provision.resource keeps there.",

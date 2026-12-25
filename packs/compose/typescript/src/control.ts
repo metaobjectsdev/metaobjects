@@ -17,11 +17,12 @@ export interface ControlledService {
   /** How long it may take to be healthy, and the page that says so. */
   readonly seconds: number;
   readonly page?: { readonly port: number; readonly path: string };
+  readonly command?: readonly string[];
   readonly pausable: boolean;
 }
 
 const rowOf = (s: ControlledService): string =>
-  [s.kind, s.service, s.copies, s.restart, s.limit ?? "-", s.seconds, s.page?.port ?? "-", s.page?.path ?? "-"].join(" ");
+  [s.kind, s.service, s.copies, s.restart, s.limit ?? "-", s.seconds, s.page?.port ?? (s.command !== undefined ? "cmd" : "-"), s.page?.path ?? "-"].join(" ");
 
 /** control.sh from its usage on; the caller sets `name` and `target` above it. */
 export function controlBody(services: readonly ControlledService[], usage: string): string[] {
@@ -245,7 +246,7 @@ report() { # <service or job> <name> <copies> <restart rule> <limit> <seconds> <
       restarting) said="Docker is starting it again: it ended with status $status"; continue ;;
       *) [ "$status" = 0 ] || [ "$status" = 143 ] || [ "$status" = 137 ] || said="it ended with status $status"; continue ;;
     esac
-    if [ "$7" != - ]; then
+    if [ "$7" != - ] && [ "$7" != cmd ]; then
       code="$(answer "$id" "$7" "$8")"
       case "$code" in 2??) health=ok ;; "" | 000) health="no answer" ;; *) health="answers $code" ;; esac
     fi

@@ -209,3 +209,30 @@ test("a release lists the units a pause holds: a worker's service, a scheduled j
   const none = await tree(YAML.replaceAll(/^ +pausable: true\n/gm, ""), SETTINGS);
   expect(none.filter((f) => f.path.endsWith("/release/pausable"))).toEqual([]);
 });
+
+test("@healthCommand writes a cmd line in release/health and runs it in host.sh", async () => {
+  const withCmd = edit(
+    YAML,
+    "                    name: worker\n",
+    "                    name: worker\n                    healthCommand:\n                      - python3\n                      - check.py\n                      - --ok\n",
+  );
+  const files = await tree(withCmd, SETTINGS);
+  const health = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/release/health"))!.content;
+  expect(health).toContain("beacon-production-api-worker.service 60 cmd 'python3' 'check.py' '--ok'");
+  const host = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/host.sh"))!.content;
+  expect(host).toContain("run_health_cmd()");
+  expect(host).toContain("timeout");
+  const readme = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/README.md"))!.content;
+  expect(readme).toContain("`python3 check.py --ok`");
+});
+
+test("job triggers (@onMessages, @onFiles) are listed in unexpressed.md", async () => {
+  const withTriggers = edit(
+    YAML,
+    "          - app.job:\n              name: tidy\n",
+    "          - resource.queue:\n              name: inbox\n          - resource.objectStore:\n              name: drops\n          - app.job:\n              name: tidy\n              onMessages:\n                - inbox\n              onFiles:\n                - drops\n",
+  );
+  const files = await tree(withTriggers, SETTINGS);
+  const unexpressed = files.find((f) => f.path.endsWith("unexpressed.md"))!.content;
+  expect(unexpressed).toContain("app.job Beacon.tidy declares @onMessages lighthouse::Beacon.inbox, @onFiles lighthouse::Beacon.drops");
+});

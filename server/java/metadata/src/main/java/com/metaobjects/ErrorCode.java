@@ -375,6 +375,12 @@ public enum ErrorCode {
     /** ADR-0070: a {@code grant.api @operations} entry is not an operation of the API in {@code @api}. */
     ERR_GRANT_OPERATION_UNKNOWN,
 
+    /** ADR-0070 Amendment 9: an {@code app.job}'s {@code @onMessages} or {@code @onFiles} names another system's resource. */
+    ERR_TRIGGER_OTHER_SYSTEM,
+
+    /** ADR-0070 Amendment 9: a {@code role.service}'s {@code @holds} names a token whose {@code @heldBy} does not name its system. */
+    ERR_TOKEN_NOT_HELD_BY_SYSTEM,
+
     /** An object declares source nodes but none has role=primary. */
     ERR_SOURCE_NO_PRIMARY,
 

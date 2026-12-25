@@ -4,6 +4,12 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Queue consumers now require `app.job @onMessages` (`ERR_CLOUDFLARE_TRIGGER`).** The pack no longer guesses
+  `queues.consumers` from `grant.queue @access: consume`: a job with a consume grant and no `@onMessages` is
+  refused with an error naming the job, the queue and the `onMessages` line to add. `@onFiles`, `@onEvents` and
+  `runtime.process @healthCommand` are listed in `unexpressed.md`.
+  Upgrading: add `onMessages: [<queue>]` on any `app.job` that relied on `grant.queue consume`.
+
 - **New: `control.sh pause` and `resume`.** They hold and free the delivery of a queue that only `@pausable`
   parts read. A marked part that Cloudflare cannot hold, such as a Cron Trigger, is named, and `pause` does not
   exit 0. Tested with a stand-in `wrangler`; Cloudflare itself was not contacted.

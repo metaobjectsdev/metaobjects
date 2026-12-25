@@ -334,14 +334,34 @@ pub(crate) fn resolve_ref_value(
     value: &str,
     type_name: &str,
 ) -> Option<NodeId> {
+    resolve_ref_path(symbols, tree, from, attr, value, &[type_name])
+        .and_then(|path| path.last().copied())
+        .filter(|&t| tree.node(t).type_name == type_name)
+}
+
+/// Resolve `value` (a value of `from`'s `attr`) against `target_types`, returning the lookup path
+/// (top-level owner first, target last).
+pub(crate) fn resolve_ref_path(
+    symbols: &SymbolTable<'_>,
+    tree: &Tree,
+    from: NodeId,
+    attr: &str,
+    value: &str,
+    target_types: &[&str],
+) -> Option<Vec<NodeId>> {
     let declarer = declaring_node_for(tree, from, attr);
     let pkg = effective_package_of(tree, tree.top_level_of(declarer));
-    let facet = ReferenceFacet::of(type_name, "");
+    let facet = ReferenceFacet {
+        target_types: target_types.iter().map(|s| (*s).to_string()).collect(),
+        target_sub_types: None,
+        field_path: false,
+        same_system: false,
+        within: None,
+        error_code: None,
+        wrong_system_code: None,
+    };
     match symbols.lookup(declarer, value, &facet, pkg) {
-        RefMatch::Found(path) => path
-            .last()
-            .copied()
-            .filter(|&t| tree.node(t).type_name == type_name),
+        RefMatch::Found(path) if !path.is_empty() => Some(path),
         _ => None,
     }
 }

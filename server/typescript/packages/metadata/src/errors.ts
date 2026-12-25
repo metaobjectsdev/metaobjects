@@ -193,6 +193,10 @@ export const ERROR_CODES = [
   // operation its API does not declare.
   "ERR_CREDENTIAL_OTHER_SYSTEM",
   "ERR_GRANT_OPERATION_UNKNOWN",
+  // ADR-0070 Amendment 9 — a job triggering on another system's queue/objectStore,
+  // or a service role holding a token whose @heldBy does not name that role's system.
+  "ERR_TRIGGER_OTHER_SYSTEM",
+  "ERR_TOKEN_NOT_HELD_BY_SYSTEM",
   // Source v2 (ADR-0007) error codes — enforcement added during the source-v2 rollout.
   "ERR_RESERVED_ATTR",
   "ERR_SOURCE_NO_PRIMARY",

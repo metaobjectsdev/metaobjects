@@ -289,3 +289,30 @@ test.each(["$(touch x)", "a;b", "`id`", "a b", "../x", "-x"])("a process called 
   const settings = await pilotSettings();
   expect(() => composeTree(root, settings)).toThrow("would name a project, service or process");
 });
+
+test("@healthCommand writes a Docker healthcheck and deploy.sh waits for it", async () => {
+  const files = composeTree(
+    await pilotWith([
+      "                    drainSeconds: 20\n",
+      "                    drainSeconds: 20\n                    healthCommand:\n                      - python3\n                      - /app/check.py\n",
+    ]),
+    await pilotSettings(),
+  );
+  const compose = file(files, "compose.yaml");
+  expect(compose).toContain('      test: ["CMD", "python3", "/app/check.py"]\n');
+  expect(file(files, "deploy.sh")).toContain("healthy board-worker 1 60 cmd -");
+  expect(file(files, "control.sh")).toContain("service board-worker 1 on-failure 20 60 cmd -");
+  expect(file(files, "README.md")).toContain("`python3 /app/check.py`");
+});
+
+test("job triggers (@onMessages, @onFiles) are listed in unexpressed.md", async () => {
+  const files = composeTree(
+    await pilotWith([
+      "          - app.job:\n              name: log\n              schedule: \"0 4 * * *\"\n",
+      "          - resource.queue:\n              name: inbox\n          - resource.objectStore:\n              name: drops\n          - app.job:\n              name: log\n              schedule: \"0 4 * * *\"\n              onMessages:\n                - inbox\n              onFiles:\n                - drops\n",
+    ]),
+    await pilotSettings(),
+  );
+  const unexpressed = file(files, "unexpressed.md");
+  expect(unexpressed).toContain("app.job Pilot.log declares @onMessages pilot::Pilot.inbox, @onFiles pilot::Pilot.drops");
+});

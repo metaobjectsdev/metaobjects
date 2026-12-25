@@ -12,6 +12,9 @@
 // public address, a build kind with no host form) is listed in `unexpressed.md` with the manual step.
 import { posix } from "node:path";
 import {
+  APP_ATTR_ON_EVENTS,
+  APP_ATTR_ON_FILES,
+  APP_ATTR_ON_MESSAGES,
   APP_ATTR_PUBLIC,
   APP_ATTR_SCHEDULE,
   APP_SUBTYPE_CLIENT,
@@ -45,6 +48,7 @@ import {
   publicPaths,
   readBuild,
   readProcesses,
+  refList,
   snapshotStep,
   stampChecks,
   stampFiles,
@@ -346,14 +350,26 @@ function apps(
     if (routePaths.length > 0) fact(`has route paths (${routePaths.join(", ")}) in the settings: nothing here runs a reverse proxy, so configure path routing on the proxy by hand.`);
     if (!job) {
       for (const p of runnable) {
-        if (p.healthPath === undefined || p.port === undefined) {
-          fact(`has a process${p.name === "" ? "" : `, ${p.name},`} with no @port and @healthPath: a deployment checks only that it stays up for ${STEADY_SECONDS} seconds. Declare both to have its answer checked.`);
+        if ((p.healthPath === undefined || p.port === undefined) && p.healthCommand === undefined) {
+          fact(`has a process${p.name === "" ? "" : `, ${p.name},`} with no @port and @healthPath: a deployment checks only that it stays up for ${STEADY_SECONDS} seconds. Declare both, or @healthCommand, to have its answer checked.`);
         }
         if (p.drainSeconds !== undefined) {
           fact(`is given ${p.drainSeconds} seconds to finish when it is replaced. One unit runs one process, so the old one stops first, with that long to finish what it has in hand, and the port is closed until the new one listens.`);
         }
       }
-    } else if (schedule === undefined) fact(`has no schedule, so nothing starts it. Run it by hand: systemctl ${host.scope === "user" ? "--user " : ""}start ${name}.service.`);
+    } else {
+      const triggers = [
+        ...refList(node, APP_ATTR_ON_MESSAGES).map((x) => `@onMessages ${x}`),
+        ...refList(node, APP_ATTR_ON_EVENTS).map((x) => `@onEvents ${x}`),
+        ...refList(node, APP_ATTR_ON_FILES).map((x) => `@onFiles ${x}`),
+      ];
+      if (triggers.length > 0) {
+        fact(`declares ${triggers.join(", ")}: systemd cannot start a job from a queue message, event or new file. Run a consumer or watcher that starts ${name}.service (systemctl ${host.scope === "user" ? "--user " : ""}start ${name}.service), or use a long-running app.service.`);
+      }
+      if (schedule === undefined && triggers.length === 0) {
+        fact(`has no schedule, so nothing starts it. Run it by hand: systemctl ${host.scope === "user" ? "--user " : ""}start ${name}.service.`);
+      }
+    }
     if (job && schedule === undefined && runnable[0]!.pausable === true) fact("is marked @pausable and has no schedule, so control.sh pause has nothing to hold: hold it by not starting it.");
     const replicas = setting(APP_SETTING_REPLICAS);
     if (!job && typeof replicas === "number" && replicas > 1) fact(`has ${replicas} replicas in the settings: one unit runs one copy on the host's port. Run more on other targets.`);
@@ -549,8 +565,10 @@ function migrateNames(a: App): string {
 interface HealthCheck {
   readonly unit: string;
   readonly seconds: number;
-  /** What has to answer 2xx; undefined: the process has to stay up. */
+  /** What has to answer 2xx; undefined when command-checked or steady-state. */
   readonly url?: string;
+  /** Command and arguments that must exit 0. */
+  readonly command?: readonly string[];
 }
 
 /** One check per service. A job has none: it is not running when it is deployed. */
@@ -558,15 +576,19 @@ function healthChecks(a: App): HealthCheck[] {
   if (a.node.subType === APP_SUBTYPE_JOB) return [];
   return a.units.map(({ name, process: p }) => {
     const seconds = p.healthTimeoutSeconds ?? DEFAULT_HEALTH_TIMEOUT_SECONDS;
-    return p.port !== undefined && p.healthPath !== undefined
-      ? { unit: `${name}.service`, seconds, url: `http://127.0.0.1:${p.port}${p.healthPath.startsWith("/") ? "" : "/"}${encodeURI(p.healthPath)}` }
-      : { unit: `${name}.service`, seconds: Math.max(seconds, 2 * STEADY_SECONDS) };
+    if (p.port !== undefined && p.healthPath !== undefined) {
+      return { unit: `${name}.service`, seconds, url: `http://127.0.0.1:${p.port}${p.healthPath.startsWith("/") ? "" : "/"}${encodeURI(p.healthPath)}` };
+    }
+    if (p.healthCommand !== undefined && p.healthCommand.length > 0) {
+      return { unit: `${name}.service`, seconds, command: p.healthCommand };
+    }
+    return { unit: `${name}.service`, seconds: Math.max(seconds, 2 * STEADY_SECONDS) };
   });
 }
 
 function healthFile(a: App): string {
-  const rows = healthChecks(a).map((h) => `${h.unit} ${h.seconds} ${h.url ?? "-"}`);
-  return `${[...header(a, "health"), "# <unit> <seconds it may take> <URL that answers 2xx, or - for a process that only has to stay up>", ...rows].join("\n")}\n`;
+  const rows = healthChecks(a).map((h) => `${h.unit} ${h.seconds} ${h.url ?? (h.command !== undefined ? `cmd ${h.command.map(shell).join(" ")}` : "-")}`);
+  return `${[...header(a, "health"), "# <unit> <seconds it may take> <URL that answers 2xx, `cmd <quoted argv>`, or - for a process that only has to stay up>", ...rows].join("\n")}\n`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -671,7 +693,17 @@ function controlSh(a: App): string {
 }
 
 function hostSh(a: App): string {
-  const tools = ["flock", "tar", ...(healthChecks(a).some((h) => h.url !== undefined) ? ["curl"] : []), ...("image" in a.build ? ["docker"] : [])].sort(cmp);
+  const checks = healthChecks(a);
+  const hasCmd = checks.some((h) => h.command !== undefined);
+  const isImage = "image" in a.build;
+  const tools = [
+    "flock",
+    "tar",
+    ...(checks.some((h) => h.url !== undefined) ? ["curl"] : []),
+    ...(hasCmd ? ["timeout"] : []),
+    ...(hasCmd && !isImage && a.user !== undefined ? ["runuser"] : []),
+    ...(isImage ? ["docker"] : []),
+  ].sort(cmp);
   return [
     "#!/usr/bin/env bash",
     ...header(a, "host.sh"),
@@ -681,7 +713,8 @@ function hostSh(a: App): string {
     ...(a.on.installRoot.startsWith("~") ? ["# shellcheck disable=SC2088 # the body expands it, to the home of whoever runs it there"] : []),
     `INSTALL_ROOT=${shell(a.on.installRoot)}`,
     `RUN_AS=${a.user ?? "''"}`,
-    `NEEDS_MIGRATE_ENV=${"image" in a.build && a.migrate !== undefined ? "1" : "''"}`,
+    `IS_IMAGE=${isImage ? "1" : "''"}`,
+    `NEEDS_MIGRATE_ENV=${isImage && a.migrate !== undefined ? "1" : "''"}`,
     `KEEP=${a.keep}`,
     `TOOLS=(${tools.join(" ")})`,
     `REQUIRED=(${a.supplied.map((v) => v.name).join(" ")})`,
@@ -780,7 +813,13 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
   if (service) {
     lines.push("", "## Health", "", "| Unit | Healthy when | Within |", "|---|---|---|");
     for (const h of healthChecks(a)) {
-      lines.push(`| \`${h.unit}\` | ${h.url === undefined ? `one process has stayed up for ${STEADY_SECONDS} seconds` : `\`GET ${h.url}\` answers 2xx`} | ${h.seconds} s |`);
+      const how =
+        h.url !== undefined
+          ? `\`GET ${h.url}\` answers 2xx`
+          : h.command !== undefined
+            ? `\`${h.command.join(" ")}\` exits 0`
+            : `one process has stayed up for ${STEADY_SECONDS} seconds`;
+      lines.push(`| \`${h.unit}\` | ${how} | ${h.seconds} s |`);
     }
   } else if (a.calendar !== undefined) {
     lines.push(
