@@ -136,4 +136,84 @@ describe("meta upgrade leaves a field family with a plain @default as written", 
       expect(text).not.toContain('"@default"');
     }
   });
+
+  test("two unrelated objects with the same name in different packages do not clash (JSON)", async () => {
+    const pkgDoc = (pkg: string, ...children: unknown[]) =>
+      JSON.stringify({ "metadata.root": { package: pkg, children } }, null, 2);
+    const plainDoc = pkgDoc("b", object("Order", [field("createdAt", { "@default": "never" })]));
+    const r = await upgrade({
+      "meta.a.json": pkgDoc("a", object("Order", [field("createdAt", { "@default": "now()" })])),
+      "meta.b.json": plainDoc,
+    });
+    expect(r.errors).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(r.after["meta.a.json"]).toContain('"@dbDefault": "now()"');
+    expect(r.after["meta.a.json"]).not.toContain('"@default"');
+    expect(r.after["meta.b.json"]).toBe(plainDoc);
+  });
+
+  test("two unrelated objects with the same name in different packages do not clash (YAML)", async () => {
+    const yamlA = [
+      "metadata.root:",
+      "  package: a",
+      "  children:",
+      "    - object.value:",
+      "        name: Order",
+      "        children:",
+      "          - field.string: { name: createdAt, default: now() }",
+      "",
+    ].join("\n");
+    const yamlB = [
+      "metadata.root:",
+      "  package: b",
+      "  children:",
+      "    - object.value:",
+      "        name: Order",
+      "        children:",
+      "          - field.string: { name: createdAt, default: never }",
+      "",
+    ].join("\n");
+    const r = await upgrade({ "meta.a.yaml": yamlA, "meta.b.yaml": yamlB });
+    expect(r.errors).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(r.after["meta.a.yaml"]).toContain("dbDefault: now()");
+    expect(r.after["meta.a.yaml"]).not.toContain("default: now()");
+    expect(r.after["meta.b.yaml"]).toBe(yamlB);
+  });
+
+  test("same-named objects split by node-level package or root-level fields in different packages do not clash", async () => {
+    const pkgDoc = (pkg: string, ...children: unknown[]) =>
+      JSON.stringify({ "metadata.root": { package: pkg, children } }, null, 2);
+    const files = {
+      "meta.a.json": pkgDoc(
+        "a",
+        object("Order", [field("createdAt", { "@default": "now()" })]),
+        object("Order", [field("createdAt", { "@default": "never" })], { package: "b" }),
+        field("SharedStamp", { abstract: true, "@default": "now()" }),
+      ),
+      "meta.b.json": pkgDoc(
+        "b",
+        field("SharedStamp", { abstract: true, "@default": "never" }),
+      ),
+    };
+    const r = await upgrade(files);
+    expect(r.errors).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(r.after["meta.a.json"]).toContain('"@dbDefault": "now()"');
+    expect(r.after["meta.a.json"]).toContain('"@default": "never"');
+    expect(r.after["meta.b.json"]).toBe(files["meta.b.json"]);
+  });
+
+  test("cross-package extends between a database spelling and a plain value still clashes", async () => {
+    const pkgDoc = (pkg: string, ...children: unknown[]) =>
+      JSON.stringify({ "metadata.root": { package: pkg, children } }, null, 2);
+    const files = {
+      "meta.a.json": pkgDoc("a", object("Stamped", [field("createdAt", { "@default": "never" })], { abstract: true })),
+      "meta.b.json": pkgDoc("b", object("Note", [field("createdAt", { extends: "a::Stamped.createdAt", "@default": "now()" })])),
+    };
+    const r = await upgrade(files);
+    expect(r.errors).toEqual([]);
+    expect(r.after).toEqual(files);
+    expect(r.code).toBe(1);
+  });
 });

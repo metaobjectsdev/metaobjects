@@ -6,7 +6,14 @@ import { FIELD_ATTR_DEFAULT } from "./core/field/field-constants.js";
 import { OBJECT_SUBTYPE_VALUE } from "./core/object/object-constants.js";
 import { VIEW_SUBTYPE_PASSWORD } from "./presentation/view/view-constants.js";
 import { TYPE_FIELD, TYPE_OBJECT, TYPE_VIEW } from "./shared/base-types.js";
-import { RESERVED_KEY_CHILDREN, RESERVED_KEY_EXTENDS, RESERVED_KEY_NAME } from "./shared/structural.js";
+import {
+  PACKAGE_SEPARATOR,
+  RESERVED_KEY_CHILDREN,
+  RESERVED_KEY_EXTENDS,
+  RESERVED_KEY_NAME,
+  RESERVED_KEY_PACKAGE,
+} from "./shared/structural.js";
+import { expandPackageForPath } from "./parser-core.js";
 
 /** Release that introduced `@secret` on `field.*` and began advising `WARN_CREDENTIAL_BY_VIEW`. */
 export const VIEW_PASSWORD_SECRET_SINCE = "1.4.0";
@@ -22,9 +29,14 @@ export interface RewriteNotice {
   readonly line: number;
 }
 
-/** One declared object or field: its name (`Account`, `Account.apiKey`), what it extends, and what it sets. */
+/** One declared object or field: its name (`Account`, `Account.apiKey`), package, what it extends, and what it sets. */
 export interface DeclaredNode {
   readonly name: string;
+  /** Effective package of this declaration's identity (`""` or omitted for root-level). */
+  readonly package?: string;
+  /** Effective package for resolving `extends`, when a nested field overrides its owner's package. */
+  readonly extendsPackage?: string;
+  /** Raw `extends` reference as written, package prefix included. */
   readonly extends?: string;
   readonly isValueObject: boolean;
   readonly isField: boolean;
@@ -40,43 +52,59 @@ export interface EnclosingObject {
   readonly name: string;
 }
 
+/** Package-qualified key matching the loader's `resolutionKey` (`pkg::name`, or bare `name` at root). */
+export function qualifiedDeclarationName(name: string, pkg: string | undefined): string {
+  return pkg !== undefined && pkg !== "" ? `${pkg}${PACKAGE_SEPARATOR}${name}` : name;
+}
+
 /** `acme::auth::Account.apiKey` → `Account.apiKey`: a match across packages only ever reports more. */
 function withoutPackage(ref: string): string {
-  return ref.slice(ref.lastIndexOf("::") + 1).replace(/^:/, "");
+  const sep = ref.lastIndexOf(PACKAGE_SEPARATOR);
+  return sep === -1 ? ref : ref.slice(sep + PACKAGE_SEPARATOR.length);
 }
 
 /** Every object and field one parsed document declares. */
 export function declaredNodes(tree: unknown): DeclaredNode[] {
   const out: DeclaredNode[] = [];
-  const visit = (node: unknown, owner: string | undefined): void => {
+  const visit = (node: unknown, owner: string | undefined, pkg: string): void => {
     if (Array.isArray(node)) {
-      for (const item of node) visit(item, owner);
+      for (const item of node) visit(item, owner, pkg);
       return;
     }
     if (typeof node !== "object" || node === null) return;
     for (const [key, value] of Object.entries(node)) {
       if (typeof value !== "object" || value === null) continue;
+      if (Array.isArray(value)) {
+        visit(value, owner, pkg);
+        continue;
+      }
       const body = value as Record<string, unknown>;
+      const rawPkg = body[RESERVED_KEY_PACKAGE];
+      const nextPkg = typeof rawPkg === "string" ? expandPackageForPath(pkg, rawPkg) : pkg;
       const name = body[RESERVED_KEY_NAME];
-      const isObject = key.startsWith(`${TYPE_OBJECT}.`);
-      if (typeof name !== "string" || !(isObject || key.startsWith(`${TYPE_FIELD}.`))) {
-        visit(value, owner);
+      const isObject = key === TYPE_OBJECT || key.startsWith(`${TYPE_OBJECT}.`);
+      const isField = key.startsWith(`${TYPE_FIELD}.`);
+      if (typeof name !== "string" || !(isObject || isField)) {
+        visit(value, owner, nextPkg);
         continue;
       }
       const full = isObject || owner === undefined ? name : `${owner}.${name}`;
       const ref = body[RESERVED_KEY_EXTENDS];
       const written = body[`@${FIELD_ATTR_DEFAULT}`] ?? body[FIELD_ATTR_DEFAULT];
+      const nodePkg = isObject || owner === undefined ? nextPkg : pkg;
       out.push({
         name: full,
+        ...(nodePkg !== "" ? { package: nodePkg } : {}),
+        ...(owner !== undefined && nextPkg !== pkg ? { extendsPackage: nextPkg } : {}),
         isValueObject: key === VALUE_OBJECT_KEY,
         isField: !isObject,
-        ...(typeof ref === "string" ? { extends: withoutPackage(ref) } : {}),
+        ...(typeof ref === "string" ? { extends: ref } : {}),
         ...(!isObject && written !== undefined && written !== null ? { default: written } : {}),
       });
-      visit(body[RESERVED_KEY_CHILDREN], isObject ? name : owner);
+      visit(body[RESERVED_KEY_CHILDREN], isObject ? name : owner, nextPkg);
     }
   };
-  visit(tree, undefined);
+  visit(tree, undefined, "");
   return out;
 }
 
@@ -89,7 +117,9 @@ export function valueObjectParts(nodes: readonly DeclaredNode[]): ReadonlySet<st
   for (let before = -1; before !== parts.size; ) {
     before = parts.size;
     for (const n of nodes) {
-      if (n.extends !== undefined && (parts.has(n.name) || parts.has(ownerOf(n.name)))) parts.add(n.extends);
+      if (n.extends !== undefined && (parts.has(n.name) || parts.has(ownerOf(n.name)))) {
+        parts.add(withoutPackage(n.extends));
+      }
     }
   }
   return parts;

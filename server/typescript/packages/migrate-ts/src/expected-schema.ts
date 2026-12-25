@@ -590,10 +590,17 @@ export function buildExpectedSchemaWithProvenance(
           const normalized = normalizeBooleanLiteralForSqlite(col.default.value);
           if (normalized !== undefined) col.default = { kind: "literal", value: normalized };
         }
-        // A duration's default is built in the Postgres interval spelling; the SQLite column holds
-        // the microsecond integer, which is what the runtime writes there.
-        if (kindBefore === "interval" && col.default?.kind === "literal") {
-          col.default = { kind: "literal", value: String(parsePostgresInterval(col.default.value)) };
+        // A duration's default from @default is built in the Postgres interval spelling; the SQLite
+        // column holds the microsecond integer, which is what the runtime writes there. A @dbDefault
+        // may already be an integer ("60000000", "(60000000)", "0") or arbitrary SQL text ("'1 hour'");
+        // keep integers as written and convert only text that parses as a Postgres interval, never
+        // throwing on a @dbDefault spelling.
+        if (kindBefore === "interval" && col.default?.kind === "literal" && !/^[-+]?\d+$/.test(col.default.value)) {
+          try {
+            col.default = { kind: "literal", value: String(parsePostgresInterval(col.default.value)) };
+          } catch {
+            // Not a fixed-length Postgres interval: keep as written rather than failing schema build.
+          }
         }
         // `now()` is Postgres-only; SQLite has no such function, so a
         // `DEFAULT now()` (the @autoSet insert-time default, and any authored
