@@ -197,7 +197,7 @@ before 1.3.0 counts these as generators the project writes, from the examples in
   by text (`docs/features/migrations-and-drift.md`).
 - **Credentials and excluded fields** (`docs/features/api-contract.md`, "Credentials and excluded
   fields"): in every port the generated create/PATCH/PUT ignore a `@formExclude` field or a
-  `@secret` credential (a `view.password` field without `@secret` is still treated as one), and a credential is never returned; your own code still reads and
+  `@secret` credential (a `view.password` field without `@secret` is still treated as one, except on a value object's member, whose value is sent), and a credential is never returned; your own code still reads and
   writes it. A `@required` field with either mark makes the generated create fail.
 - **TS**: Drizzle/Zod + Fastify or Hono routes with the filter-operator grammar, TanStack/React UI
   codegen + runtime, migrations. The only port with UI codegen + runtime. For SQLite with no added

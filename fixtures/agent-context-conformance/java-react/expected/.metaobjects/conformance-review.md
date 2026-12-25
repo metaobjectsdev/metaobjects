@@ -192,8 +192,8 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   backend port. The one exception to "consumed only by the web client" is `view.password`:
   it is the masked input, but a credential is marked `@secret` on the field. Every port's
   generated routes exclude a `@secret` field, and a `view.password` field without `@secret`
-  is still treated as one (`meta verify` advises `@secret`; see "Credentials and excluded
-  fields" in `docs/features/api-contract.md`).
+  is still treated as one, except on a value object's member, whose value is sent (`meta verify`
+  reports both; see "Credentials and excluded fields" in `docs/features/api-contract.md`).
 - *Layers: client.* **`layout.dataGrid`** (`@columns`, `@defaultSortField`, `@defaultSortOrder`, `@pageSize`) —
   hunt hand-written grid column definitions + data hooks a data-grid layout generates.
   `layout.base` is the abstract base.

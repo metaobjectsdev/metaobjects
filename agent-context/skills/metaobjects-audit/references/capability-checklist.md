@@ -223,8 +223,8 @@ soft-delete / status / type view it models.
   backend port. The one exception to "consumed only by the web client" is `view.password`:
   it is the masked input, but a credential is marked `@secret` on the field. Every port's
   generated routes exclude a `@secret` field, and a `view.password` field without `@secret`
-  is still treated as one (`meta verify` advises `@secret`; see "Credentials and excluded
-  fields" in `docs/features/api-contract.md`).
+  is still treated as one, except on a value object's member, whose value is sent (`meta verify`
+  reports both; see "Credentials and excluded fields" in `docs/features/api-contract.md`).
   - **CALIBRATION — read in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Audit the other widgets only where the web client consumes them.
 - **`layout.dataGrid`** (`@columns`, `@defaultSortField`, `@defaultSortOrder`, `@pageSize`) —
   hunt hand-written grid column definitions + data hooks a data-grid layout generates.
