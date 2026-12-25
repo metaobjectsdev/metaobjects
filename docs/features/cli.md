@@ -765,9 +765,10 @@ sanctioned workflow and a finding on it is actionable.
 ### Advisory findings (`meta verify`)
 
 `meta verify` adds these advisory rules. Each finding names the exact change, and none fails
-the build. The first two flag generated or copied code the project can remove; the next two
-ask for the generated constant in place of a string literal; the last two check `package.json` scripts for a deploy,
-release or publish that ships unverified, or a regenerate that runs before the verify:
+the build. The first two flag generated or copied code the project can remove. The next two
+ask for the generated constant in place of a string literal. The last two check `package.json`
+scripts for a deploy, release or publish that ships unverified, or a regenerate that runs
+before the verify:
 
 | Rule | What it finds | The change it names |
 |---|---|---|
