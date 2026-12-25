@@ -1,0 +1,61 @@
+{
+  "metadata.root": {
+    "package": "acme::defaults",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Stamped",
+          "abstract": true,
+          "children": [
+            {
+              "field.timestamp": {
+                "name": "createdAt",
+                "@default": "2026-01-01T00:00:00Z"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Note",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "seenAt",
+                "@default": "now()",
+                "@dbDefault": "now()"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "createdAt",
+                "extends": "Stamped.createdAt",
+                "@dbDefault": "now()"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "source.rdb": {
+                "@table": "notes"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

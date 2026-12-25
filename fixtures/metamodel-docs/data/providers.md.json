@@ -162,86 +162,86 @@
     {
       "id": "metaobjects-db",
       "hasDescription": true,
-      "description": "DB-domain attributes — @column / @db.indexed / @dbColumnType on every field, @storage on field.object, @autoSet on temporal fields, @table/@kind/@role/@schema on source.rdb.",
+      "description": "DB-domain attributes — @column / @db.indexed / @dbColumnType / @dbDefault on every field, @storage on field.object, @autoSet on temporal fields, @table/@kind/@role/@schema on source.rdb.",
       "hasOwns": false,
       "hasUniversal": false,
       "hasContributes": true,
       "contributes": [
         {
           "typeSubType": "field.base",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.boolean",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.currency",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.date",
-          "attrs": "`@autoSet`, `@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@autoSet`, `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.decimal",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.double",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.duration",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.enum",
-          "attrs": "`@column`, `@constraintName`, `@db.indexed`, `@dbCheck`, `@dbColumnType`"
+          "attrs": "`@column`, `@constraintName`, `@db.indexed`, `@dbCheck`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.float",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.inet",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.int",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.long",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.map",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.object",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@flattenedColumnPrefix`, `@storage`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`, `@flattenedColumnPrefix`, `@storage`"
         },
         {
           "typeSubType": "field.string",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.time",
-          "attrs": "`@autoSet`, `@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@autoSet`, `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.timestamp",
-          "attrs": "`@autoSet`, `@column`, `@db.indexed`, `@dbColumnType`, `@localTime`"
+          "attrs": "`@autoSet`, `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`, `@localTime`"
         },
         {
           "typeSubType": "field.uri",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "field.uuid",
-          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`"
+          "attrs": "`@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`"
         },
         {
           "typeSubType": "identity.primary",

@@ -1,0 +1,187 @@
+{
+  "metadata.root": {
+    "package": "acme::defaults",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Stamped",
+          "abstract": true,
+          "children": [
+            {
+              "field.timestamp": {
+                "name": "inheritedNow",
+                "@default": "now()"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "inheritedDeclared",
+                "@dbDefault": "now()"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Sample",
+          "extends": "Stamped",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "titleLooksLikeACall",
+                "@default": "Untitled()"
+              }
+            },
+            {
+              "field.string": {
+                "name": "titlePlain",
+                "@default": "Untitled"
+              }
+            },
+            {
+              "field.string": {
+                "name": "quotedNow",
+                "@default": "now()()"
+              }
+            },
+            {
+              "field.string": {
+                "name": "sentenceWithNow",
+                "@default": "now or never"
+              }
+            },
+            {
+              "field.string": {
+                "name": "paddedNow",
+                "@default": " now() "
+              }
+            },
+            {
+              "field.string": {
+                "name": "otherFunction",
+                "@default": "uuid_generate_v4()"
+              }
+            },
+            {
+              "field.string": {
+                "name": "withPrecision",
+                "@default": "CURRENT_TIMESTAMP(3)"
+              }
+            },
+            {
+              "field.int": {
+                "name": "plainCount",
+                "@default": 3
+              }
+            },
+            {
+              "field.enum": {
+                "name": "enumMemberNow",
+                "@values": [
+                  "now",
+                  "later"
+                ],
+                "@default": "now"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "bareNow",
+                "@default": "now"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "nowCall",
+                "@default": "now()"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "nowUpper",
+                "@default": "NOW()"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "currentTimestamp",
+                "@default": "CURRENT_TIMESTAMP"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "currentTimestampLower",
+                "@default": "current_timestamp"
+              }
+            },
+            {
+              "field.date": {
+                "name": "currentDate",
+                "@default": "CURRENT_DATE"
+              }
+            },
+            {
+              "field.time": {
+                "name": "currentTime",
+                "@default": "CURRENT_TIME"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "randomUuid",
+                "@default": "gen_random_uuid()"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "declaredWithArgument",
+                "@dbDefault": "CURRENT_TIMESTAMP(3)"
+              }
+            },
+            {
+              "field.string": {
+                "name": "declaredText",
+                "@dbDefault": "'a' || 'b'"
+              }
+            },
+            {
+              "field.enum": {
+                "name": "declaredOnEnum",
+                "@values": [
+                  "now",
+                  "later"
+                ],
+                "@dbDefault": "'later'"
+              }
+            },
+            {
+              "field.string": {
+                "name": "noDefault"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "source.rdb": {
+                "@table": "samples"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

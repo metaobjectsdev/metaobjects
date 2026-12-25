@@ -124,10 +124,46 @@ Five rows need a footnote:
 | `@required` | bool | If true, generated type omits `?` / `Optional`. |
 | `@maxLength` | int | Length for string types (drives `varchar(N)`). |
 | `@column` | string | Physical column name (overrides the project's `naming.columns` rule). |
-| `@default` | any | Default value (literal or canonical SQL default function). |
+| `@default` | any | The starting value, as a plain value: `0`, `true`, `Untitled()`. It is not SQL, except the six [old spellings](#default-values--default-and-dbdefault) still read as SQL. |
+| `@dbDefault` | string | The starting value, as a SQL expression the database works out: `now()`, `CURRENT_TIMESTAMP(3)`. See [Default values](#default-values--default-and-dbdefault). |
 | `@secret` | bool | Marks the field as a credential: hidden from API responses and report exports, ignored on HTTP writes, and excluded from filter/sort allowlists. On a value object's member, a generated route that would send the object refuses to generate. A `template.prompt` whose payload reaches the field does not load; see [templates-and-payloads.md](templates-and-payloads.md#a-prompts-payload-may-not-reach-a-credential). Replaces marking credentials through `view.password`; see [api-contract.md](api-contract.md#credentials-and-excluded-fields). |
 | `@filterable` | bool | Field appears in the generated server-side filter allowlist, unless it is a credential (`@secret: true` or deprecated `view.password`); see [api-contract.md](api-contract.md). |
 | `@sortable` | bool | Field appears in the server-side sort allowlist (defaults to `@filterable`), unless it is a credential. |
+
+## Default values — `@default` and `@dbDefault`
+
+A field takes its starting value from one of two attributes:
+
+- **`@default` is a plain value.** What you write is what is stored, whatever it looks like:
+  `@default: "Untitled()"` is the text `Untitled()`.
+- **`@dbDefault` is a SQL expression.** The database works it out when the row is inserted. It is
+  written into the column's `DEFAULT` as you wrote it, so it is in your database's own SQL.
+
+```yaml
+- field.string: { name: title, required: true, default: Untitled }
+- field.timestamp: { name: createdAt, required: true, dbDefault: CURRENT_TIMESTAMP(3) }
+```
+
+A create may leave out a field with either one, even when it is `@required`. `@dbDefault` does not
+say who may write the field: a value the caller sends is stored. To refuse one, add
+[`@mutability`](api-contract.md). To have the application stamp a time instead of the database, use
+`@autoSet`.
+
+One exception: in Kotlin, a `@required` field that holds an [old spelling](#default-values--default-and-dbdefault)
+in `@default` keeps its non-null type, so a create must still send it. Write it as `@dbDefault` to
+leave it out.
+
+Both attributes on one field, whether declared there or inherited, is a load error
+(`ERR_DEFAULT_AND_DB_DEFAULT`), and so is a blank `@dbDefault` (`ERR_BAD_ATTR_VALUE`).
+
+**Older models.** Before `@dbDefault`, a SQL expression was written in `@default`. Six spellings are
+still read as SQL there, in every language: `now`, `now()`, `current_timestamp`, `current_date`,
+`current_time` and `gen_random_uuid()`. The whole value must match, in upper or lower case, and
+`field.enum` is left out, because a member may be called `now`. `meta verify` advises on each one
+(`WARN_DEFAULT_IS_EXPRESSION`), and `meta upgrade --apply` rewrites it as `@dbDefault`. Any other
+`@default` is a plain value, so an expression such as `uuid_generate_v4()` must be written as
+`@dbDefault`. `meta upgrade` leaves a spelling as written, and reports it, when the same field also
+sets a plain `@default` through `extends` or in another file.
 
 ## Column naming — `@column` and the `naming` setting
 

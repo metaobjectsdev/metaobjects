@@ -12,6 +12,7 @@ from metaobjects.codegen.generators.entity_model import render_entity_model
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.core.field import field_constants as fc
+from metaobjects.meta.persistence.db.db_constants import FIELD_ATTR_DB_DEFAULT
 from metaobjects.meta.core.identity import identity_constants as ic
 from metaobjects.meta.core.identity.meta_identity import MetaIdentity
 from metaobjects.shared.base_types import TYPE_IDENTITY, TYPE_OBJECT, TYPE_FIELD
@@ -170,8 +171,8 @@ def test_server_default_expression_is_not_a_python_default() -> None:
     """A server-side default EXPRESSION (gen_random_uuid(), now(), CURRENT_TIMESTAMP)
     is filled by the database, not the Python model — so it must NOT become a Pydantic
     field default (``id: uuid.UUID = "gen_random_uuid()"`` is invalid). The field keeps
-    its required/optional shape with no Python default. Mirrors the TS column-mapper's
-    SQL_EXPR_PATTERNS so both ports agree on what's an expression."""
+    its required/optional shape with no Python default. The list is shared by
+    every port (fixtures/default-expression-conformance)."""
     fid = _f("id", fc.FIELD_SUBTYPE_UUID, required=True)
     fid.set_attr(fc.FIELD_ATTR_DEFAULT, "gen_random_uuid()")
     fts = _f("started_at", fc.FIELD_SUBTYPE_TIMESTAMP, required=True)
@@ -184,6 +185,19 @@ def test_server_default_expression_is_not_a_python_default() -> None:
     assert "started_at: datetime.datetime" in out
     assert "now()" not in out
     assert "logged_at: datetime.datetime | None = None" in out
+    assert "CURRENT_TIMESTAMP" not in out
+
+
+def test_a_db_default_makes_a_required_field_optional_on_create() -> None:
+    stamped = _f("stampedAt", fc.FIELD_SUBTYPE_TIMESTAMP, required=True)
+    stamped.set_attr(FIELD_ATTR_DB_DEFAULT, "CURRENT_TIMESTAMP(3)")
+    title = _f("title", fc.FIELD_SUBTYPE_STRING, required=True)
+    title.set_attr(fc.FIELD_ATTR_DEFAULT, "Untitled()")
+    out = render_entity_model(_entity("Row", [stamped, title]))
+    read, create = out.split("class RowCreate")
+    assert "stampedAt: datetime.datetime\n" in read
+    assert "stampedAt: datetime.datetime | None = None" in create
+    assert 'title: str = "Untitled()"' in read
     assert "CURRENT_TIMESTAMP" not in out
 
 

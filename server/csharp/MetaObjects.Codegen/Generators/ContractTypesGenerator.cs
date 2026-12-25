@@ -24,6 +24,7 @@
 using MetaObjects.Codegen.Docs;
 using MetaObjects.Codegen.Writer;
 using MetaObjects.Meta;
+using MetaObjects.Persistence.Db;
 using static MetaObjects.Core.Field.FieldConstants;
 using static MetaObjects.Core.Identity.IdentityConstants;
 
@@ -93,9 +94,9 @@ public class ContractTypesGenerator : PerEntityGenerator
         return entity.Fields().Where(f => !ServerOwned(entity, f, ctx) && !f.IsWriteOnceMutability && !key.Contains(f.Name)).ToList();
     }
 
-    /// <summary>Whether a create body must carry the member: it is required and has no @default to fall back to.</summary>
+    /// <summary>Whether a create body must carry the member: it is required and has neither a @default nor a @dbDefault to fall back to.</summary>
     protected static bool RequiredOnCreate(MetaObject entity, MetaField field) =>
-        CSharpNaming.IsRequired(entity, field) && field.Default is null;
+        CSharpNaming.IsRequired(entity, field) && !DatabaseDefault.HasStartingValue(field);
 
     // ---- the records -----------------------------------------------------------------------------
 

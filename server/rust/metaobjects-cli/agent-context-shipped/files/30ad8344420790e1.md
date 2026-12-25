@@ -135,6 +135,12 @@ server supplies it).
 { "field.timestamp": { "name": "updatedAt", "@autoSet": "onUpdate" } }
 ```
 
+**`@default` is a plain value; `@dbDefault` is a SQL expression.** `@default: "Untitled()"` is that
+text. For a value the database works out, write `@dbDefault: "now()"` or
+`@dbDefault: "CURRENT_TIMESTAMP(3)"`; a `@required` field with one is optional on POST. Both on one
+field is a load error. An older model may hold `now()`, `CURRENT_TIMESTAMP` or
+`gen_random_uuid()` in `@default`: `meta upgrade --apply` moves it.
+
 **String-shaped natives & validated strings (ADR-0036 Wave 3).** A URL/URI is its own
 native type with URL behavior → **`field.uri`** (subtype, step 2a), not a validated
 string. An IP address likewise → **`field.inet`**. An email or hostname is a *plain

@@ -63,7 +63,7 @@ metadata:
           - field.string: { name: displayName, required: true, maxLength: 120 }
           - field.int: { name: loyaltyPoints, required: true, default: 0 }
           - field.string: { name: notes }
-          - field.timestamp: { name: createdAt, required: true, default: now(), mutability: readOnly }
+          - field.timestamp: { name: createdAt, required: true, dbDefault: now(), mutability: readOnly }
           - identity.primary: { fields: id, generation: uuid }
           - identity.secondary: { name: customers_email_unique, fields: email }
 ```
@@ -372,8 +372,8 @@ Fix each one in the model or the config, and leave the existing code alone until
 | What you see | Why | Fix |
 |---|---|---|
 | A timestamp is `Date` on one side and `string` on the other | Generated timestamps read as strings by default | `timestampMode: "date"` in the config (Postgres) |
-| A field the database fills is required on insert | The model has no default | Add `default:` to the field |
-| A database-set timestamp is accepted on create | The field is writable | `default: now(), mutability: readOnly` |
+| A field the database fills is required on insert | The model has no default | Add `default:` (a plain value) or `dbDefault:` (a SQL expression) to the field |
+| A database-set timestamp is accepted on create | The field is writable | `dbDefault: now(), mutability: readOnly` |
 | An array column's default is reported by `verify --db` | An array `default` must be a string | `default: "{}"`, not `default: []` |
 | `verify --db` reports a different foreign key name | The generated name differs | `constraintName` on `identity.reference` |
 | `verify --db` reports a different unique index name | The name comes from the identity | Name `identity.secondary` after the existing index |

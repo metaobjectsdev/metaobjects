@@ -97,11 +97,15 @@ public class MetaObjectExtractorVerdictTest {
         + "}}";
 
     private MetaDataLoader loadVerdict(String name) {
+        return load(name, VERDICT_META);
+    }
+
+    private MetaDataLoader load(String name, String model) {
         MetaDataLoader loader = new MetaDataLoader(
                 LoaderOptions.create(false, false, true),
                 MetaDataLoader.SUBTYPE_MANUAL, "verdict-extract-" + name);
         loader.init();
-        loader.load(List.of(new InMemoryStringSource(VERDICT_META, "verdict-extract/meta.json")));
+        loader.load(List.of(new InMemoryStringSource(model, "verdict-extract/meta.json")));
         return loader;
     }
 
@@ -356,5 +360,20 @@ public class MetaObjectExtractorVerdictTest {
         assertTrue(threads.array());
         assertNotNull("nested schema must be built for the record array", threads.nested());
         assertEquals("ThreadCheck", threads.nested().rootName());
+    }
+
+    /** Whichever attribute holds it; text that only looks like a call is a value. */
+    @Test
+    public void aDefaultTheDatabaseWorksOutFillsNothing() {
+        MetaDataLoader loader = load("database-default", "{ \"metadata.root\": { \"package\": \"" + PKG + "\", \"children\": ["
+            + "{ \"object.value\": { \"name\": \"Note\", \"children\": ["
+            + "  { \"field.string\": { \"name\": \"stamp\", \"@default\": \"now()\" } },"
+            + "  { \"field.string\": { \"name\": \"token\", \"@dbDefault\": \"gen_random_uuid()\" } },"
+            + "  { \"field.string\": { \"name\": \"title\", \"@default\": \"Untitled()\" } }"
+            + "]}} ]}}");
+        var schema = MetaObjectExtractor.extractSchemaFor(loader.getMetaObjectByName(PKG + "::Note"), Format.JSON);
+        List<String> defaults = new java.util.ArrayList<>();
+        schema.fields().forEach(f -> defaults.add(f.defaultValue()));
+        assertEquals(java.util.Arrays.asList(null, null, "Untitled()"), defaults);
     }
 }

@@ -2,11 +2,11 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
-  buildRegistryManifest, canonicalSerialize, referrerPackageFor, resolveRef, topLevelNodeOf,
+  buildRegistryManifest, canonicalSerialize, databaseDefaultExpression, plainDefault, referrerPackageFor, resolveRef, topLevelNodeOf,
   type MetaData,
 } from "@metaobjectsdev/metadata";
 import {
-  FIELD_ATTR_DEFAULT, FIELD_ATTR_SECRET, SYSTEM_ATTR_OWNER, TYPE_FIELD, TYPE_ORGANIZATION, TYPE_SYSTEM,
+  FIELD_ATTR_SECRET, SYSTEM_ATTR_OWNER, TYPE_FIELD, TYPE_ORGANIZATION, TYPE_SYSTEM,
 } from "@metaobjectsdev/metadata/constants";
 import { isLibraryFileId } from "@metaobjectsdev/metadata/library";
 import {
@@ -38,7 +38,7 @@ interface FactBlock {
  * reads snapshots needs (docs/features/metadata-snapshot-format.md, ADR-0071). It sends nothing.
  *
  * Exit codes: 0 written; 1 the model, the config, the lock file or a published package has an
- * error, or a `@secret` field has a literal `@default`; 2 a bad flag, a bad `--checks` file, a name
+ * error, or a `@secret` field has a literal `@default` or `@dbDefault`; 2 a bad flag, a bad `--checks` file, a name
  * neither the model nor the command line gives, an `--environment` that is not one of those the
  * project declares, or a `--repository` when the top of the repository is not known.
  */
@@ -60,8 +60,8 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
   const written = secretsWithDefault(loaded.root);
   if (written.length > 0) {
     log.error(
-      `metadata-snapshot: a @secret field has its value written as a @default, and the file would carry it: ` +
-        `${written.join(", ")}. Remove the @default and set the value where the application runs.`,
+      `metadata-snapshot: a @secret field has its value written as its default, and the file would carry it: ` +
+        `${written.join(", ")}. Remove the default and set the value where the application runs.`,
     );
     return 1;
   }
@@ -138,10 +138,20 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
   return 0;
 }
 
-/** A `@default` the database computes (`now()`, `gen_random_uuid()`): it says how, and holds no value. */
-const COMPUTED_DEFAULT = /^(now|current_timestamp|current_date|current_time|[a-z_][a-z0-9_.]*\(\))$/i;
+/** A SQL string or number, with a cast after it: the parts of an expression that carry a value. */
+const SQL_VALUE_PARTS =
+  /::\s*(?:"[^"]*"|[\w.]+)(?:\s+(?:varying|precision|with(?:out)?\s+time\s+zone))?(?:\s*\([\d,\s]*\))?(?:\s*\[\])*|\bE'(?:[^'\\]|\\.|'')*'|(?:\b[NBX])?'(?:[^']|'')*'|"(?:[^"]|"")*"|\$(\w*)\$[\s\S]*?\$\1\$|\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b/gi;
 
-/** Every declared field whose effective `@secret` and literal `@default` would put a secret in the file. */
+/**
+ * True when a `@dbDefault` is made only of literals and operators (`'open'`, `('a')::text`, `'a' || 'b'`):
+ * it holds a value, as a plain `@default` does. A function call or a keyword makes it an expression.
+ */
+function holdsLiteralValue(expression: string): boolean {
+  const rest = expression.replace(SQL_VALUE_PARTS, "");
+  return rest !== expression && /^[\s()+\-*/%|&^~<>=!,.]*$/.test(rest);
+}
+
+/** Every declared field whose effective `@secret` and literal default would put a secret in the file. */
 function secretsWithDefault(node: MetaData, path = ""): string[] {
   // ADR-0039 sanctioned own: the walk visits each declaration once, on the node that declares it.
   return node.ownChildren().flatMap((child) => {
@@ -149,9 +159,9 @@ function secretsWithDefault(node: MetaData, path = ""): string[] {
     const nested = secretsWithDefault(child, here);
     // Resolving: either attribute may be inherited via extends.
     if (child.type !== TYPE_FIELD || child.attr(FIELD_ATTR_SECRET) !== true) return nested;
-    const value = child.attr(FIELD_ATTR_DEFAULT);
-    if (value === undefined || (typeof value === "string" && COMPUTED_DEFAULT.test(value))) return nested;
-    return [here, ...nested];
+    const expression = databaseDefaultExpression(child);
+    const holdsValue = expression === undefined ? plainDefault(child) !== undefined : holdsLiteralValue(expression);
+    return holdsValue ? [here, ...nested] : nested;
   });
 }
 

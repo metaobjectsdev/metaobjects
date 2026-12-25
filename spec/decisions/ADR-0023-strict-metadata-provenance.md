@@ -70,6 +70,13 @@ so a model that declares none of them emits what it always did.
   column's type and is own-only: these are options of the identity's sequence, compared and
   altered in place by `meta migrate`, and they keep their meaning when the column type changes.
   Postgres only; SQLite and D1 have no sequence, and migrate says so when it creates such a key.
+- **`@dbDefault`** (on any `field.*`, since 1.4). A starting value the database works out, as a SQL
+  expression; `@default` is then always a plain value. The two used to share `@default`, and each
+  port computed which it was from the spelling, differently: `Untitled()` was taken for SQL and
+  dropped, `CURRENT_TIMESTAMP(3)` was taken for text. No reading of the text can settle it, because
+  the same characters are a valid value and a valid expression, so the author says which. Six old
+  spellings are still read as SQL in `@default`, from one exact list every port shares
+  (`fixtures/default-expression-conformance/`), with an advisory and a `meta upgrade` rewrite.
 - **`@constraintName`** (on a validator that generates a CHECK, and on a string-stored
   `field.enum`). The derived name (`<table>_<column>_<kind>_chk`) stays the default. The declared
   one is a name an adopter chose: a database whose CHECKs were named by hand, or a program that

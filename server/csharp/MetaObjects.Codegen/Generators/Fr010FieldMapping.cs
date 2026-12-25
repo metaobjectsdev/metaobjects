@@ -10,6 +10,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using MetaObjects.Meta;
+using MetaObjects.Persistence.Db;
 using static MetaObjects.Shared.BaseTypes;
 using static MetaObjects.Shared.Structural;
 using static MetaObjects.Core.Field.FieldConstants;
@@ -66,7 +67,7 @@ public static class Fr010FieldMapping
     /// <summary>FR-011: the field's <c>@default</c> member symbol (absent-fill enum value), or null when absent.
     /// ADR-0039: resolving — inheritable via extends.</summary>
     public static string? DefaultValue(MetaData field) =>
-        field.Attr(FIELD_ATTR_DEFAULT) is string s && s.Length > 0 ? s : null;
+        DatabaseDefault.Plain(field) is string s && s.Length > 0 ? s : null;
 
     /// <summary>
     /// FR-011: resolve the enum normalization mode for a field — field-level <c>@normalize</c>, else

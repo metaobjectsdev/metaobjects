@@ -11,6 +11,7 @@ import { runGen } from "@metaobjectsdev/codegen-ts";
 import type { OutputLayout } from "@metaobjectsdev/codegen-ts/engine";
 import { jsonSchemaFile } from "@metaobjectsdev/codegen-ts/generators";
 import { filesProvider, FilesCodecError, recordCodecFile, type RecordCodecFileOptions } from "../src/index.js";
+import { SQL_EXPR_DEFAULTS } from "../src/record-codec-emit.js";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
 const GOLDENS = join(FIXTURES, "golden");
@@ -1277,4 +1278,10 @@ describe("package layout and jsonSchemaFile() Ajv agreement", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+test("the database-expression spellings are the ones every port reads", () => {
+  const corpus = join(import.meta.dir, "../../../../fixtures/default-expression-conformance/expected.json");
+  const { spellings } = JSON.parse(readFileSync(corpus, "utf8")) as { spellings: string[] };
+  expect([...SQL_EXPR_DEFAULTS]).toEqual(spellings);
 });

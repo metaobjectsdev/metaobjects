@@ -66,6 +66,9 @@ public class SpringCreateDefaultsTest {
             { "field.string": { "name": "label", "@default": "N/A (unknown)" } },
             { "field.string": { "name": "note", "@default": "line one\\nline \\"two\\"" } },
             { "field.string": { "name": "token", "@default": "gen_random_uuid()" } },
+            { "field.string": { "name": "heading", "@default": "Untitled()" } },
+            { "field.string": { "name": "reference", "@required": true, "@maxLength": 6, "@dbDefault": "upper('ref-1')" } },
+            { "field.timestamp": { "name": "openedAt", "@required": true, "@default": "now()" } },
             { "identity.primary": { "@fields": "id", "@generation": "increment" } }
           ] } }
         ] } }
@@ -111,6 +114,31 @@ public class SpringCreateDefaultsTest {
         assertEquals("line one\nline \"two\"", component("note"));
         // A database expression is the database's to fill, so the handler leaves it absent.
         assertNull(component("token"));
+        // Text that only looks like a call is a plain value.
+        assertEquals("Untitled()", component("heading"));
+    }
+
+    @Test
+    public void aRequiredFieldTheDatabaseFillsMayBeLeftOut() throws Exception {
+        ResponseEntity<?> res = post("{\"title\":\"t\"}");
+        assertEquals(res.getBody() + "", 201, res.getStatusCode().value());
+        assertNull(component("reference"));
+        assertNull(component("openedAt"));
+        // A value the caller does send is kept, and still held to the field's own rules.
+        assertEquals(201, post("{\"title\":\"t\",\"reference\":\"mine\"}").getStatusCode().value());
+        assertEquals("mine", component("reference"));
+        assertEquals(400, post("{\"title\":\"t\",\"reference\":\"far too long\"}").getStatusCode().value());
+        // A required field nothing fills is still demanded.
+        assertEquals(400, post("{}").getStatusCode().value());
+    }
+
+    @Test
+    public void aPatchStillRefusesNullForARequiredFieldTheDatabaseFills() throws Exception {
+        if (controller == null) controller = build();
+        Method update = java.util.Arrays.stream(controller.getClass().getMethods())
+            .filter(m -> m.getName().equals("update")).findFirst().orElseThrow();
+        ResponseEntity<?> res = (ResponseEntity<?>) update.invoke(controller, 1L, MAPPER.readTree("{\"reference\":null}"));
+        assertEquals(res.getBody() + "", 400, res.getStatusCode().value());
     }
 
     @Test
@@ -173,7 +201,8 @@ public class SpringCreateDefaultsTest {
             { "identity.primary": { "@fields": "id", "@generation": "increment" } }
           ] } },
           { "object.entity": { "name": "BridgeAuth", "extends": "acme::auth::Auth", "@discriminatorValue": "Bridge",
-            "children": [ { "field.int": { "name": "quantity", "@default": 3 } } ] } },
+            "children": [ { "field.int": { "name": "quantity", "@default": 3 } },
+              { "field.string": { "name": "reference", "@required": true, "@dbDefault": "upper('ref-1')" } } ] } },
           { "object.entity": { "name": "CouponAuth", "extends": "acme::auth::Auth", "@discriminatorValue": "Coupon",
             "children": [ { "field.int": { "name": "amount" } } ] } }
         ] } }
@@ -187,5 +216,6 @@ public class SpringCreateDefaultsTest {
         assertEquals(res.getBody() + "", 201, res.getStatusCode().value());
         assertEquals("SHUT", component("status"));
         assertEquals("3", component("quantity"));
+        assertNull(component("reference"));
     }
 }

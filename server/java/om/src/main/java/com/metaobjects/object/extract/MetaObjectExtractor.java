@@ -16,6 +16,7 @@
 package com.metaobjects.object.extract;
 
 import com.metaobjects.MetaData;
+import com.metaobjects.database.DatabaseDefault;
 import com.metaobjects.field.BooleanField;
 import com.metaobjects.field.DoubleField;
 import com.metaobjects.field.EnumField;
@@ -222,7 +223,9 @@ public final class MetaObjectExtractor {
 
         // --- Scalar (carry generalized @default) ----------------------------
         FieldKind kind = scalarKind(field);
-        String defaultValue = ownAttrString(field, MetaField.ATTR_DEFAULT);
+        // A default the database works out is not a value a reply can be filled with.
+        String defaultValue = DatabaseDefault.expression(field) != null
+                ? null : ownAttrString(field, MetaField.ATTR_DEFAULT);
         // A non-enum scalar ARRAY (e.g. List<String> / List<Integer>) must carry array=true so the
         // engine's array branch coerces each element and stores the element list (otherwise an
         // array value is rejected as a list-where-scalar-expected and the field extracts as null).

@@ -214,7 +214,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             for (field in scalarFields) {
                 if (field.name == pkFieldName) continue
                 if (field.name in autoSetNames) continue
-                w.line("$stmt[$writeObj.${field.name}] = dto.${field.name}")
+                w.line(KotlinGenUtil.insertColumnLine(stmt, writeObj, field))
             }
         }
 
@@ -444,7 +444,9 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                             // Required fields are non-null in the DTO → write unconditionally (a null-guard would
                             // be an always-true `-Werror` warning). Optional fields are nullable → guard, so an
                             // absent value does not clobber the stored one. Matches the controller PATCH fix.
-                            if (KotlinGenUtil.isRequiredField(field)) {
+                            if (KotlinGenUtil.isRequiredField(field) && KotlinGenUtil.declaresDbDefault(field)) {
+                                w.line("dto.${field.name}?.let { value -> it[$writeObj.${field.name}] = value }")
+                            } else if (KotlinGenUtil.isRequiredField(field)) {
                                 w.line("it[$writeObj.${field.name}] = dto.${field.name}")
                             } else {
                                 w.line("if (dto.${field.name} != null) it[$writeObj.${field.name}] = dto.${field.name}")

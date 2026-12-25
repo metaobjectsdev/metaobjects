@@ -1170,14 +1170,15 @@ export function renderCodecRuntime(): string {
 // Per-object `<Name>.codec.ts` emitter
 // ---------------------------------------------------------------------------
 
-const SQL_EXPR_DEFAULTS = new Set([
+/** The `@default` spellings metadata reads as a database expression. A file has no database, so
+ *  they fill nothing. Listed here because the pack accepts a metadata release without the export. */
+export const SQL_EXPR_DEFAULTS: ReadonlySet<string> = new Set([
   "now",
   "now()",
   "current_timestamp",
   "current_date",
   "current_time",
   "gen_random_uuid()",
-  "uuid_generate_v4()",
 ]);
 
 function isJsonbBag(field: MetaField): boolean {
@@ -1251,7 +1252,7 @@ function boundsOf(field: MetaField): FieldBounds {
 function literalDefaultExpr(field: MetaField): string | undefined {
   const raw = field.attr(FIELD_ATTR_DEFAULT);
   if (raw === undefined || raw === null) return undefined;
-  if (typeof raw === "string" && SQL_EXPR_DEFAULTS.has(raw.trim().toLowerCase())) return undefined;
+  if (field.subType !== FIELD_SUBTYPE_ENUM && typeof raw === "string" && SQL_EXPR_DEFAULTS.has(raw.toLowerCase())) return undefined;
   if (field.resolvedIsArray()) {
     if (Array.isArray(raw)) return JSON.stringify(raw);
     return undefined;
