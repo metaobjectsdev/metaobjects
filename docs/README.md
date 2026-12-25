@@ -92,6 +92,7 @@ this tree is documentation, not the source of truth.
 | Build on a metadata model another repository publishes (`dependencies`, `meta deps sync`, overlay/extend across the boundary) | [`features/metadata-dependencies.md`](features/metadata-dependencies.md) |
 | Adopt a design MetaObjects already ships — users/groups/roles, an LLM trace envelope — instead of authoring it (`libraries`, `meta eject <library>`) | [`features/libraries.md`](features/libraries.md) |
 | Serve several customers from one database and keep their rows apart (the `tenancy` setting, TypeScript) | [`features/tenancy.md`](features/tenancy.md) |
+| Let someone act on one record and refuse them another (`api.rowCheck`, TypeScript) | [`features/api-contract.md`](features/api-contract.md#one-record-at-a-time-apirowcheck-adr-0073) |
 | Record who changed what, with the values before and after (the `audit` library, preview) | [`features/audit.md`](features/audit.md) |
 | Record what the system is supposed to do, and stop agents reviving retired features | [`features/requirements.md`](features/requirements.md) |
 | Declare what the application does: named commands and queries, who may run them, and the allowed moves of a status field (`api.operational`, `operation.*`, `transition.action`; load-time checked, with a rules gate in `verify`) | [`features/business-rules.md`](features/business-rules.md) |

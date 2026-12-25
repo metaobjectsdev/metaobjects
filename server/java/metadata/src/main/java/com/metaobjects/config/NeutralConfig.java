@@ -443,7 +443,8 @@ public final class NeutralConfig {
     /**
      * The {@code api} block: {@code pagination} ({@code defaultLimit} and {@code maxLimit}, both
      * positive integers, {@code defaultLimit <= maxLimit}), {@code unknownFields}
-     * ({@code "reject"} | {@code "drop"}) and {@code guard} ({@code "required"} | {@code "open"}).
+     * ({@code "reject"} | {@code "drop"}), {@code guard} ({@code "required"} | {@code "open"}) and
+     * {@code rowCheck} ({@code "on"} | {@code "off"}; {@code "on"} needs {@code guard: "required"}).
      * Refused like {@code naming}: an unknown key, a wrong-typed value or a non-object block.
      * The messages match the TypeScript reader's.
      */
@@ -453,6 +454,7 @@ public final class NeutralConfig {
         ApiSettings.Pagination pagination = null;
         ApiSettings.UnknownFields unknownFields = ApiSettings.UnknownFields.REJECT;
         ApiSettings.Guard guard = null;
+        boolean rowCheck = false;
         JsonObject obj = api.getAsJsonObject();
         for (String key : obj.keySet()) {
             JsonElement v = obj.get(key);
@@ -472,11 +474,21 @@ public final class NeutralConfig {
                         throw bad(origin + ": \"api.guard\" must be \"required\" or \"open\"");
                     }
                 }
+                case "rowCheck" -> {
+                    String mode = v.isJsonPrimitive() && v.getAsJsonPrimitive().isString() ? v.getAsString() : "";
+                    if (!mode.equals("on") && !mode.equals("off")) {
+                        throw bad(origin + ": \"api.rowCheck\" must be \"on\" or \"off\"");
+                    }
+                    rowCheck = mode.equals("on");
+                }
                 default -> throw bad(origin + ": \"api\" has an unknown key \"" + key
-                        + "\" (expected \"pagination\", \"unknownFields\" or \"guard\")");
+                        + "\" (expected \"pagination\", \"unknownFields\", \"guard\" or \"rowCheck\")");
             }
         }
-        return new ApiSettings(pagination, unknownFields, guard);
+        if (rowCheck && guard != ApiSettings.Guard.REQUIRED) {
+            throw bad(origin + ": \"api.rowCheck\": \"on\" needs \"api.guard\": \"required\"");
+        }
+        return new ApiSettings(pagination, unknownFields, guard, rowCheck);
     }
 
     private static ApiSettings.Pagination parsePagination(JsonElement el, String origin) {

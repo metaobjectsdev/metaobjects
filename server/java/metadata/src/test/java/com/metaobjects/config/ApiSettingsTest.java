@@ -62,6 +62,9 @@ public class ApiSettingsTest {
         assertTrue(open.hasGuard());
         assertFalse(open.isGuardRequired());
         assertEquals(ApiSettings.Guard.OPEN, open.guard());
+        assertFalse(a.rowCheck());
+        assertFalse(api("{\"rowCheck\": \"off\"}").rowCheck());
+        assertTrue(api("{\"rowCheck\": \"on\", \"guard\": \"required\"}").rowCheck());
 
         assertTrue(api("{\"unknownFields\": \"reject\"}").rejectsUnknownFields());
         assertFalse(api("{\"unknownFields\": \"reject\"}").hasPagination());
@@ -86,6 +89,9 @@ public class ApiSettingsTest {
         assertTrue(refusal("{\"guard\": true}").contains("\"api.guard\" must be \"required\" or \"open\""));
         assertTrue(refusal("{\"guard\": null}").contains("\"api.guard\" must be \"required\" or \"open\""));
         assertTrue(refusal("{\"guard\": 1}").contains("\"api.guard\" must be \"required\" or \"open\""));
+        assertTrue(refusal("{\"guard\": \"required\", \"rowCheck\": true}").contains("\"api.rowCheck\" must be \"on\" or \"off\""));
+        assertTrue(refusal("{\"rowCheck\": \"on\"}").contains("\"api.rowCheck\": \"on\" needs \"api.guard\": \"required\""));
+        assertTrue(refusal("{\"guard\": \"open\", \"rowCheck\": \"on\"}").contains("\"api.rowCheck\": \"on\" needs \"api.guard\": \"required\""));
         assertTrue(refusal("{\"other\": 1}").contains("\"api\" has an unknown key \"other\""));
         assertTrue(refusal("[]").contains("\"api\" must be an object"));
     }

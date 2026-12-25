@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_WIRE_FORMAT, loadDirectory, loadString, loadUris, type MetaRoot, type WireFormat } from "@metaobjectsdev/metadata";
-import { ConfigSchema, apiGuardFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, enumDefaultsFromConfig, physicalNamingFromConfig, rulesSettingsFromConfig, appendOnlyFromConfig, tenancyFromConfig, wireFormatFromConfig, type Config } from "@metaobjectsdev/sdk";
+import { ConfigSchema, apiGuardFromConfig, apiRowCheckFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, enumDefaultsFromConfig, physicalNamingFromConfig, rulesSettingsFromConfig, appendOnlyFromConfig, tenancyFromConfig, wireFormatFromConfig, type Config } from "@metaobjectsdev/sdk";
 
 /**
  * ADR-0058 — set `root`'s physical naming, wire format and enum defaults from the nearest `.metaobjects/config.json` at or
@@ -30,7 +30,9 @@ export function applyNearestNaming(root: MetaRoot, startDir: string): MetaRoot {
   const unknownFields = apiUnknownFieldsFromConfig(config);
   if (unknownFields !== undefined) root.apiUnknownFields = unknownFields;
   const guard = apiGuardFromConfig(config);
+  const rowCheck = apiRowCheckFromConfig(config);
   if (guard !== undefined) root.apiGuard = guard;
+  if (rowCheck !== undefined) root.apiRowCheck = rowCheck;
   const tenancy = tenancyFromConfig(config);
   if (tenancy !== undefined) root.tenancy = tenancy;
   const appendOnly = appendOnlyFromConfig(config);

@@ -180,6 +180,50 @@ export const harness = {
 `;
 }
 
+/** `ignoresRow` answers from the grants alone, which is the defect the refused-row cases look for. */
+function rowCheckHarness(ignoresRow: boolean): string {
+  return `
+import { Hono, type Context } from "hono";
+import { db } from "../db";
+import { createNotesService } from "../acme/notes/service/index";
+import { notesServiceHonoRoutes } from "../acme/notes/transport/hono";
+
+interface Actor { readonly grants: readonly string[]; }
+const getActor = (c: Context): Actor | undefined => {
+  const raw = c.req.header("x-grants");
+  return raw === undefined ? undefined : { grants: raw.split(",") };
+};
+const service = createNotesService<Actor>({
+  db,
+  policy: {
+    allows: (p, actor, row) =>
+      (actor?.grants.includes(p) ?? false) && (${ignoresRow} || row === undefined || (row as { title?: string }).title !== "Theirs"),
+  },
+});
+
+export const harness = {
+  async createApp() {
+    const app = new Hono();
+    notesServiceHonoRoutes(app, { service, getActor });
+    return {
+      async request({ method, path, headers, body }: { method: string; path: string; headers?: Record<string, string>; body?: unknown }) {
+        const res = await app.request(path, {
+          method,
+          headers: { "content-type": "application/json", ...headers },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        });
+        return { status: res.status, json: () => res.json() };
+      },
+      routes: () => app.routes.map((r) => ({ method: r.method, path: r.path })),
+    };
+  },
+  as: (grants: readonly string[] | null): Record<string, string> => (grants === null ? {} : { "x-grants": grants.join(",") }),
+  // Only a note has a limit; an org's rows are never refused.
+  rowCheck: { refusedRowId: (entity: string) => (entity === "Note" ? "2" : null), allowedRowId: () => "1" },
+};
+`;
+}
+
 function makeTmpDir(prefix: string): string {
   mkdirSync(GEN_TMP_ROOT, { recursive: true });
   return mkdtempSync(join(GEN_TMP_ROOT, prefix));
@@ -539,6 +583,45 @@ export const harness = {
         } else {
           expect(res.exitCode).not.toBe(0);
           expect(res.output).toMatch(/\(fail\).*GET \/api\/notes\/\{id\} — another tenant's row -> 404/);
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+
+  // ADR-0073: with `api.rowCheck` on the suite asks for a row the policy refuses, and it must be able
+  // to fail: the second run's policy ignores the row.
+  for (const ignoresRow of [false, true]) {
+    test(`the refused-row cases are ${ignoresRow ? "red when the policy ignores the row" : "green when the policy refuses it"}`, async () => {
+      const dir = makeTmpDir("sec-e2e-row-check-");
+      try {
+        const root = await loadTenantNotes();
+        root.tenancy = undefined;
+        root.apiRowCheck = "on";
+        await runGen({
+          config: defineConfig({
+            outDir: dir,
+            extStyle: "none",
+            outputLayout: "flat",
+            dialect: "sqlite",
+            dbImport: "./db",
+            apiPrefix: "/api",
+            generators: [entityFile(), contractTypes(), serviceFile(), serviceRoutesHonoFile(), securityTests({ framework: "bun" })],
+          }),
+          metadata: root,
+          projectRoot: dir,
+        });
+        writeSqliteDb(dir, TENANT_SQLITE_DDL);
+        writeFileSync(join(dir, "security", "security.harness.ts"), rowCheckHarness(ignoresRow), "utf8");
+        const res = runBunTest(join(dir, "security", "security.test.ts"));
+        if (!ignoresRow) {
+          expect(res.exitCode, res.output).toBe(0);
+        } else {
+          expect(res.exitCode).not.toBe(0);
+          for (const method of ["GET", "PATCH", "DELETE"]) {
+            expect(res.output).toMatch(new RegExp(`\\(fail\\).*${method} /api/notes/\\{id\\} — a row the policy refuses -> 403`));
+          }
         }
       } finally {
         rmSync(dir, { recursive: true, force: true });

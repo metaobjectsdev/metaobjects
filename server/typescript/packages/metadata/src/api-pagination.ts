@@ -92,3 +92,26 @@ export const DEFAULT_API_GUARD: ApiGuardMode = API_GUARD_OPEN;
 export function apiGuardOf(node: MetaData): ApiGuardMode {
   return (node.root() as { apiGuard?: ApiGuardMode | undefined }).apiGuard ?? DEFAULT_API_GUARD;
 }
+
+// ── api.rowCheck ─────────────────────────────────────────────────────────────────────────────
+// Whether the policy is asked again with the loaded row (ADR-0073).
+
+/** The key of `api.rowCheck` in `.metaobjects/config.json`. */
+export const API_KEY_ROW_CHECK = "rowCheck";
+/** An operation on one record asks the policy with no row, reads the row, then asks again with it. */
+export const API_ROW_CHECK_ON = "on";
+/** The policy is asked as before; no generated output changes. */
+export const API_ROW_CHECK_OFF = "off";
+export const API_ROW_CHECK_MODES = [API_ROW_CHECK_ON, API_ROW_CHECK_OFF] as const;
+export type ApiRowCheckMode = (typeof API_ROW_CHECK_MODES)[number];
+/** A project that sets nothing keeps the policy without a row. */
+export const DEFAULT_API_ROW_CHECK: ApiRowCheckMode = API_ROW_CHECK_OFF;
+
+/**
+ * Whether the tree `node` belongs to asks the policy again with the loaded row: what its root
+ * carries, else the default (`off`). The setting means nothing without `api.guard: "required"`,
+ * and the config reader refuses it there.
+ */
+export function apiRowCheckOf(node: MetaData): ApiRowCheckMode {
+  return (node.root() as { apiRowCheck?: ApiRowCheckMode | undefined }).apiRowCheck ?? DEFAULT_API_ROW_CHECK;
+}

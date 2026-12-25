@@ -14,7 +14,9 @@
 // the write (or the body, then the guarded update), the after hook, the event hook. A transition or
 // a declared command checks in ADR-0066 §6's order: the row (404), the permission point (403), the
 // state (409 `invalid_transition`), the body, the guarded update. A refusal anywhere rolls it all
-// back. Reads open no write transaction and call no hooks. The mechanics are
+// back. With `api.rowCheck: on` every operation on one record follows ADR-0073 §3 instead: the
+// policy with no row, the row, the validated input, the policy again with both, and only then the
+// state, the before hook and the write. Reads open no write transaction and call no hooks. The mechanics are
 // `@metaobjectsdev/runtime-ts/service`; what runs, against which schema and table, is written here.
 
 import { TYPE_FIELD, crudPermission, resolveColumnName, type MetaObject, type TenantScopedClass } from "@metaobjectsdev/metadata";
@@ -244,6 +246,12 @@ const TWO_STATEMENTS_NOTE = [
   "itself, so it reaches no other tenant's row whatever happened in between.",
 ];
 
+/** What the row check means on a store that holds no transaction, in the generated header (ADR-0073 §3). */
+const STALE_ROW_NOTE = [
+  "The policy judges the row as it was loaded, and nothing holds that row until the write: its answer",
+  "can be one concurrent write out of date.",
+];
+
 /**
  * The key condition of a keyed operation on `on` (a table or a read view), scoped to the single-table
  * subtype's discriminator on `scopeTable` (the storage table).
@@ -319,6 +327,12 @@ function renderOperation(
     }
     if (tenancy !== undefined) emitRequireTenant(w, runtime);
   };
+  // ADR-0073: the same policy asked again, about the row (or, on a create, the values to insert).
+  const rowCheck = pkg.rowCheck && guardPerm !== undefined;
+  const emitRowCheck = (rowArg: string, valuesArg: string, txVar: string) => {
+    if (rowCheck) w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(guardPerm)}, opts.actor, ${rowArg}, ${valuesArg}, ${txVar});`);
+  };
+  const readRowDoc = rowCheck ? ["The policy is asked before the read, with no row, and again with the row (ADR-0073)."] : [];
 
   if (op === "list" && readOnly) {
     const readOnlyList = w.use("readOnlyList", runtime);
@@ -373,12 +387,13 @@ function renderOperation(
   if (op === "get" && readOnly) {
     const inReadScope = w.use("inReadScope", runtime);
     const notFound = w.use("notFound", runtime);
-    w.doc(`The ${name} row \`id\` names: \`not_found\` when there is none, \`invalid_id\` when \`id\` is no key.`);
+    w.doc(`The ${name} row \`id\` names: \`not_found\` when there is none, \`invalid_id\` when \`id\` is no key.`, ...readRowDoc);
     w.block(`export async function ${fn}<A>(deps: ${deps}, ${id}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
       w.block(`return ${inReadScope}(deps.db, opts.tx, async (db) => {`, () => {
         emitGuard("db");
         w.line(`const row = await ${w.use("readOnlyGet", runtime)}(db, ${table}, id, { dialect: ${dialect}${e.keyField !== "id" ? `, idColumn: ${keyField}` : ""}${tenancy === undefined ? "" : `, scope: ${tenantTerm(w, tenancy, table, runtime, "read")}`} });`);
         w.line(`if (row === undefined) ${notFound}();`);
+        emitRowCheck("row", "undefined", "db");
         w.line(`return row as ${row};`);
       }, "});");
     });
@@ -428,12 +443,13 @@ function renderOperation(
     const inReadScope = w.use("inReadScope", runtime);
     const readOne = w.use("readOne", runtime);
     const notFound = w.use("notFound", runtime);
-    w.doc(`The ${name} row \`id\` names: \`not_found\` when there is none, \`invalid_id\` when \`id\` is no key.`);
+    w.doc(`The ${name} row \`id\` names: \`not_found\` when there is none, \`invalid_id\` when \`id\` is no key.`, ...readRowDoc);
     w.block(`export async function ${fn}<A>(deps: ${deps}, ${id}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
       w.block(`return ${inReadScope}(deps.db, opts.tx, async (db) => {`, () => {
         emitGuard("db");
         w.line(`const row = await ${readOne}(db, ${src.read}, ${addressed(src.read, "read")});`);
         w.line(`if (row === undefined) ${notFound}();`);
+        emitRowCheck("row", "undefined", "db");
         w.line(`return row as ${row};`);
       }, "});");
     });
@@ -457,7 +473,23 @@ function renderOperation(
   const tenantDoc = [
     ...(tenancy === undefined ? [] : [`Within the tenant of the actor (ADR-0072): another tenant's row is \`not_found\`${builtIns ? ", a built-in one `forbidden`" : ""}.`]),
     ...(tenancy === undefined || tx ? [] : TWO_STATEMENTS_NOTE),
+    ...(rowCheck ? [`The policy is asked before the load, with no row, and again with the row${op === "update" ? " and the validated patch" : ""} (ADR-0073).`] : []),
+    ...(rowCheck && !tx ? STALE_ROW_NOTE : []),
   ];
+  // Under the row check the caller's input is validated and judged before the before hook, so no hook
+  // runs for a refused request (ADR-0073 §3). An input the hook replaced or changed is validated again.
+  const emitJudgedInput = (into: string, given: string, emitPrepare: () => void, rowArg: string, hook: string, hookArgs: string) => {
+    w.block("const prepare = async (given: unknown): Promise<Record<string, unknown>> => {", () => {
+      emitPrepare();
+      w.line(`return ${into};`);
+    }, "};");
+    w.line(`let ${into} = await prepare(${given});`);
+    emitRowCheck(rowArg, into, "tx");
+    w.line(`const ctx = ${contextCall(w, runtime, tenancy !== undefined)};`);
+    w.block(`if (deps.hooks?.${hook} !== undefined) {`, () => {
+      w.line(`${into} = await prepare((await deps.hooks.${hook}(${hookArgs})) ?? ${given});`);
+    });
+  };
   const emitLoad = (loadForWrite: string, notFound: string) => {
     if (builtIns) w.line(`const readable = ${addressed(table, "read")};`);
     w.line(`const cond = ${addressed(table, "write")};`);
@@ -498,28 +530,38 @@ function renderOperation(
           : [`Create a ${name}. ${inOne} validate the input and stamp what the model declares`, "(ADR-0045), insert it; answer the written row."]),
         ...(disc !== undefined ? [`The row is stamped with discriminator value ${disc.value}.`] : []),
         ...(tenancy === undefined ? [] : ["The row belongs to the tenant of the actor (ADR-0072), whatever the input says."]),
+        ...(rowCheck
+          ? [`The policy is asked first with nothing, then with no row and the validated input${tx ? ", before the hook" : ""} (ADR-0073).`]
+          : []),
       );
       w.block(`export async function ${fn}<A>(deps: ${deps}, input: ${input}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
         w.block(`return ${inWriteTransaction}(deps.db, opts.tx, async (tx) => {`, () => {
           emitGuard("tx");
-          if (tx) {
-            w.line(`const ctx = ${contextCall(w, runtime, tenancy !== undefined)};`);
-            w.line(`const given = (await deps.hooks?.before${toPascalCase(fn)}?.(input, ctx)) ?? input;`);
-          } else w.line("const given = input;");
-          w.line(`const values: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
-          if (disc !== undefined) w.line(`values[${str(disc.field)}] = ${str(disc.value)};`);
-          if (e.lifecycles.length > 0) {
-            if (pkg.settings.lifecycleCreate === "initial") {
-              const initials = e.lifecycles.map((l) => `${l.field}: ${str(l.initial ?? "")}`).join(", ");
-              w.line(`// rules.lifecycle.create: "initial" — a create starts each lifecycle in its initial state.`);
-              w.line(`${w.use("checkCreateState", runtime)}(values, { ${initials} });`);
-            } else {
-              w.line(`// rules.lifecycle.create: "any" — a create may start a lifecycle in any of its states.`);
+          const emitPrepare = () => {
+            w.line(`const values: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
+            if (disc !== undefined) w.line(`values[${str(disc.field)}] = ${str(disc.value)};`);
+            if (e.lifecycles.length > 0) {
+              if (pkg.settings.lifecycleCreate === "initial") {
+                const initials = e.lifecycles.map((l) => `${l.field}: ${str(l.initial ?? "")}`).join(", ");
+                w.line(`// rules.lifecycle.create: "initial" — a create starts each lifecycle in its initial state.`);
+                w.line(`${w.use("checkCreateState", runtime)}(values, { ${initials} });`);
+              } else {
+                w.line(`// rules.lifecycle.create: "any" — a create may start a lifecycle in any of its states.`);
+              }
             }
-          }
-          if (tenancy !== undefined) {
-            emitReferenceChecks(w, tenancy.references, "values", undefined, path, ctx, runtime);
-            if (stampsTenant(tenancy)) w.line(`${w.use("stampTenant", runtime)}(values, ${table}, ${str(tenancy.ownerField)}, tenant);`);
+            if (tenancy !== undefined) {
+              emitReferenceChecks(w, tenancy.references, "values", undefined, path, ctx, runtime);
+              if (stampsTenant(tenancy)) w.line(`${w.use("stampTenant", runtime)}(values, ${table}, ${str(tenancy.ownerField)}, tenant);`);
+            }
+          };
+          if (tx && rowCheck) emitJudgedInput("values", "input", emitPrepare, "undefined", `before${toPascalCase(fn)}`, "input, ctx");
+          else {
+            if (tx) {
+              w.line(`const ctx = ${contextCall(w, runtime, tenancy !== undefined)};`);
+              w.line(`const given = (await deps.hooks?.before${toPascalCase(fn)}?.(input, ctx)) ?? input;`);
+            } else w.line("const given = input;");
+            emitPrepare();
+            emitRowCheck("undefined", "values", "tx");
           }
           w.line(`const row = ${readBack(`(await ${insertRow}(tx, ${table}, values, ${dialect}, ${keyField}))`)} as ${row};`);
           if (tx) {
@@ -560,17 +602,24 @@ function renderOperation(
         w.block(`return ${inWriteTransaction}(deps.db, opts.tx, async (tx) => {`, () => {
           emitGuard("tx");
           emitLoad(loadForWrite, notFound);
-          if (tx) {
-            w.line(`const ctx = ${contextCall(w, runtime, tenancy !== undefined)};`);
-            w.line(`const given = (await deps.hooks?.before${toPascalCase(fn)}?.(patch, current, ctx)) ?? patch;`);
-          } else w.line("const given = patch;");
-          w.line(`const data: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
-          if (disc !== undefined) w.line(`delete data[${str(disc.field)}];`);
-          if (lifecycleFields.length > 0) {
-            w.line("// A lifecycle moves only through its transitions (ADR-0066 §6 step 7).");
-            w.line(`${w.use("checkStateManaged", runtime)}(data, current, ${JSON.stringify(lifecycleFields)});`);
+          const emitPrepare = () => {
+            w.line(`const data: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
+            if (disc !== undefined) w.line(`delete data[${str(disc.field)}];`);
+            if (lifecycleFields.length > 0) {
+              w.line("// A lifecycle moves only through its transitions (ADR-0066 §6 step 7).");
+              w.line(`${w.use("checkStateManaged", runtime)}(data, current, ${JSON.stringify(lifecycleFields)});`);
+            }
+            if (tenancy !== undefined) emitReferenceChecks(w, tenancy.references, "data", "current", path, ctx, runtime);
+          };
+          if (tx && rowCheck) emitJudgedInput("data", "patch", emitPrepare, "current", `before${toPascalCase(fn)}`, "patch, current, ctx");
+          else {
+            if (tx) {
+              w.line(`const ctx = ${contextCall(w, runtime, tenancy !== undefined)};`);
+              w.line(`const given = (await deps.hooks?.before${toPascalCase(fn)}?.(patch, current, ctx)) ?? patch;`);
+            } else w.line("const given = patch;");
+            emitPrepare();
+            emitRowCheck("current", "data", "tx");
           }
-          if (tenancy !== undefined) emitReferenceChecks(w, tenancy.references, "data", "current", path, ctx, runtime);
           w.line(`if (Object.keys(data).length === 0) return ${readBack("current")};`);
           w.line(`const written = (await ${updateRow}(tx, ${table}, data, cond, ${dialect})) as ${row} | undefined;`);
           w.line(`if (written === undefined) ${notFound}();`);
@@ -606,6 +655,7 @@ function renderOperation(
     w.block(`return ${inWriteTransaction}(deps.db, opts.tx, async (tx) => {`, () => {
       emitGuard("tx");
       emitLoad(loadForWrite, notFound);
+      emitRowCheck("current", "undefined", "tx");
       if (!tx) {
         w.line(deleteLine);
         return;
@@ -772,7 +822,9 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
   const inTx = interactive(pkg);
   const tenancy = e.tenant;
   const builtIns = tenancy !== undefined && readsBuiltIns(tenancy);
-  // With a tenant the permission point is asked before the row is read, and passes none (ADR-0073 §3).
+  // With a tenant or the row check the permission point is asked before the row is read, and passes
+  // none; the row check asks again with the row (ADR-0073 §3).
+  const rowCheck = pkg.rowCheck && c.permission !== undefined;
   const emitPermission = (rowArg: string) => {
     if (c.permission === undefined) w.line("// @public: the policy is not asked.");
     else w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(c.permission)}, opts.actor, ${rowArg}, undefined, tx);`);
@@ -794,19 +846,18 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
     ...(tenancy === undefined
       ? []
       : ["The permission point is asked first and gets no row, then the tenant (ADR-0072): another tenant's", `row is \`not_found\`${builtIns ? ", a built-in one `forbidden`" : ""}.`, ...(inTx ? [] : TWO_STATEMENTS_NOTE)]),
+    ...(rowCheck ? ["The permission point is asked before the load, with no row, and again with the row (ADR-0073).", ...(inTx ? [] : STALE_ROW_NOTE)] : []),
   );
   w.block(`export async function ${c.fn}<A>(deps: ${deps}, id: number | string, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
     w.block(`return ${w.use(inTx ? "inWriteTransaction" : "withoutTransaction", runtime)}(deps.db, opts.tx, async (tx) => {`, () => {
-      if (tenancy !== undefined) {
-        emitPermission("undefined");
-        emitRequireTenant(w, runtime);
-      }
+      if (tenancy !== undefined || rowCheck) emitPermission("undefined");
+      if (tenancy !== undefined) emitRequireTenant(w, runtime);
       if (builtIns) w.line(`const readable = ${cond("read")};`);
       w.line(`const cond = ${cond("write")};`);
       w.line(`const current = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
       w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
       if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
-      if (tenancy === undefined) emitPermission("current");
+      if (tenancy === undefined || rowCheck) emitPermission("current");
       w.line(`${w.use("checkState", runtime)}(current, [move]);`);
       w.line(`const row = (await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect})) as ${row};`);
       if (inTx) {
@@ -850,8 +901,10 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
   const needsTenant = operationNeedsTenant(op);
   const keyedTenant = op.keyed ? target?.tenant : undefined;
   const builtIns = command && keyedTenant !== undefined && readsBuiltIns(keyedTenant);
-  // A keyed operation with a tenant asks the permission point before the row is read (ADR-0073 §3).
-  const gateFirst = hasTenant && op.keyed;
+  // A keyed operation with a tenant or the row check asks the permission point before the row is
+  // read; the row check asks again with the row and the input (ADR-0073 §3).
+  const rowCheck = pkg.rowCheck && op.keyed && op.permission !== undefined;
+  const gateFirst = (hasTenant && op.keyed) || rowCheck;
   const emitPermission = (rowArg: string, valuesArg: string) => {
     if (op.permission === undefined) w.line("// @public: the policy is not asked.");
     else w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(op.permission)}, opts.actor, ${rowArg}, ${valuesArg}, tx);`);
@@ -883,6 +936,7 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
     ...(op.keyed ? [command ? "load the target row under a row lock (`not_found`)" : "read the target row (`not_found`)"] : []),
     ...(op.input !== undefined ? ["validate the input"] : []),
     ...(gateFirst ? [] : [permissionStep, ...tenantStep]),
+    ...(rowCheck ? ["the permission point again, with the row (`forbidden`)"] : []),
     ...(op.transitions.length > 0 ? ["the state check (`invalid_transition`)"] : []),
     "the body",
     ...(op.transitions.length > 0 ? ["the guarded update"] : []),
@@ -922,6 +976,7 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         emitPermission(op.keyed ? "current" : "undefined", values);
         emitTenant();
       }
+      if (rowCheck) emitPermission("current", values);
       if (op.transitions.length > 0) w.line(`${w.use("checkState", runtime)}(current, Object.values(moves));`);
       const bodyArgs = [
         ...(op.input !== undefined ? ["values"] : []),
@@ -992,6 +1047,14 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
       "The policy: whether the actor may pass a permission point, given the loaded row and the input.",
       "Asked before anything is written; refusing answers 403 `forbidden`. Who holds a permission is data,",
       "and what the policy decides is code: implement it, and pass it in `deps.policy`.",
+      ...(pkg.rowCheck
+        ? [
+            "An operation on one record asks twice (`api.rowCheck`, ADR-0073): before the row is read, with no",
+            "row, whether the actor may do this at all; then with the row, whether to this one. A create's second",
+            "question has no row and the validated input. No row and no input is the first question: answer it",
+            "from the permission and the actor alone. A list asks once and passes neither.",
+          ]
+        : []),
     );
     w.line(`export type ${stem}Policy<A> = ${w.useType("Policy", runtime)}<${stem}Permission, A, Db>;`);
   }
@@ -1005,6 +1068,9 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
       "Hooks on the derived writes, all optional: an absent hook does nothing. Each runs in the write's",
       "transaction (`ctx.tx`); a before hook may return a replacement input, and any hook may refuse",
       "(`ctx.refuse(code)`, 409), which rolls the whole write back.",
+      ...(pkg.rowCheck
+        ? ["The input is validated and the policy asked about the row before a before hook runs; what a hook", "puts in the input's place is validated again, and the policy is not asked about it."]
+        : []),
     );
     w.block(`export interface ${stem}Hooks<A> {`, () => {
       for (const e of pkg.entities) {

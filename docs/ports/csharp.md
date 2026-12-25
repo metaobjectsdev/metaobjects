@@ -964,6 +964,8 @@ generation naming `service` otherwise):
   does not scope generated data access to a tenant yet ([tenant scoping](../features/tenancy.md#other-languages)).
 - With `appendOnly` naming any object in the same file, the same generators refuse: this port does not leave the
   update and delete of a listed object out yet ([append-only objects](../features/audit.md#append-only-objects)).
+- With `api.rowCheck: "on"` in the same file, the same generators refuse: this port does not ask the policy about
+  the loaded row yet ([row check](../features/api-contract.md#one-record-at-a-time-apirowcheck-adr-0073)).
 
 The routes resolve `NotesService<TActor>` (and `I<Stem>Policy<TActor>` for guarded CRUD) from the
 request's services, so they are registered like any other service (singleton, scoped, or transient),

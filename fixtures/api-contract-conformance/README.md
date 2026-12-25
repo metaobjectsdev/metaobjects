@@ -57,8 +57,8 @@ fixtures/api-contract-conformance/
     └── filter-invalid-value.yaml   # uncoercible value → 400; the fourth envelope, previously ungated
 ```
 
-Beside the 35 core scenarios above sit seventeen **sub-corpora**, each a directory with its
-own `meta.json`, `seed.json`, `scenarios/` and `README.md` (207 scenarios in all, 242 with the
+Beside the 35 core scenarios above sit eighteen **sub-corpora**, each a directory with its
+own `meta.json`, `seed.json`, `scenarios/` and `README.md` (219 scenarios in all, 254 with the
 core):
 
 | Directory | Scenarios | Gates | Lanes |
@@ -79,6 +79,7 @@ core):
 | `rules/` | 17 | ADR-0066 through a generated service: a derived transition command and its derived permission name, a declared `@permission`, 401 `unauthenticated` with no actor and 403 `forbidden` with one, the three 409 codes (`invalid_transition`, `transition_condition_failed`, `state_managed` on update and create), a declared command and its declared error, a `@public` command and query, a claimed transition with no command of its own, and a hook's and the event hook's refusal rolling the write back; `settings/` runs `rules.lifecycle.create: any` and `rules.lifecycle.commands: all` and `none` over the same model | generated only, TypeScript only until each port's 1.3.0 service work |
 | `operations/` | 9 | declared operations (ADR-0066 §1) mounted as thin shells over a hand-written body: a command and a query at their `binding.rest`, a derived path, input from the body or the query string, a keyed operation whose borrowed key is filled from the path, `400` `unknown_fields` and `validation` before the permission point, `403 forbidden`, a declared error as `409`, and `204` for a command with no output | generated only; TypeScript, Java, Kotlin, Python and C# |
 | `guarded/` | 12 | derived CRUD permission points and the 401/403 refusal contract under `api.guard: required` (ADR-0066 Amendment 1, ADR-0067 §7): every entity verb (PUT included asks `update`), M:N traversal asking the target's `list`, read-only projection and view-backed report reads under their own names with writes staying `405 method_not_allowed` before any permission check, and TPH base and subtype verbs under each concrete name | generated only; all six ports wired |
+| `guarded/row-check/` | 12 | the row check (ADR-0073): with `api.rowCheck` on the policy is asked again with the loaded row, so one person reads, changes, deletes and files one note and is refused another with `403`; a missing or hidden row stays `404`, and a list asks once. TypeScript only so far | generated only |
 | `tenant/` | 29 | tenant scoping (ADR-0072): every read and write of a tenant's row carries the tenant of the signed-in actor, a reference and a junction stay inside one tenant, shared objects are read-only, and built-in rows are readable by everyone and writable by nobody; `401` with no actor, `403` with no tenant, `404` for another tenant's row. TypeScript only so far | generated only |
 
 `meta.json` declares a single canonical `Author` entity in the `acme::blog`

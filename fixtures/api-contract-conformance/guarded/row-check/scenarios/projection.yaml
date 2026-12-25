@@ -1,0 +1,25 @@
+name: projection
+description: >
+  A read-only projection's item route asks about the row it read.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/note_summaries/1"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 200
+      body: { row: { id: 1, title: "Plan" } }
+  - id: r2
+    method: GET
+    path: "/api/note_summaries/2"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r3
+    method: GET
+    path: "/api/note_summaries/3"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 404
+      body: { equals: { error: "not_found" } }

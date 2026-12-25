@@ -36,6 +36,12 @@ def test_a_full_block_is_read(tmp_path: Path) -> None:
     assert api.guarded
 
 
+def test_row_check_is_off_unless_set(tmp_path: Path) -> None:
+    assert _read(tmp_path, {"guard": "required"}).row_check == "off"
+    assert _read(tmp_path, {"rowCheck": "off"}).row_check == "off"
+    assert _read(tmp_path, {"guard": "required", "rowCheck": "on"}).row_check == "on"
+
+
 def test_explicit_open_guard_is_distinguished_from_absent(tmp_path: Path) -> None:
     open_api = _read(tmp_path, {"guard": "open"})
     assert open_api.guard == "open"
@@ -54,6 +60,10 @@ def test_explicit_open_guard_is_distinguished_from_absent(tmp_path: Path) -> Non
         ({"guard": "strict"}, '"api.guard" must be "required" or "open"'),
         ({"guard": True}, '"api.guard" must be "required" or "open"'),
         ({"guard": None}, '"api.guard" must be "required" or "open"'),
+        ({"guard": "required", "rowCheck": True}, '"api.rowCheck" must be "on" or "off"'),
+        ({"guard": "required", "rowCheck": None}, '"api.rowCheck" must be "on" or "off"'),
+        ({"rowCheck": "on"}, '"api.rowCheck": "on" needs "api.guard": "required"'),
+        ({"guard": "open", "rowCheck": "on"}, '"api.rowCheck": "on" needs "api.guard": "required"'),
         ({"paging": {}}, '"api" has an unknown key "paging"'),
         ([], '"api" must be an object'),
     ],

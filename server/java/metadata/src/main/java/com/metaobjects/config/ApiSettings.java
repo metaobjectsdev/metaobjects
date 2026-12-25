@@ -37,10 +37,14 @@ import com.metaobjects.MetaRoot;
  * resolves the caller via {@code Actors}; absent keeps {@code "open"} behaviour and triggers
  * the {@code WARN_ROUTES_UNGUARDED} advisory in {@code verify}.</p>
  *
+ * <p>{@code api.rowCheck} is {@code "on"} or {@code "off"} (the default, ADR-0073): whether the policy
+ * is asked again with the loaded row. It needs {@code guard: "required"}. This port does not generate
+ * the check, so while it is on the generators that read and write rows refuse to run.</p>
+ *
  * <p>Read a tree's setting with {@link #of(MetaData)}; the same value is on
  * {@code MetaRoot#getApiSettings()}.</p>
  */
-public record ApiSettings(Pagination pagination, UnknownFields unknownFields, Guard guard) {
+public record ApiSettings(Pagination pagination, UnknownFields unknownFields, Guard guard, boolean rowCheck) {
 
     /** The page size of a generated list route. */
     public record Pagination(long defaultLimit, long maxLimit) {}
@@ -82,10 +86,14 @@ public record ApiSettings(Pagination pagination, UnknownFields unknownFields, Gu
     public static final long DEFAULT_MAX_PAGE_LIMIT = 1000L;
 
     /** No pagination, {@code reject}, no {@code guard}: what a tree loaded with no project carries. */
-    public static final ApiSettings DEFAULT = new ApiSettings(null, UnknownFields.REJECT, null);
+    public static final ApiSettings DEFAULT = new ApiSettings(null, UnknownFields.REJECT, null, false);
 
     public ApiSettings(Pagination pagination, UnknownFields unknownFields) {
-        this(pagination, unknownFields, null);
+        this(pagination, unknownFields, null, false);
+    }
+
+    public ApiSettings(Pagination pagination, UnknownFields unknownFields, Guard guard) {
+        this(pagination, unknownFields, guard, false);
     }
 
     public ApiSettings {

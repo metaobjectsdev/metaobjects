@@ -554,6 +554,10 @@ the default with no block, are in [api-contract](../features/api-contract.md) ([
 [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)); the per-port defaults are in
 [What differs by language](../features/language-differences.md).
 
+`api.rowCheck: "on"` makes the generated service ask that policy again with the loaded row, so it can
+allow one record and refuse another; `routesFile()` and `routesFileHono()` then refuse an object with
+a route for one record ([row check](../features/api-contract.md#one-record-at-a-time-apirowcheck-adr-0073)).
+
 ### Keeping each tenant's rows apart
 
 `tenancy` in the same file makes `serviceFile()` and `queriesFile()` carry the signed-in actor's
@@ -1154,7 +1158,7 @@ adopter-owned `security.harness.ts`):
 
 | Option | Purpose |
 |---|---|
-| `harnessImport` | Module specifier for the adopter-owned harness file (`createApp`, `as`, optional `allow` and `sampleId`). Default `./security.harness.js` (or `./security.harness` under `extStyle: "none"`). |
+| `harnessImport` | Module specifier for the adopter-owned harness file (`createApp`, `as`, optional `allow` and `sampleId`; `otherTenant` under `tenancy`, `rowCheck` under `api.rowCheck`). Default `./security.harness.js` (or `./security.harness` under `extStyle: "none"`). |
 | `framework` | `"bun"`, `"vitest"`, or `"jest"`. Absent, auto-detected from `package.json`. |
 | `surface` | `"auto"` (default: matches sibling `routes`, `routes-hono`, or `service-routes` generators in the run, else `"all"`), `"all"`, `"routes"`, `"routes-hono"`, or `"service"`. |
 | `expose`, `filter`, `path`, `target` | Narrow covered verbs or objects, or move the emitted test file. |

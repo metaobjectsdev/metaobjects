@@ -813,7 +813,8 @@ public sealed class NeutralConfig
 
     /// The `api` block: `pagination` takes both `defaultLimit` and `maxLimit` as positive integers with
     /// `defaultLimit <= maxLimit`; `unknownFields` is "reject" (the default) or "drop"; `guard` is
-    /// "required" or "open" (absent stays open with a verify advisory). Anything else is refused.
+    /// "required" or "open" (absent stays open with a verify advisory); `rowCheck` is "on" or "off" (the
+    /// default), and "on" needs `guard` "required". Anything else is refused.
     private static ApiSettings ReadApi(JsonElement root, string path)
     {
         if (!root.TryGetProperty("api", out var api)) return ApiSettings.Default;
@@ -823,6 +824,7 @@ public sealed class NeutralConfig
         ApiPagination? pagination = null;
         var unknown = UnknownFieldsMode.Reject;
         ApiGuardMode? guard = null;
+        var rowCheck = false;
         foreach (var p in api.EnumerateObject())
         {
             switch (p.Name)
@@ -848,13 +850,25 @@ public sealed class NeutralConfig
                             $"{path}: \"api.guard\" must be \"required\" or \"open\"", ErrorCode.ERR_BAD_ATTR_VALUE),
                     };
                     break;
+                case "rowCheck":
+                    rowCheck = (p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : null) switch
+                    {
+                        "on" => true,
+                        "off" => false,
+                        _ => throw new MetaModelException(
+                            $"{path}: \"api.rowCheck\" must be \"on\" or \"off\"", ErrorCode.ERR_BAD_ATTR_VALUE),
+                    };
+                    break;
                 default:
                     throw new MetaModelException(
-                        $"{path}: \"api\" has an unknown key \"{p.Name}\" (expected \"pagination\", \"unknownFields\" and/or \"guard\")",
+                        $"{path}: \"api\" has an unknown key \"{p.Name}\" (expected \"pagination\", \"unknownFields\", \"guard\" and/or \"rowCheck\")",
                         ErrorCode.ERR_BAD_ATTR_VALUE);
             }
         }
-        return new ApiSettings(pagination, unknown, guard);
+        if (rowCheck && guard != ApiGuardMode.Required)
+            throw new MetaModelException(
+                $"{path}: \"api.rowCheck\": \"on\" needs \"api.guard\": \"required\"", ErrorCode.ERR_BAD_ATTR_VALUE);
+        return new ApiSettings(pagination, unknown, guard, rowCheck);
     }
 
     private static ApiPagination ReadPagination(JsonElement block, string path)

@@ -1,0 +1,27 @@
+name: create
+description: >
+  A create has no row, so the policy is asked about the values to insert.
+requests:
+  - id: r1
+    method: POST
+    path: "/api/notes"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    body: { author: "ben", title: "Not mine" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r2
+    method: POST
+    path: "/api/notes"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    body: { author: "ann", title: "Mine" }
+    expect:
+      status: 201
+      body: { row: { id: 6, orgId: 1, author: "ann" } }
+  - id: r3
+    method: GET
+    path: "/api/notes?sort=id:asc"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 200
+      body: { ids: [1, 2, 4, 5, 6] }

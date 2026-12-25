@@ -40,7 +40,8 @@ use crate::fingerprint::{
 };
 use crate::generator::{
     ERR_APPEND_ONLY_UNSUPPORTED, ERR_GEN_STRINGIFIED_OBJECT, ERR_OUT_DIR, ERR_PATH_COLLISION,
-    ERR_TENANCY_UNSUPPORTED, EmittedFile, GenContext, GenError, Generator,
+    ERR_ROW_CHECK_UNSUPPORTED, ERR_TENANCY_UNSUPPORTED, EmittedFile, GenContext, GenError,
+    Generator,
 };
 use crate::generator_list;
 use crate::hashes::{HASHES_DIR, HashManifest, content_hash};
@@ -801,9 +802,10 @@ const DATA_ACCESS_GENERATORS: &[&str] = &["repository", "service", "service-rout
 
 /// ADR-0072 section 6: a project that sets `tenancy` gets no unscoped data access from this port.
 /// ADR-0074: one that lists `appendOnly` objects gets no update or delete it asked to leave out.
+/// ADR-0073: one that sets `api.rowCheck: on` gets no policy that was never asked about the row.
 fn refuse_data_access(p: &Prepared<'_>) -> Result<(), RunError> {
     let config = &p.loaded.collection.config;
-    if !config.tenancy_set && !config.append_only_set {
+    if !config.tenancy_set && !config.append_only_set && !config.api_row_check_on() {
         return Ok(());
     }
     let named: Vec<&str> = p
@@ -814,6 +816,17 @@ fn refuse_data_access(p: &Prepared<'_>) -> Result<(), RunError> {
         .collect();
     if named.is_empty() {
         return Ok(());
+    }
+    if !config.tenancy_set && !config.append_only_set {
+        return Err(RunError::Generator(GenError::new(
+            ERR_ROW_CHECK_UNSUPPORTED,
+            format!(
+                "`api.rowCheck` is on in .metaobjects/config.json, and the Rust port does not ask the \
+                 policy about the loaded row yet, so it refuses to run: {}. Generate data access with \
+                 the TypeScript port, or take these generators out of the run.",
+                named.join(", ")
+            ),
+        )));
     }
     if !config.tenancy_set {
         return Err(RunError::Generator(GenError::new(

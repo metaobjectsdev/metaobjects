@@ -2,7 +2,7 @@ import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConfigSchema, DEFAULT_CONFIG, apiGuardFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, loadConfig, rulesSettingsFromConfig, saveConfig, setConfigWarningSink, type Config } from "../src/config.js";
+import { ConfigSchema, DEFAULT_CONFIG, apiGuardFromConfig, apiRowCheckFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, loadConfig, rulesSettingsFromConfig, saveConfig, setConfigWarningSink, type Config } from "../src/config.js";
 
 let metaRoot: string;
 beforeEach(() => {
@@ -395,7 +395,7 @@ describe("api.unknownFields (what a generated write does with an undeclared key)
   });
 
   test("an unknown api key names the keys the block takes", () => {
-    expect(messages({ unknown: "drop" }).join(" ")).toContain(`(expected "pagination", "unknownFields" or "guard")`);
+    expect(messages({ unknown: "drop" }).join(" ")).toContain(`(expected "pagination", "unknownFields", "guard" or "rowCheck")`);
   });
 });
 
@@ -418,5 +418,34 @@ describe("api.guard (derived CRUD permission guard mode)", () => {
   test("any other value or non-string is refused, naming the two it may be", () => {
     expect(messages({ guard: "strict" })).toEqual([`"api.guard" must be "required" or "open"`]);
     expect(messages({ guard: true })).toEqual([`"api.guard" must be "required" or "open"`]);
+  });
+});
+
+describe("api.rowCheck (the policy is asked again with the loaded row, ADR-0073)", () => {
+  const messages = (api: unknown) => {
+    const r = ConfigSchema.safeParse({ schema_version: 1, api });
+    return r.success ? [] : r.error.issues.map((i) => i.message);
+  };
+
+  test("absent: undefined here (off)", () => {
+    expect(apiRowCheckFromConfig(DEFAULT_CONFIG)).toBeUndefined();
+  });
+
+  test("on and off are read as given", () => {
+    for (const mode of ["on", "off"] as const) {
+      expect(apiRowCheckFromConfig(ConfigSchema.parse({ schema_version: 1, api: { guard: "required", rowCheck: mode } }))).toBe(mode);
+    }
+    expect(messages({ rowCheck: "off" })).toEqual([]);
+  });
+
+  test("any other value or non-string is refused, naming the two it may be", () => {
+    expect(messages({ guard: "required", rowCheck: "strict" })).toEqual([`"api.rowCheck" must be "on" or "off"`]);
+    expect(messages({ guard: "required", rowCheck: true })).toEqual([`"api.rowCheck" must be "on" or "off"`]);
+  });
+
+  test("on needs a required guard", () => {
+    for (const api of [{ rowCheck: "on" }, { guard: "open", rowCheck: "on" }]) {
+      expect(messages(api).join(" ")).toContain(`"api.rowCheck": "on" needs "api.guard": "required"`);
+    }
   });
 });
