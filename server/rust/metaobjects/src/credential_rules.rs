@@ -9,7 +9,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::model_rules::{ModelRule, ModelRuleContext, ModelRuleFinding, ModelView};
-use crate::node::NodeId;
+use crate::node::{NodeId, Tree};
 use crate::rules_check::Severity;
 
 /// A field declares `view.password` without `@secret: true`.
@@ -24,6 +24,21 @@ const TYPE_VIEW: &str = "view";
 const OBJECT_SUBTYPE_VALUE: &str = "value";
 const VIEW_SUBTYPE_PASSWORD: &str = "password";
 const FIELD_ATTR_SECRET: &str = "secret";
+
+/// Whether `field` carries an effective `@secret: true` (ADR-0039: resolving).
+pub fn is_secret(tree: &Tree, field: NodeId) -> bool {
+    tree.attr(field, FIELD_ATTR_SECRET).and_then(Value::as_bool) == Some(true)
+}
+
+/// Whether `field` is a credential: it carries `@secret: true` or has a `view.password`,
+/// declared or inherited. The one definition, shared by the loader and every generator.
+pub fn is_credential(tree: &Tree, field: NodeId) -> bool {
+    is_secret(tree, field)
+        || tree.children(field).iter().any(|&c| {
+            let n = tree.node(c);
+            n.type_name == TYPE_VIEW && n.sub_type == VIEW_SUBTYPE_PASSWORD
+        })
+}
 
 fn package_of_key(key: &str) -> &str {
     match key.rfind("::") {

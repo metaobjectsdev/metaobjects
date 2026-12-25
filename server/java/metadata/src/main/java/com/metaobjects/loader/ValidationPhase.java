@@ -4850,6 +4850,20 @@ public final class ValidationPhase {
         // #210 — nested payload targets stay value-only (see the helper's doctrine).
         checkNestedPayloadRefsValueOnly(payloadVo, root, new java.util.HashSet<>());
 
+        // A prompt sends its payload to an LLM: no field of it may be, or be copied from, a credential.
+        if (template instanceof PromptTemplate) {
+            PromptPayloadCredentials.reachedBy(payloadVo, root).forEach((path, credential) -> {
+                throw new MetaDataException(
+                    ErrorMessageConstants.ERR_PROMPT_PAYLOAD_CREDENTIAL
+                        + ": template \"" + template.getShortName() + "\" @payloadRef \"" + payloadRef
+                        + "\" reaches the credential field \"" + credential + "\" at \"" + path
+                        + "\": a secret field cannot be sent to an LLM in a declared prompt. Take \""
+                        + path + "\" out of the payload.",
+                    ErrorCode.ERR_PROMPT_PAYLOAD_CREDENTIAL,
+                    ResolvedSource.from(template.getSource(), template.getShortName(), payloadRef + "." + path));
+            });
+        }
+
         // ADR-0052 — @responseRef obeys the SAME target rule as @payloadRef. It had no check at
         // all in this port while TypeScript validated it, so a @responseRef naming an
         // object.entity loaded clean here and failed there — and, once ADR-0052 made the inbound

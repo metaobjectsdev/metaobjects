@@ -4837,6 +4837,18 @@ public static partial class ValidationPasses
             // #210 — nested payload targets stay value-only (see the helper's doctrine).
             CheckNestedPayloadRefsValueOnly(payload, root, errors, nestedVisited);
 
+            // A prompt sends its payload to an LLM: no field of it may be, or be copied from, a credential.
+            if (tmpl.SubType == TEMPLATE_SUBTYPE_PROMPT)
+            {
+                foreach (var (path, credential) in CredentialsReachedBy(payload, root))
+                    errors.Add(new MetaError(
+                        $"template \"{tmpl.Name}\" @payloadRef \"{payloadRef}\" reaches the credential field \"{credential}\" " +
+                        $"at \"{path}\": a secret field cannot be sent to an LLM in a declared prompt. " +
+                        $"Take \"{path}\" out of the payload.",
+                        ErrorCode.ERR_PROMPT_PAYLOAD_CREDENTIAL,
+                        Envelope: ResolvedSource.From(tmpl.Source, tmpl.Fqn(), $"{payloadRef}.{path}")));
+            }
+
             // ADR-0052 — @responseRef obeys the SAME target rule as @payloadRef. It had no
             // check at all in this port while TypeScript validated it, so a @responseRef naming
             // an object.entity loaded clean here and failed there — and, once ADR-0052 made the

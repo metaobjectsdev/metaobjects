@@ -40,6 +40,7 @@ import type { MetaReferenceIdentity } from "../core/identity/meta-identity.js";
 import { contradictionHint, contradictionsFor } from "../attr-contradictions.js";
 import { ParseError, type ErrorCode } from "../errors.js";
 import { resolveObjectRef, didYouMeanHint, refTarget, splitChildTail, ownerCandidateKeys, RefOverDropError } from "../naming-refs.js";
+import { credentialsReachedBy } from "./prompt-payload-credential.js";
 import { PACKAGE_SEPARATOR, CHILD_REF_SEPARATOR } from "../shared/structural.js";
 import { resolvedSource, type ErrorSource } from "../source.js";
 import {
@@ -409,6 +410,22 @@ export function validateTemplatePayloadRefs(root: MetaData): ParseError[] {
     }
     // #210 — nested payload targets stay value-only (see the helper's doctrine).
     _checkNestedPayloadRefsValueOnly(payload, root, errors, nestedVisited);
+    // A prompt sends its payload to an LLM: no field of it may be, or be copied from, a credential.
+    if (tmpl.subType === TEMPLATE_SUBTYPE_PROMPT) {
+      for (const { path, credential } of credentialsReachedBy(payload, root)) {
+        errors.push(
+          new ParseError(
+            `template "${tmpl.name}" @payloadRef "${payloadRef}" reaches the credential field "${credential}" ` +
+              `at "${path}": a secret field cannot be sent to an LLM in a declared prompt. ` +
+              `Take "${path}" out of the payload.`,
+            {
+              code: "ERR_PROMPT_PAYLOAD_CREDENTIAL",
+              source: resolvedSource(tmpl.source, tmpl.fqn(), `${payloadRef}.${path}`),
+            },
+          ),
+        );
+      }
+    }
     // ADR-0039: resolving — a template may inherit @responseRef via extends.
     const responseRef = tmpl.attr(TEMPLATE_ATTR_RESPONSE_REF);
     if (typeof responseRef === "string") {

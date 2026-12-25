@@ -894,6 +894,9 @@ is sent**: the view only masks a form input. `verify` says so under `WARN_CREDEN
 `meta upgrade --apply` does not add `@secret` there, because that would turn a working build into a refusal; it
 names the member so that you can move it.
 
+A prompt is covered at load: a `template.prompt` whose payload reaches a credential is
+`ERR_PROMPT_PAYLOAD_CREDENTIAL` ([templates-and-payloads.md](templates-and-payloads.md#a-prompts-payload-may-not-reach-a-credential)).
+
 A served report is covered too. A report column is derived from its `@of` field, and a derived column keeps
 that field's credential mark, so a report that groups by a credential (or takes its `min` or `max`) never
 returns the column, its `report-export` output has no column for it, and it is neither filterable nor sortable

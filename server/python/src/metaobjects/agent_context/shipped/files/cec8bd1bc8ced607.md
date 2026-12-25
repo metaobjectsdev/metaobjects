@@ -21,6 +21,9 @@ same machinery renders any text artifact: emails, exports, docs, `llms.txt`.
 - **Prompt text never lives in metadata or in code.** `@textRef` names it and a provider
   resolves it; values come from the payload, never from string formatting at the call site.
 - **Wording that varies is payload data and flags, never prose branched in a service.**
+- **A prompt's payload may not reach a credential.** A field with `@secret` (or `view.password`),
+  inherited, nested or copied through an origin, is the load error `ERR_PROMPT_PAYLOAD_CREDENTIAL`.
+  Take the field out of the payload; do not remove the mark or pass the value in as text.
 - **`@responseRef` on a `template.prompt` is what generates the reply side** (response type,
   format fragment, parsers). For a raw chat reply use the tolerant extract; the strict parse
   is for a guaranteed bare-JSON body. A `template.output` never has a reply side.

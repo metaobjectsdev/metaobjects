@@ -33,7 +33,7 @@ import {
   FIELD_SUBTYPE_OBJECT,
   OBJECT_SUBTYPE_VALUE,
   TYPE_FIELD,
-  VIEW_SUBTYPE_PASSWORD,
+  hasCredentialMark,
   WIRE_DECIMALS_STRING,
   WIRE_NULL_MEMBERS_NATIVE,
   isMetaObject,
@@ -173,10 +173,7 @@ export function isCredentialField(field: MetaField): boolean {
   // A report's derived tenant column (ADR-0072) is no secret, and no route answers it either.
   if (field.hiddenFromResponse) return true;
   // ADR-0039: resolving. Both `@secret` and views may be inherited via extends.
-  return (
-    field.attr(FIELD_ATTR_SECRET) === true ||
-    field.views().some((v) => v.subType === VIEW_SUBTYPE_PASSWORD)
-  );
+  return hasCredentialMark(field);
 }
 
 /**

@@ -13,6 +13,7 @@ pub mod field_policy;
 pub mod origin;
 pub mod persistence;
 pub mod prompt;
+mod prompt_credential;
 pub mod refs;
 pub mod relationships;
 pub mod reporting;

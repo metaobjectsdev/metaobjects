@@ -299,6 +299,12 @@ public final class ErrorMessageConstants {
     public static final String ERR_INVALID_TEMPLATE = "ERR_INVALID_TEMPLATE";
 
     /**
+     * Error code emitted when a {@code template.prompt}'s {@code @payloadRef} object reaches a
+     * credential field. Cross-language contract: {@code ERR_PROMPT_PAYLOAD_CREDENTIAL}.
+     */
+    public static final String ERR_PROMPT_PAYLOAD_CREDENTIAL = "ERR_PROMPT_PAYLOAD_CREDENTIAL";
+
+    /**
      * Error code emitted when an {@code index.lookup}'s {@code @fields} is empty
      * (at least one field is required) or names a field that does not exist on the
      * owning entity's effective (resolved, via {@code extends:}) field set.
