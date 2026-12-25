@@ -156,8 +156,8 @@ internal sealed class M2mReferenceServer : IAsyncDisposable
         return routes;
     }
 
-    public async Task ApplySeedAsync() =>
-        await M2mFixture.ApplySeedAsync(_pg.ConnectionString, ApiContractCorpusPaths.M2mSeedFile);
+    public async Task ApplySeedAsync(ExtraPostTagsSetup? extraPostTags = null) =>
+        await M2mFixture.ApplySeedAsync(_pg.ConnectionString, ApiContractCorpusPaths.M2mSeedFile, extraPostTags);
 
     public async ValueTask DisposeAsync()
     {
@@ -205,6 +205,25 @@ internal sealed class M2mReferenceServer : IAsyncDisposable
 
         if (route is not null && id is not null)
         {
+            var parsed = MetaObjects.AspNetCore.ListQueryParser.ParsePageBounds(ctx.Request.QueryString.Value);
+            if (parsed.Error is { } refused)
+            {
+                await SendJsonAsync(ctx, 400, refused.Body());
+                return;
+            }
+            var q = parsed.Query!;
+            const long maxLimit = MetaObjects.Meta.ApiSettings.DefaultMaxPageLimit;
+            if (q.Limit is { } lim && lim > maxLimit)
+            {
+                await SendJsonAsync(ctx, 400, new Dictionary<string, object?>
+                {
+                    ["error"] = "limit_too_large",
+                    ["maxLimit"] = maxLimit,
+                    ["message"] = MetaObjects.AspNetCore.RouteErrors.LimitTooLargeMessage(maxLimit),
+                });
+                return;
+            }
+
             // Open the consumer-style ADO.NET connection and resolve via the SHIPPING
             // resolver (MetaObjects.Codegen.Runtime.M2MResolver) — the same surface a
             // real C# adopter calls. No junction-traversal logic is duplicated here; only
@@ -219,14 +238,24 @@ internal sealed class M2mReferenceServer : IAsyncDisposable
                 return;
             }
 
+            long fetchLimit = q.Limit ?? (maxLimit + 1L);
             var related = await MetaObjects.Codegen.Runtime.M2MResolver.RelateAsync(
-                conn, _root, route.Entity, id, route.Relation);
-            IEnumerable<IReadOnlyDictionary<string, object?>> resultRows = related;
-            if (route.TargetFilter is { } tf)
-                resultRows = resultRows.Where(r =>
-                    r.TryGetValue(tf.DiscField, out var v) && string.Equals(v as string, tf.DiscValue, StringComparison.Ordinal));
+                conn, _root, route.Entity, id, route.Relation,
+                limit: fetchLimit, offset: q.Offset,
+                targetDiscriminatorColumn: route.TargetFilter?.DiscField,
+                targetDiscriminatorValue: route.TargetFilter?.DiscValue);
+            if (q.Limit is null && related.Count > maxLimit)
+            {
+                await SendJsonAsync(ctx, 400, new Dictionary<string, object?>
+                {
+                    ["error"] = "limit_too_large",
+                    ["maxLimit"] = maxLimit,
+                    ["message"] = MetaObjects.AspNetCore.RouteErrors.LimitTooLargeMessage(maxLimit),
+                });
+                return;
+            }
 
-            var rows = resultRows.Select(r => (object?)r.ToDictionary(kv => kv.Key, kv => kv.Value)).ToList();
+            var rows = related.Select(r => (object?)r.ToDictionary(kv => kv.Key, kv => kv.Value)).ToList();
             await SendJsonAsync(ctx, 200, rows);
             return;
         }

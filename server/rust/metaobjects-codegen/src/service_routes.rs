@@ -905,11 +905,15 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                     handler(
                         &mut body,
                         &function,
-                        &[ARG_ID, ARG_HEADERS],
+                        &[ARG_ID, ARG_RAW, ARG_HEADERS],
                         &[
                             key_read(se),
+                            "let (limit, offset) = meta_http::page_bounds(raw.as_deref())?;"
+                                .to_string(),
                             "let actor = a.actor.actor(&headers);".to_string(),
-                            format!("let out = a.service.{function}(actor.as_ref(), id).await;"),
+                            format!(
+                                "let out = a.service.{function}(actor.as_ref(), id, limit, offset).await;"
+                            ),
                             format!("meta_http::ok(out, {hide})"),
                         ],
                     );
@@ -917,10 +921,14 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                     handler(
                         &mut body,
                         &function,
-                        &[ARG_ID],
+                        &[ARG_ID, ARG_RAW],
                         &[
                             key_read(se),
-                            format!("meta_http::ok(a.service.{function}(id).await, {hide})"),
+                            "let (limit, offset) = meta_http::page_bounds(raw.as_deref())?;"
+                                .to_string(),
+                            format!(
+                                "meta_http::ok(a.service.{function}(id, limit, offset).await, {hide})"
+                            ),
                         ],
                     );
                 }

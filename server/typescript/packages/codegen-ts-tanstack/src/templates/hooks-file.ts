@@ -250,13 +250,13 @@ function m2mEntriesFor(entity: MetaObject, ctx: RenderContext): RelationEntry[] 
   );
 }
 
-/** The `relation: (relation, sourceId) => ...` query-key factory member, written into the keys
+/** The `relation: (relation, sourceId, page?) => ...` query-key factory member, written into the keys
  *  factory ONLY when the entity has M:N relationships. */
 function writeM2mKey(w: TsWriter, keysVar: string, pkType: string): void {
-  w.line(`relation: (relation: string, sourceId: ${pkType} | undefined) => [...${keysVar}.all(), "relation", relation, sourceId ?? null] as const,`);
+  w.line(`relation: (relation: string, sourceId: ${pkType} | undefined, page?: { limit?: number; offset?: number }) => [...${keysVar}.all(), "relation", relation, sourceId ?? null, page ?? {}] as const,`);
 }
 
-/** `use<Source><Relation>(sourceId, opts?)` per M:N relationship; nothing when there are none. */
+/** `use<Source><Relation>(sourceId, page?, opts?)` per M:N relationship; nothing when there are none. */
 function writeM2mHooks(w: TsWriter, entity: MetaObject, ctx: RenderContext, keysVar: string, entries: RelationEntry[]): void {
   // sourceId IS this entity's PK — it is interpolated straight into
   // `GET /<source-plural>/{sourceId}/<relation>`, so it must carry the declared PK type.
@@ -274,14 +274,27 @@ function writeM2mHooks(w: TsWriter, entity: MetaObject, ctx: RenderContext, keys
     // alias avoids colliding with the source file's own `type <Source> as
     // <Source>Row` import on a self-join (source === target).
     const target = w.useType(e.targetEntity, mod, `${e.targetEntity}RelRow`);
-    writeQueryHook(w, {
-      name: `use${source}${capitalize(e.name)}`,
-      param: `sourceId: ${pkType} | undefined`,
-      data: `${target}[]`,
-      queryKey: `${keysVar}.relation(${str(e.name)}, sourceId)`,
-      url: template(`${sub(`${source}.$path`)}/${sub("sourceId")}/${e.name}`),
-      enabled: "sourceId != null && (opts?.enabled ?? true)",
-    });
+    const options = w.useType("UseQueryOptions", TANSTACK_QUERY);
+    const result = w.useType("UseQueryResult", TANSTACK_QUERY);
+    const data = `${target}[]`;
+    const opts = `opts?: Omit<${options}<${data}>, "queryKey" | "queryFn">`;
+    writeHookFn(
+      w,
+      `use${source}${capitalize(e.name)}`,
+      [`sourceId: ${pkType} | undefined`, "page?: { limit?: number; offset?: number }", opts],
+      `${result}<${data}>`,
+      () => {
+        w.line(`const fetcher = ${w.use("useEntityPathFetcher", METAOBJECTS_TANSTACK)}();`);
+        w.line(`const q = page ? ${w.use("buildFilterQs", RUNTIME_WEB)}(page as Record<string, unknown>) : "";`);
+        w.line('const qs = q ? "?" + q : "";');
+        w.block(`return ${w.use("useQuery", TANSTACK_QUERY)}<${data}>({`, () => {
+          w.line(`queryKey: ${keysVar}.relation(${str(e.name)}, sourceId, page),`);
+          w.line(`queryFn: () => fetcher<${data}>(${template(`${sub(`${source}.$path`)}/${sub("sourceId")}/${e.name}${sub("qs")}`)}),`);
+          w.line("enabled: sourceId != null && (opts?.enabled ?? true),");
+          w.line("...opts,");
+        }, "});");
+      },
+    );
   }
 }
 

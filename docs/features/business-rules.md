@@ -663,7 +663,8 @@ The service covers every object the flat routes serve, with the same answers:
 - A single-table (TPH) hierarchy's base gets the polymorphic list and get. Each concrete subtype
   gets the five operations at its own path, on the base table, scoped to its discriminator value.
 - A many-to-many relationship gets a query, `<relation>Of<Entity>(id)`, served at
-  `GET <path>/{id}/<relation>`.
+  `GET <path>/{id}/<relation>`. It is paged like any list; see
+  [api-contract.md](api-contract.md#sort--pagination).
 
 The `projection/`, `report/`, `write-through/`, `tph/`, `m2m/`, `decimal/` and `secret-fields/`
 corpora run on the service lanes as well as the routes lane. An entity with a composite key has no

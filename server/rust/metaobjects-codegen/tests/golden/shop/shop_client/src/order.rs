@@ -55,8 +55,12 @@ impl<'a> OrderClient<'a> {
     }
 
     /// The `categories` of the row whose `id` is `id`.
-    pub async fn categories_of(&self, id: i64) -> meta_client::Result<Vec<shop::Category>> {
-        self.client.get(&meta_client::related(Self::PATH, id, "categories")).await
+    pub async fn categories_of(
+        &self,
+        id: i64,
+        query: &meta_client::RelatedQuery,
+    ) -> meta_client::Result<Vec<shop::Category>> {
+        self.client.related(&meta_client::related(Self::PATH, id, "categories"), query).await
     }
 }
 

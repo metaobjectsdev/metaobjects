@@ -45,10 +45,14 @@ final class M2mScenarios {
         Map<String, Object> expectBody // nullable
     ) {}
 
+    /** Optional bulk M:N seed (`setup.extraPostTags`). */
+    record ExtraPostTags(long postId, int count) {}
+
     /** One scenario file (one {@code .yaml} under {@code m2m/scenarios/}). */
     record M2mScenario(
         String name,
         String description,
+        ExtraPostTags extraPostTags,
         List<M2mRequest> requests
     ) {}
 
@@ -90,6 +94,13 @@ final class M2mScenarios {
 
     @SuppressWarnings("unchecked")
     private static M2mScenario parseScenario(Path file, Map<String, Object> root) {
+        ExtraPostTags extraPostTags = null;
+        Object setupObj = root.get("setup");
+        if (setupObj instanceof Map<?, ?> setup && setup.get("extraPostTags") instanceof Map<?, ?> ept) {
+            long postId = ((Number) ept.get("postId")).longValue();
+            int count = ((Number) ept.get("count")).intValue();
+            extraPostTags = new ExtraPostTags(postId, count);
+        }
         List<Map<String, Object>> rawRequests =
             (List<Map<String, Object>>) root.getOrDefault("requests", List.of());
         List<M2mRequest> requests = new ArrayList<>(rawRequests.size());
@@ -97,6 +108,7 @@ final class M2mScenarios {
         return new M2mScenario(
             asString(root.get("name"), file.getFileName().toString()),
             asString(root.get("description"), ""),
+            extraPostTags,
             requests);
     }
 
@@ -128,6 +140,23 @@ final class M2mScenarios {
         Map<String, Object> want = request.expectBody();
         if (want == null) return;
 
+        if (want.containsKey("equals")) {
+            Object expected = want.get("equals");
+            if (!structuralEquals(body, expected))
+                throw new AssertionError(scenarioName + " / " + request.id()
+                    + ": body mismatch\n  expected: " + expected + "\n  actual:   " + body);
+            return;
+        }
+
+        if (want.containsKey("error")) {
+            String wantErr = String.valueOf(want.get("error"));
+            Object actualErr = body instanceof Map<?, ?> m ? m.get("error") : null;
+            if (!wantErr.equals(actualErr))
+                throw new AssertionError(scenarioName + " / " + request.id()
+                    + ": expected error=\"" + wantErr + "\", got: " + body);
+            return;
+        }
+
         Object lenObj = want.get("length");
         if (lenObj instanceof Number wantLen) {
             if (!(body instanceof List<?> list))
@@ -135,6 +164,22 @@ final class M2mScenarios {
             if (list.size() != wantLen.intValue())
                 throw new AssertionError(scenarioName + " / " + request.id()
                     + ": expected length=" + wantLen.intValue() + ", got " + list.size());
+        }
+
+        Object idsObj = want.get("ids");
+        if (idsObj instanceof List<?> wantIds) {
+            if (!(body instanceof List<?> list))
+                throw new AssertionError(scenarioName + " / " + request.id() + ": expected array, got: " + body);
+            List<Long> actualIds = new ArrayList<>(list.size());
+            for (Object it : list) {
+                if (it instanceof Map<?, ?> m && m.get("id") instanceof Number n) actualIds.add(n.longValue());
+                else actualIds.add(null);
+            }
+            List<Long> expectedIds = new ArrayList<>(wantIds.size());
+            for (Object it : wantIds) expectedIds.add(it instanceof Number n ? n.longValue() : null);
+            if (!actualIds.equals(expectedIds))
+                throw new AssertionError(scenarioName + " / " + request.id()
+                    + ": expected ids " + expectedIds + ", got " + actualIds);
         }
 
         Object namesObj = want.get("namesUnordered");
@@ -154,6 +199,27 @@ final class M2mScenarios {
                 throw new AssertionError(scenarioName + " / " + request.id()
                     + ": expected names (unordered) " + wantSorted + ", got " + actual);
         }
+    }
+
+    private static boolean structuralEquals(Object a, Object b) {
+        if (a == b) return true;
+        if (a == null || b == null) return false;
+        if (a instanceof Number na && b instanceof Number nb) {
+            return new java.math.BigDecimal(na.toString()).compareTo(new java.math.BigDecimal(nb.toString())) == 0;
+        }
+        if (a instanceof List<?> la && b instanceof List<?> lb) {
+            if (la.size() != lb.size()) return false;
+            for (int i = 0; i < la.size(); i++) if (!structuralEquals(la.get(i), lb.get(i))) return false;
+            return true;
+        }
+        if (a instanceof Map<?, ?> ma && b instanceof Map<?, ?> mb) {
+            if (ma.size() != mb.size()) return false;
+            for (Map.Entry<?, ?> e : ma.entrySet()) {
+                if (!mb.containsKey(e.getKey()) || !structuralEquals(e.getValue(), mb.get(e.getKey()))) return false;
+            }
+            return true;
+        }
+        return a.equals(b);
     }
 
     private static String asString(Object v, String fallback) {

@@ -400,6 +400,13 @@ each handler they register instead; an `HTTPException` is rethrown to your
   < `urgent`), not in `@values` order; an int-backed (`@intValueMap`) enum
   sorts by its mapped integers. To sort by declared order, back the enum with
   an `@intValueMap` whose integers follow that order.
+- **Two rules govern every list route** (entity lists, projections, reports and many-to-many
+  traversals), held by the shared API conformance corpus in every port:
+  1. **Every list has a limit.** No list route returns an unbounded number of rows.
+  2. **No list is cut without a sign.** A route either pages explicitly (`limit` / `offset`, or the
+     documented 50-row default page on entity and projection lists) or returns the complete set up
+     to its ceiling and refuses any larger set with a `400` naming the ceiling — never silently
+     truncating a response the caller thinks is complete.
 - `limit=N` — page size.
 - `offset=N` — page offset. Both are non-negative integers, and anything else is refused
   with `400 pagination.invalid_value` (see "Error responses for a bad request or a failed write").
@@ -420,28 +427,44 @@ each handler they register instead; an `HTTPException` is rethrown to your
 
   With it set, a generated entity or projection list with `limit` **omitted** answers the first
   `defaultLimit` rows, and an explicit `limit` above `maxLimit` answers
-  `400 { "error": "limit_too_large", "maxLimit": N }`. The request is refused, not clamped:
+  `400 { "error": "limit_too_large", "maxLimit": N, "message": "At most N rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit." }`.
+  The request is refused, not clamped:
   a client that asked for more than the server serves is told so rather than handed a short page
   it cannot tell from the end of the list. A negative `limit` answers the malformed-bound
   envelope above (`pagination.invalid_value`) in every port, so it never reaches a store that
   reads `LIMIT -1` as no limit (SQLite). The generated C# routes also answer that envelope for a
   `limit` or `offset` that is present but not a whole number (`limit=abc`, `offset=x`) instead of
   serving the default page; TypeScript does the same, Java and Kotlin answer Spring's type-mismatch
-  400 and Python FastAPI's 422, so the corpus pins only the negative limit.
+  400 and Python FastAPI's 422, so the corpus pins only the negative limit on entity lists.
   `limit=0` is a page of zero rows, not "no limit" (`api-settings/limit-zero`). `offset` and `withCount=1` page past the default as
   usual, with `total` counting every row. `meta init` writes the block above for a new project;
   both sizes must be positive whole numbers (`50.0` reads as `50`) no larger than 2147483647, and
   `defaultLimit` may not exceed `maxLimit`; a block that breaks a rule is refused when the config
   is read, in every port (shared cases: `api-settings/config-blocks.json`). A report
-  keeps its own row cap (above) and an opaque view its 1000, whatever the setting says. An M:N
-  traversal route (`GET /<source>/{id}/<relation>`) takes no `limit` or `offset` in any port
-  and is not paged by the setting: it answers the whole related set, as it always has.
+  keeps its own row cap (above) and an opaque view its 1000, whatever the setting says.
 
-  **Without the setting a list still pages: 50 rows by default, and a ceiling of 1000.** With `limit` omitted, a
+  **Many-to-many traversal lists (`GET /<source>/{id}/<relation>`) share the ceiling, never
+  cut silently, and accept `limit` and `offset`.** Ordered stably by the target entity's primary
+  key ascending:
+  - With `limit` omitted, the route returns the whole related set up to `api.pagination.maxLimit`
+    (1,000 by default). To detect a larger set without loading every row, the store is asked for
+    `maxLimit + 1` rows; if more than `maxLimit` rows exist, the route answers
+    `400 { "error": "limit_too_large", "maxLimit": N, "message": "At most N rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit." }`.
+  - With `limit` and/or `offset` supplied, the route returns that page in target primary-key
+    ascending order (`limit=0` returns `[]`). An explicit `limit` above `maxLimit` answers the
+    same `400 limit_too_large`; a negative or non-integer `limit` or `offset` answers
+    `400 pagination.invalid_value`.
+  - Guarded across all six languages by `fixtures/api-contract-conformance/m2m/scenarios/`
+    (`m2m-limit-at-max`, `m2m-limit-over-max-refused`, `m2m-limit-and-offset`, `m2m-bad-limit`).
+    See the 1.4.0 upgrade guide: [m2m-list-limit-of-thousand](migrations/m2m-list-limit-of-thousand.md).
+
+  **Without the setting a list still pages: 50 rows by default, and a ceiling of 1000.** With `limit` omitted, an entity or projection
   list answers the first **50** matching rows (`list-query/default-page-of-fifty`, over a 60-row
-  seed), and an explicit `limit` above **1000** is refused with `400 { "error": "limit_too_large", "maxLimit": 1000 }`
+  seed), a many-to-many list answers the whole related set up to **1000** rows (refusing 1001+ with `limit_too_large`),
+  and an explicit `limit` above **1000** is refused with
+  `400 { "error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit." }`
   in every port (`list-limit-over-default-max`). A client that needs larger pages raises `maxLimit`
-  explicitly in `api.pagination`, or pages with `offset` and `withCount=1`. Every port has retired
+  explicitly in `api.pagination`, or pages with `limit` and `offset` (and `withCount=1` on entity/projection lists). Every port has retired
   the `unbounded-list-pages` advisory, because no generated list route is unbounded.
 
   **Every port reads it:** the TypeScript Fastify and Hono routes, the C# minimal-API routes, the

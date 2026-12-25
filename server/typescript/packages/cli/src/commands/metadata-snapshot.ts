@@ -10,7 +10,7 @@ import {
 } from "@metaobjectsdev/metadata/constants";
 import { isLibraryFileId } from "@metaobjectsdev/metadata/library";
 import {
-  DEFAULT_METAOBJECTS_DIR, defaultLoadMemoryProviders, LOCK_FILE, readLock,
+  DEFAULT_METAOBJECTS_DIR, defaultLoadMemoryProviders, LOCK_FILE, readLock, type Lock,
 } from "@metaobjectsdev/sdk";
 import { parseMetadataSnapshotArgs, type MetadataSnapshotFlags } from "../lib/args.js";
 import { describeError } from "../lib/error-text.js";
@@ -18,6 +18,8 @@ import { loadWholeModel, type WholeModel } from "../lib/load-whole-model.js";
 import { log } from "../lib/log.js";
 import { readSnapshotChecks, type SnapshotChecks } from "../lib/snapshot-checks.js";
 import { declaredEnvironments, environmentNamed, type SnapshotEnvironment } from "../lib/snapshot-environments.js";
+import { assertRepositoryTop, pathBases, type PathBases } from "../lib/snapshot-paths.js";
+import { snapshotDependencies, snapshotSources } from "../lib/snapshot-sources.js";
 import { cliVersion } from "../lib/version.js";
 import { writeArtifact } from "../lib/write-artifact.js";
 
@@ -35,9 +37,10 @@ interface FactBlock {
  * `meta metadata-snapshot`: write the project's metadata snapshot, the one file a server that
  * reads snapshots needs (docs/features/metadata-snapshot-format.md, ADR-0071). It sends nothing.
  *
- * Exit codes: 0 written; 1 the model, the config or the lock file has an error, or a `@secret` field
- * has a literal `@default`; 2 a bad flag, a bad `--checks` file, a name neither the model nor the command line gives, or an `--environment`
- * that is not one of those the project declares.
+ * Exit codes: 0 written; 1 the model, the config, the lock file or a published package has an
+ * error, or a `@secret` field has a literal `@default`; 2 a bad flag, a bad `--checks` file, a name
+ * neither the model nor the command line gives, an `--environment` that is not one of those the
+ * project declares, or a `--repository` when the top of the repository is not known.
  */
 export async function metadataSnapshotCommand(args: string[], cwd: string): Promise<number> {
   let flags: MetadataSnapshotFlags;
@@ -51,7 +54,7 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
   }
 
   // Strict, because the reader is: a model that loads only leniently could not be read back.
-  const loaded = await loadWholeModel(cwd, { base: defaultLoadMemoryProviders, strict: true });
+  const loaded = await loadWholeModel(cwd, { base: defaultLoadMemoryProviders, strict: true, uniqueFileIds: true });
   if (loaded === undefined) return 1;
 
   const written = secretsWithDefault(loaded.root);
@@ -66,9 +69,15 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
   const environments = declaredEnvironments(loaded);
   let sender: Sender;
   let environment: SnapshotEnvironment | undefined;
+  let bases: PathBases;
   try {
     sender = senderOf(loaded, flags);
     environment = flags.environment === undefined ? undefined : environmentNamed(flags.environment, environments);
+    bases = pathBases(
+      loaded.collection.configDir,
+      flags.repositoryRoot === undefined ? undefined : resolve(cwd, flags.repositoryRoot),
+    );
+    if (flags.repository !== undefined) assertRepositoryTop(bases);
   } catch (err) {
     log.error(describeError(err));
     return 2;
@@ -76,9 +85,17 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
 
   let dependencies: FactBlock | undefined;
   try {
-    dependencies = await dependenciesFact(loaded.collection.configDir);
+    dependencies = await dependenciesFact(loaded.collection.configDir, bases);
   } catch (err) {
     log.error(`cannot read ${DEFAULT_METAOBJECTS_DIR}/${LOCK_FILE}: ${describeError(err)}`);
+    return 1;
+  }
+
+  let sources: FactBlock;
+  try {
+    sources = { version: BLOCK_VERSION, data: await snapshotSources(loaded, cwd, bases, flags.repository) };
+  } catch (err) {
+    log.error(`cannot say what this project's files declare and publish: ${describeError(err)}`);
     return 1;
   }
 
@@ -102,6 +119,7 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
       ...(environments.size > 0
         ? { environments: { version: BLOCK_VERSION, data: Object.fromEntries(environments) } }
         : {}),
+      sources,
       ...(dependencies !== undefined ? { dependencies } : {}),
       ...(loaded.collection.tenancy !== undefined ? { tenancy: { version: BLOCK_VERSION, data: { ...loaded.collection.tenancy } } } : {}),
       ...(loaded.collection.appendOnly !== undefined ? { appendOnly: { version: BLOCK_VERSION, data: { objects: [...loaded.collection.appendOnly] } } } : {}),
@@ -165,11 +183,14 @@ function buildFact(flags: MetadataSnapshotFlags): FactBlock {
   };
 }
 
-/** The lock file as it is on disk: `readLock` checks it, and drops a key it does not know. */
-async function dependenciesFact(configDir: string): Promise<FactBlock | undefined> {
+/**
+ * The lock file as it is on disk (`readLock` checks it, and drops a key it does not know), with
+ * the path of each dependency written by the snapshot's path rule.
+ */
+async function dependenciesFact(configDir: string, bases: PathBases): Promise<FactBlock | undefined> {
   if ((await readLock(configDir)) === undefined) return undefined;
   const text = await readFile(join(configDir, DEFAULT_METAOBJECTS_DIR, LOCK_FILE), "utf8");
-  return { version: BLOCK_VERSION, data: JSON.parse(text) as Record<string, unknown> };
+  return { version: BLOCK_VERSION, data: snapshotDependencies(JSON.parse(text) as Lock, configDir, bases) };
 }
 
 // ---------------------------------------------------------------------------

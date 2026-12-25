@@ -38,7 +38,7 @@ internal class M2mGeneratedApiContractConformanceTest {
     @MethodSource("scenarios")
     fun scenario(name: String, scenario: M2mScenario) {
         assertDoesNotThrow {
-            HARNESS.reset()
+            HARNESS.reset(scenario.extraPostTags)
             for (req in scenario.requests) {
                 val res = HARNESS.exchange(req.method, req.path)
                 val parsed = HARNESS.parseBody(res.body)

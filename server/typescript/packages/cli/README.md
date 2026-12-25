@@ -218,6 +218,8 @@ Flags:
 - `--application <name>`, `--organization <name>` — default: the system the project declares, and the organization that owns it. The command line wins; a name neither gives is an error
 - `--environment <name>` — the environment the file is about: the short or full name of a declared one, whose purpose, lifespan and owner are added. A name that matches none is an error, except in a project that declares none, where the purpose is recorded as not declared
 - `--checks <file>` — add a saved `meta verify --format json` result
+- `--repository <name>` — what you call the repository (`acme/shop`), for the `sources` block, which says which file each declaration came from. An address or a token is refused, and so is any name when the top of the repository is not known
+- `--repository-root <dir>` — the top of the repository, where there is no `.git`
 - `--build <id>`, `--commit <sha>`, `--build-version <v>`, `--built-at <time>` — the build's facts
 
 The file is described in [metadata-snapshot-format.md](../../../../docs/features/metadata-snapshot-format.md).

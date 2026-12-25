@@ -57,7 +57,7 @@ final class M2mApiContractConformanceTest {
     void scenario(String name, M2mScenario scenario) {
         assertDoesNotThrow(() -> {
             try (PostgresContainer pg = new PostgresContainer();
-                 M2mReferenceServer server = new M2mReferenceServer(pg, SEED)) {
+                 M2mReferenceServer server = new M2mReferenceServer(pg, SEED, scenario.extraPostTags())) {
                 HttpClient client = HttpClient.newHttpClient();
                 for (M2mRequest req : scenario.requests()) {
                     HttpResponse<String> res = client.send(

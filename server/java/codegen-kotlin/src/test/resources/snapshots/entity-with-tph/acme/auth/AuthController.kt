@@ -363,7 +363,7 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
         if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
+        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
         val filterResult = parseAuthFilter(request.queryString)
         if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
         val parsedSort = if (sort == null) null else parseAuthSort(sort)
@@ -403,7 +403,7 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
         if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
+        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
         val filterResult = parseAuthFilter(request.queryString)
         if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
         val parsedSort = if (sort == null) null else parseAuthSort(sort)
@@ -512,7 +512,7 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
         if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
+        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
         val filterResult = parseAuthFilter(request.queryString)
         if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
         val parsedSort = if (sort == null) null else parseAuthSort(sort)
@@ -622,7 +622,7 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
         if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
+        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
         val filterResult = parseAuthFilter(request.queryString)
         if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
         val parsedSort = if (sort == null) null else parseAuthSort(sort)

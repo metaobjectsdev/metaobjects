@@ -81,7 +81,7 @@ public static class VehicleRoutes
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
-                if (__limit > 1000) return Results.BadRequest(new { error = "limit_too_large", maxLimit = 1000 });
+                if (__limit > 1000) return RouteErrors.LimitTooLarge(1000);
                 __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);
@@ -103,14 +103,19 @@ public static class VehicleRoutes
         app.MapGet(prefix + "/vehicles/{id}/tags", async (HttpContext http, global::Acme.Generated.AppDbContext db) =>
         {
             if (!RouteErrors.TryReadId<long>(http, out var id)) return RouteErrors.InvalidId();
-            var relatedIds = (await db.VehicleTags.AsNoTracking()
-                .Where(j => EF.Property<long>(j, "VehicleId").Equals(id))
-                .Select(j => EF.Property<long>(j, "TagId"))
-                .ToListAsync()).ToHashSet();
-            if (relatedIds.Count == 0) return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
-            var rows = await db.Tags.AsNoTracking()
-                .Where(t => relatedIds.Contains(EF.Property<long>(t, "Id")))
-                .ToListAsync();
+            var __parsed = ListQueryParser.ParsePageBounds(http.Request.QueryString.Value);
+            if (__parsed.Error is { } __refused) return Results.BadRequest(__refused.Body());
+            var listQuery = __parsed.Query!;
+            if (listQuery.Limit is { } __limit && __limit > 1000) return RouteErrors.LimitTooLarge(1000);
+            if (listQuery.Limit == 0) return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
+            var q = db.Tags.AsNoTracking()
+                .Where(t => db.VehicleTags.Any(j => EF.Property<long>(j, "VehicleId").Equals(id) && EF.Property<long>(j, "TagId").Equals(EF.Property<long>(t, "Id"))))
+                .OrderBy(t => EF.Property<long>(t, "Id")).AsQueryable();
+            if (listQuery.Offset is { } __offset && __offset > 0)
+                q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
+            q = q.Take((int)global::System.Math.Min(listQuery.Limit ?? (1000L + 1L), int.MaxValue));
+            var rows = await q.ToListAsync();
+            if (listQuery.Limit is null && rows.Count > 1000) return RouteErrors.LimitTooLarge(1000);
             return Results.Ok(rows);
         });
 
@@ -136,7 +141,7 @@ public static class VehicleRoutes
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
-                if (__limit > 1000) return Results.BadRequest(new { error = "limit_too_large", maxLimit = 1000 });
+                if (__limit > 1000) return RouteErrors.LimitTooLarge(1000);
                 __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);
@@ -282,16 +287,21 @@ public static class VehicleRoutes
         app.MapGet(prefix + "/vehicles/car/{id}/tags", async (HttpContext http, global::Acme.Generated.AppDbContext db) =>
         {
             if (!RouteErrors.TryReadId<long>(http, out var id)) return RouteErrors.InvalidId();
+            var __parsed = ListQueryParser.ParsePageBounds(http.Request.QueryString.Value);
+            if (__parsed.Error is { } __refused) return Results.BadRequest(__refused.Body());
+            var listQuery = __parsed.Query!;
+            if (listQuery.Limit is { } __limit && __limit > 1000) return RouteErrors.LimitTooLarge(1000);
             if (!await db.Vehicles.OfType<global::Acme.Shop.Car>().AnyAsync(x => x.Id == id))
                 return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
-            var relatedIds = (await db.VehicleTags.AsNoTracking()
-                .Where(j => EF.Property<long>(j, "VehicleId").Equals(id))
-                .Select(j => EF.Property<long>(j, "TagId"))
-                .ToListAsync()).ToHashSet();
-            if (relatedIds.Count == 0) return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
-            var rows = await db.Tags.AsNoTracking()
-                .Where(t => relatedIds.Contains(EF.Property<long>(t, "Id")))
-                .ToListAsync();
+            if (listQuery.Limit == 0) return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
+            var q = db.Tags.AsNoTracking()
+                .Where(t => db.VehicleTags.Any(j => EF.Property<long>(j, "VehicleId").Equals(id) && EF.Property<long>(j, "TagId").Equals(EF.Property<long>(t, "Id"))))
+                .OrderBy(t => EF.Property<long>(t, "Id")).AsQueryable();
+            if (listQuery.Offset is { } __offset && __offset > 0)
+                q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
+            q = q.Take((int)global::System.Math.Min(listQuery.Limit ?? (1000L + 1L), int.MaxValue));
+            var rows = await q.ToListAsync();
+            if (listQuery.Limit is null && rows.Count > 1000) return RouteErrors.LimitTooLarge(1000);
             return Results.Ok(rows);
         });
 
@@ -317,7 +327,7 @@ public static class VehicleRoutes
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
-                if (__limit > 1000) return Results.BadRequest(new { error = "limit_too_large", maxLimit = 1000 });
+                if (__limit > 1000) return RouteErrors.LimitTooLarge(1000);
                 __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);
@@ -462,16 +472,21 @@ public static class VehicleRoutes
         app.MapGet(prefix + "/vehicles/van/{id}/tags", async (HttpContext http, global::Acme.Generated.AppDbContext db) =>
         {
             if (!RouteErrors.TryReadId<long>(http, out var id)) return RouteErrors.InvalidId();
+            var __parsed = ListQueryParser.ParsePageBounds(http.Request.QueryString.Value);
+            if (__parsed.Error is { } __refused) return Results.BadRequest(__refused.Body());
+            var listQuery = __parsed.Query!;
+            if (listQuery.Limit is { } __limit && __limit > 1000) return RouteErrors.LimitTooLarge(1000);
             if (!await db.Vehicles.OfType<global::Acme.Shop.Van>().AnyAsync(x => x.Id == id))
                 return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
-            var relatedIds = (await db.VehicleTags.AsNoTracking()
-                .Where(j => EF.Property<long>(j, "VehicleId").Equals(id))
-                .Select(j => EF.Property<long>(j, "TagId"))
-                .ToListAsync()).ToHashSet();
-            if (relatedIds.Count == 0) return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
-            var rows = await db.Tags.AsNoTracking()
-                .Where(t => relatedIds.Contains(EF.Property<long>(t, "Id")))
-                .ToListAsync();
+            if (listQuery.Limit == 0) return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
+            var q = db.Tags.AsNoTracking()
+                .Where(t => db.VehicleTags.Any(j => EF.Property<long>(j, "VehicleId").Equals(id) && EF.Property<long>(j, "TagId").Equals(EF.Property<long>(t, "Id"))))
+                .OrderBy(t => EF.Property<long>(t, "Id")).AsQueryable();
+            if (listQuery.Offset is { } __offset && __offset > 0)
+                q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
+            q = q.Take((int)global::System.Math.Min(listQuery.Limit ?? (1000L + 1L), int.MaxValue));
+            var rows = await q.ToListAsync();
+            if (listQuery.Limit is null && rows.Count > 1000) return RouteErrors.LimitTooLarge(1000);
             return Results.Ok(rows);
         });
 

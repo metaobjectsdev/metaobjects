@@ -61,6 +61,24 @@ _APP, _REPO = build_generated_m2m_app(_M2M_DIR)
 _CLIENT = TestClient(_APP)
 
 
+def _seed_with_extra(scenario: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    extra = (scenario.get("setup") or {}).get("extraPostTags")
+    if not extra:
+        return _SEED
+    post_id = int(extra["postId"])
+    count = int(extra["count"])
+    seed = {k: list(v) for k, v in _SEED.items()}
+    if not any(r.get("id") == post_id for r in seed.get("posts", [])):
+        seed.setdefault("posts", []).append({"id": post_id, "title": f"Bulk post {post_id}"})
+    tags = seed.setdefault("tags", [])
+    post_tags = seed.setdefault("post_tags", [])
+    for i in range(1, count + 1):
+        tag_id = 1000 + i
+        tags.append({"id": tag_id, "name": f"bulk-{i}"})
+        post_tags.append({"postId": post_id, "tagId": tag_id})
+    return seed
+
+
 @pytest.mark.parametrize(
     "scenario_name,scenario",
     _SCENARIOS,
@@ -68,7 +86,7 @@ _CLIENT = TestClient(_APP)
 )
 def test_api_contract_m2m_generated_scenario(scenario_name: str, scenario: dict[str, Any]) -> None:
     _REPO.reset()
-    _REPO.seed(_SEED)
+    _REPO.seed(_seed_with_extra(scenario))
     for req in scenario.get("requests", []):
         _run_request(scenario_name, req)
 

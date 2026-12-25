@@ -175,7 +175,7 @@ class GeneratedM2mControllerHarness(
      * Postgres preserves the generated Exposed tables' quoted lowercase identifiers
      * (`"posts"`) — H2's default upper-folding diverges from the seed/schema identifiers.
      */
-    fun reset() {
+    fun reset(extraPostTags: com.metaobjects.integration.kotlin.api.m2m.M2mScenarios.ExtraPostTags? = null) {
         activeContainer?.close()
         val pg = PostgresContainer()
         activeContainer = pg
@@ -183,7 +183,7 @@ class GeneratedM2mControllerHarness(
             user = pg.username, password = pg.password)
         transaction(db) {
             SchemaUtils.create(*tables.toTypedArray())
-            seedRaw()
+            seedRaw(extraPostTags)
         }
         // FR-036: the generated controller ctors now also take a jakarta Validator.
         val validator = jakarta.validation.Validation.buildDefaultValidatorFactory().validator
@@ -231,7 +231,7 @@ class GeneratedM2mControllerHarness(
      * (camelCase) key, then written to the snake_case physical column. Single-word
      * columns (`id`/`title`/`name`) are unaffected.
      */
-    private fun seedRaw() {
+    private fun seedRaw(extraPostTags: com.metaobjects.integration.kotlin.api.m2m.M2mScenarios.ExtraPostTags? = null) {
         val conn = org.jetbrains.exposed.sql.transactions.TransactionManager
             .current().connection.connection as java.sql.Connection
         fun bind(ps: java.sql.PreparedStatement, idx: Int, v: Any?) {
@@ -267,6 +267,30 @@ class GeneratedM2mControllerHarness(
         exec("scoped_account_tags", "accountId", "tagId")
         exec("member_account_tags", "accountId", "tagId")
         exec("post_reviewers", "postId", "accountId")
+        if (extraPostTags != null && extraPostTags.count > 0) {
+            conn.prepareStatement("INSERT INTO \"posts\" (\"id\", \"title\") VALUES (?, ?)").use { ps ->
+                ps.setLong(1, extraPostTags.postId)
+                ps.setString(2, "Bulk")
+                ps.executeUpdate()
+            }
+            val postCol = camelToSnake("postId")
+            val tagCol = camelToSnake("tagId")
+            conn.prepareStatement("INSERT INTO \"tags\" (\"id\", \"name\") VALUES (?, ?)").use { psTag ->
+                conn.prepareStatement("INSERT INTO \"post_tags\" (\"$postCol\", \"$tagCol\") VALUES (?, ?)").use { psLink ->
+                    for (i in 1..extraPostTags.count) {
+                        val id = 1000L + i
+                        psTag.setLong(1, id)
+                        psTag.setString(2, "tag-%04d".format(i))
+                        psTag.addBatch()
+                        psLink.setLong(1, extraPostTags.postId)
+                        psLink.setLong(2, id)
+                        psLink.addBatch()
+                    }
+                    psTag.executeBatch()
+                    psLink.executeBatch()
+                }
+            }
+        }
     }
 
     private fun insertAccounts(conn: java.sql.Connection) {

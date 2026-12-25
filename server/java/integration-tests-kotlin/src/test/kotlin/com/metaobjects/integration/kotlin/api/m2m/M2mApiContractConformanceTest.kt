@@ -34,7 +34,7 @@ internal class M2mApiContractConformanceTest {
     fun scenario(name: String, scenario: M2mScenario) {
         assertDoesNotThrow {
             PostgresContainer().use { pg ->
-                M2mReferenceServer(pg, SEED).use { server ->
+                M2mReferenceServer(pg, SEED, scenario.extraPostTags).use { server ->
                     val client = HttpClient.newHttpClient()
                     for (req in scenario.requests) {
                         val res = client.send(

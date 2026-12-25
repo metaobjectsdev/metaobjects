@@ -76,7 +76,7 @@ describe("tanstack hooks — the id parameter follows the entity's real PK type"
 
   test("uuid PK + M:N: the keys factory's relation() sourceId matches too", async () => {
     const member = (await generate()).get("Member.hooks.ts")!;
-    expect(member).toMatch(/relation: \(relation: string, sourceId: string \| undefined\)/);
+    expect(member).toMatch(/relation: \(relation: string, sourceId: string \| undefined, page\?: \{ limit\?: number; offset\?: number \}\)/);
   });
 
   test("regression guard: an increment/long PK still emits `id: number`", async () => {

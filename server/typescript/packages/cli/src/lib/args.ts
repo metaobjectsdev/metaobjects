@@ -1,6 +1,7 @@
 import { parseCommandArgs } from "./strict-args.js";
 import type { DeclaredRename } from "@metaobjectsdev/migrate-ts";
 import { parseAdvisoryLimit } from "./advisory.js";
+import { assertRepositoryName } from "./snapshot-paths.js";
 
 // ---------------------------------------------------------------------------
 // init flags
@@ -267,6 +268,10 @@ export interface MetadataSnapshotFlags {
   commit: string | undefined;
   buildVersion: string | undefined;
   builtAt: string | undefined;
+  /** `sources.repository`: the sender's own name for the repository. */
+  repository: string | undefined;
+  /** The top of the repository, where there is no `.git` to find it by. */
+  repositoryRoot: string | undefined;
 }
 
 /** The flag table `parseMetadataSnapshotArgs` parses. Exported so the help text can be gated against it. */
@@ -280,6 +285,8 @@ export const METADATA_SNAPSHOT_OPTIONS = {
   commit: { type: "string" },
   "build-version": { type: "string" },
   "built-at": { type: "string" },
+  repository: { type: "string" },
+  "repository-root": { type: "string" },
 } as const;
 
 /** The format's timestamp: UTC, ending in Z. */
@@ -301,6 +308,7 @@ export function parseMetadataSnapshotArgs(argv: string[]): MetadataSnapshotFlags
   if (builtAt !== undefined && (!UTC_TIMESTAMP.test(builtAt) || Number.isNaN(Date.parse(builtAt)))) {
     throw new Error(`invalid --built-at '${builtAt}'; expected a UTC time such as 2026-12-23T09:00:00Z`);
   }
+  if (values.repository !== undefined) assertRepositoryName(values.repository);
   return {
     out: values.out,
     application: values.application,
@@ -311,6 +319,8 @@ export function parseMetadataSnapshotArgs(argv: string[]): MetadataSnapshotFlags
     commit: values.commit,
     buildVersion: values["build-version"],
     builtAt,
+    repository: values.repository,
+    repositoryRoot: values["repository-root"],
   };
 }
 

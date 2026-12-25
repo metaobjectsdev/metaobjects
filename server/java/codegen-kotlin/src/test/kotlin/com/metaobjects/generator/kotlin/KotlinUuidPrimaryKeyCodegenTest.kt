@@ -127,8 +127,8 @@ class KotlinUuidPrimaryKeyCodegenTest {
         assertTrue("fun delete(@PathVariable id: UUID)" in src,
             "expected delete(@PathVariable id: UUID); saw:\n$src")
         // FR-018 M:N traversal endpoint binds the SOURCE id as its PK type too.
-        assertTrue("fun tags(@PathVariable id: UUID)" in src,
-            "expected M:N tags(@PathVariable id: UUID); saw:\n$src")
+        assertTrue("fun tags(@PathVariable id: UUID," in src,
+            "expected M:N tags(@PathVariable id: UUID, ...); saw:\n$src")
         // The UUID simple name must be importable.
         assertTrue("import java.util.UUID" in src,
             "expected import java.util.UUID; saw:\n$src")

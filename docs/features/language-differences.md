@@ -38,6 +38,7 @@ project.
 | **Runtime metadata access** | `ObjectManager` on Kysely (`@metaobjectsdev/runtime-ts`) | None yet (roadmap) | OMDB (JDBC, Spring transactions) | Through Java's OMDB | `ObjectManager` on DB-API 2; not wired to the generated router |
 | **Generated REST routes** | Fastify (`routesFile()`; Hono and Drizzle mounts in `runtime-ts`) | ASP.NET minimal API | Spring `@RestController` | Spring `@RestController` | FastAPI `APIRouter` |
 | **List with no `api.pagination`** | First 50, max 1000 (`limit_too_large` above 1000) | First 50, max 1000 | First 50, max 1000 | First 50, max 1000 | First 50, max 1000 |
+| **Many-to-many list with no `limit`** | Whole related set up to `maxLimit` (1000), `limit_too_large` above | Same | Same | Same | Same |
 | **Largest report page** | 10,000 rows, then 400 `report_too_large` | Same | Same | Same | Same |
 | **`api.pagination`, `api.unknownFields`, the validation `issues` list** | The same in every port; defined once in [api-contract.md](api-contract.md) ([page size](api-contract.md#sort--pagination), [unknown fields](api-contract.md#unknown-request-fields-apiunknownfields), [validation issues](api-contract.md#a-validation-error-lists-every-issue)) | | | | |
 | **Tenant scoping (`tenancy`)** | The generated service keeps each read and write to the actor's tenant ([tenancy.md](tenancy.md)) | Refuses to generate data access while it is set | Same as C# | Same as C# | Same as C# |

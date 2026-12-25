@@ -72,12 +72,15 @@ describe("tanstackQuery() — FR-018 M:N collection hook", () => {
     expect(post).toMatch(/sourceId\s*!=\s*null/);
   });
 
-  test("M:N hook query key is scoped to the source id + relation", async () => {
+  test("M:N hook query key is scoped to the source id + relation + page", async () => {
     const ctx = await buildCtx();
     const files = await tanstackQuery().generate(ctx);
     const post = fileFor(files, "Post.hooks.ts");
-    expect(post).toMatch(/queryKey:\s*postKeys\.relation\("tags", sourceId\)/);
+    expect(post).toMatch(/queryKey:\s*postKeys\.relation\("tags", sourceId, page\)/);
     expect(post).toContain('relation:');
+    expect(post).toContain('page?: { limit?: number; offset?: number }');
+    expect(post).toContain('buildFilterQs(page as Record<string, unknown>)');
+    expect(post).toContain('${Post.$path}/${sourceId}/tags${qs}');
   });
 
   test("imports the target row type from the target entity module", async () => {

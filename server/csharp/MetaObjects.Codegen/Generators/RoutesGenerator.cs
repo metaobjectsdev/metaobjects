@@ -1361,7 +1361,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line($"var __take = {defaultLimit};");
         w.Line("if (listQuery.Limit is { } __limit)");
         w.Open("{");
-        w.Line($"if (__limit > {maxLimit}) return Results.BadRequest(new {{ error = \"limit_too_large\", maxLimit = {maxLimit} }});");
+        w.Line($"if (__limit > {maxLimit}) return RouteErrors.LimitTooLarge({maxLimit});");
         w.Line($"__take = (int){Fx}System.Math.Min(__limit, int.MaxValue);");
         w.Close("}");
         w.Line("q = q.Take(__take);");
@@ -2117,12 +2117,17 @@ public class RoutesGenerator : PerEntityGenerator
         var fkType = JunctionFkType(nav);
         var targetPk = nav.Target.PrimaryIdentity()?.Fields is { Count: 1 } tf
             ? JunctionProperty(nav.Target, tf[0], config) : "Id";
+        var maxLimit = root.Api.Pagination?.MaxLimit ?? ApiSettings.DefaultMaxPageLimit;
 
         w.Blank();
         w.Line("app.MapGet(prefix + \"/" + sourceRoute + "/{id}/" + relSeg + "\", async (HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db) =>");
         w.Open("{");
         WriteGuardCheck(w, nav.Target, "list", home ?? nav.Target, root, config);
         WriteReadId(w, pkType);
+        w.Line("var __parsed = ListQueryParser.ParsePageBounds(http.Request.QueryString.Value);");
+        w.Line("if (__parsed.Error is { } __refused) return Results.BadRequest(__refused.Body());");
+        w.Line("var listQuery = __parsed.Query!;");
+        w.Line($"if (listQuery.Limit is {{ }} __limit && __limit > {maxLimit}) return RouteErrors.LimitTooLarge({maxLimit});");
         if (sourceScope is not null)
         {
             // Rule c — prove the id names a row of THIS subtype before touching the
@@ -2132,28 +2137,25 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"if (!await db.{sourceScope.DbSet}.OfType<{sourceScope.SubtypeClass}>().AnyAsync(x => x.{sourceScope.PkProp} == id))");
             using (w.Hanging()) w.Line($"return Results.Ok(new {Fx}System.Collections.Generic.List<{targetCls}>());");
         }
+        w.Line($"if (listQuery.Limit == 0) return Results.Ok(new {Fx}System.Collections.Generic.List<{targetCls}>());");
         if (nav.Symmetric)
         {
-            // Union both junction columns; the related id is the column that is NOT the source id.
-            w.Line($"var pairs = await db.{junctionDbSet}.AsNoTracking()");
-            using (w.Hanging()) w.Line($".Where(j => EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id) || EF.Property<{fkType}>(j, \"{tgtFkProp}\").Equals(id))");
-            using (w.Hanging()) w.Line($".Select(j => new {{ S = EF.Property<{fkType}>(j, \"{srcFkProp}\"), T = EF.Property<{fkType}>(j, \"{tgtFkProp}\") }})");
-            using (w.Hanging()) w.Line(".ToListAsync();");
-            w.Line($"var relatedIds = new {Fx}System.Collections.Generic.HashSet<{fkType}>();");
-            w.Line("foreach (var p in pairs)");
-            using (w.Hanging()) w.Line("relatedIds.Add(p.S.Equals(id) ? p.T : p.S);");
+            // Union both junction columns via EXISTS so duplicate rows collapse and the
+            // database never loads more than maxLimit + 1 rows.
+            w.Line($"var q = {targetFrom}.AsNoTracking()");
+            using (w.Hanging()) w.Line($".Where(t => db.{junctionDbSet}.Any(j => (EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id) && EF.Property<{fkType}>(j, \"{tgtFkProp}\").Equals(EF.Property<{fkType}>(t, \"{targetPk}\"))) || (EF.Property<{fkType}>(j, \"{tgtFkProp}\").Equals(id) && EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(EF.Property<{fkType}>(t, \"{targetPk}\")))))");
+            using (w.Hanging()) w.Line($".OrderBy(t => EF.Property<{fkType}>(t, \"{targetPk}\")).AsQueryable();");
         }
         else
         {
-            w.Line($"var relatedIds = (await db.{junctionDbSet}.AsNoTracking()");
-            using (w.Hanging()) w.Line($".Where(j => EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id))");
-            using (w.Hanging()) w.Line($".Select(j => EF.Property<{fkType}>(j, \"{tgtFkProp}\"))");
-            using (w.Hanging()) w.Line(".ToListAsync()).ToHashSet();");
+            w.Line($"var q = {targetFrom}.AsNoTracking()");
+            using (w.Hanging()) w.Line($".Where(t => db.{junctionDbSet}.Any(j => EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id) && EF.Property<{fkType}>(j, \"{tgtFkProp}\").Equals(EF.Property<{fkType}>(t, \"{targetPk}\"))))");
+            using (w.Hanging()) w.Line($".OrderBy(t => EF.Property<{fkType}>(t, \"{targetPk}\")).AsQueryable();");
         }
-        w.Line($"if (relatedIds.Count == 0) return Results.Ok(new {Fx}System.Collections.Generic.List<{targetCls}>());");
-        w.Line($"var rows = await {targetFrom}.AsNoTracking()");
-        using (w.Hanging()) w.Line($".Where(t => relatedIds.Contains(EF.Property<{fkType}>(t, \"{targetPk}\")))");
-        using (w.Hanging()) w.Line(".ToListAsync();");
+        WriteSkip(w);
+        w.Line($"q = q.Take((int){Fx}System.Math.Min(listQuery.Limit ?? ({maxLimit}L + 1L), int.MaxValue));");
+        w.Line("var rows = await q.ToListAsync();");
+        w.Line($"if (listQuery.Limit is null && rows.Count > {maxLimit}) return RouteErrors.LimitTooLarge({maxLimit});");
         w.Line($"return {OkResult("rows", TphUnionCredentialNames(nav.Target, root, config))};");
         w.Close("});");
     }

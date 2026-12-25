@@ -219,13 +219,13 @@ class _StrictRepo:
 
     # --- the shadowed name's ONE widened seam ---
     def find_related_helpers(
-        self, subtype: str | None, id: int, target_subtype: str | None
+        self, subtype: str | None, id: int, target_subtype: str | None, limit: int = 1001, offset: int = 0
     ) -> list[Any]:
         self.calls.append((subtype, int(id), target_subtype))
         if target_subtype is None:
             # A mount of the BASE-declared relation: Tag rows through auth_helpers.
             helper_ids = {t for (a, t) in self._auth_helpers if a == int(id)}
-            return [t for t in self._tags if t["id"] in helper_ids]
+            return [t for t in self._tags if t["id"] in helper_ids][offset : offset + limit]
         # A mount of the SHADOWED relation: ticket rows through bridge_helpers,
         # filtered to the threaded target subtype (a sibling kind must not leak).
         ticket_ids = {t for (a, t) in self._bridge_helpers if a == int(id)}

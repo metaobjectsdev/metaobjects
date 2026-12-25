@@ -320,10 +320,26 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * of a negative one (the malformed-bound envelope, as the TypeScript routes answer), so a
      * `LIMIT -1` never reaches a store that reads it as no limit (SQLite) and steps around the cap.
      */
+    private fun limitTooLargeBodyExpr(maxLimit: Long): String =
+        "mapOf(\"error\" to \"limit_too_large\", \"maxLimit\" to ${maxLimit}L, \"message\" to \"At most $maxLimit rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.\") as Any"
+
     private fun appendLimitGuard(w: KotlinWriter) {
         val maxLimit = apiSettings.pagination()?.maxLimit() ?: ApiSettings.DEFAULT_MAX_PAGE_LIMIT
         w.line("if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"limit\", \"value\" to limit.toString(), \"expected\" to \"a non-negative integer (0 or more)\") as Any)")
-        w.line("if (limit != null && limit > ${maxLimit}L) return ResponseEntity.badRequest().body(mapOf(\"error\" to \"limit_too_large\", \"maxLimit\" to ${maxLimit}L) as Any)")
+        w.line("if (limit != null && limit > ${maxLimit}L) return ResponseEntity.badRequest().body(${limitTooLargeBodyExpr(maxLimit)})")
+    }
+
+    /** Parse `limit` and `offset` for an M:N traversal before opening a transaction. */
+    private fun appendM2mBounds(w: KotlinWriter, maxLimit: Long) {
+        w.line("var requestedLimit: Int? = null")
+        w.open("if (limit != null) {")
+        w.line("val n = limit.toLongOrNull()?.takeIf { it >= 0 }")
+        w.indented { w.line("?: return ResponseEntity.badRequest().body(mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"limit\", \"value\" to limit, \"expected\" to \"a non-negative integer (0 or more)\") as Any)") }
+        w.line("if (n > ${maxLimit}L) return ResponseEntity.badRequest().body(${limitTooLargeBodyExpr(maxLimit)})")
+        w.line("requestedLimit = n.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()")
+        w.close("}")
+        w.line("val effectiveOffset: Long = if (offset == null) 0L else offset.toLongOrNull()?.takeIf { it >= 0 }")
+        w.indented { w.line("?: return ResponseEntity.badRequest().body(mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"offset\", \"value\" to offset, \"expected\" to \"a non-negative integer (0 or more)\") as Any)") }
     }
 
     /** The page size a list handler uses when `limit` is omitted. */
@@ -2268,26 +2284,35 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val symMarker = if (nav.symmetric) " (symmetric — union on read)" else ""
         val perm = if (guardRequired) nav.targetListPermission else null
         val reqParam = if (perm != null) ", request: HttpServletRequest" else ""
+        val maxLimit = apiSettings.pagination()?.maxLimit() ?: ApiSettings.DEFAULT_MAX_PAGE_LIMIT
         w.blank()
         w.line("/** M:N traversal: the ${nav.targetShortName} rows related to this $sourceShort through ${nav.junctionShortName}$symMarker. */")
         w.line("@GetMapping(\"/{id}/${nav.relationName}\")")
-        openTransactionHandler(w, "fun ${nav.relationName}(@PathVariable id: $pkParamType$reqParam): ResponseEntity<List<${m2mReturnElement(nav, targetType)}>>", perm)
-        appendM2mRows(w, nav, targetType, "$sourceTable.$queryFnName(id)")
-        closeTransactionHandler(w, perm)
+        openCheckedHandler(w, "fun ${nav.relationName}(@PathVariable id: $pkParamType, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?$reqParam): ResponseEntity<Any>", perm)
+        appendM2mBounds(w, maxLimit)
+        openTransactionBody(w)
+        w.line("if (requestedLimit == 0) return@transaction ResponseEntity.ok(emptyList<Any>() as Any)")
+        appendM2mRows(w, nav, targetType, "$sourceTable.$queryFnName(id)", maxLimit)
+        closeCheckedHandler(w)
     }
 
-    /** #484: the element type an M:N traversal answers — `Any` (a redacted tree) when the target has a credential. */
-    private fun m2mReturnElement(nav: KotlinM2mSupport.M2mNav, targetType: String): String =
-        if (nav.targetCredentialFields.isEmpty()) targetType else "Any"
-
     /**
-     * The shared body of an M:N traversal: map each joined row to the target data class and, when the target
-     * declares credentials (#484), drop those keys from the serialized value (the source controller holds an
-     * `objectMapper` whenever one of its targets does).
+     * The shared body of an M:N traversal: order stably by target PK ascending, limit to the requested
+     * page (or `maxLimit + 1` when unbounded, refusing above `maxLimit`), map each joined row to the
+     * target data class and, when the target declares credentials (#484), drop those keys.
      */
-    private fun appendM2mRows(w: KotlinWriter, nav: KotlinM2mSupport.M2mNav, targetType: String, query: String) {
+    private fun appendM2mRows(w: KotlinWriter, nav: KotlinM2mSupport.M2mNav, targetType: String, query: String, maxLimit: Long) {
+        val api = exposedApi()
         val creds = nav.targetCredentialFields
-        w.open("val rows${if (creds.isNotEmpty()) ": List<Any>" else ""} = $query.map { row ->")
+        val capPlusOne = (maxLimit + 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        w.line("val fetchLimit = requestedLimit ?: $capPlusOne")
+        val ordered = "$query.orderBy(${nav.targetTableObj}.${nav.targetPkField} to SortOrder.ASC)"
+        val paged = if (api == ExposedApi.V1) {
+            "$ordered.limit(fetchLimit).offset(effectiveOffset)"
+        } else {
+            "$ordered.limit(fetchLimit, effectiveOffset)"
+        }
+        w.open("val rows${if (creds.isNotEmpty()) ": List<Any>" else ""} = $paged.map { row ->")
         if (creds.isNotEmpty()) w.open("stripCredentials(").line("objectMapper,")
         w.open("$targetType(")
         for (fname in nav.targetScalarFields) {
@@ -2298,7 +2323,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("${creds.joinToString(", ") { "\"$it\"" }},").close(")")
         }
         w.close("}")
-        w.line("ResponseEntity.ok(rows)")
+        w.line("if (requestedLimit == null && rows.size > ${maxLimit}L) return@transaction ResponseEntity.badRequest().body(${limitTooLargeBodyExpr(maxLimit)})")
+        w.line("ResponseEntity.ok(rows as Any)")
     }
 
     /**
@@ -2336,16 +2362,19 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val symMarker = if (nav.symmetric) " (symmetric — union on read)" else ""
         val perm = if (guardRequired) nav.targetListPermission else null
         val reqParam = if (perm != null) ", request: HttpServletRequest" else ""
+        val maxLimit = apiSettings.pagination()?.maxLimit() ?: ApiSettings.DEFAULT_MAX_PAGE_LIMIT
         w.blank()
         w.line("/** M:N traversal scoped to $discExpr: the ${nav.targetShortName} rows related to this $discExpr through ${nav.junctionShortName}$symMarker. Verifies id names a $discExpr row, returning [] (not the sibling's rows) when it does not. */")
         w.line("@GetMapping(\"/$seg/{id}/${nav.relationName}\")")
-        val elem = m2mReturnElement(nav, targetType)
-        openTransactionHandler(w, "fun ${nav.relationName}$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<List<$elem>>", perm)
+        openCheckedHandler(w, "fun ${nav.relationName}$sfx(@PathVariable id: $pkParamType, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?$reqParam): ResponseEntity<Any>", perm)
+        appendM2mBounds(w, maxLimit)
+        openTransactionBody(w)
         w.open("if ($table.selectAll().where { ($table.$pkFieldName eq id) and ($table.$discField eq $discExpr) }.singleOrNull() == null) {")
-        w.line("return@transaction ResponseEntity.ok(emptyList<$elem>())")
+        w.line("return@transaction ResponseEntity.ok(emptyList<Any>() as Any)")
         w.close("}")
-        appendM2mRows(w, nav, targetType, "$table.$queryFnName(id)")
-        closeTransactionHandler(w, perm)
+        w.line("if (requestedLimit == 0) return@transaction ResponseEntity.ok(emptyList<Any>() as Any)")
+        appendM2mRows(w, nav, targetType, "$table.$queryFnName(id)", maxLimit)
+        closeCheckedHandler(w)
     }
 
     /**
