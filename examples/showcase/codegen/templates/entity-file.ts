@@ -18,7 +18,7 @@ import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
 import { writeDrizzleSchema } from "./drizzle-schema.js";
 import { writeInferredTypes, writeEnumTypeAliases } from "./inferred-types.js";
 import { writeZodValidators, primaryIdentityFieldNames } from "./zod-validators.js";
-import { isTphSubtype } from "@metaobjectsdev/codegen-ts/engine";
+import { extendedTableOwner, isTphSubtype } from "@metaobjectsdev/codegen-ts/engine";
 import { writeEntityConstants } from "./entity-constants.js";
 import { writeFilterAllowlist, writeSortAllowlist } from "./filter-allowlist.js";
 import { writeFilterType } from "./filter-type.js";
@@ -31,7 +31,7 @@ import {
 } from "@metaobjectsdev/codegen-ts/engine";
 import { writeExistingViewDecl, writeViewReadZodObject, type ViewDeclOpts } from "./view-decl.js";
 import { writeDocsFor } from "./jsdoc.js";
-import { valueObjectFieldImport } from "@metaobjectsdev/codegen-ts/engine";
+import { crossEntitySpecifier, valueObjectFieldImport } from "@metaobjectsdev/codegen-ts/engine";
 import { namesRef, namesConstArg, physicalNameExpr, sourceSchemaExpr } from "@metaobjectsdev/codegen-ts/engine";
 import { hasWritableRdbSource } from "@metaobjectsdev/codegen-ts/engine";
 import { writeValueObjectFile } from "./value-object-file.js";
@@ -205,7 +205,10 @@ export class EntityFileWriter extends TsWriter {
     // and a duplicate module-scope const is a parse error), and those consts must precede the
     // view's use of them in the emitted file or the view hits a TDZ ReferenceError at import.
     const declaredEnumIntCodecs = new Set<string>();
-    this.writeTable(declaredEnumIntCodecs);
+    // An extended object has no table of its own: it writes the table of the entity it extends.
+    const tableOwner = extendedTableOwner(entity);
+    if (tableOwner === undefined) this.writeTable(declaredEnumIntCodecs);
+    else this.writeSharedTable(tableOwner);
     if (writeThrough) this.writeReplicaView(declaredEnumIntCodecs);
     this.writeRowTypes(tphBase, writeThrough /* skipRow — read type is the view schema */);
     this.writeEnumAliases();
@@ -229,6 +232,19 @@ export class EntityFileWriter extends TsWriter {
   /** The Drizzle table, the codecs it declares and its `relations()` block (drizzle-schema.ts). */
   protected writeTable(declaredEnumIntCodecs: Set<string>): void {
     writeDrizzleSchema(this, this.entity, this.ctx, declaredEnumIntCodecs);
+  }
+
+  /**
+   * An extended object's table: the one `owner`'s module declares, re-exported and never
+   * declared a second time. `owner`'s `relations()` block serves both.
+   */
+  protected writeSharedTable(owner: MetaObject): void {
+    const { entity, ctx } = this;
+    const table = this.use(ctx.collectionName(entity.name), crossEntitySpecifier(
+      ctx.outputLayout, effectivePackage(entity), effectivePackage(owner), owner.name, ctx.extStyle,
+    ));
+    this.doc(`${entity.name} extends ${owner.name}: its rows are in ${owner.name}'s table.`);
+    this.line(`export { ${table} };`);
   }
 
   /** A write-through entity's replica view, its read schema and its read type. */

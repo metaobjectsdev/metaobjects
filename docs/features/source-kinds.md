@@ -94,6 +94,36 @@ emitter, two hosts.
 }
 ```
 
+#### Keep the view on a second object: extend the entity
+
+When the plain entity should stay as it is, put the view and the extra fields on a second
+entity that `extends` it:
+
+```json
+{
+  "object.entity": {
+    "name": "OrderListing",
+    "extends": "Order",
+    "children": [
+      { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+      { "field.string": { "name": "customerName",
+        "children": [ { "origin.passthrough": { "@from": "Customer.name", "@via": "Order.customer" } } ] } }
+    ]
+  }
+}
+```
+
+`OrderListing` inherits its writable source, so it does not repeat `orders`. Both objects are
+served. A write to either one goes to the one table, `OrderListing` is read through its view,
+and `customerName` is read-only. `meta migrate` makes one table and one view for the pair, and
+no port's generated code declares the table twice. A model that does repeat the table on
+`OrderListing` loads and means the same.
+
+The pair shares the table only while the extending entity adds nothing stored: every field it adds
+is derived. Two entities on one table that do not extend one another are still refused by
+`meta migrate` (`ERR_DUPLICATE_SQL_NAME`), and an object with no writable source, own or
+inherited, is still refused at load (`ERR_SOURCE_NO_PRIMARY`).
+
 A derived field must be **providable** — a read-capable source must be able to carry it. A
 derived field on a table-only entity (no read source) is a load error
 (`ERR_DERIVED_FIELD_NO_READ_SOURCE`), with one exception: an entity's `origin.first` or
@@ -291,7 +321,7 @@ An entity may have multiple `source.rdb` children. `@role` is exactly
 members are retired, reserved-not-registered; a role member re-enters the
 registry only when a shipping consumer dispatches on it). Exactly one source
 must carry `@role: "primary"` (`primary` is also the default when `@role` is
-omitted); every additional source is `@role: "replica"` — typically a
+omitted), and an entity that declares only a `replica` may inherit it from the entity it extends; every additional source is `@role: "replica"` — typically a
 read-replica or the read-only view of an entity read-view (#214). `@role` is a
 **designation**, not a routing mechanism: consumers test "is this the primary?"
 — writes go to the primary source and reads to a read-only-kind replica — and
