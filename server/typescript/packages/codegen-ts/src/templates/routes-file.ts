@@ -174,7 +174,11 @@ export function writeRoutesFile(
   // The entity file already exports `<camel>View` as an `.existing()` Drizzle view;
   // import it and pass it as `readView` to mountCrudRoutes. A vanilla entity omits both.
   const constRef = fromEntity(entityName);
-  const tableRef = fromEntity(ctx.collectionName(entityName));
+  // An extended object writes the table of the entity it extends, from that entity's module.
+  const storage = tphStorageObject(entity);
+  const tableRef = w.use(ctx.collectionName(entity), entityModuleSpecifier(
+    ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(storage), storage.name, ctx.extStyle,
+  ));
   const readView = isWriteThrough(entity) ? [`readView: ${fromEntity(`${camelName}View`)},`] : [];
   const insertRef = createBodySchema(entity, fromEntity, ctx.entityCreateBody);
   const updateRef = fromEntity(`${entityName}UpdateSchema`);
@@ -381,7 +385,7 @@ function writeM2mMount(
   // SOURCE's package rather than the junction/target entity's own).
   const sourcePkg = effectivePackage(source);
   const junctionTable = w.use(
-    ctx.collectionName(entry.junctionEntity),
+    ctx.collectionName(entry.junction),
     crossEntitySpecifier(ctx.outputLayout, sourcePkg, effectivePackage(entry.junction), entry.junctionEntity, ctx.extStyle),
   );
   // An M:N onto a TPH subtype traverses into its discriminator BASE's table — the
@@ -393,10 +397,10 @@ function writeM2mMount(
   // A self-join's target table IS the source table, which this file already imports from
   // the entity module; a second import of the same binding is TS2300, and a SyntaxError
   // when Node loads the module.
-  const targetTable = target === source
-    ? ctx.collectionName(source.name)
+  const targetTable = target === tphStorageObject(source)
+    ? ctx.collectionName(source)
     : w.use(
-      ctx.collectionName(target.name),
+      ctx.collectionName(target),
       crossEntitySpecifier(ctx.outputLayout, sourcePkg, effectivePackage(target), target.name, ctx.extStyle),
     );
   const mount = w.use("mountM2mRoute", httpRuntimeSpecifier("drizzle-fastify", ctx, sourcePkg));

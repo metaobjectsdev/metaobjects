@@ -190,12 +190,12 @@ class KotlinApiModelBuilder(
             )
 
             // DATA_ACCESS — the Exposed Table object the controller reads/writes through.
-            val table = KotlinNaming.tableObjectName(shortName)
+            val (tablePkg, table) = KotlinNaming.writeTableObject(obj)
             symbols.add(
                 ApiSymbol(
                     name = table,
                     kind = ApiSymbolKind.DATA_ACCESS,
-                    importLine = importLine(pkg, table),
+                    importLine = importLine(tablePkg, table),
                     signature = "object $table : Table",
                     usage = "data access — the Exposed table object (typed columns; query via transaction { })",
                     returns = "Exposed Query / ResultRow",
@@ -234,6 +234,8 @@ class KotlinApiModelBuilder(
         if (obj.subType != MetaObject.SUBTYPE_ENTITY) return false
         if (KotlinGenUtil.isAbstractEntity(obj)) return false
         if (KotlinTphPlan.isTphSubtype(obj)) return false
+        // An extended object inherits its table, which comes after its own read-only view.
+        if (obj.isWriteThrough && obj.getSources(false).none { it.isWritable }) return true
         // ADR-0039: resolving source lookup (inherited source.rdb via extends).
         val src = KotlinGenUtil.firstRdbSource(obj) ?: return false
         return src.effectiveKind == MetaSource.KIND_TABLE

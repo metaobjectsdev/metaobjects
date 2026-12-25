@@ -76,6 +76,9 @@ class MetaSource(MetaData):
         v = self.get_meta_attr(SOURCE_ATTR_ROLE)  # ADR-0039: resolving
         return v if isinstance(v, str) and v else DEFAULT_SOURCE_ROLE
 
+    def _shadow_role(self) -> str:
+        return self.role()
+
     def is_rdb(self) -> bool:
         """True when this is a ``source.rdb`` — the relational paradigm, the only one
         with a writable/read-only ``@kind``, a ``@role`` and the one-primary rule."""

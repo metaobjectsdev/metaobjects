@@ -38,6 +38,7 @@ from .naming import (
 )
 from .naming_refs import ref_target, split_child_tail
 from .shared.base_types import TYPE_IDENTITY
+from .shared_table import shared_table_base
 from .source_resolution import primary_rdb_source
 
 Json = dict[str, Any]
@@ -201,15 +202,19 @@ def build_storage(
     # Pass 1: which objects own a table, and which are only a foreign-key target.
     entities: list[tuple[MetaObject, MetaSource]] = []
     target_only: list[tuple[MetaObject, MetaSource]] = []
-    tph_members: list[tuple[MetaObject, MetaData]] = []
+    sharers: list[tuple[MetaObject, MetaData]] = []
     for obj in objects:
         base = _discriminator_base(obj)
         if base is not None and (_is_abstract(obj) or _is_tph_subtype(obj)):
-            tph_members.append((obj, base))
+            sharers.append((obj, base))
             continue
         if _is_abstract(obj):
             continue
         if not any(isinstance(c, MetaSource) and c.is_writable() for c in obj.children()):
+            continue
+        table_owner = shared_table_base(obj)
+        if table_owner is not None:
+            sharers.append((obj, table_owner))
             continue
         source = primary_rdb_source(obj)
         if source is None:
@@ -221,7 +226,7 @@ def build_storage(
             continue
         entities.append((obj, source))
     table_of: dict[int, str] = {id(o): s.physical_name() for o, s in [*entities, *target_only]}
-    for m, base in tph_members:
+    for m, base in sharers:
         name = table_of.get(id(base))
         if name is not None and id(m) not in table_of:
             table_of[id(m)] = name

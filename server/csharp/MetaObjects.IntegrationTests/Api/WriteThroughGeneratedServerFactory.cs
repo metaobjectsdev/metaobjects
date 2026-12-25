@@ -9,6 +9,10 @@
 // scenario is a real generator bug (EntityGenerator / DbContextGenerator /
 // RoutesGenerator), never fixed by hand-editing emitted code.
 //
+// The same server runs the extended/ corpus (`extended: true`): Order, and OrderListing,
+// which extends Order and adds only a view, so both are stored in one table. That corpus
+// commits its schema, produced by TypeScript.
+//
 // Mirrors M2mGeneratedServerFactory; provisions the tables + view via WriteThroughFixture.
 
 using MetaObjects.Meta;
@@ -33,25 +37,34 @@ internal sealed class WriteThroughGeneratedServerFactory : IAsyncDisposable
     private const string GeneratedNamespace = "MetaObjects.ApiContract.WriteThroughGenerated";
 
     // Compiled once per test run: every scenario still boots a fresh host over a fresh database.
-    private static readonly Lazy<(Assembly Assembly, IReadOnlyList<string> EntityNames)> Compiled = new(CompileGeneratedServer);
+    private static readonly Lazy<(Assembly Assembly, IReadOnlyList<string> EntityNames)> Compiled =
+        new(() => CompileGeneratedServer(ApiContractCorpusPaths.WriteThroughMetaJson));
+    private static readonly Lazy<(Assembly Assembly, IReadOnlyList<string> EntityNames)> CompiledExtended =
+        new(() => CompileGeneratedServer(ApiContractCorpusPaths.ExtendedMetaJson));
 
     private readonly PostgresContainer _pg;
     private readonly WebApplication _app;
+    private readonly bool _extended;
 
     public string BaseUrl { get; }
 
-    private WriteThroughGeneratedServerFactory(PostgresContainer pg, WebApplication app, string baseUrl)
+    private WriteThroughGeneratedServerFactory(PostgresContainer pg, WebApplication app, string baseUrl, bool extended)
     {
         _pg = pg;
         _app = app;
         BaseUrl = baseUrl;
+        _extended = extended;
     }
 
-    public static async Task<WriteThroughGeneratedServerFactory> StartAsync(PostgresContainer pg)
+    public static async Task<WriteThroughGeneratedServerFactory> StartAsync(PostgresContainer pg, bool extended = false)
     {
-        await WriteThroughFixture.ProvisionSchemaAsync(pg.ConnectionString);
+        if (extended)
+            await ScenarioEngine.Postgres.ExecuteScriptAsync(
+                pg.ConnectionString, await File.ReadAllTextAsync(ApiContractCorpusPaths.ExtendedSchemaSql));
+        else
+            await WriteThroughFixture.ProvisionSchemaAsync(pg.ConnectionString);
 
-        var (assembly, entityNames) = Compiled.Value;
+        var (assembly, entityNames) = (extended ? CompiledExtended : Compiled).Value;
         var dbContextType = MetaObjects.IntegrationTests.GeneratedTypes.Find(assembly, $"{GeneratedNamespace}.AppDbContext")
             ?? throw new InvalidOperationException("generated AppDbContext type not found");
 
@@ -73,11 +86,12 @@ internal sealed class WriteThroughGeneratedServerFactory : IAsyncDisposable
         }
 
         await app.StartAsync();
-        return new WriteThroughGeneratedServerFactory(pg, app, LoopbackKestrel.BoundUrl(app));
+        return new WriteThroughGeneratedServerFactory(pg, app, LoopbackKestrel.BoundUrl(app), extended);
     }
 
-    public async Task ApplySeedAsync() =>
-        await WriteThroughFixture.ApplySeedAsync(_pg.ConnectionString, ApiContractCorpusPaths.WriteThroughSeedFile);
+    public Task ApplySeedAsync() => _extended
+        ? ReportFixture.ApplySeedAsync(_pg.ConnectionString, ApiContractCorpusPaths.ExtendedSeedFile)
+        : WriteThroughFixture.ApplySeedAsync(_pg.ConnectionString, ApiContractCorpusPaths.WriteThroughSeedFile);
 
     public async ValueTask DisposeAsync()
     {
@@ -85,9 +99,9 @@ internal sealed class WriteThroughGeneratedServerFactory : IAsyncDisposable
         try { await _app.DisposeAsync(); } catch { /* ignored */ }
     }
 
-    private static (Assembly Assembly, IReadOnlyList<string> EntityNames) CompileGeneratedServer()
+    private static (Assembly Assembly, IReadOnlyList<string> EntityNames) CompileGeneratedServer(string metaJson)
     {
-        var loadResult = new MetaDataLoader().Load([new FileSource(ApiContractCorpusPaths.WriteThroughMetaJson)]);
+        var loadResult = new MetaDataLoader().Load([new FileSource(metaJson)]);
         // ADR-0058 — the corpus's committed naming rule, not a hardcoded default.
         loadResult.Root.PhysicalNaming = ApiContractCorpusPaths.Naming;
         loadResult.Root.WireFormat = ApiContractCorpusPaths.Wire;

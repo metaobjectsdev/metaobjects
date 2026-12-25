@@ -28,6 +28,7 @@ import { getPkInfo, getPkFields } from "@metaobjectsdev/codegen-ts/engine";
 import { findByIdFnName, listFnName, createFnName, insertPreservingFnName, updateFnName, singleRowVarName } from "@metaobjectsdev/codegen-ts/engine";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "@metaobjectsdev/codegen-ts/engine";
 import { isTphDiscriminatorBase, tphConcreteSubtypes } from "./tph-discriminator.js";
+import { tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
 import { isProjection, isWriteThrough } from "@metaobjectsdev/codegen-ts/engine";
 import { isReport } from "@metaobjectsdev/codegen-ts/engine";
 import { hasItemRoute } from "@metaobjectsdev/codegen-ts/engine";
@@ -107,7 +108,7 @@ export function writeQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContex
   // ADR-0074 — an `appendOnly` object keeps its reads and its create, and nothing changes a row.
   const changes = !isAppendOnlyObject(obj);
   const spec = entitySpecifier(obj, ctx);
-  w.use(ctx.collectionName(entityName), spec);
+  w.use(ctx.collectionName(obj), spec);
   w.useType(entityName, spec);
   if (changes) w.useType(`${entityName}Patch`, spec);
   useCreateSchemas(w, obj, ctx);
@@ -211,7 +212,7 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
 function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void {
   const entityName = obj.name;
   const viewVar = `${entityName.charAt(0).toLowerCase() + entityName.slice(1)}View`;
-  const tableVar = ctx.collectionName(entityName);
+  const tableVar = ctx.collectionName(obj);
   const singularVar = singleRowVarName(entityName, tableVar);
   const { fieldName: pkField, tsType: pkType } = getPkInfo(obj, ctx);
   const pkFields = getPkFields(obj);
@@ -222,7 +223,8 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   writeDbType(w, ctx.dialect);
   const spec = entitySpecifier(obj, ctx);
   w.use(viewVar, spec);
-  w.use(tableVar, spec);
+  // An extended object writes the table of the entity it extends, from that entity's module.
+  w.use(tableVar, entitySpecifier(tphStorageObject(obj), ctx));
   w.useType(entityName, spec);
   if (changes) w.useType(`${entityName}Patch`, spec);
   const schemas = useCreateSchemas(w, obj, ctx);

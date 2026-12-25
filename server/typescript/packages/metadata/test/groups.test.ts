@@ -267,7 +267,7 @@ metadata.root:
           - group: { name: stamps, views: [id] }
           - group: { name: list, views: [missingField, status.noSuchView, customer, stamps] }
 `);
-    expect(res.errors.map((e) => e.code)).toEqual([
+    expect(res.errors.map((e) => (e as Error & { code?: string }).code)).toEqual([
       "ERR_GROUP_VIEW_UNRESOLVED",
       "ERR_GROUP_VIEW_UNRESOLVED",
       "ERR_GROUP_VIEW_UNRESOLVED",
@@ -296,7 +296,7 @@ metadata.root:
           - field.string: x
           - group: { name: g, extends: A.g }
 `);
-    expect(cross.errors.map((e) => e.code)).toEqual(["ERR_GROUP_VIEW_UNRESOLVED"]);
+    expect(cross.errors.map((e) => (e as Error & { code?: string }).code)).toEqual(["ERR_GROUP_VIEW_UNRESOLVED"]);
     expect(cross.errors[0]!.message).toContain('"y"');
 
     const dropped = await loadYaml(`
@@ -318,7 +318,7 @@ metadata.root:
         children:
           - field.long: { name: id }
 `);
-    expect(dropped.errors.map((e) => e.code)).toEqual(["ERR_GROUP_VIEW_UNRESOLVED"]);
+    expect(dropped.errors.map((e) => (e as Error & { code?: string }).code)).toEqual(["ERR_GROUP_VIEW_UNRESOLVED"]);
     expect(dropped.errors[0]!.message).toContain('"Child"');
     expect(dropped.errors[0]!.message).toContain('"id.link"');
   });
@@ -338,7 +338,7 @@ metadata.root:
           - field.string: name
           - group: { name: list, extends: Other }
 `);
-    expect(notGroup.errors.map((e) => e.code)).toEqual(["ERR_GROUP_EXTENDS_NOT_GROUP"]);
+    expect(notGroup.errors.map((e) => (e as Error & { code?: string }).code)).toEqual(["ERR_GROUP_EXTENDS_NOT_GROUP"]);
 
     const cycle = await loadYaml(`
 metadata.root:
@@ -351,7 +351,7 @@ metadata.root:
           - group: { name: a, extends: Client.b }
           - group: { name: b, extends: Client.a }
 `);
-    expect(cycle.errors.map((e) => e.code)).toEqual(["ERR_GROUP_EXTENDS_CYCLE"]);
+    expect(cycle.errors.map((e) => (e as Error & { code?: string }).code)).toEqual(["ERR_GROUP_EXTENDS_CYCLE"]);
   });
 
   test("meta verify advisories: WARN_GROUP_REPLACES_BASE and WARN_GROUP_EMPTY", async () => {

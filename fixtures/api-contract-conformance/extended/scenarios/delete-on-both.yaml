@@ -1,0 +1,42 @@
+name: delete-on-both
+description: >
+  A delete through either object removes the one row, so the other object no longer
+  finds it.
+requests:
+  - id: extended
+    method: DELETE
+    path: /api/order_listings/100
+    expect:
+      status: 204
+      body:
+        empty: true
+  - id: base-is-gone
+    method: GET
+    path: /api/orders/100
+    expect:
+      status: 404
+      body:
+        error: not_found
+  - id: create
+    method: POST
+    path: /api/orders
+    body:
+      customerId: 1
+    expect:
+      status: 201
+      body:
+        hasId: true
+  - id: base
+    method: DELETE
+    path: /api/orders/101
+    expect:
+      status: 204
+      body:
+        empty: true
+  - id: extended-is-gone
+    method: GET
+    path: /api/order_listings/101
+    expect:
+      status: 404
+      body:
+        error: not_found

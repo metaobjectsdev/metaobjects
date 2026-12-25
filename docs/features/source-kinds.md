@@ -94,6 +94,58 @@ emitter, two hosts.
 }
 ```
 
+#### Keep the view on a second object: extend the entity
+
+When the plain entity should stay as it is, put the view and the extra fields on a second
+entity that `extends` it:
+
+```json
+{
+  "object.entity": {
+    "name": "OrderListing",
+    "extends": "Order",
+    "children": [
+      { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+      { "field.string": { "name": "customerName",
+        "children": [ { "origin.passthrough": { "@from": "Customer.name", "@via": "Order.customer" } } ] } }
+    ]
+  }
+}
+```
+
+`OrderListing` inherits its writable source, so it does not repeat `orders`. Both objects are
+served. A write to either one goes to the one table, `OrderListing` is read through its view,
+and `customerName` is read-only. `meta migrate` makes one table and one view for the pair, and
+no port's generated code declares the table twice. A model that also repeats the table on
+`OrderListing` loads and means the same.
+
+The pair shares the table only while both of these hold:
+
+- **The extending entity declares a read-only source of its own.** Without one it reads the same
+  rows as its base under a second name, and `meta migrate` refuses the pair.
+- **It stores nothing the base's table does not.** Every field it adds is derived, and it adds no
+  key, index, enforced reference or validator.
+
+It may declare an inherited field, key, index, relationship or validator again, as long as the
+column or constraint stays the same. That is how the extending entity gets its own form or grid
+view of an inherited field. Use `extends` so that the field keeps its length, column and the rest:
+
+```json
+{ "field.string": { "name": "note", "extends": "Order.note",
+  "children": [ { "view.textarea": { "name": "form" } } ] } }
+```
+
+A view, a title, a description or a filter flag never matters. An attribute that shapes the column
+or constraint does: `@column`, `@maxLength`, `@required`, `@default`, `@fields`, `@onDelete` and
+the like, the subtype, `isArray` and a field's validators. When one differs, `meta migrate` refuses
+the pair with `ERR_DUPLICATE_SQL_NAME` and says what differs, for example
+`field "note": @maxLength is 10 on acme::OrderListing and 200 on acme::Order`. Declare the storage
+on the base, or give the extending entity a table of its own.
+
+Two entities on one table that do not extend one another are still refused the same way, and an
+object with no writable source, own or inherited, is still refused at load
+(`ERR_SOURCE_NO_PRIMARY`). `fixtures/shared-table-conformance/` holds the cases every port answers.
+
 A derived field must be **providable** — a read-capable source must be able to carry it. A
 derived field on a table-only entity (no read source) is a load error
 (`ERR_DERIVED_FIELD_NO_READ_SOURCE`), with one exception: an entity's `origin.first` or
@@ -291,7 +343,7 @@ An entity may have multiple `source.rdb` children. `@role` is exactly
 members are retired, reserved-not-registered; a role member re-enters the
 registry only when a shipping consumer dispatches on it). Exactly one source
 must carry `@role: "primary"` (`primary` is also the default when `@role` is
-omitted); every additional source is `@role: "replica"` — typically a
+omitted), and an entity that declares only a `replica` may inherit it from the entity it extends; every additional source is `@role: "replica"` — typically a
 read-replica or the read-only view of an entity read-view (#214). `@role` is a
 **designation**, not a routing mechanism: consumers test "is this the primary?"
 — writes go to the primary source and reads to a read-only-kind replica — and

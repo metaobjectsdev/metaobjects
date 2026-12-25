@@ -4040,7 +4040,8 @@ def _format_reference_candidates(candidates: list[MetaData]) -> str:
 # rule are rdb-only: a document or search source is never a relational primary.
 #   - 0 sources total → skip (object is not persisted).
 #   - exactly 1 primary → OK.
-#   - 0 primaries → ERR_SOURCE_NO_PRIMARY.
+#   - 0 primaries → ERR_SOURCE_NO_PRIMARY, unless the object is an entity that inherits a
+#     writable primary (it extends a stored entity and adds only a read-only source).
 #   - >1 primaries → ERR_SOURCE_MULTIPLE_PRIMARY.
 
 
@@ -4068,7 +4069,14 @@ def _validate_one_primary_source(
             if isinstance(s, MetaSource) and s.role() == SOURCE_ROLE_PRIMARY
         )
 
-        if primary_count == 0:
+        # ADR-0039 resolving: an entity that adds only a read-only source to the stored
+        # entity it extends is written through the inherited table.
+        inherits_table = node.sub_type == OBJECT_SUBTYPE_ENTITY and any(
+            isinstance(c, MetaSource) and c.is_writable() and c.role() == SOURCE_ROLE_PRIMARY
+            for c in node.children()
+        )
+
+        if primary_count == 0 and not inherits_table:
             errors.append(
                 MetaError(
                     f"{_node_label(node)} declares {len(sources)} source(s) but "
