@@ -261,6 +261,12 @@ Everything else keeps resolving from the public registry — verified: `zod` and
 still come from npmjs.org and pypi.org while the vendor packages come from the pre-release
 registry.
 
+`@metaobjectsdev/admin-css`, `admin-react` and `admin-tokens` have their own version line, so no
+candidate holds them and `link` never pins them to one. An `.npmrc` can only redirect the whole
+scope, so where a project uses them `link` also points them at their public tarballs, through
+`overrides` (`resolutions` for Yarn) in the install root's `package.json`. `unlink` takes that out
+again. pnpm reads its overrides elsewhere: `link` prints what to add there.
+
 `link` does not configure Cargo: a Rust consumer adds the registry by hand, as [§2a Rust](#rust) shows.
 
 Everything it writes is delimited by managed markers, so `unlink` removes exactly what

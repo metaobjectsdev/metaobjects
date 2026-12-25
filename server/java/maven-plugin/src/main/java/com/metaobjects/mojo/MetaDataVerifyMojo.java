@@ -5,6 +5,7 @@ import com.metaobjects.config.Dependencies;
 import com.metaobjects.config.NeutralConfig;
 import com.metaobjects.config.WireFormat;
 import com.metaobjects.generator.Generator;
+import com.metaobjects.generator.GeneratorSuite;
 import com.metaobjects.generator.GeneratorBase;
 import com.metaobjects.generator.util.GeneratedFileWriter;
 import com.metaobjects.generator.util.HashManifest;
@@ -201,6 +202,9 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
 
     /** The process environment, overridable so a test can set a variable. */
     String getEnv(String name) { return System.getenv(name); }
+
+    /** The system temp dir. Overridable so a test can point the render temp dir at its own folder. */
+    Path systemTempDir() { return Path.of(System.getProperty("java.io.tmpdir")); }
 
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
@@ -574,7 +578,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
         MetaDataLoader loader = createLoader(projectClassLoader);
         // The same model refusals the generate goal makes before any generator runs: a model
         // gen refuses must not verify clean.
-        MetaDataGeneratorMojo.refuseModelCollisions(loader);
+        GeneratorSuite.refuseModelCollisions(loader);
         runFieldLintAdvisory(loader);
         int requirementErrors = runRequirementGate(loader);
 
@@ -609,7 +613,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
             if (scratch != null && !scratch.isEmpty() && Files.isDirectory(Path.of(scratch))) {
                 tempRoot = Files.createTempDirectory(Path.of(scratch), "metaobjects-verify");
             } else {
-                tempRoot = Files.createTempDirectory("metaobjects-verify");
+                tempRoot = Files.createTempDirectory(systemTempDir(), "metaobjects-verify");
             }
         } catch (IOException e) {
             throw new MojoExecutionException("Could not create temp dir for verify", e);
@@ -752,7 +756,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
                 capture.carryCommittedFiles(committedFilesBeside(
                         projectRoot.resolve(".metaobjects").resolve(".gen-state"), projectRoot, false));
             }
-            for (int i : runOrder(generatorImpls)) {
+            for (int i : GeneratorSuite.runOrder(generatorImpls)) {
                 Generator gen = generatorImpls.get(i);
                 if (announce) getLog().info("MetaData Verify Mojo > Regenerating (in memory): " + gen.getClass().getName());
                 GeneratorParam param = params != null && i < params.size() ? params.get(i) : null;

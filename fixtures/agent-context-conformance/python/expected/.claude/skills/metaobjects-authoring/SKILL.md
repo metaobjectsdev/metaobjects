@@ -20,8 +20,9 @@ emits code in each language from it, and the drift gates check everything agains
 - **Adoption reverses the direction.** When working code or a populated schema already
   exists, it is the specification and the metadata reproduces it: its names, types and
   nullability. Read `references/adopting-existing-code.md` before modeling anything.
-- **Every node is `{ "<type>.<subType>": { <body> } }`.** Reserved keys (`name`, `isArray`,
-  `children`, …) are bare; every attribute is `@`-prefixed in JSON and bare in YAML.
+- **Every node is `{ "<type>.<subType>": { <body> } }`**, with no separate `subType` key.
+  Reserved keys (`name`, `isArray`, `children`, …) are bare; every attribute is `@`-prefixed
+  in JSON and bare in YAML.
 - **Never invent a subtype or attribute.** An unregistered type or subtype fails the load;
   an undeclared attribute fails `meta verify`, which loads strict, though `meta gen` does not. `meta types` says what exists; vocabulary of your own is a provider class,
   shaped by `references/semantic-modelling.md` (what a thing is, never a product or a step).
@@ -88,25 +89,11 @@ When you are about to hand-write something data-shaped, find the model for it:
 5. **Hand-write only what no construct can express**, wired to the generated types: business
    algorithms, external integrations, bespoke interactions. CRUD, validation, finders,
    relationships and derived or aggregate data are not in that group, unless the cost test
-   below says a one-off can stay hand-written.
-
-If the metadata could describe it, declare it when the cost test favours it: the shape
-is smaller declared than hand-written, it will have more than one instance, or declaring it
-buys drift protection a hand-write cannot. A one-off with none of these can stay hand-written
-(`references/model-first-rationale.md`).
-
-## Adopting onto an existing codebase: metadata follows the code
-
-Model-first is the greenfield default. When working code or a populated schema already exists
-for what you are modeling, that code is the specification and the metadata's first job is to
-reproduce it: its native types, column and table names, nullability, and the types its JSON
-writers already declare. Tune the generator to match the code before you change the code.
-`references/adopting-existing-code.md` has the rules; read it before modeling.
+   in Essentials says a one-off can stay hand-written (`references/model-first-rationale.md`).
 
 ## The fused-key encoding
 
-Every node is `{ "<type>.<subType>": { <body> } }`. The wrapper key fuses type and
-subtype; there is no separate `subType` body key.
+Single nodes in canonical JSON:
 
 ```json
 { "object.entity": { "name": "User" } }
@@ -320,18 +307,9 @@ third-party or LLM response stored verbatim, a column whose shape genuinely diff
 `participantEmails`) is a list nobody declared. A writer typed `dict[str, Preference]` whose
 `Preference` is already an `object.value` in the same repo is one line from the typed rung.
 
-```json
-{ "field.string": { "name": "relatedMemoryIds", "isArray": true } }                                // writer: list[str]
-{ "field.double": { "name": "vectorScores", "isArray": true } }                                    // writer: list[float]
-{ "field.object": { "name": "profile", "@objectRef": "InstructorProfile", "@storage": "jsonb" } }  // writer: a dataclass
-{ "field.map":    { "name": "preferences", "@objectRef": "Preference" } }                          // writer: dict[str, Preference]
-{ "field.map":    { "name": "sitePages", "@valueType": "string" } }                                // writer: Record<string, string>
-{ "field.string": { "name": "rawResponse", "@dbColumnType": "jsonb" } }                            // writer: dict[str, Any], nothing pinned
-```
-
-The objections that are not reasons to take the bag, per-port coverage, `field.map` at
-runtime, version caveats, and migrating a bag to a native array are in
-`references/json-columns.md`.
+A worked line per rung, the objections that are not reasons to take the bag, per-port
+coverage, `field.map` at runtime, version caveats, and migrating a bag to a native array are
+in `references/json-columns.md`.
 
 ## YAML sigil-free authoring + the coercion footgun
 
@@ -468,33 +446,8 @@ leaves the Java, Python or C# side, and its docs build, failing with `ERR_UNKNOW
 
 ## Requirements: a capability ledger (opt-in)
 
-`requirement.functional` and `requirement.architectural` are registered metadata types,
-declared beside the entities they describe and loaded by the same loader, available whether
-or not the project uses them yet. They record why each part of the model exists, so a field
-with no reason to exist becomes visible. Reach for them when the project needs to answer:
-
-- **"Why is this field here?"** A requirement binds a claim to a specific member.
-- **"What is broken but known?"** `@status: partial` plus `@disposition: accepted | deferred`.
-  No disposition means undecided, and `meta verify` counts those.
-- **"What have we committed to build and not built yet?"** `@status: planned`: the one status
-  where a dangling `@implementedBy` is correct. It never counts toward object coverage.
-- **"Which ticket covers this?"** `@trackedBy`.
-- **"Is this behaviour built?"** Point the claim at its transition or operation, not its table.
-
-Every requirement must be violable: if you cannot say what breaking it looks like, it is a
-description, not a requirement.
-
-A commit that adds, changes or removes behaviour updates the ledger in the same commit (the
-claim, its `@status` and `@implementedBy`), or says in the commit message why it does not:
+`requirement.functional` and `requirement.architectural` record why each part of the model
+exists, what is known to be broken and what is still to be built, beside the entities they describe.
+They are available whether or not the project uses them yet. Read `references/requirements.md`
+before writing one. A commit that changes behaviour updates the ledger in the same commit:
 `verify` checks that links resolve, not that the ledger is current.
-
-`references/requirements.md` has the full authoring rules. The shape of one node:
-
-```yaml
-- requirement.architectural:
-    name: everyStoredRowIsAddressable
-    status: live
-    statement: Every persisted row declares the identity by which it is addressed.
-    counterexample: A row that can be inserted but never pointed at.
-    implementedBy: [acme::shop::Order]
-```

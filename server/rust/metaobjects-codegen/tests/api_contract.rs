@@ -4,7 +4,7 @@
 //! every scenario), and every scenario's requests are sent to it and checked against what the
 //! scenario expects.
 //!
-//! The Rust lane runs `core` (the root corpus), `write-through`, `secret-fields`, `list-query`,
+//! The Rust lane runs `core` (the root corpus), `declared-sort`, `write-through`, `secret-fields`, `list-query`,
 //! `key-types`, `guarded` and `rules` with its settings variants. The rest are on [`LEDGER`]: what
 //! each needs is a capability the Rust port does not have yet, and `docs/ports/rust.md` lists the
 //! same set.
@@ -335,6 +335,15 @@ fn corpora() -> Vec<Corpus> {
             dir: "",
             config: Some(ROOT_CONFIG),
             scenarios: "scenarios",
+            schema: CORE_SCHEMA,
+            module: CORE_MODULE,
+            crates: &["acme_blog_store", "acme_blog_service", "acme_blog_http"],
+        },
+        Corpus {
+            tag: "declared-sort",
+            dir: "",
+            config: Some(ROOT_CONFIG),
+            scenarios: "declared-sort/scenarios",
             schema: CORE_SCHEMA,
             module: CORE_MODULE,
             crates: &["acme_blog_store", "acme_blog_service", "acme_blog_http"],
@@ -896,7 +905,11 @@ fn the_generated_transport_answers_the_shared_rest_contract() {
 
 #[test]
 fn every_sub_corpus_is_run_or_ledgered() {
-    let mut run: Vec<String> = corpora().iter().map(|c| c.dir.to_string()).collect();
+    // By scenario directory: `declared-sort` runs its own scenarios over the root model.
+    let mut run: Vec<String> = corpora()
+        .iter()
+        .filter_map(|c| c.scenarios.split('/').next().map(str::to_string))
+        .collect();
     run.extend(LEDGER.iter().map(|(d, _)| d.to_string()));
     for e in std::fs::read_dir(corpus_dir()).unwrap() {
         let e = e.unwrap();

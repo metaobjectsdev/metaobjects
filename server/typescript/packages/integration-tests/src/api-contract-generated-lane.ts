@@ -10,7 +10,7 @@
 import { describe, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { API_CONTRACT_DIR, API_CONTRACT_SCENARIOS_DIR } from "./paths.ts";
+import { API_CONTRACT_DECLARED_SORT_SCENARIOS_DIR, API_CONTRACT_DIR, API_CONTRACT_SCENARIOS_DIR } from "./paths.ts";
 import { openApiCheck, type ContractCheck } from "./api-contract-openapi-check.ts";
 import { loadScenarios, assertResponse, type ApiScenario, parseBodyExact } from "./api-contract-scenario.ts";
 import {
@@ -33,7 +33,9 @@ const contractCheck: ContractCheck = openApiCheck("blog");
 export function describeGeneratedLane(lane: GeneratedLane, label: string): void {
   for (const layout of OUTPUT_LAYOUTS) describe(`api contract conformance — TS GENERATED ${label} runner [${layout}]`, () => {
     const startPostgres = postgresFor(layout);
-    for (const scenario of loadScenarios(API_CONTRACT_SCENARIOS_DIR)) {
+    // `declared-sort/` is over the same model and seed: these routes sort on declared fields only.
+    const dirs = [API_CONTRACT_SCENARIOS_DIR, API_CONTRACT_DECLARED_SORT_SCENARIOS_DIR];
+    for (const scenario of dirs.flatMap((dir) => loadScenarios(dir))) {
       test(scenario.name, async () => {
         const pg = await startPostgres();
         let server: GeneratedServerHandle | null = null;

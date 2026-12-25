@@ -75,6 +75,10 @@ The fetcher receives `path` with the provider's `baseUrl` already prepended, att
 auth per your policy, parses JSON, and **throws on non-2xx** — the hooks depend on
 the throw for error state.
 
+The base URL is a deployment fact (a separate API host, a dev proxy, a preview
+environment), so it is supplied at runtime and not generated from the server's
+`apiPrefix`. The default `""` is right only when the server mounts at the root.
+
 ## Generated hooks (`tanstackQuery()`)
 
 Emits `<Entity>.hooks.ts` — 5 hooks for a writable entity (2 for read-only
@@ -90,6 +94,9 @@ projections):
 
 Query hooks return `UseQueryResult`; mutation hooks return `UseMutationResult` and
 invalidate the entity's query keys so lists re-fetch after writes.
+
+`routesFile({ expose })` does not change the hooks. A verb left out of `expose` has no
+generated route, so its hook works only if the application serves that path itself.
 
 ## Generated grid (`tanstackGrid()`) — **opt-in per entity**
 
@@ -126,7 +133,8 @@ entity and you get several pairs.
 ### Rendering: pair it with `tanstackGridHook()`
 
 `<EntityGrid>` is **fully controlled** — beyond `columns`/`grid`/`data` it also
-requires `rowCount`, a `state` object, and three `onChange` callbacks. Wiring that
+requires `rowCount` (`undefined`, or `0` while `isLoading` is true, means the total is
+not known yet), a `state` object, and three `onChange` callbacks. Wiring that
 by hand (sorting + pagination + column filters + the `withCount=1` query and its
 `buildFilterQs` serialization) is a page of boilerplate that the metadata already
 describes, so **`tanstackGridHook()` generates it**: add it to the config and each

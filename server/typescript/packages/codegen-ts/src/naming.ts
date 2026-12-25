@@ -127,6 +127,14 @@ export function findByIdFnName(entityName: string): string {
   return `find${entityName}ById`;
 }
 
+/**
+ * Generated read-by-unique-key helper name: `find<Entity>By<Field>[And<Field>…]`, for the fields of
+ * an `identity.secondary` in their declared order.
+ */
+export function findByKeyFnName(entityName: string, keyFields: readonly string[]): string {
+  return `find${entityName}By${keyFields.map((f) => f.charAt(0).toUpperCase() + f.slice(1)).join("And")}`;
+}
+
 /** Generated list helper name: `list<Plural>` (PascalCase plural, {@link collectionPascal}). */
 export function listFnName(entity: string | MetaData): string {
   return `list${collectionPascal(entity)}`;
@@ -260,7 +268,7 @@ export function singleRowVarName(entityName: string, collectionVarName: string):
 }
 
 /** Words a TypeScript `const` binding cannot be named (ECMAScript reserved words, strict mode included). */
-const TS_RESERVED_WORDS: ReadonlySet<string> = new Set([
+export const TS_RESERVED_WORDS: ReadonlySet<string> = new Set([
   "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete",
   "do", "else", "enum", "export", "extends", "false", "finally", "for", "function", "if", "implements",
   "import", "in", "instanceof", "interface", "let", "new", "null", "package", "private", "protected",

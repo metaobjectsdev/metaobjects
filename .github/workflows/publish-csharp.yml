@@ -38,8 +38,11 @@ jobs:
     permissions:
       id-token: write   # required: lets this job mint a GitHub OIDC token
       contents: read
+      actions: read     # reads the result of the test run
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10   # the check below compares the version commits with their parents
 
       # The tag must name the version the manifest commits: these workflows publish the
       # manifest's version whatever tag started them (scripts/check-release-tag.mjs).
@@ -47,6 +50,13 @@ jobs:
         env:
           VERSION_INPUT: ${{ github.event.inputs.version }}
         run: node scripts/check-release-tag.mjs csharp "$VERSION_INPUT"
+
+      # The tests must be green on this commit, or on the commit its version commits follow
+      # (scripts/check-release-ci.mjs, the check `bun run release` makes for npm).
+      - name: Tests are green on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-release-ci.mjs
 
       # A final version is not published while the eject pending list has entries
       # (ADR-0034 Amendment 8). A release candidate passes, which is why the `version`

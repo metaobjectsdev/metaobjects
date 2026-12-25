@@ -1,8 +1,8 @@
 //! The dependency gate (FR-023): the resolution arm of the shared
 //! `fixtures/dependency-conformance/cases.json`, ledger included. Each case resolves the
 //! same file set (or fails with the same code) as every other port, and, when it asks,
-//! loads to the same imported, selected and migrate-governed sets, the same load error and
-//! the same requirement ledger.
+//! loads to the same imported, selected and migrate-governed sets, the same load error, the
+//! same requirement ledger and the same rules findings.
 //!
 //! The check arm (`expectCheck`, `cargo meta verify --deps`) runs the same cases through
 //! `check_dependencies`: one status per declared dependency. Python, Java and C#
@@ -21,6 +21,8 @@ use metaobjects::loader::{LoadResult, Loader};
 use metaobjects::naming::NamingRegistry;
 use metaobjects::parser::TYPE_OBJECT;
 use metaobjects::providers::default_registry;
+use metaobjects::rules_check::check_rules;
+use metaobjects::validate::util::ObjectIndex;
 use serde_json::Value;
 
 fn corpus_dir() -> PathBuf {
@@ -245,6 +247,42 @@ fn run_case(case: &Value) -> Result<(), String> {
         }
     }
 
+    // The rules arm (ADR-0066): the permission-name check judges only what the project owns, so
+    // a dependency's operation or derived command is never reported.
+    if let Some(expected) = case.get("expectRules").and_then(Value::as_array) {
+        let result = clean_load(&collection)?;
+        let objects = ObjectIndex::build(&result.tree, result.root);
+        let rules = check_rules(
+            &result.tree,
+            result.root,
+            &objects,
+            &collection.config.rules,
+        );
+        let mut actual: Vec<[String; 4]> = rules
+            .diagnostics
+            .iter()
+            .map(|d| {
+                [
+                    d.severity.as_str().to_string(),
+                    d.code.to_string(),
+                    d.path.clone(),
+                    d.message.clone(),
+                ]
+            })
+            .collect();
+        let mut expected: Vec<[String; 4]> = expected
+            .iter()
+            .map(|d| {
+                ["severity", "code", "path", "message"].map(|k| d[k].as_str().unwrap().to_string())
+            })
+            .collect();
+        actual.sort();
+        expected.sort();
+        if actual != expected {
+            return Err(format!("rules {actual:?} != expected {expected:?}"));
+        }
+    }
+
     if let Some(code) = case.get("expectLoadError").and_then(Value::as_str) {
         let result = load(&collection);
         // The loader's own errors come first; the ownership refusal runs only after a clean
@@ -289,9 +327,9 @@ fn every_resolution_case_resolves_and_loads_as_in_every_port() {
         .iter()
         .filter(|c| c.get("expectCheck").is_none())
         .collect();
-    // The corpus README counts 36 resolution cases, 7 of them with a ledger arm: a silently
-    // shrunk corpus is a failed gate, not a pass.
-    assert_eq!(cases.len(), 36, "the resolution arm's case count");
+    // The corpus README counts 37 resolution cases, 7 of them with a ledger arm and 1
+    // with a rules arm: a silently shrunk corpus is a failed gate, not a pass.
+    assert_eq!(cases.len(), 37, "the resolution arm's case count");
     assert_eq!(
         cases
             .iter()
@@ -299,6 +337,14 @@ fn every_resolution_case_resolves_and_loads_as_in_every_port() {
             .count(),
         7,
         "the ledger arm's case count"
+    );
+    assert_eq!(
+        cases
+            .iter()
+            .filter(|c| c.get("expectRules").is_some())
+            .count(),
+        1,
+        "the rules arm's case count"
     );
     let failures: Vec<String> = cases
         .iter()

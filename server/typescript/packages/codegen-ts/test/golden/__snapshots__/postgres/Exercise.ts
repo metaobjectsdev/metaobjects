@@ -33,6 +33,13 @@ export const ExerciseInsertSchema = z.object({
   notes: z.string().optional(),
 });
 
+/** What a create of Exercise accepts: ExerciseInsertSchema, and an explicit null where the column may hold none. */
+export const ExerciseInsertWithNullsSchema = ExerciseInsertSchema.extend({
+  sets: ExerciseInsertSchema.shape.sets.nullable(),
+  reps: ExerciseInsertSchema.shape.reps.nullable(),
+  notes: ExerciseInsertSchema.shape.notes.nullable(),
+});
+
 export const ExerciseUpdateSchema = z.object({
   workoutId: z.number().int().optional(),
   name: z.string().min(1).max(200).optional(),

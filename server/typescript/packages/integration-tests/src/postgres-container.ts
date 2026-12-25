@@ -25,6 +25,7 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
+import { publishedPort } from "./docker-cli.ts";
 import { reaperLabelArgs } from "./test-reaper.ts";
 import { POSTGRES_DURABILITY_OFF, postgresDataDir, ramVolume, removeOnExit } from "./throwaway.ts";
 
@@ -71,7 +72,7 @@ export async function startPostgres(image = "postgres:16-alpine"): Promise<Runni
       "-p", "127.0.0.1::5432",
       image, ...POSTGRES_DURABILITY_OFF,
     ]);
-    const connectionUri = `postgres://postgres:test@127.0.0.1:${publishedPort(name, 5432)}/postgres`;
+    const connectionUri = `postgres://postgres:test@127.0.0.1:${await publishedPort(name, 5432)}/postgres`;
     await waitForPgReady(name, connectionUri);
     return { connectionUri, stop: async () => { forceRemove(); } };
   } catch (e) {
@@ -203,12 +204,4 @@ async function canConnect(uri: string): Promise<boolean> {
   } finally {
     try { await client.end(); } catch { /* ignore */ }
   }
-}
-
-/** The host port docker assigned to `containerPort` (`docker port` prints `127.0.0.1:<port>`). */
-export function publishedPort(name: string, containerPort: number): number {
-  const out = runDocker(["port", name, `${containerPort}/tcp`]);
-  const m = /:(\d+)\s*$/m.exec(out.split("\n")[0] ?? "");
-  if (m === null) throw new Error(`docker port ${name} ${containerPort}/tcp printed no port: '${out}'`);
-  return Number(m[1]);
 }

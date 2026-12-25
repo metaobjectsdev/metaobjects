@@ -673,7 +673,7 @@ outright.
 | `source-resolution-conformance` | all 30 cases |
 | `provider-composition-conformance` | all 18 cases (11 error-shape, 4 compose-load, 3 attr-ownership): the provider error codes and `ERR_REGISTRY_SEALED` through `providers::compose_registry`, a consumer provider's `extend` of a core subtype surviving a strict load, and the owner `TypeRegistry::attr_owner` and `common_attr_owner` report for each attribute (ADR-0062), from the corpus's canonical named providers (`metaobjects/tests/provider_composition_conformance.rs`) |
 | `reference-source-conformance` | all 6 cases: a `reference: true` source loads so references resolve against it, a node declared only in reference files is a reference node no generator emits, and a `template.*` declared only there is refused (`ERR_REFERENCE_SOURCE_TEMPLATE`) |
-| `dependency-conformance` | the resolution arm, all 36 cases: a declared dependency loads from its committed snapshot (`.metaobjects/deps/<name>/`), verified against `.metaobjects/deps.lock.json` (a stale, missing or mismatched snapshot is `ERR_DEPENDENCY_SNAPSHOT_STALE`), its objects are left out of generation unless `scope.include` names their package, and a new node declared into its package is refused (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`). The 7 ledger cases are asserted through `dependencies::requirement_ledger`, since the port has no requirement gate yet. The check arm, all 11 cases, through `dependency_check::check_dependencies`, the engine behind `verify --deps` |
+| `dependency-conformance` | the resolution arm, all 37 cases: a declared dependency loads from its committed snapshot (`.metaobjects/deps/<name>/`), verified against `.metaobjects/deps.lock.json` (a stale, missing or mismatched snapshot is `ERR_DEPENDENCY_SNAPSHOT_STALE`), its objects are left out of generation unless `scope.include` names their package, and a new node declared into its package is refused (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`). The rules case is asserted through `rules_check::check_rules`: a dependency's own operations and derived commands are not reported. The 7 ledger cases are asserted through `dependencies::requirement_ledger`, since the port has no requirement gate yet. The check arm, all 11 cases, through `dependency_check::check_dependencies`, the engine behind `verify --deps` |
 | `scope-conformance` | all 10 cases, through `metaobjects::scope`, the matcher `migrate.scope` is read with |
 | `shared-model-conformance` | all 15 cases (9 publish, 6 refusal), through `metaobjects::shared_model`, the engine the `shared-model` generator calls (`metaobjects/tests/shared_model_conformance.rs`) |
 | `naming-conformance` | all of it |
@@ -737,7 +737,7 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   per-entity reference page generator (`docs`, `api-docs`) and no static export of the explorer. Projections and reports get no route,
   client or commands yet, and a template over a sourceless `object.projection` payload gets no
   render function.
-- **The rest of the API-contract corpus.** The transport passes `core`, `write-through`,
+- **The rest of the API-contract corpus.** The transport passes `core`, `declared-sort`, `write-through`,
   `secret-fields`, `list-query`, `key-types`, `guarded` and `rules` with its settings variants.
   These sub-corpora are not built yet and are on the runner's ledger
   (`metaobjects-codegen/tests/api_contract.rs`): `tph` and `secret-fields/tph` (single-table
@@ -781,8 +781,16 @@ The codegen gates build generated crates under `server/rust/target/gen-check/` a
 projects under `$DEV_SCRATCH` (the system temp directory when it is unset), removing them afterwards.
 The first run downloads and builds `reqwest`, `tokio` and `clap` once per checkout; with `sccache` installed,
 other checkouts reuse those compiled crates (see [CONTRIBUTING.md](../../CONTRIBUTING.md)). When the generated crates'
-dependencies change, refresh the gate's lockfile deliberately:
-`UPDATE_GEN_LOCK=1 cargo test -p metaobjects-codegen --test compile generated_crates`.
+dependencies change, refresh the gate's lockfile deliberately. A refresh replaces the lock with
+exactly the packages the tests that pin resolved, so a package nothing uses any more drops out; the
+generated workspaces build against the committed lock as their pin, so no package version moves. It
+must run every test that pins, since each contributes its workspace's resolution. From `server/rust`:
+
+```bash
+rm -f metaobjects-codegen/tests/gen-check.lock.new
+UPDATE_GEN_LOCK=1 cargo test -p metaobjects-codegen
+mv metaobjects-codegen/tests/gen-check.lock.new metaobjects-codegen/tests/gen-check.lock
+```
 
 The repository's one pre-PR script runs the same steps, plus the `load_bench` and `gen_bench` tables
 (printed, never gated on a number):

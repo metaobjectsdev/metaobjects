@@ -23,7 +23,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -51,7 +51,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -87,7 +87,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -127,7 +127,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -183,7 +183,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/typescript.md",
-          "file": "ce0d6f79a2858198.md"
+          "file": "2bfac30ba3096b2c.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
@@ -191,7 +191,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/typescript.md",
@@ -199,7 +203,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -207,11 +211,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -231,7 +235,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "d4c544a89b02e25a.md"
+          "file": "67e7ebd7928abbf2.md"
         }
       ]
     },
@@ -253,7 +257,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -281,7 +285,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -317,7 +321,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -357,7 +361,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -413,7 +417,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/typescript.md",
-          "file": "ce0d6f79a2858198.md"
+          "file": "2bfac30ba3096b2c.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
@@ -421,7 +425,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/typescript.md",
@@ -429,7 +437,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -437,11 +445,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -461,7 +469,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "d4c544a89b02e25a.md"
+          "file": "67e7ebd7928abbf2.md"
         }
       ]
     },
@@ -485,7 +493,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -513,7 +521,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -549,7 +557,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -589,7 +597,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -645,7 +653,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/typescript.md",
-          "file": "ce0d6f79a2858198.md"
+          "file": "2bfac30ba3096b2c.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
@@ -653,7 +661,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/typescript.md",
@@ -661,11 +673,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -673,11 +685,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -697,7 +709,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "d4c544a89b02e25a.md"
+          "file": "67e7ebd7928abbf2.md"
         }
       ]
     },
@@ -721,7 +733,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -749,7 +761,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -785,7 +797,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -825,7 +837,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -881,7 +893,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/typescript.md",
-          "file": "ce0d6f79a2858198.md"
+          "file": "2bfac30ba3096b2c.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
@@ -889,7 +901,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/typescript.md",
@@ -897,11 +913,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -909,11 +925,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -933,7 +949,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "d4c544a89b02e25a.md"
+          "file": "67e7ebd7928abbf2.md"
         }
       ]
     },
@@ -958,7 +974,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -986,7 +1002,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -1022,7 +1038,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -1062,7 +1078,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1118,7 +1134,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/typescript.md",
-          "file": "ce0d6f79a2858198.md"
+          "file": "2bfac30ba3096b2c.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
@@ -1126,7 +1142,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/typescript.md",
@@ -1134,15 +1154,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -1150,11 +1170,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -1174,7 +1194,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "d4c544a89b02e25a.md"
+          "file": "67e7ebd7928abbf2.md"
         }
       ]
     },
@@ -1199,7 +1219,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -1227,7 +1247,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -1263,7 +1283,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -1303,7 +1323,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1359,7 +1379,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/typescript.md",
-          "file": "ce0d6f79a2858198.md"
+          "file": "2bfac30ba3096b2c.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
@@ -1367,7 +1387,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/typescript.md",
@@ -1375,15 +1399,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -1391,11 +1415,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -1415,7 +1439,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "d4c544a89b02e25a.md"
+          "file": "67e7ebd7928abbf2.md"
         }
       ]
     },
@@ -1439,7 +1463,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -1467,7 +1491,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -1503,7 +1527,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -1543,7 +1567,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1599,7 +1623,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/typescript.md",
-          "file": "ce0d6f79a2858198.md"
+          "file": "2bfac30ba3096b2c.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
@@ -1607,7 +1631,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/typescript.md",
@@ -1615,7 +1643,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -1623,11 +1651,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -1647,7 +1675,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "d4c544a89b02e25a.md"
+          "file": "67e7ebd7928abbf2.md"
         }
       ]
     },
@@ -1671,7 +1699,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -1699,7 +1727,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -1735,7 +1763,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -1775,7 +1803,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1831,7 +1859,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/typescript.md",
-          "file": "ce0d6f79a2858198.md"
+          "file": "2bfac30ba3096b2c.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
@@ -1839,7 +1867,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/typescript.md",
@@ -1847,7 +1879,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -1855,11 +1887,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -1879,7 +1911,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "d4c544a89b02e25a.md"
+          "file": "67e7ebd7928abbf2.md"
         }
       ]
     },
@@ -1901,7 +1933,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -1929,7 +1961,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -1969,7 +2001,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -2005,7 +2037,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2045,15 +2077,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
           "file": "e6110e3508f17516.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -2061,11 +2097,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -2085,7 +2121,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "7784e1c297d5bd66.md"
+          "file": "78fa25c616d29814.md"
         }
       ]
     },
@@ -2107,7 +2143,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -2135,7 +2171,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -2175,7 +2211,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -2211,7 +2247,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2251,15 +2287,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
           "file": "e6110e3508f17516.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -2267,11 +2307,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -2291,7 +2331,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "7784e1c297d5bd66.md"
+          "file": "78fa25c616d29814.md"
         }
       ]
     },
@@ -2315,7 +2355,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -2343,7 +2383,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -2383,7 +2423,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -2419,7 +2459,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2459,15 +2499,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
           "file": "e6110e3508f17516.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -2475,15 +2519,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -2503,7 +2547,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "ed3f011de4552087.md"
+          "file": "6cbe3f3f2de94d57.md"
         }
       ]
     },
@@ -2527,7 +2571,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -2555,7 +2599,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -2595,7 +2639,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -2631,7 +2675,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2671,15 +2715,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
           "file": "e6110e3508f17516.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -2687,15 +2735,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -2715,7 +2763,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "ed3f011de4552087.md"
+          "file": "6cbe3f3f2de94d57.md"
         }
       ]
     },
@@ -2740,7 +2788,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -2768,7 +2816,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -2808,7 +2856,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -2844,7 +2892,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2884,15 +2932,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
           "file": "e6110e3508f17516.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -2900,19 +2952,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -2932,7 +2984,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "ed3f011de4552087.md"
+          "file": "6cbe3f3f2de94d57.md"
         }
       ]
     },
@@ -2957,7 +3009,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -2985,7 +3037,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -3025,7 +3077,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -3061,7 +3113,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3101,15 +3153,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
           "file": "e6110e3508f17516.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -3117,19 +3173,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -3149,7 +3205,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "ed3f011de4552087.md"
+          "file": "6cbe3f3f2de94d57.md"
         }
       ]
     },
@@ -3173,7 +3229,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -3201,7 +3257,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -3241,7 +3297,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -3277,7 +3333,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3317,15 +3373,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
           "file": "e6110e3508f17516.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -3333,11 +3393,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -3357,7 +3417,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "ed3f011de4552087.md"
+          "file": "6cbe3f3f2de94d57.md"
         }
       ]
     },
@@ -3381,7 +3441,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -3409,7 +3469,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -3449,7 +3509,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -3485,7 +3545,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3525,15 +3585,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
           "file": "e6110e3508f17516.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -3541,11 +3605,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -3565,7 +3629,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "ed3f011de4552087.md"
+          "file": "6cbe3f3f2de94d57.md"
         }
       ]
     },
@@ -3587,7 +3651,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -3615,7 +3679,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -3651,7 +3715,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -3691,7 +3755,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3731,15 +3795,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/kotlin.md",
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -3747,11 +3815,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -3771,7 +3839,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "c6afba2c333c0215.md"
+          "file": "a8c08ee6bfaaf959.md"
         }
       ]
     },
@@ -3793,7 +3861,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -3821,7 +3889,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -3857,7 +3925,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -3897,7 +3965,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3937,15 +4005,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/kotlin.md",
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -3953,11 +4025,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -3977,7 +4049,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "c6afba2c333c0215.md"
+          "file": "a8c08ee6bfaaf959.md"
         }
       ]
     },
@@ -4001,7 +4073,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -4029,7 +4101,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -4065,7 +4137,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -4105,7 +4177,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4145,15 +4217,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/kotlin.md",
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4161,15 +4237,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -4189,7 +4265,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "873e670e9c692b6b.md"
+          "file": "1f8f1b552d05d921.md"
         }
       ]
     },
@@ -4213,7 +4289,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -4241,7 +4317,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -4277,7 +4353,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -4317,7 +4393,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4357,15 +4433,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/kotlin.md",
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4373,15 +4453,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -4401,7 +4481,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "873e670e9c692b6b.md"
+          "file": "1f8f1b552d05d921.md"
         }
       ]
     },
@@ -4426,7 +4506,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -4454,7 +4534,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -4490,7 +4570,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -4530,7 +4610,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4570,15 +4650,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/kotlin.md",
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4586,19 +4670,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -4618,7 +4702,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "873e670e9c692b6b.md"
+          "file": "1f8f1b552d05d921.md"
         }
       ]
     },
@@ -4643,7 +4727,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -4671,7 +4755,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -4707,7 +4791,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -4747,7 +4831,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4787,15 +4871,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/kotlin.md",
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4803,19 +4891,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -4835,7 +4923,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "873e670e9c692b6b.md"
+          "file": "1f8f1b552d05d921.md"
         }
       ]
     },
@@ -4859,7 +4947,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -4887,7 +4975,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -4923,7 +5011,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -4963,7 +5051,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5003,15 +5091,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/kotlin.md",
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -5019,11 +5111,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -5043,7 +5135,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "873e670e9c692b6b.md"
+          "file": "1f8f1b552d05d921.md"
         }
       ]
     },
@@ -5067,7 +5159,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -5095,7 +5187,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -5131,7 +5223,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -5171,7 +5263,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5211,15 +5303,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/kotlin.md",
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -5227,11 +5323,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -5251,7 +5347,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "873e670e9c692b6b.md"
+          "file": "1f8f1b552d05d921.md"
         }
       ]
     },
@@ -5273,7 +5369,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -5301,7 +5397,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -5341,7 +5437,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -5377,7 +5473,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5389,7 +5485,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/csharp.md",
-          "file": "adc0f431bc0ad8b7.md"
+          "file": "29ce2845f22a179f.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/dependencies-and-shared-models.md",
@@ -5417,15 +5513,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/csharp.md",
           "file": "056f531023e61b53.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -5433,11 +5533,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -5457,7 +5557,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "37335fd1a1fa5feb.md"
+          "file": "15409936173dd763.md"
         }
       ]
     },
@@ -5479,7 +5579,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -5507,7 +5607,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -5547,7 +5647,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -5583,7 +5683,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5595,7 +5695,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/csharp.md",
-          "file": "adc0f431bc0ad8b7.md"
+          "file": "29ce2845f22a179f.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/dependencies-and-shared-models.md",
@@ -5623,15 +5723,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/csharp.md",
           "file": "056f531023e61b53.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -5639,11 +5743,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -5663,7 +5767,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "37335fd1a1fa5feb.md"
+          "file": "15409936173dd763.md"
         }
       ]
     },
@@ -5687,7 +5791,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -5715,7 +5819,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -5755,7 +5859,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -5791,7 +5895,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5803,7 +5907,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/csharp.md",
-          "file": "adc0f431bc0ad8b7.md"
+          "file": "29ce2845f22a179f.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/dependencies-and-shared-models.md",
@@ -5831,15 +5935,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/csharp.md",
           "file": "056f531023e61b53.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -5847,15 +5955,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -5875,7 +5983,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "0b857a29e6e6e5fc.md"
+          "file": "cd9703d9dbd8eb3d.md"
         }
       ]
     },
@@ -5899,7 +6007,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -5927,7 +6035,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -5967,7 +6075,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -6003,7 +6111,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6015,7 +6123,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/csharp.md",
-          "file": "adc0f431bc0ad8b7.md"
+          "file": "29ce2845f22a179f.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/dependencies-and-shared-models.md",
@@ -6043,15 +6151,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/csharp.md",
           "file": "056f531023e61b53.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6059,15 +6171,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -6087,7 +6199,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "0b857a29e6e6e5fc.md"
+          "file": "cd9703d9dbd8eb3d.md"
         }
       ]
     },
@@ -6112,7 +6224,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -6140,7 +6252,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -6180,7 +6292,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -6216,7 +6328,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6228,7 +6340,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/csharp.md",
-          "file": "adc0f431bc0ad8b7.md"
+          "file": "29ce2845f22a179f.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/dependencies-and-shared-models.md",
@@ -6256,15 +6368,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/csharp.md",
           "file": "056f531023e61b53.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6272,19 +6388,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -6304,7 +6420,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "0b857a29e6e6e5fc.md"
+          "file": "cd9703d9dbd8eb3d.md"
         }
       ]
     },
@@ -6329,7 +6445,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -6357,7 +6473,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -6397,7 +6513,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -6433,7 +6549,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6445,7 +6561,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/csharp.md",
-          "file": "adc0f431bc0ad8b7.md"
+          "file": "29ce2845f22a179f.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/dependencies-and-shared-models.md",
@@ -6473,15 +6589,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/csharp.md",
           "file": "056f531023e61b53.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6489,19 +6609,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -6521,7 +6641,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "0b857a29e6e6e5fc.md"
+          "file": "cd9703d9dbd8eb3d.md"
         }
       ]
     },
@@ -6545,7 +6665,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -6573,7 +6693,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -6613,7 +6733,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -6649,7 +6769,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6661,7 +6781,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/csharp.md",
-          "file": "adc0f431bc0ad8b7.md"
+          "file": "29ce2845f22a179f.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/dependencies-and-shared-models.md",
@@ -6689,15 +6809,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/csharp.md",
           "file": "056f531023e61b53.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6705,11 +6829,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -6729,7 +6853,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "0b857a29e6e6e5fc.md"
+          "file": "cd9703d9dbd8eb3d.md"
         }
       ]
     },
@@ -6753,7 +6877,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -6781,7 +6905,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -6821,7 +6945,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -6857,7 +6981,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6869,7 +6993,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/csharp.md",
-          "file": "adc0f431bc0ad8b7.md"
+          "file": "29ce2845f22a179f.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/dependencies-and-shared-models.md",
@@ -6897,15 +7021,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/csharp.md",
           "file": "056f531023e61b53.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6913,11 +7041,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -6937,7 +7065,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "0b857a29e6e6e5fc.md"
+          "file": "cd9703d9dbd8eb3d.md"
         }
       ]
     },
@@ -6959,7 +7087,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -6987,7 +7115,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -7023,7 +7151,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -7063,7 +7191,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7103,7 +7231,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/python.md",
@@ -7111,7 +7243,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -7119,11 +7251,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -7143,7 +7275,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b0c90105f628fffc.md"
+          "file": "764952069a9e2d6a.md"
         }
       ]
     },
@@ -7165,7 +7297,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -7193,7 +7325,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -7229,7 +7361,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -7269,7 +7401,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7309,7 +7441,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/python.md",
@@ -7317,7 +7453,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -7325,11 +7461,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -7349,7 +7485,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b0c90105f628fffc.md"
+          "file": "764952069a9e2d6a.md"
         }
       ]
     },
@@ -7373,7 +7509,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -7401,7 +7537,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -7437,7 +7573,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -7477,7 +7613,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7517,7 +7653,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/python.md",
@@ -7525,7 +7665,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -7533,15 +7673,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -7561,7 +7701,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6a160ac5a9c95e0a.md"
+          "file": "f0254642e5e3ae6f.md"
         }
       ]
     },
@@ -7585,7 +7725,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -7613,7 +7753,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -7649,7 +7789,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -7689,7 +7829,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7729,7 +7869,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/python.md",
@@ -7737,7 +7881,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -7745,15 +7889,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -7773,7 +7917,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6a160ac5a9c95e0a.md"
+          "file": "f0254642e5e3ae6f.md"
         }
       ]
     },
@@ -7798,7 +7942,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -7826,7 +7970,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -7862,7 +8006,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -7902,7 +8046,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7942,7 +8086,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/python.md",
@@ -7950,7 +8098,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -7958,19 +8106,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -7990,7 +8138,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6a160ac5a9c95e0a.md"
+          "file": "f0254642e5e3ae6f.md"
         }
       ]
     },
@@ -8015,7 +8163,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -8043,7 +8191,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -8079,7 +8227,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -8119,7 +8267,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8159,7 +8307,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/python.md",
@@ -8167,7 +8319,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -8175,19 +8327,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -8207,7 +8359,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6a160ac5a9c95e0a.md"
+          "file": "f0254642e5e3ae6f.md"
         }
       ]
     },
@@ -8231,7 +8383,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -8259,7 +8411,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -8295,7 +8447,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -8335,7 +8487,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8375,7 +8527,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/python.md",
@@ -8383,7 +8539,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -8391,11 +8547,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -8415,7 +8571,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6a160ac5a9c95e0a.md"
+          "file": "f0254642e5e3ae6f.md"
         }
       ]
     },
@@ -8439,7 +8595,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -8467,7 +8623,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -8503,7 +8659,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -8543,7 +8699,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8583,7 +8739,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/python.md",
@@ -8591,7 +8751,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -8599,11 +8759,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -8623,7 +8783,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6a160ac5a9c95e0a.md"
+          "file": "f0254642e5e3ae6f.md"
         }
       ]
     },
@@ -8645,7 +8805,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -8673,7 +8833,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -8709,7 +8869,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -8745,7 +8905,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8781,19 +8941,23 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -8813,7 +8977,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "8f31ccc1cf060442.md"
+          "file": "0c1bd9068a51661a.md"
         }
       ]
     },
@@ -8835,7 +8999,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -8863,7 +9027,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -8899,7 +9063,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -8935,7 +9099,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8971,19 +9135,23 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -9003,7 +9171,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "8f31ccc1cf060442.md"
+          "file": "0c1bd9068a51661a.md"
         }
       ]
     },
@@ -9027,7 +9195,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -9055,7 +9223,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -9091,7 +9259,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -9127,7 +9295,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9163,23 +9331,27 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -9199,7 +9371,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6d908ba74177d3c0.md"
+          "file": "457f58a0ffffb4c8.md"
         }
       ]
     },
@@ -9223,7 +9395,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -9251,7 +9423,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -9287,7 +9459,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -9323,7 +9495,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9359,23 +9531,27 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -9395,7 +9571,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6d908ba74177d3c0.md"
+          "file": "457f58a0ffffb4c8.md"
         }
       ]
     },
@@ -9420,7 +9596,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -9448,7 +9624,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -9484,7 +9660,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -9520,7 +9696,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9556,27 +9732,31 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -9596,7 +9776,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6d908ba74177d3c0.md"
+          "file": "457f58a0ffffb4c8.md"
         }
       ]
     },
@@ -9621,7 +9801,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -9649,7 +9829,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -9685,7 +9865,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -9721,7 +9901,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9757,27 +9937,31 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -9797,7 +9981,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6d908ba74177d3c0.md"
+          "file": "457f58a0ffffb4c8.md"
         }
       ]
     },
@@ -9821,7 +10005,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -9849,7 +10033,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -9885,7 +10069,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -9921,7 +10105,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9957,19 +10141,23 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -9989,7 +10177,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6d908ba74177d3c0.md"
+          "file": "457f58a0ffffb4c8.md"
         }
       ]
     },
@@ -10013,7 +10201,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -10041,7 +10229,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -10077,7 +10265,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/metadata-dependencies.md",
@@ -10113,7 +10301,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10149,19 +10337,23 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -10181,7 +10373,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6d908ba74177d3c0.md"
+          "file": "457f58a0ffffb4c8.md"
         }
       ]
     },
@@ -10204,7 +10396,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -10236,7 +10428,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -10276,7 +10468,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -10316,7 +10508,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10360,7 +10552,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
@@ -10371,8 +10563,12 @@
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -10384,11 +10580,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -10408,7 +10604,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "e580e51c8c183ed0.md"
+          "file": "b6bac9316662eaed.md"
         }
       ]
     },
@@ -10431,7 +10627,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -10463,7 +10659,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -10503,7 +10699,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -10543,7 +10739,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10587,7 +10783,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
@@ -10598,8 +10794,12 @@
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -10611,11 +10811,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -10635,7 +10835,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "e580e51c8c183ed0.md"
+          "file": "b6bac9316662eaed.md"
         }
       ]
     },
@@ -10660,7 +10860,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -10692,7 +10892,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -10732,7 +10932,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -10772,7 +10972,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10816,7 +11016,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
@@ -10827,8 +11027,12 @@
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -10840,15 +11044,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -10868,7 +11072,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "4c66053f81dea281.md"
+          "file": "d8ab6a48ec4f30ae.md"
         }
       ]
     },
@@ -10893,7 +11097,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -10925,7 +11129,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -10965,7 +11169,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -11005,7 +11209,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11049,7 +11253,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
@@ -11060,8 +11264,12 @@
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -11073,15 +11281,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -11101,7 +11309,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "4c66053f81dea281.md"
+          "file": "d8ab6a48ec4f30ae.md"
         }
       ]
     },
@@ -11127,7 +11335,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -11159,7 +11367,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -11199,7 +11407,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -11239,7 +11447,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11283,7 +11491,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
@@ -11294,8 +11502,12 @@
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -11307,19 +11519,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -11339,7 +11551,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "4c66053f81dea281.md"
+          "file": "d8ab6a48ec4f30ae.md"
         }
       ]
     },
@@ -11365,7 +11577,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -11397,7 +11609,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -11437,7 +11649,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -11477,7 +11689,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11521,7 +11733,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
@@ -11532,8 +11744,12 @@
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -11545,19 +11761,19 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
-          "file": "1ed66f8d84192ee1.md"
+          "file": "f93662fe32a81931.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
-          "file": "930156daf0efbdb6.md"
+          "file": "6fede7495f3456d0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -11577,7 +11793,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "4c66053f81dea281.md"
+          "file": "d8ab6a48ec4f30ae.md"
         }
       ]
     },
@@ -11602,7 +11818,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -11634,7 +11850,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -11674,7 +11890,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -11714,7 +11930,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11758,7 +11974,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
@@ -11769,8 +11985,12 @@
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -11782,11 +12002,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -11806,7 +12026,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "4c66053f81dea281.md"
+          "file": "d8ab6a48ec4f30ae.md"
         }
       ]
     },
@@ -11831,7 +12051,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "c7409d6b5d7b0f5a.md"
+          "file": "61f7bdfb72119b86.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -11863,7 +12083,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "51559c42da3d37af.md"
+          "file": "4a9cfbc64e4f9051.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -11903,7 +12123,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/json-columns.md",
-          "file": "e63b95a2d2c3a95c.md"
+          "file": "4a666fb98eaeee16.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/kotlin-providers.md",
@@ -11943,7 +12163,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6cb6f01bf3996438.md"
+          "file": "f180e5bf53092e13.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11987,7 +12207,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
-          "file": "dba8a4cf627beb17.md"
+          "file": "27698f4bd950e5e1.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/references/java.md",
@@ -11998,8 +12218,12 @@
           "file": "40403d7555046efd.md"
         },
         {
+          "path": ".claude/skills/metaobjects-prompts/references/payload-example.md",
+          "file": "bc38d2f780d306b8.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "e2075841447be9ba.md"
+          "file": "195cff01b93b2178.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -12011,11 +12235,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "05e6f4c6679c8097.md"
+          "file": "e91f26c6e6ea5a59.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
-          "file": "a1856a49074e0efa.md"
+          "file": "3d6d74bb962175cd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
@@ -12035,7 +12259,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "4c66053f81dea281.md"
+          "file": "d8ab6a48ec4f30ae.md"
         }
       ]
     }

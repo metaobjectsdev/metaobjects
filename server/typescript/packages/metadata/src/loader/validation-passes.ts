@@ -462,8 +462,11 @@ export function validateTemplatePayloadRefs(root: MetaData): ParseError[] {
 // ERR_UNRESOLVED_OBJECT_REF / ERR_INVALID_ORIGIN / ERR_INVALID_TEMPLATE).
 
 // ---------------------------------------------------------------------------
-// @filterable without index validation
+// @filterable / @sortable without index validation
 // ---------------------------------------------------------------------------
+// Indexed means: part of an identity, or the first field of an index.lookup (a later field of
+// one does not help a query that names it alone). `@db.indexed: true` silences the warning; it
+// creates no index, so the message does not suggest it.
 
 export function validateFilterableHasIndex(root: MetaData): string[] {
   const warnings: string[] = [];
@@ -472,7 +475,7 @@ export function validateFilterableHasIndex(root: MetaData): string[] {
     // Use children() so inherited fields and identities (via extends:/super:)
     // are included when checking filterable-without-index.
     const effective = obj.children();
-    // Build the set of field names that are part of any identity on this object.
+    // Build the set of field names an identity or an index.lookup serves.
     const indexedFieldNames = new Set<string>();
     for (const identity of effective.filter((c) => c.type === TYPE_IDENTITY)) {
       // ADR-0039: resolving — an identity may inherit @fields via extends.
@@ -483,18 +486,25 @@ export function validateFilterableHasIndex(root: MetaData): string[] {
         for (const name of fields) if (typeof name === "string") indexedFieldNames.add(name);
       }
     }
+    for (const index of effective.filter((c) => c.type === TYPE_INDEX)) {
+      // ADR-0039: resolving — an index may inherit @fields via extends.
+      const fields = index.attr(IDENTITY_ATTR_FIELDS);
+      const leading: unknown = Array.isArray(fields) ? fields[0] : typeof fields === "string" ? fields.split(",")[0] : undefined;
+      if (typeof leading === "string") indexedFieldNames.add(leading.trim());
+    }
 
     for (const field of effective.filter((c) => c.type === TYPE_FIELD)) {
-      // ADR-0039: resolving — a concrete field may inherit @filterable via extends.
-      const filterable = field.attr(FIELD_ATTR_FILTERABLE);
-      if (filterable !== true) continue;
+      // ADR-0039: resolving — a concrete field may inherit either mark via extends.
+      const filterable = field.attr(FIELD_ATTR_FILTERABLE) === true;
+      if (!filterable && field.attr(FIELD_ATTR_SORTABLE) !== true) continue;
+      const [mark, use] = filterable ? [FIELD_ATTR_FILTERABLE, "Filtering"] : [FIELD_ATTR_SORTABLE, "Sorting"];
       // ADR-0039: resolving — a concrete field may inherit @db.indexed via extends.
       if (field.attr(FIELD_ATTR_DB_INDEXED) === true) continue;
       if (indexedFieldNames.has(field.name)) continue;
       warnings.push(
-        `[filterable-without-index] field "${obj.name}.${field.name}" has @filterable: true but is not ` +
-        `part of any identity. Filtering on this field will sequential-scan. Add @db.indexed: true ` +
-        `to the field (when supported), or remove @filterable: true.`,
+        `[filterable-without-index] field "${obj.name}.${field.name}" has @${mark}: true but is not ` +
+        `part of any identity and leads no index.lookup. ${use} on this field will sequential-scan. ` +
+        `Add an index.lookup whose first field is this one, or remove @${mark}: true.`,
       );
     }
   }

@@ -5,7 +5,13 @@
 import { eq, inArray } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { z } from "zod";
-import { type Exercise, ExerciseInsertSchema, type ExercisePatch, ExerciseUpdateSchema, exercises } from "./Exercise";
+import {
+  type Exercise,
+  ExerciseInsertWithNullsSchema,
+  type ExercisePatch,
+  ExerciseUpdateSchema,
+  exercises,
+} from "./Exercise";
 
 type Db = BaseSQLiteDatabase<"sync" | "async", unknown, Record<string, unknown>>;
 
@@ -25,8 +31,8 @@ export async function listExercises(db: Db, opts?: { limit?: number; offset?: nu
   return q;
 }
 
-export async function createExercise(db: Db, data: z.input<typeof ExerciseInsertSchema>): Promise<Exercise> {
-  const validated = ExerciseInsertSchema.parse(data);
+export async function createExercise(db: Db, data: z.input<typeof ExerciseInsertWithNullsSchema>): Promise<Exercise> {
+  const validated = ExerciseInsertWithNullsSchema.parse(data);
   const [exercise] = await db.insert(exercises).values(validated).returning();
   return exercise!;
 }

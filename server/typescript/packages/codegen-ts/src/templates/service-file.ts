@@ -19,7 +19,7 @@
 
 import { TYPE_FIELD, crudPermission, resolveColumnName, type MetaObject, type TenantScopedClass } from "@metaobjectsdev/metadata";
 import { pkInfoOf } from "../pk-resolver.js";
-import { hasInsertRefinements } from "./zod-validators.js";
+import { createBodySchema, createTakesNull, hasInsertRefinements } from "./zod-validators.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { withExtIfRelative, type RenderContext } from "../render-context.js";
 import { decimalColumnsMembers, knownFieldsMembers, paginationMembers, restPath, writeDeniedColumnsMembers } from "../api-surface.js";
@@ -272,6 +272,19 @@ function createInputType(w: TsWriter, e: ServiceEntity, path: string, ctx: Rende
   return e.discriminator === undefined ? create : `Omit<${create}, ${str(e.discriminator.field)}>`;
 }
 
+/** What a create accepts: {@link createInputType}, and null where the contract's schema takes one. Hooks
+ *  are the project's code, so they keep the plain type. */
+function createBodyType(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderContext): string {
+  if (!createAcceptsNull(e.obj, ctx)) return createInputType(w, e, path, ctx);
+  const schema = w.useType(`${e.obj.name}InsertWithNullsSchema`, modulesOf(path, e.obj, ctx).contract);
+  return `${w.useType("z", "zod")}.input<typeof ${schema}>`;
+}
+
+/** Whether `obj`'s contract module declares a create schema that takes null. */
+function createAcceptsNull(obj: MetaObject, ctx: RenderContext): boolean {
+  return ctx.contractCreateBody !== false && createTakesNull(obj);
+}
+
 /** The discriminator condition of a single-table subtype's operations, or undefined. */
 function scopeExpr(w: TsWriter, e: ServiceEntity, table: string, runtime: string): string | undefined {
   if (e.discriminator === undefined) return undefined;
@@ -478,16 +491,13 @@ function renderOperation(
     w.blank();
     if (op === "create") {
       const insertRow = w.use("insertRow", runtime);
-      // A single-table subtype's body omits the discriminator: the path names the subtype. One with
-      // cross-field rules has a refined schema, which Zod will not `.omit()`: its entity module
-      // exports the discriminator-less body schema instead.
-      const schema =
-        disc === undefined
-          ? w.use(`${name}InsertSchema`, mods.contract)
-          : hasInsertRefinements(obj)
-            ? w.use(`${name}InsertBodySchema`, mods.entity)
-            : `${w.use(`${name}InsertSchema`, mods.contract)}.omit({ ${disc.field}: true })`;
-      const input = createInputType(w, e, path, ctx);
+      // The contract's create schema. A single-table subtype's omits the discriminator: the path names
+      // the subtype. A refined one's comes from the entity module when the contract writes no
+      // null-taking body.
+      const takesNull = createAcceptsNull(obj, ctx);
+      const schemaModule = !takesNull && disc !== undefined && hasInsertRefinements(obj) ? mods.entity : mods.contract;
+      const schema = createBodySchema(obj, (n) => w.use(n, schemaModule), takesNull);
+      const input = createBodyType(w, e, path, ctx);
       w.doc(
         ...(tx
           ? [
@@ -504,7 +514,9 @@ function renderOperation(
           emitGuard("tx");
           if (tx) {
             w.line(`const ctx = ${contextCall(w, runtime, tenancy !== undefined)};`);
-            w.line(`const given = (await deps.hooks?.before${toPascalCase(fn)}?.(input, ctx)) ?? input;`);
+            if (takesNull) w.line("// The hook sees the input before it is validated, so a null may still be in it.");
+            const hookInput = takesNull ? `input as ${createInputType(w, e, path, ctx)}` : "input";
+            w.line(`const given = (await deps.hooks?.before${toPascalCase(fn)}?.(${hookInput}, ctx)) ?? input;`);
           } else w.line("const given = input;");
           w.line(`const values: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
           if (disc !== undefined) w.line(`values[${str(disc.field)}] = ${str(disc.value)};`);
@@ -1108,7 +1120,7 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
         calls.push(`${o.get}: (id, opts) => ${o.get}(deps, id, opts),`);
       }
       if (e.verbs.includes("create")) {
-        w.line(`${o.create}(input: ${createInputType(w, e, path, ctx)}, opts?: ${opOptions}): Promise<${opResult}<${row}>>;`);
+        w.line(`${o.create}(input: ${createBodyType(w, e, path, ctx)}, opts?: ${opOptions}): Promise<${opResult}<${row}>>;`);
         calls.push(`${o.create}: (input, opts) => ${o.create}(deps, input, opts),`);
       }
       if (e.verbs.includes("update")) {
@@ -1373,7 +1385,7 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
           w.line(`${app}.post(${str(`${e.path}/:id/${t}`)}, ro, ${handler});`);
         }
         if (e.verbs.includes("create")) {
-          const create = createInputType(w, e, path, ctx);
+          const create = createBodyType(w, e, path, ctx);
           w.line(`${app}.post(${base}, ro, async (req, reply) => ${send}(reply, await service.${o.create}(req.body as ${create}, await actorOf(req)), 201, ${writeWire}));`);
         }
         if (e.verbs.includes("update")) {
@@ -1499,7 +1511,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       const creates = e.verbs.includes("create");
       const writable = e.verbs.includes("update");
       const mods = modulesOf(path, e.obj, ctx);
-      const create = creates ? createInputType(w, e, path, ctx) : "";
+      const create = creates ? createBodyType(w, e, path, ctx) : "";
       const patch = writable ? w.useType(`${e.obj.name}Patch`, mods.contract) : "";
       const refuse = (write: RefusedWrite) => `(c) => ${w.use("methodNotAllowed", runtime)}(c, ${refusalOf(e, write).resource})`;
       const writeWire = e.readView && (creates || writable) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;

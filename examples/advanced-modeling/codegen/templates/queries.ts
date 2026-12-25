@@ -25,6 +25,9 @@ import {
 } from "@metaobjectsdev/codegen-ts/engine";
 import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import { finderTenant, isTenantOwnerField, type FinderTenant } from "./finder-tenant.js";
+import { entityModuleSpecifier } from "@metaobjectsdev/codegen-ts/engine";
+import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
+import { createTakesNull, hasAutoSetFields } from "./zod-validators.js";
 
 // #214 — a write-through entity read-view routes READS to its replica view; the read
 // renderers below accept an optional `readVar` (the collection to SELECT from). Absent,
@@ -101,13 +104,27 @@ function writeInsertThenReadBack(w: TsWriter, entity: MetaObject, ctx: RenderCon
   w.line(`return (await ${findByIdFnName(entity.name)}(db, ${tenant.arg}key))!;`);
 }
 
+/**
+ * The schemas `create<Entity>` and `insertPreserving<Entity>` parse with: the null-taking
+ * schemas where the entity's module declares them, else the insert schemas. Recorded as imports
+ * here, because an owned queries file composing these writers imports only the insert schemas.
+ */
+export function useCreateSchemas(w: TsWriter, entity: MetaObject, ctx: RenderContext): { create: string; preserving?: string } {
+  const spec = entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(entity), entity.name, ctx.extStyle);
+  const nulls = ctx.entityCreateBody !== false && createTakesNull(entity) ? "WithNulls" : "";
+  return {
+    create: w.use(`${entity.name}Insert${nulls}Schema`, spec),
+    ...(hasAutoSetFields(entity) && { preserving: w.use(`${entity.name}InsertPreserving${nulls}Schema`, spec) }),
+  };
+}
+
 /** A create function over `schemaName`: parse, insert, return the row (read back where there is no `RETURNING`). */
 function writeInsertFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, fnName: string, schemaName: string): void {
   const varName = ctx.collectionName(entity.name);
   const entityName = entity.name;
   const tenant = finderTenant(w, entity, ctx, "data");
-  // Typed with the insert schema's INPUT type (what the entity module exports as
-  // `<Entity>Create`) so a renamed/misspelt field is a compile error at the call site, as
+  // Typed with that schema's INPUT type (the entity module's `<Entity>Create`, and null where the
+  // create takes one) so a renamed/misspelt field is a compile error at the call site, as
   // `<Entity>Patch` is for update. The schema still parses at runtime (a caller holding
   // `unknown` casts). Spelled via the schema, not the alias — see useSchemaInputType.
   w.block(`export async function ${fnName}(db: Db, ${tenant.insertParam}data: ${useSchemaInputType(w, schemaName)}): Promise<${entityName}> {`, () => {
@@ -124,7 +141,7 @@ function writeInsertFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, fnNa
 }
 
 export function writeCreateFn(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
-  writeInsertFn(w, entity, ctx, createFnName(entity.name), `${entity.name}InsertSchema`);
+  writeInsertFn(w, entity, ctx, createFnName(entity.name), useCreateSchemas(w, entity, ctx).create);
 }
 
 /**
@@ -137,7 +154,7 @@ export function writeCreateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
  * columns carry no transform); the normal `create<Entity>` always stamps now().
  */
 export function writeInsertPreservingFn(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
-  writeInsertFn(w, entity, ctx, insertPreservingFnName(entity.name), `${entity.name}InsertPreservingSchema`);
+  writeInsertFn(w, entity, ctx, insertPreservingFnName(entity.name), useCreateSchemas(w, entity, ctx).preserving ?? `${entity.name}InsertPreservingSchema`);
 }
 
 export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {

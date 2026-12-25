@@ -363,6 +363,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
             catalog,
             ...(flags.generators !== undefined && { generatorNames: flags.generators }),
             scope: head.inScope,
+            imported: head.imported,
             inLedger: head.inLedger,
             sourceFiles: head.ownFiles,
             sourceRoots: sourceRootsOf(head),
@@ -385,6 +386,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
       // passed: an unconfigured project's predicate admits everything, so this
       // is a no-op for the common case, not a behavior change.
       scope: genCollection.inScope,
+      imported: genCollection.imported,
       // FR-023 — a dependency's requirement this project did not inherit gets no test.
       inLedger: genCollection.inLedger,
       // FR-023 §4.3 — the collection's own source files (never a dependency's
@@ -460,7 +462,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
   }));
 
   // Advisory: generated code importing the owned adapter copy from outside its own
-  // workspace package (a monorepo) will not build. Warning only.
+  // workspace package (a monorepo) or its tsconfig's `rootDir` will not build. Warning only.
   if (!cliConfig.dryRun) {
     for (const w of runtimeBoundaryWarnings(
       findRuntimeBoundaryCrossings(projectRoot, result.files.map((f) => f.path)),
@@ -702,6 +704,7 @@ async function listCatalogCommand(
       probe: {
         metadata,
         scope: genCollection.inScope,
+        imported: genCollection.imported,
         inLedger: genCollection.inLedger,
         sourceFiles: genCollection.ownFiles,
         sourceRoots: sourceRootsOf(genCollection),

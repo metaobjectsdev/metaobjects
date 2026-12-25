@@ -514,7 +514,11 @@ export function buildAgentContextShared(repoRoot: string, ledger: Ledger): Map<s
   if (problems.length > 0) throw new Error(`${CAPABILITIES_FILE} does not hold:\n  ${problems.join("\n  ")}`);
   const names = portDisplayNames(contentRoot);
   const commands = readPortCommands(contentRoot, manifest.ports);
-  const version = (JSON.parse(readFileSync(join(repoRoot, "server/typescript/packages/cli/package.json"), "utf8")) as { version: string }).version;
+  // `main` keeps older manifests while patches ship from a release branch, so the newest published
+  // release can be ahead of the CLI manifest; a release cut puts the manifest ahead again.
+  const cli = JSON.parse(readFileSync(join(repoRoot, "server/typescript/packages/cli/package.json"), "utf8")) as { version: string };
+  const published = JSON.parse(readFileSync(join(repoRoot, "scripts/export-surface/baseline/ts.json"), "utf8")) as { release: string };
+  const version = cli.version.localeCompare(published.release, "en", { numeric: true }) > 0 ? cli.version : published.release;
 
   const out = new Map<string, string>();
   out.set(JOINED_CAPABILITIES_FILE, `${JSON.stringify(joined, null, 2)}\n`);
@@ -527,7 +531,7 @@ export function buildAgentContextShared(repoRoot: string, ledger: Ledger): Map<s
   fill(`${AUDIT_REFS}/calibration.md`, { "port-gaps": cap(renderPortGapsTable(joined, names)) });
   for (const p of AUDIT_PAGE_PORTS) fill(`${AUDIT_REFS}/${p}.md`, { [`port-gaps-${p}`]: cap(renderPortGaps(joined, p, names)) });
   fill("skills/metaobjects-fit-assessment/references/capability-sheet.md", {
-    "release-line": { source: "servers (the CLI package version)", body: `Written for MetaObjects ${releaseLine(version)}.\n` },
+    "release-line": { source: "servers (the newer of the CLI package version and the last published release)", body: `Written for MetaObjects ${releaseLine(version)}.\n` },
     "port-matrix": cap(renderPortMatrix(joined, names)),
     "not-generated": cap(renderNotGenerated(joined)),
   });

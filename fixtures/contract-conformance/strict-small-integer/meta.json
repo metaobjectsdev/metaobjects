@@ -1,0 +1,25 @@
+{ "metadata.root": {
+    "package": "acme::review",
+    "children": [
+      { "object.value": { "name": "ReviewDraft", "children": [
+        { "field.int": { "name": "rating", "@required": true, "@description": "Stars.", "children": [
+          { "validator.numeric": { "name": "ratingRange", "@min": 1, "@max": 5 } }
+        ]}},
+        { "field.int": { "name": "effort", "children": [
+          { "validator.numeric": { "name": "effortRange", "@min": -1, "@max": 1 } }
+        ]}},
+        { "field.int": { "name": "atTheLimit", "@required": true, "children": [
+          { "validator.numeric": { "name": "atTheLimitRange", "@min": 1, "@max": 16 } }
+        ]}},
+        { "field.int": { "name": "pastTheLimit", "@required": true, "children": [
+          { "validator.numeric": { "name": "pastTheLimitRange", "@min": 1, "@max": 17 } }
+        ]}},
+        { "field.int": { "name": "openEnded", "@required": true, "children": [
+          { "validator.numeric": { "name": "openEndedRange", "@min": 1 } }
+        ]}},
+        { "field.long": { "name": "longCount", "@required": true, "children": [
+          { "validator.numeric": { "name": "longCountRange", "@min": 1, "@max": 3 } }
+        ]}}
+      ]}}
+    ]
+}}

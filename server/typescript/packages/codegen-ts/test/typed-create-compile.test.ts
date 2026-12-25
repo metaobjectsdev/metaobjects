@@ -39,6 +39,14 @@ const MODEL = {
         { "field.timestamp": { name: "createdAt", "@required": true, "@autoSet": "onCreate" } },
         { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } },
       ]}},
+      { "object.entity": { name: "Keg", children: [
+        { "source.rdb": { "@table": "kegs" } },
+        { "field.long": { name: "id" } },
+        { "field.string": { name: "label", "@required": true } },
+        { "field.string": { name: "note" } },
+        { "field.timestamp": { name: "createdAt", "@autoSet": "onCreate" } },
+        { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } },
+      ]}},
       { "object.entity": { name: "Party", "@discriminator": "partyType", children: [
         { "source.rdb": { "@table": "parties" } },
         { "field.long": { name: "id" } },
@@ -73,7 +81,8 @@ async function loadModel(): Promise<MetaRoot> {
   return result.root;
 }
 
-async function generate(root: MetaRoot, dialect: Dialect, dir: string): Promise<EmittedFile[]> {
+/** `queries: "1.3.5"` writes the queries module an owned copy from 1.3.5 writes: it knows no schema with nulls. */
+async function generate(root: MetaRoot, dialect: Dialect, dir: string, queries: "packaged" | "1.3.5" = "packaged"): Promise<EmittedFile[]> {
   const renderContext = makeRenderContext({ outputLayout: "flat",
     dialect,
     loadedRoot: root,
@@ -82,17 +91,17 @@ async function generate(root: MetaRoot, dialect: Dialect, dir: string): Promise<
     pkMap: buildPkMap(root),
     relationMap: buildRelationMap(root),
   });
-  const genCtx = (generator: { filter?: (e: MetaObject) => boolean }): GenContext => ({
+  const genCtx = (generator: { filter?: (e: MetaObject) => boolean }, older = false): GenContext => ({
     entities: root.objects(),
     loadedRoot: root,
     matches: (e) => generator.filter?.(e) ?? true,
     projectRoot: dir,
     config: { outputLayout: "flat", outDir: dir, extStyle: "none", dbImport: "./db", dialect } as never,
-    renderContext,
+    renderContext: older ? { ...renderContext, entityCreateBody: false } : renderContext,
     warn: () => {},
   });
-  const generators = [entityFile({ allowlists: false }), queriesFile()];
-  return (await Promise.all(generators.map((g) => g.generate(genCtx(g))))).flat();
+  const [entity, query] = [entityFile({ allowlists: false }), queriesFile()];
+  return (await Promise.all([entity.generate(genCtx(entity)), query.generate(genCtx(query, queries === "1.3.5"))])).flat();
 }
 
 function compile(dir: string, paths: string[]): string[] {
@@ -117,15 +126,18 @@ function compile(dir: string, paths: string[]): string[] {
 }
 
 /** Generate the tree, add `caller.ts` with `body`, compile everything; the caller's diagnostics. */
-async function compileCaller(dialect: Dialect, body: string): Promise<{ all: string[]; caller: string[] }> {
+async function compileCaller(dialect: Dialect, body: string, queries?: "packaged" | "1.3.5"): Promise<{ all: string[]; caller: string[] }> {
   const root = await loadModel();
   const dir = makeCompileDir(`typed-create-${dialect}-`);
   try {
-    const files = await generate(root, dialect, dir);
+    const files = await generate(root, dialect, dir, queries);
     for (const f of files) writeFileSync(join(dir, f.path), f.content);
     const caller = [
       `import { createBrewer, insertPreservingBrewer } from "./Brewer.queries";`,
       `import { createCarrier, updateCarrierById } from "./Party.queries";`,
+      `import { createKeg, insertPreservingKeg } from "./Keg.queries";`,
+      `import type { KegCreate, KegCreatePreserving } from "./Keg";`,
+      `import type { CarrierCreate } from "./Carrier";`,
       `declare const db: Parameters<typeof createBrewer>[0];`,
       `declare const tphDb: Parameters<typeof createCarrier>[0];`,
       `export async function run(): Promise<void> {`,
@@ -175,6 +187,35 @@ for (const dialect of ["postgres", "sqlite"] as const) {
           `  await updateCarrierById(tphDb, 1, { fleetSize: 4 });`,
         ].join("\n"),
       );
+      expect(all).toEqual([]);
+    });
+
+    // A project annotates its own functions with these names and passes the values on, so they
+    // take no null (as on 1.3.5) and every version of the queries module takes them.
+    for (const queries of ["packaged", "1.3.5"] as const) {
+      test(`a value typed <Entity>Create goes into the ${queries} create function`, async () => {
+        const { all } = await compileCaller(dialect, [
+          `  await createKeg(db, { label: "k" } as KegCreate);`,
+          `  await insertPreservingKeg(db, { label: "k" } as KegCreatePreserving);`,
+          `  await createCarrier(tphDb, { partyType: "Carrier", label: "Acme" } as CarrierCreate);`,
+        ].join("\n"), queries);
+        expect(all).toEqual([]);
+      });
+    }
+
+    test("the packaged create function takes an explicit null, and <Entity>Create holds none", async () => {
+      const { all } = await compileCaller(dialect, [
+        `  await createKeg(db, { label: "k", note: null, createdAt: null });`,
+        `  await insertPreservingKeg(db, { label: "k", note: null });`,
+        `  await createCarrier(tphDb, { partyType: "Carrier", label: "Acme", fleetSize: null });`,
+        `  // @ts-expect-error a create type never yields null to project code`,
+        `  const create: KegCreate = { label: "k", note: null };`,
+        `  // @ts-expect-error nor does a subtype's`,
+        `  const carrier: CarrierCreate = { partyType: "Carrier", label: "Acme", fleetSize: null };`,
+        `  // @ts-expect-error a required field takes no null anywhere`,
+        `  await createKeg(db, { label: null });`,
+        `  void [create, carrier];`,
+      ].join("\n"));
       expect(all).toEqual([]);
     });
 

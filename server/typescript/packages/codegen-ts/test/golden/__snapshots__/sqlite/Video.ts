@@ -31,6 +31,12 @@ export const VideoInsertSchema = z.object({
   durationSeconds: z.number().int().optional(),
 });
 
+/** What a create of Video accepts: VideoInsertSchema, and an explicit null where the column may hold none. */
+export const VideoInsertWithNullsSchema = VideoInsertSchema.extend({
+  title: VideoInsertSchema.shape.title.nullable(),
+  durationSeconds: VideoInsertSchema.shape.durationSeconds.nullable(),
+});
+
 export const VideoUpdateSchema = z.object({
   exerciseId: z.number().int().optional(),
   url: z.string().min(1).max(500).optional(),

@@ -2,9 +2,10 @@
 // Single source of truth for WHICH @metaobjectsdev/* npm packages a release
 // publishes, and in WHAT ORDER.
 //
-// Why this file exists. Two paths publish the npm lockstep set: `bun run release
-// <ver>` (scripts/release.mjs) locally, and .github/workflows/publish-npm.yml on a
-// `npm-v*` tag. They each answered "which packages?" separately — release.mjs
+// Why this file exists. Three paths move the npm lockstep set: `bun run release
+// <ver>` (scripts/release.mjs) stages it from a workstation, and
+// .github/workflows/publish-npm.yml (the manual fallback) publishes it with trusted
+// publishing. They each answered "which packages?" separately — release.mjs
 // DERIVED the set (every non-private package at the CLI's version), the workflow
 // HARDCODED 13 directories — so they drifted the moment a package was added.
 // @metaobjectsdev/docs-site is a runtime `dependencies` entry of

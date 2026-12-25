@@ -15,7 +15,8 @@
 //                        (templates/queries.ts — exact spellings via naming.ts)
 //       - rest         : the 5 CRUD endpoints the routes generator mounts at the
 //                        entity's $path (read-only set for projections)
-//       - validation   : <Name>InsertSchema / <Name>UpdateSchema (zod-validators)
+//       - validation   : <Name>InsertSchema / <Name>InsertWithNullsSchema (where a create
+//                        takes null) / <Name>UpdateSchema (zod-validators)
 //   • template.output:
 //       - extractor    : extract<Name> / extractLenient<Name> (templates/extractor.ts)
 //                        — ONLY when @format is json/xml (extractor generator gate)
@@ -136,6 +137,7 @@ import { getPkInfo } from "../pk-resolver.js";
 import { isAppendOnlyObject, refusedVerb } from "../append-only.js";
 import { responseShape } from "../templates/find-inbound.js";
 import { isTphSubtype } from "../tph.js";
+import { createTakesNull } from "../templates/zod-validators.js";
 import { isTphDiscriminatorBase } from "../templates/tph-discriminator.js";
 import { isCallableEntity } from "../templates/callable-file.js";
 import { hasItemRoute, servedPath, servesReadApi } from "../api-surface.js";
@@ -313,6 +315,9 @@ export interface ApiModelContext {
   /** Does the run write this object's entity module? The query helpers import it, so an object
    *  the run leaves out gets none documented. Absent ⇒ every object is covered. */
   entityModuleCovers?: (entity: MetaObject) => boolean;
+  /** Whether the run's entity modules declare `<Name>InsertWithNullsSchema`
+   *  ({@link RenderContext.entityCreateBody}). Default true. */
+  entityCreateBody?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -321,9 +326,12 @@ export interface ApiModelContext {
 
 export function buildApiModel(root: MetaRoot, ctx: ApiModelContext): ApiModel {
   const pkMap = ctx.pkMap ?? buildPkMap(root);
-  // getPkInfo wants a RenderContext; it only reads `.pkMap`, so a structural
+  // The unit builders read `.pkMap` and `.entityCreateBody` only, so a structural
   // shim is sufficient (and avoids forcing callers to build a full context).
-  const pkCtx = { pkMap } as RenderContext;
+  const pkCtx = {
+    pkMap,
+    ...(ctx.entityCreateBody !== undefined && { entityCreateBody: ctx.entityCreateBody }),
+  } as RenderContext;
   const layout = ctx.outputLayout ?? DEFAULT_OUTPUT_LAYOUT;
   const apiPrefix = ctx.apiPrefix ?? "";
   const relationMap = ctx.relationMap ?? buildRelationMap(root);
@@ -487,17 +495,17 @@ function buildEntityUnit(
     if (surfaces.queries) symbols.push(...dataAccessSymbols(obj, ctx, root, layout));
     // A read-only object's entity module exports a read schema only: no insert or update
     // schema exists to document.
-    if (surfaces.entity && !isReadOnlySurface(obj)) symbols.push(...validationSymbols(obj, entityMod));
+    if (surfaces.entity && !isReadOnlySurface(obj)) symbols.push(...validationSymbols(obj, entityMod, ctx));
     // REST needs no gate of its own: the routes generator's built-in filter is
     // `servesReadApi && !isTphSubtype` — exactly isQueryable — so every queryable
     // object gets routes. (Its `filter` option can narrow that further; this builder
     // reads the model, not the wired generator set, and cannot see it. See the module
     // header.)
-    if (surfaces.rest && expose.restMounted?.(obj) !== false) symbols.push(...restSymbols(obj, layout, root, apiPrefix, expose.rest));
+    if (surfaces.rest && expose.restMounted?.(obj) !== false) symbols.push(...restSymbols(obj, ctx, layout, root, apiPrefix, expose.rest));
     // The OPT-IN Hono variant mounts the SAME CRUD verbs under the same rules —
     // documented only when the adopter wired it.
     if (includeHono && expose.restHonoMounted?.(obj) !== false) {
-      symbols.push(...restHonoSymbols(obj, layout, apiPrefix, expose.restHono));
+      symbols.push(...restHonoSymbols(obj, ctx, layout, apiPrefix, expose.restHono));
     }
   }
 
@@ -615,8 +623,8 @@ function dataAccessSymbols(
       signature: `${create}(db: Db, data: ${name}Create): Promise<${name}>`,
       params: [`db: Db`, `data: ${name}Create`],
       returns: `Promise<${name}>`,
-      throws: `ZodError when data fails ${name}InsertSchema validation.`,
-      usage: `Validate (via ${name}InsertSchema) and insert a new ${name}.`,
+      throws: `ZodError when data fails ${createSchemaName(obj, ctx)} validation.`,
+      usage: `Validate (via ${createSchemaName(obj, ctx)}) and insert a new ${name}.`,
       fields: createShape,
     },
     ...(isAppendOnlyObject(obj) ? [] : [
@@ -644,14 +652,22 @@ function dataAccessSymbols(
   ];
 }
 
-/** The two zod schemas the validator generator emits per entity. The route +
- *  queries generators import these exact names (<Name>InsertSchema /
- *  <Name>UpdateSchema), so the spelling is verified against their usage. */
-function validationSymbols(obj: MetaObject, entityMod: string): ApiSymbol[] {
+/** The schema a create of `obj` is validated with, as the zod-validators section names it. */
+function createSchemaName(obj: MetaObject, ctx: RenderContext): string {
+  return `${obj.name}${ctx.entityCreateBody !== false && createTakesNull(obj) ? "InsertWithNullsSchema" : "InsertSchema"}`;
+}
+
+/** The zod schemas the validator generator emits per entity. The route +
+ *  queries generators import these exact names (<Name>InsertSchema or
+ *  <Name>InsertWithNullsSchema, and <Name>UpdateSchema), so the spelling is verified
+ *  against their usage. */
+function validationSymbols(obj: MetaObject, entityMod: string, ctx: RenderContext): ApiSymbol[] {
   const name = obj.name;
   // The zod schemas are composed INTO the entity file (entity-file.ts calls
   // renderZodValidators), so they import from the same `<Name>` module. The
   // documented field shapes ARE those schemas' accepted shapes.
+  const createSchema = createSchemaName(obj, ctx);
+  const takesNull = createSchema !== `${name}InsertSchema`;
   return [
     {
       name: `${name}InsertSchema`,
@@ -659,9 +675,20 @@ function validationSymbols(obj: MetaObject, entityMod: string): ApiSymbol[] {
       importPath: entityMod,
       signature: `${name}InsertSchema: ZodType`,
       returns: `ZodType`,
-      usage: `Zod schema validating the body of a create<${name}> / POST request (auto-generated PKs excluded).`,
+      usage: takesNull
+        ? `Zod schema to build your own create rules on (auto-generated PKs excluded). Takes no null.`
+        : `Zod schema validating the body of a create<${name}> / POST request (auto-generated PKs excluded).`,
       fields: createFieldShapes(obj),
     },
+    ...(takesNull ? [{
+      name: createSchema,
+      kind: "validation" as const,
+      importPath: entityMod,
+      signature: `${createSchema}: ZodType`,
+      returns: `ZodType`,
+      usage: `Zod schema validating the body of a create<${name}> / POST request: ${name}InsertSchema, and an explicit null where the column may hold none.`,
+      fields: createFieldShapes(obj),
+    }] : []),
     ...(isAppendOnlyObject(obj) ? [] : [
       {
         name: `${name}UpdateSchema`,
@@ -705,7 +732,7 @@ function validationSymbols(obj: MetaObject, entityMod: string): ApiSymbol[] {
  * documented deferral (see the module header).
  */
 function restSymbols(
-  obj: MetaObject, layout: OutputLayout, root: MetaRoot, apiPrefix: string,
+  obj: MetaObject, ctx: RenderContext, layout: OutputLayout, root: MetaRoot, apiPrefix: string,
   expose: ExposeOption | undefined,
 ): ApiSymbol[] {
   const name = obj.name;
@@ -738,7 +765,7 @@ function restSymbols(
     symbols.push(ep("GET", `${path}/:id`, `Fetch a single ${name} by id (404 when not found).`, modelShape));
   }
   if (mounted.has("create")) {
-    symbols.push(ep("POST", path, `Create a ${name} (body validated by ${name}InsertSchema).`, createShape));
+    symbols.push(ep("POST", path, `Create a ${name} (body validated by ${createSchemaName(obj, ctx)}).`, createShape));
   }
   if (mounted.has("update")) {
     symbols.push(
@@ -944,7 +971,7 @@ function callableArgsRef(obj: MetaObject, root: MetaRoot): string | undefined {
  * only when the adopter opts into the Hono variant (includeHonoRoutes).
  */
 function restHonoSymbols(
-  obj: MetaObject, layout: OutputLayout, apiPrefix: string, expose: ExposeOption | undefined,
+  obj: MetaObject, ctx: RenderContext, layout: OutputLayout, apiPrefix: string, expose: ExposeOption | undefined,
 ): ApiSymbol[] {
   const name = obj.name;
   const path = servedPath(obj, apiPrefix);
@@ -968,7 +995,7 @@ function restHonoSymbols(
     symbols.push(ep("GET", `${path}/:id`, `[Hono] Fetch a single ${name} by id (404 when not found).`, modelShape));
   }
   if (mounted.has("create")) {
-    symbols.push(ep("POST", path, `[Hono] Create a ${name} (body validated by ${name}InsertSchema).`, createShape));
+    symbols.push(ep("POST", path, `[Hono] Create a ${name} (body validated by ${createSchemaName(obj, ctx)}).`, createShape));
   }
   if (mounted.has("update")) {
     symbols.push(
@@ -1319,6 +1346,7 @@ export function buildApiModelForRun(ctx: GenContext): ApiModel {
     ...(ctx.config.routesExpose !== undefined && { expose: ctx.config.routesExpose }),
     ...(ctx.entityModuleCovers !== undefined && { entityModuleCovers: ctx.entityModuleCovers }),
     apiPrefix: ctx.renderContext?.apiPrefix ?? "",
+    ...(ctx.renderContext?.entityCreateBody !== undefined && { entityCreateBody: ctx.renderContext.entityCreateBody }),
     ...(ctx.renderContext?.pkMap !== undefined && { pkMap: ctx.renderContext.pkMap }),
   });
 }

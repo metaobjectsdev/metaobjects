@@ -76,7 +76,7 @@ describe("enum codegen-conformance (TS)", () => {
     const enums = files["enums.ts"]!;
     expect(enums, "shared enums.ts must be emitted for the extended abstract enum").toBeDefined();
     expect(enums).toContain('export type Priority = "LOW" | "MEDIUM" | "HIGH";');
-    expect(enums).toContain('z.enum(["LOW", "MEDIUM", "HIGH"])');
+    expect(enums).toContain('export const PriorityValues = ["LOW", "MEDIUM", "HIGH"] as const;');
 
     const t = files["Ticket.ts"]!;
     // The entity references the shared enum, never redeclaring the union inline.

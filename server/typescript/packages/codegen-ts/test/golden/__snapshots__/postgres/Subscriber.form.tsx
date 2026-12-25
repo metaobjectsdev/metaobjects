@@ -23,7 +23,7 @@ const BLANK_OPTIONAL_FIELDS = ["lastName"] as const;
 function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = { ...values };
   for (const key of BLANK_OPTIONAL_FIELDS) {
-    if (out[key] !== "") {
+    if (out[key] !== "" && (isEdit || out[key] !== undefined)) {
       continue;
     }
     if (isEdit) {
