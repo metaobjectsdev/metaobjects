@@ -765,8 +765,8 @@ sanctioned workflow and a finding on it is actionable.
 ### Advisory findings (`meta verify`)
 
 `meta verify` adds these advisory rules. Each finding names the exact change, and none fails
-the build. The first three ask a project to clean up after itself; `enum-literal` asks it to
-use the generated enum constant; the last two check `package.json` scripts for a deploy,
+the build. The first three flag leftover code the project can remove; `enum-literal` asks for
+the generated enum constant; the last two check `package.json` scripts for a deploy,
 release or publish that ships unverified, or a regenerate that runs before the verify:
 
 | Rule | What it finds | The change it names |

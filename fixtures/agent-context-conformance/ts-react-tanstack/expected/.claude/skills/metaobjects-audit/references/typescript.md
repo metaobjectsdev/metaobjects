@@ -51,7 +51,7 @@ meta verify --codegen --templates --db   # all three drift checks in one pass
 (never fails the build) flagging hand-rolled aggregates, money-as-float, and CHECK
 value-sets against the constructs that replace them.
 
-`meta verify` also emits these **self-cleanup advisories** (never fail the build):
+The same `meta verify` pass also gives advice, each finding naming the exact change; it never fails the build:
 `unconsumed-generator` (a whole generator category nothing imports), `stock-generator-copy`
 (an owned generator copy byte-identical to upstream), `retyped-generated-name` (a
 string literal equal to a generated name), `enum-literal` (a declared enum member typed as a
