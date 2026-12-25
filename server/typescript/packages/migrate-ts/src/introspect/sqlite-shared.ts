@@ -15,7 +15,10 @@ export const SQLITE_EXPR_DEFAULT_PATTERNS = [
   /\(.*\)/,
 ] as const;
 
-const SQLITE_UNQUOTED_LITERAL = /^(?:-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|[A-Za-z_]\w*|"[^"]*")$/i;
+/** A numeric literal SQLite accepts unquoted (shared by the SQLite emitter and introspector). */
+export const SQLITE_NUMERIC_LITERAL = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
+
+const SQLITE_UNQUOTED_WORD = /^(?:[A-Za-z_]\w*|"[^"]*")$/;
 
 export function parseSqliteDefault(raw: string | null): ColumnDefault | undefined {
   if (raw === null || raw === undefined || raw === "") return undefined;
@@ -53,10 +56,13 @@ export function parseSqliteDefault(raw: string | null): ColumnDefault | undefine
   const bool = raw.trim().toLowerCase();
   if (bool === "true" || bool === "false") return { kind: "literal", value: bool === "true" ? "1" : "0" };
 
+  const trimmed = raw.trim();
   const isExpr = SQLITE_EXPR_DEFAULT_PATTERNS.some((re) => re.test(raw));
   // A quoted literal was read above. What is left is a literal only when it is a number, a bare
   // word or a double-quoted string; anything else is an operator expression (`2+3`, `'a'||'b'`).
-  if (isExpr || !SQLITE_UNQUOTED_LITERAL.test(raw.trim())) return { kind: "expr", value: raw };
+  if (isExpr || !(SQLITE_NUMERIC_LITERAL.test(trimmed) || SQLITE_UNQUOTED_WORD.test(trimmed))) {
+    return { kind: "expr", value: raw };
+  }
   return { kind: "literal", value: raw };
 }
 

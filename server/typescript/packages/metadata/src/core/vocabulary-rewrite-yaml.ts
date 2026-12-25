@@ -52,11 +52,13 @@ import { FIELD_ATTR_DB_DEFAULT } from "../persistence/db/db-constants.js";
 import { databaseDefaultSpelling } from "../persistence/db/default-expression.js";
 import { FIELD_ATTR_DEFAULT, FIELD_ATTR_SECRET } from "./field/field-constants.js";
 import { TYPE_FIELD, TYPE_OBJECT } from "../shared/base-types.js";
-import { RESERVED_KEY_CHILDREN, RESERVED_KEY_NAME } from "../shared/structural.js";
+import { RESERVED_KEY_CHILDREN, RESERVED_KEY_NAME, RESERVED_KEY_PACKAGE } from "../shared/structural.js";
+import { expandPackageForPath } from "../parser-core.js";
 import {
   VIEW_PASSWORD_KEY,
   VIEW_PASSWORD_SECRET_SINCE,
   declaredNodes,
+  qualifiedDeclarationName,
   secretNotice,
   type DeclaredNode,
   type EnclosingObject,
@@ -209,27 +211,32 @@ interface NodeBody {
  */
 function eachNodeBody(
   node: unknown,
-  visit: (typeKey: string, body: NodeBody, owner: EnclosingObject | undefined) => void,
+  visit: (typeKey: string, body: NodeBody, owner: EnclosingObject | undefined, pkg: string) => void,
   owner?: EnclosingObject,
+  pkg = "",
 ): void {
   if (isMap(node)) {
     for (const pair of node.items) {
       const k = keyText(pair.key);
+      const bodyItems = isMap(pair.value) ? (pair.value.items as Pair[]) : undefined;
+      const rawPkg = bodyItems !== undefined ? ownPackage(bodyItems) : undefined;
+      const nextPkg = rawPkg !== undefined ? expandPackageForPath(pkg, rawPkg) : pkg;
       if (k !== undefined && (TYPE_KEY.test(k) || FIELD_TYPE_KEY.test(k)) && isMap(pair.value)) {
         visit(k.endsWith("[]") ? k.slice(0, -2) : k, {
-          items: pair.value.items as Pair[],
+          items: bodyItems!,
           flow: pair.value.flow === true,
-        }, owner);
+        }, owner, owner === undefined ? nextPkg : pkg);
       }
-      const inner = k?.startsWith(`${TYPE_OBJECT}.`) && isMap(pair.value)
-        ? { typeKey: k, name: ownName(pair.value.items as Pair[]) }
+      const isObj = k !== undefined && (k === TYPE_OBJECT || k.startsWith(`${TYPE_OBJECT}.`));
+      const inner = isObj && bodyItems !== undefined
+        ? { typeKey: k, name: ownName(bodyItems) }
         : owner;
-      if (pair.value != null) eachNodeBody(pair.value, visit, inner);
+      if (pair.value != null) eachNodeBody(pair.value, visit, inner, nextPkg);
     }
     return;
   }
   if (isSeq(node)) {
-    for (const item of node.items) eachNodeBody(item as Node, visit, owner);
+    for (const item of node.items) eachNodeBody(item as Node, visit, owner, pkg);
   }
 }
 
@@ -237,6 +244,12 @@ function eachNodeBody(
 function ownName(items: readonly Pair[]): string {
   const value = items.find((p) => keyText(p.key) === RESERVED_KEY_NAME)?.value;
   return keyText(value) ?? "";
+}
+
+/** The node's own `package`, or undefined when it declares none. */
+function ownPackage(items: readonly Pair[]): string | undefined {
+  const value = items.find((p) => keyText(p.key) === RESERVED_KEY_PACKAGE)?.value;
+  return keyText(value);
 }
 
 /** What one raw YAML document declares; nothing when it does not parse. */
@@ -478,7 +491,7 @@ export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): Yam
 
   // A database expression written as `default`, before `dbDefault` existed.
   if (defaultExpressionInWindow(opts)) {
-    eachNodeBody(doc.contents, (typeKey, body, owner) => {
+    eachNodeBody(doc.contents, (typeKey, body, owner, pkg) => {
       if (!hasDefaultExpressionScope(typeKey)) return;
       if (body.items.some((p) => bareKey(p) === FIELD_ATTR_DB_DEFAULT)) return;
       for (const pair of body.items) {
@@ -488,7 +501,7 @@ export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): Yam
         const span = pairSpan(pair);
         if (expression === undefined || span === undefined || value?.range == null) continue;
         const name = ownName(body.items);
-        const field = owner === undefined ? name : `${owner.name}.${name}`;
+        const field = qualifiedDeclarationName(owner === undefined ? name : `${owner.name}.${name}`, pkg);
         const clash = opts.databaseDefaultClashes?.get(field);
         if (clash !== undefined) {
           refusals.push({ ...databaseDefaultRefusal(field, String(value.value), clash), line: lineOf(span.keyStart) });

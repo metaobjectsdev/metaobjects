@@ -150,7 +150,8 @@ say who may write the field: a value the caller sends is stored. To refuse one, 
 `@autoSet`.
 
 One exception: in Kotlin, a `@required` field that holds an [old spelling](#default-values--default-and-dbdefault)
-in `@default` keeps its non-null type, so a create must still send it. Write it as `@dbDefault` to
+in `@default` keeps its non-null type unless the server owns it on create (a generated key,
+`@autoSet`, or a read-only field), so a create must still send it. Write it as `@dbDefault` to
 leave it out.
 
 Both attributes on one field, whether declared there or inherited, is a load error

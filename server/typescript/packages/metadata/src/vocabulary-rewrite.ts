@@ -65,11 +65,14 @@ import {
   type RetiredEntry,
   type RetirementNote,
 } from "./retired-vocabulary.js";
-import { RESERVED_KEY_CHILDREN, RESERVED_KEY_NAME } from "./shared/structural.js";
+import { RESERVED_KEY_CHILDREN, RESERVED_KEY_NAME, RESERVED_KEY_PACKAGE } from "./shared/structural.js";
+import { ownerCandidateKeys, splitChildTail } from "./naming-refs.js";
+import { expandPackageForPath } from "./parser-core.js";
 import {
   VIEW_PASSWORD_KEY,
   VIEW_PASSWORD_SECRET_SINCE,
   declaredNodes,
+  qualifiedDeclarationName,
   secretNotice,
   type DeclaredNode,
   type EnclosingObject,
@@ -233,18 +236,49 @@ export function hasDefaultExpressionScope(typeKey: string): boolean {
  * values it clashes with.
  */
 export function databaseDefaultClashes(nodes: readonly DeclaredNode[]): ReadonlyMap<string, string> {
-  const fields = new Set(nodes.filter((n) => n.isField).map((n) => n.name));
-  const objectSupers = new Map(nodes.flatMap((n) => (!n.isField && n.extends !== undefined ? [[n.name, n.extends] as const] : [])));
-  // `Note.createdAt` may name a field `Note` only inherits.
-  const declaration = (ref: string): string => {
-    const dot = ref.indexOf(".");
-    if (dot === -1) return ref;
-    const seen = new Set<string>();
-    for (let owner: string | undefined = ref.slice(0, dot); owner !== undefined && !seen.has(owner); owner = objectSupers.get(owner)) {
-      seen.add(owner);
-      if (fields.has(owner + ref.slice(dot))) return owner + ref.slice(dot);
+  const keyOf = (n: DeclaredNode): string => qualifiedDeclarationName(n.name, n.package);
+  const refPkgOf = (n: DeclaredNode): string => n.extendsPackage ?? n.package ?? "";
+  const objects = new Set(nodes.filter((n) => !n.isField).map(keyOf));
+  const fields = new Set(nodes.filter((n) => n.isField).map(keyOf));
+
+  const resolveCandidates = (ref: string, pkg: string): readonly string[] => {
+    try {
+      return ownerCandidateKeys(ref, pkg);
+    } catch {
+      return [];
     }
-    return ref;
+  };
+
+  const objectSupers = new Map<string, string>();
+  for (const n of nodes) {
+    if (n.isField || n.extends === undefined) continue;
+    const candidates = resolveCandidates(n.extends, refPkgOf(n));
+    const target = candidates.find((c) => objects.has(c)) ?? candidates[0];
+    if (target !== undefined) objectSupers.set(keyOf(n), target);
+  }
+
+  // Resolve a field's `extends` ref the way the loader resolves it: package-qualified owner
+  // (or top-level field), walking `objectSupers` when `Note.createdAt` names an inherited field.
+  const declaration = (ref: string, pkg: string): string | undefined => {
+    const { owner, tail } = splitChildTail(ref);
+    const candidates = resolveCandidates(owner, pkg);
+    if (candidates.length === 0) return undefined;
+    if (tail === "") return candidates.find((c) => fields.has(c)) ?? candidates[0];
+    const resolvedOwner =
+      candidates.find((c) => objects.has(c)) ??
+      candidates.find((c) => fields.has(c + tail)) ??
+      candidates[0];
+    if (resolvedOwner === undefined) return undefined;
+    const seen = new Set<string>();
+    for (
+      let current: string | undefined = resolvedOwner;
+      current !== undefined && !seen.has(current);
+      current = objectSupers.get(current)
+    ) {
+      seen.add(current);
+      if (fields.has(current + tail)) return current + tail;
+    }
+    return resolvedOwner + tail;
   };
 
   const joined = new Map<string, string>();
@@ -254,21 +288,26 @@ export function databaseDefaultClashes(nodes: readonly DeclaredNode[]): Readonly
   };
   for (const n of nodes) {
     if (!n.isField || n.extends === undefined) continue;
-    const [a, b] = [family(n.name), family(declaration(n.extends))];
+    const target = declaration(n.extends, refPkgOf(n));
+    if (target === undefined) continue;
+    const [a, b] = [family(keyOf(n)), family(target)];
     if (a !== b) joined.set(a, b);
   }
 
   const plain = new Map<string, string[]>();
   for (const n of nodes) {
     if (n.default === undefined || databaseDefaultSpelling(n.default) !== undefined) continue;
+    const key = keyOf(n);
     const where = n.file === undefined ? "" : ` (${n.file})`;
-    const found = `@${FIELD_ATTR_DEFAULT}: ${JSON.stringify(n.default)} on ${n.name}${where}`;
-    plain.set(family(n.name), [...(plain.get(family(n.name)) ?? []), found]);
+    const found = `@${FIELD_ATTR_DEFAULT}: ${JSON.stringify(n.default)} on ${key}${where}`;
+    const fam = family(key);
+    plain.set(fam, [...(plain.get(fam) ?? []), found]);
   }
 
   return new Map(nodes.flatMap((n) => {
-    const others = databaseDefaultSpelling(n.default) === undefined ? undefined : plain.get(family(n.name));
-    return others === undefined ? [] : [[n.name, others.join(", ")] as const];
+    const key = keyOf(n);
+    const others = databaseDefaultSpelling(n.default) === undefined ? undefined : plain.get(family(key));
+    return others === undefined ? [] : [[key, others.join(", ")] as const];
   }));
 }
 
@@ -518,6 +557,28 @@ function ownName(source: string, ranges: readonly ScopeRange[], range: ScopeRang
   return raw === undefined ? "" : raw.replace(/^"|"$/g, "");
 }
 
+/** The node's own `package`, or undefined when it declares none. */
+function ownPackage(source: string, ranges: readonly ScopeRange[], range: ScopeRange): string | undefined {
+  const site = ownKeys(source, ranges, range, RESERVED_KEY_PACKAGE)[0];
+  const raw = site === undefined ? undefined : valueSpan(source, site.afterKey)?.raw;
+  return raw === undefined ? undefined : jsonString(raw);
+}
+
+/** Effective package of `range`, folding `package` from the document root down to `range`. */
+function effectivePackage(source: string, ranges: readonly ScopeRange[], range: ScopeRange): string {
+  const chain: ScopeRange[] = [];
+  for (let cur: ScopeRange | undefined = range; cur !== undefined; cur = scopeRangeAt(ranges, cur.keyIndex)) {
+    chain.push(cur);
+  }
+  chain.reverse();
+  let pkg = "";
+  for (const r of chain) {
+    const own = ownPackage(source, ranges, r);
+    if (own !== undefined) pkg = expandPackageForPath(pkg, own);
+  }
+  return pkg;
+}
+
 /** The object a field is declared in; undefined for a top-level field. */
 function enclosingObject(source: string, ranges: readonly ScopeRange[], field: ScopeRange): EnclosingObject | undefined {
   const outer = scopeRangeAt(ranges, field.keyIndex);
@@ -743,9 +804,13 @@ export function rewriteDocument(original: string, opts: RewriteOpts = {}): Rewri
         const value = span === undefined ? undefined : jsonString(span.raw);
         const expression = databaseDefaultSpelling(value);
         if (value === undefined || span === undefined || expression === undefined) continue;
-        const owner = enclosingObject(source, ranges, range);
+        const ownerRange = scopeRangeAt(ranges, range.keyIndex);
+        const owner = ownerRange !== undefined && ownerRange.typeKey.startsWith(`${TYPE_OBJECT}.`)
+          ? { range: ownerRange, name: ownName(source, ranges, ownerRange) }
+          : undefined;
         const name = ownName(source, ranges, range);
-        const field = owner === undefined ? name : `${owner.name}.${name}`;
+        const pkg = effectivePackage(source, ranges, owner === undefined ? range : owner.range);
+        const field = qualifiedDeclarationName(owner === undefined ? name : `${owner.name}.${name}`, pkg);
         const clash = opts.databaseDefaultClashes?.get(field);
         if (clash !== undefined) {
           refusals.push({ ...databaseDefaultRefusal(field, value, clash), line: lineAt(source, site.keyStart) });

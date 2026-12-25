@@ -4,6 +4,7 @@ import type {
 } from "../types.js";
 import type { SqlType } from "../sql-type.js";
 import { isParenthesizedSql } from "@metaobjectsdev/metadata";
+import { SQLITE_NUMERIC_LITERAL } from "../introspect/sqlite-shared.js";
 
 export interface CarryColumns { insertCols: string[]; selectCols: string[]; }
 
@@ -601,9 +602,6 @@ export function sqliteType(t: SqlType, identity: ColumnDescriptor["identity"]): 
   }
 }
 
-/** A literal safely emittable unquoted on a numeric-affinity column. */
-const NUMERIC_LITERAL = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
-
 /**
  * Render a literal default according to the column's declared SQL type.
  *
@@ -627,12 +625,12 @@ function renderDefault(d: ColumnDefault, t: SqlType): string {
     case "boolean":
       if (d.value === "true") return "1";
       if (d.value === "false") return "0";
-      return NUMERIC_LITERAL.test(d.value) ? d.value : quoted;
+      return SQLITE_NUMERIC_LITERAL.test(d.value) ? d.value : quoted;
     case "integer":
     case "real":
     case "real4":
     case "numeric":
-      return NUMERIC_LITERAL.test(d.value) ? d.value : quoted;
+      return SQLITE_NUMERIC_LITERAL.test(d.value) ? d.value : quoted;
     default:
       return quoted;
   }

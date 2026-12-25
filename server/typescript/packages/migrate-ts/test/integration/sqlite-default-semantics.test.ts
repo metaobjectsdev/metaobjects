@@ -61,6 +61,10 @@ const META = JSON.stringify({
             { "field.int": { name: "sum", "@dbDefault": "2+3" } },
             { "field.int": { name: "wrapped", "@dbDefault": "((42))" } },
             { "field.string": { name: "quoted", "@dbDefault": "('open')" } },
+            // Numeric @default spellings the SQLite emitter writes unquoted.
+            { "field.double": { name: "leadingDot", "@default": ".5" } },
+            { "field.int": { name: "signedPlus", "@default": "+5" } },
+            { "field.double": { name: "trailingDot", "@default": "1." } },
             { "identity.primary": { name: "id", "@fields": ["id"], "@generation": "increment" } },
           ],
         },
