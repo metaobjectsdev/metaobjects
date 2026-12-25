@@ -139,7 +139,15 @@ fn exported_engine_modules() -> BTreeSet<&'static str> {
         }};
     }
     exported!(
-        emitted, generator, inbound, layers, names, plan, render, sent_secrets, writer
+        emitted,
+        generator,
+        inbound,
+        layers,
+        names,
+        plan,
+        render,
+        sent_secrets,
+        writer
     )
 }
 

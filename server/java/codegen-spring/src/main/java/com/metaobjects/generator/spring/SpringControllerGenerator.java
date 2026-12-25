@@ -2344,6 +2344,11 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         w.line("dto = new " + dtoName + "(" + String.join(", ", args) + ");");
     }
 
+    /** Java source for a {@code String...} argument list naming {@code hidden}. */
+    protected static String hiddenArgs(List<String> hidden) {
+        return SpringRedaction.args(hidden);
+    }
+
     /** Expression for one response row with {@code hidden} removed (the row itself when none). */
     protected static String redactOne(String expr, List<String> hidden) {
         return SpringRedaction.one(expr, hidden);

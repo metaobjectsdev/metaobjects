@@ -24,7 +24,7 @@ public final class SpringRedaction {
     }
 
     /** Java source for a {@code String...} argument list naming {@code hidden}. */
-    private static String args(List<String> hidden) {
+    public static String args(List<String> hidden) {
         StringBuilder b = new StringBuilder();
         // The record component's name, which is the member Jackson's contract knows it by.
         for (String h : hidden) b.append(", \"").append(SpringNaming.recordComponentName(h)).append('"');
