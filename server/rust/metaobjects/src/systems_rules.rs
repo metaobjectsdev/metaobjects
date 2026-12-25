@@ -1158,7 +1158,10 @@ pub fn triggers_findings(model: &ModelView<'_>) -> Vec<ModelRuleFinding> {
                     return false;
                 }
                 r.resolve_first(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE)
-                    .is_some_and(|res| r.resolve_all(res, RESOURCE_ATTR_CARRIES, TYPE_API).contains(&api))
+                    .is_some_and(|res| {
+                        r.resolve_all(res, RESOURCE_ATTR_CARRIES, TYPE_API)
+                            .contains(&api)
+                    })
             });
             if via_api || via_carrier {
                 continue;

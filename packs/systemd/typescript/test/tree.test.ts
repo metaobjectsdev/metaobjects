@@ -236,3 +236,20 @@ test("job triggers (@onMessages, @onFiles) are listed in unexpressed.md", async 
   const unexpressed = files.find((f) => f.path.endsWith("unexpressed.md"))!.content;
   expect(unexpressed).toContain("app.job Beacon.tidy declares @onMessages lighthouse::Beacon.inbox, @onFiles lighthouse::Beacon.drops");
 });
+
+test("an app holding a token for another system's database creates nothing of that system and only gets adopted variables", async () => {
+  const withToken = edit(
+    edit(
+      YAML,
+      "    - system.software:\n        name: Beacon\n",
+      `    - system.software:\n        name: Archive\n        owner: Lighthouse\n        children:\n          - resource.rdb:\n              name: vault\n          - role.token:\n              name: beaconReader\n              heldBy: Beacon\n              children:\n                - grant.rdb:\n                    resource: vault\n                    access: read\n\n    - system.software:\n        name: Beacon\n`,
+    ),
+    "          - role.service:\n              name: api\n",
+    "          - role.service:\n              name: api\n              holds:\n                - Archive.beaconReader\n",
+  );
+  const files = await tree(withToken, SETTINGS);
+  expect(files.some((f) => f.path.includes("/archive/"))).toBe(false);
+  const readme = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/README.md"))!.content;
+  expect(readme).toContain("`ARCHIVE_VAULT_PASSWORD`");
+  expect(readme).toContain("`ARCHIVE_BEACON_READER_VAULT_PASSWORD` (adopted)");
+});

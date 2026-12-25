@@ -243,4 +243,27 @@ describe("existing resources, physical names, backups and settingsKeys", () => {
     expect(notes).toContain("@onMessages");
     expect(notes).toContain("inbox");
   });
+
+  test("an app holding a token for another system's database creates no Railway database for that system and only gets adopted variables", async () => {
+    const withToken = YAML
+      .replace(
+        "    - system.software:\n        name: Times\n        owner: Timetable\n        children:\n",
+        `    - system.software:\n        name: Times\n        owner: Timetable\n        children:\n          - resource.rdb:\n              name: archive\n          - role.token:\n              name: signalsReader\n              heldBy: Signals\n              children:\n                - grant.rdb:\n                    resource: archive\n                    access: read\n`,
+      )
+      .replace(
+        "          - role.service:\n              name: console\n",
+        "          - role.service:\n              name: console\n              holds:\n                - Times.signalsReader\n",
+      );
+    expect(withToken).not.toBe(YAML);
+    expect(withToken).toContain("Times.signalsReader");
+    const files = railwayTree(await switchyard(withToken), await settingsFrom(), "0".repeat(64));
+    const railwayTs = files.find((f) => f.path.endsWith("/railway.ts"))!.content;
+    // No Railway database or provisioning SQL is created for Times.archive.
+    expect(files.some((f) => f.path.includes("times_archive"))).toBe(false);
+    expect(railwayTs).not.toContain("times-archive");
+    // The holding app still receives the adopted variables for Times.archive.
+    expect(railwayTs).toContain("TIMES_ARCHIVE_NAME");
+    expect(railwayTs).toContain("times_archive");
+    expect(railwayTs).toContain("TIMES_ARCHIVE_PASSWORD");
+  });
 });

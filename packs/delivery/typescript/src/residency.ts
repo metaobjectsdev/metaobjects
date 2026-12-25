@@ -41,6 +41,7 @@ import {
   API_SUBTYPE_OPERATIONAL,
   APP_ATTR_PROVIDES,
   APP_SUBTYPE_JOB,
+  GRANT_ATTR_ACCESS,
   GRANT_ATTR_API,
   GRANT_SUBTYPE_API,
   RESIDENCY_CONFINED,
@@ -74,17 +75,20 @@ import {
   WARN_ADOPTED_KEY_UNNAMED,
   WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS,
   WARN_PROVISION_UNUSED,
+  WRITE_ACCESSES,
   type NearestCopyRule,
 } from "./constants.js";
 import {
   Estate,
   appGrants,
   boundUses,
+  grantResource,
   nodeAddress,
   regionNames,
   regionOf,
   stringAttr,
   where,
+  type BoundUse,
   type Placement,
   type Provision,
 } from "./placement.js";
@@ -184,14 +188,36 @@ function* checkSplits(estate: Estate): Iterable<ModelRuleFinding> {
   }
 }
 
+/** Held-token resource grants of each placement, matched to written provisions in that environment for residency checks (P8/P10). */
+function heldBoundUses(estate: Estate, placements: readonly Placement[]): BoundUse[] {
+  const out: BoundUse[] = [];
+  for (const pl of placements) {
+    const held = new Map<MetaData, boolean>();
+    for (const { grant, held: isHeld } of appGrants(pl.app)) {
+      if (!isHeld || grant.subType === GRANT_SUBTYPE_API) continue;
+      const r = grantResource(grant);
+      if (r === undefined) continue;
+      const access = grant.attr(GRANT_ATTR_ACCESS);
+      held.set(r, (held.get(r) ?? false) || (typeof access === "string" && WRITE_ACCESSES.includes(access)));
+    }
+    for (const [resource, writes] of held) {
+      const inEnv = estate.provisions.filter((v) => v.resource === resource && v.environment === pl.deployment.environment);
+      const local = inEnv.filter((v) => v.regions.some((r) => pl.regions.includes(r)));
+      out.push({ placement: pl, use: { resource, writes }, provisions: local.length > 0 ? local : inEnv });
+    }
+  }
+  return out;
+}
+
 /**
  * P8, P10 and the unused provisions: what each binding of a placement to a single written
- * provision says. Ambiguous bindings (P6) are skipped for P8 and P10, and count as used.
+ * provision says, including resources reached through `role.service @holds`. Ambiguous bindings
+ * (P6) are skipped for P8 and P10, and count as used.
  */
 function* checkBindings(estate: Estate, placements: readonly Placement[]): Iterable<ModelRuleFinding> {
   const used = new Set<Provision>();
   const reported = new Set<string>();
-  for (const { placement: pl, use, provisions } of boundUses(estate, placements)) {
+  for (const { placement: pl, use, provisions } of [...boundUses(estate, placements), ...heldBoundUses(estate, placements)]) {
     for (const v of provisions) used.add(v);
     if (provisions.length !== 1) continue;
     const prov = provisions[0]!;

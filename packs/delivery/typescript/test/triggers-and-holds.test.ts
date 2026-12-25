@@ -211,7 +211,7 @@ metadata:
 `,
   };
 
-  test("gives the holding role's app adopted variables and includes the token's grants in appGrants and usesOf", async () => {
+  test("gives the holding role's app adopted variables while usesOf stays own-system only", async () => {
     const res = await loadYaml(baseYaml);
     expect(res.errors).toEqual([]);
     const shop = res.root.children().find((c) => c.type === "system" && c.name === "Shop")!;
@@ -219,12 +219,13 @@ metadata:
     const reporterApp = shop.children().find((c) => c.type === "app" && c.name === "reporter")!;
 
     expect(heldTokens(reporterRole).map((t) => t.name)).toEqual(["shopReader"]);
-    // Access through @holds is access: appGrants and usesOf include the held token's grants.
+    // appGrants includes the held token's grants (for residency, addressList and variable names);
+    // usesOf stays own grants only so holding a token does not place or provision Billing's database.
     expect(appGrants(reporterApp).map((g) => ({ held: g.held, owner: g.owner.name, subType: g.grant.subType }))).toEqual([
       { held: true, owner: "shopReader", subType: "rdb" },
       { held: true, owner: "shopReader", subType: "api" },
     ]);
-    expect(usesOf(reporterApp).map((u) => u.resource.name)).toEqual(["db"]);
+    expect(usesOf(reporterApp)).toEqual([]);
 
     const contract = namesContract(res.root);
     const shopEntry = contract.systems.find((s) => s.system === "acme::Shop")!;
@@ -277,14 +278,13 @@ metadata:
     const missingStore = findingsMissing.find((f) => f.code === ERR_SECRET_STORE_UNSET);
     expect(missingStore).toBeDefined();
     expect(missingStore!.message).toContain("copied by a person into the adopted store");
-    // Access through @holds also reaches settings product checks (Billing.db is an rdb with no product set).
-    expect(findingsMissing.some((f) => f.code === ERR_PRODUCT_UNSET)).toBe(true);
+    // Holding a token of Billing does not place Billing.db on Shop's target, so no product is required for it here.
+    expect(findingsMissing.some((f) => f.code === ERR_PRODUCT_UNSET)).toBe(false);
 
     const settingsWithAdopted = {
       ...settingsNoAdopted,
       data: {
         ...settingsNoAdopted.data,
-        resourceDefaults: { docker: { rdb: { product: "postgres" } } },
         secrets: { ...settingsNoAdopted.data.secrets!, adopted: "vault" },
       },
     } as unknown as Settings;
@@ -293,7 +293,7 @@ metadata:
     expect(findingsOk.some((f) => f.code === ERR_PRODUCT_UNSET)).toBe(false);
   });
 
-  test("residency, address list, nearest copy and binding checks see grants held via @holds", async () => {
+  test("residency, address list and nearest copy see held tokens while placement and derivedProvisions stay own-system only", async () => {
     const res = await loadYaml({
       "meta.estate.yaml": `
 metadata:
@@ -385,11 +385,11 @@ metadata:
     });
     expect(res.errors).toEqual([]);
 
-    // Binding check P4: Shop.reporter runs in 2 regions and uses Billing.jobs via @holds with no provision.
+    // Placement checks do not treat Billing.jobs (held via token) as Shop's own resource to provision.
     const place = placementFindings(res.root);
-    expect(place.some((f) => f.code === ERR_REPLICATION_UNDECLARED && f.message.includes("acme::Billing.jobs"))).toBe(true);
+    expect(place.some((f) => f.code === ERR_REPLICATION_UNDECLARED && f.message.includes("acme::Billing.jobs"))).toBe(false);
 
-    // Residency check P8: Shop.reporter runs in EU and US, bound to Billing.db confined to EU.
+    // Residency check P8: Shop.reporter runs in EU and US, reaching Billing.db confined to EU via @holds.
     const resid = residencyFindings(res.root);
     expect(resid.some((f) => f.code === ERR_RESIDENCY_REACHED_FROM_OUTSIDE && f.message.includes("acme::Billing.db"))).toBe(true);
 
@@ -423,13 +423,9 @@ metadata:
       }),
     );
 
-    // Derived provision P3 for single-region held resource when Billing has no provision in that region.
+    // derivedProvisions does not derive Billing.db in Shop's region when Billing is not deployed there.
     const singleRegionRes = await loadYaml(baseYaml);
-    expect(derivedProvisions(singleRegionRes.root)).toContainEqual({
-      environment: "acme::Production",
-      resource: "acme::Billing.db",
-      location: "acme::EU.EuWest",
-    });
+    expect(derivedProvisions(singleRegionRes.root)).toEqual([]);
   });
 
   test("stream consumerGroups matches held token app's <PREFIX>_GROUP variable", async () => {

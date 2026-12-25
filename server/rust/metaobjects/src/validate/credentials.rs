@@ -103,7 +103,8 @@ pub fn validate_token_holds(ctx: &Ctx<'_>, f: &mut Findings) {
             }
             let syms = symbols.get_or_insert_with(|| SymbolTable::build(tree, ctx.root));
             for reference in refs {
-                let Some(path) = resolve_ref_path(syms, tree, role, ATTR_HOLDS, reference, &[TYPE_ROLE])
+                let Some(path) =
+                    resolve_ref_path(syms, tree, role, ATTR_HOLDS, reference, &[TYPE_ROLE])
                 else {
                     continue;
                 };

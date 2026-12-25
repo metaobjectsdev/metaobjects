@@ -399,3 +399,21 @@ test("job triggers (@onMessages, @onFiles) are listed in unexpressed.md", async 
   const unexpressed = file(files, "unexpressed.md");
   expect(unexpressed).toContain("app.job Pilot.log declares @onMessages pilot::Pilot.inbox, @onFiles pilot::Pilot.drops");
 });
+
+test("an app holding a token for another system's database creates nothing of that system and only gets adopted variables", async () => {
+  const withToken = YAML
+    .replace(
+      "    - system.software:\n        name: Tides\n",
+      `    - system.software:\n        name: Billing\n        owner: Harbour\n        children:\n          - resource.rdb:\n              name: ledger\n          - role.token:\n              name: tidesReader\n              heldBy: Tides\n              children:\n                - grant.rdb:\n                    resource: ledger\n                    access: read\n\n    - system.software:\n        name: Tides\n`,
+    )
+    .replace(
+      "          - role.service:\n              name: web\n",
+      "          - role.service:\n              name: web\n              holds:\n                - Billing.tidesReader\n",
+    );
+  const files = composeTree(await harbour(withToken), await harbourSettings());
+  expect(files.some((f) => f.path.includes("/billing/"))).toBe(false);
+  const compose = file(files, "compose.yaml");
+  expect(compose).not.toContain("\n  ledger:\n");
+  expect(compose).toContain('BILLING_LEDGER_HOST: "${BILLING_LEDGER_HOST:?}"');
+  expect(compose).toContain('BILLING_LEDGER_PASSWORD: "${BILLING_TIDES_READER_LEDGER_PASSWORD:?}"');
+});

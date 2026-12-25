@@ -25,9 +25,11 @@
 //        A witness of a provision over several regions is in a region
 //        that holds no copy.                                               ERR_WITNESS_NOT_SEPARATE
 //
-// What an app uses: every resource its @runsAs role (or a role.token it @holds) holds a
-// grant on (grant.api names an API, not a resource), and every resource of its own system
-// that carries an API it provides, since the provider writes to whatever carries its API.
+// What an app uses: every resource its @runsAs role holds a grant on (grant.api names an
+// API, not a resource), and every resource of its own system that carries an API it
+// provides, since the provider writes to whatever carries its API. Grants held through
+// role.service @holds are NOT in usesOf (the token's owning system creates and places its
+// own resources); residency and the address list read them through appGrants().
 //
 // The residency rules (P7, P8), the active-active advisory (P10), the unused-provision and
 // single-region-mode advisories and the address list read the same placements: residency.ts.
@@ -319,14 +321,14 @@ export interface Use {
   readonly writes: boolean;
 }
 
-/** The resources an app uses: its role's grants (and held tokens' grants), and what carries an API it provides, each once, in that order. */
+/** The resources an app uses here: its own role's grants, and what carries an API it provides, each once, in that order. Held tokens' grants are excluded — the token's owning system creates and places its own resources. */
 export function usesOf(app: MetaData): Use[] {
   const used = new Map<MetaData, boolean>();
   const add = (r: MetaData, writes: boolean): void => {
     used.set(r, (used.get(r) ?? false) || writes);
   };
-  for (const { grant } of appGrants(app)) {
-    if (grant.subType === GRANT_SUBTYPE_API) continue;
+  for (const { grant, held } of appGrants(app)) {
+    if (held || grant.subType === GRANT_SUBTYPE_API) continue;
     const r = grantResource(grant);
     const access = grant.attr(GRANT_ATTR_ACCESS);
     if (r !== undefined) add(r, typeof access === "string" && WRITE_ACCESSES.includes(access));

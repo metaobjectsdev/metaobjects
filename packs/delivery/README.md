@@ -133,12 +133,15 @@ P11 counts sites from the copies and the witness as one vote at most. This corre
 design's counting, which chose regions or zones from the copies and the witness together and
 counted a region witness as every zone of its region.
 
-What an app uses is every resource its `@runsAs` role (or a `role.token` that role `@holds`)
-holds a grant on (not `grant.api`), and every resource of its own system that `@carries` an API
-it `@provides`. P3 writes nothing: a resource used from one region with no provision node is
-provisioned there, and `derivedProvisions(root)` lists those, once per (environment, resource,
-region). In an active-active system deployment a job runs at the first location only.
-`placementFindings(root)` returns the findings without `meta verify`.
+What an app uses here (`usesOf`) is every resource its own `@runsAs` role holds a grant on (not
+`grant.api`), and every resource of its own system that `@carries` an API it `@provides`. Grants
+held through `role.service @holds` are excluded from `usesOf`, `derivedProvisions` and platform
+provisioning: the token's owning system creates and places its own resources, while residency
+checks and `addressList` still inspect held tokens through `appGrants`. P3 writes nothing: a
+resource used from one region with no provision node is provisioned there, and
+`derivedProvisions(root)` lists those, once per (environment, resource, region). In an
+active-active system deployment a job runs at the first location only. `placementFindings(root)`
+returns the findings without `meta verify`.
 
 ## Residency rules and the address list
 
