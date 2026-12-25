@@ -4,7 +4,7 @@ import { deliveryNames } from "@metaobjectsdev/pack-delivery";
 import { composeTree } from "../../../compose/typescript/src/index.js";
 import { quillhaven, setupSettings } from "../../../compose/typescript/test/quillhaven.js";
 import { systemdTree } from "../../../systemd/typescript/src/index.js";
-import { RailwayError, railwayTree } from "../src/index.js";
+import { RailwayError, railwayFiles, railwayTree } from "../src/index.js";
 import { SETTINGS, YAML, settingsFrom, switchyard } from "./switchyard.js";
 
 type Json = string | number | boolean | { [key: string]: Json };
@@ -165,5 +165,63 @@ describe("an app reads the same names on every platform", () => {
       expect(compose).toMatch(new RegExp(`\\b${name}\\b`));
       expect(onHosts).toMatch(new RegExp(`\\b${name}\\b`));
     }
+  });
+});
+
+describe("existing resources, physical names, backups and settingsKeys", () => {
+  test("provision: existing omits the database from railway.ts and provision.sh, and still wires its variables and physical name", async () => {
+    const files = await tree(
+      changed([
+        ["environments", "Production", "resources"],
+        { "switchyard::Signals.db": { provision: "existing", name: "signals_prod_existing" } },
+      ]),
+    );
+    const ts = files.get(RAILWAY_TS)!;
+    const prodBranch = ts.slice(ts.indexOf('ctx.environment === "production"'), ts.indexOf('ctx.environment === "staging"'));
+    const stgBranch = ts.slice(ts.indexOf('ctx.environment === "staging"'));
+    expect(prodBranch).not.toContain('postgres("signals-db"');
+    expect(prodBranch).toContain('DB_NAME: "signals_prod_existing"');
+    expect(prodBranch).toContain("DB_HOST: preserve()");
+    expect(prodBranch).toContain("DB_PORT: preserve()");
+    expect(stgBranch).toContain('postgres("signals-db"');
+    expect(files.get("deploy/railway/unexpressed.md")).toContain('resource.rdb Signals.db is marked provision: "existing"');
+
+    // Marked existing across all environments: no provision.sh at all.
+    const allExisting = await tree(changed([["resources"], { "switchyard::Signals.db": { provision: "existing" } }]));
+    expect(allExisting.has("deploy/railway/signals/provision.sh")).toBe(false);
+    expect(allExisting.get(RAILWAY_TS)).not.toContain('postgres("signals-db"');
+  });
+
+  test("a custom physical name on a created database updates provision/<db>.sql and DB_NAME", async () => {
+    const files = await tree(
+      changed([
+        ["environments", "Production", "resources"],
+        { "switchyard::Signals.db": { name: "signals_custom_db" } },
+      ]),
+    );
+    expect(files.get(RAILWAY_TS)).toContain('DB_NAME: "signals_custom_db"');
+    expect(files.has("deploy/railway/signals/provision/signals_custom_db.sql")).toBe(true);
+    expect(files.get("deploy/railway/signals/provision/signals_custom_db.sql")).toContain("CREATE DATABASE signals_custom_db");
+  });
+
+  test("backupSchedule and backupDays are noted in unexpressed.md", async () => {
+    const files = await tree(
+      changed([
+        ["resources"],
+        { "switchyard::Signals.db": { backupSchedule: "0 3 * * *", backupDays: 14 } },
+      ]),
+    );
+    const notes = files.get("deploy/railway/unexpressed.md")!;
+    expect(notes).toContain("`backupDays` 14");
+    expect(notes).toContain('`backupSchedule` "0 3 * * *"');
+  });
+
+  test("railwayFiles declares its settingsKeys", () => {
+    const keys = railwayFiles().settingsKeys;
+    expect(keys?.emitter).toBe("railway-ts");
+    expect(keys?.target).toContain("project");
+    expect(keys?.app).toContain("githubRepo");
+    expect(keys?.resource).toContain("provision");
+    expect(keys?.resource).toContain("name");
   });
 });

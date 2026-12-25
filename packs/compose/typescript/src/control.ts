@@ -1,8 +1,9 @@
-// control.sh: start, stop, restart, status and logs of what deploy.sh deployed. It finds the
+// control.sh: start, stop, restart, pause, resume, status and logs of what deploy.sh deployed. It finds the
 // project's containers by the labels Compose gives them and never asks Compose to create one, so
 // it needs none of compose.yaml's variables and never touches a database or cache.
-import { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_ROWS_SH, STAYS_STOPPED } from "@metaobjectsdev/pack-delivery";
+import { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_ROWS_SH, NOTHING_PAUSABLE, STAYS_STOPPED } from "@metaobjectsdev/pack-delivery";
 import { DOCKER_HOST_SH, HEALTHY_SH } from "./health.js";
+import { HELD_LABEL, PAUSED_LABEL, PAUSE_SH } from "./pause.js";
 
 /** One line of the table control.sh reads. */
 export interface ControlledService {
@@ -16,6 +17,7 @@ export interface ControlledService {
   /** How long it may take to be healthy, and the page that says so. */
   readonly seconds: number;
   readonly page?: { readonly port: number; readonly path: string };
+  readonly pausable: boolean;
 }
 
 const rowOf = (s: ControlledService): string =>
@@ -24,10 +26,13 @@ const rowOf = (s: ControlledService): string =>
 /** control.sh from its usage on; the caller sets `name` and `target` above it. */
 export function controlBody(services: readonly ControlledService[], usage: string): string[] {
   const pages = services.some((s) => s.page !== undefined);
+  const marked = (kind: string): string => services.filter((s) => s.kind === kind && s.pausable).map((s) => s.service).join(" ");
   return [
     `usage() { printf '%s\\n' ${usage} >&2; exit 2; }`,
     ...CONTROL_ARGS_SH,
-    ...HEAD.split("\n").flatMap((l) => (l === "@SERVICES@" ? services.map(rowOf) : [l])),
+    ...HEAD.split("\n").flatMap((l) => (l === "@SERVICES@" ? services.map(rowOf) : [l.replace("@MARKED@", marked("service")).replace("@MARKED_JOBS@", marked("job"))])),
+    ...PAUSE_SH,
+    '[ "$verb" = logs ] || read_pause',
     ...CONTROL_ROWS_SH,
     ...STOP_AND_LOGS.split("\n"),
     // A host control.sh cannot work with is exit 2; to deploy.sh it is a failed deploy.
@@ -53,6 +58,8 @@ services="$(cat <<'SERVICES'
 @SERVICES@
 SERVICES
 )"
+# What the model marks @pausable: the services pause holds, and the jobs it cannot hold, since nothing here starts them.
+marked="@MARKED@" marked_jobs="@MARKED_JOBS@"
 if [ -n "$process" ]; then
   chosen=""
   while read -r kind service rest; do
@@ -78,19 +85,14 @@ containers() { # <service or job> <name>
 
 const STOP_AND_LOGS = String.raw`
 # Stops one service, or a job's run in hand, and says how it ended.
-stop_one() { # <service or job> <name> <restart rule, or -> <seconds it is given, or ->
+stop_one() { # <service or job> <name> <seconds it is given, or ->
   local ids id code=0 ended status="" waiting
   SECONDS=0
   ids="$(containers "$1" "$2")"
-  # Docker starts an "always" container again after a reboot, even one stopped by hand.
-  for id in $ids; do
-    [ "$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$id")" != always ] || docker update --restart unless-stopped "$id" >/dev/null || code=1
-  done
-  # Docker starts an on-failure container again after a reboot when it ended with an error, even one stopped by hand.
-  if [ "$3" != - ] && [ -n "$ids" ]; then docker update --restart no $ids >/dev/null || code=1; fi
+  forget_restarts $ids || code=1
   ids="$(for id in $ids; do docker inspect --format '{{if or .State.Running .State.Restarting}}{{.Id}}{{end}}' "$id"; done | sed '/^$/d')"
   if [ -z "$ids" ]; then
-    if [ "$1" = job ]; then row "$2" idle "no run was in hand"; else row "$2" stopped "it was not running"; fi
+    if [ "$1" = job ]; then row "$2" idle "no run was in hand"; else row "$2" "$stopped_as" "it was not running"; fi
     return "$code"
   fi
   # Asked before the stop: a job's container is removed as soon as it ends.
@@ -102,30 +104,100 @@ stop_one() { # <service or job> <name> <restart rule, or -> <seconds it is given
     [ "$ended" = 137 ] || [ "\${status:-0}" = 0 ] || continue
     [ "$status" = 137 ] || status="$ended"
   done < "$work/$2:ended"
-  row "$2" stopped "$(ending "$SECONDS" "\${status:--}" "$4")"
+  row "$2" "$stopped_as" "$(ending "$SECONDS" "\${status:--}" "$3")"
   return "$code"
 }
 
+# Stops what is chosen. Each is told at the same moment, and answers in its own time.
+stop_chosen() {
+  local kind service limit pid pids="" code=0
+  work="$(mktemp -d)"
+  trap 'rm -rf "\${work:?}"' EXIT
+  while read -r kind service _ _ limit _ <&3; do
+    stop_one "$kind" "$service" "$limit" > "$work/$service" 3<&- &
+    pids="$pids $service:$!"
+  done 3<<<"$chosen"
+  for pid in $pids; do
+    wait "\${pid##*:}" || code=1
+    cat "$work/\${pid%:*}"
+  done
+  return "$code"
+}
+
+# The rows of the services a pause holds.
+held_rows() {
+  local kind service rest
+  while read -r kind service rest; do
+    [ "$kind" = job ] || ! is_held "$service" || echo "$kind $service $rest"
+  done <<<"$services"
+}
+
+stopped_as=stopped
+footer() { [ -z "$paused" ] || echo "Paused $(since "$paused"). To continue: bash control.sh resume"; }
+
 case "$verb" in
+  pause)
+    [ -n "$marked$marked_jobs$paused" ] || refuse "${NOTHING_PAUSABLE}"
+    not_held="" code=0
+    for service in $marked_jobs; do
+      not_held="$not_held$name: $service is not held: this Compose project does not start it on its schedule. Stop whatever starts it by hand."$'\n'
+      code=1
+    done
+    if [ -z "$marked$paused" ]; then printf '%sNothing was changed.\n' "$not_held" >&2; exit 2; fi
+    if [ -n "$paused" ]; then
+      echo "already paused $(since "$paused")"
+    else
+      for service in $marked; do
+        [ -n "$(containers service "$service")" ] || fail "$service has no container: run deploy.sh first"
+      done
+      # Made before anything stops: a pause that is cut off here is one that status shows and pause can finish.
+      docker volume create --label "${PAUSED_LABEL}=$(date -u +%Y-%m-%dT%H:%M:%SZ) $(id -un)" --label "${HELD_LABEL}=$marked" "$pause_volume" >/dev/null ||
+        fail "Docker cannot record the pause in a volume, so nothing was stopped"
+      read_pause
+      [ -n "$paused" ] || fail "Docker did not keep the pause in the volume $pause_volume, so nothing was stopped"
+    fi
+    chosen="$(held_rows)"
+    [ -n "$chosen" ] || fail "this release has none of the processes the pause holds"
+    stopped_as=paused
+    held_all=1
+    stop_chosen || held_all=""
+    printf '%s' "$not_held" >&2
+    [ -n "$held_all" ] || fail "not everything is held: bash control.sh status says what still runs"
+    footer
+    exit "$code"
+    ;;
+  resume)
+    if [ -z "$paused" ]; then echo "not paused"; exit 0; fi
+    chosen="$(held_rows)"
+    # Before the record goes: what cannot be started stays paused.
+    while read -r _ service _ <&3; do
+      [ -z "$service" ] || [ -n "$(containers service "$service")" ] || fail "$service has no container, so it is still paused: run deploy.sh first"
+    done 3<<<"$chosen"
+    docker volume rm "$pause_volume" >/dev/null || fail "Docker cannot remove the volume $pause_volume, so it is still paused"
+    paused="" held=""
+    if [ -z "$chosen" ]; then echo "resumed: this release has none of the processes the pause held"; exit 0; fi
+    verb=start
+    ;;
+  start | restart)
+    free="" kept=""
+    while read -r kind service rest; do
+      if [ "$kind" = service ] && is_held "$service"; then kept="$kept $service"; else free="$free$kind $service $rest"$'\n'; fi
+    done <<<"$chosen"
+    if [ -n "$kept" ]; then
+      grep -q '^service ' <<<"$free" || refuse "\${process:-everything here} is paused $(since "$paused"): bash control.sh resume"
+      for service in $kept; do row "$service" paused "$(since "$paused")"; done
+      chosen="\${free%$'\n'}"
+    fi
+    ;;
   stop)
-    found="" missing=""
+    found="" missing="" stopped=""
     while read -r kind service _ <&3; do
       if [ -n "$(containers "$kind" "$service")" ]; then found=1; elif [ "$kind" = service ]; then missing=1; fi
-    done 3<<<"$chosen"
-    [ -n "$found" ] || [ -z "$missing" ] || fail "there is no container: run deploy.sh first"
-    # Each is told at the same moment, and answers in its own time.
-    work="$(mktemp -d)"
-    trap 'rm -rf "\${work:?}"' EXIT
-    code=0 stopped="" pids=""
-    while read -r kind service _ rule limit _ <&3; do
-      stop_one "$kind" "$service" "$rule" "$limit" > "$work/$service" 3<&- &
-      pids="$pids $service:$!"
       [ "$kind" = job ] || stopped=1
     done 3<<<"$chosen"
-    for pid in $pids; do
-      wait "\${pid##*:}" || code=1
-      cat "$work/\${pid%:*}"
-    done
+    [ -n "$found" ] || [ -z "$missing" ] || fail "there is no container: run deploy.sh first"
+    code=0
+    stop_chosen || code=1
     if [ "$code" = 0 ] && [ -n "$stopped" ]; then echo '${STAYS_STOPPED}'; fi
     exit "$code"
     ;;
@@ -152,7 +224,8 @@ const LOOK_AND_START = String.raw`
 when() { printf '%s %s UTC' "\${1%%T*}" "$(cut -c12-16 <<<"$1")"; }
 
 releases="" nl=$'\n'
-# Prints one service as it is. Succeeds when each copy of it runs and is healthy, or when a job has nothing in hand.
+# Prints one service as it is. Succeeds when each copy of it runs and is healthy, when a pause holds it and none runs,
+# or when a job has nothing in hand.
 report() { # <service or job> <name> <copies> <restart rule> <limit> <seconds> <port or -> <path>
   local ids id facts state started health status up=0 since="" code said="" version=""
   ids="$(containers "$1" "$2")"
@@ -183,6 +256,12 @@ report() { # <service or job> <name> <copies> <restart rule> <limit> <seconds> <
     esac
   done
   releases="$releases$(row release "\${version:-unknown}" "$2")$nl"
+  if [ "$1" = service ] && is_held "$2"; then
+    case "$since$said" in
+      *since* | Docker*) row "$2" running "but the pause says stopped"; return 1 ;;
+      *) row "$2" paused "$(since "$paused")"; return 0 ;;
+    esac
+  fi
   if [ -z "$since" ]; then
     case "$said" in Docker*) row "$2" starting "$said" ;; *) row "$2" stopped "$said" ;; esac
     return 1
@@ -215,5 +294,6 @@ if [ "$verb" = status ]; then
   [ -n "$releases" ] || releases="$(row release unknown "")$nl"
   printf '%s' "$releases"
 fi
+footer
 exit "$code"
 `.replaceAll("\\${", "${");

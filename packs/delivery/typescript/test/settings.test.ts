@@ -14,8 +14,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { modelRulesOf, type ModelRuleFinding } from "@metaobjectsdev/metadata";
-import { loadSettingsFile, type Settings } from "@metaobjectsdev/sdk";
-import { DELIVERY_PROVIDER_ID, nodeAddress, placementFindings, settingsFindings } from "../src/index.js";
+import { loadSettingsFile, type Settings, type SettingsKeys } from "@metaobjectsdev/sdk";
+import { DELIVERY_PROVIDER_ID, ERR_SETTING_NAMES_NOTHING, WARN_SETTING_UNREAD, nodeAddress, placementFindings, settingsFindings } from "../src/index.js";
 import { changed, type Change } from "./changes.js";
 import { ESTATE_CORPUS, estateFiles, loadEstate, type EstateFile } from "./estate.js";
 
@@ -234,5 +234,79 @@ metadata:
       },
     });
     expect(settingsFindings(res.root, clean)).toEqual([]);
+  });
+});
+
+describe("settings homes and unread-key detection", () => {
+  test("overrides setup passes settings rules with no errors and paths is not read as a jurisdiction", async () => {
+    const { root } = await loadEstate(estateFiles());
+    const s = await loadSettingsFile(join(SETUPS, "overrides", "settings.json"));
+    const findings = settingsFindings(root!, s);
+    expect(findings.filter((f) => f.severity === "error")).toEqual([]);
+  });
+
+  test("unknown keys in top-level apps, environments.<Env>.resources and environments.<Env>.paths raise ERR_SETTING_NAMES_NOTHING", async () => {
+    const { root } = await loadEstate(estateFiles());
+    const doc = JSON.parse(settingsText("c")) as Record<string, unknown>;
+    doc["apps"] = { "quillhaven::parcels::Parcels.missingApp": { replicas: 1 } };
+    const envs = doc["environments"] as Record<string, Record<string, unknown>>;
+    envs["Production"]!["resources"] = { "quillhaven::parcels::Parcels.missingRes": { name: "x" } };
+    envs["Production"]!["paths"] = { "quillhaven::parcels::Parcels.missingPathApp": ["/api/*"] };
+    const findings = settingsFindings(root!, await settingsFrom(doc));
+    const namesNothing = findings.filter((f) => f.code === ERR_SETTING_NAMES_NOTHING).map((f) => f.path);
+    expect(namesNothing).toEqual([
+      "/environments/Production/resources/quillhaven::parcels::Parcels.missingRes",
+      "/environments/Production/paths/quillhaven::parcels::Parcels.missingPathApp",
+      "/apps/quillhaven::parcels::Parcels.missingApp",
+    ]);
+  });
+
+  test("WARN_SETTING_UNREAD reports the file, the key and the nearest known key when no installed generator reads it", async () => {
+    const { root } = await loadEstate(estateFiles());
+    const composeKeys: SettingsKeys = {
+      emitter: "compose",
+      target: ["host"],
+      app: ["replicas", "tag", "digest", "requireReleaseTag", "requireImageDigest", "consumerGroup"],
+      resource: ["product", "version", "name", "provision", "backupSchedule", "backupDays"],
+      stores: { "env-file": ["path"] },
+    };
+    const base = JSON.parse(settingsText("c")) as Record<string, unknown>;
+    delete (base["platforms"] as Record<string, Record<string, unknown>>)["docker"]!["schedule"];
+    delete (base["platforms"] as Record<string, Record<string, unknown>>)["docker"]!["traffic"];
+    const baseFile = join(scratch, "unread-base.json");
+    await writeFile(baseFile, JSON.stringify(base, null, 2));
+    const projectFile = join(scratch, "unread-project.json");
+    await writeFile(
+      projectFile,
+      JSON.stringify(
+        {
+          extends: "./unread-base.json",
+          targets: { laptop: { hosts: "local" } },
+          apps: { "quillhaven::parcels::Parcels.api": { replica: 2 } },
+          environments: {
+            Production: {
+              resources: { "quillhaven::ledger::Ledger.db": { provisioned: "existing" } },
+            },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    const s = await loadSettingsFile(projectFile);
+    const unread = settingsFindings(root!, s, [composeKeys]).filter((f) => f.code === WARN_SETTING_UNREAD);
+    expect(unread.map((f) => f.path)).toEqual([
+      "/targets/laptop/hosts",
+      "/apps/quillhaven::parcels::Parcels.api/replica",
+      "/environments/Production/resources/quillhaven::ledger::Ledger.db/provisioned",
+    ]);
+    for (const f of unread) expect(f.message).toContain(projectFile);
+    expect(unread[0]!.message).toContain('nearest known key: "host"');
+    expect(unread[1]!.message).toContain('nearest known key: "replicas"');
+    expect(unread[2]!.message).toContain('nearest known key: "provision"');
+
+    // Clean settings with declared keys produce zero unread findings.
+    const clean = await loadSettingsFile(baseFile);
+    expect(settingsFindings(root!, clean, [composeKeys]).filter((f) => f.code === WARN_SETTING_UNREAD)).toEqual([]);
   });
 });

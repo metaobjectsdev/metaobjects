@@ -137,8 +137,7 @@ public class JavaObjectCodeGenerator extends JavaCodeGenerator {
         JavaCodeWriter namer = (JavaCodeWriter)
                 createWriter(loader, null, new PrintWriter(new StringWriter()), globalContext);
         Map<String, String> fqnToClass = new LinkedHashMap<>();
-        Collection<MetaObject> metadata =
-                GeneratorUtil.getFilteredMetaData(loader, getFilterClass(), getMetaDataFilters());
+        Collection<MetaObject> metadata = selectMetaData(loader);
         for (MetaObject mo : metadata) {
             // Abstract objects cannot be instantiated via newInstance(), so binding their
             // resolution key to a generated class would make newInstance() try to construct

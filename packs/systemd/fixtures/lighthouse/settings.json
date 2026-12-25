@@ -14,7 +14,7 @@
     "host": { "rdb": { "product": "postgres", "version": "18" } }
   },
   "resources": {
-    "lighthouse::Beacon.ledger": { "product": "sqlite", "backup": "30 2 * * *", "keepBackups": 3, "user": "beacon" }
+    "lighthouse::Beacon.ledger": { "product": "sqlite", "backupSchedule": "30 2 * * *", "backupDays": 3, "user": "beacon" }
   },
   "secrets": {
     "stores": {

@@ -42,6 +42,8 @@ export const RUNTIME_ATTR_HEALTH_PATH = "healthPath";
 export const RUNTIME_ATTR_HEALTH_TIMEOUT_SECONDS = "healthTimeoutSeconds";
 export const RUNTIME_ATTR_DRAIN_SECONDS = "drainSeconds";
 export const RUNTIME_ATTR_RESTART = "restart";
+/** True: the pause command holds this process until resume. */
+export const RUNTIME_ATTR_PAUSABLE = "pausable";
 export const RESTART_ALWAYS = "always";
 export const RESTART_ON_FAILURE = "onFailure";
 export const RESTART_NEVER = "never";
@@ -224,6 +226,8 @@ export const WARN_TARGET_NO_ZONES = "WARN_TARGET_NO_ZONES";
 export const WARN_PRODUCT_LIMITATION = "WARN_PRODUCT_LIMITATION";
 /** A production app runs an image by a tag, which can be moved to another image, and not by its digest. */
 export const WARN_IMAGE_NOT_PINNED = "WARN_IMAGE_NOT_PINNED";
+/** Advisory: a key in `.metaobjects/settings.json` is read by no installed generator. */
+export const WARN_SETTING_UNREAD = "WARN_SETTING_UNREAD";
 
 // Provisioning SQL (provisioning.ts; round 2 design slice 6, part 1).
 

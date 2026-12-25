@@ -25,7 +25,7 @@ keyed by the node's name.
 | `build.dockerfile` | under an `app.*`, at most one build | Built as an image from a Dockerfile | `@path`, `@context`, `@watchInclude`, `@watchExclude` |
 | `build.command` | under an `app.*` | Built by a command the platform's builder runs | `@command`, `@watchInclude`, `@watchExclude` |
 | `build.static` | under an `app.*` | A directory of files served as they are | `@directory`, `@command`, `@watchInclude`, `@watchExclude` |
-| `runtime.process` | under an `app.*` | How one of its processes runs | `@command`, `@port`, `@healthPath`, `@healthTimeoutSeconds`, `@drainSeconds`, `@restart` (`always`, `onFailure`, `never`) |
+| `runtime.process` | under an `app.*` | How one of its processes runs | `@command`, `@port`, `@healthPath`, `@healthTimeoutSeconds`, `@drainSeconds`, `@restart` (`always`, `onFailure`, `never`), `@pausable` |
 | `value.literal` | under a platform deployment | A setting's fixed value there | `@setting`, `@literal` |
 | `value.ref` | under a platform deployment | A setting's value produced by another node at deploy time | `@setting`, `@producedBy`, `@output`, `@path` |
 
@@ -45,6 +45,12 @@ keyed by the node's name.
   `multiWriter` and `strong`.
 - **A provision node is written only for more than one region.** A resource used from one region
   is provisioned there with no node.
+- **`@pausable`** marks a process that can wait while the rest of the app runs, such as a worker or a
+  nightly job. `control.sh pause` of a deploy pack stops the marked processes and the timers of marked jobs,
+  and `resume` starts them on the current release. A deploy, a rollback and a reboot keep the pause. A run
+  missed during a pause is not made up, and a queue is left alone. The mark names no platform: a host that
+  cannot hold a pause says so and does not exit 0. systemd and Compose hold one, Cloudflare holds the delivery
+  of a queue, and Railway holds none.
 - **Environments.** "Local" is gone: a developer's laptop is a target the `development`
   environment is placed on by a setting.
 
@@ -177,7 +183,7 @@ an error unless marked advisory:
 
 | Rule | Code |
 |---|---|
-| Every settings key names a node the model holds (an environment, app, provision, resource, API, jurisdiction, credential, or a placement rule's location, environment or system). Settings are keyed by name, so a rename would otherwise orphan them silently | `ERR_SETTING_NAMES_NOTHING` |
+| Every settings key names a node the model holds (an environment, app, resource, provision, API, jurisdiction, credential, or a placement rule's location, environment or system; including top-level `apps`, `environments.<Env>.resources` and `environments.<Env>.paths`). Settings are keyed by name, so a rename would otherwise orphan them silently | `ERR_SETTING_NAMES_NOTHING` |
 | Every location a deployment or provision names (its witness included) is placed on a target for its environment and system, and a zone it names is a zone of that target | `ERR_LOCATION_UNPLACED` |
 | The narrowest matching placement rules agree on the target | `ERR_PLACEMENT_AMBIGUOUS` |
 | A zone placed on a target with no zones runs in the region (advisory) | `WARN_TARGET_NO_ZONES` |
@@ -190,6 +196,7 @@ an error unless marked advisory:
 | No plain value in `environments.<Env>.variables.<app>` for a secret variable (a secret output derived from the app's grants, or a `@secret` field of an `object.settings`) | `ERR_SECRET_VALUE_IN_SETTINGS` |
 | An app in a `production` environment runs its image by a `tag` and gives no `digest`: a tag can be moved to another image (advice; an error where `requireImageDigest` is set). Only which key is given counts, never what the tag looks like | `WARN_IMAGE_NOT_PINNED` |
 | Every target in use has a store for generated credentials; a model that presents a declared credential (`@credential` on a role or grant) names a store for it: its own (the `store` in its `credentials` setting entry) or the one for adopted keys | `ERR_SECRET_STORE_UNSET` |
+| A key in an open settings block is read by no installed generator (advisory: names the file, the key and the nearest known key; each pack declares the keys it reads on `Generator.settingsKeys`) | `WARN_SETTING_UNREAD` |
 
 Placement rules are compared on what they name: an environment beats a system, which beats a
 purpose; then a zone beats its region, which beats no location. What a product can do is the
@@ -222,7 +229,7 @@ environment:
 | `resource.rdb`, `.document` | database `<system>_<resource>`; the rdb's schemas (declared on it or named by a grant), the document store's collections |
 | `resource.objectStore` | bucket `<system>-<resource>` in kebab case |
 | `resource.queue` | queue `<system>-<resource>`, and `<queue>-dead-letter` when `@deadLetter` |
-| `resource.stream` | a topic `<system>.<event>` per `operation.event` of each eventing API it `@carries`; a consumer group `<system>.<role>` per role that consumes it (a `grant.stream` with `consume`, or a `grant.api` on an API it carries, from any system) |
+| `resource.stream` | a topic `<system>.<event>` per `operation.event` of each eventing API it `@carries`; a consumer group `<system>.<app>` per app whose role consumes it (a `grant.stream` with `consume`, or a `grant.api` on an API it carries, from any system; `<system>.<role>` only for a consuming role no app runs as, such as an external token). An app's `consumerGroup` setting overrides the derived name |
 | `resource.search`, `.keyValue`, `.volume` | the indexes `<system>-<index>` its grants name; the key prefixes its grants name; volume `<system>-<resource>` |
 | An app's variables | per resource it uses (its role's grants, and what carries an API it provides): `<RESOURCE>_<OUTPUT>`, the outputs by kind below; per API its role holds a `grant.api` on: `<API>_ADDRESS`, `<API>_CREDENTIAL`, and for an eventing API `<API>_GROUP` |
 
@@ -233,10 +240,15 @@ environment:
 | `objectStore` | `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` |
 | `queue` | `HOST`, `PORT`, `NAME`, `USERNAME`, `PASSWORD` |
 
-A variable whose value the model fixes (a database, bucket or queue name, a role's name as the
-username, a consumer group) carries it as `value`; the others are wired per platform. A secret
-variable (a password, a secret access key, an API credential) carries no value, only `key`, the
-name it is kept under in the key store, and `keySource`: `generated`, named
+A variable whose default value comes from the model (a database, bucket or queue name, a role's
+name as the username, a consumer group) carries it as `value`; the others are wired per platform.
+**`value` is the default name**: an emitter may qualify or override it per environment (for example
+through a resource's `name` setting or an app's `consumerGroup` setting), and **an app reads the
+variable, never the literal**. **An emitter may leave a login or secret variable unset where the
+platform supplies the identity** (such as an IAM role), and then says so in its notes. `names.json`
+itself stays the same bytes under every settings file. A secret variable (a password, a secret
+access key, an API credential) carries no value, only `key`, the name it is kept under in the key
+store, and `keySource`: `generated`, named
 `<SYSTEM>_<ROLE>_<RESOURCE or API>_<OUTPUT>` (`PARCELS_API_DB_PASSWORD`; `<SYSTEM>_<RESOURCE>_<OUTPUT>`
 when no role reads it), or `adopted`, when the
 call presents a declared credential (a `credential.secret` node), named by the `grant.api`'s

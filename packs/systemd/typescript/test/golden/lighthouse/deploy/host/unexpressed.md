@@ -21,6 +21,7 @@ What the model and .metaobjects/settings.json say that these files do not carry,
 - app.service Beacon.api has a process, worker, with no @port and @healthPath: a deployment checks only that it stays up for 5 seconds. Declare both to have its answer checked.
 - app.job Beacon.tidy reads DB_PASSWORD from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
 - app.job Beacon.reindex has no schedule, so nothing starts it. Run it by hand: systemctl start beacon-production-reindex.service.
+- app.job Beacon.reindex is marked @pausable and has no schedule, so control.sh pause has nothing to hold: hold it by not starting it.
 - app.service Beacon.tiles reads DB_PASSWORD from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
 - app.service Beacon.tiles has a user in the settings: its units only run the docker client, and an account that may use docker is root in practice, so it is not used. The image sets the account its process runs as.
 - app.service Beacon.charts is not deployed: this pack deploys build.command and build.image, and it declares build.dockerfile. Build and install it by hand, or declare the command that builds it.

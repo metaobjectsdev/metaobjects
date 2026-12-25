@@ -1052,7 +1052,15 @@ export async function verifyCommand(
     if (modelRulesOf(root).length > 0) {
       try {
         const settings = await loadSettings(join(collection.configDir, DEFAULT_METAOBJECTS_DIR));
-        if (settings !== undefined) context = { settings };
+        if (settings !== undefined) {
+          const settingsKeys =
+            forgeConfig === undefined
+              ? undefined
+              : forgeConfig.generators
+                  .filter((g): g is Exclude<typeof g, string> => typeof g === "object" && g !== null)
+                  .flatMap((g) => (g.settingsKeys === undefined ? [] : [g.settingsKeys]));
+          context = { settings, ...(settingsKeys !== undefined ? { settingsKeys } : {}) };
+        }
       } catch (err) {
         if (!(err instanceof SettingsError)) throw err;
         settingsError = { severity: "error", code: err.code, message: err.message };

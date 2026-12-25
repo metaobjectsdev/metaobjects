@@ -52,16 +52,20 @@ public class DependencyImportExclusionTest extends SharedRegistryTestBase {
         return dir.resolve("fixtures/dependency-conformance");
     }
 
-    /** Materialize the corpus case as a project directory; returns the project root. */
-    private Path materialize() throws Exception {
+    private static JsonObject corpusCase(String name) throws Exception {
         JsonObject all = JsonParser.parseString(
                 Files.readString(corpus().resolve("cases.json"), StandardCharsets.UTF_8)).getAsJsonObject();
         JsonObject c = null;
         for (JsonElement el : all.getAsJsonArray("cases")) {
-            if (CASE.equals(el.getAsJsonObject().get("name").getAsString())) c = el.getAsJsonObject();
+            if (name.equals(el.getAsJsonObject().get("name").getAsString())) c = el.getAsJsonObject();
         }
-        assertTrue("corpus case missing: " + CASE, c != null);
-        Path root = tempFolder.newFolder("project").toPath();
+        assertTrue("corpus case missing: " + name, c != null);
+        return c;
+    }
+
+    /** Materialize a corpus case as a project directory; returns the project root. */
+    private Path materialize(JsonObject c) throws Exception {
+        Path root = tempFolder.newFolder().toPath();
         for (Map.Entry<String, JsonElement> e : c.getAsJsonObject("tree").entrySet()) {
             write(root.resolve(e.getKey()), e.getValue().getAsString().getBytes(StandardCharsets.UTF_8));
         }
@@ -78,9 +82,7 @@ public class DependencyImportExclusionTest extends SharedRegistryTestBase {
         Files.write(p, bytes);
     }
 
-    @Test
-    public void noGeneratorEmitsForAnImportedNode() throws Exception {
-        Path root = materialize();
+    private static MetaDataLoader load(Path root) throws Exception {
         com.metaobjects.config.SourceResolver.ResolvedCollection collection =
                 com.metaobjects.config.SourceResolver.resolveCollectionWithDependencies(root);
         DependencySet deps = collection.dependencies();
@@ -92,6 +94,92 @@ public class DependencyImportExclusionTest extends SharedRegistryTestBase {
         loader.init();
         loader.setDependencies(deps);
         loader.load(sources);
+        return loader;
+    }
+
+    private static String shortName(String fqn) {
+        return fqn.substring(fqn.lastIndexOf(':') + 1);
+    }
+
+    /** Run {@code generators} over a corpus case; returns the output directory. */
+    private Path generate(JsonObject c, List<Generator> generators) throws Exception {
+        MetaDataLoader loader = load(materialize(c));
+        Path outDir = tempFolder.newFolder().toPath();
+        try (GeneratedFileWriter.Run run = GeneratedFileWriter.beginRun()) {
+            for (Generator gen : generators) {
+                run.attributeTo(gen.getClass().getSimpleName());
+                gen.setArgs(Map.of("outputDir", outDir.toString(), "type", "class", "flavor", "pojoAware")).execute(loader);
+            }
+        }
+        return outDir;
+    }
+
+    /** The two coherent halves of the port ({@link CodegenCompileConformanceTest}): both write a value object's type. */
+    private static List<List<Generator>> selections() {
+        return List.of(
+                List.of(new JavaObjectCodeGenerator(), new SpringNamesGenerator()),
+                List.of(new SpringValueObjectGenerator(), new SpringDtoGenerator(), new SpringRepositoryGenerator(),
+                        new SpringFilterAllowlistGenerator(), new SpringNamesGenerator()));
+    }
+
+    private void assertGeneratesAndCompiles(String name) throws Exception {
+        JsonObject c = corpusCase(name);
+        for (List<Generator> selection : selections()) {
+            Path outDir = generate(c, selection);
+            SpringTestFixtures.compileGenerated(outDir, tempFolder.newFolder().toPath());
+            StringBuilder all = new StringBuilder();
+            try (Stream<Path> s = Files.walk(outDir)) {
+                for (Path f : s.filter(Files::isRegularFile).collect(Collectors.toList())) {
+                    all.append(outDir.relativize(f)).append('\n').append(Files.readString(f)).append('\n');
+                }
+            }
+            String label = selection.get(0).getClass().getSimpleName() + ": ";
+            for (JsonElement want : c.getAsJsonArray("expectGenerated")) {
+                String type = shortName(want.getAsString());
+                // The entity generator types an enum field as String and declares no enum.
+                if (type.equals("AddressKind") || type.equals("UnreachedTier")) {
+                    if (selection.get(0) instanceof JavaObjectCodeGenerator) continue;
+                }
+                assertTrue(label + type + " is generated:\n" + all, java.util.regex.Pattern
+                        .compile("\\b(class|record|enum|interface) " + type + "(Dto)?\\b").matcher(all).find());
+            }
+            if (c.has("expectNotGenerated")) {
+                for (JsonElement absent : c.getAsJsonArray("expectNotGenerated")) {
+                    assertFalse(label + absent + " is not generated", all.toString().contains(shortName(absent.getAsString())));
+                }
+            }
+        }
+    }
+
+    @Test
+    public void aReachedDependencyValueObjectIsGeneratedAndCompiles() throws Exception {
+        assertGeneratesAndCompiles("a-dependency-value-object-an-own-entity-reaches-is-generated");
+    }
+
+    @Test
+    public void namingThePackageInScopeIncludeStillGeneratesAllOfIt() throws Exception {
+        assertGeneratesAndCompiles("a-scope-include-naming-the-package-still-generates-all-of-it");
+    }
+
+    @Test
+    public void aReachedValueObjectThatScopeExcludesStopsGeneration() throws Exception {
+        JsonObject c = corpusCase("a-reached-dependency-value-object-that-scope-excludes-stops-generation");
+        for (List<Generator> selection : selections()) {
+            try {
+                generate(c, selection);
+            } catch (Exception e) {
+                for (Map.Entry<String, JsonElement> part : c.getAsJsonObject("expectGenerateError").entrySet()) {
+                    assertTrue(e.toString(), e.toString().contains(part.getValue().getAsString()));
+                }
+                continue;
+            }
+            throw new AssertionError(selection.get(0).getClass().getSimpleName() + ": generation should have stopped");
+        }
+    }
+
+    @Test
+    public void noGeneratorEmitsForAnImportedNode() throws Exception {
+        MetaDataLoader loader = load(materialize(corpusCase(CASE)));
         assertTrue("the imported model is part of the loaded graph",
                 loader.getMetaObjects().stream().anyMatch(o -> o.getName().equals("acme::common::Customer")));
 

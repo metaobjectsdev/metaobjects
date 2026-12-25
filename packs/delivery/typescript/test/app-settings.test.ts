@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
 import { loadSettingsFile, resolveAdoptedStore, type Settings } from "@metaobjectsdev/sdk";
-import { NamesError, appVariables, estateTargets, namesContract, nodeAddress, publicHosts } from "../src/index.js";
+import { NamesError, appVariables, estateTargets, namesContract, nodeAddress, publicHosts, publicPaths, resourcePhysicalName } from "../src/index.js";
 import { ESTATE_CORPUS, estateFiles, loadEstate } from "./estate.js";
 
 const PLANNER = "corvid::wayfinder::Wayfinder.planner";
@@ -84,4 +84,27 @@ test("an environment's adopted keys are in its own store when it names one", asy
   await expect(settings((d) => ((d.environments["Staging"] as Record<string, unknown>)["secrets"] = { adopted: "nowhere" }))).rejects.toThrow(
     'environments.Staging.secrets.adopted names store "nowhere"',
   );
+});
+
+test("two environments get two bucket names and a declared consumerGroup wins, while names.json stays unchanged", async () => {
+  const root = await estate();
+  const s = await loadSettingsFile(join(ESTATE_CORPUS, "setups", "overrides", "settings.json"));
+  const contract = namesContract(root);
+  const parcels = contract.systems.find((x) => x.system === "quillhaven::parcels::Parcels")!;
+  const apiContract = parcels.apps.find((a) => a.app === "quillhaven::parcels::Parcels.api")!.variables;
+  const idxContract = parcels.apps.find((a) => a.app === "quillhaven::parcels::Parcels.indexer")!.variables;
+  expect(apiContract.find((v) => v.name === "DOCUMENTS_BUCKET")?.value).toBe("parcels-documents");
+  expect(idxContract.find((v) => v.name === "EVENTS_GROUP")?.value).toBe("parcels.indexer");
+
+  const targets = estateTargets(root, s);
+  const apiProd = targets.apps.find((a) => nodeAddress(a.app) === "quillhaven::parcels::Parcels.api" && a.environment.name === "Production")!;
+  const apiStg = targets.apps.find((a) => nodeAddress(a.app) === "quillhaven::parcels::Parcels.api" && a.environment.name === "Staging")!;
+  const idxProd = targets.apps.find((a) => nodeAddress(a.app) === "quillhaven::parcels::Parcels.indexer" && a.environment.name === "Production")!;
+
+  expect(appVariables(s, apiProd.environment, apiProd.app, apiContract).find((v) => v.name === "DOCUMENTS_BUCKET")?.value).toBe("quillhaven-prod-documents");
+  expect(appVariables(s, apiStg.environment, apiStg.app, apiContract).find((v) => v.name === "DOCUMENTS_BUCKET")?.value).toBe("quillhaven-staging-documents");
+  expect(appVariables(s, idxProd.environment, idxProd.app, idxContract).find((v) => v.name === "EVENTS_GROUP")?.value).toBe("parcels.custom-indexer");
+  expect(publicPaths(s, apiProd.environment, apiProd.app)).toEqual(["/api/*", "/health"]);
+  expect(publicPaths(s, apiStg.environment, apiStg.app)).toEqual([]);
+  expect(resourcePhysicalName(s, apiProd.environment, "quillhaven::parcels::Parcels.documents", "parcels-documents")).toBe("quillhaven-prod-documents");
 });

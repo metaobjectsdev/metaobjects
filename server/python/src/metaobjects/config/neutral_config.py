@@ -75,11 +75,13 @@ class NeutralConfig:
     #: ONLY for the explicit-include rule (`explicitly_includes`): a dependency's
     #: package survives selection only when one of these patterns NAMES it
     #: literally. Unlike TypeScript, the Python CLI has never applied `scope` to
-    #: its OWN objects (no caller of `matches_scope`/`compile_scope` exists in
-    #: `server/python/src` before this) — `scope.exclude` is therefore not read
-    #: at all, and adding that would be new behaviour, not parity (T18 ruling).
-    #: Empty when `scope` / `scope.include` is absent.
+    #: its OWN objects. Empty when `scope` / `scope.include` is absent.
     scope_include: list[str]
+
+    #: FR-023 — the user's declared `scope.exclude` patterns, read ONLY to stop
+    #: codegen when they rule out a dependency's value object that generated code
+    #: reaches. Empty when `scope` / `scope.exclude` is absent.
+    scope_exclude: list[str]
 
     #: FR-023 §11.1 item 2 — the user's declared `migrate.scope` patterns
     #: (include-only, same grammar as `scope.include`), or `None` when the key
@@ -263,7 +265,8 @@ def read_neutral_config(config_dir: Path) -> NeutralConfig | None:
             code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
         )
 
-    scope_include = _read_scope_include(raw, path)
+    scope_include = _read_scope_list(raw, "include", path)
+    scope_exclude = _read_scope_list(raw, "exclude", path)
     migrate_scope = _read_migrate_scope(raw, path)
     libraries = _read_libraries(raw, path)
     naming = _read_naming(raw, path)
@@ -278,6 +281,7 @@ def read_neutral_config(config_dir: Path) -> NeutralConfig | None:
         sources=[dict(s) for s in sources],
         dependencies=dependencies,
         scope_include=scope_include,
+        scope_exclude=scope_exclude,
         migrate_scope=migrate_scope,
         libraries=libraries,
         naming=naming,
@@ -321,22 +325,20 @@ def _string_array_or_raise(value: object, field: str, path: Path) -> list[str]:
     return list(value)
 
 
-def _read_scope_include(raw: dict[str, object], path: Path) -> list[str]:
-    """FR-023 §11.1 item 2 — `scope.include`, read only for the explicit-include
-    rule. `scope.exclude` and every other key inside `scope` are ignored, same
-    tolerance the module docstring already grants unknown TOP-level keys: this
-    port models the neutral subset it actually consumes, not the whole
-    TypeScript-owned `scope` vocabulary.
+def _read_scope_list(raw: dict[str, object], key: str, path: Path) -> list[str]:
+    """FR-023 — `scope.include` (explicit-include rule) or `scope.exclude` (stop
+    codegen when it rules out a reached dependency value object). Every other key
+    inside `scope` is ignored.
     """
     scope = raw.get("scope")
     if scope is None:
         return []
     if not isinstance(scope, dict):
         raise ParseError(f"{path}: 'scope' must be an object", code=ErrorCode.ERR_COLLECTION_NOT_FOUND)
-    include = scope.get("include")
-    if include is None:
+    items = scope.get(key)
+    if items is None:
         return []
-    return _string_array_or_raise(include, "scope.include", path)
+    return _string_array_or_raise(items, f"scope.{key}", path)
 
 
 def _read_migrate_scope(raw: dict[str, object], path: Path) -> list[str] | None:

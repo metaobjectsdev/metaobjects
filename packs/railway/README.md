@@ -58,6 +58,9 @@ there. `railwayFiles({ dir })` puts the tree in a subdirectory.
 | target `region` | Where its services and databases run. Absent: Railway's default |
 | target `partial` | The name the file manages its services under (Railway's [named partial](https://docs.railway.com/infrastructure-as-code)). Absent: the project's name. Two targets of one project give one name. An apply deletes what that partial declared before and no longer does, so keep the name |
 | app `service` | The Railway service's name. Absent: `<system>-<app>`. Also under `resources.<resource>`, for a database |
+| resource `name`, `provision` | Physical database/bucket/queue name in this environment (`name`), and `"create"` (default) or `"existing"` (`provision`). An existing resource is omitted from `.railway/railway.ts` and `provision.sh` (not created, backed up or removed) while its apps' variables and resolved physical name are still wired |
+| resource `backupSchedule`, `backupDays` | Shared backup settings; Railway's IaC file has no place for them, so they are noted in `unexpressed.md` |
+| app `consumerGroup` | Overrides the derived `<system>.<app>` consumer group name |
 | app `githubRepo`, `branch`, `checkSuites` | The GitHub repository (`owner/name`) Railway builds the app from, the branch whose pushes deploy it, and whether a deploy waits for GitHub's check suites |
 | app `source` | How Railway gets the app's code: `repo` (from `githubRepo`, built on a push) or `upload` (sent by `deploy.sh` with [`railway up`](https://docs.railway.com/cli/up) at every run). Absent: `repo` when `githubRepo` is set. An image is its own source, and an upload names no repository |
 | app `tag`, `digest` | The tag of a `build.image`, or its exact digest (`sha256:…`), which wins |
@@ -65,8 +68,11 @@ there. `railwayFiles({ dir })` puts the tree in a subdirectory.
 | app `replicas` | How many copies run. 1 unless set |
 
 The rest is the shared settings format ([docs/features/settings.md](../../docs/features/settings.md)):
-`hosts` gives the public names, `variables` an app's own variables, `addresses` the APIs outside the
-model, `resourceDefaults` the products, `secrets` the stores.
+`apps` gives cross-environment app settings, `environments.<Env>.resources` gives per-environment
+resource settings, `hosts` gives the public names, `paths` lists route paths (noted in `unexpressed.md`),
+`variables` an app's own variables, `addresses` the APIs outside the model, `resourceDefaults` the
+products, `secrets` the stores. `railwayFiles()` declares the settings keys this pack reads
+(`RAILWAY_SETTINGS_KEYS`) so `meta verify` reports any unread key.
 
 ## One source for each fact
 
@@ -126,9 +132,12 @@ variable an app needs that no grant or API gives it belongs under `variables` in
 
 ## Start, stop and look
 
-`bash control.sh <environment> start|stop|restart|status|logs [<service>] [--follow]` runs what `deploy.sh`
+`bash control.sh <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]` runs what `deploy.sh`
 deployed, through Railway's own commands. It needs `railway` (logged in), `jq` and `curl`. Exit 0 means the
 services run and are healthy or the word worked, 1 that they do not, 2 wrong use or that Railway cannot do it.
+
+`pause` and `resume` say that Railway cannot hold a pause, change nothing and exit 2: a push or a deploy starts
+the service again, and a schedule cannot be switched off. `unexpressed.md` names each process marked `@pausable`.
 
 **None of these words has been tried on Railway.** They follow its documentation, and the tests run them
 against a stand-in.

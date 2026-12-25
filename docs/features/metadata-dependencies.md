@@ -353,11 +353,29 @@ inScope(fqn) = !imported(fqn) || explicitlyIncluded(packageOf(fqn), scope.includ
 ```
 
 So `scope.include` narrows a Python project's *own* codegen output not at all — it
-only ever widens which imported package is let back in. **Java and Kotlin follow Python**
-(`DependencySet.inScope`, read by `GeneratorUtil`'s selection points and `RestSurfaceGate`):
-the import-exclusion conjunct only, because those generators have never scoped the project's
-own objects either. **Rust follows Python too** (`Collection::in_scope`, read by `cargo meta`'s
-project load). Do not read the TypeScript formula above as describing every port.
+only ever widens which imported package is let back in. **Java, Kotlin, C# and Rust follow
+Python** (`DependencySet.inScope` in Java/Kotlin, `ImportScope.InScope` in C#, `Collection::in_scope`
+in Rust): the import-exclusion conjunct only, because those generators have never scoped the
+project's own objects either. Do not read the TypeScript formula above as describing every port.
+
+**Reached dependency value objects are generated with your own code (all six ports).**
+Under the default scope — and under a `scope.include` such as `["app::**"]` that does not
+name the dependency — if one of your own generated objects (an entity, a local value object,
+or an in-scope template's `@payloadRef` / `@responseRef`) reaches a dependency's
+`object.value` through a field (`field.object` / `field.map @objectRef`) or `@parameterRef`,
+all six ports emit that value object alongside your own code so the generated code compiles.
+The same holds transitively for any dependency `object.value` that value object reaches, and
+for any shared `field.enum` or abstract field either one uses. Nothing else of the dependency
+is generated: no unreached value object, and no entity, table, route or migration of the
+dependency. A field that refers to a dependency's `object.entity` keeps its existing behaviour.
+
+**`scope.exclude` ruling out a reached dependency value object stops generation (all six
+ports).** When `scope.exclude` matches a dependency value object that generated code reaches,
+generation stops before writing anything and names the referencing field, the value object
+and `scope.exclude`. In TypeScript, `scope.exclude` continues to scope the project's own
+generated output as before. C#, Java, Kotlin, Python and Rust read `scope.exclude` for this
+refusal only — an exclude naming the application's own nodes is still ignored in those five
+ports.
 
 `migrate`, `verify --db`, and offline generate compose the schema-side twin, which
 also removes an excluded import from the *expected* schema before drift is computed
@@ -398,9 +416,10 @@ it does not own. Note this also applies with **zero dependencies**: `inScope` co
 `scope.include` for its own codegen narrows its ledger denominator to that declared
 scope too, whether or not it has any dependencies at all.
 
-**A shared enum is emitted for the entities that are selected.** An abstract
-`field.enum` reaches the generated `enums.ts` iff a *selected* entity's field resolves
-to it — decided by the using entity, never by the enum's own package.
+**A shared enum is emitted for the entities and reached value objects that are generated.** An
+abstract `field.enum` is materialized iff a *selected* object — or a reached dependency value
+object emitted with it — has a field that resolves to it, decided by the using object and
+never by the enum's own package.
 
 ## Inheriting a dependency's requirements
 
@@ -714,11 +733,12 @@ the snapshots first under `dep:<name>/<artifact>` source ids. It never writes ei
 `meta deps sync` (the Node CLI) to refresh them, and a stale snapshot fails every command with
 `ERR_DEPENDENCY_SNAPSHOT_STALE`. An imported node is excluded from every C# generator, the
 `verify --codegen` regeneration and the requirement gate's entity-coverage denominator unless
-`scope.include` names its package; the one thing C# still emits from an imported package is the
-POCO of a *value object* (and the shared enums it uses) that a generated type reaches — an entity
+`scope.include` names its package; like every other port, C# still emits the
+POCO of a dependency *value object* (and the shared enums it uses) that a generated type reaches — an entity
 or local value object that holds it, or a local template whose `@payloadRef` / `@responseRef` names
-it — because that generated type needs it to compile. `inScope` is Python's formula (no `matchesScope` on the
-project's own objects). `dotnet meta gen --entities` resolves names against the in-scope
+it — because that generated type needs it to compile, and stops generation if `scope.exclude`
+rules out a reached dependency value object. `inScope` is Python's formula (no `matchesScope` on the
+project's own objects; `scope.exclude` is read only for that refusal). `dotnet meta gen --entities` resolves names against the in-scope
 objects only, so naming an excluded import is refused the way TypeScript's "refuse an
 explicitly named imported object" check refuses it (exit 2, `--entities names 'X', which
 matches no object in the metadata.` — C#'s wording, not TypeScript's imported-specific
@@ -734,7 +754,7 @@ that `extends` an imported concrete entity in a table-per-hierarchy mapping is n
 | Drift detection | none — the copy is whatever you last copied | `meta deps check` / `verify --deps` compare against the lock |
 | Versioning | none | `version` + `metamodelVersion` recorded per sync |
 | Declaring a new node into the shared package | not meaningful — there is no "owned by" concept | refused (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`) unless it's an overlay |
-| Excluded from your own codegen/schema by default | no — everything you vendor loads exactly as your own metadata does | yes, unless `scope.include` / `migrate.scope` names the package |
+| Excluded from your own codegen/schema by default | no — everything you vendor loads exactly as your own metadata does | yes, unless `scope.include` / `migrate.scope` names the package (a dependency value object your code reaches is generated anyway; see [Reached dependency value objects](#whats-excluded-by-default-and-how-to-opt-a-package-back-in)) |
 
 Use plain vendoring for a quick, single-repo or monorepo copy with no separate
 publish step. Reach for `dependencies` once more than one consuming project needs
@@ -852,18 +872,20 @@ but **not** built yet — do not assume any of the following exists:
 
 ## Verified by
 
-- [`fixtures/dependency-conformance/`](../../fixtures/dependency-conformance/) — 48
-  cases. 37 pin resolution (including `npm`, `python`, `maven` and `nuget` dependencies loading from their
+- [`fixtures/dependency-conformance/`](../../fixtures/dependency-conformance/) — 51
+  cases. 40 pin resolution (including `npm`, `python`, `maven` and `nuget` dependencies loading from their
   committed snapshot with nothing installed), the exhaustive `imported`/`inScope`/`inMigrateScope` sets,
   overlay/extends/reference behavior against a synced snapshot, and every load- and
   resolution-time error above. 11 pin the upstream check (`current`, `drifted`, `unresolved`).
-  Five artifacts under `fixtures/dependency-conformance/artifacts/` are
+  Six artifacts under `fixtures/dependency-conformance/artifacts/` are
   pinned by sha256 in the README so the corpus itself can never silently drift.
   Seven resolution cases also pin the ledger (`expectLedger`, `expectCoverageMeasured`):
   which requirements are the project's own and whether coverage is measured. One
-  (`expectRules`) pins that the business-rules gate leaves a dependency's operations alone. Which
-  ports run which arm, and how each asserts the ledger:
-  [`CONFORMANCE.md`](../CONFORMANCE.md#fixturesdependency-conformance-48-cases--32-transport-cases).
+  (`expectRules`) pins that the business-rules gate leaves a dependency's operations alone.
+  Three (`expectGenerated` / `expectNotGenerated` / `expectGenerateError`) pin cross-port
+  codegen for reached dependency value objects and `scope.exclude` refusal, with a compile proof
+  in all six ports. Which ports run which arm, and how each asserts the ledger:
+  [`CONFORMANCE.md`](../CONFORMANCE.md#fixturesdependency-conformance-51-cases--32-transport-cases).
   `transport-cases.json` beside it pins the `npm`, `python`, `maven` and `nuget` transports
   themselves (32 cases: packages laid out under a temp `node_modules`, on a temp
   Python import path, as a jar in a temp local Maven repository and as a package in a temp NuGet

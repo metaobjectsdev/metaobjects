@@ -449,6 +449,13 @@
           "description": "How long a new deployment may take to pass its health check before it is failed."
         },
         {
+          "name": "pausable",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "True marks a process that the pause command holds until resume: a long-running process is stopped once it has finished the work in hand (see @drainSeconds); under a scheduled app.job no new run is started. Absent means pause leaves it running. A deploy, a rollback and a reboot keep the pause. A host that cannot hold it says so."
+        },
+        {
           "name": "port",
           "valueType": "int",
           "isArray": false,

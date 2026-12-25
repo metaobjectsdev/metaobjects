@@ -311,7 +311,9 @@ Kotlin loads through the Java loader and the same Maven plugin, so a `dependenci
 `.metaobjects/config.json` works exactly as described in the [Java port
 doc](java.md#consuming-a-shared-model-dependencies): the committed snapshot loads first, your own
 entities can extend and reference it, and no Kotlin generator emits a file for an imported
-object (a `codegen-kotlin` test pins that) unless `scope.include` names its package.
+object (a `codegen-kotlin` test pins that) unless `scope.include` names its package or your own
+code reaches it as a value object, which is generated alongside your code (see
+[Reached dependency value objects](../features/metadata-dependencies.md#whats-excluded-by-default-and-how-to-opt-a-package-back-in)).
 
 ### Publishing a shared model (`shared-model`)
 
