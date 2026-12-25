@@ -41,6 +41,7 @@ import { STORE_PRODUCT_INFISICAL, infisicalPlace } from "@metaobjectsdev/pack-co
 import {
   BUILD_SUBTYPE_STATIC,
   GRANT_ACCESS_CONSUME,
+  appGrants,
   appVariables,
   envRef,
   estateTargets,
@@ -56,7 +57,6 @@ import {
   readProcesses,
   refList,
   resolveIn,
-  roleOf,
   stringAttr,
   usesOf,
   type Build,
@@ -259,8 +259,8 @@ export function local(node: MetaData): string {
 /** Whether an app has a process the model marks @pausable. */
 const marked = (app: MetaData): boolean => readProcesses(app).some((x) => x.pausable === true);
 
-/** The queue grants an app's role effectively holds: ADR-0039, resolving. */
-const queueGrants = (app: MetaData): MetaData[] => (roleOf(app)?.children() ?? []).filter((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_QUEUE && grantResource(g) !== undefined);
+/** The queue grants an app effectively holds, held tokens' included. */
+const queueGrants = (app: MetaData): MetaData[] => appGrants(app).map((g) => g.grant).filter((g) => g.subType === GRANT_SUBTYPE_QUEUE && grantResource(g) !== undefined);
 
 /** The queues an app.job triggers on (`@onMessages`), resolved. */
 const onMessagesOf = (app: MetaData): MetaData[] =>

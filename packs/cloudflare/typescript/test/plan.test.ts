@@ -319,6 +319,27 @@ describe("job triggers and healthCommand", () => {
     }
   });
 
+  test("a queue grant held through a token binds a producer, and a held consume grant on a service is refused", async () => {
+    const held = (access: string) =>
+      yamlOf("waypost")
+        .replace("                - grant.queue:\n                    resource: events\n                    access: publish\n", "")
+        .replace("          - role.service:\n              name: api\n", "          - role.service:\n              name: api\n              holds:\n                - Feed.writer\n")
+        .replace(
+          "    - system.software:\n        name: Docs\n",
+          `    - system.software:\n        name: Feed\n        owner: Waypost\n        children:\n          - resource.queue:\n              name: updates\n          - role.token:\n              name: writer\n              heldBy: Trips\n              children:\n                - grant.queue:\n                    resource: updates\n                    access: ${access}\n\n    - system.software:\n        name: Docs\n`,
+        );
+    const settings = await edited("waypost", (s) => {
+      s.resourceDefaults.cloudflare.queue = { product: "cloudflare-queues" };
+    });
+
+    const sites = cloudflareSites(await load("waypost", held("publish")), settings);
+    const prod = sites.find((s) => s.slug === "trips-api")!.environments.find((e) => e.name === "production")!;
+    expect(prod.bindings.find((b) => b.of === "waypost::Feed.updates")).toMatchObject({ kind: "queue", publishes: true, consumes: false });
+
+    const consuming = await load("waypost", held("consume"));
+    expect(() => cloudflareSites(consuming, settings)).toThrow(/ERR_CLOUDFLARE_TRIGGER[\s\S]*app\.service Trips\.api[\s\S]*resource\.queue Feed\.updates/);
+  });
+
   test("pause readers count and consumeOnly note hold when jobs declare @onMessages", async () => {
     // 1. Two jobs on one Worker declare @onMessages on events: one @pausable, one not -> queue is not held and names the unmarked job.
     const twoJobs = yamlOf("waypost").replace(
