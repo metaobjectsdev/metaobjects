@@ -39,6 +39,7 @@ export const ENGINE_MODULES: readonly string[] = [
   "codegen-ts/src/docs-paths.ts",
   "codegen-ts/src/docs-run.ts",
   "codegen-ts/src/enum-import.ts",
+  "codegen-ts/src/enum-constant-names.ts",
   "codegen-ts/src/enum-meta.ts",
   "codegen-ts/src/enum-shared.ts",
   "codegen-ts/src/flattened.ts",
