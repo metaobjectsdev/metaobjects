@@ -150,18 +150,16 @@ metadata.root:
               name: status
               children:
                 - view.text: { name: plain }
-          - group: { name: stamps, views: [id] }
-          - group: { name: list, views: [missing, status.nope, stamps] }
+          - group: { name: list, views: [missing, status.nope] }
 """
     )
     assert [e.code for e in unresolved.errors] == [
         ErrorCode.ERR_GROUP_VIEW_UNRESOLVED,
         ErrorCode.ERR_GROUP_VIEW_UNRESOLVED,
-        ErrorCode.ERR_GROUP_VIEW_UNRESOLVED,
     ]
     for err in unresolved.errors:
-        assert 'field of "Order"' in err.message
         assert '"<field>.<view>"' in err.message
+        assert 'of "Order"' in err.message
 
     not_group = _load_yaml(
         """

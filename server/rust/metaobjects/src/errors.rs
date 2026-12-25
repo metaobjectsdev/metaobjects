@@ -90,6 +90,10 @@ pub const ERR_GROUP_EXTENDS_CYCLE: &str = "ERR_GROUP_EXTENDS_CYCLE";
 pub const ERR_TRIGGER_OTHER_SYSTEM: &str = "ERR_TRIGGER_OTHER_SYSTEM";
 /// ADR-0070 Amendment 9: a `role.service`'s `@holds` names a token whose `@heldBy` does not name its system.
 pub const ERR_TOKEN_NOT_HELD_BY_SYSTEM: &str = "ERR_TOKEN_NOT_HELD_BY_SYSTEM";
+/// ADR-0075: section entries in `group.views @views` form a nesting cycle.
+pub const ERR_GROUP_NESTING_CYCLE: &str = "ERR_GROUP_NESTING_CYCLE";
+/// Screens flows: an `@opens` attribute names no place, or a place of an object that is not drawn.
+pub const ERR_PLACE_UNRESOLVED: &str = "ERR_PLACE_UNRESOLVED";
 
 /// The code reported for a failure that carries none (a programming error in a
 /// provider definition, say).
@@ -147,6 +151,8 @@ pub const ALL_CODES: &[&str] = &[
     ERR_GROUP_EXTENDS_CYCLE,
     ERR_TRIGGER_OTHER_SYSTEM,
     ERR_TOKEN_NOT_HELD_BY_SYSTEM,
+    ERR_GROUP_NESTING_CYCLE,
+    ERR_PLACE_UNRESOLVED,
     ERR_UNKNOWN,
 ];
 

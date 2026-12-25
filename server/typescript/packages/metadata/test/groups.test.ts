@@ -11,6 +11,7 @@ import { describe, expect, test } from "bun:test";
 import {
   MetaDataLoader,
   InMemoryStringSource,
+  ParseError,
   composeRegistry,
   coreProviders,
   groupViews,
@@ -19,6 +20,10 @@ import {
   WARN_GROUP_EMPTY,
   type MetaObject,
 } from "../src/index.js";
+
+function errorCodes(errors: readonly Error[]): (string | undefined)[] {
+  return errors.map((e) => (e instanceof ParseError ? e.code : undefined));
+}
 
 async function loadYaml(yaml: string) {
   const loader = new MetaDataLoader({ registry: composeRegistry(coreProviders) });
@@ -241,41 +246,29 @@ metadata.root:
     expect(groupViews(child, "replaced").map((e) => e.text)).toEqual(["b"]);
   });
 
-  test("ERR_GROUP_VIEW_UNRESOLVED for missing field, missing view, cross-object extends, and unsupported kinds", async () => {
+  test("ERR_GROUP_VIEW_UNRESOLVED for missing field and missing view", async () => {
     const res = await loadYaml(`
 metadata.root:
   package: demo
   children:
     - object.entity:
-        name: Customer
-        children:
-          - field.long: id
-          - identity.primary: { name: pk, fields: [id], generation: increment }
-          - field.string: name
-    - object.entity:
         name: Order
         children:
           - field.long: id
           - identity.primary: { name: pk, fields: [id], generation: increment }
-          - field.long: customerId
-          - identity.reference: { name: fkCustomer, fields: [customerId], references: Customer }
-          - relationship.association: { name: customer, objectRef: Customer, cardinality: one }
           - field.string:
               name: status
               children:
                 - view.text: { name: plain }
-          - group: { name: stamps, views: [id] }
-          - group: { name: list, views: [missingField, status.noSuchView, customer, stamps] }
+          - group: { name: list, views: [missingField, status.noSuchView] }
 `);
-    expect(res.errors.map((e) => (e as Error & { code?: string }).code)).toEqual([
-      "ERR_GROUP_VIEW_UNRESOLVED",
-      "ERR_GROUP_VIEW_UNRESOLVED",
+    expect(errorCodes(res.errors)).toEqual([
       "ERR_GROUP_VIEW_UNRESOLVED",
       "ERR_GROUP_VIEW_UNRESOLVED",
     ]);
     for (const err of res.errors) {
-      expect(err.message).toContain('field of "Order"');
       expect(err.message).toContain('"<field>.<view>"');
+      expect(err.message).toContain('of "Order"');
     }
   });
 
@@ -296,7 +289,7 @@ metadata.root:
           - field.string: x
           - group: { name: g, extends: A.g }
 `);
-    expect(cross.errors.map((e) => (e as Error & { code?: string }).code)).toEqual(["ERR_GROUP_VIEW_UNRESOLVED"]);
+    expect(errorCodes(cross.errors)).toEqual(["ERR_GROUP_VIEW_UNRESOLVED"]);
     expect(cross.errors[0]!.message).toContain('"y"');
 
     const dropped = await loadYaml(`
@@ -318,7 +311,7 @@ metadata.root:
         children:
           - field.long: { name: id }
 `);
-    expect(dropped.errors.map((e) => (e as Error & { code?: string }).code)).toEqual(["ERR_GROUP_VIEW_UNRESOLVED"]);
+    expect(errorCodes(dropped.errors)).toEqual(["ERR_GROUP_VIEW_UNRESOLVED"]);
     expect(dropped.errors[0]!.message).toContain('"Child"');
     expect(dropped.errors[0]!.message).toContain('"id.link"');
   });
@@ -338,7 +331,7 @@ metadata.root:
           - field.string: name
           - group: { name: list, extends: Other }
 `);
-    expect(notGroup.errors.map((e) => (e as Error & { code?: string }).code)).toEqual(["ERR_GROUP_EXTENDS_NOT_GROUP"]);
+    expect(errorCodes(notGroup.errors)).toEqual(["ERR_GROUP_EXTENDS_NOT_GROUP"]);
 
     const cycle = await loadYaml(`
 metadata.root:
@@ -351,7 +344,7 @@ metadata.root:
           - group: { name: a, extends: Client.b }
           - group: { name: b, extends: Client.a }
 `);
-    expect(cycle.errors.map((e) => (e as Error & { code?: string }).code)).toEqual(["ERR_GROUP_EXTENDS_CYCLE"]);
+    expect(errorCodes(cycle.errors)).toEqual(["ERR_GROUP_EXTENDS_CYCLE"]);
   });
 
   test("meta verify advisories: WARN_GROUP_REPLACES_BASE and WARN_GROUP_EMPTY", async () => {

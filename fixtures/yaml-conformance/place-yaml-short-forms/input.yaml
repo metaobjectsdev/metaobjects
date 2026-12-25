@@ -1,0 +1,34 @@
+metadata.root:
+  package: shop
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - source.rdb: { table: orders }
+          - field.long:
+              name: id
+              children:
+                - view.hotlink: { name: link }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - field.string:
+              name: name
+              children:
+                - view.hotlink: { name: open, opens: view }
+          - field.enum:
+              name: status
+              values: [draft, done]
+              default: draft
+              children:
+                - transition.action: { name: finish, from: [draft], to: done, opens: Order.list }
+          - group: { name: list, title: Orders, views: [id, name.open, importOrders] }
+    - api.operational:
+        name: ShopApi
+        children:
+          - operation.command: { name: syncOrders, objectRef: Order, opens: today }
+    - place: { name: today, title: Today, opens: [Order.list, importOrders] }
+    - place:
+        name: importOrders
+        title: Import orders
+        children:
+          - place: { name: importUpload, title: Choose a file, opens: [importCheck] }
+          - place: { name: importCheck, title: Check the rows, opens: [Order.list] }

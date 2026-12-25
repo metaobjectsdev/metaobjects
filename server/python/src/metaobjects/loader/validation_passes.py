@@ -27,6 +27,7 @@ from .validate_source_escapes import validate_source_escapes
 from .prompt_payload_credential import credentials_reached_by
 from .validate_credentials import validate_credentials, validate_token_holds
 from .validate_groups import validate_groups
+from .validate_places import validate_places
 from .validate_reporting import validate_reporting
 from .validate_rules import validate_rules
 from ..codegen.runtime.duration_wire import DURATION_RE
@@ -264,6 +265,7 @@ def run_validations(
     validate_credentials(root, errors)
     validate_groups(root, errors)
     validate_token_holds(root, errors)
+    validate_places(root, errors)
     _validate_origin_paths(root, errors)
     # FR-024 B6 — an entity's origin-bearing field needs a read-capable source.
     _validate_derived_field_providability(root, errors)

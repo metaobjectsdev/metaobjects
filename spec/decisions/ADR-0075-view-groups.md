@@ -8,7 +8,8 @@ Rust) under metamodel `1.4` (`metamodelVersion` stays `"1.4"`, already claimed o
 This record covers the vocabulary (`group.views` with `@views`, and `validator.*` admitted under
 `view.*`), the load checks, the two authoring advisories, the default-resolution helper
 `groupViews(object, name)`, and the names kept free for applications. Generator, form, grid,
-record, route enforcement and further entry kinds land in follow-up changes.
+record, and route enforcement land in follow-up changes. Entry kinds (relationships, sections,
+actions and places) and `@confirm` / `@opens` are in this record's scope.
 
 ## Context
 
@@ -35,6 +36,7 @@ of all six ports:
 |---|---|---|---|---|
 | `group.views` | `group` | any `object.*` (entity, value, projection, report) | `@views` (`string[]`, optional; `@title` and `@description` come from `metaobjects-documentation`) | Which views a screen shows, in what order, and whether a field appears twice under two views is an authoring choice; existing metadata cannot derive it. |
 | `validator.*` under `view.*` | existing `validator.*` | any `view.*` | none (existing validator attributes) | A check that holds only when a field is entered through a specific view cannot be inferred from the field's always-on validators. |
+| `@confirm` on `operation.command` and `transition.action` | existing `operation.command` / `transition.action` | existing parents | `@confirm` (`boolean`, optional) | Whether an action asks for confirmation before running is a product judgment; delete always asks and needs no attribute. |
 
 There is no `member.*` type. Each item in `@views` is an entry string whose resolution on the
 owning object says what it draws:
@@ -42,10 +44,20 @@ owning object says what it draws:
 - **`field`** — a field of the object (own or inherited), drawn with its first declared `view.*`
   child, or with no explicit view (meaning derived from the field's type).
 - **`field.view`** — that named `view.*` child declared (or inherited) on that field.
+- **`relationship`** — an effective `relationship.*` of the object (related list for to-many, or
+  the target's `choice` link for to-one). A to-many entry in `create` or `update` loads cleanly;
+  refusal is a generator's job, not the loader's.
+- **`relationship.group`** — a relationship and an effective `group.views` of its target object.
+- **`group`** — another effective `group.views` of the same object (a section, opened in place by
+  `groupViews(object, name)`). On an `object.entity`, bare `create` and `update` name the built-in
+  actions rather than colliding with the reserved `create` and `update` form groups.
+- **action name** — on an `object.entity`, a `transition.action` or `operation.command` of the
+  object (including inherited transitions and commands targeting an ancestor entity; a command
+  that claims a same-name transition via `@transitions` supersedes it so there is one action), or
+  a built-in CRUD verb (`create`, `update`, `delete`).
 
-Further entry kinds (`relationship`, `relationship.group`, nested `group` sections, actions, and
-places) are added in follow-up builds. Until then, any entry other than `field` or `field.view`
-is refused as `ERR_GROUP_VIEW_UNRESOLVED`, so adding new kinds only relaxes the check.
+- **place** — a written place, named by an entry that the object has no member for. An entry that
+  is neither one of the kinds above nor a written place is refused as `ERR_GROUP_VIEW_UNRESOLVED`.
 
 **View validators today:** `validator.*` under `view.*` is loaded, serialized, exported and
 documented in all six ports in this build. Forms and `create`/`update` routes enforce view
@@ -84,9 +96,12 @@ application-defined group, loaded and checked identically):
 
 Every port exposes a resolving helper (`groupViews(object, name)` in TypeScript,
 `MetaGroups.GroupViews` in C#, `MetaGroups.groupViews` in Java, `groupViews` in Kotlin,
-`group_views` in Python and Rust) returning ordered `GroupViewEntry` records with `(text, field, view)`,
-where a bare `field` entry resolves `view` to the field's first effective `view.*` child or
-`undefined`/`null`/`None` (meaning derived from the field's type). TypeScript also exposes
+`group_views` in Python and Rust) that opens nested sections in place and returns flat ordered
+`GroupViewEntry` records stating each entry's `kind` (`field`, `relationship`, `relationshipGroup`,
+`action`, or `unresolved`), its resolved target (`field`/`view`, `relationship`/`targetGroup`,
+`action`/`actionKind`), and the `section` it was opened from. Every port also exposes
+`groupSettableFields(object, mode)` (`GroupSettableFields` / `group_settable_fields`) returning the
+distinct settable fields of `create` or `update`, sections included. TypeScript also exposes
 `groups()` and `group(name)` on `MetaObject`, and `validators()` / `ownValidators()` on `MetaView`.
 
 ### 4. Load checks and `meta verify` advisories
@@ -95,21 +110,20 @@ One validation pass runs in every port after `extends` is resolved, on effective
 through the resolving accessors, with the same error code, source location and message text:
 
 1. **`ERR_GROUP_VIEW_UNRESOLVED`** — an entry in effective `@views` does not resolve to an
-   effective `field` or `field.view` of the owning object (also catches cross-object group
-   `extends` when the owning object lacks a field or view, and an inherited group whose field or
-   view was dropped by an override). The message names what can be written (`field` or
-   `<field>.<view>`).
+   effective `field`, `field.view`, `relationship`, `relationship.group`, section `group`, or
+   action of the owning object (also catches cross-object group `extends` when the owning object
+   lacks an entry, and an inherited group whose target was dropped by an override).
 2. **`ERR_GROUP_VIEW_AMBIGUOUS`** — an entry in effective `@views` matches more than one target
-   on the owning object. Registered and implemented in all six ports now; with only `field` and
-   `field.view` entries in this build it is unreachable (a field's name is unique on an object and
-   a view's name is unique on a field), so its shared error fixture lands in the follow-up build
-   that adds relationship, nested-group and action entries.
+   on the owning object (for example, a field and a section group of one name, a field and a
+   relationship of one name, a `field.view` and a `relationship.group` of one dotted name, a
+   section group and a transition of one name, or an unclaimed transition and an unrelated command
+   of one name).
 3. **`ERR_GROUP_EXTENDS_NOT_GROUP`** — a `group.views` has an `extends` target that resolves to
    a node whose type is not `group` (for example, an `object.entity` or a `field.*`).
 4. **`ERR_GROUP_EXTENDS_CYCLE`** — a `group.views` participates in an `extends` cycle (reported
    once per cycle on its starting group).
-
-(`ERR_GROUP_NESTING_CYCLE` lands with nested group entries in the follow-up build.)
+5. **`ERR_GROUP_NESTING_CYCLE`** — section entries in effective `@views` form a ring directly or
+   indirectly (reported once per cycle on its starting group).
 
 Two non-failing advisories run in TypeScript's `meta verify` (rule `groups`, severity `warn`):
 

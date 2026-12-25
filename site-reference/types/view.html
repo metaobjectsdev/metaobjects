@@ -134,7 +134,28 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Owning provider:</strong> metaobjects-core-types</p>
 <p><strong>Language-specific to:</strong> typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.</p>
 <p><strong>Attributes</strong></p>
-<p><em>No subtype-specific attributes.</em></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@opens</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-screens</td>
+<td>The place this link opens, by meaning (a written place name, a derived place <code>&lt;Object&gt;.&lt;group&gt;</code>, or the short form <code>&lt;group&gt;</code> for a place of the owning object). Absent, derived from what the field is: key opens this record, reference or passthrough opens that record, anything else is an external address.</td>
+</tr>
+</tbody></table>
 <p><strong>Allowed children</strong></p>
 <ul>
 <li><code>validator.*</code> — 0..*</li>
