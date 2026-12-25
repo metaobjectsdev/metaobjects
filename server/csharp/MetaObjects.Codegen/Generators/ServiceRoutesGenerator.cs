@@ -119,6 +119,7 @@ public class ServiceRoutesGenerator : IGenerator
     /// <summary>One operation's route.</summary>
     protected virtual void WriteRoute(CsWriter w, OperationPackage package, DeclaredOperation op, GenContext ctx, string ns, bool reject)
     {
+        if (op.Output is not null) SentSecrets.Refuse($"operation \"{op.Name}\"", op.Output, ctx.Root);
         w.Line($"// operation.{op.Kind} \"{op.Name}\"{(op.Permission is null ? " (@public)" : $", permission \"{op.Permission}\"")}.");
         using (w.Braced($"app.{MapMethod(op.Method)}(prefix + {Literal(op.Path)}, async (global::Microsoft.AspNetCore.Http.HttpContext http) =>", "});"))
         {
@@ -167,7 +168,7 @@ public class ServiceRoutesGenerator : IGenerator
                     w.Line($"await {call};");
                     w.Line("return global::Microsoft.AspNetCore.Http.Results.NoContent();");
                 }
-                else w.Line($"return {Runtime("ServiceInput")}.Ok(http, await {call});");
+                else w.Line($"return {Runtime("ServiceInput")}.Ok(http, await {call}{Omitted(op, ctx)});");
             }
             w.Line($"catch ({Runtime("ServiceRefusal")} refusal)");
             using (w.Braced(""))
@@ -175,6 +176,17 @@ public class ServiceRoutesGenerator : IGenerator
                 w.Line("return refusal.ToResult();");
             }
         }
+    }
+
+    /// <summary>The answer's credential properties, as the argument that leaves them out: an entity or
+    /// projection answered here strips what its own routes strip. Empty when there are none.</summary>
+    protected virtual string Omitted(DeclaredOperation op, GenContext ctx)
+    {
+        // The CLR property, then the field name: SerializerKeys also removes a key that spells it.
+        var names = op.Output is null ? [] : SentSecrets.HiddenFields(op.Output, ctx.Root)
+            .SelectMany(f => new[] { CSharpNaming.PropertyName(f, ctx.Config), f.Name })
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return names.Count == 0 ? "" : $", [{string.Join(", ", names.Select(Literal))}]";
     }
 
     // ---- pieces -----------------------------------------------------------------------------------

@@ -6,6 +6,7 @@ import com.metaobjects.api.ApiConstants;
 import com.metaobjects.api.Lifecycles;
 import com.metaobjects.api.RulesCheck;
 import com.metaobjects.config.ApiSettings;
+import com.metaobjects.field.CredentialFields;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.identity.MetaIdentity;
 import com.metaobjects.loader.MetaDataLoader;
@@ -410,15 +411,15 @@ public final class SecurityTestsWalk {
         for (MetaField<?> f : obj.getMetaFields()) {
             if (!isFieldRequired(f)) continue;
             if (generatedPkFields.contains(f.getShortName())) continue;
-            boolean skipChild = false;
+            if (CredentialFields.isCredential(f)) continue;
+            boolean derived = false;
             for (MetaData c : f.getChildren()) {
-                if (("view".equals(c.getType()) && "password".equals(c.getSubType()))
-                        || "origin".equals(c.getType())) {
-                    skipChild = true;
+                if ("origin".equals(c.getType())) {
+                    derived = true;
                     break;
                 }
             }
-            if (skipChild) continue;
+            if (derived) continue;
             if (f.hasMetaAttr("formExclude") && Boolean.TRUE.equals(f.getMetaAttr("formExclude").getValue())) continue;
             if (f.hasMetaAttr("autoSet")) continue;
             String mut = f.hasMetaAttr("mutability") ? f.getMetaAttr("mutability").getValueAsString() : null;

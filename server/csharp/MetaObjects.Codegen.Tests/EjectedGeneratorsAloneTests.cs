@@ -71,6 +71,7 @@ public class EjectedGeneratorsAloneTests
         ["MetaObjects.Codegen.Writer.CsWriter"] = "the C# dialect of the writer: usings, braced blocks, doc summaries",
         // Questions about the model.
         ["MetaObjects.Codegen.InstanceArtifacts"] = "the predicate: does this object produce instance artifacts",
+        ["MetaObjects.Codegen.SentSecrets"] = "the model walk: which fields an answer leaves out, and the @secret member that refuses an answer",
         ["MetaObjects.Codegen.ReportRows"] = "the row model a view-backed report is generated from: a model derivation",
         ["MetaObjects.Codegen.Generators.FindInbound"] = "the model walk: which templates are inbound and what shape they return",
         ["MetaObjects.Codegen.Generators.InboundShape"] = "what FindInbound returns: the response value object and its format",

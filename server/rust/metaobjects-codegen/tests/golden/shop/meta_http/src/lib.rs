@@ -160,7 +160,7 @@ pub fn page<T: Serialize>(out: Result<Page<T>, ServiceError>, secret: &[&str]) -
         Ok(Page { rows, total: None }) => answer(StatusCode::OK, &rows, secret),
         Ok(Page { rows, total: Some(total) }) => match to_json(&rows, secret) {
             Ok(rows) => reply(StatusCode::OK, json!({ "rows": rows, "total": total })),
-            Err(e) => internal(&e),
+            Err(_) => internal(UNWRITTEN),
         },
         Err(e) => error(e),
     })
@@ -210,16 +210,19 @@ fn to_json<T: Serialize>(value: &T, secret: &[&str]) -> Result<Value, serde_json
     Ok(value)
 }
 
+const UNWRITTEN: &str = "an answer could not be written as JSON";
+
 fn answer<T: Serialize>(status: StatusCode, value: &T, secret: &[&str]) -> Response {
     match to_json(value, secret) {
         Ok(body) => reply(status, body),
-        Err(e) => internal(&e),
+        Err(_) => internal(UNWRITTEN),
     }
 }
 
-fn internal(e: &dyn std::fmt::Display) -> Response {
-    // The full error is the server's: the body names no SQL, table or value.
-    eprintln!("meta_http: internal error: {e}");
+fn internal(what: &str) -> Response {
+    // The kind of failure and the names it concerns. A database's or a serializer's own text can
+    // quote a row's values, so it is not written.
+    eprintln!("meta_http: internal error: {what}");
     refuse(StatusCode::INTERNAL_SERVER_ERROR, "internal")
 }
 
@@ -254,12 +257,51 @@ pub fn error(e: ServiceError) -> Response {
             Some((kind, status)) => {
                 reply(status, json!({ "error": "constraint_violation", "constraint": kind }))
             }
-            None => internal(&db),
+            None => internal(&failure(&db)),
         },
-        ServiceError::Store(other) => internal(&other),
-        other if status.is_server_error() => internal(&other),
+        ServiceError::Store(StoreError::Decode { field, .. }) => {
+            internal(&format!("a stored value of `{field}` does not fit its field"))
+        }
+        ServiceError::Store(other) => internal(&other.to_string()),
+        other if status.is_server_error() => internal(other.code()),
         other => refuse(status, other.code()),
     }
+}
+
+/// What went wrong in the database: its error code and the constraint and table it names, or the
+/// kind of failure for an error that is not the database's own.
+fn failure(e: &sqlx::Error) -> String {
+    let kind = match e {
+        sqlx::Error::Database(db) => {
+            let mut out = String::from("the database refused the statement");
+            let named = [
+                ("code", db.code().map(|c| c.into_owned())),
+                ("constraint", db.constraint().map(str::to_string)),
+                ("table", db.table().map(str::to_string)),
+            ];
+            for (what, name) in named {
+                if let Some(name) = name {
+                    out.push_str(&format!(", {what} {name}"));
+                }
+            }
+            return out;
+        }
+        sqlx::Error::Io(e) => return format!("the database connection failed: {}", e.kind()),
+        sqlx::Error::ColumnDecode { index, .. } => {
+            return format!("the stored value of column {index} could not be read");
+        }
+        sqlx::Error::ColumnNotFound(column) => return format!("no column {column}"),
+        sqlx::Error::Configuration(_) => "the database settings are not valid",
+        sqlx::Error::Tls(_) => "the database's TLS connection failed",
+        sqlx::Error::PoolTimedOut => "no database connection became free in time",
+        sqlx::Error::PoolClosed => "the database pool is closed",
+        sqlx::Error::RowNotFound => "the statement returned no row",
+        sqlx::Error::Encode(_) => "a value could not be written for the database",
+        sqlx::Error::Decode(_) => "a stored value could not be read",
+        sqlx::Error::Protocol(_) => "the database answered something unexpected",
+        _ => "the database call failed",
+    };
+    kind.to_string()
 }
 
 /// The kind of constraint a database refused a write by, and its status: 409 for a conflict with

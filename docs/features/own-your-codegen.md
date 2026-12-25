@@ -1337,13 +1337,15 @@ the copies:
 
 | Port | Eject | Also writes |
 |---|---|---|
-| Java | `dto`, `value-object` | `Fr019SharedEnum` (the shared and provided enum files and their type references), `SpringEnumWriter` (the text of every enum declaration, shared or nested in a record), `SpringRecordBuilder` (the `builder()` a record carries) |
+| Java | `dto`, `value-object` | `Fr019SharedEnum` (the shared and provided enum files and their type references), `SpringEnumWriter` (the text of every enum declaration, shared or nested in a record), `SpringRecordBuilder` (the `builder()` a record carries), `SpringRedaction` (the `toString` that leaves credentials out) |
+| Java | `routes`, `service-routes` | `SpringRedaction` (the helpers that leave credentials out of a response) |
 | Java | `output-parser` | `Fr019SharedEnum`, `SpringEnumWriter` |
 | Java | `output-prompt` | `OutputFormatSpecEmitter` (the `OutputFormatSpec` literal) |
 | Java | `entity` | the seven files above (no extractor: that is the `extractor` generator's) |
-| Kotlin | `entity` | `KotlinEnumEmitter` (the enum class file) |
-| Kotlin | `output-parser` | `KotlinExtractSchemaEmitter` (the extraction mirror and the literal helpers) |
-| Kotlin | `output-prompt` | `KotlinOutputFormatSpecEmitter`, `KotlinExtractSchemaEmitter` |
+| Kotlin | `entity` | `KotlinEnumEmitter` (the enum class file), `KotlinRedaction` (the `toString` that leaves credentials out) |
+| Kotlin | `routes`, `service-routes` | `KotlinRedaction` (the helper that leaves credentials out of a response) |
+| Kotlin | `output-parser` | `KotlinExtractSchemaEmitter` (the extraction mirror and the literal helpers), `KotlinRedaction` |
+| Kotlin | `output-prompt` | `KotlinOutputFormatSpecEmitter`, `KotlinExtractSchemaEmitter`, `KotlinRedaction` |
 | Kotlin | `api-docs` | the page model, builder, renderer and path math, below |
 
 A class two generators share is written once. A later eject finds it, says it is

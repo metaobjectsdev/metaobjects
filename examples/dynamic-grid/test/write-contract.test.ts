@@ -253,8 +253,8 @@ describe("hand-written business rules, typed against the generated code", () => 
 });
 
 describe("fields no route reads or writes", () => {
-  // A credential (a field with a view.password) and a field marked @formExclude, added to
-  // Technician. The generated routes never write either and never show a credential.
+  // Credentials (a field with @secret: true or deprecated view.password) and a field marked @formExclude,
+  // added to Technician. The generated routes never write any of them and never show a credential.
   let project: ProjectCopy;
   let guarded: Demo;
   let id: unknown;
@@ -270,13 +270,14 @@ describe("fields no route reads or writes", () => {
         "              filterable: true",
         "              children:",
         "                - view.password: { name: masked }",
+        "          - field.string: { name: apiToken, maxLength: 200, secret: true, filterable: true }",
         "          - field.string: { name: payrollCode, maxLength: 20, formExclude: true }",
       ].join("\n"),
     );
     guarded = await openDemo({ projectDir: project.dir });
     // The application's own code is what writes them.
     const written = await guarded.runtime.current().om.create("Technician", {
-      name: "Eve Castellan", level: "master", hourlyRate: "90.00", portalSecret: "s3cret-hash", payrollCode: "P-17",
+      name: "Eve Castellan", level: "master", hourlyRate: "90.00", portalSecret: "s3cret-hash", apiToken: "tok-99", payrollCode: "P-17",
     });
     id = written["id"];
   });
@@ -289,37 +290,44 @@ describe("fields no route reads or writes", () => {
     const one = await guarded.get(`/api/technicians/${String(id)}`);
     expect(one.body).toMatchObject({ name: "Eve Castellan", payrollCode: "P-17" });
     expect(one.body).not.toHaveProperty("portalSecret");
+    expect(one.body).not.toHaveProperty("apiToken");
 
     const list = await guarded.get("/api/technicians?filter[name]=Eve%20Castellan&withCount=1");
     expect(JSON.stringify(list.body)).not.toContain("s3cret-hash");
     expect(JSON.stringify(list.body)).not.toContain("portalSecret");
+    expect(JSON.stringify(list.body)).not.toContain("tok-99");
+    expect(JSON.stringify(list.body)).not.toContain("apiToken");
 
     const updated = await guarded.send("PATCH", `/api/technicians/${String(id)}`, { level: "journeyman" });
     expect(updated.status).toBe(200);
     expect(updated.body).not.toHaveProperty("portalSecret");
+    expect(updated.body).not.toHaveProperty("apiToken");
 
     const created = await guarded.send("POST", "/api/technicians", { name: "Finn Aldous", level: "apprentice", hourlyRate: "30.00" });
     expect(created.status).toBe(201);
     expect(created.body).not.toHaveProperty("portalSecret");
+    expect(created.body).not.toHaveProperty("apiToken");
   });
 
   test("a credential cannot be filtered or sorted on, even when the model marks it @filterable", async () => {
     // Otherwise `like` reads it out a prefix at a time, with no response ever showing it.
-    const filtered = await guarded.get("/api/technicians?filter[portalSecret][like]=s3%25");
-    expect(filtered.status).toBe(400);
-    expect(filtered.body).toMatchObject({ error: "invalid_filter_field", field: "portalSecret", allowed: ["name", "level", "hourlyRate", "hiredOn"] });
-    const sorted = await guarded.get("/api/technicians?sort=portalSecret:asc");
-    expect(sorted.status).toBe(400);
-    expect(sorted.body).toMatchObject({ error: "invalid_sort" });
+    for (const field of ["portalSecret", "apiToken"]) {
+      const filtered = await guarded.get(`/api/technicians?filter[${field}][like]=s3%25`);
+      expect(filtered.status).toBe(400);
+      expect(filtered.body).toMatchObject({ error: "invalid_filter_field", field, allowed: ["name", "level", "hourlyRate", "hiredOn"] });
+      const sorted = await guarded.get(`/api/technicians?sort=${field}:asc`);
+      expect(sorted.status).toBe(400);
+      expect(sorted.body).toMatchObject({ error: "invalid_sort" });
+    }
   });
 
   test("neither can be set through a route, and the stored values stand", async () => {
-    for (const body of [{ portalSecret: "mine-now" }, { payrollCode: "P-99" }]) {
+    for (const body of [{ portalSecret: "mine-now" }, { apiToken: "hijacked" }, { payrollCode: "P-99" }]) {
       const res = await guarded.send("PATCH", `/api/technicians/${String(id)}`, body);
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ error: "unknown_fields", fields: Object.keys(body) });
     }
     const stored = await guarded.runtime.current().om.findById("Technician", id);
-    expect(stored).toMatchObject({ portalSecret: "s3cret-hash", payrollCode: "P-17" });
+    expect(stored).toMatchObject({ portalSecret: "s3cret-hash", apiToken: "tok-99", payrollCode: "P-17" });
   });
 });

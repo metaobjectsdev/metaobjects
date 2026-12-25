@@ -807,6 +807,12 @@ describe("decodeLines duplicate-key policy", () => {
       const bad = rt.decodeLines('{"a":1,"a":}\n', identity, { duplicateKeys: "first" });
       expect(bad.records).toEqual([]);
       expect(bad.issues.map((i: { code: string }) => i.code)).toEqual(["bad_json"]);
+      // An issue names the place and never quotes the file: the text may hold a secret.
+      const torn = rt.decodeLines("s3cret-token\n", identity, {});
+      expect(torn.issues.map((i: { message: string }) => i.message)).toEqual(["invalid JSON"]);
+      const issues: { message: string }[] = [];
+      rt.parseKvList("s3cret-token", "keys", "json", issues, (item: string) => item);
+      expect(issues.map((i) => i.message)).toEqual(["keys must be a JSON array"]);
     } finally {
       cleanup();
     }

@@ -550,6 +550,7 @@
           "MetaObjects.Codegen.RequirementTestArgs",
           "MetaObjects.Codegen.RequirementTestClaim",
           "MetaObjects.Codegen.SecurityTestsWalk",
+          "MetaObjects.Codegen.SentSecrets",
           "MetaObjects.Codegen.SourceNames",
           "MetaObjects.Codegen.SuperNames",
           "MetaObjects.Codegen.ValueObjectNames",
@@ -599,6 +600,7 @@
           "com.metaobjects.generator.util.OperationWalk",
           "com.metaobjects.generator.util.RestSurfaceGate",
           "com.metaobjects.generator.util.SecurityTestsWalk",
+          "com.metaobjects.generator.util.SentSecrets",
           "com.metaobjects.generator.util.TenancyRefusal",
           "com.metaobjects.generator.writer.CodeWriter",
           "com.metaobjects.generator.writer.JavaWriter",
@@ -644,6 +646,7 @@
           "com.metaobjects.generator.util.OperationWalk",
           "com.metaobjects.generator.util.RestSurfaceGate",
           "com.metaobjects.generator.util.SecurityTestsWalk",
+          "com.metaobjects.generator.util.SentSecrets",
           "com.metaobjects.generator.util.TenancyRefusal",
           "com.metaobjects.generator.writer.CodeWriter",
           "com.metaobjects.generator.writer.Group",
@@ -670,6 +673,7 @@
           "metaobjects.codegen.requirement_hooks",
           "metaobjects.codegen.requirement_walk",
           "metaobjects.codegen.security_tests_walk",
+          "metaobjects.codegen.sent_secrets",
           "metaobjects.codegen.type_map",
           "metaobjects.codegen.value_objects",
           "metaobjects.codegen.writer",
@@ -686,6 +690,7 @@
           "metaobjects_codegen::names",
           "metaobjects_codegen::plan",
           "metaobjects_codegen::render",
+          "metaobjects_codegen::sent_secrets",
           "metaobjects_codegen::writer"
         ]
       }

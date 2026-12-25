@@ -70,6 +70,9 @@ export type FieldSubType = (typeof FIELD_SUBTYPES)[number];
 
 export const FIELD_ATTR_REQUIRED = "required";
 export const FIELD_ATTR_UNIQUE = "unique";
+/** When true, the field holds a secret or credential — omitted from generated routes,
+ *  filters, sorts, grids and exports, and ignored by generated write routes. */
+export const FIELD_ATTR_SECRET = "secret";
 
 /** FR-037 R1: who may write this field, and when. One axis, three mutually
  *  exclusive modes, so the illegal pair (`readOnly` + `writeOnce`) is

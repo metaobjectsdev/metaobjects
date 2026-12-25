@@ -15,6 +15,7 @@ import {
   FIELD_ATTR_FORM_EXCLUDE,
   FIELD_ATTR_OBJECT_REF,
   FIELD_ATTR_REQUIRED,
+  FIELD_ATTR_SECRET,
   FIELD_ATTR_SORTABLE,
   FIELD_ATTR_VALUES,
   FIELD_SUBTYPE_OBJECT,
@@ -77,8 +78,9 @@ export interface FieldModel {
   /** True for a primary key the database generates: shown, never entered. */
   readonly generated: boolean;
   /**
-   * False for a field no request may set: a generated key, a credential (`view.password`)
-   * or a field marked `@formExclude`. The server refuses these, so the form does not offer them.
+   * False for a field no request may set: a generated key, a credential (`@secret: true` or
+   * `view.password`) or a field marked `@formExclude`. The server refuses these, so the form
+   * does not offer them.
    */
   readonly writable: boolean;
 }
@@ -193,7 +195,9 @@ export function buildClientModel(metaDocument: unknown, served: ServedInfo): Cli
     );
     // A credential is never filtered, sorted or written, whatever else the model says of it.
     const views = field.views();
-    const credential = views.some((v) => v.subType === VIEW_SUBTYPE_PASSWORD);
+    const credential =
+      field.attr(FIELD_ATTR_SECRET) === true ||
+      views.some((v) => v.subType === VIEW_SUBTYPE_PASSWORD);
     const sortAttr = field.attr(FIELD_ATTR_SORTABLE);
     const filterable = field.attr(FIELD_ATTR_FILTERABLE) === true && !credential;
     const view = views[0];

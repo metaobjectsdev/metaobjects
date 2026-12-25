@@ -42,6 +42,7 @@ from metaobjects.meta.core.api.api_constants import (
     OPERATION_SUBTYPE_COMMAND,
     OPERATION_SUBTYPE_QUERY,
 )
+from metaobjects.meta.core.field.credential import is_credential_field
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.core.object.meta_object import MetaObject
@@ -239,6 +240,8 @@ def _sample_payload_for_entity(entity: MetaObject) -> str:
         if c.name in pks:
             continue
         if isinstance(disc, str) and c.name == disc:
+            continue
+        if is_credential_field(c):  # a write ignores a credential, so a sample body names none
             continue
         if c.get_meta_attr("readOnly") is True or c.get_meta_attr("derived") is True:
             continue

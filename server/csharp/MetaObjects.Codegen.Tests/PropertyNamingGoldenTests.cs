@@ -4,9 +4,10 @@
 // fix legitimately changed the output: the four routes files (GizmoRoutes, VehicleRoutes, TagRoutes,
 // LineRoutes: the credential omit list, the strip helper call, the startup contract check and the PATCH key
 // lookup), and the routes files again for the 1.3.0 default page of 50 (a list with no `api.pagination`
-// pages at 50 and refuses a malformed bound). Callable, Extractor, ReportExport, FilterAllowlist and
+// pages at 50 and refuses a malformed bound), and GizmoRoutes and VehicleRoutes once more for the line that
+// throws a database error without the driver's text on a table that holds a credential. Callable, Extractor, ReportExport, FilterAllowlist and
 // DbContext are still byte-identical to de59161f5. So with no resolver the output is unchanged except
-// for those two deliberate route changes.
+// for those three deliberate route changes.
 //
 // Capture (re-capture only for a deliberate, reviewed output change): GOLDEN_WRITE=1 dotnet test
 // --filter PropertyNamingGoldenTests. Compare mode is the default.

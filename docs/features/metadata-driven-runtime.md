@@ -83,7 +83,7 @@ What each component takes from the model:
 | `view.textarea` `@rows` | | a textarea |
 | `@required`, `@maxLength`, `validator.numeric` `@min`/`@max`, `@default` | | required marks, input limits, starting values |
 | `relationship.*` with `@cardinality: many` | | the related rows listed beside the row being edited |
-| `view.password` | no column, and no first sort; a TPH sibling's credential mark on a shared column is not seen here | no control: no request may set the field |
+| `@secret: true` (or deprecated `view.password`) | no column, and no first sort; a TPH sibling's credential mark on a shared column is not seen here | no control: no request may set the field |
 | `@formExclude` | | no control: no request may set the field |
 
 ## Run it
@@ -128,7 +128,7 @@ rule below has tests in `examples/dynamic-grid/test/`.
 | Typed filter values | A value is read against the field's subtype (a number, a real date, an enum member) before it reaches a query. A bad one is `400 invalid_filter_value`. | `list-allowlist.test.ts` |
 | No SQL from request text | Field and table names in SQL come from the model through `ObjectManager`; request values are bound parameters. The test logs every statement and checks hostile request text appears in none of them. | `no-sql-from-request.test.ts` |
 | Unknown fields | A body key the entity does not declare is `400 unknown_fields`, before validation, unless the project sets `api.unknownFields: "drop"`. A generated primary key, a credential and a `@formExclude` field are not settable. | `write-contract.test.ts` |
-| Credentials | A field with a `view.password` is in no response, is set by no request, and cannot be filtered or sorted on even when the model marks it `@filterable`: a `like` filter on a hidden value would read it out a prefix at a time. | `write-contract.test.ts` |
+| Credentials | A field carrying `@secret: true` (or deprecated `view.password`) is in no response, is set by no request, and cannot be filtered or sorted on even when the model marks it `@filterable`: a `like` filter on a hidden value would read it out a prefix at a time. | `write-contract.test.ts` |
 | One address per row | A whole-number key is addressed by its plain decimal form only. `0x1`, `1e0`, `01` and ` 1` are `404`, not row 1. | `write-contract.test.ts` |
 | Pagination | `api.pagination` `defaultLimit` and `maxLimit` are honoured: an oversized `limit` is `400 limit_too_large`, a bad bound `400 pagination.invalid_value`. | `pagination.test.ts` |
 | Validation | The model's validators run on every write, then enum membership, real dates and value-object members, then the hand-written rules. All answer `400 validation` with one issue per field path. | `write-contract.test.ts` |

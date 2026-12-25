@@ -59,6 +59,7 @@ from metaobjects.codegen.writer import CodeWriter, Piece, PyWriter, call, group,
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.codegen.type_map import PyType, field_is_array, py_type_for
+from metaobjects.codegen.sent_secrets import hidden_names, refuse_sent_secrets, sent_objects
 from metaobjects.codegen.value_objects import object_ref_target
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.loader.validate_field_mutability import (
@@ -489,7 +490,7 @@ def _write_wire(
     args: list[Piece] = [f'decimals="{wire.decimals}"', f'null_members="{wire.null_members}"']
     if shapes:
         args.append(("shapes=", _lit(shapes)))
-    if hidden := _hidden_names(entities):
+    if hidden := hidden_names(entities):
         args.append(("hidden=", _lit(tuple(hidden))))
     if has_duration_field(entities):
         if wire.durations == WIRE_DURATIONS_ISO:
@@ -519,17 +520,22 @@ def _m2m_wire_name(target: str) -> str:
 
 def _write_m2m_wire(
     w: PyWriter,
+    source: str,
     descriptors: list[M2mDescriptor],
     object_index: dict[str, MetaObject],
     wire: WireFormat,
     scope: ModuleScope,
 ) -> None:
     """One :func:`_m2m_wire_name` constant per distinct M:N target, shaped by the TARGET's
-    value-object fields (and its TPH subtypes' when the target is a discriminator base)."""
-    for name in dict.fromkeys(d.target_entity for d in descriptors):
+    value-object fields (and its TPH subtypes' when the target is a discriminator base). A
+    target whose rows would carry a ``@secret`` is refused as *source*'s relation."""
+    relations: dict[str, str] = {}
+    for d in descriptors:
+        relations.setdefault(d.target_entity, d.relation_name)
+    for name, relation in relations.items():
         target = next(o for o in object_index.values() if o.name == name)
-        plan = tph_plan_for(target, object_index)
-        entities = [target, *(st.entity for st in plan.subtypes)] if plan is not None else [target]
+        entities = sent_objects(target, object_index)
+        refuse_sent_secrets(f'"{source}.{relation}"', entities)
         _write_wire(w, entities, wire, scope, _m2m_wire_name(name))
 
 
@@ -582,12 +588,6 @@ def _denied_names(entity: MetaObject) -> list[str]:
         for f in entity.fields()
         if f.get_meta_attr(fc.FIELD_ATTR_FORM_EXCLUDE) is True or is_credential_field(f)
     ]
-
-
-def _hidden_names(entities: list[MetaObject]) -> list[str]:
-    """#484 — the credential fields of *entities*, which no generated response carries.
-    ``@formExclude`` alone does not hide a field."""
-    return list(dict.fromkeys(f.name for e in entities for f in e.fields() if is_credential_field(f)))
 
 
 #: A write handler's body step, written at the handler's indent (or nothing at all).
@@ -876,8 +876,22 @@ def _pk_py_type(entity: MetaObject) -> PyType:
 #: (a foreign key that does not exist, a value duplicating a unique one), both declared by
 #: the same metadata the route already validates against. An UNRECOGNISED exception is
 #: re-raised bare, so the operator keeps the full diagnostic and the caller gets a plain
-#: 500 carrying none of it. See ``runtime/constraint_errors.py``.
-def _write_constraint_except(w: PyWriter) -> None:
+#: 500 carrying none of it. When the table holds a credential, *redact_as* names the entity
+#: and an unrecognised DATABASE error is raised without the driver's text instead, because
+#: the framework logs it and that text can carry the row. See ``runtime/constraint_errors.py``.
+def _write_constraint_except(w: PyWriter, redact_as: str | None = None) -> None:
+    if redact_as is not None:
+        w.text(f"""
+            except Exception as exc:
+                failure = classify_constraint_error(exc)
+                if failure is None:
+                    redacted = redacted_database_error("{redact_as}", exc)
+                    if redacted is None:
+                        raise
+                    raise redacted from None
+                return JSONResponse(status_code=failure.status, content=failure.body())
+        """)
+        return
     w.text("""
         except Exception as exc:
             failure = classify_constraint_error(exc)
@@ -1318,9 +1332,11 @@ def _report_list_params(
 
 
 def _use_writable_imports(
-    w: PyWriter, scope: ModuleScope, *, reject: bool, has_autoset: bool, pk_imports: tuple[str, ...]
+    w: PyWriter, scope: ModuleScope, *, reject: bool, has_autoset: bool, pk_imports: tuple[str, ...],
+    redacts: bool = False,
 ) -> None:
-    """The imports every writable (plain or TPH) router module needs."""
+    """The imports every writable (plain or TPH) router module needs. *redacts*: the table
+    holds a credential (see :func:`_write_constraint_except`)."""
     w.use_future()
     if has_autoset:
         # #203/ADR-0045: the router stamps @autoSet columns inline (no runtime dependency).
@@ -1341,6 +1357,8 @@ def _use_writable_imports(
     for name in ("BaseModel", "ValidationError"):
         w.use(name, "pydantic")
     errors = ["classify_constraint_error", "pydantic_issues", "required_null_issues"]
+    if redacts:
+        errors.append("redacted_database_error")
     if reject:
         errors.append("unknown_body_keys")
     errors += ["unreadable_body_issues", "validation_envelope", "value_error_issues"]
@@ -1553,6 +1571,7 @@ class RouterGenerator:
         pagination: ApiPagination | None = None,
         policy_class: str | None = None,
         permission: str | None = None,
+        redact_as: str | None = None,
     ) -> None:
         """One CRUD route handler, dispatched by *name*
         (``list`` / ``get`` / ``create`` / ``update`` / ``delete``). Override to
@@ -1563,7 +1582,9 @@ class RouterGenerator:
         indent, or nothing). *report_max_rows* is passed only for a served report's
         ``list``: every row up to that cap, refused above it. *reject_unknown* adds the
         ``api.unknownFields: reject`` refusal to create / update; *pagination* is the
-        project's ``api.pagination`` for a ``list`` that is not a report's."""
+        project's ``api.pagination`` for a ``list`` that is not a report's. *redact_as* is the
+        entity's name when its table holds a credential: a write then raises an unrecognised
+        database error without the driver's text."""
         pk_arg = f"{pk_param}: {pk_type}"
         item = f'"/{{{pk_param}}}"'
         dto_param = "dto: Annotated[dict[str, Any] | None, Depends(_json_body)]"
@@ -1641,7 +1662,7 @@ class RouterGenerator:
             w.open("try:")
             w.line("return render_wire(repo.create(dto), _WIRE)")
             w.dedent()
-            _write_constraint_except(w)
+            _write_constraint_except(w, redact_as)
             w.dedent()
             return
         if name == "update":
@@ -1670,7 +1691,7 @@ class RouterGenerator:
             w.open("try:")
             w.line(f"saved = repo.update({pk_param}, dto)")
             w.dedent()
-            _write_constraint_except(w)
+            _write_constraint_except(w, redact_as)
             _write_not_found(w, "saved is None")
             w.line("return render_wire(saved, _WIRE)")
             w.dedent()
@@ -1684,7 +1705,7 @@ class RouterGenerator:
             w.open("try:")
             w.line(f"deleted = repo.delete({pk_param})")
             w.dedent()
-            _write_constraint_except(w)
+            _write_constraint_except(w, redact_as)
             _write_not_found(w, "not deleted")
             w.line("return Response(status_code=status.HTTP_204_NO_CONTENT)")
             w.dedent()
@@ -1881,6 +1902,7 @@ class RouterGenerator:
         # Sort allowlist = base scalar fields ∪ every subtype's own scalar fields, so a
         # per-subtype list can sort on a subtype-only column too. Stable order.
         hierarchy_credentials = tph_credential_names(entity, object_index)
+        redact_as = short_name if hierarchy_credentials else None
         sort_field_nodes = [f for f in _scalar_fields(entity) if f.name not in hierarchy_credentials]
         seen = {f.name for f in sort_field_nodes}
         for st in plan.subtypes:
@@ -1937,7 +1959,10 @@ class RouterGenerator:
             "(single-table inheritance: polymorphic base + per-subtype CRUD).",
             *_auth_docstring_lines(read_only=False, guarded=guarded, policy_class=policy_class or ""),
         )
-        _use_writable_imports(w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports)
+        _use_writable_imports(
+            w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports,
+            redacts=redact_as is not None,
+        )
         if policy_class is not None:
             _use_guard_imports(w, scope, policy_class)
         use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), fields_const, ops_const))
@@ -1955,8 +1980,9 @@ class RouterGenerator:
         w.line("_DECIMAL_FIELDS: frozenset[str] = ", _py_set_literal(_decimal_field_names(hierarchy), frozen=True))
         _write_duration_fields(w, hierarchy, wire, scope)
         _write_decimal_limits(w, hierarchy)
+        refuse_sent_secrets(f'"{short_name}"', hierarchy)
         _write_wire(w, hierarchy, wire, scope)
-        _write_m2m_wire(w, all_mounts, object_index, wire, scope)
+        _write_m2m_wire(w, short_name, all_mounts, object_index, wire, scope)
         w.gap()
         _write_json_body(w)
         _write_validated_input(w)
@@ -2049,7 +2075,7 @@ class RouterGenerator:
             w.open("try:")
             w.line(f'return render_wire(repo.create("{val}", dto), _WIRE)')
             w.dedent()
-            _write_constraint_except(w)
+            _write_constraint_except(w, redact_as)
             w.dedent()
 
             _open_def(w, f"get_{plural}_{sfx}", [pk_arg, _repo_param(repo_class), *gp], "Any", f"@router.get({item})")
@@ -2081,7 +2107,7 @@ class RouterGenerator:
             w.open("try:")
             w.line(f'saved = repo.update("{val}", {pk_param}, dto)')
             w.dedent()
-            _write_constraint_except(w)
+            _write_constraint_except(w, redact_as)
             _write_not_found(w, "saved is None")
             w.line("return render_wire(saved, _WIRE)")
             w.dedent()
@@ -2094,7 +2120,7 @@ class RouterGenerator:
             w.open("try:")
             w.line(f'deleted = repo.delete("{val}", {pk_param})')
             w.dedent()
-            _write_constraint_except(w)
+            _write_constraint_except(w, redact_as)
             _write_not_found(w, "not deleted")
             w.line("return Response(status_code=status.HTTP_204_NO_CONTENT)")
             w.dedent()
@@ -2269,13 +2295,18 @@ class RouterGenerator:
         update_autoset = _update_autoset_step(_on_create_auto, _on_update_auto)
         has_autoset = bool(_on_create_auto or _on_update_auto)
 
+        # RESOLVING fields(): a credential inherited through extends is in this table too.
+        redact_as = short_name if any(is_credential_field(f) for f in entity.fields()) else None
         w = PyWriter()
         w.header(*generated_header_lines(short_name, _effective_fqn(entity)))
         w.module_doc(
             f"GENERATED — REST router for {short_name} entity. Implements the cross-port API contract.",
             *_auth_docstring_lines(read_only=False, guarded=guarded, policy_class=policy_class or ""),
         )
-        _use_writable_imports(w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports)
+        _use_writable_imports(
+            w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports,
+            redacts=redact_as is not None,
+        )
         if policy_class is not None:
             _use_guard_imports(w, scope, policy_class)
         use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), fields_const, ops_const))
@@ -2301,8 +2332,9 @@ class RouterGenerator:
         w.line("_DECIMAL_FIELDS: frozenset[str] = ", _py_set_literal(_decimal_field_names([entity]), frozen=True))
         _write_duration_fields(w, [entity], wire, scope)
         _write_decimal_limits(w, [entity])
+        refuse_sent_secrets(f'"{short_name}"', [entity])
         _write_wire(w, [entity], wire, scope)
-        _write_m2m_wire(w, m2m, object_index or {}, wire, scope)
+        _write_m2m_wire(w, short_name, m2m, object_index or {}, wire, scope)
         w.gap()
         _write_json_body(w)
         _write_validated_input(w)
@@ -2349,6 +2381,7 @@ class RouterGenerator:
                 hname,
                 **_handler_kwargs,
                 **({"policy_class": policy_class, "permission": crud_permission(entity, hname)} if guarded else {}),
+                **({"redact_as": redact_as} if redact_as is not None else {}),
             )
 
         # FR-018 — M:N traversal routes: GET /{id}/<relationName> returns the
@@ -2517,6 +2550,7 @@ class RouterGenerator:
         w.gap()
         w.line("_DECIMAL_FIELDS: frozenset[str] = ", _py_set_literal(_decimal_field_names([entity]), frozen=True))
         _write_duration_fields(w, [entity], wire, scope)
+        refuse_sent_secrets(f'"{short_name}"', [entity])
         _write_wire(w, [entity], wire, scope)
         _write_sort_parse_fn(w)
         w.gap()

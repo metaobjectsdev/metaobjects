@@ -18,6 +18,7 @@ import {
   FIELD_ATTR_STORAGE,
   FIELD_ATTR_FORM_EXCLUDE,
   FIELD_ATTR_MUTABILITY,
+  FIELD_ATTR_SECRET,
   MUTABILITY_READ_ONLY,
   MUTABILITY_WRITE_ONCE,
   fieldMutability,
@@ -81,11 +82,13 @@ const MUTABILITY_TIGHTNESS = [MUTABILITY_READ_ONLY, MUTABILITY_WRITE_ONCE] as co
  * A member field presented under its flat key: it behaves as the value object's own field in
  * every way (subtype, attributes, validators) except that its `name` is `<field><Member>`,
  * which is what the Zod schema and the filter allowlist key it by, and that the write
- * protection of the flattened `parent` (`@mutability`, `@formExclude`) applies to every member.
+ * protection of the flattened `parent` (`@mutability`, `@formExclude`) and its `@secret` apply to
+ * every member.
  */
 function asFlatKey(member: MetaField, key: string, parent: MetaField): MetaField {
   const attr = (name: string): unknown => {
     if (name === FIELD_ATTR_FORM_EXCLUDE && parent.attr(FIELD_ATTR_FORM_EXCLUDE) === true) return true;
+    if (name === FIELD_ATTR_SECRET && parent.attr(FIELD_ATTR_SECRET) === true) return true;
     if (name === FIELD_ATTR_MUTABILITY) {
       const modes = [fieldMutability(parent), fieldMutability(member)];
       return MUTABILITY_TIGHTNESS.find((mode) => modes.includes(mode)) ?? member.attr(name);

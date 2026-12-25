@@ -6,6 +6,7 @@ package com.metaobjects.generator.spring;
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
 import com.metaobjects.config.WireFormat;
 import com.metaobjects.generator.spring.AutoSetSupport;
+import com.metaobjects.generator.spring.SpringRedaction;
 import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.SpringGeneratorSupport;
 import com.metaobjects.generator.spring.SpringNaming;
@@ -710,7 +711,8 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         // FR-044: a report row is not constructable either, for the projection's reason.
         boolean builder = !MetaObject.SUBTYPE_PROJECTION.equals(entity.getSubType()) && !GeneratorUtil.isReport(entity)
             && SpringRecordBuilder.applies(recordName, components);
-        if (!hasEnumDecls(fields) && !stamps && !crossField && !builder) {
+        Set<String> credentials = SpringGeneratorSupport.credentialComponents(entity);
+        if (!hasEnumDecls(fields) && !stamps && !crossField && !builder && !SpringRedaction.hides(components, credentials)) {
             w.line(") {}");
         } else {
             try (CodeWriter.Block body = w.block(") {")) {
@@ -719,6 +721,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
                 // enum is NOT nested here — its type is materialized standalone (or @provided externally)
                 // and merely referenced.
                 writeEnumDecls(w, entity, fields);
+                SpringRedaction.writeToString(w, recordName, components, credentials);
                 if (stamps) writeAutoSetStampHelpers(w, entity, fields, recordName);
                 if (crossField) SpringGeneratorSupport.writeCrossFieldValidationMembers(w, entity, fields);
                 if (builder) SpringRecordBuilder.writeMembers(w, recordName, components);

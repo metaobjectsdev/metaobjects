@@ -264,4 +264,46 @@ describe("rewriteYamlDocument", () => {
     // Whatever it decides, it must not produce a bare `-` line.
     expect(r.text).not.toMatch(/^\s*-\s*$/m);
   });
+
+  test("adds secret: true beside view.password in block and flow YAML, stays idempotent, and loads clean", async () => {
+    const src = [
+      "metadata:",
+      "  package: acme::auth",
+      "  children:",
+      "    - object.entity:",
+      "        name: Account",
+      "        children:",
+      "          - field.long: { name: id }",
+      "          - field.string:",
+      "              name: passwordHash",
+      "              maxLength: 100",
+      "              children:",
+      "                - view.password: {}",
+      "          - field.string: { name: pinHash, children: [{ view.password: {} }] }",
+      "          - field.string: { name: alreadySecret, secret: true, children: [{ view.password: {} }] }",
+      "          - identity.primary: { name: id, fields: [id] }",
+      "",
+    ].join("\n");
+
+    expect(rewriteYamlDocument(src, { maxVersion: "1.3.4" }).changes).toEqual([]);
+
+    const r = rewriteYamlDocument(src);
+    expect(r.unparseable).toBe(false);
+    expect(r.refusals).toEqual([]);
+    expect(r.changes).toHaveLength(2);
+    expect(r.changes[0]).toMatchObject({ attr: "secret", from: "view.password", to: "secret: true" });
+    expect(r.text).toContain("              secret: true\n              children:\n                - view.password: {}");
+    expect(r.text).toContain("{ name: pinHash, secret: true, children: [{ view.password: {} }] }");
+
+    // Idempotent.
+    const second = rewriteYamlDocument(r.text);
+    expect(second.changes).toEqual([]);
+    expect(second.text).toBe(r.text);
+
+    // Upgraded YAML loads strictly with zero errors.
+    const loaded = await new MetaDataLoader({ strict: true }).load([
+      new InMemoryStringSource(r.text, { id: "meta.auth.yaml", format: "yaml" }),
+    ]);
+    expect(loaded.errors.map((e) => e.message)).toEqual([]);
+  });
 });

@@ -1,8 +1,8 @@
 # `api-contract-conformance/secret-fields/` — #484 credentials and excluded fields
 
 Cross-port REST contract for the fields a generated API must not expose or accept: a
-field excluded from forms (`@formExclude`), a credential (a field that declares a
-`view.password`) and a server-owned `@mutability: readOnly` field.
+field excluded from forms (`@formExclude`), a credential (a field marked
+`@secret: true`, or by the deprecated child `view.password`) and a server-owned `@mutability: readOnly` field.
 
 The model is one `Account`:
 
@@ -10,7 +10,7 @@ The model is one `Account`:
 |-------------|-----------------------------|------------------------|-----------------------|
 | `name`      | (nothing)                   | accepted               | returned              |
 | `tokenHash` | `@formExclude: true`        | **ignored**            | returned              |
-| `pinHash`   | child `view.password`, `@filterable`, `@sortable` | **ignored** | **never returned**, never filterable or sortable |
+| `pinHash`   | `@secret: true`, `@filterable`, `@sortable` | **ignored** | **never returned**, never filterable or sortable |
 | `role`      | `@mutability: readOnly`     | **ignored**            | returned              |
 
 ## The contract
@@ -39,7 +39,7 @@ The model is one `Account`:
   table.** The subtypes share one physical column, so a filter or sort on it is an oracle for the
   secret whichever subtype is addressed. The allowlists of the base and of every subtype are built
   without it, whichever subtype is declared first. `tph/` pins this: `approver` is a plain
-  `@filterable`, `@sortable` column on `CouponAuth` and a `view.password` on `PermitAuth`, and a
+  `@filterable`, `@sortable` column on `CouponAuth` and a `view.password` (the deprecated mark) on `PermitAuth`, and a
   filter or sort naming it is a 400 on the base route and on both subtypes' routes.
 - **`@formExclude` alone does not hide a field.** It says how the field is written, and the
   field is still part of the resource.

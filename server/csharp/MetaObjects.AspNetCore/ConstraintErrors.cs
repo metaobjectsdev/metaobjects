@@ -83,7 +83,8 @@ public static class ConstraintErrors
     /// <summary>
     /// The failure this exception represents, or <see langword="null"/> when it is not a
     /// constraint violation — in which case the caller must rethrow, so the operator keeps
-    /// the full diagnostic and the client gets a plain 500.
+    /// the diagnostic and the client gets a plain 500. A route over a table that holds a
+    /// credential throws <see cref="WithoutValues"/> instead.
     /// </summary>
     public static ConstraintFailure? Classify(Exception? error)
     {
@@ -101,6 +102,41 @@ public static class ConstraintErrors
         // 409 for referential/uniqueness conflicts with EXISTING state; 400 for a value
         // the request itself got wrong. Both are client errors — neither is a 500.
         return Failure(kind.Value);
+    }
+
+    /// <summary>
+    /// The exception a write route over a table that holds a credential throws in place of a
+    /// database error it does not recognise, or <see langword="null"/> when no
+    /// <see cref="System.Data.Common.DbException"/> is in the chain: the application's own
+    /// exception is its own to word, and the caller rethrows it.
+    /// <para>
+    /// ASP.NET Core logs what a handler throws, and a driver's text can carry the row (Postgres
+    /// adds a detail line with it). The replacement names <paramref name="subject"/>, each
+    /// exception's type and SQLSTATE, and the original stack, with no driver text and no inner
+    /// exception.
+    /// </para>
+    /// </summary>
+    public static Exception? WithoutValues(string subject, Exception error)
+    {
+        var kinds = new List<string>(MaxDepth);
+        var database = false;
+        for (var e = error; e is not null && kinds.Count < MaxDepth; e = e.InnerException)
+        {
+            var kind = e.GetType().FullName ?? e.GetType().Name;
+            if (e is System.Data.Common.DbException db)
+            {
+                database = true;
+                if (!string.IsNullOrEmpty(db.SqlState)) kind += $" (SQLSTATE {db.SqlState})";
+                else kind += $" (code {db.ErrorCode})";
+            }
+            kinds.Add(kind);
+        }
+        if (!database) return null;
+        var redacted = new InvalidOperationException(
+            $"{subject} write failed: {string.Join("; ", kinds)}. The driver's text is left out: it can carry a secret.");
+        return error.StackTrace is { } stack
+            ? System.Runtime.ExceptionServices.ExceptionDispatchInfo.SetRemoteStackTrace(redacted, stack)
+            : redacted;
     }
 
     private static ConstraintFailure Failure(ConstraintKind kind)

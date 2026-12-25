@@ -11,7 +11,7 @@
       "contributes": [
         {
           "typeSubType": "field.base",
-          "attrs": "`@default`, `@mutability`, `@required`, `@unique`"
+          "attrs": "`@default`, `@mutability`, `@required`, `@secret`, `@unique`"
         },
         {
           "typeSubType": "field.currency",

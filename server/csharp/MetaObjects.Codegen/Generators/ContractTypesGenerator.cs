@@ -128,6 +128,7 @@ public class ContractTypesGenerator : PerEntityGenerator
                 first = false;
                 WriteMember(w, entity, f, Shape.Create, ctx);
             }
+            WriteTextForm(w, fields, ctx);
         }
     }
 
@@ -192,6 +193,23 @@ public class ContractTypesGenerator : PerEntityGenerator
                 }
                 if (required.Count == 0) w.Line("yield break;");
             }
+            WriteTextForm(w, fields, ctx);
+        }
+    }
+
+    /// <summary>A record prints every member; one that holds a credential prints the others only, so a
+    /// logged body never carries it. Nothing is written when it holds none.</summary>
+    protected virtual void WriteTextForm(CsWriter w, IReadOnlyList<MetaField> fields, GenContext ctx)
+    {
+        if (!fields.Any(InstanceArtifacts.IsCredentialField)) return;
+        var shown = fields.Where(f => !InstanceArtifacts.IsCredentialField(f)).Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList();
+        w.Blank();
+        w.Line("// Leaves the credentials out of the record's text.");
+        using (w.Braced("private bool PrintMembers(System.Text.StringBuilder builder)"))
+        {
+            for (var i = 0; i < shown.Count; i++)
+                w.Line($"builder.Append(\"{(i == 0 ? "" : ", ")}{shown[i]} = \").Append((object?)this.{shown[i]});");
+            w.Line($"return {(shown.Count > 0 ? "true" : "false")};");
         }
     }
 

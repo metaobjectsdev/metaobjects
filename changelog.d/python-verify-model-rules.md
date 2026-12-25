@@ -16,6 +16,6 @@
   `fixtures/systems-conformance/`. A project-aware load now records its dependencies' packages on
   `MetaRoot.imported_packages`.
   - **What you will see.** Every `metaobjects verify` now prints the model-rules summary line
-    (`4 rule(s) from 1 provider(s)`); a model with no system finds nothing and passes as before.
+    (`5 rule(s) from 2 provider(s)`); a model with no system finds nothing and passes as before.
     `WARN_ADOPTED_KEY_UNNAMED` stays in the TypeScript delivery pack. No vocabulary changes;
     `metamodelVersion` is unchanged.

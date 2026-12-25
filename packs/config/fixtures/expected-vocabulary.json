@@ -63,13 +63,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -95,13 +88,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -127,13 +113,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -159,13 +138,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -191,13 +163,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -223,13 +188,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -255,13 +213,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -287,13 +238,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -319,13 +263,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -351,13 +288,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -383,13 +313,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -415,13 +338,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -447,13 +363,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -479,13 +388,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -511,13 +413,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -543,13 +438,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -575,13 +463,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -607,13 +488,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []
@@ -639,13 +513,6 @@
             "build"
           ],
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
-        },
-        {
-          "name": "secret",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         }
       ],
       "children": []

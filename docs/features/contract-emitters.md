@@ -82,7 +82,7 @@ A read, a create and an update differ in what is required and what may be null, 
 
 | Shape | Required | Optional fields | Left out |
 |---|---|---|---|
-| read | every key | present, and `null` when empty | a credential (`view.password`) |
+| read | every key | present, and `null` when empty | a credential (`@secret: true` or deprecated `view.password`) |
 | create | `@required` fields | may be left out, may not be `null` | server-set fields, a generated key, `@formExclude`, credentials, a pinned TPH discriminator |
 | update | none | may be left out, and `null` clears them | server-set fields, `@formExclude`, credentials, a TPH discriminator |
 

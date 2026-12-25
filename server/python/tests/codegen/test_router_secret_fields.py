@@ -188,3 +188,119 @@ def test_a_column_any_sibling_subtype_hides_is_on_no_filter_or_sort_allowlist() 
         sort_block = router[start:router.index("}", start)]
         assert '"label"' in sort_block
         assert "token" not in sort_block, credential_first
+
+
+def test_secret_attr_without_view_password_hides_strips_and_excludes_from_allowlists() -> None:
+    """P1: `@secret: true` on `field.*` (direct or inherited via `extends`) is a credential
+    without needing `view.password`."""
+    from metaobjects.codegen.generators.filter_allowlist_generator import render_filter_allowlist
+    from metaobjects.meta.core.field.credential import is_credential_field
+
+    meta = {
+        "metadata.root": {
+            "package": "acme::secrets",
+            "children": [
+                {"field.string": {"name": "SecretToken", "abstract": True, "@secret": True}},
+                {
+                    "object.entity": {
+                        "name": "Account",
+                        "children": [
+                            {"source.rdb": {"@table": "accounts"}},
+                            {"field.long": {"name": "id", "@filterable": True, "@sortable": True}},
+                            {"field.string": {"name": "name", "@filterable": True, "@sortable": True}},
+                            {"field.string": {"name": "apiKey", "@secret": True, "@filterable": True, "@sortable": True}},
+                            {"field.string": {"name": "recoveryToken", "extends": "SecretToken", "@filterable": True, "@sortable": True}},
+                            {"identity.primary": {"name": "id", "@fields": ["id"]}},
+                        ],
+                    }
+                },
+            ],
+        }
+    }
+    entities = _load(meta)
+    account = entities["Account"]
+    assert is_credential_field(account.find_field("apiKey"))
+    assert is_credential_field(account.find_field("recoveryToken"))
+    assert not is_credential_field(account.find_field("name"))
+
+    index = build_object_index(list(entities.values()))
+    allow = render_filter_allowlist(account, index)
+    assert allow is not None and '"name"' in allow
+    assert "apiKey" not in allow and "recoveryToken" not in allow
+
+    router = render_router(account, index)
+    assert router is not None
+    assert "apiKey" in router and "recoveryToken" in router
+    start = router.index("_SORT_ALLOWLIST: set[str]")
+    sort_block = router[start:router.index("}", start)]
+    assert '"name"' in sort_block
+    assert "apiKey" not in sort_block and "recoveryToken" not in sort_block
+
+
+_REDACTED = "raise redacted from None"
+
+
+def test_only_a_table_with_a_credential_redacts_database_errors() -> None:
+    """The framework logs what a handler raises, and a driver's text can carry the row."""
+    out = _router("Account")
+    assert out.count('redacted_database_error("Account", exc)') == 3  # create, update, delete
+    assert out.count(_REDACTED) == 3
+    assert _router("Child").count(_REDACTED) == 3  # inherited credential
+    assert "redacted" not in _router("Plain")
+
+
+def test_a_credential_on_one_subtype_redacts_every_write_of_the_shared_table() -> None:
+    def thing(name: str, value: str, field: dict) -> dict:
+        return {"object.entity": {"name": name, "extends": "Thing", "@discriminatorValue": value, "children": [field]}}
+
+    entities = _load({"metadata.root": {"package": "acme::secrets", "children": [
+        {"object.entity": {"name": "Thing", "@discriminator": "kind", "children": [
+            *_id(), {"field.enum": {"name": "kind", "@values": ["A", "B"]}},
+        ]}},
+        thing("AThing", "A", {"field.string": {"name": "memo", "@maxLength": 100}}),
+        thing("BThing", "B", {"field.string": {"name": "token", "@maxLength": 100, "@secret": True}}),
+    ]}})
+    out = render_router(entities["Thing"], build_object_index(list(entities.values())))
+    assert out is not None
+    assert out.count(_REDACTED) == 6
+
+
+def test_a_generated_handler_raises_the_database_error_without_its_text(tmp_path, monkeypatch) -> None:
+    import importlib
+    import sqlite3
+    import sys
+
+    import pytest
+
+    from metaobjects.cli import main
+
+    pytest.importorskip("fastapi")
+    (tmp_path / "metaobjects").mkdir()
+    (tmp_path / "metaobjects" / "meta.json").write_text(json.dumps(_META))
+    (tmp_path / "metaobjects.config.yaml").write_text(
+        "targets:\n  api:\n    outDir: gen_redact\n    generators: [entity, filter-allowlist, routes]\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["gen"]) == 0
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    class Repo:
+        def __init__(self, error: Exception) -> None:
+            self.error = error
+
+        def delete(self, _id: int) -> bool:
+            raise self.error
+
+    path = next((tmp_path / "gen_redact").rglob("account_router.py"))
+    dotted = ".".join(path.relative_to(tmp_path).with_suffix("").parts)
+    try:
+        router = importlib.import_module(dotted)
+        with pytest.raises(RuntimeError) as caught:
+            router.delete_account(1, Repo(sqlite3.DatabaseError("Failing row contains (1, HUNTER2)")))
+        assert str(caught.value).startswith("Account write failed: DatabaseError.")
+        assert "HUNTER2" not in str(caught.value) and caught.value.__suppress_context__
+        with pytest.raises(LookupError, match="the application's own"):
+            router.delete_account(1, Repo(LookupError("the application's own")))
+    finally:
+        for name in [m for m in sys.modules if m.split(".")[0] == "gen_redact"]:
+            del sys.modules[name]

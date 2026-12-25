@@ -5,7 +5,7 @@
 //
 // The shells are generated; what an app writes by hand is supplied here, exactly as the corpus
 // README specifies it, so every port's lane implements the same behaviour: the actor resolver,
-// the policy and the six operation bodies.
+// the policy and the eight operation bodies.
 
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -21,7 +21,7 @@ import { executeSql } from "./postgres-sql.ts";
 import { applyNearestNaming, loadMetadataFile } from "./load-metadata.ts";
 
 export interface OperationsSeed {
-  notes: Array<{ id: number; title: string; pinned: boolean }>;
+  notes: Array<{ id: number; title: string; pinned: boolean; editKey: string }>;
 }
 
 export interface GeneratedOperationsServerHandle {
@@ -104,7 +104,8 @@ export const db = drizzle(pool);
     `CREATE TABLE IF NOT EXISTS "notes" (
        "id" bigserial PRIMARY KEY,
        "title" varchar(80) NOT NULL,
-       "pinned" boolean NOT NULL
+       "pinned" boolean NOT NULL,
+       "edit_key" varchar(40)
      );`,
   );
 
@@ -135,6 +136,11 @@ export const db = drizzle(pool);
         return digest(input.noteId, input.title);
       },
       noteDigest: (_input: { noteId: number }, ctx: Ctx) => digest(ctx.row!.id, ctx.row!.title),
+      noteRecord: (_input: { noteId: number }, ctx: Ctx) => ctx.row!,
+      noteRecords: async (_query: unknown, ctx: Ctx) => {
+        const r = await exec(ctx.tx, sql`SELECT "id", "title", "pinned", "edit_key" AS "editKey" FROM "notes" ORDER BY "id"`);
+        return r.rows.map((row) => ({ ...row, id: Number(row["id"]) }));
+      },
     },
   };
 
@@ -155,7 +161,7 @@ export const db = drizzle(pool);
     applySeed: async (seed: OperationsSeed) => {
       await executeSql(connectionUri, `TRUNCATE TABLE "notes" RESTART IDENTITY;`);
       for (const n of seed.notes) {
-        await executeSql(connectionUri, `INSERT INTO "notes" ("id","title","pinned") VALUES (${n.id}, '${n.title.replace(/'/g, "''")}', ${n.pinned})`);
+        await executeSql(connectionUri, `INSERT INTO "notes" ("id","title","pinned","edit_key") VALUES (${n.id}, '${n.title.replace(/'/g, "''")}', ${n.pinned}, '${n.editKey}')`);
       }
       await executeSql(connectionUri, `SELECT setval(pg_get_serial_sequence('notes','id'), (SELECT MAX("id") FROM "notes"));`);
     },

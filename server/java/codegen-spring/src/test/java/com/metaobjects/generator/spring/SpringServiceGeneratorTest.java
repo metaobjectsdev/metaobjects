@@ -47,6 +47,9 @@ public class SpringServiceGeneratorTest extends SharedRegistryTestBase {
         SpringValueObjectGenerator vo = new SpringValueObjectGenerator();
         vo.setArgs(Map.of("outputDir", outDir.toString()));
         vo.execute(loader);
+        SpringDtoGenerator dto = new SpringDtoGenerator();
+        dto.setArgs(Map.of("outputDir", outDir.toString()));
+        dto.execute(loader);
         for (FileEmittingGenerator g : List.of(new SpringServiceGenerator(), new SpringServiceRoutesGenerator())) {
             g.setArgs(Map.of("outputDir", outDir.toString()));
             g.execute(loader);

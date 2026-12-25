@@ -37,6 +37,7 @@ import {
   FIELD_SUBTYPE_DURATION,
   FIELD_ATTR_REQUIRED,
   FIELD_ATTR_UNIQUE,
+  FIELD_ATTR_SECRET,
   FIELD_ATTR_DEFAULT,
   FIELD_ATTR_MAX_LENGTH,
   FIELD_ATTR_PRECISION,
@@ -162,6 +163,12 @@ export class MetaField extends MetaData implements DataTypeAware {
    *  ADR-0039: resolving — inheritable via extends. */
   get unique(): boolean {
     return this.attr(FIELD_ATTR_UNIQUE) === true;
+  }
+
+  /** True if `@secret: true` is the effective value on the field (credential / secret).
+   *  ADR-0039: resolving — inheritable via extends. */
+  get secret(): boolean {
+    return this.attr(FIELD_ATTR_SECRET) === true;
   }
 
   /**

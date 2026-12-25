@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -235,5 +236,63 @@ public class SpringSecretFieldsCodegenTest extends SharedRegistryTestBase {
             String sort = at < 0 ? "" : controller.substring(at, controller.indexOf(");", at));
             assertFalse("token is never sortable; saw: " + sort, sort.contains("token"));
         }
+    }
+
+    @Test
+    public void secretAttrWithoutViewPasswordIsHiddenIgnoredAndExcludedFromAllowlists() throws Exception {
+        String model = """
+            {
+              "metadata.root": { "package": "acme::secrets", "children": [
+                { "object.entity": { "name": "Account", "children": [
+                    { "source.rdb": { "@table": "accounts" } },
+                    { "field.long":   { "name": "id" } },
+                    { "field.string": { "name": "name", "@filterable": true, "@sortable": true } },
+                    { "field.string": { "name": "apiKey", "@secret": true, "@filterable": true, "@sortable": true } },
+                    { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+                ] } }
+              ] }
+            }
+            """;
+        Path gen = tmp.newFolder("gen-secret-attr").toPath();
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(
+            tmp.newFolder("ws-secret-attr").toPath(), "secret-attr", model);
+        run(new SpringDtoGenerator(), loader, gen);
+        run(new SpringControllerGenerator(), loader, gen);
+        run(new SpringFilterAllowlistGenerator(), loader, gen);
+
+        String controller = Files.readString(gen.resolve("acme/secrets/AccountController.java"));
+        assertTrue("apiKey hidden on list", controller.contains("redactAll(rows, \"apiKey\")"));
+        assertTrue("apiKey hidden on create", controller.contains("redact(saved, \"apiKey\")"));
+        assertTrue("apiKey stripped on create", controller.contains("dto = new AccountDto(null, dto.name(), null);"));
+        int at = controller.indexOf("SORT_ALLOWLIST = Set.of(");
+        String sort = at < 0 ? "" : controller.substring(at, controller.indexOf(");", at));
+        assertFalse("apiKey is not sortable", sort.contains("apiKey"));
+
+        String patch = Files.readString(gen.resolve("acme/secrets/AccountPatch.java"));
+        assertFalse("Patch must not carry apiKey", patch.contains("apiKey"));
+
+        String filter = Files.readString(gen.resolve("acme/secrets/AccountFilterAllowlist.java"));
+        assertTrue(filter.contains("\"name\""));
+        assertFalse("apiKey is not filterable", filter.contains("apiKey"));
+    }
+
+    /** The framework logs what a handler throws, and a driver's text can carry the row. */
+    @Test
+    public void anUnrecognisedDatabaseErrorIsThrownWithoutValuesOnEveryWrite() throws Exception {
+        String marked = generate("rethrow", MARKED, "AccountController.java", false);
+        assertEquals(3, count(marked, "if (failure == null) throw ConstraintErrors.withoutValues(\"Account\", e);"));
+        assertEquals(0, count(marked, "if (failure == null) throw e;"));
+
+        String plain = generate("rethrowplain", PLAIN, "AccountController.java", false);
+        assertEquals(3, count(plain, "if (failure == null) throw e;"));
+        assertFalse(plain, plain.contains("withoutValues"));
+
+        String tph = generate("rethrowtph", TPH_SHARED_COLUMN, "ThingController.java", false);
+        assertEquals(6, count(tph, "throw ConstraintErrors.withoutValues(\"Thing\", e);"));
+        assertEquals(0, count(tph, "if (failure == null) throw e;"));
+    }
+
+    private static int count(String text, String part) {
+        return text.split(Pattern.quote(part), -1).length - 1;
     }
 }

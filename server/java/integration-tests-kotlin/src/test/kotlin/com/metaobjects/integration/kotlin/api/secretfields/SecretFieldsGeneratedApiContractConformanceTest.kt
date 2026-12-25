@@ -141,6 +141,39 @@ internal class SecretFieldsGeneratedApiContractConformanceTest {
     }
 
     /**
+     * A failed write logs the kind of error and never the row. The driver's text here carries the stored row, as
+     * Postgres's `Detail: Failing row contains (...)` does, and both Exposed (which logs a failed attempt itself)
+     * and Spring write to the captured log.
+     */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @org.junit.jupiter.params.provider.CsvSource(
+        "new row violates check constraint \"c\" Detail: Failing row contains {row}, 400",
+        "disk quota exceeded while writing {row}, 500",
+    )
+    fun `a failed write never logs the stored credential`(driverText: String, status: Int) {
+        val root = org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME) as ch.qos.logback.classic.Logger
+        val captured = ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>()
+        HARNESS.reset()
+        HARNESS.failUpdatesWith(driverText)
+        captured.start()
+        root.addAppender(captured)
+        val res = try {
+            HARNESS.exchange("PATCH", "/api/accounts/1", mapOf("name" to "Grace"))
+        } finally {
+            root.detachAppender(captured)
+        }
+        val log = captured.list.toList().joinToString("\n") { e ->
+            e.formattedMessage + "\n" + (e.throwableProxy?.let { ch.qos.logback.classic.spi.ThrowableProxyUtil.asString(it) } ?: "")
+        }
+        assertEquals(status, res.status, res.body)
+        assertTrue("Account database call failed" in log, "the operator still sees the failure: $log")
+        for (secret in SEED.map { it["pinHash"] as String }) {
+            assertFalse(secret in log, "the log carries the credential: $log")
+            assertFalse(secret in res.body, res.body)
+        }
+    }
+
+    /**
      * The write side of #484, observed on the STORED row (the repository), not on the response: a seeded row's
      * `tokenHash` and `pinHash` are exactly as seeded after every forged create / PATCH / PUT / present-null, and
      * a row the scenario created holds null in both. This is the only place `pinHash`'s write path is observable.

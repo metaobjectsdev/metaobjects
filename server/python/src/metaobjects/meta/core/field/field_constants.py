@@ -88,6 +88,8 @@ MUTABILITY_READ_ONLY = "readOnly"
 # "may only tighten" is an index comparison rather than a lookup table.
 MUTABILITY_MODES = (MUTABILITY_READ_WRITE, MUTABILITY_WRITE_ONCE, MUTABILITY_READ_ONLY)
 FIELD_ATTR_UNIQUE = "unique"
+# @secret — boolean credential / secret marker on every field subtype. Mirrors TS FIELD_ATTR_SECRET.
+FIELD_ATTR_SECRET = "secret"
 # @currency — ISO 4217 code on a field.currency. Storage is integer minor units;
 # defaults to "USD" when omitted. Only on field.currency. Mirrors TS FIELD_ATTR_CURRENCY.
 FIELD_ATTR_CURRENCY = "currency"

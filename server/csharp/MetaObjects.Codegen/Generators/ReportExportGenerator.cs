@@ -92,8 +92,8 @@ public class ReportExportGenerator : IGenerator
     protected virtual string ReportModule(MetaObject report, GenContext ctx)
     {
         var cls = CSharpNaming.Pascal(report.Name);
-        // A credential column (a derived field over a view.password field) is never exported.
-        var fields = report.Fields().Where(f => !f.Views().Any(v => v.SubType == MetaObjects.Presentation.View.ViewConstants.VIEW_SUBTYPE_PASSWORD)).ToList();
+        // A credential column (a derived field over a @secret or view.password field) is never exported.
+        var fields = report.Fields().Where(f => !InstanceArtifacts.IsCredentialField(f)).ToList();
         // The module lives in its report's namespace when package namespaces are on (a per-object
         // class); the shared writer stays in GenConfig.Namespace and is then named global::-qualified.
         var pkgMode = ctx.Config.PackageNamespacesFromMetadata;

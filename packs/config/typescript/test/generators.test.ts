@@ -211,14 +211,15 @@ describe("config pack generators", () => {
   test("setting attributes on a field outside a settings group warn once per run, not per generator", async () => {
     const generators = [envExampleFile(), keyManifestFile(), keysAxiTomlFile()];
     const misplaced = { "metadata.root": { package: "acme::app", children: [
-      { "object.value": { name: "Token", children: [{ "field.string": { name: "value", "@secret": true } }] } },
+      { "object.value": { name: "Token", children: [{ "field.string": { name: "value", "@secret": true, "@phase": "build" } }] } },
       { "object.settings": { name: "Ok", children: [{ "field.string": { name: "x", "@secret": true, "@phase": "build" } }] } },
     ] } };
     const first: string[] = [];
     await render(generators, misplaced, first);
     const found = first.filter((w) => w.includes("only mean something on a field of an object.settings"));
     expect(found).toHaveLength(1);
-    expect(found[0]).toContain("acme::app::Token.value: @secret");
+    expect(found[0]).toContain("acme::app::Token.value: @phase");
+    expect(found[0]).not.toContain("@secret");
     expect(found[0]).not.toContain("Ok.x");
 
     const second: string[] = [];

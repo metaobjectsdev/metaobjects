@@ -107,6 +107,15 @@ class NotesBodies:
             ctx.not_found()
         return self._digest(row)
 
+    def note_record(self, input: Any, ctx: Any) -> Any:
+        row = self._store.rows.get(ctx.key)
+        if row is None:
+            ctx.not_found()
+        return self._m.Note(**row)
+
+    def note_records(self, query: Any, ctx: Any) -> Any:
+        return [self._m.Note(**row) for _, row in sorted(self._store.rows.items())]
+
     def _digest(self, row: dict[str, Any]) -> Any:
         return self._m.NoteDigest(id=row["id"], title=row["title"], length=len(row["title"]))
 
@@ -155,7 +164,7 @@ def build_generated_operations_app(corpus_root: Path, layout: str) -> tuple[Fast
     routes_rel = routes_files[0].relative_to(out_root).with_suffix("")
     routes = importlib.import_module(".".join(routes_rel.parts))
     model_pkg = ".".join(routes_rel.parts[:-1])
-    models = _Models(model_pkg, {n: n for n in ("NoteCount", "SearchHits", "MessageReceipt", "NoteDigest")})
+    models = _Models(model_pkg, {n: n for n in ("Note", "NoteCount", "SearchHits", "MessageReceipt", "NoteDigest")})
     service_mod = importlib.import_module(f"{model_pkg}.notes_service")
 
     seed = json.loads((corpus_root / "seed.json").read_text())["notes"]
