@@ -50,6 +50,16 @@ describe("ship-without-verify", () => {
     expect(found({ deploy: "dotnet meta verify && ./ship" })).toEqual([]);
   });
 
+  test("package-manager flags do not hide the script a command runs", () => {
+    for (const call of [
+      "npm run --silent check", "npm -s run check", "npm run --if-present check",
+      "npm run --loglevel=silent check", "pnpm --silent check", "bun --bun run check",
+    ]) {
+      expect(found({ check: "meta verify", deploy: `${call} && wrangler deploy` })).toEqual([]);
+    }
+    expect(found({ gen: "meta gen", check: "npm run --silent gen && meta verify" })).toEqual(["gen-before-verify:check"]);
+  });
+
   test("silent on what it cannot follow, and on scripts that ship nothing", () => {
     expect(found({ deploy: "turbo run deploy" })).toEqual([]);
     expect(found({ deploy: "pnpm --filter web deploy" })).toEqual([]);

@@ -32,7 +32,11 @@ const VERIFY_SCOPE = /--(?:db|dialect|templates|deps|replay|replay-snapshot)\b/;
 const OPAQUE =
   /(?:^|[\s;&|(])(?:make|just|task|turbo|nx|lerna|moon|gradle|\.\/gradlew|mvn|\.\/mvnw|cd)\s|\s(?:-r|--recursive|-w|--workspaces?|--filter|-F|--prefix|-C|--cwd)(?:[=\s]|$)/;
 
-const RUN_SCRIPT = /(?:^|[\s;&|(])(?:npm|pnpm|yarn|bun)\s+(?:run\s+|run-script\s+)?([\w:.-]+)/g;
+const PM_FLAGS = String.raw`(?:\s+--?[\w-]+(?:=[^\s;&|"']+)?)*`;
+const RUN_SCRIPT = new RegExp(
+  String.raw`(?:^|[\s;&|(])(?:npm|pnpm|yarn|bun)${PM_FLAGS}\s+(?:(?:run|run-script)${PM_FLAGS}\s+)?([\w:.-]+)`,
+  "g",
+);
 const RUN_MANY = /(?:^|[\s;&|(])(?:run-s|run-p|npm-run-all|concurrently)\s+([^;&|\n]+)/g;
 /** A script file the command names: `bash scripts/deploy.sh`, `bun scripts/release.ts`. */
 const SCRIPT_FILE = /(?:^|[\s"'=])((?:\.{0,2}\/)?[\w@./-]+\.(?:sh|bash|js|mjs|cjs|ts|mts|py))(?=$|[\s"';&|)])/g;
