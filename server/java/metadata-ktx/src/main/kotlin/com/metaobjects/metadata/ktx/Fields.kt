@@ -1,6 +1,8 @@
 package com.metaobjects.metadata.ktx
 
 import com.metaobjects.MetaDataNotFoundException
+import com.metaobjects.field.FieldInput
+import com.metaobjects.field.InputMode
 import com.metaobjects.field.MetaField
 import com.metaobjects.`object`.MetaObject
 
@@ -29,3 +31,12 @@ inline fun <reified T : MetaField<*>> MetaObject.requireField(name: String): T =
 /** All fields matching the requested subtype, in declaration order. */
 inline fun <reified T : MetaField<*>> MetaObject.fieldsOfType(): List<T> =
     metaFields.filterIsInstance<T>()
+
+/** True when [field] takes caller input in [mode] (`fixtures/field-input-conformance/`). */
+fun takesInput(field: MetaField<*>, mode: InputMode, owner: MetaObject? = null): Boolean =
+    if (owner == null) FieldInput.takesInput(field, mode) else FieldInput.takesInput(owner, field, mode)
+
+/** Extension form of [takesInput]. */
+@JvmName("fieldTakesInput")
+fun MetaField<*>.takesInput(mode: InputMode, owner: MetaObject? = null): Boolean =
+    takesInput(this, mode, owner)

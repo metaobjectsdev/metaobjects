@@ -105,7 +105,11 @@ the server-set fields including the owner, then the row check with no row and th
 
 The row the policy is given is the stored row as the port's generated entity type, before any
 response shaping, so a column that is never sent to a client can still decide the answer. On an
-update it is the row as it was before the change, and the change is the input.
+update it is the row as it was before the change, and the change is the input. When an object
+declares a read-only view beside its writable table (an extended object or write-through entity),
+update, delete, transitions and keyed commands still lock the base table row as above, then read
+the row through the object's read source in the same transaction and pass that row to the policy,
+so a row rule sees one row shape — with the joined and derived fields — on every verb.
 
 On a store with no interactive transaction (ADR-0067's `interactiveTransactions: false`), steps 7
 and 12 are two statements with no lock between them. Filters are safe, because step 12 carries

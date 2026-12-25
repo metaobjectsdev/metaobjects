@@ -117,6 +117,8 @@ final class QueryScenarioTests {
         bindings.put("fitness::GadgetEvent", ValueObject.class);
         // A plain default beside two the database works out.
         bindings.put("fitness::Worksheet",   ValueObject.class);
+        // Extended object with writable table and read-only replica view.
+        bindings.put("fitness::EnrollmentExtended", ValueObject.class);
         reg.register(() -> bindings);
         ObjectClassRegistry.setGlobal(reg);
     }

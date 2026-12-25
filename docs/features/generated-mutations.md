@@ -48,11 +48,10 @@ but the semantics are one contract — call them **PATCH-1..7** (FR-035):
   it answers `400 {"error":"unknown_fields","fields":[...]}` before validation, and only under
   `drop` is it ignored the same way ([api-contract.md](api-contract.md#unknown-request-fields-apiunknownfields)).
   The Python routes hand the repository only the keys their input model validated.
-  This matters for `writeOnce` specifically: the generated edit form submits EVERY
-  registered field (`handleSubmit` passes all values, and 0.19.2 switched the
-  resolver to `UpdateSchema` on edit rather than diff-and-omit), so rejecting a
-  present-but-frozen key would fail every save on every generated edit form for an
-  entity carrying one.
+  This matters for `writeOnce` specifically: callers that submit a full row object on
+  `PATCH` will not fail on a frozen key (the generated edit form renders `writeOnce`,
+  `readOnly`, `@autoSet`, assigned primary key, and `origin.*` fields as read-only values
+  without an input control, and `UpdateSchema` still strips any frozen key a caller sends).
 - **PATCH-4 (validation).** Assigned values run the same per-field validation and
   the same write codec as `create`.
 - **PATCH-5 (empty patch).** A body that strips to zero *caller* assignments answers

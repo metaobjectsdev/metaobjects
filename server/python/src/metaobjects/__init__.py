@@ -17,6 +17,7 @@ from .loader.sources import (
     MetaDataSource,
     UriSource,
 )
+from .meta.core.field.field_input import InputMode, takes_input
 from .meta.core.object.meta_object_aware import (
     MetaObjectAware,
     is_meta_object_aware,
@@ -73,6 +74,8 @@ __all__ = [
     "resolve_column_name",
     "GroupViewEntry",
     "group_views",
+    "InputMode",
+    "takes_input",
     # UI-1 — the metadata API contract (GET /_meta)
     "META_ROUTE_PATH",
     "meta_json",

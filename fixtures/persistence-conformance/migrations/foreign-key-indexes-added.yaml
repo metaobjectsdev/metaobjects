@@ -15,6 +15,7 @@ schema-settings:
 expect:
   blocked: []
   up-contains:
+    - 'CREATE INDEX "enrollments_programId_idx" ON "enrollments" ("programId");'
     - 'CREATE INDEX "weeks_programId_idx" ON "weeks" ("programId");'
     - 'CREATE INDEX "nodes_parentId_idx" ON "nodes" ("parentId");'
     - 'CREATE INDEX "sessions_weekId_idx" ON "sessions" ("weekId");'
@@ -26,6 +27,7 @@ expect:
        WHERE schemaname = 'public' AND indexname LIKE '%\_idx'
        ORDER BY indexname
     rows:
+      - { tablename: "enrollments", indexname: "enrollments_programId_idx" }
       - { tablename: "follows", indexname: "follows_followeeId_idx" }
       - { tablename: "friendships", indexname: "friendships_personBId_idx" }
       - { tablename: "gadget_events", indexname: "gadget_events_gadgetId_idx" }

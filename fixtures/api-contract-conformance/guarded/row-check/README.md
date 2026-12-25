@@ -23,11 +23,15 @@ policy refuses.
 - **`Note`** (`notes`): `author`, `title`, and a lifecycle on `status` with one transition, `file`
   (`draft` to `filed`).
 - **`NoteSummary`** (`object.projection`): a read-only item route.
+- **`Folder`** (`folders`): owned by `Org`, with an `owner`.
+- **`CardBase`** (abstract) and **`CardExtended`** (`cards` table + `v_card_extended` replica view):
+  an extended object whose `folderOwner` field is joined from `Folder.owner` through the view.
 - **`Files`** (`api.operational`): `retitleNote`, a declared command that finds its note by key, at
   `PUT /api/notes/{id}/title`.
 
 `seed.json` seeds two organisations. In organisation 1, `ann` wrote notes 1 and 5 and `ben` wrote 2
-and 4; note 3 belongs to organisation 2.
+and 4; note 3 belongs to organisation 2. Folder 1 belongs to `ann` (card 1) and folder 2 to `ben`
+(card 2).
 
 ## The hand-written pieces every lane implements
 
@@ -36,8 +40,11 @@ and 4; note 3 belongs to organisation 2.
   holds, where `*` holds every permission.
 - **`tenantOf(actor)`.** The actor's organisation, or nothing.
 - **Policy.** Refuses without an actor or the permission. Then a note is its author's: the `author`
-  of the row and the `author` of the input must each equal the actor's name when present. With no row
-  and no input it answers from the permission alone.
+  of the row and the `author` of the input must each equal the actor's name when present. For
+  `CardExtended`, a card belongs to its folder's owner: whenever a row is given, `row.folderOwner`
+  must be present and equal to the actor's name (so an update or delete that passed the base table
+  row without joined fields would refuse the owner's own card). With no row and no input it answers
+  from the permission alone.
 - **`retitleNote` body.** Sets the title of the note with the given id, and checks nothing itself.
 
 ## Scenarios
@@ -56,6 +63,7 @@ and 4; note 3 belongs to organisation 2.
 | `missing-and-other-tenant.yaml` | A missing row and another tenant's row answer `404`, not `403` |
 | `order.yaml` | Which answer wins when several apply |
 | `object-without-a-limit.yaml` | A policy that ignores the row answers as before |
+| `extended-object.yaml` | An extended object's row rule sees the joined `folderOwner` on read, update and delete |
 
 ## Port coverage
 

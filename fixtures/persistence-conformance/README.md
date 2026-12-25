@@ -241,6 +241,7 @@ plain value that looks like a call, while `region` (`@dbDefault: "upper('eu')"`)
 | Scenario | Engines | What it pins |
 |---|---|---|
 | `roundtrip-db-default` | all four | an insert that leaves all three out reads back `Untitled()`, `EU` and 5; an insert that sets them keeps what it sent |
+| `extended-object-read` | postgres | `EnrollmentExtended` (table `enrollments` + replica view `v_enrollment_extended` joining `Program.title`): `get`, `list` filtered on `programTitle`, and `roundtrip` (writes to the table and reads back through the view) |
 
 A runner holds a decimal to **the type, not the value's shape**: before comparing it, every field
 the model declares `decimal` (an entity field, or a report field from `report-shapes.json`) must be

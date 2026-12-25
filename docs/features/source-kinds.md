@@ -360,8 +360,12 @@ treat the PK as non-null.
 
 ### Java
 
-OMDB resolves the physical name via `@table`; a `@kind: "view"` source on an
-`object.projection` is read-only at the ObjectManager layer (mutating ops throw). The `CREATE VIEW` body
+OMDB resolves the physical write table via `@table` and reads through the object's own
+read-only `@kind: "view"` source when it declares one — including a `@role: "replica"`
+read view on a writable or extended entity (writes still target the primary `@table`,
+leaving derived `origin.*` fields out of INSERT/UPDATE). A `@kind: "view"` primary source on
+an `object.projection` is read-only at the ObjectManager layer (mutating ops throw). The
+`CREATE VIEW` body
 is emitted by the TS toolchain (`meta migrate`) from the `origin.*` aggregate /
 passthrough metadata; the `meta:migrate` Maven goal was removed.
 

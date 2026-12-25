@@ -3,7 +3,7 @@
 
 import { isMetaObject, isMetaRoot, refTarget, type MetaData } from "@metaobjectsdev/metadata";
 import {
-  TYPE_FIELD, TYPE_VALIDATOR,
+  TYPE_FIELD, TYPE_ORIGIN, TYPE_VALIDATOR,
   VALIDATOR_SUBTYPE_REQUIRED, VALIDATOR_SUBTYPE_LENGTH, VALIDATOR_SUBTYPE_REGEX,
   FIELD_SUBTYPE_STRING, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG,
   FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_CURRENCY,
@@ -68,6 +68,8 @@ export function runValidators(
   // Effective children so a TPH subtype validates inherited base fields too.
   for (const field of entity.children()) {
     if (field.type !== TYPE_FIELD) continue;
+    // Derived (origin.*) fields are computed by a read view, never supplied on write.
+    if (field.ownChildren().some((c) => c.type === TYPE_ORIGIN)) continue;
     const present = Object.prototype.hasOwnProperty.call(data, field.name);
     const value = data[field.name];
 
