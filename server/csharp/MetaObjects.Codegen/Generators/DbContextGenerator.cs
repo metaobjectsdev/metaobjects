@@ -179,11 +179,16 @@ public class DbContextGenerator : IGenerator
         var dbSets = $"the DbSet properties of the context of {Name} entry {ctx.EntryLabel(this)}";
         foreach (var o in objects)
         {
-            ctx.Claim(dbSets, DbSetPropertyName(o, ctx), o.ResolutionKey(), "rename one, or set @collectionName on one of them", NameClaims.ERR_COLLECTION_NAME_COLLISION);
+            if (!CSharpNaming.IsStoredByBase(o))
+                ctx.Claim(dbSets, DbSetPropertyName(o, ctx), o.ResolutionKey(), "rename one, or set @collectionName on one of them", NameClaims.ERR_COLLECTION_NAME_COLLISION);
             if (o.IsWriteThrough())
                 ctx.Claim(dbSets, CSharpNaming.ViewDbSetName(o), o.ResolutionKey(), "rename one, or set @collectionName on one of them", NameClaims.ERR_COLLECTION_NAME_COLLISION);
         }
         ClaimPhysicalAddresses(objects, ctx);
+
+        // An entity stored by the class of the entity it extends has no table mapping of its own:
+        // only its view model is configured below.
+        var stored = objects.Where(o => !CSharpNaming.IsStoredByBase(o)).ToList();
 
         // OnModelCreating body lines, one statement per entry and none indented (the writer indents each at its place), in a stable order. INVARIANT: each entry is
         // one complete C# statement — a guard and the statement it guards are ONE entry — because a
@@ -198,7 +203,7 @@ public class DbContextGenerator : IGenerator
         // NO UsingEntity call and the junction's own references are the only thing that
         // can carry their actions.
         var m2mNavs = new Dictionary<MetaObject, List<M2MNavigation>>();
-        foreach (var o in objects.Where(o => o.IsEntity()))
+        foreach (var o in stored.Where(o => o.IsEntity()))
             m2mNavs[o] = M2MNavigationBuilder.For(o, ctx.Root, ctx.Warn).Where(n => !n.IsSelfJoin).ToList();
 
         // #294 — the FK COLUMNS that UsingEntityConfig already configures, per junction
@@ -215,8 +220,9 @@ public class DbContextGenerator : IGenerator
         var junctionOwnedFks = new Dictionary<MetaObject, HashSet<string>>();
         foreach (var nav in m2mNavs.Values.SelectMany(navs => navs))
         {
-            if (!junctionOwnedFks.TryGetValue(nav.Junction, out var owned))
-                junctionOwnedFks[nav.Junction] = owned = new HashSet<string>(StringComparer.Ordinal);
+            var junction = CSharpNaming.StoredAs(nav.Junction);
+            if (!junctionOwnedFks.TryGetValue(junction, out var owned))
+                junctionOwnedFks[junction] = owned = new HashSet<string>(StringComparer.Ordinal);
             owned.Add(nav.SourceField);
             owned.Add(nav.TargetField);
         }
@@ -267,7 +273,7 @@ public class DbContextGenerator : IGenerator
             AddDurationConfig(name, p, p.Fields(), ctx, modelLines);
             EmitShapeInheritedFacets(name, p, p.Fields(), ctx, modelLines);
         }
-        foreach (var e in objects.Where(o => o.IsEntity() && !o.IsReadOnlyProjection()))
+        foreach (var e in stored.Where(o => o.IsEntity() && !o.IsReadOnlyProjection()))
         {
             var owner = ValueObjectNames.Ref(e, ctx.Config);
             // #214 — for a write-through entity these config lines target the WRITE (table)
@@ -409,7 +415,7 @@ public class DbContextGenerator : IGenerator
         // generated design-time services whether or not a start is declared today, so removing the
         // last @sequenceStart still scaffolds through them. Nothing is registered at runtime: the
         // rewrite matters only when a migration is scaffolded, and Migrate() runs what it says.
-        var written = objects.Where(o => o.IsEntity() && !o.IsReadOnlyProjection()).ToList();
+        var written = stored.Where(o => o.IsEntity() && !o.IsReadOnlyProjection()).ToList();
         var declaresStart = written.Any(o => IdentityStartOf(o) is not null);
         var identityStart = IdentityStartOn(ctx) && written.Any(o => IncrementKeyOf(o) is not null);
         // A declared start is what a RESTART would hit; a context that only has a JSON column's
@@ -609,8 +615,11 @@ public class DbContextGenerator : IGenerator
         foreach (var o in objects)
         {
             var name = CSharpNaming.Pascal(o.Name);
-            XmlDocBuilder.WriteTo(w, o);
-            WriteEntries(w, HookEntries(nameof(DbSetLine), fw => DbSetLine(fw, o, ctx), () => [DbSetLine(o, ctx)]));
+            if (!CSharpNaming.IsStoredByBase(o))
+            {
+                XmlDocBuilder.WriteTo(w, o);
+                WriteEntries(w, HookEntries(nameof(DbSetLine), fw => DbSetLine(fw, o, ctx), () => [DbSetLine(o, ctx)]));
+            }
             // #214 — a write-through entity additionally exposes a read-model DbSet mapped to
             // its replica view (reads route here; the derived fields live on the view row).
             if (o.IsWriteThrough())
@@ -1752,6 +1761,7 @@ public class DbContextGenerator : IGenerator
         var target = NamingRefs.RefTarget(reference, IDENTITY_REFERENCE_ATTR_REFERENCES) as MetaObject;
         if (target is null || !target.IsEntity() || !InstanceArtifacts.EmitsInstanceArtifacts(target))
             return [];
+        target = CSharpNaming.StoredAs(target);
 
         var fkFields = ReferentialActions.ReadIdentityFields(reference);
         if (fkFields.Count == 0)
@@ -1997,8 +2007,8 @@ public class DbContextGenerator : IGenerator
     private string UsingEntityConfig(M2MNavigation nav, GenContext ctx)
     {
         var source = ValueObjectNames.Ref(nav.Source, ctx.Config);
-        var target = ValueObjectNames.Ref(nav.Target, ctx.Config);
-        var through = ValueObjectNames.Ref(nav.Junction, ctx.Config);
+        var target = ValueObjectNames.Ref(CSharpNaming.StoredAs(nav.Target), ctx.Config);
+        var through = ValueObjectNames.Ref(CSharpNaming.StoredAs(nav.Junction), ctx.Config);
         var navProp = CSharpNaming.Pascal(nav.Name);
         var sourceFkProp = JunctionFkProperty(nav.Junction, nav.SourceField);
         var targetFkProp = JunctionFkProperty(nav.Junction, nav.TargetField);

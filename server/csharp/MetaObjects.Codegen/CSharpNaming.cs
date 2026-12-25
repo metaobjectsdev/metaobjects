@@ -459,6 +459,18 @@ public static class CSharpNaming
     private static readonly HashSet<string> ReservedDbSetNames = new(StringComparer.Ordinal) { "Database", "Model", "ChangeTracker", "ContextId" };
 
     /// <summary>
+    /// The entity whose class and DbSet hold <paramref name="obj"/>'s rows. EF Core maps one class
+    /// to a table, so an entity that extends a stored entity and adds only a read-only view is
+    /// written through the base's class; its own view model reads it. Every other object, and an
+    /// extension with no view of its own, is stored as itself.
+    /// </summary>
+    public static MetaObject StoredAs(MetaObject obj) =>
+        obj.IsWriteThrough() ? SharedTable.BaseOf(obj) ?? obj : obj;
+
+    /// <summary>True when <paramref name="obj"/>'s rows are held by the class of the entity it extends (<see cref="StoredAs"/>).</summary>
+    public static bool IsStoredByBase(MetaObject obj) => !ReferenceEquals(StoredAs(obj), obj);
+
+    /// <summary>
     /// #214 — the view read-model class name for a write-through entity: <c>&lt;EntityPascal&gt;View</c>.
     /// EF Core cannot map one CLR type to both a table and a view, so a write-through entity
     /// needs a SECOND, view-mapped CLR type carrying the derived fields the write table omits.

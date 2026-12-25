@@ -532,7 +532,11 @@ public class EntityGenerator : IGenerator
         // source at all, which loads with zero errors and gets no artifact regardless of
         // which generators ran). Falls back to the bare literal table name otherwise --
         // exactly what this line emitted before Program A added the constant.
-        if (!isProjection)
+        // An entity stored by the class of the entity it extends has no mapping here: the
+        // DbContext never sees this class (EF Core refuses two classes on one table).
+        if (CSharpNaming.IsStoredByBase(entity))
+            w.Line("[NotMapped]");
+        else if (!isProjection)
             w.Line($"[Table({CSharpNaming.NameRef(entity, ctx.Config.ColumnNamingStrategy, ctx.Config.IncludeNames, CSharpNaming.Table(entity))}"
                 + $"{CSharpNaming.TableSchemaArg(entity, ctx.Config.ColumnNamingStrategy, ctx.Config.IncludeNames)})]");
         // FR-017 TPH — declare the concrete subtypes so System.Text.Json serializes each row
@@ -684,7 +688,8 @@ public class EntityGenerator : IGenerator
     // emit the SAME M:N nav-property shape this one does, rather than re-deriving it.
     public static void WriteM2mNavProperty(CsWriter w, M2MNavigation nav, GenConfig? config = null)
     {
-        var target = config is null ? CSharpNaming.Pascal(nav.Target.Name) : ValueObjectNames.Ref(nav.Target, config);
+        var stored = CSharpNaming.StoredAs(nav.Target);
+        var target = config is null ? CSharpNaming.Pascal(stored.Name) : ValueObjectNames.Ref(stored, config);
         var prop = CSharpNaming.Pascal(nav.Name);
         if (nav.IsSelfJoin) w.Line("[NotMapped]");
         w.Line($"public ICollection<{target}> {prop} {{ get; set; }} = new List<{target}>();");
