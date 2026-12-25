@@ -21,8 +21,13 @@
 
 import {
   API_GUARD_REQUIRED,
+  DB_COLUMN_TYPE_JSONB,
   DEFAULT_MAX_PAGE_LIMIT,
-  FIELD_ATTR_REQUIRED,
+  FIELD_ATTR_DB_COLUMN_TYPE,
+  FIELD_ATTR_DEFAULT,
+  FIELD_ATTR_OBJECT_REF,
+  FIELD_ATTR_PRECISION,
+  FIELD_ATTR_SCALE,
   FIELD_ATTR_STRING_FORMAT,
   FIELD_SUBTYPE_BOOLEAN,
   FIELD_SUBTYPE_CURRENCY,
@@ -44,10 +49,23 @@ import {
   FIELD_SUBTYPE_UUID,
   STRING_FORMAT_EMAIL,
   STRING_FORMAT_HOSTNAME,
+  VALIDATOR_ATTR_EQUALS,
+  VALIDATOR_ATTR_FIELD,
+  VALIDATOR_ATTR_FIELDS,
+  VALIDATOR_ATTR_LEFT,
+  VALIDATOR_ATTR_OP,
+  VALIDATOR_ATTR_RIGHT,
+  VALIDATOR_ATTR_WHEN,
+  VALIDATOR_SUBTYPE_AT_LEAST_ONE,
+  VALIDATOR_SUBTYPE_COMPARISON,
+  VALIDATOR_SUBTYPE_EXACTLY_ONE,
+  VALIDATOR_SUBTYPE_PRESENT_IFF,
+  VALIDATOR_SUBTYPE_REQUIRED_WHEN,
   apiGuardOf,
   apiPaginationOf,
   crudPermission,
   isMetaObject,
+  refTarget,
   type MetaField,
   type MetaObject,
   type MetaRoot,
@@ -64,6 +82,7 @@ import { rowCheckOn, tenantScopedClassOf } from "./service-tenancy.js";
 import { generatableObjects, isReport } from "./source-detect.js";
 import { pkInfoOf } from "./pk-resolver.js";
 import { tphPlan } from "./templates/tph-discriminator.js";
+import { fieldBounds } from "./templates/zod-validators.js";
 import { isTphSubtype } from "./tph.js";
 
 export type SecurityHttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -107,6 +126,16 @@ export interface SecurityTestRouteEntry {
   readonly crossTenant?: true;
   /** True on a route that asks the policy again with the stored row (ADR-0073). */
   readonly rowChecked?: true;
+  /** True on a declared `operation.command` or `operation.query` (renderer hint). */
+  readonly declaredOperation?: true;
+  /** Declared operation name, when `declaredOperation` is true (renderer hint). */
+  readonly operationName?: string;
+  /**
+   * When present on a row-checked operation, sample input synthesis could not satisfy the
+   * operation's metadata validation rules, so the refused-row test is emitted as skipped
+   * ("not covered") naming the operation and this reason instead of passing or failing with 400.
+   */
+  readonly rowCheckNotCoveredReason?: string;
   /** The path parameter that carries the row's key, when it is not `id`. */
   readonly keyParam?: string;
   /** Owning entity/object name for `harness.sampleId(entity, param)` lookups (renderer hint). */
@@ -210,48 +239,635 @@ function keySubtypeOf(obj: MetaObject | undefined, fieldName?: string): string |
   return obj.fields().find((f) => f.name === targetName)?.subType;
 }
 
-function sampleScalarForField(field: MetaField): unknown {
-  switch (field.subType) {
-    case FIELD_SUBTYPE_STRING: {
-      const fmt = field.attr(FIELD_ATTR_STRING_FORMAT);
-      if (fmt === STRING_FORMAT_EMAIL) return "a@example.com";
-      if (fmt === STRING_FORMAT_HOSTNAME) return "example.com";
-      return "a";
+const INTEGER_SUBTYPES: ReadonlySet<string> = new Set([
+  FIELD_SUBTYPE_INT,
+  FIELD_SUBTYPE_LONG,
+  FIELD_SUBTYPE_CURRENCY,
+]);
+
+/** Printable ASCII candidates searched in order when picking a sample character for a regex `[...]` class. */
+const PRINTABLE_ASCII_ORDER: string = (() => {
+  const seen = new Set<number>();
+  const chars: string[] = [];
+  const pushRange = (lo: number, hi: number) => {
+    for (let c = lo; c <= hi; c++) {
+      if (!seen.has(c)) {
+        seen.add(c);
+        chars.push(String.fromCharCode(c));
+      }
     }
+  };
+  pushRange(97, 122); // a-z
+  pushRange(65, 90);  // A-Z
+  pushRange(48, 57);  // 0-9
+  for (const ch of ["-", "_", ".", "/", ":", " "]) {
+    const code = ch.charCodeAt(0);
+    if (!seen.has(code)) {
+      seen.add(code);
+      chars.push(ch);
+    }
+  }
+  pushRange(32, 126);
+  return chars.join("");
+})();
+
+type RegexNode =
+  | { readonly kind: "alt"; readonly branches: readonly RegexNode[] }
+  | { readonly kind: "seq"; readonly items: readonly RegexNode[] }
+  | { readonly kind: "quant"; readonly node: RegexNode; readonly min: number; readonly max: number }
+  | { readonly kind: "lit"; readonly value: string };
+
+function pickCharForClass(rawClass: string): string | undefined {
+  let re: RegExp;
+  try {
+    re = new RegExp(`^${rawClass}$`);
+  } catch {
+    return undefined;
+  }
+  for (const ch of PRINTABLE_ASCII_ORDER) {
+    if (re.test(ch)) return ch;
+  }
+  return undefined;
+}
+
+/**
+ * Parse a subset of JS regular expressions (literals, escapes, character classes, groups,
+ * alternation, quantifiers, start/end anchors) into a small AST. Returns `undefined` for
+ * lookarounds, backreferences, Unicode property escapes, or malformed syntax.
+ */
+function parseSimpleRegex(pattern: string): RegexNode | undefined {
+  let pos = 0;
+  let depth = 0;
+
+  function parseAlt(): RegexNode | undefined {
+    const branches: RegexNode[] = [];
+    const first = parseSeq();
+    if (first === undefined) return undefined;
+    branches.push(first);
+    while (pos < pattern.length && pattern[pos] === "|") {
+      pos++;
+      const next = parseSeq();
+      if (next === undefined) return undefined;
+      branches.push(next);
+    }
+    return branches.length === 1 ? branches[0] : { kind: "alt", branches };
+  }
+
+  function parseSeq(): RegexNode | undefined {
+    const items: RegexNode[] = [];
+    while (pos < pattern.length) {
+      const ch = pattern[pos]!;
+      if (ch === "|" || ch === ")") break;
+      const atom = parseAtom();
+      if (atom === undefined) return undefined;
+      const quant = parseQuant(atom);
+      if (quant === undefined) return undefined;
+      items.push(quant);
+    }
+    return { kind: "seq", items };
+  }
+
+  function parseAtom(): RegexNode | undefined {
+    const ch = pattern[pos]!;
+    if (ch === "^" || ch === "$") {
+      pos++;
+      return { kind: "lit", value: "" };
+    }
+    if (ch === ".") {
+      pos++;
+      return { kind: "lit", value: "a" };
+    }
+    if (ch === "(") {
+      if (++depth > 32) return undefined;
+      pos++;
+      if (pattern[pos] === "?") {
+        const next = pattern[pos + 1];
+        if (next === ":") {
+          pos += 2;
+        } else if (next === "<" && pattern[pos + 2] !== "=" && pattern[pos + 2] !== "!") {
+          const close = pattern.indexOf(">", pos + 2);
+          if (close < 0) return undefined;
+          pos = close + 1;
+        } else {
+          // Lookahead, lookbehind, or inline flags — cannot constructively synthesize.
+          return undefined;
+        }
+      }
+      const inner = parseAlt();
+      if (inner === undefined || pattern[pos] !== ")") return undefined;
+      pos++;
+      depth--;
+      return inner;
+    }
+    if (ch === "[") {
+      const start = pos;
+      pos++;
+      if (pattern[pos] === "^") pos++;
+      if (pattern[pos] === "]") pos++;
+      while (pos < pattern.length && pattern[pos] !== "]") {
+        if (pattern[pos] === "\\") pos++;
+        pos++;
+      }
+      if (pos >= pattern.length) return undefined;
+      pos++;
+      const picked = pickCharForClass(pattern.slice(start, pos));
+      if (picked === undefined) return undefined;
+      return { kind: "lit", value: picked };
+    }
+    if (ch === "\\") {
+      pos++;
+      if (pos >= pattern.length) return undefined;
+      const esc = pattern[pos++]!;
+      if (esc >= "1" && esc <= "9") return undefined; // backreference
+      if (esc === "k" || esc === "p" || esc === "P") return undefined;
+      if (esc === "d") return { kind: "lit", value: "0" };
+      if (esc === "D" || esc === "w" || esc === "S") return { kind: "lit", value: "a" };
+      if (esc === "W") return { kind: "lit", value: "-" };
+      if (esc === "s") return { kind: "lit", value: " " };
+      if (esc === "b" || esc === "B") return { kind: "lit", value: "" };
+      if (esc === "t") return { kind: "lit", value: "\t" };
+      if (esc === "n") return { kind: "lit", value: "\n" };
+      if (esc === "r") return { kind: "lit", value: "\r" };
+      if (esc === "x") {
+        const hex = pattern.slice(pos, pos + 2);
+        if (!/^[0-9A-Fa-f]{2}$/.test(hex)) return undefined;
+        pos += 2;
+        return { kind: "lit", value: String.fromCharCode(Number.parseInt(hex, 16)) };
+      }
+      if (esc === "u") {
+        const hex = pattern.slice(pos, pos + 4);
+        if (!/^[0-9A-Fa-f]{4}$/.test(hex)) return undefined;
+        pos += 4;
+        return { kind: "lit", value: String.fromCharCode(Number.parseInt(hex, 16)) };
+      }
+      return { kind: "lit", value: esc };
+    }
+    if (ch === "*" || ch === "+" || ch === "?" || ch === ")") return undefined;
+    pos++;
+    return { kind: "lit", value: ch };
+  }
+
+  function parseQuant(atom: RegexNode): RegexNode | undefined {
+    const ch = pattern[pos];
+    let min: number | undefined;
+    let max: number | undefined;
+    if (ch === "?") {
+      pos++;
+      min = 0;
+      max = 1;
+    } else if (ch === "*") {
+      pos++;
+      min = 0;
+      max = Number.POSITIVE_INFINITY;
+    } else if (ch === "+") {
+      pos++;
+      min = 1;
+      max = Number.POSITIVE_INFINITY;
+    } else if (ch === "{") {
+      const m = /^\{(\d+)(?:,(\d*))?\}/.exec(pattern.slice(pos));
+      if (m !== null) {
+        pos += m[0].length;
+        min = Number.parseInt(m[1]!, 10);
+        max = m[2] === undefined ? min : m[2] === "" ? Number.POSITIVE_INFINITY : Number.parseInt(m[2], 10);
+        if (max < min) return undefined;
+      }
+    }
+    if (min === undefined || max === undefined) return atom;
+    if (pattern[pos] === "?") pos++; // non-greedy modifier
+    return { kind: "quant", node: atom, min, max };
+  }
+
+  const root = parseAlt();
+  if (root === undefined || pos !== pattern.length) return undefined;
+  return root;
+}
+
+function minMatchOf(node: RegexNode, cap: number): string | undefined {
+  switch (node.kind) {
+    case "lit":
+      return node.value;
+    case "alt":
+      for (const b of node.branches) {
+        const s = minMatchOf(b, cap);
+        if (s !== undefined) return s;
+      }
+      return undefined;
+    case "seq": {
+      let out = "";
+      for (const item of node.items) {
+        const s = minMatchOf(item, cap - out.length);
+        if (s === undefined) return undefined;
+        out += s;
+        if (out.length > cap) return undefined;
+      }
+      return out;
+    }
+    case "quant": {
+      if (node.min === 0) return "";
+      const unit = minMatchOf(node.node, cap);
+      if (unit === undefined) return undefined;
+      if (unit.length * node.min > cap) return undefined;
+      return unit.repeat(node.min);
+    }
+  }
+}
+
+/** Synthesize a deterministic string matching `rawPattern` (full match) within `[minLen, maxLen]`, or `undefined`. */
+function sampleStringForPattern(rawPattern: string, minLen?: number, maxLen?: number): string | undefined {
+  let fullRe: RegExp;
+  try {
+    fullRe = new RegExp(`^(?:${rawPattern})$`);
+  } catch {
+    return undefined;
+  }
+  const fits = (s: string): boolean =>
+    (minLen === undefined || s.length >= minLen) &&
+    (maxLen === undefined || s.length <= maxLen) &&
+    fullRe.test(s);
+
+  const cap = Math.max(maxLen ?? 0, minLen ?? 0, 256);
+  const ast = parseSimpleRegex(rawPattern);
+  if (ast === undefined) return undefined;
+
+  const tryNode = (node: RegexNode): string | undefined => {
+    if (node.kind === "alt") {
+      for (const branch of node.branches) {
+        const found = tryNode(branch);
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    }
+    const items = node.kind === "seq" ? node.items : [node];
+    const parts: Array<{ unit: string; count: number; max: number }> = [];
+    let total = 0;
+    for (const item of items) {
+      if (item.kind === "quant") {
+        const unit = minMatchOf(item.node, cap);
+        if (unit === undefined) return undefined;
+        if (unit.length * item.min > cap) return undefined;
+        parts.push({ unit, count: item.min, max: item.max });
+        total += unit.length * item.min;
+      } else {
+        const s = minMatchOf(item, cap);
+        if (s === undefined) return undefined;
+        parts.push({ unit: s, count: 1, max: 1 });
+        total += s.length;
+      }
+      if (total > cap) return undefined;
+    }
+    const need = minLen ?? 0;
+    const upper = maxLen ?? cap;
+    while (total < need) {
+      const expandable = parts.find((p) => p.count < p.max && p.unit.length > 0 && total + p.unit.length <= upper);
+      if (expandable === undefined) break;
+      expandable.count++;
+      total += expandable.unit.length;
+    }
+    const candidate = parts.map((p) => p.unit.repeat(p.count)).join("");
+    return fits(candidate) ? candidate : undefined;
+  };
+
+  return tryNode(ast);
+}
+
+interface SampleSynthesisResult {
+  readonly value: unknown;
+  readonly unsatisfiableReason?: string;
+}
+
+function sampleStringForField(field: MetaField): SampleSynthesisResult {
+  if (field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB) {
+    return { value: "a" };
+  }
+  const b = fieldBounds(field);
+  const { minLen, maxLen, pattern } = b;
+  if (minLen !== undefined && maxLen !== undefined && minLen > maxLen) {
+    return {
+      value: "a",
+      unsatisfiableReason: `field "${field.name}" has minLength ${minLen} > maxLength ${maxLen}`,
+    };
+  }
+  const matchesBounds = (s: string): boolean => {
+    if (minLen !== undefined && s.length < minLen) return false;
+    if (maxLen !== undefined && s.length > maxLen) return false;
+    if (pattern !== undefined) {
+      try {
+        if (!new RegExp(pattern).test(s)) return false;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const fmt = field.attr(FIELD_ATTR_STRING_FORMAT);
+  if (fmt === STRING_FORMAT_EMAIL) {
+    const candidates = ["a@example.com", "a@b.co"];
+    if (minLen !== undefined && minLen > 13 && minLen - 12 <= 64) {
+      candidates.push(`${"a".repeat(minLen - 12)}@example.com`);
+    }
+    for (const c of candidates) {
+      if (matchesBounds(c)) return { value: c };
+    }
+    return {
+      value: "a@example.com",
+      unsatisfiableReason: `field "${field.name}" email format constraints could not be satisfied`,
+    };
+  }
+  if (fmt === STRING_FORMAT_HOSTNAME) {
+    const candidates = ["example.com", "a.co"];
+    if (minLen !== undefined && minLen > 11 && minLen - 4 <= 63) {
+      candidates.push(`${"a".repeat(minLen - 4)}.com`);
+    }
+    for (const c of candidates) {
+      if (matchesBounds(c)) return { value: c };
+    }
+    return {
+      value: "example.com",
+      unsatisfiableReason: `field "${field.name}" hostname format constraints could not be satisfied`,
+    };
+  }
+
+  const plain = maxLen === 0 ? "" : "a".repeat(Math.max(1, minLen ?? 1));
+  if (pattern === undefined) {
+    return { value: plain };
+  }
+  if (matchesBounds(plain)) return { value: plain };
+  // `fieldBounds` wraps raw pattern in `^(?:...)$`.
+  const rawPattern = pattern.startsWith("^(?:") && pattern.endsWith(")$") ? pattern.slice(4, -2) : pattern;
+  const matched = sampleStringForPattern(rawPattern, minLen, maxLen);
+  if (matched !== undefined) return { value: matched };
+  return {
+    value: plain,
+    unsatisfiableReason: `field "${field.name}" pattern ${JSON.stringify(rawPattern)} could not be satisfied`,
+  };
+}
+
+function sampleNumberForField(field: MetaField): SampleSynthesisResult {
+  const { numMin, numMax } = fieldBounds(field);
+  if (numMin !== undefined && numMax !== undefined && numMin > numMax) {
+    return {
+      value: 1,
+      unsatisfiableReason: `field "${field.name}" has min ${numMin} > max ${numMax}`,
+    };
+  }
+  if ((numMin === undefined || 1 >= numMin) && (numMax === undefined || 1 <= numMax)) {
+    return { value: 1 };
+  }
+  if (INTEGER_SUBTYPES.has(field.subType)) {
+    const lo = numMin !== undefined ? Math.ceil(numMin) : undefined;
+    const hi = numMax !== undefined ? Math.floor(numMax) : undefined;
+    if (lo !== undefined && hi !== undefined && lo > hi) {
+      return {
+        value: 1,
+        unsatisfiableReason: `field "${field.name}" has no integer in [${numMin}, ${numMax}]`,
+      };
+    }
+    return { value: lo ?? hi ?? 1 };
+  }
+  return { value: numMin ?? numMax ?? 1 };
+}
+
+function sampleDecimalForField(field: MetaField): SampleSynthesisResult {
+  const rawP = field.attr(FIELD_ATTR_PRECISION);
+  const rawS = field.attr(FIELD_ATTR_SCALE);
+  const precision = typeof rawP === "number" ? rawP : undefined;
+  const scale = typeof rawS === "number" ? rawS : undefined;
+  if (precision !== undefined && scale !== undefined && scale > precision) {
+    return {
+      value: "1.00",
+      unsatisfiableReason: `field "${field.name}" has scale ${scale} > precision ${precision}`,
+    };
+  }
+  const defaultFits =
+    (scale === undefined || scale >= 2) &&
+    (precision === undefined || (precision >= 3 && (scale === undefined || precision - scale >= 1)));
+  if (defaultFits) return { value: "1.00" };
+  if (scale === 0) return { value: precision === 0 ? "0" : "1" };
+  if (scale !== undefined && scale > 0) {
+    const intDigits = precision !== undefined ? precision - scale : 1;
+    if (intDigits >= 1) return { value: `1.${"0".repeat(scale)}` };
+    return { value: `0.${"0".repeat(scale - 1)}1` };
+  }
+  return { value: "1" };
+}
+
+function synthesizeScalarForField(field: MetaField, seenObjects: ReadonlySet<string>): SampleSynthesisResult {
+  switch (field.subType) {
+    case FIELD_SUBTYPE_STRING:
+      return sampleStringForField(field);
     case FIELD_SUBTYPE_URI:
-      return "https://example.com";
+      return { value: "https://example.com" };
     case FIELD_SUBTYPE_INET:
-      return "127.0.0.1";
+      return { value: "127.0.0.1" };
     case FIELD_SUBTYPE_INT:
     case FIELD_SUBTYPE_LONG:
     case FIELD_SUBTYPE_DOUBLE:
     case FIELD_SUBTYPE_FLOAT:
     case FIELD_SUBTYPE_CURRENCY:
-      return 1;
+      return sampleNumberForField(field);
     case FIELD_SUBTYPE_DECIMAL:
-      return "1.00";
+      return sampleDecimalForField(field);
     case FIELD_SUBTYPE_BOOLEAN:
-      return true;
+      return { value: true };
     case FIELD_SUBTYPE_ENUM: {
       const vals = enumValues(field);
-      return vals?.[0] ?? "a";
+      if (vals !== undefined && vals.length === 0) {
+        return { value: "a", unsatisfiableReason: `enum field "${field.name}" declares no values` };
+      }
+      return { value: vals?.[0] ?? "a" };
     }
     case FIELD_SUBTYPE_DATE:
-      return "2025-01-01";
+      return { value: "2025-01-01" };
     case FIELD_SUBTYPE_TIME:
-      return "12:00:00";
+      return { value: "12:00:00" };
     case FIELD_SUBTYPE_TIMESTAMP:
-      return "2025-01-01T00:00:00Z";
+      return { value: "2025-01-01T00:00:00Z" };
     case FIELD_SUBTYPE_UUID:
-      return "00000000-0000-0000-0000-000000000000";
+      return { value: "00000000-0000-0000-0000-000000000000" };
     case FIELD_SUBTYPE_DURATION:
-      return "PT1S";
-    case FIELD_SUBTYPE_OBJECT:
+      return { value: "PT1S" };
+    case FIELD_SUBTYPE_OBJECT: {
+      const target = refTarget(field, FIELD_ATTR_OBJECT_REF);
+      if (target !== undefined && isMetaObject(target)) {
+        const key = target.resolutionKey();
+        if (seenObjects.has(key)) {
+          return { value: {}, unsatisfiableReason: `field "${field.name}" has recursive object reference "${target.name}"` };
+        }
+        const nested = synthesizeSamplePayload(target, undefined, new Set([...seenObjects, key]));
+        return nested.unsatisfiableReason === undefined
+          ? { value: nested.payload }
+          : { value: nested.payload, unsatisfiableReason: nested.unsatisfiableReason };
+      }
+      return { value: {} };
+    }
     case FIELD_SUBTYPE_MAP:
-      return {};
+      return { value: {} };
     default:
-      return "a";
+      return { value: "a" };
   }
+}
+
+function synthesizeFieldValue(field: MetaField, seenObjects: ReadonlySet<string>): SampleSynthesisResult {
+  const isArray = field.resolvedIsArray() && field.subType !== FIELD_SUBTYPE_MAP;
+  if (!isArray) return synthesizeScalarForField(field, seenObjects);
+  const { arrMin, arrMax } = fieldBounds(field);
+  if (arrMin !== undefined && arrMax !== undefined && arrMin > arrMax) {
+    return {
+      value: [],
+      unsatisfiableReason: `field "${field.name}" has array min ${arrMin} > max ${arrMax}`,
+    };
+  }
+  if (arrMax === 0) return { value: [] };
+  const count = Math.max(1, arrMin ?? 1);
+  const elem = synthesizeScalarForField(field, seenObjects);
+  const value = Array.from({ length: count }, () => elem.value);
+  return elem.unsatisfiableReason === undefined
+    ? { value }
+    : { value, unsatisfiableReason: elem.unsatisfiableReason };
+}
+
+function validatorFieldNames(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.filter((x): x is string => typeof x === "string");
+  return typeof raw === "string" ? [raw] : [];
+}
+
+function compareValuesSatisfies(left: unknown, right: unknown, op: string): boolean {
+  let diff: number;
+  if (typeof left === "number" && typeof right === "number") {
+    diff = left - right;
+  } else {
+    const ls = String(left);
+    const rs = String(right);
+    diff = ls < rs ? -1 : ls > rs ? 1 : 0;
+  }
+  switch (op) {
+    case "lt":
+      return diff < 0;
+    case "lte":
+      return diff <= 0;
+    case "gt":
+      return diff > 0;
+    case "gte":
+      return diff >= 0;
+    case "eq":
+      return diff === 0;
+    case "ne":
+      return diff !== 0;
+    default:
+      return false;
+  }
+}
+
+interface SamplePayloadResult {
+  readonly payload: Record<string, unknown>;
+  readonly unsatisfiableReason?: string;
+}
+
+function synthesizeSamplePayload(
+  input: MetaObject,
+  excludeKeyField?: string,
+  seenObjects: ReadonlySet<string> = new Set([input.resolutionKey()]),
+): SamplePayloadResult {
+  const out: Record<string, unknown> = {};
+  let unsatisfiableReason: string | undefined;
+  const noteUnsatisfiable = (reason: string) => {
+    if (unsatisfiableReason === undefined) unsatisfiableReason = reason;
+  };
+  const fieldsByName = new Map<string, MetaField>();
+  for (const f of input.fields()) {
+    fieldsByName.set(f.name, f);
+    if (f.name === excludeKeyField) continue;
+    const hasDefault = f.attr(FIELD_ATTR_DEFAULT) !== undefined;
+    if (!fieldBounds(f).isRequired || hasDefault) continue;
+    const synth = synthesizeFieldValue(f, seenObjects);
+    out[f.name] = synth.value;
+    if (synth.unsatisfiableReason !== undefined) noteUnsatisfiable(synth.unsatisfiableReason);
+  }
+
+  const isPresent = (name: string): boolean => Object.hasOwn(out, name) || name === excludeKeyField;
+  const addField = (name: string): boolean => {
+    if (isPresent(name)) return true;
+    const f = fieldsByName.get(name);
+    if (f === undefined) return false;
+    const synth = synthesizeFieldValue(f, seenObjects);
+    out[f.name] = synth.value;
+    if (synth.unsatisfiableReason !== undefined) {
+      noteUnsatisfiable(synth.unsatisfiableReason);
+      return false;
+    }
+    return true;
+  };
+
+  // Object-level cross-field validators on `input` (mirrors zod-validators.ts).
+  for (const v of input.validators()) {
+    switch (v.subType) {
+      case VALIDATOR_SUBTYPE_AT_LEAST_ONE: {
+        const names = validatorFieldNames(v.attr(VALIDATOR_ATTR_FIELDS));
+        if (names.length === 0 || names.some(isPresent)) break;
+        const pick = names.find((n) => n !== excludeKeyField && fieldsByName.has(n));
+        if (pick === undefined || !addField(pick)) {
+          noteUnsatisfiable(`validator.atLeastOne on [${names.join(", ")}] could not be satisfied`);
+        }
+        break;
+      }
+      case VALIDATOR_SUBTYPE_EXACTLY_ONE: {
+        const names = validatorFieldNames(v.attr(VALIDATOR_ATTR_FIELDS));
+        if (names.length === 0) break;
+        const count = names.filter(isPresent).length;
+        if (count === 0) {
+          const pick = names.find((n) => n !== excludeKeyField && fieldsByName.has(n));
+          if (pick === undefined || !addField(pick)) {
+            noteUnsatisfiable(`validator.exactlyOne on [${names.join(", ")}] could not be satisfied`);
+          }
+        } else if (count > 1) {
+          noteUnsatisfiable(`validator.exactlyOne on [${names.join(", ")}] has ${count} required fields`);
+        }
+        break;
+      }
+      case VALIDATOR_SUBTYPE_REQUIRED_WHEN:
+      case VALIDATOR_SUBTYPE_PRESENT_IFF: {
+        const target = v.attr(VALIDATOR_ATTR_FIELD);
+        const when = v.attr(VALIDATOR_ATTR_WHEN);
+        const equals = v.attr(VALIDATOR_ATTR_EQUALS);
+        if (typeof target !== "string" || typeof when !== "string") break;
+        if (when === excludeKeyField) {
+          if (v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF || !isPresent(target)) {
+            noteUnsatisfiable(`validator.${v.subType} on "${target}" depends on runtime key "${when}"`);
+          }
+          break;
+        }
+        const open = Object.hasOwn(out, when) && String(out[when]) === String(equals);
+        const hasTarget = isPresent(target);
+        if (open && !hasTarget) {
+          if (!addField(target)) {
+            noteUnsatisfiable(`validator.${v.subType} on "${target}" could not be satisfied`);
+          }
+        } else if (v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF && !open && hasTarget) {
+          noteUnsatisfiable(`validator.presentIff on "${target}" conflicts with "${when}"`);
+        }
+        break;
+      }
+      case VALIDATOR_SUBTYPE_COMPARISON: {
+        const left = v.attr(VALIDATOR_ATTR_LEFT);
+        const right = v.attr(VALIDATOR_ATTR_RIGHT);
+        const op = v.attr(VALIDATOR_ATTR_OP);
+        if (typeof left !== "string" || typeof right !== "string" || typeof op !== "string") break;
+        if (isPresent(left) && isPresent(right)) {
+          if (left === excludeKeyField || right === excludeKeyField) {
+            noteUnsatisfiable(`validator.comparison (${left} ${op} ${right}) depends on runtime key`);
+          } else if (!compareValuesSatisfies(out[left], out[right], op)) {
+            noteUnsatisfiable(`validator.comparison (${left} ${op} ${right}) could not be satisfied`);
+          }
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  return unsatisfiableReason === undefined ? { payload: out } : { payload: out, unsatisfiableReason };
 }
 
 /** Synthesize a minimal valid sample payload for an operation's `@inputRef` value object. */
@@ -259,28 +875,41 @@ export function samplePayloadForInput(
   input: MetaObject,
   excludeKeyField?: string,
 ): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const f of input.fields()) {
-    if (f.name === excludeKeyField) continue;
-    if (f.attr(FIELD_ATTR_REQUIRED) !== true) continue;
-    const scalar = sampleScalarForField(f);
-    out[f.name] = f.resolvedIsArray() && f.subType !== FIELD_SUBTYPE_MAP ? [scalar] : scalar;
-  }
-  return out;
+  return synthesizeSamplePayload(input, excludeKeyField).payload;
 }
 
-function sampleQueryForInput(
+interface SampleQueryResult {
+  readonly query: Record<string, string> | undefined;
+  readonly unsatisfiableReason?: string;
+}
+
+function synthesizeSampleQuery(
   input: MetaObject,
   excludeKeyField?: string,
-): Record<string, string> | undefined {
-  const payload = samplePayloadForInput(input, excludeKeyField);
-  const entries = Object.entries(payload);
-  if (entries.length === 0) return undefined;
+): SampleQueryResult {
+  const synth = synthesizeSamplePayload(input, excludeKeyField);
+  let unsatisfiableReason = synth.unsatisfiableReason;
+  const entries = Object.entries(synth.payload);
+  if (entries.length === 0) {
+    return unsatisfiableReason === undefined ? { query: undefined } : { query: undefined, unsatisfiableReason };
+  }
   const out: Record<string, string> = {};
   for (const [k, v] of entries) {
-    out[k] = typeof v === "object" && v !== null ? JSON.stringify(v) : String(v);
+    if (Array.isArray(v)) {
+      if (v.length === 1) {
+        const item = v[0];
+        out[k] = typeof item === "object" && item !== null ? JSON.stringify(item) : String(item);
+      } else {
+        out[k] = JSON.stringify(v);
+        if (unsatisfiableReason === undefined) {
+          unsatisfiableReason = `query field "${k}" requires an array of length ${v.length}`;
+        }
+      }
+    } else {
+      out[k] = typeof v === "object" && v !== null ? JSON.stringify(v) : String(v);
+    }
   }
-  return out;
+  return unsatisfiableReason === undefined ? { query: out } : { query: out, unsatisfiableReason };
 }
 
 function verbsOf(
@@ -474,25 +1103,35 @@ function addDeclaredOperationRoute(
       params[name] = sampleIdForSubtype(keySubtypeOf(targetObj, name));
     }
   }
-  const sampleBody =
-    !fromQuery
-      ? (op.input !== undefined ? samplePayloadForInput(op.input, op.inputKeyField) : {})
+  const bodySynth =
+    !fromQuery && op.input !== undefined
+      ? synthesizeSamplePayload(op.input, op.inputKeyField)
       : undefined;
-  const sampleQuery =
+  const querySynth =
     fromQuery && op.input !== undefined
-      ? sampleQueryForInput(op.input, op.inputKeyField)
+      ? synthesizeSampleQuery(op.input, op.inputKeyField)
       : undefined;
+  const sampleBody = !fromQuery ? (bodySynth !== undefined ? bodySynth.payload : {}) : undefined;
+  const sampleQuery = querySynth?.query;
+  const unsatisfiableReason = bodySynth?.unsatisfiableReason ?? querySynth?.unsatisfiableReason;
+  const isRowChecked = rowCheck && op.keyed && op.permission !== undefined;
 
   out.push({
     method: op.method,
     path,
     permission: op.permission ?? null,
     paginated: false,
+    declaredOperation: true,
+    operationName: op.name,
     ...(targetObj !== undefined && { entityName: targetObj.name }),
     ...(Object.keys(params).length > 0 && { sampleParams: params }),
     ...(sampleBody !== undefined && { sampleBody }),
     ...(sampleQuery !== undefined && { sampleQuery }),
-    ...(rowCheck && op.keyed && op.permission !== undefined && { rowChecked: true as const, keyParam: op.target!.keyField }),
+    ...(isRowChecked && {
+      rowChecked: true as const,
+      keyParam: op.target!.keyField,
+      ...(unsatisfiableReason !== undefined && { rowCheckNotCoveredReason: unsatisfiableReason }),
+    }),
   });
 }
 

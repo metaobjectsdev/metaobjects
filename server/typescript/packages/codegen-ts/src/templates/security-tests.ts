@@ -199,6 +199,23 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
     w.blank();
   }
 
+  const needsAssertRowAllowed = plan.routes.some(
+    (r) =>
+      r.rowChecked === true &&
+      r.permission !== null &&
+      r.declaredOperation === true &&
+      r.method === "GET" &&
+      r.rowCheckNotCoveredReason === undefined,
+  );
+  if (needsAssertRowAllowed) {
+    w.block("function assertRowAllowed(route: string, status: number): void {", () => {
+      w.block("if (status < 200 || status === 401 || status === 403 || status >= 500) {", () => {
+        w.line("throw new Error(`${route} — expected allowed row to pass the policy (not 401, 403, or 5xx), got ${status}`);");
+      });
+    });
+    w.blank();
+  }
+
   w.block('describe("generated route security", () => {', () => {
     w.line("let app: SecurityTestApp;");
     w.blank();
@@ -252,27 +269,53 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
       }
 
       if (r.rowChecked === true && r.permission !== null) {
-        const entity = str(r.entityName ?? "");
-        const body = r.sampleBody !== undefined ? `, body: ${JSON.stringify(r.sampleBody)}` : "";
-        const request = (id: string) => {
-          const path = `${str(r.path)}.replace(${str(`{${r.keyParam ?? "id"}}`)}, encodeURIComponent(${id}))`;
-          const url = r.sampleQuery === undefined ? path : `withQuery(${path}, ${JSON.stringify(r.sampleQuery)})`;
-          return `await app.request({ method: ${str(r.method)}, path: ${url}, headers${body} })`;
-        };
-        w.blank();
-        w.block(`test(${str(`${r.method} ${r.path} — a row the policy refuses -> 403`)}, async () => {`, () => {
-          w.line(`const refused = await securityHarness.rowCheck.refusedRowId(${entity});`);
-          w.line("if (refused === null) return;");
-          w.line(`const headers = await securityHarness.as([${str(r.permission ?? "")}]);`);
-          w.line(`const res = ${request("refused")};`);
-          w.line("expect(res.status).toBe(403);");
-          if (r.method === "GET") {
-            w.line("// The same actor, with the same permission, reads a row the policy allows.");
-            w.line(`const allowed = await securityHarness.rowCheck.allowedRowId(${entity});`);
-            w.line(`const own = ${request("allowed")};`);
-            w.line("expect(own.status).toBe(200);");
-          }
-        }, "});");
+        if (r.rowCheckNotCoveredReason !== undefined) {
+          const opLabel = r.operationName !== undefined ? `${r.method} ${r.path} (${r.operationName})` : `${r.method} ${r.path}`;
+          w.blank();
+          w.block(
+            `test.skip(${str(`${opLabel} — a row the policy refuses -> 403 (not covered: ${r.rowCheckNotCoveredReason})`)}, () => {`,
+            () => {
+              w.line("// Sample input could not be synthesized from metadata; add a hand-written refused-row test for this operation.");
+            },
+            "});",
+          );
+        } else {
+          const entity = str(r.entityName ?? "");
+          const body = r.sampleBody !== undefined ? `, body: ${JSON.stringify(r.sampleBody)}` : "";
+          const request = (id: string) => {
+            const path = `${str(r.path)}.replace(${str(`{${r.keyParam ?? "id"}}`)}, encodeURIComponent(${id}))`;
+            const url = r.sampleQuery === undefined ? path : `withQuery(${path}, ${JSON.stringify(r.sampleQuery)})`;
+            return `await app.request({ method: ${str(r.method)}, path: ${url}, headers${body} })`;
+          };
+          w.blank();
+          w.block(`test(${str(`${r.method} ${r.path} — a row the policy refuses -> 403`)}, async () => {`, () => {
+            w.line(`const refused = await securityHarness.rowCheck.refusedRowId(${entity});`);
+            w.line("if (refused === null) return;");
+            w.line(`const headers = await securityHarness.as([${str(r.permission ?? "")}]);`);
+            w.line(`const res = ${request("refused")};`);
+            if (r.declaredOperation === true) {
+              w.block("if (res.status === 400) {", () => {
+                w.line(
+                  `throw new Error(${str(`${r.method} ${r.path} — sample input was refused with 400 before the row policy could run (expected 403 for the refused row)`)});`,
+                );
+              });
+            }
+            w.line("expect(res.status).toBe(403);");
+            if (r.method === "GET") {
+              if (r.declaredOperation === true) {
+                w.line("// The same actor, with the same permission, passes the policy on an allowed row; a hand-written body may answer 404 or 409.");
+                w.line(`const allowed = await securityHarness.rowCheck.allowedRowId(${entity});`);
+                w.line(`const own = ${request("allowed")};`);
+                w.line(`assertRowAllowed(${str(`${r.method} ${r.path}`)}, own.status);`);
+              } else {
+                w.line("// The same actor, with the same permission, reads a row the policy allows.");
+                w.line(`const allowed = await securityHarness.rowCheck.allowedRowId(${entity});`);
+                w.line(`const own = ${request("allowed")};`);
+                w.line("expect(own.status).toBe(200);");
+              }
+            }
+          }, "});");
+        }
       }
 
       if (r.paginated) {
