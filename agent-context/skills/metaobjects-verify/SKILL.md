@@ -104,7 +104,7 @@ Three advisory passes ride along. None fails the build, and each finding names i
   the target is renamed, where a flagged overlay would fail loudly with
   `ERR_OVERLAY_NO_TARGET`. Mute with `--no-overlay-lint`.
 
-The same pass also gives advice, each finding naming the exact change; it never fails the build.
+`meta verify` also gives advice. These findings never fail the build, and each names the exact change.
 On TypeScript the advice covers:
 
 - `unconsumed-generator`: a whole generator category that nothing outside generated code and
