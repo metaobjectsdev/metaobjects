@@ -24,6 +24,7 @@ from .validate_field_mutability import validate_field_mutability
 from .validate_discriminator import validate_discriminator
 from .validate_source_parameter_ref import validate_source_parameter_ref
 from .validate_source_escapes import validate_source_escapes
+from .prompt_payload_credential import credentials_reached_by
 from .validate_credentials import validate_credentials
 from .validate_reporting import validate_reporting
 from .validate_rules import validate_rules
@@ -5662,6 +5663,19 @@ def _validate_templates(root: MetaData, errors: list[MetaError]) -> None:
 
         # #210 — nested payload targets stay value-only (see the helper's doctrine).
         _check_nested_payload_refs_value_only(payload, root, errors, nested_visited)
+
+        # A prompt sends its payload to an LLM: no field of it may be, or be copied from, a credential.
+        if is_prompt:
+            for path, credential in credentials_reached_by(payload, root):
+                errors.append(MetaError(
+                    code=ErrorCode.ERR_PROMPT_PAYLOAD_CREDENTIAL,
+                    message=(
+                        f'template "{tpl.name}" @payloadRef "{payload_ref}" reaches the credential field '
+                        f'"{credential}" at "{path}": a secret field cannot be sent to an LLM in a declared '
+                        f'prompt. Take "{path}" out of the payload.'
+                    ),
+                    envelope=resolved_source(tpl.source, tpl.fqn(), f"{payload_ref}.{path}"),
+                ))
 
         # ADR-0052 — @responseRef obeys the SAME target rule as @payloadRef. It had no check at
         # all in this port while TypeScript validated it, so a @responseRef naming an

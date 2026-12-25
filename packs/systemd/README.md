@@ -214,6 +214,10 @@ Listed in `unexpressed.md` with the manual step: writing `app.env` from the key 
 address and certificate, a resource in any other product (and installing a server for one),
 `build.dockerfile` and `build.static`, `app.client`, a second replica.
 
+**Response compression belongs on the proxy.** Neither the generated server nor the systemd units
+compress HTTP responses. Enable `gzip` or `br` on the reverse proxy or tunnel you place in front
+of the app's port (see [Keeping lists and responses small](../../docs/features/keeping-lists-small.md#who-compresses)).
+
 ## Tests
 
 `bun test` in `typescript/` holds the golden tree to the generator, checks the schedules against

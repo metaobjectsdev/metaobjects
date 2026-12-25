@@ -7,9 +7,10 @@
 
 use std::collections::HashSet;
 
+pub use metaobjects::credential_rules::is_credential;
+use metaobjects::credential_rules::is_secret;
 use metaobjects::node::{NodeId, Tree};
 use metaobjects::validate::util::ObjectIndex;
-use serde_json::Value;
 
 use crate::generator::{ERR_SECRET_SENT, GenError};
 use crate::names::literal;
@@ -17,26 +18,10 @@ use crate::plan::{FieldPlan, Plan};
 use crate::writer::CodeWriter;
 
 const TYPE_FIELD: &str = "field";
-const TYPE_VIEW: &str = "view";
 const SUB_VALUE: &str = "value";
 const SUB_OBJECT: &str = "object";
 const SUB_MAP: &str = "map";
-const VIEW_PASSWORD: &str = "password";
-const ATTR_SECRET: &str = "secret";
 const ATTR_OBJECT_REF: &str = "objectRef";
-
-fn is_secret(tree: &Tree, field: NodeId) -> bool {
-    tree.attr(field, ATTR_SECRET).and_then(Value::as_bool) == Some(true)
-}
-
-/// Whether `field` is a credential: it carries `@secret: true` or has a `view.password`.
-pub fn is_credential(tree: &Tree, field: NodeId) -> bool {
-    is_secret(tree, field)
-        || tree.children(field).iter().any(|&c| {
-            let n = tree.node(c);
-            n.type_name == TYPE_VIEW && n.sub_type == VIEW_PASSWORD
-        })
-}
 
 fn fields(tree: &Tree, object: NodeId) -> Vec<NodeId> {
     tree.children(object)

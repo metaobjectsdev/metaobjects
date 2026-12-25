@@ -284,6 +284,11 @@ deployments, a process with no page to ask, old and new running side by side, a 
 not kept over a reboot, a port of its own that it could not have, a public app that gets no
 public address, and what a job's process says that a job cannot do.
 
+**Response compression belongs on the proxy.** Neither the generated server nor `compose.yaml`
+includes a reverse proxy or compresses HTTP responses. Enable `gzip` or `br` on the reverse
+proxy, ingress, or host in front of the published port (see
+[Keeping lists and responses small](../../docs/features/keeping-lists-small.md#who-compresses)).
+
 ## Refusals
 
 | Code | When |

@@ -300,7 +300,7 @@ impl Tree {
     }
 
     /// `id`, then what it extends, then what that extends, stopping at a cycle.
-    fn super_chain(&self, id: NodeId) -> Vec<NodeId> {
+    pub(crate) fn super_chain(&self, id: NodeId) -> Vec<NodeId> {
         let mut chain = Vec::new();
         let mut cur = Some(id);
         while let Some(n) = cur {

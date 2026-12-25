@@ -5,6 +5,8 @@
 
 use std::collections::HashMap;
 
+use serde_json::Value;
+
 use crate::errors::MetaError;
 use crate::loader::{owner_candidate_keys, split_child_tail};
 use crate::node::{NodeId, PACKAGE_SEP, Tree};
@@ -110,6 +112,28 @@ impl ObjectIndex {
             .filter(|&t| tree.node(t).type_name == TYPE_OBJECT)
     }
 
+    /// `resolveFlattenedMember(entity, "head.tail")`: the `@storage: flattened` field that embeds
+    /// the value object, and the member it names there. One level.
+    pub fn flattened_member(
+        &self,
+        tree: &Tree,
+        entity: NodeId,
+        path: &str,
+    ) -> Option<(NodeId, NodeId)> {
+        let (head, tail) = path.split_once('.')?;
+        if head.is_empty() || tail.is_empty() || tail.contains('.') {
+            return None;
+        }
+        let embedding = field_named(tree, entity, head)?;
+        if tree.node(embedding).sub_type != "object"
+            || tree.attr(embedding, "storage").and_then(Value::as_str) != Some("flattened")
+        {
+            return None;
+        }
+        let vo = self.ref_target(tree, embedding, A_OBJECT_REF)?;
+        Some((embedding, field_named(tree, vo, tail)?))
+    }
+
     /// The entity an origin's `@filter` keys name: the `@of` entity, else the `@via` terminal.
     pub fn origin_filter_entity(&self, tree: &Tree, origin: NodeId) -> Option<NodeId> {
         let field = tree.node(origin).parent?;
@@ -132,6 +156,14 @@ impl ObjectIndex {
         }
         Some(current)
     }
+}
+
+/// The effective field `name` of `object` (ADR-0039: resolving).
+pub fn field_named(tree: &Tree, object: NodeId, name: &str) -> Option<NodeId> {
+    tree.children(object).iter().copied().find(|&c| {
+        let n = tree.node(c);
+        n.type_name == "field" && n.name == name
+    })
 }
 
 /// Split `Owner.child[.child...]` at the first `.` after the last `::`.

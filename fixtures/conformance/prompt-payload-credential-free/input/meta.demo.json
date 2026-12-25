@@ -1,0 +1,160 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Account",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "accounts"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "email"
+              }
+            },
+            {
+              "field.string": {
+                "name": "passwordHash",
+                "@secret": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Ticket",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "tickets"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "relationship.association": {
+                "name": "accounts",
+                "@objectRef": "demo::Account",
+                "@cardinality": "many"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Login",
+          "children": [
+            {
+              "field.string": {
+                "name": "user"
+              }
+            },
+            {
+              "field.string": {
+                "name": "pin",
+                "children": [
+                  {
+                    "view.password": {
+                      "name": "masked"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "confirmPin",
+                "extends": "demo::Login.pin"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "SupportPayload",
+          "children": [
+            {
+              "field.long": {
+                "name": "id",
+                "extends": "demo::Ticket.id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "emails",
+                "isArray": true,
+                "children": [
+                  {
+                    "origin.aggregate": {
+                      "@agg": "collect",
+                      "@of": "demo::Account.email",
+                      "@via": "demo::Ticket.accounts"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "field.long": {
+                "name": "passwordCount",
+                "children": [
+                  {
+                    "origin.aggregate": {
+                      "@agg": "count",
+                      "@of": "demo::Account.passwordHash",
+                      "@via": "demo::Ticket.accounts"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "field.object": {
+                "name": "login",
+                "@objectRef": "demo::Login"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "supportPrompt",
+          "@payloadRef": "demo::SupportPayload",
+          "@textRef": "prompt/support"
+        }
+      }
+    ]
+  }
+}

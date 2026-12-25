@@ -140,7 +140,9 @@ public class SecretAnswersTests
         var ctx = Load(Entity("Account", """
             { "field.string": { "name": "email", "@required": true } }, { "field.string": { "name": "pinHash", "@secret": true } }
             """), Contact, """
-            { "template.prompt": { "name": "Ask", "@payloadRef": "Contact", "@textRef": "ask", "@responseRef": "Contact", "@format": "json" } }
+            { "object.value": { "name": "Question", "children": [ { "field.string": { "name": "topic" } } ] } }
+            """, """
+            { "template.prompt": { "name": "Ask", "@payloadRef": "Question", "@textRef": "ask", "@responseRef": "Contact", "@format": "json" } }
             """);
         var contracts = new ContractTypesGenerator().Generate(ctx).ToList();
         var mirror = ExtractDelegateEmitter.MirrorFile(ctx.Root.FindObject("Contact")!, ctx.Root, ctx.Config);

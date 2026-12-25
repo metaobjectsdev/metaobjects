@@ -1,0 +1,111 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Account",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "accounts"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "email"
+              }
+            },
+            {
+              "field.string": {
+                "name": "passwordHash",
+                "@secret": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Ticket",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "tickets"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "relationship.association": {
+                "name": "accounts",
+                "@objectRef": "demo::Account",
+                "@cardinality": "many"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "SupportPayload",
+          "children": [
+            {
+              "field.long": {
+                "name": "id",
+                "extends": "demo::Ticket.id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "latestHash",
+                "children": [
+                  {
+                    "origin.first": {
+                      "@of": "demo::Account.passwordHash",
+                      "@via": "demo::Ticket.accounts",
+                      "@orderBy": [
+                        "id:desc"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "supportPrompt",
+          "@payloadRef": "demo::SupportPayload",
+          "@textRef": "prompt/support"
+        }
+      }
+    ]
+  }
+}

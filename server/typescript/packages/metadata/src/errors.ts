@@ -122,6 +122,8 @@ export const ERROR_CODES = [
   "ERR_DERIVED_FIELD_NO_READ_SOURCE",
   "ERR_ENTITY_PRIMARY_SOURCE_READONLY",
   "ERR_INVALID_TEMPLATE",
+  // A template.prompt's @payloadRef object reaches a credential field.
+  "ERR_PROMPT_PAYLOAD_CREDENTIAL",
   // Two fields of one stored object resolve to the same PHYSICAL column (snake_case
   // folds `userId` and `userID` together, or two fields share an @column).
   "ERR_COLUMN_NAME_COLLISION",
