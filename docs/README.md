@@ -48,7 +48,8 @@ docs/
 │   ├── semantic-modelling.md        # how to shape vocabulary of your own: type, subtype, generator and configuration
 │   ├── generated-mutations.md       # generated POST/PATCH mutation surface
 │   ├── image-upload.md              # view.image form control (TS-web)
-│   ├── ui-catalog.md                # UI catalog v0, component maps, the record-admin screen (TS-web)
+│   ├── ui-catalog.md                # UI catalog, component maps, the record-admin screen (TS-web)
+│   ├── screens-shared-file.md       # Shared screen file (`defineScreens`, `Place`, `webOpen`, `GridState`, `PartState`, `words`; TS-web)
 │   ├── metadata-sources.md          # where metadata comes from: sources, scope, discovery
 │   ├── metadata-dependencies.md     # building on a metadata model published elsewhere (FR-023)
 │   ├── tenancy.md                   # keeping each customer's rows apart: the `tenancy` setting (TypeScript, ADR-0072)
@@ -105,6 +106,7 @@ this tree is documentation, not the source of truth.
 | Map one logical field name to different database, file, env, or wire names (`@column`, `@fileKey`, `@fileFormat`, `@fileListFormat`) | [`features/target-naming.md`](features/target-naming.md) |
 | Generate zero-dependency TypeScript codecs for local JSON, JSON Lines, and `key=value` files and wire Node file I/O + Bash/`jq` validation | [`recipes/read-and-write-record-files.md`](recipes/read-and-write-record-files.md) |
 | Restyle the generated forms and grids with your own components, or generate a list, create and edit screen per entity (`componentMap`, `recordAdmin()`; TypeScript) | [`features/ui-catalog.md`](features/ui-catalog.md) |
+| Configure a web app's shared screen file (`defineScreens`, `Place`, `webOpen`, `GridState`, `PartState`, `words`, catalog v1 parts; TypeScript) | [`features/screens-shared-file.md`](features/screens-shared-file.md) |
 | Order events, history replacement, live updates, and browser tests for hand-written screens around generated lists and forms | [`recipes/screen-events.md`](recipes/screen-events.md) |
 | Export the reporting vocabulary to Cube (`cube-model`: cubes, joins, rollups; the `cube` lane that checks it against a real Cube) | [`features/cube-export.md`](features/cube-export.md) |
 | Build the data a model explorer reads (the docs view, `explorer.json`, from the loaded model, `meta verify --format json`, the generated-file manifest and the routes) | [`features/docs-view.md`](features/docs-view.md), [`features/explorer-data.md`](features/explorer-data.md) |

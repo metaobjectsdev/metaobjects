@@ -38,7 +38,7 @@ export interface EntityGridProps<T> {
   error?:      Error | null | undefined;
   emptyState?: ReactNode;
   onRowClick?: ((row: T) => void) | undefined;
-  actions?:    (row: T) => ReactNode;
+  actions?:    ((row: T) => ReactNode) | undefined;
   className?:           string;
   headerClassName?:     string;
   rowClassName?:        string;

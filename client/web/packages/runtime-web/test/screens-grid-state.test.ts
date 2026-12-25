@@ -1,0 +1,170 @@
+import { describe, test, expect } from "bun:test";
+import {
+  GRID_STATE_VERSION,
+  createGridState,
+  normalizeGridState,
+  gridStateToListQuery,
+  serializeGridStateQuery,
+  parseGridStateQuery,
+  addressState,
+  localStorageState,
+  memoryAddress,
+  type StorageLike,
+} from "../src/index.js";
+
+function memoryStorage(): StorageLike & { raw: Map<string, string> } {
+  const raw = new Map<string, string>();
+  return {
+    raw,
+    getItem: (k) => raw.get(k) ?? null,
+    setItem: (k, v) => { raw.set(k, v); },
+    removeItem: (k) => { raw.delete(k); },
+  };
+}
+
+describe("GridState", () => {
+  test("createGridState supplies defaults and gridStateToListQuery matches the list API contract", () => {
+    const state = createGridState({
+      sort: [{ field: "dueOn", order: "desc" }, { field: "title", order: "asc" }],
+      filters: { status: "open", estimatedHours: { gte: 2 } },
+      search: "valve",
+      page: 3,
+      pageSize: 25,
+      hiddenColumns: ["notes"],
+      columnOrder: ["title", "status", "dueOn"],
+      selection: [10, { tenantId: "a", id: 20 }],
+    });
+
+    expect(state.version).toBe(GRID_STATE_VERSION);
+    expect(gridStateToListQuery(state)).toEqual({
+      status: "open",
+      estimatedHours: { gte: 2 },
+      sort: "dueOn:desc,title:asc",
+      search: "valve",
+      limit: 25,
+      offset: 50,
+    });
+
+    const cursorState = createGridState({ cursor: "eyJpZCI6NDJ9", pageSize: 25 });
+    expect(gridStateToListQuery(cursorState)).toEqual({
+      limit: 25,
+      after: "eyJpZCI6NDJ9",
+    });
+  });
+
+  test("addressState serializes filters in list-request form and preserves unrelated params", () => {
+    const address = memoryAddress("/work_orders?tab=mine");
+    const adapter = addressState({ address });
+
+    const state = createGridState({
+      sort: [{ field: "dueOn", order: "desc" }, { field: "priority", order: "asc" }],
+      filters: { status: "open", or: [{ priority: "urgent" }, { customerId: 3 }] },
+      search: "pump",
+      page: 2,
+      pageSize: 50,
+      hiddenColumns: ["notes", "estimatedHours"],
+      columnOrder: ["title", "status", "priority", "dueOn"],
+      selection: [1, 2],
+    });
+
+    adapter.write("WorkOrder.list", state);
+    const current = address.current();
+    expect(current.startsWith("/work_orders?")).toBe(true);
+    expect(current).not.toMatch(/[[\]]/);
+    expect(decodeURIComponent(current)).toContain("tab=mine");
+    expect(decodeURIComponent(current)).toContain("filter[status]=open");
+    expect(decodeURIComponent(current)).toContain("filter[or][0][priority]=urgent");
+    expect(decodeURIComponent(current)).toContain("sort=dueOn:desc,priority:asc");
+
+    const restored = adapter.read("WorkOrder.list");
+    expect(restored).toEqual(createGridState({
+      sort: [{ field: "dueOn", order: "desc" }, { field: "priority", order: "asc" }],
+      filters: { status: "open", or: [{ priority: "urgent" }, { customerId: "3" }] },
+      search: "pump",
+      page: 2,
+      pageSize: 50,
+      hiddenColumns: ["notes", "estimatedHours"],
+      columnOrder: ["title", "status", "priority", "dueOn"],
+      selection: [],
+    }));
+
+    adapter.clear?.("WorkOrder.list");
+    expect(address.current()).toBe("/work_orders?tab=mine");
+    expect(adapter.read("WorkOrder.list")).toBeUndefined();
+  });
+
+  test("serializeGridStateQuery / parseGridStateQuery round-trip cursor markers and offset queries", () => {
+    const qs = serializeGridStateQuery(createGridState({ cursor: "abc123", pageSize: 20 }));
+    expect(qs).toContain("after=abc123");
+    expect(qs).toContain("limit=20");
+    expect(parseGridStateQuery(qs)).toMatchObject({ cursor: "abc123", pageSize: 20 });
+
+    // An external link using raw `offset` + `limit` also parses cleanly into `page`.
+    expect(parseGridStateQuery("limit=25&offset=50&sort=title")).toMatchObject({
+      page: 3,
+      pageSize: 25,
+      sort: [{ field: "title", order: "asc" }],
+    });
+  });
+
+  test("localStorageState persists and always reads older, partial, or future-extended states", () => {
+    const store = memoryStorage();
+    const adapter = localStorageState({ storage: store });
+
+    const saved = createGridState({
+      sort: [{ field: "title", order: "asc" }],
+      filters: { status: "open" },
+      search: "brake",
+      page: 2,
+      pageSize: 25,
+      hiddenColumns: ["notes"],
+      columnOrder: ["title", "status"],
+      selection: [4, { workOrderId: 4, lineNo: 1 }],
+    });
+    adapter.write("WorkOrder.list", saved);
+    expect(adapter.read("WorkOrder.list")).toEqual(saved);
+
+    // 1. Older minimal snapshot with no version and missing fields.
+    store.setItem("metaobjects.grid.oldMinimal", JSON.stringify({ sort: [{ field: "name", order: "desc" }] }));
+    expect(adapter.read("oldMinimal")).toEqual(createGridState({
+      sort: [{ field: "name", order: "desc" }],
+    }));
+
+    // 2. Legacy v0 UiGridState snapshot (`sorting`, `pagination`, `columnFilters`).
+    store.setItem("metaobjects.grid.v0Legacy", JSON.stringify({
+      sorting: [{ id: "dueOn", desc: true }],
+      pagination: { pageIndex: 2, pageSize: 50 },
+      columnFilters: [{ id: "status", value: "open" }],
+    }));
+    expect(adapter.read("v0Legacy")).toEqual(createGridState({
+      sort: [{ field: "dueOn", order: "desc" }],
+      filters: { status: "open" },
+      page: 3,
+      pageSize: 50,
+    }));
+
+    // 3. Future snapshot carrying optional saved-view / pinned / resized column fields.
+    store.setItem("metaobjects.grid.future", JSON.stringify({
+      version: 2,
+      sort: [{ field: "title", order: "asc" }],
+      filters: {},
+      hiddenColumns: ["notes"],
+      columnOrder: ["title"],
+      selection: [],
+      viewName: "Urgent queue",
+      pinnedColumns: { left: ["title"] },
+      columnWidths: { title: 280 },
+    }));
+    expect(adapter.read("future")).toEqual(createGridState({
+      sort: [{ field: "title", order: "asc" }],
+      hiddenColumns: ["notes"],
+      columnOrder: ["title"],
+    }));
+
+    // 4. Corrupt JSON does not throw.
+    store.setItem("metaobjects.grid.corrupt", "{not-json");
+    expect(adapter.read("corrupt")).toBeUndefined();
+    expect(normalizeGridState(null)).toBeUndefined();
+    expect(normalizeGridState("oops")).toBeUndefined();
+  });
+});
