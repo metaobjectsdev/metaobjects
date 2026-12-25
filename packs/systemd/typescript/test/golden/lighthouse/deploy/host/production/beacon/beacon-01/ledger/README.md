@@ -14,7 +14,7 @@ bash provision.sh
 Run it once, before an app uses it, and again when its backup schedule changes: it creates what is missing and changes nothing that is already as the model says. It connects with `ssh`, without a password prompt. Every step on the host runs as root: the account connects as root, or may run `sudo` without a password.
 
 1. Creates `/opt/apps/beacon-production-ledger/data`, owned by `beacon`, and `/opt/apps/beacon-production-ledger/backups`, which only root reads.
-2. Installs `/opt/apps/beacon-production-ledger/backup.sh` and starts `beacon-production-ledger-backup.timer`, which backs up the SQLite file `/opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3` at `30 2 * * *` in UTC with SQLite's own `.backup`, safe while the file is in use, and keeps the newest 3.
+2. Installs `/opt/apps/beacon-production-ledger/backup.sh` and starts `beacon-production-ledger-backup.timer`, which backs up the SQLite file `/opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3` at `30 2 * * *` in UTC with SQLite's own `.backup`, safe while the file is in use, and keeps backups for 3 days.
 
 ```bash
 systemctl list-timers beacon-production-ledger-backup.timer

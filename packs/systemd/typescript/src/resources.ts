@@ -10,6 +10,7 @@
 import { RESOURCE_SUBTYPE_RDB, RESOURCE_SUBTYPE_VOLUME, toKebabCase, type MetaData, type MetaRoot } from "@metaobjectsdev/metadata";
 import {
   envRef,
+  isExistingResource,
   nodeAddress,
   provisioningSql,
   type EstateTargets,
@@ -18,14 +19,14 @@ import {
   type ProvisioningLogin,
   type ProvisioningScript,
 } from "@metaobjectsdev/pack-delivery";
-import { resolveAdoptedStore, resolveGeneratedStore, resolveResource, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
+import { SETTING_RESOURCE_NAME, resolveAdoptedStore, resolveGeneratedStore, resolveResource, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import {
   BACKUP_SCRIPT,
   BACKUPS_DIR,
   DATA_DIR,
+  DEFAULT_BACKUP_DAYS,
   DEFAULT_BACKUP_SCHEDULE,
-  DEFAULT_KEEP_BACKUPS,
   DEFAULT_POSTGRES_ADMIN,
   DEFAULT_POSTGRES_PORT,
   ENV_FILE,
@@ -37,8 +38,8 @@ import {
   PRODUCT_POSTGRES,
   PRODUCT_SQLITE,
   RESOURCE_SETTING_ADMIN,
-  RESOURCE_SETTING_BACKUP,
-  RESOURCE_SETTING_KEEP_BACKUPS,
+  RESOURCE_SETTING_BACKUP_DAYS,
+  RESOURCE_SETTING_BACKUP_SCHEDULE,
   RESOURCE_SETTING_PORT,
   RESOURCE_SETTING_USER,
   SETTINGS_INPUT,
@@ -83,7 +84,7 @@ export interface HostResource {
   readonly name: string;
   readonly group: string;
   readonly dir: string;
-  readonly keep: number;
+  readonly backupDays: number;
   /** postgres: the cluster, and the delivery pack's script for the database. */
   readonly port?: number;
   readonly admin?: string;
@@ -129,7 +130,10 @@ export function hostResources(
   const out: HostResource[] = [];
   const names = new Map<string, NameResource>(contract.systems.flatMap((s) => s.resources.map((r) => [r.resource, r] as const)));
   let scripts: Map<string, ProvisioningScript> | undefined;
-  const scriptOf = (node: MetaData): ProvisioningScript | undefined => {
+  const scriptOf = (node: MetaData, databaseName?: string): ProvisioningScript | undefined => {
+    if (databaseName !== undefined) {
+      return provisioningSql(root, contract, new Map([[nodeAddress(node), databaseName]])).find((s) => s.resource === nodeAddress(node));
+    }
     scripts ??= new Map(provisioningSql(root, contract).map((s) => [s.resource, s] as const));
     return scripts.get(nodeAddress(node));
   };
@@ -155,13 +159,17 @@ export function hostResources(
       generatorDefaults: {
         [RESOURCE_SETTING_PORT]: DEFAULT_POSTGRES_PORT,
         [RESOURCE_SETTING_ADMIN]: DEFAULT_POSTGRES_ADMIN,
-        [RESOURCE_SETTING_BACKUP]: DEFAULT_BACKUP_SCHEDULE,
-        [RESOURCE_SETTING_KEEP_BACKUPS]: DEFAULT_KEEP_BACKUPS,
+        [RESOURCE_SETTING_BACKUP_SCHEDULE]: DEFAULT_BACKUP_SCHEDULE,
+        [RESOURCE_SETTING_BACKUP_DAYS]: DEFAULT_BACKUP_DAYS,
       },
       ...(env !== undefined ? { environment: env } : {}),
       ...(kept.provision !== undefined ? { provision: kept.provision.node.name } : {}),
     }).values;
     const setting = (k: string): unknown => values.get(k)?.value;
+    if (isExistingResource(values)) {
+      fact(group, `${what} is marked provision: "existing": nothing here creates, backs up or removes it. Put its connection details in each app's ${ENV_FILE}.`);
+      continue;
+    }
     let valid = true;
     const invalid = (k: string, message: string): void => {
       valid = false;
@@ -190,40 +198,48 @@ export function hostResources(
       }
     }
 
-    const keep = setting(RESOURCE_SETTING_KEEP_BACKUPS);
-    if (typeof keep !== "number" || !Number.isInteger(keep) || keep < 1) invalid(RESOURCE_SETTING_KEEP_BACKUPS, "give a whole number, 1 or more");
+    const backupDays = setting(RESOURCE_SETTING_BACKUP_DAYS);
+    if (typeof backupDays !== "number" || !Number.isInteger(backupDays) || backupDays < 0) invalid(RESOURCE_SETTING_BACKUP_DAYS, "give a whole number, 0 or more");
+    const rawPhysical = setting(SETTING_RESOURCE_NAME);
+    const physicalName = typeof rawPhysical === "string" && rawPhysical.trim() !== "" ? rawPhysical : undefined;
     const name = `${kebab(system.name)}-${kebab(kept.environment.name)}-${kebab(node.name)}`;
-    const base = { node, environment: kept.environment, on: host, kind, name, group, dir: `${group}/${kebab(node.name)}`, keep: keep as number, logins: [] };
+    const base = { node, environment: kept.environment, on: host, kind, name, group, dir: `${group}/${kebab(node.name)}`, backupDays: backupDays as number, logins: [] };
 
     if (kind === "postgres") {
       const port = setting(RESOURCE_SETTING_PORT);
       if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) invalid(RESOURCE_SETTING_PORT, "give the port the cluster listens on, a whole number from 1 to 65535");
       const admin = setting(RESOURCE_SETTING_ADMIN);
       if (typeof admin !== "string" || !ACCOUNT_PATTERN.test(admin)) invalid(RESOURCE_SETTING_ADMIN, "give the account that administers the cluster, which psql runs as and connects as over the local socket");
-      const script = scriptOf(node);
+      const script = scriptOf(node, physicalName);
       if (!valid || script === undefined) continue;
+      if (values.get(RESOURCE_SETTING_BACKUP_SCHEDULE)?.layer !== "generator") {
+        fact(group, `${what} has \`${RESOURCE_SETTING_BACKUP_SCHEDULE}\` ${JSON.stringify(setting(RESOURCE_SETTING_BACKUP_SCHEDULE))} in the settings: a PostgreSQL database on a host has no backup timer here (it is dumped before migrations; the cluster is backed up by whoever runs it).`);
+      }
       out.push({ ...base, port: port as number, admin: admin as string, script });
       continue;
     }
 
-    const schedule = setting(RESOURCE_SETTING_BACKUP);
-    const calendar = typeof schedule === "string" ? onCalendar(schedule) : undefined;
-    if (calendar === undefined) invalid(RESOURCE_SETTING_BACKUP, "give when it is backed up, as a five-field cron expression in UTC");
-    else if ("why" in calendar) {
-      valid = false;
-      problems.push({ code: ERR_SYSTEMD_SCHEDULE, message: `${what}: systemd has no exact form of the backup schedule "${String(schedule)}" (${(values.get(RESOURCE_SETTING_BACKUP)?.path ?? [RESOURCE_SETTING_BACKUP]).join(".")}): ${calendar.why}` });
+    const schedule = setting(RESOURCE_SETTING_BACKUP_SCHEDULE);
+    const calendar = (backupDays as number) > 0 && typeof schedule === "string" ? onCalendar(schedule) : undefined;
+    if ((backupDays as number) > 0) {
+      if (calendar === undefined) invalid(RESOURCE_SETTING_BACKUP_SCHEDULE, "give when it is backed up, as a five-field cron expression in UTC");
+      else if ("why" in calendar) {
+        valid = false;
+        problems.push({ code: ERR_SYSTEMD_SCHEDULE, message: `${what}: systemd has no exact form of the backup schedule "${String(schedule)}" (${(values.get(RESOURCE_SETTING_BACKUP_SCHEDULE)?.path ?? [RESOURCE_SETTING_BACKUP_SCHEDULE]).join(".")}): ${calendar.why}` });
+      }
     }
     const owner = setting(RESOURCE_SETTING_USER);
     if (owner !== undefined && (typeof owner !== "string" || !ACCOUNT_PATTERN.test(owner))) invalid(RESOURCE_SETTING_USER, "give the name of an account on the host");
-    const database = names.get(nodeAddress(node))?.database;
+    const database = physicalName ?? names.get(nodeAddress(node))?.database;
     if (kind === "sqlite" && (database === undefined || !FILE_WORD.test(database))) {
-      invalid("product", `the names contract gives ${what} no database name a file can be named after`);
+      invalid(physicalName !== undefined ? SETTING_RESOURCE_NAME : "product", `the database name ${JSON.stringify(database)} cannot name a SQLite file`);
     }
-    if (!valid || calendar === undefined || "why" in calendar) continue;
+    if (!valid || ((backupDays as number) > 0 && (calendar === undefined || "why" in calendar))) continue;
     out.push({
       ...base,
-      schedule: schedule as string,
-      calendar: calendar.onCalendar,
+      ...((backupDays as number) > 0 && calendar !== undefined && !("why" in calendar)
+        ? { schedule: schedule as string, calendar: calendar.onCalendar }
+        : {}),
       ...(kind === "sqlite" ? { file: `${database}.sqlite3` } : {}),
       ...(owner !== undefined && host.scope === "system" ? { owner: owner as string } : {}),
     });
@@ -239,7 +255,7 @@ export function resourceFacts(r: HostResource, settings: Settings, fact: AddFact
   if (r.kind === "postgres") {
     fact(
       r.group,
-      `${what} is database ${r.script!.database} in the PostgreSQL cluster already on the host (port ${r.port}, administrator ${r.admin}); its provision.sh creates what is missing of its roles, schemas and grants and never touches another database. Nothing here installs or configures PostgreSQL: its pg_hba.conf has to accept a password login from ${LOOPBACK}, and the cluster is backed up by whoever runs it. The database alone is dumped before each migration.`,
+      `${what} is database ${r.script!.database} in the PostgreSQL cluster already on the host (port ${r.port}, administrator ${r.admin}); its provision.sh creates what is missing of its roles, schemas and grants and never touches another database. Nothing here installs or configures PostgreSQL: its pg_hba.conf has to accept a password login from ${LOOPBACK}, and the cluster is backed up by whoever runs it.${r.backupDays > 0 ? " The database alone is dumped before each migration." : " Backups are off (`backupDays` is 0)."}`,
     );
     for (const l of r.logins.filter((x) => x.from === undefined)) {
       const store = l.login.keySource === "adopted" ? resolveAdoptedStore(settings, r.environment.name) : resolveGeneratedStore(settings, r.on.target);
@@ -249,9 +265,9 @@ export function resourceFacts(r: HostResource, settings: Settings, fact: AddFact
       );
     }
   } else if (r.kind === "sqlite") {
-    fact(r.group, `${what} is the SQLite file ${at}/${DATA_DIR}/${r.file}, backed up by a timer. The variables the names contract gives a database (host, port, login, password) carry no file's path, so give the path to the app that uses it by hand.`);
+    fact(r.group, `${what} is the SQLite file ${at}/${DATA_DIR}/${r.file}${r.backupDays > 0 ? ", backed up by a timer" : " (backups are off: `backupDays` is 0)"}. The variables the names contract gives a database (host, port, login, password) carry no file's path, so give the path to the app that uses it by hand.`);
   } else {
-    fact(r.group, `${what} is the directory ${at}/${DATA_DIR}, backed up by a timer. The model does not say which app uses a volume, so no unit names it: give its path to the app that needs it by hand.`);
+    fact(r.group, `${what} is the directory ${at}/${DATA_DIR}${r.backupDays > 0 ? ", backed up by a timer" : " (backups are off: `backupDays` is 0)"}. The model does not say which app uses a volume, so no unit names it: give its path to the app that needs it by hand.`);
   }
 }
 
@@ -314,12 +330,12 @@ function backupSh(r: HostResource): string {
   return [
     "#!/usr/bin/env bash",
     ...header(r, BACKUP_SCRIPT),
-    `# Kept on the host as ${r.on.installRoot}/${r.name}/${BACKUP_SCRIPT}: bash ${BACKUP_SCRIPT} [<label>]. It writes one backup to ${BACKUPS_DIR}/ and keeps the newest ${r.keep}.`,
+    `# Kept on the host as ${r.on.installRoot}/${r.name}/${BACKUP_SCRIPT}: bash ${BACKUP_SCRIPT} [<label>]. It writes one backup to ${BACKUPS_DIR}/ and keeps backups for ${r.backupDays} ${r.backupDays === 1 ? "day" : "days"}.`,
     r.kind === "postgres" ? "# Each deployment of an app that migrates this database runs it first." : `# ${r.name}-backup.timer runs it.`,
     `NAME=${r.name}`,
     `SCOPE=${r.on.scope}`,
     `KIND=${r.kind}`,
-    `KEEP=${r.keep}`,
+    `BACKUP_DAYS=${r.backupDays}`,
     "# shellcheck disable=SC2034 # a database reads these, and a SQLite file FILE",
     `PORT=${r.port ?? "''"} ADMIN=${r.admin ?? "''"} DATABASE=${r.script?.database ?? "''"} FILE=${r.file ?? "''"}`,
   ].join("\n") + `\n${BACKUP_SH}`;
@@ -346,7 +362,7 @@ function backupTimer(r: HostResource): string {
     `Description=${unitText(`${nodeAddress(r.node)}, backup schedule (${r.environment.name})`)}`,
     "",
     "[Timer]",
-    `# ${JSON.stringify(r.schedule)}, in UTC (the settings' ${RESOURCE_SETTING_BACKUP}).${r.calendar!.length > 1 ? " Cron runs when either day field matches, and so do two OnCalendar lines." : ""}`,
+    `# ${JSON.stringify(r.schedule)}, in UTC (the settings' ${RESOURCE_SETTING_BACKUP_SCHEDULE}).${r.calendar!.length > 1 ? " Cron runs when either day field matches, and so do two OnCalendar lines." : ""}`,
     ...r.calendar!.map((c) => `OnCalendar=${c}`),
     "",
     "[Install]",
@@ -380,7 +396,9 @@ function readme(r: HostResource): string {
       `1. Checks that a PostgreSQL cluster on the host answers on port ${r.port} to \`${r.admin}\` over its local socket${user ? `, connecting as role \`${r.admin}\`` : `, running psql as the account \`${r.admin}\``}. It installs no server: the cluster is already there, and may serve other apps' databases.`,
       `2. Runs \`${db}.sql\`, the delivery pack's provisioning script for the database: it creates the roles that are missing, database \`${db}\` and its schemas with their owners, and grants what the model grants. It names no other database, so the cluster's others are not touched, and it never removes a privilege.`,
       `3. Sets each login's password to the one its app's \`${ENV_FILE}\` on this host holds, read through systemd as the app's unit reads it, unless the login already logs in with it over ${LOOPBACK}. No password is written to a file or a command line.`,
-      `4. Installs \`${at}/${BACKUP_SCRIPT}\`. Each deployment of an app that migrates the database runs it first: a \`pg_dump\` of \`${db}\` alone, to \`${at}/${BACKUPS_DIR}/\`, of which the newest ${r.keep} are kept.`,
+      ...(r.backupDays > 0
+        ? [`4. Installs \`${at}/${BACKUP_SCRIPT}\`. Each deployment of an app that migrates the database runs it first: a \`pg_dump\` of \`${db}\` alone, to \`${at}/${BACKUPS_DIR}/\`, kept for ${r.backupDays} ${r.backupDays === 1 ? "day" : "days"}.`]
+        : []),
       "",
       "## Logins",
       "",
@@ -389,23 +407,33 @@ function readme(r: HostResource): string {
       ...r.logins.map((l) => `| \`${l.login.name}\` | ${l.from === undefined ? `nowhere on this host: no app here runs as it. Set it by hand: \`${adminPsql(r)} -c '\\password ${l.login.name}'\`` : `\`${l.from.variable}\` in \`${r.on.installRoot}/${l.from.app}/${ENV_FILE}\``} |`),
       "",
       "Write each app's `app.env` before running provision.sh, or run it again after.",
-      "",
-      "## Restore",
-      "",
-      "```bash",
-      `${r.on.scope === "system" ? `sudo -u ${r.admin} ` : ""}pg_restore -p ${r.port}${user ? ` -U ${r.admin}` : ""} --clean --if-exists -d ${db} ${at}/${BACKUPS_DIR}/<file>.dump`,
-      "```",
+      ...(r.backupDays > 0
+        ? [
+            "",
+            "## Restore",
+            "",
+            "```bash",
+            `${r.on.scope === "system" ? `sudo -u ${r.admin} ` : ""}pg_restore -p ${r.port}${user ? ` -U ${r.admin}` : ""} --clean --if-exists -d ${db} ${at}/${BACKUPS_DIR}/<file>.dump`,
+            "```",
+          ]
+        : []),
     );
   } else {
     const what = r.kind === "sqlite" ? `the SQLite file \`${at}/${DATA_DIR}/${r.file}\`` : `the directory \`${at}/${DATA_DIR}\``;
     lines.push(
-      `1. Creates \`${at}/${DATA_DIR}\`${r.owner !== undefined ? `, owned by \`${r.owner}\`` : ""}, and \`${at}/${BACKUPS_DIR}\`, which only ${user ? "the account" : "root"} reads.`,
-      `2. Installs \`${at}/${BACKUP_SCRIPT}\` and starts \`${r.name}-backup.timer\`, which backs up ${what} at \`${r.schedule}\` in UTC${r.kind === "sqlite" ? " with SQLite's own `.backup`, safe while the file is in use" : " as a tar archive"}, and keeps the newest ${r.keep}.`,
-      "",
-      "```bash",
-      `systemctl ${user ? "--user " : ""}list-timers ${r.name}-backup.timer`,
-      `bash ${at}/${BACKUP_SCRIPT}        # one backup now`,
-      "```",
+      `1. Creates \`${at}/${DATA_DIR}\`${r.owner !== undefined ? `, owned by \`${r.owner}\`` : ""}${r.backupDays > 0 ? `, and \`${at}/${BACKUPS_DIR}\`, which only ${user ? "the account" : "root"} reads` : ""}.`,
+      ...(r.backupDays > 0
+        ? [
+            `2. Installs \`${at}/${BACKUP_SCRIPT}\` and starts \`${r.name}-backup.timer\`, which backs up ${what} at \`${r.schedule}\` in UTC${r.kind === "sqlite" ? " with SQLite's own `.backup`, safe while the file is in use" : " as a tar archive"}, and keeps backups for ${r.backupDays} ${r.backupDays === 1 ? "day" : "days"}.`,
+            "",
+            "```bash",
+            `systemctl ${user ? "--user " : ""}list-timers ${r.name}-backup.timer`,
+            `bash ${at}/${BACKUP_SCRIPT}        # one backup now`,
+            "```",
+          ]
+        : r.kind === "sqlite"
+          ? [`2. Backups are off (\`backupDays\` is 0); the app opens ${what}.`]
+          : []),
     );
   }
   return `${lines.join("\n")}\n`;
@@ -417,10 +445,10 @@ export function resourceFiles(r: HostResource): { path: string; content: string 
     { path: "README.md", content: readme(r) },
     { path: "provision.sh", content: provisionSh(r) },
     { path: "host.sh", content: hostSh(r) },
-    { path: BACKUP_SCRIPT, content: backupSh(r) },
+    ...(r.backupDays > 0 ? [{ path: BACKUP_SCRIPT, content: backupSh(r) }] : []),
   ];
   if (r.kind === "postgres") files.push({ path: `${r.script!.database}.sql`, content: r.script!.sql });
-  else files.push({ path: `units/${r.name}-backup.service`, content: backupService(r) }, { path: `units/${r.name}-backup.timer`, content: backupTimer(r) });
+  else if (r.backupDays > 0) files.push({ path: `units/${r.name}-backup.service`, content: backupService(r) }, { path: `units/${r.name}-backup.timer`, content: backupTimer(r) });
   return files.map((f) => ({ path: `${r.dir}/${f.path}`, content: f.content }));
 }
 

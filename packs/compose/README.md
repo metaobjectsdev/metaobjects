@@ -65,8 +65,10 @@ deploy/stamp.sh, deploy/stamp.model              say which release it is, for ev
   password's SHA-256 is written into the file at each start, from the secret, so the plain password
   is on no disk and no command line. `@volatile` saves nothing; otherwise the data and the ACL
   file are on a named volume with append-only persistence.
-- **`resource.volume`**: a named volume. No service mounts it: the model does not say which app
+- **`resource.volume`**: a named volume (using the resource's `name` setting when set). No service mounts it: the model does not say which app
   uses a volume.
+- **Existing resources and physical names**: a resource with `provision: "existing"` (in `resources`, `environments.<Env>.resources` or `provisions`) is neither started, provisioned, backed up nor removed; its apps still receive its resolved physical `name` (`DB_NAME`, `DOCUMENTS_BUCKET`, …) and required host/port/password variables. A `name` override on a created Postgres database renames its provisioning SQL and `DB_NAME`. `backupSchedule` and `backupDays` are noted in `unexpressed.md`.
+- **Settings keys**: `composeFiles()` declares the settings keys this pack reads (`COMPOSE_SETTINGS_KEYS`) so `meta verify` reports any unread key.
 - **`app.service` and `app.job`**: the image is `build.image`'s repository with the settings'
   `digest` or `tag`, or a required `<SYSTEM>_<APP>_IMAGE` variable; the environment is the names contract's
   variables, with each host and port pointing at the project's own service, each fixed value

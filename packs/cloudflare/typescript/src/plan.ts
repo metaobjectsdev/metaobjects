@@ -41,10 +41,12 @@ import {
   envRef,
   estateTargets,
   grantResource,
+  isExistingResource,
   namesContract,
   nodeAddress,
   providers,
   publicHosts,
+  publicPaths,
   readBuild,
   readCron,
   readProcesses,
@@ -61,7 +63,21 @@ import {
   SETTING_REQUIRE_IMAGE_DIGEST,
   SETTING_REQUIRE_RELEASE_TAG,
 } from "@metaobjectsdev/pack-delivery";
-import { resolveAdoptedStore, resolveApp, resolveCredentialStore, resolveDefaultStore, resolveGeneratedStore, resolveResource, resolveTarget, type Resolved, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
+import {
+  SETTING_CONSUMER_GROUP,
+  SETTING_PROVISION,
+  SETTING_RESOURCE_NAME,
+  resolveAdoptedStore,
+  resolveApp,
+  resolveCredentialStore,
+  resolveDefaultStore,
+  resolveGeneratedStore,
+  resolveResource,
+  resolveTarget,
+  type Resolved,
+  type ResolvedStore,
+  type Settings,
+} from "@metaobjectsdev/sdk";
 import {
   APP_PRODUCTS,
   CLOUDFLARE_EMITTER,
@@ -496,6 +512,8 @@ class Planner {
     const hosts = publicHosts(this.settings, p.env, p.app, locations);
     if (hosts.length === 0 && p.app.attr(APP_ATTR_PUBLIC) === true) facts.push(`${what(p.app)} is public, and the settings give it no host name here: it answers on Cloudflare's own name only. Set environments.${p.env.name}.hosts.${nodeAddress(p.app)}.`);
     if (hosts.length > 0 && guarded(p.app)) facts.push(this.access(p.app, hosts));
+    const routePaths = publicPaths(this.settings, p.env, p.app);
+    if (routePaths.length > 0) facts.push(`${what(p.app)} has route paths (${routePaths.join(", ")}) in the settings: custom domain routes cover a whole host; add path route patterns by hand in wrangler.jsonc.`);
     used.push(SETTING_PRODUCT, SETTING_NAME);
     return {
       node: p.env,
@@ -669,20 +687,33 @@ class Planner {
         const of = nodeAddress(resource);
         const from = `${r}${kept?.provision === undefined ? "" : `, provision ${kept.provision.node.name}`}`;
         const kind = resource.subType;
-        let used: string[] = [SETTING_RESOURCE_PRODUCT];
+        const existing = isExistingResource(values);
+        const physicalName = text(SETTING_RESOURCE_NAME, "the resource's physical name");
+        let used: string[] = [SETTING_RESOURCE_PRODUCT, SETTING_RESOURCE_NAME, SETTING_PROVISION];
         if (kind === RESOURCE_SUBTYPE_RDB && product === PRODUCT_D1) {
           const databaseId = text(SETTING_DATABASE_ID, "the D1 database's id");
           const migrationsDir = text(SETTING_MIGRATIONS_DIR, "the directory of its migrations, from the repository's root");
-          e.bindings.push({ kind: "d1", binding, from, of, databaseName: text(SETTING_DATABASE_NAME, "the D1 database's name") ?? names?.database ?? kebab(resource.name), ...(databaseId !== undefined ? { databaseId } : {}), ...(migrationsDir !== undefined ? { migrationsDir } : {}) });
-          if (databaseId === undefined) e.facts.push(`${r} has no ${SETTING_DATABASE_ID} in the settings: wrangler makes the D1 database on the first deploy and writes its id into wrangler.jsonc, a hand edit meta gen keeps. Copy it into the settings so the file says it.`);
+          e.bindings.push({ kind: "d1", binding, from, of, databaseName: physicalName ?? text(SETTING_DATABASE_NAME, "the D1 database's name") ?? names?.database ?? kebab(resource.name), ...(databaseId !== undefined ? { databaseId } : {}), ...(migrationsDir !== undefined ? { migrationsDir } : {}) });
+          if (existing) {
+            if (databaseId === undefined) this.problem(ERR_CLOUDFLARE_SETTING, `${r} in ${e.node.name} is marked provision: "existing": give ${SETTING_DATABASE_ID} so wrangler binds the existing D1 database instead of creating a new one`);
+            else e.facts.push(`${r} is marked provision: "existing": bound by database_id, not created, backed up or removed.`);
+          } else if (databaseId === undefined) {
+            e.facts.push(`${r} has no ${SETTING_DATABASE_ID} in the settings: wrangler makes the D1 database on the first deploy and writes its id into wrangler.jsonc, a hand edit meta gen keeps. Copy it into the settings so the file says it.`);
+          }
           used = [...used, SETTING_DATABASE_NAME, SETTING_DATABASE_ID, SETTING_MIGRATIONS_DIR];
         } else if (kind === RESOURCE_SUBTYPE_KEY_VALUE && product === PRODUCT_KV) {
           const namespaceId = text(SETTING_NAMESPACE_ID, "the KV namespace's id");
           e.bindings.push({ kind: "kv", binding, from, of, ...(namespaceId !== undefined ? { namespaceId } : {}) });
-          if (namespaceId === undefined) e.facts.push(`${r} has no ${SETTING_NAMESPACE_ID} in the settings: wrangler makes the KV namespace on the first deploy and writes its id into wrangler.jsonc, a hand edit meta gen keeps. Copy it into the settings so the file says it.`);
+          if (existing) {
+            if (namespaceId === undefined) this.problem(ERR_CLOUDFLARE_SETTING, `${r} in ${e.node.name} is marked provision: "existing": give ${SETTING_NAMESPACE_ID} so wrangler binds the existing KV namespace instead of creating a new one`);
+            else e.facts.push(`${r} is marked provision: "existing": bound by id, not created, backed up or removed.`);
+          } else if (namespaceId === undefined) {
+            e.facts.push(`${r} has no ${SETTING_NAMESPACE_ID} in the settings: wrangler makes the KV namespace on the first deploy and writes its id into wrangler.jsonc, a hand edit meta gen keeps. Copy it into the settings so the file says it.`);
+          }
           used = [...used, SETTING_NAMESPACE_ID];
         } else if (kind === RESOURCE_SUBTYPE_OBJECT_STORE && product === PRODUCT_R2) {
-          e.bindings.push({ kind: "r2", binding, from, of, bucket: text(SETTING_BUCKET, "the R2 bucket's name") ?? names?.bucket ?? kebab(resource.name) });
+          e.bindings.push({ kind: "r2", binding, from, of, bucket: physicalName ?? text(SETTING_BUCKET, "the R2 bucket's name") ?? names?.bucket ?? kebab(resource.name) });
+          if (existing) e.facts.push(`${r} is marked provision: "existing": bound by bucket_name, not created, backed up or removed.`);
           used = [...used, SETTING_BUCKET];
         } else if (kind === RESOURCE_SUBTYPE_QUEUE && product === PRODUCT_QUEUES) {
           // ADR-0039: resolving, the grants the roles effectively hold: every app of the Worker's, a job's included.
@@ -690,10 +721,15 @@ class Planner {
             .flatMap((x) => roleOf(x.app)?.children() ?? [])
             .filter((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_QUEUE && grantResource(g) === resource);
           const consumes = grants.some((g) => g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME);
-          e.bindings.push({ kind: "queue", binding, from, of, queue: text(SETTING_QUEUE, "the queue's name") ?? names?.queue ?? kebab(resource.name), consumes, publishes: grants.some((g) => g.attr(GRANT_ATTR_ACCESS) !== GRANT_ACCESS_CONSUME) });
+          e.bindings.push({ kind: "queue", binding, from, of, queue: physicalName ?? text(SETTING_QUEUE, "the queue's name") ?? names?.queue ?? kebab(resource.name), consumes, publishes: grants.some((g) => g.attr(GRANT_ATTR_ACCESS) !== GRANT_ACCESS_CONSUME) });
+          if (existing) e.facts.push(`${r} is marked provision: "existing": bound by queue name, not created, backed up or removed.`);
           used = [...used, SETTING_QUEUE];
         } else {
-          const why = product === undefined ? "the settings name no product for it (meta verify reports ERR_PRODUCT_UNSET)" : `the settings keep it in ${String(product)}, which a Worker has no binding for`;
+          const why = existing
+            ? 'the settings mark it provision: "existing" and it is not a Cloudflare binding'
+            : product === undefined
+              ? "the settings name no product for it (meta verify reports ERR_PRODUCT_UNSET)"
+              : `the settings keep it in ${String(product)}, which a Worker has no binding for`;
           e.facts.push(`${r} is not bound to Worker \`${e.cfName}\`: ${why}. Its variables are listed below.`);
           continue;
         }
@@ -711,8 +747,13 @@ class Planner {
     const bound = new Map(e.bindings.map((b) => [b.of, b] as const));
     const throughBinding = new Map<string, { consumeOnly: boolean; vars: Set<string> }>();
     const taken = new Map<string, { read: Variable; app: MetaData }>();
+    const provisions = new Map(
+      this.estate.resources
+        .filter((k) => k.environment === e.node && k.target === e.target && k.provision !== undefined)
+        .map((k) => [nodeAddress(k.resource), k.provision!.node.name] as const),
+    );
     for (const m of [head, ...others]) {
-      for (const v of appVariables(this.settings, e.node, m.app, this.contract.get(nodeAddress(m.app)) ?? [])) {
+      for (const v of appVariables(this.settings, e.node, m.app, this.contract.get(nodeAddress(m.app)) ?? [], { provisions })) {
         const binding = bound.get(v.of);
         if (binding !== undefined) {
           const through = throughBinding.get(binding.binding) ?? { consumeOnly: binding.kind === "queue" && !binding.publishes, vars: new Set<string>() };
@@ -797,7 +838,7 @@ class Planner {
 
   /** The settings no file here carries, as facts about `subject`. */
   private unused(e: SiteEnvironment, subject: string, values: Values, used: readonly string[]): void {
-    const rest = [...values.entries()].filter(([k, v]) => !used.includes(k) && k !== SETTING_REQUIRE_RELEASE_TAG && k !== SETTING_REQUIRE_IMAGE_DIGEST && v.layer !== "generator").sort(([a], [b]) => cmp(a, b));
+    const rest = [...values.entries()].filter(([k, v]) => !used.includes(k) && k !== SETTING_REQUIRE_RELEASE_TAG && k !== SETTING_REQUIRE_IMAGE_DIGEST && k !== SETTING_CONSUMER_GROUP && v.layer !== "generator").sort(([a], [b]) => cmp(a, b));
     if (rest.length > 0) {
       e.facts.push(`${subject} has ${rest.map(([k, v]) => `\`${k}\` ${JSON.stringify(v.value)}`).join(", ")} in the settings, and the files have no place for ${rest.length === 1 ? "it" : "them"}. Set ${rest.length === 1 ? "it" : "them"} in Cloudflare by hand, where Cloudflare has such a setting.`);
     }

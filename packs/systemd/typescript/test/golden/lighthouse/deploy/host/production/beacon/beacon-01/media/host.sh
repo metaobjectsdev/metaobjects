@@ -102,17 +102,21 @@ files() {
   fi
   [ "$KIND" != sqlite ] || command -v sqlite3 >/dev/null || stop "the host has no sqlite3, which backs the file up"
   [ "$KIND" != sqlite ] || [ "$SCOPE" != system ] || command -v runuser >/dev/null || stop "the host has no runuser"
-  mkdir -p "$units"
-  changed=""
-  for unit in "$here/units"/*; do put "$unit" 644 "$units/${unit##*/}"; done
-  [ -z "$changed" ] || systemctl daemon-reload
-  systemctl enable --quiet --now "$NAME-backup.timer"
+  if [ -d "$here/units" ]; then
+    mkdir -p "$units"
+    changed=""
+    for unit in "$here/units"/*; do put "$unit" 644 "$units/${unit##*/}"; done
+    [ -z "$changed" ] || systemctl daemon-reload
+    systemctl enable --quiet --now "$NAME-backup.timer"
+  fi
 }
 
 umask 022
-mkdir -p "$dir/backups"
-chmod 700 "$dir/backups"
-put "$here/backup.sh" 755 "$dir/backup.sh"
+if [ -f "$here/backup.sh" ]; then
+  mkdir -p "$dir/backups"
+  chmod 700 "$dir/backups"
+  put "$here/backup.sh" 755 "$dir/backup.sh"
+fi
 case "$KIND" in
   postgres) postgres ;;
   *) files ;;

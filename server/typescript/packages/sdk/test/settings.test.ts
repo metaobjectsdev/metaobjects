@@ -370,4 +370,92 @@ describe("what a settings file may not say", () => {
     const s = await setup("c");
     expect(() => resolveResource(s, { kind: "rdb", target: "aws-eu-west" })).toThrow("ERR_SETTINGS_UNKNOWN_TARGET");
   });
+
+  test("top-level apps.<app> applies across environments, under purpose and environment", async () => {
+    const doc = {
+      ...minimal,
+      apps: { "x::S.api": { replicas: 2, memoryMb: 1024, consumerGroup: "s.custom" } },
+      purposes: { production: { replicas: 3 }, staging: { replicas: 1 } },
+      environments: {
+        Production: { apps: { "x::S.api": { replicas: 6 } } },
+        Staging: {},
+      },
+    };
+    const s = await loadSettingsFile(join(await dirWith({ "s.json": doc }), "s.json"));
+    const bare = resolveApp(s, { app: "x::S.api" });
+    expect(bare.get("replicas")).toMatchObject({ value: 2, layer: "app", path: ["apps", "x::S.api", "replicas"] });
+    expect(bare.get("memoryMb")).toMatchObject({ value: 1024, layer: "app" });
+    const prod = resolveApp(s, { app: "x::S.api", environment: PRODUCTION });
+    expect(prod.get("replicas")).toMatchObject({ value: 6, layer: "environment" });
+    expect(prod.get("memoryMb")).toMatchObject({ value: 1024, layer: "app" });
+    expect(prod.get("consumerGroup")).toMatchObject({ value: "s.custom", layer: "app" });
+    const stg = resolveApp(s, { app: "x::S.api", environment: STAGING });
+    expect(stg.get("replicas")).toMatchObject({ value: 1, layer: "purpose" });
+    expect(stg.get("memoryMb")).toMatchObject({ value: 1024, layer: "app" });
+  });
+
+  test("environments.<Env>.resources.<res> sits above purpose and resource, and below provisions.<prov>", async () => {
+    const doc = {
+      ...minimal,
+      resourceDefaults: { docker: { rdb: { product: "postgres", version: "18" } } },
+      resources: { "x::S.db": { name: "default_db", backupDays: 7 } },
+      purposes: { production: { rdb: { backupDays: 30 } } },
+      environments: {
+        Production: {
+          resources: { "x::S.db": { name: "prod_db", backupDays: 14, provision: "existing" } },
+          provisions: { "s-db-us": { name: "prod_us_db" } },
+        },
+        Staging: {
+          resources: { "x::S.db": { name: "staging_db" } },
+        },
+      },
+    };
+    const s = await loadSettingsFile(join(await dirWith({ "s.json": doc }), "s.json"));
+    const prodRes = resolveResource(s, { kind: "rdb", target: "lab", environment: PRODUCTION, resource: "x::S.db" });
+    expect(prodRes.values.get("name")).toMatchObject({ value: "prod_db", layer: "environment", path: ["environments", "Production", "resources", "x::S.db", "name"] });
+    expect(prodRes.values.get("backupDays")).toMatchObject({ value: 14, layer: "environment" });
+    expect(prodRes.values.get("provision")).toMatchObject({ value: "existing", layer: "environment" });
+    const prodProv = resolveResource(s, { kind: "rdb", target: "lab", environment: PRODUCTION, resource: "x::S.db", provision: "s-db-us" });
+    expect(prodProv.values.get("name")).toMatchObject({ value: "prod_us_db", layer: "environment", path: ["environments", "Production", "provisions", "s-db-us", "name"] });
+    expect(prodProv.values.get("provision")).toMatchObject({ value: "existing", layer: "environment" });
+    const stgRes = resolveResource(s, { kind: "rdb", target: "lab", environment: STAGING, resource: "x::S.db" });
+    expect(stgRes.values.get("name")).toMatchObject({ value: "staging_db", layer: "environment" });
+    expect(stgRes.values.get("provision")).toBeUndefined();
+  });
+
+  test("environments.<Env>.paths accepts a list of route paths beside hosts", async () => {
+    const doc = {
+      ...minimal,
+      environments: {
+        Production: {
+          hosts: { "x::S.api": "api.example" },
+          paths: { "x::S.api": ["/api/*", "/v2/*"] },
+        },
+      },
+    };
+    const s = await loadSettingsFile(join(await dirWith({ "s.json": doc }), "s.json"));
+    expect(s.data.environments?.Production?.paths?.["x::S.api"]).toEqual(["/api/*", "/v2/*"]);
+    expect(await load({ ...minimal, environments: { Production: { paths: { "x::S.api": [""] } } } })).toBe("ERR_SETTINGS_INVALID");
+  });
+
+  test("provision accepts only create or existing", async () => {
+    expect(await load({ ...minimal, resources: { "x::S.db": { provision: "create" } } })).toBe("resolved");
+    expect(await load({ ...minimal, resources: { "x::S.db": { provision: "existing" } } })).toBe("resolved");
+    expect(await load({ ...minimal, environments: { Production: { resources: { "x::S.db": { provision: "existing" } } } } })).toBe("resolved");
+    expect(await load({ ...minimal, environments: { Production: { provisions: { "s-db": { provision: "existing" } } } } })).toBe("resolved");
+    expect(await load({ ...minimal, resources: { "x::S.db": { provision: "elsewhere" } } })).toBe("ERR_SETTINGS_INVALID");
+    expect(await load({ ...minimal, resources: { "x::S.db": { provision: true } } })).toBe("ERR_SETTINGS_INVALID");
+    expect(await load({ ...minimal, environments: { Production: { provisions: { "s-db": { provision: "external" } } } } })).toBe("ERR_SETTINGS_INVALID");
+  });
+
+  test("old backup spellings are refused with a message naming the new ones", async () => {
+    await expect(loadSettingsFile(join(await dirWith({ "s.json": { ...minimal, resources: { "x::S.db": { backup: "0 3 * * *" } } } }), "s.json"))).rejects.toThrow("backupSchedule");
+    await expect(loadSettingsFile(join(await dirWith({ "s.json": { ...minimal, resources: { "x::S.db": { keepBackups: 7 } } } }), "s.json"))).rejects.toThrow("backupDays");
+    await expect(loadSettingsFile(join(await dirWith({ "s.json": { ...minimal, purposes: { production: { rdb: { keepBackups: 7 } } } } }), "s.json"))).rejects.toThrow("backupDays");
+    expect(await load({ ...minimal, resources: { "x::S.db": { backupSchedule: "0 3 * * *", backupDays: 7 } } })).toBe("resolved");
+    expect(await load({ ...minimal, resources: { "x::S.db": { backupDays: 0 } } })).toBe("resolved");
+    expect(await load({ ...minimal, resources: { "x::S.db": { backupDays: -1 } } })).toBe("ERR_SETTINGS_INVALID");
+    expect(await load({ ...minimal, resources: { "x::S.db": { backupDays: 1.5 } } })).toBe("ERR_SETTINGS_INVALID");
+    expect(await load({ ...minimal, resources: { "x::S.db": { backupSchedule: "" } } })).toBe("ERR_SETTINGS_INVALID");
+  });
 });

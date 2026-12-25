@@ -37,7 +37,7 @@ const RETIRED: readonly (readonly [string, string, string, string])[] = [
   ["@needs", inSystem("          - resource.rdb:\n              name: db\n          - app.service:\n              name: api\n              '@needs': [db]\n"), "ERR_UNKNOWN_ATTR", "a grant on the role in the app's @runsAs"],
   ["@settings", inSystem("          - app.service:\n              name: api\n              '@settings': [Mail]\n"), "ERR_UNKNOWN_ATTR", "environments.<environment>.variables.<app>"],
   ["@engine", inSystem("          - resource.rdb:\n              name: db\n              '@engine': postgres\n"), "ERR_UNKNOWN_ATTR", '"product" in resourceDefaults'],
-  ["@managedBy", inSystem("          - resource.rdb:\n              name: db\n              '@managedBy': platform\n"), "ERR_UNKNOWN_ATTR", '"product" in resourceDefaults'],
+  ["@managedBy", inSystem("          - resource.rdb:\n              name: db\n              '@managedBy': external\n"), "ERR_UNKNOWN_ATTR", '"provision": "existing"'],
 ];
 
 describe("the vocabulary 1.4.0 retired", () => {

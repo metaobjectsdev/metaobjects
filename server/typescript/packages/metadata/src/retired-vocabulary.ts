@@ -341,13 +341,20 @@ export const RETIRED_VOCABULARY: readonly RetiredEntry[] = [
     replacedBy: "environments.<environment>.variables.<app> in .metaobjects/settings.json",
     migration: CLOUDFLARE_MIGRATION,
   },
-  ...(["engine", "managedBy"] as const).map((attr): RetiredEntry => ({
-    type: "resource", subType: "*", attr,
+  {
+    type: "resource", subType: "*", attr: "engine",
     since: "1.4.0",
-    why: "the product a resource is kept in, and so who runs it, is an installation fact",
+    why: "the product a resource is kept in is an installation fact",
     replacedBy: "\"product\" in resourceDefaults.<platform>.<kind> (or resources.<resource>) in .metaobjects/settings.json",
     migration: CLOUDFLARE_MIGRATION,
-  })),
+  },
+  {
+    type: "resource", subType: "*", attr: "managedBy",
+    since: "1.4.0",
+    why: "who runs a resource, and whether deploy creates it or uses an existing one, is an installation fact",
+    replacedBy: "\"product\" in resourceDefaults.<platform>.<kind> (or resources.<resource>), and for managedBy: external, \"provision\": \"existing\" on the resource or provision in .metaobjects/settings.json",
+    migration: CLOUDFLARE_MIGRATION,
+  },
   {
     type: "vault", subType: "infisical", isSubTypeRetirement: true,
     since: "1.4.0",

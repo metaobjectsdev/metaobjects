@@ -37,11 +37,13 @@ import {
   envRef,
   estateTargets,
   grantResource,
+  isExistingResource,
   namesContract,
   nodeAddress,
   providers,
   provisioningSql,
   publicHosts,
+  publicPaths,
   readBuild,
   readProcesses,
   regionOf,
@@ -50,6 +52,7 @@ import {
   type EstateTargets,
   type KeySource,
   type Lifespan,
+  type NamesContract,
   type NameVariable,
   type Process,
   type ProvisioningScript,
@@ -61,7 +64,19 @@ import {
   SETTING_REQUIRE_RELEASE_TAG,
   isOn,
 } from "@metaobjectsdev/pack-delivery";
-import { resolveAdoptedStore, resolveApp, resolveCredentialStore, resolveGeneratedStore, resolveResource, resolveTarget, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
+import {
+  SETTING_CONSUMER_GROUP,
+  SETTING_PROVISION,
+  SETTING_RESOURCE_NAME,
+  resolveAdoptedStore,
+  resolveApp,
+  resolveCredentialStore,
+  resolveGeneratedStore,
+  resolveResource,
+  resolveTarget,
+  type ResolvedStore,
+  type Settings,
+} from "@metaobjectsdev/sdk";
 import {
   DATABASE_OUTPUTS,
   ERR_RAILWAY_NAME_CLASH,
@@ -223,6 +238,7 @@ class Planner {
   readonly problems: RailwayProblem[] = [];
   private readonly projects: Project[] = [];
   private readonly estate: EstateTargets;
+  private readonly names: NamesContract;
   private readonly contract: ReadonlyMap<string, readonly NameVariable[]>;
   private readonly scripts: ReadonlyMap<string, ProvisioningScript>;
   private readonly providerOf: ReadonlyMap<string, MetaData>;
@@ -232,9 +248,9 @@ class Planner {
     private readonly settings: Settings,
   ) {
     this.estate = estateTargets(root, settings);
-    const names = namesContract(root);
-    this.contract = new Map(names.systems.flatMap((s) => s.apps.map((a) => [a.app, a.variables] as const)));
-    this.scripts = new Map(provisioningSql(root, names).map((s) => [s.resource, s] as const));
+    this.names = namesContract(root);
+    this.contract = new Map(this.names.systems.flatMap((s) => s.apps.map((a) => [a.app, a.variables] as const)));
+    this.scripts = new Map(provisioningSql(root, this.names).map((s) => [s.resource, s] as const));
     this.providerOf = new Map([...providers(root)].map(([api, app]) => [api.resolutionKey(), app] as const));
   }
 
@@ -381,6 +397,10 @@ class Planner {
       ...(kept.provision !== undefined ? { provision: kept.provision.node.name } : {}),
     }).values;
     const what = `resource.${kind} ${local(node)}`;
+    if (isExistingResource(values)) {
+      env.facts.push(`${what} is marked provision: "existing": the file does not declare, provision, back up or remove it. Set its apps' variables for it as listed below.`);
+      return;
+    }
     if (kind === RESOURCE_SUBTYPE_VOLUME) {
       // A Railway volume is mounted on one service at a path, and the model names neither: declaring
       // it unmounted, then mounting it by hand, would make the next apply plan a detach, which Railway
@@ -396,11 +416,16 @@ class Planner {
       return;
     }
     const name = this.serviceName(values, node);
-    const script = this.scripts.get(nodeAddress(node));
+    const rawPhysical = values.get(SETTING_RESOURCE_NAME)?.value;
+    const physicalName = typeof rawPhysical === "string" && rawPhysical.trim() !== "" ? rawPhysical : undefined;
+    const script =
+      engine === "postgres" && physicalName !== undefined
+        ? provisioningSql(this.root, this.names, new Map([[nodeAddress(node), physicalName]])).find((s) => s.resource === nodeAddress(node))
+        : this.scripts.get(nodeAddress(node));
     env.databases.push({ node, name, engine, ...(engine === "postgres" && script !== undefined ? { script } : {}), logins: [] });
     const version = values.get(SETTING_VERSION)?.value;
     if (version !== undefined) env.facts.push(`${what} is version ${String(version)} in the settings: the file has no version for a database, and Railway starts the one its template has. Check it on service "${name}" after the first apply.`);
-    this.unused(env, what, values, [SETTING_PRODUCT, SETTING_VERSION, SETTING_SERVICE]);
+    this.unused(env, what, values, [SETTING_PRODUCT, SETTING_VERSION, SETTING_SERVICE, SETTING_RESOURCE_NAME, SETTING_PROVISION]);
     const copies = new Set(this.estate.resources.filter((k) => k.resource === node && k.environment === kept.environment && k.provision?.node === kept.provision?.node).map((k) => k.target));
     if (copies.size > 1) {
       env.facts.push(`${what} is kept on ${[...copies].sort().join(", ")} (${kept.provision === undefined ? "no provision" : `provision ${kept.provision.node.name}`}): each project runs its own copy, and nothing copies data between them.`);
@@ -548,7 +573,11 @@ class Planner {
     } else if (node.attr(APP_ATTR_PUBLIC) === true) {
       fact(`is public, and the settings give it no host name here. Set environments.${env.node.name}.hosts.${nodeAddress(node)}.`);
     }
-    this.unused(env, what, values, [SETTING_TAG, ...(image !== undefined ? [SETTING_DIGEST] : []), SETTING_REQUIRE_RELEASE_TAG, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_GITHUB_REPO, SETTING_BRANCH, SETTING_CHECK_SUITES, SETTING_REPLICAS, SETTING_SERVICE, SETTING_SOURCE]);
+    const routePaths = publicPaths(this.settings, env.node, node);
+    if (routePaths.length > 0) {
+      fact(`has route paths (${routePaths.join(", ")}) in the settings: Railway custom domains route whole hosts, not paths.`);
+    }
+    this.unused(env, what, values, [SETTING_TAG, ...(image !== undefined ? [SETTING_DIGEST] : []), SETTING_REQUIRE_RELEASE_TAG, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_GITHUB_REPO, SETTING_BRANCH, SETTING_CHECK_SUITES, SETTING_REPLICAS, SETTING_SERVICE, SETTING_SOURCE, SETTING_CONSUMER_GROUP]);
     const declared = build === undefined || (build.watchInclude.length === 0 && build.watchExclude.length === 0) ? [] : [...(build.watchInclude.length > 0 ? build.watchInclude : ["**"]), ...build.watchExclude.map((g) => `!${g}`)];
 
     env.services.push({
@@ -606,7 +635,12 @@ class Planner {
   private variables(env: RailwayEnvironment, s: Service): void {
     const what = `app.${s.node.subType} ${local(s.node)}`;
     const byHand: string[] = [];
-    for (const v of appVariables(this.settings, env.node, s.node, this.contract.get(nodeAddress(s.node)) ?? [])) {
+    const provisions = new Map(
+      this.estate.resources
+        .filter((k) => k.environment === env.node && k.target === env.target && k.provision !== undefined)
+        .map((k) => [nodeAddress(k.resource), k.provision!.node.name] as const),
+    );
+    for (const v of appVariables(this.settings, env.node, s.node, this.contract.get(nodeAddress(s.node)) ?? [], { provisions })) {
       const read = this.variable(env, s, v);
       s.variables.push(read);
       if (read.value === undefined && read.copy === undefined && !this.generated(env, v)) {

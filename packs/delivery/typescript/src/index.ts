@@ -91,6 +91,7 @@ export {
   type ResolvedAddressEntry,
 } from "./residency.js";
 export {
+  DELIVERY_SETTINGS_KEYS,
   envRef,
   estateTargets,
   settingsFindings,
@@ -99,7 +100,14 @@ export {
   type EstateTargets,
   type ResourceOnTarget,
 } from "./settings-rules.js";
-export { appVariables, publicHosts } from "./app-settings.js";
+export {
+  appVariables,
+  isExistingResource,
+  publicHosts,
+  publicPaths,
+  resourcePhysicalName,
+  type AppVariablesOptions,
+} from "./app-settings.js";
 export { credentialKey, credentialSetting, derivedCredentialKey, grantCredential, grantOwnCredential, roleCredential } from "./credentials.js";
 export { readCron, type Cron } from "@metaobjectsdev/metadata";
 export {

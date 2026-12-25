@@ -129,17 +129,21 @@ files() {
   fi
   [ "$KIND" != sqlite ] || command -v sqlite3 >/dev/null || stop "the host has no sqlite3, which backs the file up"
   [ "$KIND" != sqlite ] || [ "$SCOPE" != system ] || command -v runuser >/dev/null || stop "the host has no runuser"
-  mkdir -p "$units"
-  changed=""
-  for unit in "$here/units"/*; do put "$unit" 644 "$units/\${unit##*/}"; done
-  [ -z "$changed" ] || systemctl daemon-reload
-  systemctl enable --quiet --now "$NAME-backup.timer"
+  if [ -d "$here/units" ]; then
+    mkdir -p "$units"
+    changed=""
+    for unit in "$here/units"/*; do put "$unit" 644 "$units/\${unit##*/}"; done
+    [ -z "$changed" ] || systemctl daemon-reload
+    systemctl enable --quiet --now "$NAME-backup.timer"
+  fi
 }
 
 umask 022
-mkdir -p "$dir/${BACKUPS_DIR}"
-chmod 700 "$dir/${BACKUPS_DIR}"
-put "$here/${BACKUP_SCRIPT}" 755 "$dir/${BACKUP_SCRIPT}"
+if [ -f "$here/${BACKUP_SCRIPT}" ]; then
+  mkdir -p "$dir/${BACKUPS_DIR}"
+  chmod 700 "$dir/${BACKUPS_DIR}"
+  put "$here/${BACKUP_SCRIPT}" 755 "$dir/${BACKUP_SCRIPT}"
+fi
 case "$KIND" in
   postgres) postgres ;;
   *) files ;;
@@ -206,7 +210,8 @@ case "$KIND" in
 esac
 mv "$out.partial" "$out"
 printf '%s: backed up to %s\n' "$NAME" "$out"
-# Keeps the newest $KEEP by the time each was written: two names can carry the same second.
-find "$here/${BACKUPS_DIR}" -maxdepth 1 -type f ! -name '*.partial' -printf '%T@ %f\n' | LC_ALL=C sort -rn | cut -d' ' -f2- | tail -n +$((KEEP + 1)) |
-  while read -r old; do rm -f "$here/${BACKUPS_DIR}/$old"; done
+# Keeps backups written in the last $BACKUP_DAYS days, and always the newest one.
+newest="$(find "$here/${BACKUPS_DIR}" -maxdepth 1 -type f ! -name '*.partial' -printf '%T@ %f\n' | LC_ALL=C sort -rn | head -n 1 | cut -d' ' -f2-)"
+find "$here/${BACKUPS_DIR}" -maxdepth 1 -type f ! -name '*.partial' -mmin "+$((BACKUP_DAYS * 1440))" -printf '%f\n' |
+  while read -r old; do [ "$old" = "$newest" ] || rm -f "$here/${BACKUPS_DIR}/$old"; done
 `.replaceAll("\\${", "${");

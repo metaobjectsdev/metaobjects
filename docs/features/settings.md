@@ -49,16 +49,27 @@ and nothing changes for it.
 | `platforms` | For each platform, its `emitter`, and how it runs apps, schedules jobs and routes traffic | Platform |
 | `resourceDefaults` | The `product` and `version` for each kind of resource | Platform, then resource kind |
 | `purposes` | Sizes and counts for every environment of that purpose: plain values for apps, a block per resource kind | `production`, `staging`, `test`, `development` |
-| `environments` | What differs in one environment: an app's size or tag (`apps`), a provision's size (`provisions`), public `hosts`, API `addresses`, an app's own `variables`, and the store that keeps its adopted keys (`secrets.adopted`) | Environment, then node name |
-| `resources` | One resource's own settings over its platform's defaults: chiefly a `product` chosen for that resource alone | `pkg::System.resource` |
+| `apps` | One app's settings across every environment (e.g. `consumerGroup`, `replicas`, `memoryMb`), above generator defaults and below purpose and environment | `pkg::System.app` |
+| `environments` | What differs in one environment: an app's size or tag (`apps`), a resource's name, `provision` or sizes (`resources`), a provision's size (`provisions`), public `hosts`, route `paths` (list of path patterns beside `hosts`), API `addresses`, an app's own `variables`, and the store that keeps its adopted keys (`secrets.adopted`) | Environment, then node name |
+| `resources` | One resource's own settings over its platform's defaults: its `product`, physical `name`, `provision` (`create` or `existing`), `backupSchedule` and `backupDays` | `pkg::System.resource` |
 | `placement` | Which target a location means: a list of rules, each a `target` and any of `location`, `purpose`, `environment` and `system`. The narrowest matching rule wins | |
 | `secrets` | The `stores`; which one keeps generated credentials for each platform (`generated`) or for one target (`targets`); which keeps adopted keys (`adopted`); which a developer's tools use when no environment is named (`default`) | |
 | `credentials` | Where a declared credential's key is kept: its name in the store (`key`) and the store (`store`). Absent, the name is derived (`<SYSTEM>_<CREDENTIAL>`) and the store is the one for adopted keys. Never a value | `pkg::System.credential` |
 | `snapshotServer` | The server a generated deploy script [sends the metadata snapshot to](metadata-snapshot-format.md#sending-it-from-a-deploy-script) once the deployment has succeeded: its `address`, the name of the `key` its token is kept under, and the `store` that keeps the key (absent, `secrets.default`). Never the token. Absent, nothing is sent | |
 
-A resource's block may hold more than `product` and `version`: a pack reads the keys it needs from
-the same layers, such as the systemd pack's cluster `port` and `admin` and its backup schedule (see
-`packs/systemd/README.md`).
+A resource's block may hold more than `product` and `version`: every pack shares four reserved
+resource keys, and each pack may declare its own (such as systemd's cluster `port` and `admin`;
+see `packs/systemd/README.md`):
+
+| Key | Means |
+|---|---|
+| `name` | The resource's physical name in this environment (database, bucket, queue or volume name), overriding the default from `names.json`; the app's variable then holds this name |
+| `provision` | `"create"` (default) or `"existing"`; any other value is refused. When `"existing"`, every deploy pack omits creation, backup and removal and still wires its address and names |
+| `backupSchedule` | Five-field cron expression in UTC for scheduled backups (replaces `backup`, which is refused naming `backupSchedule`) |
+| `backupDays` | Whole number of days backups are kept; `0` turns backups off (replaces `keepBackups`, which is refused naming `backupDays`). Platforms that cannot configure backups note them in `unexpressed.md` |
+
+On an app (`apps.<app>`, `purposes.<purpose>`, or `environments.<Env>.apps.<app>`), `consumerGroup`
+overrides the derived `<system>.<app>` consumer group name.
 
 `fileTransports` is accepted so a complete settings file loads, and is read by a later 1.4.0
 change. Any other top-level key is an error.
@@ -107,9 +118,9 @@ On top of the merged file, one value for one node comes from these layers, lowes
 |---|---|
 | `generator` | The default the generator passes in |
 | `resourceDefaults` | `resourceDefaults.<platform>.<kind>`, for a resource |
-| `resource` | `resources.<resource>`, when the caller names the resource (`resource: "pkg::System.db"`) |
+| `resource` / `app` | `resources.<resource>` for a resource, or `apps.<app>` for an app across every environment |
 | `purpose` | `purposes.<purpose>`: its plain values for an app, its `<kind>` block for a resource |
-| `environment` | `environments.<environment>.apps.<app>` or `.provisions.<provision>` |
+| `environment` | `environments.<environment>.apps.<app>` for an app; `environments.<environment>.resources.<resource>` then `.provisions.<provision>` for a resource (the more specific wins) |
 
 Every resolved value carries its layer, the key path it was read from, and the file that wrote
 it, so a generated file can say where each number came from.
@@ -202,5 +213,7 @@ nothing in the model (`ERR_SETTING_NAMES_NOTHING`), a location with no target or
 (`ERR_TARGET_OUTSIDE_JURISDICTION`), a product that is unset, cannot do what a provision asks or
 does not speak a pinned protocol (`ERR_PRODUCT_UNSET`, `ERR_PRODUCT_CANNOT`,
 `ERR_PRODUCT_PROTOCOL_MISMATCH`), a secret's plain value written in the settings file instead of a
-secret-store key reference (`ERR_SECRET_VALUE_IN_SETTINGS`), and a missing secret store
-(`ERR_SECRET_STORE_UNSET`). Its README (`packs/delivery/README.md`, "Settings rules") has the table.
+secret-store key reference (`ERR_SECRET_VALUE_IN_SETTINGS`), a missing secret store
+(`ERR_SECRET_STORE_UNSET`), and any key that no installed generator reads (`WARN_SETTING_UNREAD`,
+naming the settings file, the key and the nearest known key; each pack declares the keys it reads
+on its generator). Its README (`packs/delivery/README.md`, "Settings rules") has the table.
