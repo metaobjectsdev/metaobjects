@@ -11,7 +11,10 @@ const DOCKER = `#!/usr/bin/env bash
 case "$*" in
   "context inspect "*) echo "\${STUB_HOST:-unix:///var/run/docker.sock}" ;;
   "compose ps "*) for i in $(seq "\${STUB_COPIES:-1}"); do echo "\${@: -1}-$i"; done ;;
-  "inspect "*) [ -n "\${STUB_RESTARTING:-}" ] && echo "\${@: -1} $(date +%s%N)" || echo "\${@: -1} then" ;;
+  "inspect "*)
+    if [ "\${@: -1}" = "\${STUB_DOWN:-}" ]; then echo
+    elif [ -n "\${STUB_RESTARTING:-}" ]; then echo "\${@: -1} $(date +%s%N)"
+    else echo "\${@: -1} then"; fi ;;
   "port "*) printf '127.0.0.1:4%s\\n[::1]:5\\n' "\${2##*-}" ;;
   "compose logs "*) echo "the log of \${@: -1}" ;;
 esac
@@ -79,6 +82,12 @@ test("every copy is asked, and one too few is not healthy", async () => {
   expect(both.status).toBe(0);
   expect(both.asked.map((l) => l.split(" ").at(-1))).toEqual(["http://127.0.0.1:41/health", "http://127.0.0.1:42/health"]);
   expect(short.status).toBe(1);
+});
+
+test("a copy that is not running is neither counted nor asked", async () => {
+  const r = await healthy("healthy board 1 10 8080 /health", { STUB_COPIES: "2", STUB_DOWN: "board-1" });
+  expect(r).toMatchObject({ status: 0, stderr: "" });
+  expect(r.asked.map((l) => l.split(" ").at(-1))).toEqual(["http://127.0.0.1:42/health"]);
 });
 
 test("a process with no page has to stay up, so one that keeps restarting is named", async () => {

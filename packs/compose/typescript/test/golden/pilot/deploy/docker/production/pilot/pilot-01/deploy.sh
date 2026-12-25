@@ -46,7 +46,7 @@ on_docker_host sh -c 'command -v curl' >/dev/null || {
 running() { # <service>
   docker compose ps --quiet "$1" | while read -r id; do
     docker inspect --format '{{if eq .State.Status "running"}}{{.Id}} {{.State.StartedAt}}{{end}}' "$id" 2>/dev/null || true
-  done
+  done | sed '/^$/d'
 }
 
 # The HTTP status one copy answers with, or nothing.

@@ -30,7 +30,7 @@ export const HEALTHY_SH: readonly string[] = `# Each running copy of a service, 
 running() { # <service>
   docker compose ps --quiet "$1" | while read -r id; do
     docker inspect --format '{{if eq .State.Status "running"}}{{.Id}} {{.State.StartedAt}}{{end}}' "$id" 2>/dev/null || true
-  done
+  done | sed '/^$/d'
 }
 
 # The HTTP status one copy answers with, or nothing.
