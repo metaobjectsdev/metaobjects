@@ -480,7 +480,9 @@ each handler they register instead; an `HTTPException` is rethrown to your
   copy picks it up when it is re-ejected). `fixtures/api-contract-conformance/api-settings/` pins
   it in the generated lane of every port (Rust's api-settings scenarios are on its runner's
   ledger for now). Every per-port difference of this kind is collected in
-  [What differs by language](language-differences.md).
+  [What differs by language](language-differences.md). For application patterns around these
+  limits — drop-downs, totals, refresh intervals, proxy compression, and copyable requirements —
+  see [Keeping lists and responses small](keeping-lists-small.md).
 - `withCount=1` — opt-in flag that switches the list response from
   `[<row>...]` to `{ rows: [<row>...], total: <N> }` (needed for grid
   pagination). The grid hook always sends `withCount=1`.
@@ -1090,6 +1092,9 @@ api-contract-conformance suite today (see
 
 ## See also
 
+- [`docs/features/keeping-lists-small.md`](keeping-lists-small.md) —
+  drop-downs, totals, refresh intervals, list limits, proxy compression, and
+  copyable application requirements
 - [`docs/features/language-differences.md`](language-differences.md) — what this
   contract leaves open, port by port (list defaults, error bodies, filter extensions)
 - [`docs/features/metadata-api.md`](metadata-api.md) — the `GET /_meta`
