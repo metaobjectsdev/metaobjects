@@ -116,35 +116,35 @@ public class SpringTphM2mShadowedTargetCodegenTest extends SharedRegistryTestBas
     public void baseWholeTableFinderStaysUnwidenedForItsOwnNonTphTarget() throws Exception {
         String src = generate(new SpringRepositoryGenerator(), loadFixture(), "acme/auth/AuthRepository.java");
         assertTrue("expected unwidened findHelpers; saw:\n" + src,
-            src.contains("List<TagDto> findHelpers(Long sourceId);"));
-        assertFalse(src.contains("findHelpers(Long sourceId, String targetSubtype)"));
+            src.contains("List<TagDto> findHelpers(Long sourceId, int limit, int offset);"));
+        assertFalse(src.contains("findHelpers(Long sourceId, String targetSubtype"));
     }
 
     @Test
     public void shadowingSubtypeFinderIsWidenedForItsOwnTphTarget() throws Exception {
         String src = generate(new SpringRepositoryGenerator(), loadFixture(), "acme/auth/AuthRepository.java");
-        assertTrue("expected findHelpersForBridge(Long, String); saw:\n" + src,
-            src.contains("List<PriorityTicketDto> findHelpersForBridge(Long sourceId, String targetSubtype);"));
+        assertTrue("expected findHelpersForBridge(Long, String, int, int); saw:\n" + src,
+            src.contains("List<PriorityTicketDto> findHelpersForBridge(Long sourceId, String targetSubtype, int limit, int offset);"));
     }
 
     @Test
     public void nonShadowingSubtypeFinderInheritsTheUnwidenedNonTphTarget() throws Exception {
         String src = generate(new SpringRepositoryGenerator(), loadFixture(), "acme/auth/AuthRepository.java");
         assertTrue("expected unwidened findHelpersForCoupon (inherits Tag, non-TPH); saw:\n" + src,
-            src.contains("List<TagDto> findHelpersForCoupon(Long sourceId);"));
-        assertFalse(src.contains("findHelpersForCoupon(Long sourceId, String targetSubtype)"));
+            src.contains("List<TagDto> findHelpersForCoupon(Long sourceId, int limit, int offset);"));
+        assertFalse(src.contains("findHelpersForCoupon(Long sourceId, String targetSubtype"));
     }
 
     @Test
     public void everyMountOfTheShadowedNamePassesItsOwnCorrectCallSiteArgs() throws Exception {
         String src = generate(new SpringControllerGenerator(), loadFixture(), "acme/auth/AuthController.java");
-        assertTrue("base mount: repository.findHelpers(id); saw:\n" + src,
-            src.contains("repository.findHelpers(id));"));
-        assertTrue("shadowing Bridge mount: repository.findHelpersForBridge(id, \"Priority\"); saw:\n" + src,
-            src.contains("repository.findHelpersForBridge(id, \"Priority\")"));
-        assertTrue("non-shadowing Coupon mount: repository.findHelpersForCoupon(id); saw:\n" + src,
-            src.contains("repository.findHelpersForCoupon(id));"));
+        assertTrue("base mount: repository.findHelpers(id, fetchLimit, actualOffset); saw:\n" + src,
+            src.contains("repository.findHelpers(id, fetchLimit, actualOffset);"));
+        assertTrue("shadowing Bridge mount: repository.findHelpersForBridge(id, \"Priority\", fetchLimit, actualOffset); saw:\n" + src,
+            src.contains("repository.findHelpersForBridge(id, \"Priority\", fetchLimit, actualOffset);"));
+        assertTrue("non-shadowing Coupon mount: repository.findHelpersForCoupon(id, fetchLimit, actualOffset); saw:\n" + src,
+            src.contains("repository.findHelpersForCoupon(id, fetchLimit, actualOffset);"));
         assertFalse("Bridge mount must not stay unwidened; saw:\n" + src,
-            src.contains("repository.findHelpersForBridge(id));"));
+            src.contains("repository.findHelpersForBridge(id, fetchLimit, actualOffset);"));
     }
 }

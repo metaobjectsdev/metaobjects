@@ -118,6 +118,21 @@ impl Client {
         read(self.http.get(self.url(path)).query(query.pairs()).send().await?).await
     }
 
+    /// `GET path` with optional `limit` and `offset`, read as `T`. Sends no query string when both
+    /// are unset.
+    pub async fn related<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &RelatedQuery,
+    ) -> Result<T> {
+        let mut req = self.http.get(self.url(path));
+        let pairs = query.pairs();
+        if !pairs.is_empty() {
+            req = req.query(&pairs);
+        }
+        read(req.send().await?).await
+    }
+
     /// `POST path` with a JSON body, read as `T`.
     pub async fn post<B, T>(&self, path: &str, body: &B) -> Result<T>
     where
@@ -231,6 +246,43 @@ impl Query {
     /// Ask for the `{ rows, total }` answer a [`Page`] reads.
     pub fn with_count(&mut self) {
         self.set("withCount", "1".to_string());
+    }
+}
+
+/// The page window of a many-to-many list: optional `limit` and `offset`, with no filter or sort.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RelatedQuery {
+    limit: Option<u64>,
+    offset: Option<u64>,
+}
+
+impl RelatedQuery {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Return at most `rows` rows.
+    pub fn limit(mut self, rows: u64) -> Self {
+        self.limit = Some(rows);
+        self
+    }
+
+    /// Skip the first `rows` rows.
+    pub fn offset(mut self, rows: u64) -> Self {
+        self.offset = Some(rows);
+        self
+    }
+
+    /// The query parameters to send, empty when neither bound is set.
+    pub fn pairs(&self) -> Vec<(&'static str, String)> {
+        let mut out = Vec::new();
+        if let Some(limit) = self.limit {
+            out.push(("limit", limit.to_string()));
+        }
+        if let Some(offset) = self.offset {
+            out.push(("offset", offset.to_string()));
+        }
+        out
     }
 }
 

@@ -1081,6 +1081,10 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             "meta_service::page_limit(query.limit, meta_service::DEFAULT_LIMIT, Some(meta_service::DEFAULT_MAX_LIMIT))?".to_string()
         }
     };
+    let max_limit = match s.pagination {
+        Some((_, max)) => format!("{max}"),
+        None => "meta_service::DEFAULT_MAX_LIMIT".to_string(),
+    };
     let page_doc = match s.pagination {
         Some((default, max)) => {
             format!("{default} rows when it names no limit, `limit_too_large` above {max}")
@@ -1158,15 +1162,28 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             if let Some(perm) = e.crud_permissions.as_ref().and_then(|c| c.traversals.get(i)) {
                 b.append(permission_check(s, Some(perm), false, false, "c"));
             }
-            b.line(format!("Ok(store::{}(&mut *c, id).await?)", t.function));
+            b.line(format!("let fetch = meta_service::m2m_limit(limit, {max_limit})?;"));
+            b.line(format!(
+                "let rows = store::{}(&mut *c, id, Some(fetch), offset).await?;",
+                t.function
+            ));
+            b.block(format!("if limit.is_none() && (rows.len() as u64) > {max_limit} {{"), "}", |b| {
+                b.line(format!("return Err(ServiceError::LimitTooLarge {{ max: {max_limit} }});"));
+            });
+            b.line("Ok(rows)");
             let mut t_params = Vec::new();
             if s.guarded {
                 t_params.push("actor: Option<&A>".to_string());
             }
             t_params.push(id.clone());
+            t_params.push("limit: Option<u64>".to_string());
+            t_params.push("offset: Option<u64>".to_string());
             method(
                 w,
-                &format!("The rows `{}` relates to the `{}` row `id` names, in no order.", t.relation, st.object),
+                &format!(
+                    "The rows `{}` relates to the `{}` row `id` names, ordered by target primary key ascending and bounded by `api.pagination.maxLimit`.",
+                    t.relation, st.object
+                ),
                 &format!("{}_{m}", t.function),
                 &t_params,
                 &format!("Vec<{}>", t.target_row),

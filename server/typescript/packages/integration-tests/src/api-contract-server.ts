@@ -164,7 +164,11 @@ export async function startServer(connectionUri: string, root: MetaRoot): Promis
 
     const limit = qs["limit"] !== undefined ? Number(qs["limit"]) : undefined;
     if (limit !== undefined && limit > 1000) {
-      reply.code(400).send({ error: "limit_too_large", maxLimit: 1000 });
+      reply.code(400).send({
+        error: "limit_too_large",
+        maxLimit: 1000,
+        message: "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.",
+      });
       return reply;
     }
     const offset = qs["offset"] !== undefined ? Number(qs["offset"]) : undefined;

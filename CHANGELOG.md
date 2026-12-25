@@ -10,22 +10,24 @@ here.**
 
 ## [Unreleased]
 
-- **agent context: the building skills teach what the audit scores.** The always-on file and the
-  runtime, authoring, prompts, verify and codegen skills now say: use the generated names and enum
-  constants, read and write through the generated layer before raw SQL, move a status through its
-  declared transition or a guarded write, link a field another object owns, declare a public
-  response's shape, and run `meta verify` on every path that ships. Each server reference has the
-  guarded write for its language. Run `meta init --refresh-docs` to get them.
-- **cli: three advisory findings.** `enum-literal` (a declared enum member typed as a string),
-  `ship-without-verify` and `gen-before-verify` (`package.json` scripts that ship unverified, or
-  regenerate before they verify). None fails a build, and each is declined with one
-  `verify.antiPatternIgnore` line.
-- **codegen-ts: `promptRender()` exports `<Name>Settings`.** The object holds the `model` and
-  `maxTokens` a `template.prompt` declares, so a call site reads them instead of retyping them. A
-  prompt that declares neither gets no export.
-- **codegen-ts: the generated agent schema page names each enum's constant** in a new column
-  (TypeScript only).
-
+- **Many-to-many lists cap at 1,000 rows and accept `limit` and `offset` (all six API languages, breaking).**
+  A generated many-to-many traversal route (`GET /<source>/{id}/<relation>`) used to return every
+  related row with no limit in TypeScript, C#, Java, Kotlin, Python and Rust. With no `limit`, it
+  now returns the whole related set up to `api.pagination.maxLimit` (1,000 by default) and refuses
+  any larger set with `400 limit_too_large` — asking the database for `maxLimit + 1` rows and never
+  cutting a list silently. It accepts `limit` and `offset` in stable target primary-key ascending
+  order, refuses a `limit` above `maxLimit` with `400 limit_too_large`, and refuses a negative or
+  non-integer bound with `400 pagination.invalid_value`. Every `400 limit_too_large` refusal across
+  entity, projection and many-to-many lists now includes a `message` naming the maximum, `?limit=`
+  and `?offset=`, and `api.pagination.maxLimit`. Generated TypeScript TanStack M:N hooks
+  (`use<Source><Relation>`) now accept `page?: { limit?: number; offset?: number }` before `opts`
+  and include it in the query key; generated Rust HTTP clients (`<relation>_of(id, &query)`) now
+  take a `meta_client::RelatedQuery` with optional `.limit(n)` and `.offset(n)` (and generated
+  Rust CLI M:N commands accept `--limit` and `--offset`); generated Java, Python and Rust M:N
+  repository/service seams now take `limit` and `offset`. Two rules now stand in `docs/features/api-contract.md` and are held by
+  the shared API conformance suite in every language: every list has a limit, and no list is cut
+  without a sign. Upgrade guide:
+  [m2m-list-limit-of-thousand](docs/features/migrations/m2m-list-limit-of-thousand.md).
 - **sdk: a `snapshotServer` block in `.metaobjects/settings.json`.** It names the server the generated
   deploy scripts send the metadata snapshot to: its `address`, the name of the `key` its token is kept
   under, and optionally the `store` that keeps the key. `resolveSnapshotStore(settings)` returns that

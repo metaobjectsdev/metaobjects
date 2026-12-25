@@ -44,10 +44,21 @@ where
         store::get(&mut *c, id).await?.ok_or(ServiceError::NotFound)
     }
 
-    /// The rows `categories` relates to the `Order` row `id` names, in no order.
-    pub async fn categories_of_order(&self, id: i64) -> Result<Vec<shop::Category>, ServiceError> {
+    /// The rows `categories` relates to the `Order` row `id` names, ordered by target primary key
+    /// ascending and bounded by `api.pagination.maxLimit`.
+    pub async fn categories_of_order(
+        &self,
+        id: i64,
+        limit: Option<u64>,
+        offset: Option<u64>,
+    ) -> Result<Vec<shop::Category>, ServiceError> {
         let mut c = self.db.read().await?;
-        Ok(store::categories_of(&mut *c, id).await?)
+        let fetch = meta_service::m2m_limit(limit, meta_service::DEFAULT_MAX_LIMIT)?;
+        let rows = store::categories_of(&mut *c, id, Some(fetch), offset).await?;
+        if limit.is_none() && (rows.len() as u64) > meta_service::DEFAULT_MAX_LIMIT {
+            return Err(ServiceError::LimitTooLarge { max: meta_service::DEFAULT_MAX_LIMIT });
+        }
+        Ok(rows)
     }
 
     /// Create a `Order`: the before hook (it may replace the input or refuse), validate it, insert

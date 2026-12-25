@@ -2,8 +2,9 @@
 // answers the target rows the junction links the source row to. Framework-neutral: the Fastify
 // mount (`mountM2mRoute`) and the generated service (ADR-0067 layer 4) both call it.
 
-import { and, eq, or, inArray, type SQL } from "drizzle-orm";
+import { and, asc, eq, exists, or, sql, type SQL } from "drizzle-orm";
 import { coerceIdForColumn } from "./drizzle-fastify/util.js";
+import { limitTooLargeError, parseM2mPage, type M2mPage, type PageSize } from "./drizzle-fastify/list-params.js";
 import { InvalidIdError } from "./read-only-read.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: dynamic Drizzle tables and driver handles
@@ -30,6 +31,8 @@ export interface M2mSpec {
    * no row of this subtype, so it has no relations (an empty list, not an error).
    */
   readonly sourceDiscriminator?: { readonly table: Any; readonly pkColumn: string; readonly column: string; readonly value: string };
+  /** Project `api.pagination` setting (`maxLimit` governs the M:N ceiling; default 1000). */
+  readonly pagination?: PageSize;
 }
 
 /** Conditions the rows of one traversal meet besides the join: the tenant the caller acts for. */
@@ -41,14 +44,28 @@ export interface M2mScopes {
 }
 
 /**
- * The target rows the junction links source `id` to: empty when there are none, or when `id` names
- * no row of the source subtype. Throws `InvalidIdError` for an id that is no key of the junction's
- * source column.
+ * The target rows the junction links source `id` to, ordered stably by the target primary key
+ * ascending: empty when there are none, or when `id` names no row of the source subtype.
+ * Asks the database for at most `maxLimit + 1` rows (when `limit` is omitted) or the requested
+ * page (`limit`/`offset`) — never loads the whole set. Refuses with `limit_too_large` when an
+ * unbounded read finds more than `maxLimit` rows, or when an explicit `limit` exceeds `maxLimit`.
+ * Throws `InvalidIdError` for an id that is no key of the junction's source column.
  */
-export async function m2mRelated(db: Any, spec: M2mSpec, id: string | number, scopes: M2mScopes = {}): Promise<Record<string, unknown>[]> {
+export async function m2mRelated(
+  db: Any,
+  spec: M2mSpec,
+  id: string | number,
+  scopes: M2mScopes = {},
+  page?: M2mPage | Record<string, unknown>,
+): Promise<Record<string, unknown>[]> {
   const targetPk = spec.targetPkColumn ?? "id";
   const srcCol = columnRef(spec.junctionTable, spec.sourceColumn);
   const tgtCol = columnRef(spec.junctionTable, spec.targetColumn);
+  const targetPkCol = columnRef(spec.targetTable, targetPk);
+
+  const resolvedPage: M2mPage = page !== undefined && isM2mPage(page)
+    ? page
+    : parseM2mPage((page ?? {}) as Record<string, unknown>, spec.pagination);
 
   const sourceId = coerceIdForColumn(srcCol, String(id));
   if (sourceId === undefined) throw new InvalidIdError();
@@ -63,42 +80,49 @@ export async function m2mRelated(db: Any, spec: M2mSpec, id: string | number, sc
     if (owner.length === 0 || String(owner[0]?.d) !== srcDisc.value) return [];
   }
 
-  // Stage 1: the junction rows. A symmetric self-join reads both FK columns.
-  const joinWhere = spec.symmetric ? or(eq(srcCol, sourceId), eq(tgtCol, sourceId)) : eq(srcCol, sourceId);
-  const joinRows = (await db.select({ src: srcCol, tgt: tgtCol }).from(spec.junctionTable).where(within(joinWhere, scopes.junction))) as Array<{ src: unknown; tgt: unknown }>;
-  const sourceKey = String(sourceId);
-  const relatedIds = new Set<string | number | bigint>();
-  for (const r of joinRows) {
-    if (!spec.symmetric) {
-      addId(relatedIds, r.tgt);
-      continue;
-    }
-    // The other side of each edge is the related id; a self-loop names the source on both.
-    if (r.src != null && String(r.src) === sourceKey) addId(relatedIds, r.tgt);
-    else addId(relatedIds, r.src);
-  }
-  if (relatedIds.size === 0) return [];
+  if (resolvedPage.limit === 0) return [];
 
-  // Stage 2: the target rows.
-  const byPk = inArray(columnRef(spec.targetTable, targetPk), [...relatedIds]);
+  // Single bounded query: EXISTS over the junction so duplicate junction rows and symmetric
+  // self-joins return each target row at most once (without SELECT DISTINCT on target columns,
+  // which fails on Postgres json columns), ordered stably by target PK and capped at LIMIT.
+  const joinMatch = spec.symmetric
+    ? or(
+      and(eq(srcCol, sourceId), eq(tgtCol, targetPkCol)),
+      and(eq(tgtCol, sourceId), eq(srcCol, targetPkCol)),
+    )
+    : and(eq(srcCol, sourceId), eq(tgtCol, targetPkCol));
+  const hasLink = exists(
+    db.select({ _: sql`1` }).from(spec.junctionTable).where(within(joinMatch, scopes.junction)),
+  );
   const disc = spec.targetDiscriminator;
-  return (await db
+  const targetWhere = within(
+    disc ? and(hasLink, eq(columnRef(spec.targetTable, disc.column), disc.value)) : hasLink,
+    scopes.target,
+  );
+  let q = db
     .select()
     .from(spec.targetTable)
-    .where(within(disc ? and(byPk, eq(columnRef(spec.targetTable, disc.column), disc.value)) : byPk, scopes.target))) as Record<string, unknown>[];
+    .where(targetWhere)
+    .orderBy(asc(targetPkCol))
+    .limit(resolvedPage.limit);
+  if (resolvedPage.offset > 0) q = q.offset(resolvedPage.offset);
+  const rows = (await q) as Record<string, unknown>[];
+  if (resolvedPage.unbounded && rows.length > resolvedPage.maxLimit) {
+    throw limitTooLargeError(resolvedPage.maxLimit);
+  }
+  return rows;
+}
+
+function isM2mPage(v: M2mPage | Record<string, unknown>): v is M2mPage {
+  return typeof (v as M2mPage).unbounded === "boolean"
+    && typeof (v as M2mPage).maxLimit === "number"
+    && typeof (v as M2mPage).limit === "number"
+    && typeof (v as M2mPage).offset === "number";
 }
 
 /** `cond` within `scope`, when there is one. */
 function within(cond: SQL | undefined, scope: SQL | undefined): SQL | undefined {
   return scope === undefined ? cond : and(cond, scope);
-}
-
-function addId(set: Set<string | number | bigint>, v: unknown): void {
-  if (v === null || v === undefined) return;
-  // Keep bigint AS bigint — Number(bigint) silently loses precision above
-  // 2^53, so a field.long id could round to a DIFFERENT row's key. Drizzle
-  // binds bigint params natively; the driver never needed the narrowing.
-  if (typeof v === "number" || typeof v === "string" || typeof v === "bigint") set.add(v);
 }
 
 /**

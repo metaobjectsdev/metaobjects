@@ -207,7 +207,7 @@ public class TphM2mRoutesTests
         Assert.Contains("return Results.Ok(new System.Collections.Generic.List<BridgeAuth>());", mount);
         // Defect B — the self-join TARGET is the same subtype, which has no DbSet of its
         // own: the related rows must be loaded through the BASE DbSet, narrowed.
-        Assert.Contains("await db.Auths.OfType<BridgeAuth>().AsNoTracking()", mount);
+        Assert.Contains("db.Auths.OfType<BridgeAuth>().AsNoTracking()", mount);
         Assert.DoesNotContain("db.BridgeAuths", mount);
     }
 
@@ -282,7 +282,7 @@ public class TphM2mRoutesTests
         Assert.DoesNotContain(".OfType<Payer>()", mount);
         Assert.DoesNotContain("AnyAsync(x => x.Id == id))", mount);
         // Defect B — the target IS a subtype, so it must bind through the base + OfType.
-        Assert.Contains("await db.Auths.OfType<BridgeAuth>().AsNoTracking()", mount);
+        Assert.Contains("db.Auths.OfType<BridgeAuth>().AsNoTracking()", mount);
         Assert.DoesNotContain("db.BridgeAuths", mount);
     }
 

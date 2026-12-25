@@ -365,6 +365,12 @@ pub fn page_limit(limit: Option<u64>, default: u64, max: Option<u64>) -> Result<
     }
 }
 
+/// The fetch size of a many-to-many list: the caller's `limit` (refused above `max`),
+/// or `max + 1` when unbounded so the service refuses sets above `max` without loading them all.
+pub fn m2m_limit(limit: Option<u64>, max: u64) -> Result<u64, ServiceError> {
+    page_limit(limit, max.saturating_add(1), Some(max))
+}
+
 // ---- lifecycles --------------------------------------------------------------------------
 
 /// Whether `state` (a row's lifecycle field, an `Option` of the state or the state) is one of

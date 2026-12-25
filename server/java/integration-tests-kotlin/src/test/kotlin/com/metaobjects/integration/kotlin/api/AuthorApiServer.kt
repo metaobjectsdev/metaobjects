@@ -146,7 +146,8 @@ class AuthorApiServer(private val pg: PostgresContainer) : AutoCloseable {
         }
         val limit = qs["limit"]?.toIntOrNull()
         if (limit != null && limit > 1000) {
-            sendJson(exchange, 400, mapOf("error" to "limit_too_large", "maxLimit" to 1000))
+            sendJson(exchange, 400, mapOf("error" to "limit_too_large", "maxLimit" to 1000,
+                "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."))
             return
         }
         val offset = qs["offset"]?.toLongOrNull() ?: 0L

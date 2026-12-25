@@ -34,11 +34,11 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { pgTable, bigint, integer, varchar, bigserial, primaryKey } from "drizzle-orm/pg-core";
 import { mountM2mRoute } from "@metaobjectsdev/runtime-ts/drizzle-fastify";
 import { bigintAsNumberTypes } from "./pg-bigint-number-types.ts";
-import { seedM2m, type M2mSeed } from "./api-contract-m2m-generated-server.ts";
+import { seedM2m, type ExtraPostTags, type M2mSeed } from "./api-contract-m2m-generated-server.ts";
 
 export interface M2mServerHandle {
   baseUrl: string;
-  applySeed(seed: M2mSeed): Promise<void>;
+  applySeed(seed: M2mSeed, extraPostTags?: ExtraPostTags): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -168,7 +168,7 @@ export async function startM2mServer(connectionUri: string): Promise<M2mServerHa
 
   return {
     baseUrl,
-    applySeed: async (seed: M2mSeed) => { await seedM2m(connectionUri, seed); },
+    applySeed: async (seed: M2mSeed, extraPostTags?: ExtraPostTags) => { await seedM2m(connectionUri, seed, extraPostTags); },
     close: async () => { await fastify.close(); await pool.end(); },
   };
 }

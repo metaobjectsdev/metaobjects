@@ -24,6 +24,9 @@ public sealed record ApiRequest(
     // `rawBody`: sent byte-for-byte as application/json (how a scenario sends a body that is not JSON).
     string? RawBody = null);
 
+/// <summary>Optional M:N bulk seed block (<c>setup.extraPostTags</c>).</summary>
+public sealed record ExtraPostTagsSetup(long PostId, int Count);
+
 /// <summary>A scenario file (one <c>*.yaml</c> under <c>scenarios/</c>).</summary>
 public sealed record ApiScenario(
     string Name,
@@ -31,7 +34,8 @@ public sealed record ApiScenario(
     string SourcePath,
     bool Truncate,                                  // true when setup.truncate is set
     IReadOnlyList<ApiRequest> Requests,
-    IReadOnlyList<string>? Engines = null)          // `engines:` — EXACT when present; null = every engine the lane has
+    IReadOnlyList<string>? Engines = null,          // `engines:` — EXACT when present; null = every engine the lane has
+    ExtraPostTagsSetup? ExtraPostTags = null)       // optional bulk M:N seed for pagination/ceiling scenarios
 {
     /// <summary>The engine names a scenario file may list.</summary>
     public static readonly IReadOnlyList<string> KnownEngines = ["postgres", "mysql", "sqlite", "d1"];
@@ -81,9 +85,16 @@ public static class ApiContractScenarioLoader
         var root = (Dictionary<string, object?>)YamlToObject(rootNode)!;
 
         bool truncate = false;
+        ExtraPostTagsSetup? extraPostTags = null;
         if (root.TryGetValue("setup", out var setupObj) && setupObj is Dictionary<string, object?> setup)
         {
             if (setup.TryGetValue("truncate", out var t) && t is bool b) truncate = b;
+            if (setup.TryGetValue("extraPostTags", out var eptObj) && eptObj is Dictionary<string, object?> ept)
+            {
+                long postId = Convert.ToInt64(ept["postId"]);
+                int count = Convert.ToInt32(ept["count"]);
+                extraPostTags = new ExtraPostTagsSetup(postId, count);
+            }
         }
 
         var requests = new List<ApiRequest>();
@@ -116,7 +127,8 @@ public static class ApiContractScenarioLoader
             SourcePath: yamlPath,
             Truncate: truncate,
             Requests: requests,
-            Engines: engines);
+            Engines: engines,
+            ExtraPostTags: extraPostTags);
     }
 
     private static ApiRequest ParseRequest(Dictionary<string, object?> r, string yamlPath)

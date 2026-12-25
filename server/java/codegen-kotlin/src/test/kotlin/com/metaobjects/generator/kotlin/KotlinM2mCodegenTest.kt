@@ -106,8 +106,8 @@ class KotlinM2mCodegenTest {
         // Source URL segment is the entity name pluralized (Post -> posts), per the contract.
         assertTrue("@RequestMapping(\"/api/posts\")" in src, "expected /api/posts route base; saw:\n$src")
         assertTrue("@GetMapping(\"/{id}/tags\")" in src, "expected @GetMapping(\"/{id}/tags\"); saw:\n$src")
-        assertTrue("fun tags(@PathVariable id: Long): ResponseEntity<List<Tag>>" in src,
-            "expected tags() traversal handler returning List<Tag>; saw:\n$src")
+        assertTrue("fun tags(@PathVariable id: Long, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?): ResponseEntity<Any>" in src,
+            "expected tags() traversal handler with limit/offset; saw:\n$src")
         assertTrue("PostTable.tagsQuery(id)" in src, "expected delegation to PostTable.tagsQuery(id); saw:\n$src")
     }
 
@@ -129,10 +129,10 @@ class KotlinM2mCodegenTest {
         // Source URL segment Person -> persons (per the contract, NOT the physical @table "people").
         assertTrue("@RequestMapping(\"/api/persons\")" in src, "expected /api/persons route base; saw:\n$src")
         assertTrue("@GetMapping(\"/{id}/following\")" in src, "expected /{id}/following; saw:\n$src")
-        assertTrue("fun following(@PathVariable id: Long): ResponseEntity<List<Person>>" in src,
+        assertTrue("fun following(@PathVariable id: Long, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?): ResponseEntity<Any>" in src,
             "expected following() handler; saw:\n$src")
         assertTrue("@GetMapping(\"/{id}/friends\")" in src, "expected /{id}/friends; saw:\n$src")
-        assertTrue("fun friends(@PathVariable id: Long): ResponseEntity<List<Person>>" in src,
+        assertTrue("fun friends(@PathVariable id: Long, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?): ResponseEntity<Any>" in src,
             "expected friends() handler; saw:\n$src")
     }
 

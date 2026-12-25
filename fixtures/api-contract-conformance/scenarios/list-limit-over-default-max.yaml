@@ -20,3 +20,4 @@ requests:
         equals:
           error: "limit_too_large"
           maxLimit: 1000
+          message: "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."

@@ -113,8 +113,7 @@ public class ApiSettingsTests
     {
         var src = Routes(null);
         Assert.Contains("UnknownFieldCheck.Reject(", src);
-        Assert.Contains("limit_too_large", src);
-        Assert.Contains("maxLimit = 1000", src);
+        Assert.Contains("RouteErrors.LimitTooLarge(1000)", src);
         Assert.Contains("var __take = 50;", src);
     }
 
@@ -124,7 +123,7 @@ public class ApiSettingsTests
         var src = Routes(new ApiSettings(new ApiPagination(2, 4), UnknownFieldsMode.Drop));
         Assert.DoesNotContain("UnknownFieldCheck", src);
         Assert.DoesNotContain("KnownFields", src);
-        Assert.Contains("limit_too_large", src);
+        Assert.Contains("RouteErrors.LimitTooLarge(4)", src);
         Assert.Contains("var __take = 2;", src);
     }
 

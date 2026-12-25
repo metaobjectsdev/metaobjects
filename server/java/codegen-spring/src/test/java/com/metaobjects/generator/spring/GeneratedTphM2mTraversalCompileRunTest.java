@@ -320,22 +320,22 @@ public class GeneratedTphM2mTraversalCompileRunTest {
 
     @SuppressWarnings("unchecked")
     private static List<Object> invokeFinder(Object repo, String finder, long sourceId) throws Exception {
-        Method m = repo.getClass().getMethod(finder, Long.class);
-        return (List<Object>) m.invoke(repo, sourceId);
+        Method m = repo.getClass().getMethod(finder, Long.class, int.class, int.class);
+        return (List<Object>) m.invoke(repo, sourceId, 1001, 0);
     }
 
-    /** Invoke a widened (target-subtype-carrying) M:N finder: {@code (Long, String)}. */
+    /** Invoke a widened (target-subtype-carrying) M:N finder: {@code (Long, String, int, int)}. */
     @SuppressWarnings("unchecked")
     private static List<Object> invokeFinderWithSubtype(
             Object repo, String finder, long sourceId, String targetSubtype) throws Exception {
-        Method m = repo.getClass().getMethod(finder, Long.class, String.class);
-        return (List<Object>) m.invoke(repo, sourceId, targetSubtype);
+        Method m = repo.getClass().getMethod(finder, Long.class, String.class, int.class, int.class);
+        return (List<Object>) m.invoke(repo, sourceId, targetSubtype, 1001, 0);
     }
 
-    /** Invoke a generated controller's M:N handler ({@code ResponseEntity<List<Dto>> x(Long)}). */
+    /** Invoke a generated controller's M:N handler ({@code ResponseEntity<?> x(Long, String, String)}). */
     private static ResponseEntity<?> invokeControllerFinder(Object controller, String finder, long sourceId) throws Exception {
-        Method m = controller.getClass().getMethod(finder, Long.class);
-        return (ResponseEntity<?>) m.invoke(controller, sourceId);
+        Method m = controller.getClass().getMethod(finder, Long.class, String.class, String.class);
+        return (ResponseEntity<?>) m.invoke(controller, sourceId, null, null);
     }
 
     /** Assert the multiset of {@code name} record-components matches, order-insensitive. */
@@ -432,16 +432,16 @@ public class GeneratedTphM2mTraversalCompileRunTest {
             }
 
             // Rule (a): base-declared "tags" — no discriminator check, every row qualifies.
-            @Override public List<TagDto> findTags(Long sourceId) {
+            @Override public List<TagDto> findTags(Long sourceId, int limit, int offset) {
                 return tagsFor(sourceId);
             }
 
             // Rule (b)+(c): subtype-scoped "tags" — verify sourceId names a Bridge row first.
-            @Override public List<TagDto> findTagsForBridge(Long sourceId) {
+            @Override public List<TagDto> findTagsForBridge(Long sourceId, int limit, int offset) {
                 return isType(sourceId, "Bridge") ? tagsFor(sourceId) : List.of();
             }
 
-            @Override public List<TagDto> findTagsForCoupon(Long sourceId) {
+            @Override public List<TagDto> findTagsForCoupon(Long sourceId, int limit, int offset) {
                 return isType(sourceId, "Coupon") ? tagsFor(sourceId) : List.of();
             }
 
@@ -454,7 +454,7 @@ public class GeneratedTphM2mTraversalCompileRunTest {
             // (FW-8 follow-up); this impl does not filter on it (that is proven separately by
             // FilteringAuthRepository below) — it is accepted here purely to satisfy the widened
             // interface.
-            @Override public List<BridgeAuthDto> findLinkedAuthsForBridge(Long sourceId, String targetSubtype) {
+            @Override public List<BridgeAuthDto> findLinkedAuthsForBridge(Long sourceId, String targetSubtype, int limit, int offset) {
                 if (!isType(sourceId, "Bridge")) return List.of();
                 List<JunctionRow> matched = new ArrayList<>();
                 for (JunctionRow jr : authLinks)
@@ -544,14 +544,14 @@ public class GeneratedTphM2mTraversalCompileRunTest {
                     authTags.add(new JunctionRow(asLong(r.get("authId")), asLong(r.get("tagId"))));
             }
 
-            @Override public List<TagDto> findTags(Long sourceId) { return tagsFor(sourceId); }
+            @Override public List<TagDto> findTags(Long sourceId, int limit, int offset) { return tagsFor(sourceId); }
 
             // BUG: a copy-paste of findTags — no discriminator check. A conforming consumer
             // must not ship this, but nothing except the generated controller's own gate
             // stops it from doing so and still passing every OTHER test.
-            @Override public List<TagDto> findTagsForBridge(Long sourceId) { return tagsFor(sourceId); }
-            @Override public List<TagDto> findTagsForCoupon(Long sourceId) { return tagsFor(sourceId); }
-            @Override public List<BridgeAuthDto> findLinkedAuthsForBridge(Long sourceId, String targetSubtype) { return List.of(); }
+            @Override public List<TagDto> findTagsForBridge(Long sourceId, int limit, int offset) { return tagsFor(sourceId); }
+            @Override public List<TagDto> findTagsForCoupon(Long sourceId, int limit, int offset) { return tagsFor(sourceId); }
+            @Override public List<BridgeAuthDto> findLinkedAuthsForBridge(Long sourceId, String targetSubtype, int limit, int offset) { return List.of(); }
 
             private List<TagDto> tagsFor(Long sourceId) {
                 List<JunctionRow> matched = new ArrayList<>();
@@ -629,14 +629,14 @@ public class GeneratedTphM2mTraversalCompileRunTest {
                     authLinks.add(new JunctionRow(asLong(r.get("fromAuthId")), asLong(r.get("toAuthId"))));
             }
 
-            @Override public List<TagDto> findTags(Long sourceId) { return List.of(); }
-            @Override public List<TagDto> findTagsForBridge(Long sourceId) { return List.of(); }
-            @Override public List<TagDto> findTagsForCoupon(Long sourceId) { return List.of(); }
+            @Override public List<TagDto> findTags(Long sourceId, int limit, int offset) { return List.of(); }
+            @Override public List<TagDto> findTagsForBridge(Long sourceId, int limit, int offset) { return List.of(); }
+            @Override public List<TagDto> findTagsForCoupon(Long sourceId, int limit, int offset) { return List.of(); }
 
             // The load-bearing method: filters the joined targets down to rows whose OWN
             // discriminator matches the literal the generated controller now hands in —
             // excluding a same-table sibling the junction FK alone cannot distinguish.
-            @Override public List<BridgeAuthDto> findLinkedAuthsForBridge(Long sourceId, String targetSubtype) {
+            @Override public List<BridgeAuthDto> findLinkedAuthsForBridge(Long sourceId, String targetSubtype, int limit, int offset) {
                 if (!isType(sourceId, "Bridge")) return List.of();
                 List<JunctionRow> matched = new ArrayList<>();
                 for (JunctionRow jr : authLinks)

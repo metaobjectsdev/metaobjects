@@ -25,7 +25,7 @@ public sealed class ApiContractM2mConformanceTest
         var scenario = ApiContractScenarioLoader.LoadScenario(scenarioPath);
         await using var pg = await PostgresContainer.StartAsync();
         await using var server = await M2mReferenceServer.StartAsync(pg);
-        await server.ApplySeedAsync();
+        await server.ApplySeedAsync(scenario.ExtraPostTags);
         await RunAsync(scenario, server.BaseUrl);
     }
 
@@ -36,7 +36,7 @@ public sealed class ApiContractM2mConformanceTest
         var scenario = ApiContractScenarioLoader.LoadScenario(scenarioPath);
         await using var pg = await PostgresContainer.StartAsync();
         await using var server = await M2mGeneratedServerFactory.StartAsync(pg);
-        await server.ApplySeedAsync();
+        await server.ApplySeedAsync(scenario.ExtraPostTags);
         await RunAsync(scenario, server.BaseUrl);
     }
 

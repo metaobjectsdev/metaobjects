@@ -78,7 +78,8 @@ fn names_the_generated_code_also_wants_still_build() {
         "{client}"
     );
     assert!(
-        client.contains("pub async fn delete_of(&self, id: &str)"),
+        client.contains("pub async fn delete_of(")
+            && client.contains("query: &meta_client::RelatedQuery"),
         "{client}"
     );
     assert!(

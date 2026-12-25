@@ -22,6 +22,21 @@ public static class RouteErrors
     /// <summary>The wire code of a path id the key cannot hold.</summary>
     public const string InvalidIdCode = "invalid_id";
 
+    /// <summary>The wire code of a <c>limit</c> or unbounded M:N result set above the configured maximum.</summary>
+    public const string LimitTooLargeCode = "limit_too_large";
+
+    /// <summary>The user-facing explanation carried by every <c>limit_too_large</c> 400 across every list route.</summary>
+    public static string LimitTooLargeMessage(long maxLimit) =>
+        $"At most {maxLimit} rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.";
+
+    /// <summary><c>400 {"error": "limit_too_large", "maxLimit": N, "message": "..."}</c>.</summary>
+    public static IResult LimitTooLarge(long maxLimit) => Results.BadRequest(new Dictionary<string, object?>
+    {
+        ["error"] = LimitTooLargeCode,
+        ["maxLimit"] = maxLimit,
+        ["message"] = LimitTooLargeMessage(maxLimit),
+    });
+
     /// <summary><c>400 {"error": "invalid_json"}</c>.</summary>
     public static IResult InvalidJson() => Results.BadRequest(new Dictionary<string, object?> { ["error"] = InvalidJsonCode });
 

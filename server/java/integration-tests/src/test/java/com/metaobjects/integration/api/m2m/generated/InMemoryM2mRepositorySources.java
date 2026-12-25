@@ -85,32 +85,32 @@ final class InMemoryM2mRepositorySources {
                     postReviewers.add(new JunctionRow(asLong(r.get("postId")), asLong(r.get("accountId"))));
             }
 
-            @Override public List<TagDto> findTags(Long sourceId) {
-                // hetero: junction filtered to sourceField (postId) = sourceId.
+            @Override public List<TagDto> findTags(Long sourceId, int limit, int offset) {
+                if (limit <= 0) return List.of();
                 List<JunctionRow> matched = new ArrayList<>();
                 for (JunctionRow jr : postTags)
                     if (M2mJoinResolver.keyEquals(jr.sourceKey(), sourceId)) matched.add(jr);
-                List<Object> ids = M2mJoinResolver.relatedKeys(sourceId, matched, false);
+                java.util.Set<Object> ids = new java.util.HashSet<>(M2mJoinResolver.relatedKeys(sourceId, matched, false));
                 List<TagDto> out = new ArrayList<>();
-                for (Object id : ids)
-                    for (TagDto t : tags)
-                        if (M2mJoinResolver.keyEquals(t.id(), id)) out.add(t);
-                return out;
+                for (TagDto t : tags)
+                    if (ids.contains(t.id())) out.add(t);
+                out.sort(java.util.Comparator.comparing(TagDto::id));
+                if (offset >= out.size()) return List.of();
+                return List.copyOf(out.subList(offset, Math.min(out.size(), offset + limit)));
             }
 
-            @Override public List<MemberAccountDto> findReviewers(Long sourceId, String targetSubtype) {
-                // FW-8 target side: post_reviewers deliberately links some posts to a Guest
-                // account too (a same-table sibling) — `members` above already excludes every
-                // row whose kind != targetSubtype, so a Guest id never surfaces here.
+            @Override public List<MemberAccountDto> findReviewers(Long sourceId, String targetSubtype, int limit, int offset) {
+                if (limit <= 0) return List.of();
                 List<JunctionRow> matched = new ArrayList<>();
                 for (JunctionRow jr : postReviewers)
                     if (M2mJoinResolver.keyEquals(jr.sourceKey(), sourceId)) matched.add(jr);
-                List<Object> ids = M2mJoinResolver.relatedKeys(sourceId, matched, false);
+                java.util.Set<Object> ids = new java.util.HashSet<>(M2mJoinResolver.relatedKeys(sourceId, matched, false));
                 List<MemberAccountDto> out = new ArrayList<>();
-                for (Object id : ids)
-                    for (MemberAccountDto a : members)
-                        if (M2mJoinResolver.keyEquals(a.id(), id)) out.add(a);
-                return out;
+                for (MemberAccountDto a : members)
+                    if (ids.contains(a.id())) out.add(a);
+                out.sort(java.util.Comparator.comparing(MemberAccountDto::id));
+                if (offset >= out.size()) return List.of();
+                return List.copyOf(out.subList(offset, Math.min(out.size(), offset + limit)));
             }
 
             private static Long asLong(Object o) { return o == null ? null : ((Number) o).longValue(); }
@@ -154,29 +154,30 @@ final class InMemoryM2mRepositorySources {
                     friendships.add(new JunctionRow(asLong(r.get("personAId")), asLong(r.get("personBId"))));
             }
 
-            @Override public List<PersonDto> findFollowing(Long sourceId) {
-                // directed self-join: junction filtered to sourceField (followerId) = sourceId.
+            @Override public List<PersonDto> findFollowing(Long sourceId, int limit, int offset) {
                 List<JunctionRow> matched = new ArrayList<>();
                 for (JunctionRow jr : follows)
                     if (M2mJoinResolver.keyEquals(jr.sourceKey(), sourceId)) matched.add(jr);
-                return loadPeople(M2mJoinResolver.relatedKeys(sourceId, matched, false));
+                return loadPeople(M2mJoinResolver.relatedKeys(sourceId, matched, false), limit, offset);
             }
 
-            @Override public List<PersonDto> findFriends(Long sourceId) {
-                // symmetric self-join: junction filtered to sourceField = id OR targetField = id.
+            @Override public List<PersonDto> findFriends(Long sourceId, int limit, int offset) {
                 List<JunctionRow> matched = new ArrayList<>();
                 for (JunctionRow jr : friendships)
                     if (M2mJoinResolver.keyEquals(jr.sourceKey(), sourceId)
                             || M2mJoinResolver.keyEquals(jr.targetKey(), sourceId)) matched.add(jr);
-                return loadPeople(M2mJoinResolver.relatedKeys(sourceId, matched, true));
+                return loadPeople(M2mJoinResolver.relatedKeys(sourceId, matched, true), limit, offset);
             }
 
-            private List<PersonDto> loadPeople(List<Object> ids) {
+            private List<PersonDto> loadPeople(List<Object> ids, int limit, int offset) {
+                if (limit <= 0) return List.of();
+                java.util.Set<Object> idSet = new java.util.HashSet<>(ids);
                 List<PersonDto> out = new ArrayList<>();
-                for (Object id : ids)
-                    for (PersonDto p : people)
-                        if (M2mJoinResolver.keyEquals(p.id(), id)) out.add(p);
-                return out;
+                for (PersonDto p : people)
+                    if (idSet.contains(p.id())) out.add(p);
+                out.sort(java.util.Comparator.comparing(PersonDto::id));
+                if (offset >= out.size()) return List.of();
+                return List.copyOf(out.subList(offset, Math.min(out.size(), offset + limit)));
             }
 
             private static Long asLong(Object o) { return o == null ? null : ((Number) o).longValue(); }
@@ -235,27 +236,29 @@ final class InMemoryM2mRepositorySources {
             }
 
             // --- M:N: rule (a), base-declared, whole-table (no subtype gate) ---
-            @Override public List<TagDto> findBadges(Long sourceId) { return joinTags(sourceId, badgesJunction); }
+            @Override public List<TagDto> findBadges(Long sourceId, int limit, int offset) { return joinTags(sourceId, badgesJunction, limit, offset); }
 
             // --- M:N: rule (b)/(c), per-subtype — the GENERATED AccountController already
             // verifies sourceId names a row of this subtype (via findByIdAndType) BEFORE ever
             // calling these, so no membership re-check is needed here (belt-and-braces was
             // deliberately left to the controller, not duplicated in every finder body). ---
-            @Override public List<TagDto> findBadgesForMember(Long sourceId) { return joinTags(sourceId, badgesJunction); }
-            @Override public List<TagDto> findBadgesForGuest(Long sourceId) { return joinTags(sourceId, badgesJunction); }
-            @Override public List<TagDto> findScopesForMember(Long sourceId) { return joinTags(sourceId, scopesJunction); }
-            @Override public List<TagDto> findInterestsForMember(Long sourceId) { return joinTags(sourceId, interestsJunction); }
+            @Override public List<TagDto> findBadgesForMember(Long sourceId, int limit, int offset) { return joinTags(sourceId, badgesJunction, limit, offset); }
+            @Override public List<TagDto> findBadgesForGuest(Long sourceId, int limit, int offset) { return joinTags(sourceId, badgesJunction, limit, offset); }
+            @Override public List<TagDto> findScopesForMember(Long sourceId, int limit, int offset) { return joinTags(sourceId, scopesJunction, limit, offset); }
+            @Override public List<TagDto> findInterestsForMember(Long sourceId, int limit, int offset) { return joinTags(sourceId, interestsJunction, limit, offset); }
 
-            private List<TagDto> joinTags(Long sourceId, List<JunctionRow> junction) {
+            private List<TagDto> joinTags(Long sourceId, List<JunctionRow> junction, int limit, int offset) {
+                if (limit <= 0) return List.of();
                 List<JunctionRow> matched = new ArrayList<>();
                 for (JunctionRow jr : junction)
                     if (M2mJoinResolver.keyEquals(jr.sourceKey(), sourceId)) matched.add(jr);
-                List<Object> ids = M2mJoinResolver.relatedKeys(sourceId, matched, false);
+                java.util.Set<Object> ids = new java.util.HashSet<>(M2mJoinResolver.relatedKeys(sourceId, matched, false));
                 List<TagDto> out = new ArrayList<>();
-                for (Object id : ids)
-                    for (TagDto t : tags)
-                        if (M2mJoinResolver.keyEquals(t.id(), id)) out.add(t);
-                return out;
+                for (TagDto t : tags)
+                    if (ids.contains(t.id())) out.add(t);
+                out.sort(java.util.Comparator.comparing(TagDto::id));
+                if (offset >= out.size()) return List.of();
+                return List.copyOf(out.subList(offset, Math.min(out.size(), offset + limit)));
             }
 
             private static Long asLong(Object o) { return o == null ? null : ((Number) o).longValue(); }

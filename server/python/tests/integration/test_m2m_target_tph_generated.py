@@ -173,12 +173,14 @@ class _SponsorRepo:
         raise NotImplementedError
 
     # --- FW-8 follow-up generated M:N seam ---
-    def find_related_bridgeAuths(self, id: int, target_subtype: str) -> list[Any]:
+    def find_related_bridgeAuths(
+        self, id: int, target_subtype: str, limit: int = 1001, offset: int = 0
+    ) -> list[Any]:
         auth_ids = {a for (s, a) in self._sponsor_auths if s == id}
         return [
             r for r in self._auths
             if r["id"] in auth_ids and r.get("type") == target_subtype
-        ]
+        ][offset : offset + limit]
 
 
 class _HostileSponsorRepo(_SponsorRepo):
@@ -190,9 +192,11 @@ class _HostileSponsorRepo(_SponsorRepo):
     relationship to Auth's discriminator at all) — this class exists to make
     that limitation concrete, not to be caught by the router."""
 
-    def find_related_bridgeAuths(self, id: int, target_subtype: str) -> list[Any]:
+    def find_related_bridgeAuths(
+        self, id: int, target_subtype: str, limit: int = 1001, offset: int = 0
+    ) -> list[Any]:
         auth_ids = {a for (s, a) in self._sponsor_auths if s == id}
-        return [r for r in self._auths if r["id"] in auth_ids]
+        return [r for r in self._auths if r["id"] in auth_ids][offset : offset + limit]
 
 
 def _build_app(repo_factory: type[_SponsorRepo] = _SponsorRepo) -> tuple[FastAPI, _SponsorRepo]:
@@ -291,9 +295,9 @@ def test_router_threads_the_correct_literal_even_when_repo_ignores_it() -> None:
     _seed(repo)
     original = repo.find_related_bridgeAuths
 
-    def spy(id: int, target_subtype: str) -> list[Any]:
+    def spy(id: int, target_subtype: str, limit: int = 1001, offset: int = 0) -> list[Any]:
         calls.append((id, target_subtype))
-        return original(id, target_subtype)
+        return original(id, target_subtype, limit, offset)
 
     repo.find_related_bridgeAuths = spy  # type: ignore[method-assign]
 

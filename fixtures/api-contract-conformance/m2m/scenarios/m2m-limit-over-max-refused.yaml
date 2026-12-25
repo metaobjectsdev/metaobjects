@@ -1,0 +1,32 @@
+name: m2m-limit-over-max-refused
+description: >
+  A many-to-many list is never silently cut. When a source has more than the
+  maximum related rows (1,001 > 1,000) and the caller sends no `limit`, the
+  route asks the store for one row past the maximum and refuses with 400
+  `limit_too_large`, naming the maximum, the paging parameters and the setting
+  that raises it. An explicit `limit` above the maximum answers the same 400.
+setup:
+  extraPostTags:
+    postId: 100
+    count: 1001
+requests:
+  - id: r1
+    method: GET
+    path: /api/posts/100/tags
+    expect:
+      status: 400
+      body:
+        equals:
+          error: "limit_too_large"
+          maxLimit: 1000
+          message: "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."
+  - id: r2
+    method: GET
+    path: /api/posts/100/tags?limit=1001
+    expect:
+      status: 400
+      body:
+        equals:
+          error: "limit_too_large"
+          maxLimit: 1000
+          message: "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."

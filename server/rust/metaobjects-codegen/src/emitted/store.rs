@@ -1399,14 +1399,20 @@ pub async fn get_for_update<T: DeserializeOwned, C: Conn + ?Sized>(
     }
 }
 
-/// The `target` rows related through `through` to the row whose key is `key`, in no order (a
-/// relationship is a set). A subtype target answers only its own rows.
+/// The `target` rows related through `through` to the row whose key is `key`, ordered by
+/// `target`'s primary key ascending and bounded by `limit` / `offset`. A subtype target answers
+/// only its own rows.
 pub async fn related<T: DeserializeOwned, C: Conn + ?Sized>(
     c: &mut C,
     target: &Table,
     through: &Through,
     key: impl Serialize,
+    limit: Option<u64>,
+    offset: Option<u64>,
 ) -> Result<Vec<T>, StoreError> {
+    if limit == Some(0) {
+        return Ok(Vec::new());
+    }
     let key = serde_json::to_value(key).map_err(|e| bad(target.object, e.to_string()))?;
     let target = target.reader();
     let engine = c.engine();
@@ -1415,8 +1421,9 @@ pub async fn related<T: DeserializeOwned, C: Conn + ?Sized>(
         Some(schema) => format!("{}.{}", quote(schema), quote(through.name)),
         None => quote(through.name),
     };
+    let pk_col = quote(target.key_column()?.column);
     let mut sql = select(engine, target);
-    sql.push(&format!(" WHERE {} IN (SELECT ", quote(target.key_column()?.column)));
+    sql.push(&format!(" WHERE {pk_col} IN (SELECT "));
     let param = |sql: &mut Sql| -> Result<(), StoreError> {
         let b = scalar_bind(engine, s.field, s.kind, &key)?;
         sql.param(b, s);
@@ -1442,6 +1449,16 @@ pub async fn related<T: DeserializeOwned, C: Conn + ?Sized>(
     }
     sql.push(")");
     scope(&mut sql, target, false)?;
+    sql.push(&format!(" ORDER BY {pk_col} ASC"));
+    match (limit, offset) {
+        (Some(l), Some(o)) => sql.push(&format!(" LIMIT {l} OFFSET {o}")),
+        (Some(l), None) => sql.push(&format!(" LIMIT {l}")),
+        (None, Some(o)) => sql.push(&match sql.engine {
+            Engine::Postgres => format!(" OFFSET {o}"),
+            Engine::Sqlite => format!(" LIMIT -1 OFFSET {o}"),
+        }),
+        (None, None) => {}
+    }
     let rows = c.rows(&sql.text, sql.binds, target.columns).await?;
     rows_into(target, rows)
 }

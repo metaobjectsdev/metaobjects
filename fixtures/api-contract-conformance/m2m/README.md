@@ -91,6 +91,10 @@ m2m/
     ├── m2m-hetero-traversal.yaml
     ├── m2m-directed-self-join-traversal.yaml
     ├── m2m-symmetric-self-join-traversal.yaml
+    ├── m2m-limit-at-max.yaml
+    ├── m2m-limit-over-max-refused.yaml
+    ├── m2m-limit-and-offset.yaml
+    ├── m2m-bad-limit.yaml
     ├── tph-m2m-base-declared-traversal.yaml
     ├── tph-m2m-subtype-declared-traversal.yaml
     ├── tph-m2m-abstract-mid-declared-traversal.yaml
@@ -98,6 +102,20 @@ m2m/
     ├── tph-m2m-cross-subtype-source-empty.yaml
     └── route-spelling-multiword-collection.yaml
 ```
+
+## Pagination and ceiling scenarios
+
+A many-to-many traversal route obeys the two list rules in `docs/features/api-contract.md`:
+every list has a limit, and no list is cut without a sign. With no `limit`, it answers the whole
+related set up to `api.pagination.maxLimit` (1,000 by default) and refuses above it with
+`400 limit_too_large` (naming the maximum, `?limit=`/`?offset=` paging, and
+`api.pagination.maxLimit`). It accepts `limit` and `offset` in a stable order (target primary key
+ascending), refuses `limit` above the maximum with the same `400 limit_too_large`, and refuses a
+malformed bound with `400 pagination.invalid_value`.
+
+To keep large row sets out of `seed.json`, the limit scenarios declare a `setup.extraPostTags`
+block (`{ postId, count }`). After applying `seed.json`, the runner inserts post `postId`,
+`count` tags with ids `1001..1000+count`, and `count` `post_tags` rows linking them.
 
 The junction FK columns are **derived** from each junction entity's two
 `identity.reference` children (the SSOT for FK direction) — the relationship

@@ -712,6 +712,7 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
   const deps = `${w.useType("ServiceDeps", indexSpecifier(ctx))}<A>`;
   const opOptions = `${w.useType("OpOptions", runtime)}<A>`;
   const opResult = w.useType("OpResult", runtime);
+  const listQueryInput = w.useType("ListQueryInput", runtime);
   const junction = w.use(ctx.collectionName(r.junction.name), modulesOf(path, r.junction, ctx).entity);
   const target = w.use(ctx.collectionName(r.target.name), modulesOf(path, r.target, ctx).entity);
   const targetRow = w.useType(r.target.name, modulesOf(path, r.target, ctx).contract);
@@ -730,6 +731,7 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
       `targetColumn: ${str(physicalColumn(r.junction, r.targetJoinField, ctx))},`,
       `targetPkColumn: ${str(physicalColumn(r.target, pkInfoOf(r.target)?.fieldName ?? "id", ctx))},`,
       `symmetric: ${r.symmetric},`,
+      ...paginationMembers(e.obj, ctx.loadedRoot),
       ...(r.targetDiscriminator === undefined
         ? []
         : [`targetDiscriminator: { column: ${str(physicalColumn(r.target, r.targetDiscriminator.field, ctx))}, value: ${str(r.targetDiscriminator.value)} },`]),
@@ -744,19 +746,20 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
     ";",
   );
   w.blank();
-  w.block(`export async function ${r.fn}<A>(deps: ${deps}, id: number | string, opts: ${opOptions} = {}): Promise<${opResult}<${targetRow}[]>> {`, () => {
+  w.block(`export async function ${r.fn}<A>(deps: ${deps}, id: number | string, opts: ${opOptions} = {}, query: ${listQueryInput} = {}): Promise<${opResult}<${targetRow}[]>> {`, () => {
     const scopes = [
       ...(r.junctionTenant === undefined ? [] : [`junction: ${tenantTerm(w, r.junctionTenant, junction, runtime, "read")}`]),
       ...(r.targetTenant === undefined ? [] : [`target: ${tenantTerm(w, r.targetTenant, target, runtime, "read")}`]),
     ];
+    const scopeArg = scopes.length === 0 ? "{}" : `{ ${scopes.join(", ")} }`;
     if (pkg.guarded || scopes.length > 0) {
       w.block(`return ${w.use("inReadScope", runtime)}(deps.db, opts.tx, async (db) => {`, () => {
         if (pkg.guarded) w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(r.permission)}, opts.actor, undefined, undefined, db);`);
         if (scopes.length > 0) emitRequireTenant(w, runtime);
-        w.line(`return (await ${w.use("m2mRelated", runtime)}(db, spec, id${scopes.length === 0 ? "" : `, { ${scopes.join(", ")} }`})) as ${targetRow}[];`);
+        w.line(`return (await ${w.use("m2mRelated", runtime)}(db, spec, id, ${scopeArg}, query)) as ${targetRow}[];`);
       }, "});");
     } else {
-      w.line(`return ${w.use("inReadScope", runtime)}(deps.db, opts.tx, async (db) => (await ${w.use("m2mRelated", runtime)}(db, spec, id)) as ${targetRow}[]);`);
+      w.line(`return ${w.use("inReadScope", runtime)}(deps.db, opts.tx, async (db) => (await ${w.use("m2mRelated", runtime)}(db, spec, id, {}, query)) as ${targetRow}[]);`);
     }
   });
   return w.toString();
@@ -1208,8 +1211,8 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
       for (const r of e.relations) {
         w.use(r.fn, withExtIfRelative(`./${r.fn}`, ctx.extStyle));
         const targetRow = w.useType(r.target.name, modulesOf(path, r.target, ctx).contract);
-        w.line(`${r.fn}(id: number | string, opts?: ${opOptions}): Promise<${opResult}<${targetRow}[]>>;`);
-        calls.push(`${r.fn}: (id, opts) => ${r.fn}(deps, id, opts),`);
+        w.line(`${r.fn}(id: number | string, opts?: ${opOptions}, query?: ${w.useType("ListQueryInput", runtime)}): Promise<${opResult}<${targetRow}[]>>;`);
+        calls.push(`${r.fn}: (id, opts, query) => ${r.fn}(deps, id, opts, query),`);
       }
       for (const c of e.commands) {
         w.use(c.fn, withExtIfRelative(`./${c.fn}`, ctx.extStyle));
@@ -1479,7 +1482,7 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
         for (const r of e.relations) {
           const relWire = w.use(wireMapperName(r.fn), serviceIndex);
           w.line(
-            `${app}.get<${params}>(${str(`${e.path}/:id/${r.name}`)}, ro, async (req, reply) => ${send}(reply, await service.${r.fn}(req.params.id, await actorOf(req)), 200, (rows) => rows.map(${relWire})));`,
+            `${app}.get<${params}>(${str(`${e.path}/:id/${r.name}`)}, ro, async (req, reply) => ${send}(reply, await service.${r.fn}(req.params.id, await actorOf(req), ${parseQuery}(${rawQuery}(req.raw.url))), 200, (rows) => rows.map(${relWire})));`,
           );
         }
       }
@@ -1639,7 +1642,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
         const path = `${itemPath}/${r.name}`;
         const relWire = w.use(wireMapperName(r.fn), serviceIndex);
         route(path, () =>
-          w.line(`app.get(${at(path)}, ${guard}(async (c) => ${send}(c, await service.${r.fn}(${id}, await actorOf(c)), 200, (rows) => rows.map(${relWire}))));`),
+          w.line(`app.get(${at(path)}, ${guard}(async (c) => ${send}(c, await service.${r.fn}(${id}, await actorOf(c), ${parseQuery}(${rawQuery}(c.req.url))), 200, (rows) => rows.map(${relWire}))));`),
         );
       }
     }

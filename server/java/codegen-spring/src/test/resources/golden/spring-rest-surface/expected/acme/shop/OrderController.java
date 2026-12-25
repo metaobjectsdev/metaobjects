@@ -83,7 +83,7 @@ public class OrderController {
             return ResponseEntity.badRequest().body(Map.of("error", "pagination.invalid_value", "param", "limit", "value", String.valueOf(limit), "expected", "a non-negative integer (0 or more)"));
         }
         if (limit != null && limit > 1000) {
-            return ResponseEntity.badRequest().body(Map.of("error", "limit_too_large", "maxLimit", 1000));
+            return ResponseEntity.badRequest().body(Map.of("error", "limit_too_large", "maxLimit", 1000, "message", "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."));
         }
         int actualLimit = limit != null ? limit : 50;
         int actualOffset = offset != null ? offset : 0;
@@ -200,8 +200,35 @@ public class OrderController {
     }
 
     @GetMapping("/{id}/tags")
-    public ResponseEntity<List<TagDto>> findTags(@PathVariable Long id) {
-        return ResponseEntity.ok(repository.findTags(id));
+    public ResponseEntity<?> findTags(@PathVariable Long id, @RequestParam(required = false) String limit, @RequestParam(required = false) String offset) {
+        Integer requestedLimit = null;
+        if (limit != null) {
+            Long parsed = parseBound(limit, 0);
+            if (parsed == null) {
+                return ResponseEntity.badRequest().body(Map.of("error", "pagination.invalid_value", "param", "limit", "value", limit, "expected", "a non-negative integer (0 or more)"));
+            }
+            if (parsed > 1000) {
+                return ResponseEntity.badRequest().body(Map.of("error", "limit_too_large", "maxLimit", 1000, "message", "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."));
+            }
+            requestedLimit = (int) Math.min(parsed, Integer.MAX_VALUE);
+        }
+        int actualOffset = 0;
+        if (offset != null) {
+            Long parsed = parseBound(offset, 0);
+            if (parsed == null) {
+                return ResponseEntity.badRequest().body(Map.of("error", "pagination.invalid_value", "param", "offset", "value", offset, "expected", "a non-negative integer (0 or more)"));
+            }
+            actualOffset = (int) Math.min(parsed, Integer.MAX_VALUE);
+        }
+        if (requestedLimit != null && requestedLimit == 0) {
+            return ResponseEntity.ok(List.of());
+        }
+        int fetchLimit = requestedLimit != null ? requestedLimit : 1001;
+        List<TagDto> rows = repository.findTags(id, fetchLimit, actualOffset);
+        if (requestedLimit == null && rows.size() > 1000) {
+            return ResponseEntity.badRequest().body(Map.of("error", "limit_too_large", "maxLimit", 1000, "message", "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."));
+        }
+        return ResponseEntity.ok(rows);
     }
 
     private static OrderRepository.SortClause parseSort(String raw) {
@@ -211,5 +238,15 @@ public class OrderController {
             : SORT_DEFAULT_ORDER.getOrDefault(parts[0], "asc");
         if (!dir.equals("asc") && !dir.equals("desc")) return null;
         return new OrderRepository.SortClause(parts[0], dir);
+    }
+
+    /** A page bound as an integer of at least {@code min}, or null when it is not one. */
+    private static Long parseBound(String raw, long min) {
+        try {
+            long n = Long.parseLong(raw);
+            return n >= min ? n : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }
