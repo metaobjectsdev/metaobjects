@@ -1,9 +1,10 @@
 import { describe, test, expect, afterAll, afterEach, spyOn } from "bun:test";
+import { existsSync } from "node:fs";
 import { chmod, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "kysely";
-import { describeDatabaseTarget, migrateCommand } from "../src/commands/migrate.js";
+import { describeDatabaseTarget, formatUpgradeCommand, migrateCommand } from "../src/commands/migrate.js";
 import { buildKyselyFromUrl } from "../src/lib/kysely.js";
 import { log } from "../src/lib/log.js";
 
@@ -60,17 +61,80 @@ describe("describeDatabaseTarget", () => {
   });
 });
 
+describe("formatUpgradeCommand", () => {
+  test("prints redacted --db URLs as --db <url> and carries --dialect and --out-dir", () => {
+    expect(
+      formatUpgradeCommand(
+        {
+          databaseUrl: "postgres://alice:secret@db1/shop",
+          databaseUrlSource: "--db",
+          cliDialect: "postgres",
+          cliOutDir: "./db/migrations",
+        },
+        "postgres://alice:***@db1/shop",
+      ),
+    ).toBe("meta migrate apply-pending --db <url> --dialect postgres --out-dir ./db/migrations");
+
+    expect(
+      formatUpgradeCommand(
+        {
+          databaseUrl: "postgres://db1/shop",
+          databaseUrlSource: "--db",
+          cliDialect: undefined,
+          cliOutDir: undefined,
+        },
+        "postgres://db1/shop",
+      ),
+    ).toBe("meta migrate apply-pending --db postgres://db1/shop");
+
+    expect(
+      formatUpgradeCommand(
+        {
+          databaseUrl: "postgres://alice:secret@db1/shop",
+          databaseUrlSource: "DATABASE_URL",
+          cliDialect: undefined,
+          cliOutDir: "./custom/mig",
+        },
+        "postgres://alice:***@db1/shop",
+      ),
+    ).toBe("meta migrate apply-pending --out-dir ./custom/mig");
+  });
+});
+
 describe("meta migrate status (sqlite)", () => {
-  test("behind on a fresh DB exits 1, lists pending, names DB and source, and writes nothing", async () => {
+  test("behind on a non-existent SQLite file exits 1, lists pending, says file does not exist yet, and creates no file", async () => {
     const root = await projectWithMigrations();
-    const db = join(root, "t.db");
+    const db = join(root, "does-not-exist.db");
+    const customMig = join(root, ".metaobjects", "migrations");
+    const code = await migrateCommand(
+      ["status", "--db", `file:${db}`, "--dialect", "sqlite", "--out-dir", customMig],
+      root,
+    );
+    expect(code).toBe(1);
+    const out = infos.join("\n");
+    expect(out).toContain(`${db} (from --db): BEHIND by 2: 0001-init, 0002-view`);
+    expect(out).toContain(`Database file does not exist yet: ${db}`);
+    expect(out).toContain(`To upgrade: meta migrate apply-pending --db file:${db} --dialect sqlite --out-dir ${customMig}`);
+    // Read-only: no SQLite file may be created on disk.
+    expect(existsSync(db)).toBe(false);
+  });
+
+  test("behind on an existing SQLite file with no ledger table exits 1, writes nothing, and does not say file missing", async () => {
+    const root = await projectWithMigrations();
+    const db = join(root, "existing.db");
+    const k = await buildKyselyFromUrl(`file:${db}`, "sqlite");
+    try {
+      await sql`CREATE TABLE "preexisting" ("id" integer primary key)`.execute(k.db);
+    } finally {
+      await k.close();
+    }
+
     const code = await migrateCommand(["status", "--db", `file:${db}`, "--dialect", "sqlite"], root);
     expect(code).toBe(1);
     const out = infos.join("\n");
     expect(out).toContain(`${db} (from --db): BEHIND by 2: 0001-init, 0002-view`);
-    expect(out).toContain(`To upgrade: meta migrate apply-pending --db file:${db}`);
-    // Read-only: must not create the ledger table or any migration tables.
-    expect(await relationNames(db)).toEqual([]);
+    expect(out).not.toContain("does not exist yet");
+    expect(await relationNames(db)).toEqual(["preexisting"]);
   });
 
   test("read-only SQLite file with no ledger table succeeds (exits 1 for behind, writes nothing)", async () => {
@@ -104,7 +168,7 @@ describe("meta migrate status (sqlite)", () => {
     expect(infos.join("\n")).toBe(`${db} (from --db): up to date (2 migrations)`);
   });
 
-  test("existing empty migrations folder exits 0 and writes nothing", async () => {
+  test("existing empty migrations folder with non-existent SQLite file exits 0 and creates no file", async () => {
     const root = await mkdtemp(join(tmpdir(), "mts-status-empty-"));
     dirs.push(root);
     await mkdir(join(root, ".metaobjects", "migrations"), { recursive: true });
@@ -112,8 +176,10 @@ describe("meta migrate status (sqlite)", () => {
 
     const code = await migrateCommand(["status", "--db", `file:${db}`, "--dialect", "sqlite"], root);
     expect(code).toBe(0);
-    expect(infos.join("\n")).toBe(`${db} (from --db): up to date (0 migrations)`);
-    expect(await relationNames(db)).toEqual([]);
+    const out = infos.join("\n");
+    expect(out).toContain(`${db} (from --db): up to date (0 migrations)`);
+    expect(out).toContain(`Database file does not exist yet: ${db}`);
+    expect(existsSync(db)).toBe(false);
   });
 
   test("ahead only exits 0, lists extra migrations, says nothing changed, and reports ahead in json", async () => {

@@ -1,6 +1,6 @@
 import { resolve as resolvePath } from "node:path";
 import { ENUM_LENGTH_HINT, isEnumLengthRefusal } from "../lib/enum-length-refusal.js";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { parseMigrateArgs } from "../lib/args.js";
@@ -51,6 +51,7 @@ import {
   introspectD1,
   withoutFlywayHistory,
   applyPending,
+  discoverMigrationNames,
   migrationStatus,
   rollbackTo,
   findWranglerConfig,
@@ -114,11 +115,12 @@ SUBCOMMANDS:
                        database adopted via 'baseline --from-db' has no such
                        chain. postgres/sqlite only.
   status               Report which migrations are applied, pending, or ahead in --db
-                       (read-only; never creates the ledger table or writes). Exits 0
-                       when up to date for this code (including when the database is
-                       ahead), 1 when behind, tampered, or missing the migrations
-                       directory, 2 when no database was given or the dialect/format
-                       is unsupported. postgres/sqlite only.
+                       (read-only; never creates the ledger table, schema, or SQLite
+                       file). Exits 0 when up to date for this code (including when
+                       the database is ahead), 1 when behind, tampered, or missing
+                       the migrations directory, 2 when no database was given, on a
+                       database permission error, or when the dialect/format is
+                       unsupported. postgres/sqlite only.
 
 MIGRATE FLAGS:
   --db <url>           DB connection URL (required for live-introspect / --apply / --rollback)
@@ -789,7 +791,13 @@ export async function migrateCommand(
   // Every subcommand below that connects runs as the role granted `owner` on the database
   // (round 2 design slice 6, part 2): the address gets the owner's login, and the login is
   // checked on the server, once, before any of them starts.
-  const connects = config.baseline || config.applyPending || config.fromDb || config.apply || config.rollback !== undefined;
+  const connects =
+    config.baseline ||
+    config.applyPending ||
+    config.status ||
+    config.fromDb ||
+    config.apply ||
+    config.rollback !== undefined;
   if (connects && config.databaseUrl !== undefined) {
     try {
       const { url, owner } = await ownerDatabaseUrl(config.databaseUrl, config.dialect, metaRoot, genRoot);
@@ -1548,16 +1556,92 @@ function migrationCountText(n: number): string {
 }
 
 /**
- * Verify that `dir` exists and is a directory before `apply-pending` or `status` reads from it.
- * Kept in the CLI commands rather than `discoverMigrations`, which other callers
- * (`meta verify --replay`, `meta migrate --apply`) rely on to treat an absent folder as empty.
+ * If `url` names a local SQLite file path (not `:memory:` and not a remote `libsql://`
+ * or Postgres URL), return that filesystem path; otherwise `undefined`.
+ */
+function localSqliteFilePath(url: string, dialect: Dialect): string | undefined {
+  if (dialect !== "sqlite") return undefined;
+  if (!/^file:/i.test(url)) return undefined;
+  const rest = url.slice(5).split(/[?#]/, 1)[0] ?? "";
+  if (rest === "" || rest === ":memory:") return undefined;
+  let raw = rest;
+  if (raw.startsWith("///")) {
+    raw = raw.slice(2);
+  } else if (/^\/\/localhost\//i.test(raw)) {
+    raw = raw.slice("//localhost".length);
+  } else if (raw.startsWith("//")) {
+    raw = raw.slice(2);
+  }
+  try {
+    raw = decodeURIComponent(raw);
+  } catch {
+    // Keep raw path when percent-encoding is malformed.
+  }
+  if (raw === "" || raw === ":memory:") return undefined;
+  return raw;
+}
+
+/**
+ * True when an error thrown while inspecting the database is a database permission
+ * or authorization failure (distinct from migration drift/behind/tamper so `status`
+ * exits 2 rather than sharing exit 1 with "behind").
+ */
+function isDatabasePermissionError(err: unknown): boolean {
+  const visited = new Set<unknown>();
+  let cur: unknown = err;
+  while (cur !== undefined && cur !== null && !visited.has(cur)) {
+    visited.add(cur);
+    const code = (cur as { code?: unknown }).code;
+    if (
+      code === "42501" || // Postgres insufficient_privilege
+      code === "28000" || // Postgres invalid_authorization_specification
+      code === "28P01" || // Postgres invalid_password
+      code === "SQLITE_PERM" ||
+      code === "SQLITE_AUTH"
+    ) {
+      return true;
+    }
+    const msg = (cur as { message?: unknown }).message;
+    if (typeof msg === "string" && /permission denied|insufficient_privilege|not authorized/i.test(msg)) {
+      return true;
+    }
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+/**
+ * Build the `meta migrate apply-pending ...` command suggested by `status` when the
+ * database is behind. Uses `<url>` when a `--db` password was hidden, and carries
+ * any explicit `--dialect` and `--out-dir` the caller passed.
+ */
+export function formatUpgradeCommand(
+  config: Pick<ResolvedMigrateConfig, "databaseUrl" | "databaseUrlSource" | "cliOutDir" | "cliDialect">,
+  displayUrl: string,
+): string {
+  const parts = ["meta", "migrate", "apply-pending"];
+  if (config.databaseUrlSource === "--db") {
+    const passwordHidden = config.databaseUrl !== undefined && displayUrl !== config.databaseUrl;
+    parts.push("--db", passwordHidden ? "<url>" : displayUrl);
+  }
+  if (config.cliDialect !== undefined) {
+    parts.push("--dialect", config.cliDialect);
+  }
+  if (config.cliOutDir !== undefined) {
+    parts.push("--out-dir", config.cliOutDir);
+  }
+  return parts.join(" ");
+}
+
+/**
+ * Verify that `dir` exists, is a directory, and is readable before `apply-pending` or
+ * `status` reads from it. Kept in the CLI commands rather than `discoverMigrations`,
+ * which other callers (`meta verify --replay`, `meta migrate --apply`) rely on to treat
+ * an absent folder as empty.
  */
 async function checkMigrationsDir(dir: string): Promise<string | undefined> {
   try {
-    const info = await stat(dir);
-    if (!info.isDirectory()) {
-      return `migrations path is not a directory: ${dir}`;
-    }
+    await readdir(dir);
     return undefined;
   } catch (err) {
     const code = (err as NodeJS.ErrnoException)?.code;
@@ -1573,14 +1657,15 @@ async function checkMigrationsDir(dir: string): Promise<string | undefined> {
 
 /**
  * `meta migrate status` — read-only comparison of committed migration files against
- * the target DB's ledger. Never creates the ledger table or schema, takes no lock,
- * and writes nothing. postgres/sqlite only.
+ * the target DB's ledger. Never creates the ledger table, schema, or SQLite file,
+ * takes no lock, and writes nothing. postgres/sqlite only.
  *
  * Exit codes:
  *   0 — up to date for this code (including when the database is ahead)
  *   1 — database is behind, an applied file's checksum changed, or the migrations
  *       directory is missing / unreadable
- *   2 — no database was given, bad URL/driver, or unsupported dialect/format
+ *   2 — no database was given, bad URL/driver, database permission error, or
+ *       unsupported dialect/format
  */
 export async function runStatus(
   config: ResolvedMigrateConfig,
@@ -1600,20 +1685,20 @@ export async function runStatus(
     return 2;
   }
 
-  let kysely;
+  let resolvedDialect: Dialect;
   try {
-    kysely = await buildKyselyFromUrl(config.databaseUrl, config.dialect);
+    resolvedDialect = config.dialect ?? inferDialect(config.databaseUrl);
   } catch (err) {
     const msg = `migrate status: ${describeError(err)}`;
     log.error(msg);
     emitStructuredError(msg, "check --db / DATABASE_URL / migrate.databaseUrl", fmt);
     return 2;
   }
+  const displayUrl = redactUrl(config.databaseUrl);
 
   const outDir = resolvePath(metaRoot, config.outDir);
   const dirProblem = await checkMigrationsDir(outDir);
   if (dirProblem !== undefined) {
-    await kysely.close();
     const msg = `migrate status: ${dirProblem}`;
     log.error(msg);
     emitStructuredError(
@@ -1624,26 +1709,58 @@ export async function runStatus(
     return 1;
   }
 
+  // On SQLite, opening a non-existent file creates an empty file on disk.
+  // Never open or create it: treat an absent file as an empty ledger.
+  const sqliteFile = localSqliteFilePath(config.databaseUrl, resolvedDialect);
+  const missingSqliteFile = sqliteFile !== undefined && !existsSync(sqliteFile) ? sqliteFile : undefined;
+
   let applied: string[] = [];
   let pending: string[] = [];
   let ahead: string[] = [];
-  try {
-    const result = await migrationStatus(kysely.db, outDir, {
-      dialect: kysely.dialect as "sqlite" | "postgres",
-    });
-    applied = [...result.applied];
-    pending = [...result.pending];
-    ahead = [...result.ahead];
-  } catch (err) {
-    const msg = `migrate status: ${describeError(err)}`;
-    log.error(msg);
-    emitStructuredError(msg, "check the database connection and migration checksums", fmt);
-    return 1;
-  } finally {
+  if (missingSqliteFile !== undefined) {
     try {
-      await kysely.close();
+      pending = await discoverMigrationNames(outDir);
     } catch (err) {
-      log.warn(`migrate status: failed to close DB cleanly: ${describeError(err)}`);
+      const msg = `migrate status: ${describeError(err)}`;
+      log.error(msg);
+      emitStructuredError(msg, "check the migrations directory", fmt);
+      return 1;
+    }
+  } else {
+    let kysely;
+    try {
+      kysely = await buildKyselyFromUrl(config.databaseUrl, resolvedDialect);
+    } catch (err) {
+      const msg = `migrate status: ${describeError(err)}`;
+      log.error(msg);
+      emitStructuredError(msg, "check --db / DATABASE_URL / migrate.databaseUrl", fmt);
+      return 2;
+    }
+    try {
+      const result = await migrationStatus(kysely.db, outDir, {
+        dialect: kysely.dialect as "sqlite" | "postgres",
+      });
+      applied = [...result.applied];
+      pending = [...result.pending];
+      ahead = [...result.ahead];
+    } catch (err) {
+      const msg = `migrate status: ${describeError(err)}`;
+      log.error(msg);
+      const isPerm = isDatabasePermissionError(err);
+      emitStructuredError(
+        msg,
+        isPerm
+          ? "check that the database role has SELECT permission on _metaobjects_migrations"
+          : "check the database connection and migration checksums",
+        fmt,
+      );
+      return isPerm ? 2 : 1;
+    } finally {
+      try {
+        await kysely.close();
+      } catch (err) {
+        log.warn(`migrate status: failed to close DB cleanly: ${describeError(err)}`);
+      }
     }
   }
 
@@ -1656,9 +1773,10 @@ export async function runStatus(
 
   const payload = {
     command: "status",
-    dialect: kysely.dialect,
-    displayUrl: kysely.displayUrl,
+    dialect: resolvedDialect,
+    displayUrl,
     ...(config.databaseUrlSource !== undefined ? { databaseSource: config.databaseUrlSource } : {}),
+    ...(missingSqliteFile !== undefined ? { databaseFileExists: false } : {}),
     state,
     applied,
     pending,
@@ -1669,13 +1787,13 @@ export async function runStatus(
   } else if (fmt === "toon") {
     log.info(toonEncode(payload));
   } else {
-    const dbLabel = formatDatabaseLabel(kysely.displayUrl, config.databaseUrlSource);
-    const upgradeCmd =
-      config.databaseUrlSource === "--db"
-        ? `meta migrate apply-pending --db ${kysely.displayUrl}`
-        : `meta migrate apply-pending`;
+    const dbLabel = formatDatabaseLabel(displayUrl, config.databaseUrlSource);
+    const upgradeCmd = formatUpgradeCommand(config, displayUrl);
     if (pending.length > 0) {
       log.info(`${dbLabel}: BEHIND by ${pending.length}: ${pending.join(", ")}`);
+      if (missingSqliteFile !== undefined) {
+        log.info(`Database file does not exist yet: ${missingSqliteFile}`);
+      }
       if (ahead.length > 0) {
         log.info(
           `${ahead.length} more ${ahead.length === 1 ? "is" : "are"} applied that this code does not have: ${ahead.join(", ")}`,
@@ -1696,6 +1814,9 @@ export async function runStatus(
       log.info(`Nothing was changed.`);
     } else {
       log.info(`${dbLabel}: up to date (${migrationCountText(applied.length)})`);
+      if (missingSqliteFile !== undefined) {
+        log.info(`Database file does not exist yet: ${missingSqliteFile}`);
+      }
     }
   }
   return exitCode;
@@ -1722,18 +1843,18 @@ export async function runApplyPending(
     return 2;
   }
 
-  let kysely;
+  let resolvedDialect: Dialect;
   try {
-    kysely = await buildKyselyFromUrl(config.databaseUrl, config.dialect);
+    resolvedDialect = config.dialect ?? inferDialect(config.databaseUrl);
   } catch (err) {
     log.error(`migrate apply-pending: ${describeError(err)}`);
     return 2;
   }
+  const displayUrl = redactUrl(config.databaseUrl);
 
   const outDir = resolvePath(metaRoot, config.outDir);
   const dirProblem = await checkMigrationsDir(outDir);
   if (dirProblem !== undefined) {
-    await kysely.close();
     const msg = `migrate apply-pending: ${dirProblem}`;
     log.error(msg);
     emitStructuredError(
@@ -1744,37 +1865,59 @@ export async function runApplyPending(
     return 1;
   }
 
+  // On SQLite dry-run, opening a non-existent file creates an empty file on disk.
+  // Never open or create it: treat an absent file as an empty ledger.
+  const sqliteFile = config.dryRun ? localSqliteFilePath(config.databaseUrl, resolvedDialect) : undefined;
+  const missingSqliteFile = sqliteFile !== undefined && !existsSync(sqliteFile) ? sqliteFile : undefined;
+
   let exitCode = 0;
   let pendingNames: string[] = [];
   let appliedNames: string[] = [];
   let alreadyAppliedCount = 0;
   let unknownNames: string[] = [];
-  try {
-    const result = await applyPending(kysely.db, outDir, {
-      dryRun: config.dryRun,
-      dialect: kysely.dialect as "sqlite" | "postgres",
-    });
-    pendingNames = [...result.pending];
-    appliedNames = [...result.applied];
-    alreadyAppliedCount = result.alreadyApplied.length;
-    unknownNames = [...result.unknown];
-  } catch (err) {
-    log.error(`migrate apply-pending: apply failed: ${describeError(err)}`);
-    exitCode = 1;
-  } finally {
+  if (missingSqliteFile !== undefined) {
     try {
-      await kysely.close();
+      pendingNames = await discoverMigrationNames(outDir);
     } catch (err) {
-      log.warn(`migrate apply-pending: failed to close DB cleanly: ${describeError(err)}`);
+      log.error(`migrate apply-pending: apply failed: ${describeError(err)}`);
+      return 1;
+    }
+  } else {
+    let kysely;
+    try {
+      kysely = await buildKyselyFromUrl(config.databaseUrl, resolvedDialect);
+    } catch (err) {
+      log.error(`migrate apply-pending: ${describeError(err)}`);
+      return 2;
+    }
+    try {
+      const result = await applyPending(kysely.db, outDir, {
+        dryRun: config.dryRun,
+        dialect: kysely.dialect as "sqlite" | "postgres",
+      });
+      pendingNames = [...result.pending];
+      appliedNames = [...result.applied];
+      alreadyAppliedCount = result.alreadyApplied.length;
+      unknownNames = [...result.unknown];
+    } catch (err) {
+      log.error(`migrate apply-pending: apply failed: ${describeError(err)}`);
+      exitCode = 1;
+    } finally {
+      try {
+        await kysely.close();
+      } catch (err) {
+        log.warn(`migrate apply-pending: failed to close DB cleanly: ${describeError(err)}`);
+      }
     }
   }
   if (exitCode !== 0) return exitCode;
 
   const payload = {
     command: "apply-pending",
-    dialect: kysely.dialect,
-    displayUrl: kysely.displayUrl,
+    dialect: resolvedDialect,
+    displayUrl,
     ...(config.databaseUrlSource !== undefined ? { databaseSource: config.databaseUrlSource } : {}),
+    ...(missingSqliteFile !== undefined ? { databaseFileExists: false } : {}),
     dryRun: config.dryRun,
     pending: pendingNames,
     applied: appliedNames,
@@ -1785,7 +1928,7 @@ export async function runApplyPending(
   } else if (fmt === "toon") {
     log.info(toonEncode(payload));
   } else {
-    const dbLabel = formatDatabaseLabel(kysely.displayUrl, config.databaseUrlSource);
+    const dbLabel = formatDatabaseLabel(displayUrl, config.databaseUrlSource);
     const prefix = config.dryRun ? `${dbLabel} (dry-run)` : dbLabel;
     const unknownCause =
       "expected after rolling back to older code, or when two projects share one ledger table";
@@ -1802,6 +1945,9 @@ export async function runApplyPending(
           ? `${prefix}: ${pendingNames.length} pending: ${pendingNames.join(", ")}`
           : `${prefix}: applied ${appliedNames.length} migration(s): ${appliedNames.join(", ")}`,
       );
+      if (missingSqliteFile !== undefined) {
+        log.info(`Database file does not exist yet: ${missingSqliteFile}`);
+      }
     } else if (unknownNames.length > 0) {
       log.info(`${prefix}: up to date for this code (${migrationCountText(alreadyAppliedCount)}).`);
       log.info(
@@ -1813,6 +1959,9 @@ export async function runApplyPending(
       log.info(`Nothing was changed.`);
     } else {
       log.info(`${prefix}: already up to date (${migrationCountText(alreadyAppliedCount)})`);
+      if (missingSqliteFile !== undefined) {
+        log.info(`Database file does not exist yet: ${missingSqliteFile}`);
+      }
     }
   }
   return 0;

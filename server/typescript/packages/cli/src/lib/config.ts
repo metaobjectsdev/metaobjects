@@ -41,12 +41,16 @@ export type DatabaseUrlSource = "--db" | "DATABASE_URL" | "migrate.databaseUrl";
 
 export interface ResolvedMigrateConfig {
   outDir: string;
+  /** Explicit `--out-dir` passed on the CLI (undefined when from config or default). */
+  cliOutDir?: string | undefined;
   databaseUrl: string | undefined;
   /** Which of `--db`, `DATABASE_URL`, or `migrate.databaseUrl` supplied `databaseUrl`. */
   databaseUrlSource?: DatabaseUrlSource | undefined;
   /** Postgres: an explicit scratch database URL (flag > `SHADOW_DATABASE_URL` > config). */
   shadowDatabaseUrl?: string | undefined;
   dialect: Dialect | undefined;
+  /** Explicit `--dialect` passed on the CLI (undefined when from config or inferred). */
+  cliDialect?: Dialect | undefined;
   /** Output-format adapter (#192): "default" homegrown layout, or "flyway" V__/U__. */
   format: MigrateFormat;
   onAmbiguous: "abort" | "rename" | "drop-add";
@@ -151,10 +155,12 @@ export async function resolveMigrateConfig(
 
   return {
     outDir: flags.outDir ?? cfgBlock.outDir ?? MIGRATE_DEFAULTS.outDir,
+    cliOutDir: flags.outDir,
     databaseUrl,
     databaseUrlSource,
     shadowDatabaseUrl: flags.shadowDb ?? process.env.SHADOW_DATABASE_URL ?? cfgBlock.shadowDatabaseUrl,
     dialect: flags.dialect ?? cfgBlock.dialect ?? MIGRATE_DEFAULTS.dialect,
+    cliDialect: flags.dialect,
     format: flags.format ?? cfgBlock.format ?? MIGRATE_DEFAULTS.format,
     onAmbiguous: flags.onAmbiguous ?? cfgBlock.onAmbiguous ?? MIGRATE_DEFAULTS.onAmbiguous,
     renames: flags.renames,

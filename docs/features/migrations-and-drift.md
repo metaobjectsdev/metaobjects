@@ -135,15 +135,19 @@ Exit codes:
 - **1** — the database is behind (lists pending migrations and prints the `apply-pending`
   command to run), an already-applied migration's `up.sql` checksum changed, or the
   migrations directory is missing or unreadable.
-- **2** — no database was given, or the project uses D1 or Flyway (refused with a pointer
-  to `wrangler d1 migrations list` or `flyway validate`).
+- **2** — no database was given, a database permission error occurred, or the project uses
+  D1 or Flyway (refused with a pointer to `wrangler d1 migrations list` or `flyway validate`).
+
+On SQLite, when the database file does not exist yet, `status` and `apply-pending --dry-run`
+do not open or create the file: they treat the ledger as empty, list every migration as
+pending, and print a line noting that the file does not exist yet along with its path.
 
 #### Migrations run as the database's owner
 
 When the model describes its database (ADR-0070), `meta migrate` connects as the role granted
 `owner` on it, so that role owns every table and view a migration creates. The model says
 which role; it never holds a password. Every subcommand that connects (`--from-db`, `--apply`,
-`--rollback`, `baseline` and `apply-pending`) does this, on Postgres:
+`--rollback`, `baseline`, `apply-pending` and `status`) does this, on Postgres:
 
 1. **Which database.** The objects the run migrates (after `migrate.scope` and the dependency
    exclusion) name a `resource.rdb` through `source.rdb @resource`. Objects in two databases are

@@ -178,6 +178,7 @@ export {
 } from "./apply/ledger.js";
 export {
   applyPending,
+  discoverMigrationNames,
   migrationStatus,
   MigrationApplyError,
   rollbackTo,

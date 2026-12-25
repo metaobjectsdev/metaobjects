@@ -1,4 +1,5 @@
 import { describe, test, expect, afterAll, afterEach, spyOn } from "bun:test";
+import { existsSync } from "node:fs";
 import { chmod, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,18 +71,39 @@ describe("meta migrate apply-pending", () => {
     } finally { await k.close(); }
   });
 
-  test("--dry-run lists pending without applying or creating the ledger table", async () => {
+  test("--dry-run on a non-existent SQLite file lists pending, says file does not exist yet, and creates no file", async () => {
     const root = await projectWithMigrations();
-    const db = join(root, "t.db");
+    const db = join(root, "never-created.db");
     const code = await migrateCommand(
       ["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite", "--dry-run"], root);
     expect(code).toBe(0);
-    expect(infos.join("\n")).toContain("0001-init");
-    expect(infos.join("\n")).toContain("0002-view");
+    const out = infos.join("\n");
+    expect(out).toContain("0001-init");
+    expect(out).toContain("0002-view");
+    expect(out).toContain(`Database file does not exist yet: ${db}`);
+    // No SQLite file may be created on disk.
+    expect(existsSync(db)).toBe(false);
+  });
+
+  test("--dry-run on an existing SQLite file with no ledger table lists pending without creating the ledger table", async () => {
+    const root = await projectWithMigrations();
+    const db = join(root, "existing.db");
+    const k = await buildKyselyFromUrl(`file:${db}`, "sqlite");
+    try {
+      await sql`CREATE TABLE "preexisting" ("id" integer primary key)`.execute(k.db);
+    } finally {
+      await k.close();
+    }
+    const code = await migrateCommand(
+      ["apply-pending", "--db", `file:${db}`, "--dialect", "sqlite", "--dry-run"], root);
+    expect(code).toBe(0);
+    const out = infos.join("\n");
+    expect(out).toContain("0001-init");
+    expect(out).toContain("0002-view");
+    expect(out).not.toContain("does not exist yet");
     // Nothing applied and no ledger table created.
     const names = await relationNames(db);
-    expect(names).not.toContain("widgets");
-    expect(names).not.toContain("_metaobjects_migrations");
+    expect(names).toEqual(["preexisting"]);
   });
 
   test("--dry-run reads an existing ledger and writes nothing", async () => {

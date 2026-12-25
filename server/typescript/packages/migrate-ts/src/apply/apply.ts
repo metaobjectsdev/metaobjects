@@ -156,6 +156,15 @@ async function inspectMigrations(
 }
 
 /**
+ * Return the sorted migration directory names in `dir` without opening any
+ * database. Used by read-only CLI paths when a local SQLite file does not
+ * exist yet so no empty file is created on disk.
+ */
+export async function discoverMigrationNames(dir: string): Promise<string[]> {
+  return (await discoverMigrations(dir)).map((m) => m.name);
+}
+
+/**
  * Inspect migration status without writing anything to the database.
  * Reads the ledger if it exists (treating an absent ledger as empty), compares
  * it with `dir`, and verifies checksums of already-applied migrations.

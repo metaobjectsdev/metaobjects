@@ -238,11 +238,17 @@ describe("meta migrate apply-pending — postgres (env-gated)", () => {
       const host = new URL(url).host;
 
       // 1. Fresh DB (no ledger): BEHIND by 2, exit 1, no ledger table created.
-      const behindCode = await migrateCommand(["status", "--db", url, "--dialect", "postgres"], root);
+      // URL carries a password, so To upgrade prints --db <url> and carries --dialect and --out-dir.
+      const migDir = join(root, ".metaobjects", "migrations");
+      const behindCode = await migrateCommand(
+        ["status", "--db", url, "--dialect", "postgres", "--out-dir", migDir],
+        root,
+      );
       expect(behindCode).toBe(1);
       const behindOut = infos.join("\n");
       expect(behindOut).toContain(`${dbName} on ${host} (from --db): BEHIND by 2: 0001-init, 0002-view`);
-      expect(behindOut).toContain("To upgrade: meta migrate apply-pending --db ");
+      expect(behindOut).toContain(`To upgrade: meta migrate apply-pending --db <url> --dialect postgres --out-dir ${migDir}`);
+      expect(behindOut).not.toContain("***");
       expect(await tableExists(client, "public", "_metaobjects_migrations")).toBe(false);
 
       // 2. Read-only role on fresh DB with no ledger: succeeds (exit 1 for behind, writes nothing).
@@ -262,8 +268,23 @@ describe("meta migrate apply-pending — postgres (env-gated)", () => {
         await client.query(`DROP ROLE IF EXISTS "${role}"`);
       }
 
-      // 3. Apply both, then status via DATABASE_URL: up to date (2 migrations), exit 0.
+      // 3. Apply both, then test permission denied on the existing ledger: must exit 2 (not 1).
       expect(await migrateCommand(["apply-pending", "--db", url, "--dialect", "postgres"], root)).toBe(0);
+      const noPrivRole = `nopriv_st_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+      await client.query(`CREATE ROLE "${noPrivRole}" LOGIN PASSWORD 'np_pass'`);
+      await client.query(`REVOKE ALL ON TABLE "public"."_metaobjects_migrations" FROM PUBLIC, "${noPrivRole}"`);
+      const noPrivUrl = new URL(url);
+      noPrivUrl.username = noPrivRole;
+      noPrivUrl.password = "np_pass";
+      errors = [];
+      try {
+        expect(await migrateCommand(["status", "--db", noPrivUrl.toString(), "--dialect", "postgres"], root)).toBe(2);
+        expect(errors.join("\n")).toMatch(/permission denied/i);
+      } finally {
+        await client.query(`DROP ROLE IF EXISTS "${noPrivRole}"`);
+      }
+
+      // 4. Status via DATABASE_URL: up to date (2 migrations), exit 0.
       const savedEnv = process.env.DATABASE_URL;
       process.env.DATABASE_URL = url;
       infos = [];
