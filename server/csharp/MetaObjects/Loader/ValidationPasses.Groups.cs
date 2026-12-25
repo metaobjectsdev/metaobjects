@@ -3,6 +3,7 @@
 
 using MetaObjects.Core.Reporting;
 using MetaObjects.Meta;
+using MetaObjects.Presentation.Screens;
 using static MetaObjects.Core.Object.ObjectConstants;
 using static MetaObjects.Presentation.Screens.ScreensConstants;
 using static MetaObjects.Shared.BaseTypes;
@@ -175,8 +176,13 @@ public static partial class ValidationPasses
                     var candidates = ResolveGroupEntryCandidates(fieldMap, entry);
                     if (candidates.Count == 0)
                     {
+                        if (ScreenMaps.ResolveGroupPlaceEntry(root, obj, entry) is not null)
+                        {
+                            continue;
+                        }
                         if (isInherited && baseFieldMap is not null
-                            && ResolveGroupEntryCandidates(baseFieldMap, entry).Count == 0)
+                            && ResolveGroupEntryCandidates(baseFieldMap, entry).Count == 0
+                            && ScreenMaps.ResolveGroupPlaceEntry(root, group.Parent!, entry) is null)
                         {
                             continue;
                         }

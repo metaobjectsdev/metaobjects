@@ -34,6 +34,15 @@
           "description": "The states this move may start from: members of the parent enum's @values (ERR_TRANSITION_UNKNOWN_STATE otherwise), at least one (ERR_BAD_ATTR_VALUE when empty). The allowed moves are the business rule itself, so they cannot be computed."
         },
         {
+          "name": "opens",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-screens",
+          "description": "The place the person moves to after this transition succeeds, when it is not where they started (a written place name or a derived place `<Object>.<group>`)."
+        },
+        {
           "name": "permission",
           "type": "string",
           "required": "no",

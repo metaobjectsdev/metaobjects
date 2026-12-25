@@ -23,6 +23,7 @@ import { OBJECT_SUBTYPE_REPORT } from "../../core/object/object-constants.js";
 import { reportShape } from "../../core/reporting/report-shape.js";
 import { isMetaObject, isMetaRoot } from "../../shared/node-guards.js";
 import { GROUP_ATTR_VIEWS, GROUP_SUBTYPE_VIEWS } from "./screens-constants.js";
+import { resolveGroupPlaceEntry } from "./places.js";
 
 function isViewsGroup(node: MetaData): boolean {
   return node.type === TYPE_GROUP && node.subType === GROUP_SUBTYPE_VIEWS;
@@ -199,10 +200,14 @@ export function validateGroups(root: MetaData): ParseError[] {
       for (const entry of entries) {
         const candidates = resolveEntryCandidates(fieldMap, entry);
         if (candidates.length === 0) {
+          if (resolveGroupPlaceEntry(root, obj, entry) !== undefined) {
+            continue;
+          }
           if (
             isInherited &&
             baseFieldMap !== undefined &&
-            resolveEntryCandidates(baseFieldMap, entry).length === 0
+            resolveEntryCandidates(baseFieldMap, entry).length === 0 &&
+            resolveGroupPlaceEntry(root, group.parent!, entry) === undefined
           ) {
             continue; // Already reported on the base object that owns this group.
           }

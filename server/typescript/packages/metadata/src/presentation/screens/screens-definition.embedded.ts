@@ -26,9 +26,49 @@ export const SCREENS_DEFINITION: ProviderDefinition = {
           "description": "Ordered list of view entries for this group (each entry names `field` or `field.view` in this build; inherited whole or replaced whole on `extends`)."
         }
       ]
+    },
+    {
+      "type": "place",
+      "subType": "page",
+      "description": "A hand-written screen (a place a person can be) or a step, tab or pop-up inside another place.",
+      "whenToUse": "To put a hand-written page, board or guided step onto the application's map of screens and state which places it opens, without describing what the page draws inside.",
+      "rules": "Lives at the document root or nested inside another `place.page` (a step). Written as `place` via the default subtype. `@title` (from `metaobjects-documentation`) is its label. `@opens` lists the places this place leads to (each a written place name or a derived place `<Object>.<group>`). Every entry in `@opens` must resolve to a written place or a derived place of a drawn (concrete, stored) object, else ERR_PLACE_UNRESOLVED. A nested `place` is a step of its parent; the parent opens its first step for free. Core keeps `page.*` free for applications.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "opens",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "Ordered list of places this place leads to (each a written place name or a derived place `<Object>.<group>`)."
+        },
+        {
+          "type": "place",
+          "subType": "*",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "Steps, tabs or pop-ups inside this place; the first step is where the parent starts."
+        }
+      ]
     }
   ],
   "extends": [
+    {
+      "type": "metadata",
+      "subType": "root",
+      "children": [
+        {
+          "type": "place",
+          "subType": "*",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "Hand-written screens declared at the top of a model file (places on the application's screen map)."
+        }
+      ]
+    },
     {
       "type": "object",
       "subType": "*",
@@ -54,6 +94,48 @@ export const SCREENS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": null,
           "description": "Validators attached to this view, holding when the field is entered through this view. Loaded, exported and documented today; form and create/update route enforcement lands in follow-up builds."
+        }
+      ]
+    },
+    {
+      "type": "view",
+      "subType": "hotlink",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "opens",
+          "min": 0,
+          "max": 1,
+          "description": "The place this link opens, by meaning (a written place name, a derived place `<Object>.<group>`, or the short form `<group>` for a place of the owning object). Absent, derived from what the field is: key opens this record, reference or passthrough opens that record, anything else is an external address."
+        }
+      ]
+    },
+    {
+      "type": "operation",
+      "subType": "command",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "opens",
+          "min": 0,
+          "max": 1,
+          "description": "The place the person moves to after this command succeeds, when it is not where they started (a written place name or a derived place `<Object>.<group>`)."
+        }
+      ]
+    },
+    {
+      "type": "transition",
+      "subType": "action",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "opens",
+          "min": 0,
+          "max": 1,
+          "description": "The place the person moves to after this transition succeeds, when it is not where they started (a written place name or a derived place `<Object>.<group>`)."
         }
       ]
     }

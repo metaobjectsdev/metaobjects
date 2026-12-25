@@ -221,6 +221,13 @@ public final class ValidationPhase {
             keyedByMessage.addAll(groupErrors);
             collected.addAll(groupErrors);
         });
+        // Screens flows — places (`place.page`) and `@opens`. Keyed by message because one
+        // place's @opens list can hold several unresolved entries sharing the place's envelope.
+        pass(collected, () -> {
+            List<MetaDataException> placeErrors = PlacesValidation.validate(root);
+            keyedByMessage.addAll(placeErrors);
+            collected.addAll(placeErrors);
+        });
         pass(collected, () -> validateOnePrimarySource(root));
         // #208 — DDL-ownership escape valves (@sql/@unmanaged on source.rdb).
         // Sibling of the source-role pass above; must run after it.

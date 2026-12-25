@@ -10,6 +10,7 @@ from ..meta.core.object.object_constants import OBJECT_SUBTYPE_REPORT
 from ..meta.core.reporting.report_shape import report_shape
 from ..meta.meta_data import MetaData
 from ..meta.meta_root import MetaRoot
+from ..meta.presentation.screens.places import resolve_group_place_entry
 from ..meta.presentation.screens.screens_constants import (
     GROUP_ATTR_VIEWS,
     GROUP_SUBTYPE_VIEWS,
@@ -155,10 +156,13 @@ def validate_groups(root: MetaData, errors: list[MetaError]) -> None:
             for entry in entries:
                 candidates = _resolve_entry_candidates(field_map, entry)
                 if len(candidates) == 0:
+                    if resolve_group_place_entry(root, obj, entry) is not None:
+                        continue
                     if (
                         is_inherited
                         and base_field_map is not None
                         and len(_resolve_entry_candidates(base_field_map, entry)) == 0
+                        and resolve_group_place_entry(root, group.parent, entry) is None
                     ):
                         continue
                     errors.append(

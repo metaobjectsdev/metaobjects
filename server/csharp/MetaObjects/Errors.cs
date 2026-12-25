@@ -146,11 +146,12 @@ public enum ErrorCode
     ERR_INVALID_TEMPLATE,
     // A template.prompt's @payloadRef object reaches a credential field (@secret / view.password).
     ERR_PROMPT_PAYLOAD_CREDENTIAL,
-    // ADR-0075 — view groups (`group.views`).
+    // ADR-0075 — view groups (`group.views`) and places (`place.page`).
     ERR_GROUP_VIEW_UNRESOLVED,
     ERR_GROUP_VIEW_AMBIGUOUS,
     ERR_GROUP_EXTENDS_NOT_GROUP,
     ERR_GROUP_EXTENDS_CYCLE,
+    ERR_PLACE_UNRESOLVED,
     ERR_SOURCE_NO_PRIMARY,
     ERR_SOURCE_MULTIPLE_PRIMARY,
     // Phase-1 metadata-source-resolution: a path source declared in .metaobjects/config.json does not exist on disk.

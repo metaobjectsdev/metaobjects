@@ -47,6 +47,13 @@ from .meta_endpoint import (
 )
 from .naming import resolve_column_name
 from .meta.presentation.screens.group_views import GroupViewEntry, group_views
+from .meta.presentation.screens.meta_place import MetaPlace
+from .meta.presentation.screens.places import (
+    ScreenArrow,
+    ScreenMap,
+    ScreenPlace,
+    screen_map,
+)
 from .serializer_json import canonical_serialize_effective
 
 # Module-level shortcuts: the 99% case for callers who don't need a
@@ -74,6 +81,11 @@ __all__ = [
     "resolve_column_name",
     "GroupViewEntry",
     "group_views",
+    "MetaPlace",
+    "ScreenPlace",
+    "ScreenArrow",
+    "ScreenMap",
+    "screen_map",
     "InputMode",
     "takes_input",
     # UI-1 — the metadata API contract (GET /_meta)

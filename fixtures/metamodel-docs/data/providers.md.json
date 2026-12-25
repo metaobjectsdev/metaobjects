@@ -517,15 +517,31 @@
     {
       "id": "metaobjects-screens",
       "hasDescription": true,
-      "description": "Screens (ADR-0075): named, ordered view groups (`group.views`) on any `object.*`, and validators (`validator.*`) allowed under any `view.*`.",
+      "description": "Screens (ADR-0075): named view groups (`group.views`) on objects, validators under views, places (`place.page`) at root or nested as steps, and `@opens` on places, links and actions.",
       "hasOwns": true,
-      "owns": "`group.views`",
+      "owns": "`group.views`, `place.page`",
       "hasUniversal": false,
       "hasContributes": true,
       "contributes": [
         {
           "typeSubType": "group.views",
           "attrs": "`@views`"
+        },
+        {
+          "typeSubType": "operation.command",
+          "attrs": "`@opens`"
+        },
+        {
+          "typeSubType": "place.page",
+          "attrs": "`@opens`"
+        },
+        {
+          "typeSubType": "transition.action",
+          "attrs": "`@opens`"
+        },
+        {
+          "typeSubType": "view.hotlink",
+          "attrs": "`@opens`"
         }
       ]
     },

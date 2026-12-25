@@ -86,6 +86,8 @@ pub const ERR_GROUP_VIEW_AMBIGUOUS: &str = "ERR_GROUP_VIEW_AMBIGUOUS";
 pub const ERR_GROUP_EXTENDS_NOT_GROUP: &str = "ERR_GROUP_EXTENDS_NOT_GROUP";
 /// ADR-0075: a `group.views` has an extends cycle.
 pub const ERR_GROUP_EXTENDS_CYCLE: &str = "ERR_GROUP_EXTENDS_CYCLE";
+/// Screens flows: an `@opens` attribute names no place, or a place of an object that is not drawn.
+pub const ERR_PLACE_UNRESOLVED: &str = "ERR_PLACE_UNRESOLVED";
 
 /// The code reported for a failure that carries none (a programming error in a
 /// provider definition, say).
@@ -141,6 +143,7 @@ pub const ALL_CODES: &[&str] = &[
     ERR_GROUP_VIEW_AMBIGUOUS,
     ERR_GROUP_EXTENDS_NOT_GROUP,
     ERR_GROUP_EXTENDS_CYCLE,
+    ERR_PLACE_UNRESOLVED,
     ERR_UNKNOWN,
 ];
 

@@ -46,9 +46,21 @@ public class ScreensTypesMetaDataProvider implements MetaDataTypeProvider {
                 .asArray();
         });
 
+        registry.registerType(MetaPlace.class, d -> {
+            d.type(MetaPlace.TYPE_PLACE)
+                .subType(MetaPlace.SUBTYPE_PAGE)
+                .description("A hand-written screen (a place a person can be) or a step, tab or pop-up inside another place.")
+                .optionalChild(MetaAttribute.TYPE_ATTR, "*", "*")
+                .optionalChild(MetaPlace.TYPE_PLACE, "*", "*");
+            d.optionalAttributeWithConstraints(MetaPlace.ATTR_OPENS)
+                .ofType(StringAttribute.SUBTYPE_STRING)
+                .asArray();
+        });
+
         registry.applyProviderExtends(SpecMetamodelReader.load(), LOGICAL_ID, Map.of());
 
         registry.setDefaultSubType(MetaGroup.TYPE_GROUP, MetaGroup.SUBTYPE_VIEWS);
+        registry.setDefaultSubType(MetaPlace.TYPE_PLACE, MetaPlace.SUBTYPE_PAGE);
     }
 
     @Override
@@ -58,11 +70,11 @@ public class ScreensTypesMetaDataProvider implements MetaDataTypeProvider {
 
     @Override
     public String[] getDependencies() {
-        return new String[]{"core-types", "object-types", "view-types"};
+        return new String[]{"core-types", "object-types", "view-types", "rules-types"};
     }
 
     @Override
     public String getDescription() {
-        return "Screens (ADR-0075): named, ordered view groups (group.views) on any object.*, and validators (validator.*) allowed under any view.*.";
+        return "Screens (ADR-0075): named view groups (`group.views`) on objects, validators under views, places (`place.page`) at root or nested as steps, and `@opens` on places, links and actions.";
     }
 }

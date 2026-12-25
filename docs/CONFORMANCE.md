@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **55 shared conformance corpora** under
+The MetaObjects standard ships **56 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -26,8 +26,8 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 660 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (660 / 660, empty ledger) |
-| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 20 | 20 / 20 | 20 / 20 | inherits via Java | 19 / 20 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 20 / 20 | 20 / 20 |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 663 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (663 / 663, empty ledger) |
+| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 21 | 21 / 21 | 21 / 21 | inherits via Java | 20 / 21 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 21 / 21 | 21 / 21 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
 | [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 26 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
@@ -58,7 +58,8 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/agent-pages-pointer/`](../fixtures/agent-pages-pointer/) (the always-on agent file names the agent pages the last `gen` wrote, from the committed `.hashes/`) | 3 cases | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/list-query-conformance/`](../fixtures/list-query-conformance/) (how a list route reads its query string: filter tree, search, sort, page, or the named 400) | 95 cases | ✓ (reference; the source of the expected answers) | planned (R-JV) | planned (R-KT) | ✓ (`ListQueryConformanceTests`) | planned (R-PY) | ✓ (`list_query_conformance.rs`, the parser `meta_http` ships) |
 | [`fixtures/docs-page-conformance/`](../fixtures/docs-page-conformance/) (the requirement pages and the model-only schema page, built from the docs view: each page's rows, data and bytes) | 4 cases | ✓ (reference; the source of the expected bytes) | ✓ (`DocsPageConformanceTest`) | ✓ (through Java: the Kotlin generators call the JVM page builder) | ✓ | ✓ | ✓ (rows from the view; requirement ledger not applied yet, RS-V2) |
-| [`fixtures/metamodel-docs/`](../fixtures/metamodel-docs/) (the vocabulary reference pages: each page's data and bytes, shared `templates/metamodel/`) | 1 (23 pages) | ✓ (reference; the source of the expected bytes) | ✓ (`MetamodelDocsCorpusTest`) | ✓ (through Java's builder and emitter) | ✓ (`MetamodelDocsTests`) | ✓ (`test_metamodel_docs_conformance.py`) | ✓ (`tests/metamodel_docs.rs`) |
+| [`fixtures/metamodel-docs/`](../fixtures/metamodel-docs/) (the vocabulary reference pages: each page's data and bytes, shared `templates/metamodel/`) | 1 (33 pages) | ✓ (reference; the source of the expected bytes) | ✓ (`MetamodelDocsCorpusTest`) | ✓ (through Java's builder and emitter) | ✓ (`MetamodelDocsTests`) | ✓ (`test_metamodel_docs_conformance.py`) | ✓ (`tests/metamodel_docs.rs`) |
+| [`fixtures/screen-map-conformance/`](../fixtures/screen-map-conformance/) (the canonical screen map of places and arrows — free and written — in one fixed order) | 1 model + expected map | ✓ (`places.test.ts`) | ✓ (`PlacesTest`) | ✓ (`PlacesKtxTest`) | ✓ (`PlacesTests`) | ✓ (`test_places.py`) | ✓ (`tests/places.rs`) |
 | [`fixtures/fmt-conformance/`](../fixtures/fmt-conformance/) (#304 — `meta fmt`) | 13 | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | — (no `fmt`) |
 | [`fixtures/field-lint-conformance/`](../fixtures/field-lint-conformance/) (the `verify` field authoring lint) | 15 | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | — |
 | [`fixtures/model-lint-conformance/`](../fixtures/model-lint-conformance/) (the `verify` overlay, node-name and deprecated-reference authoring lints) | 17 | ✓ (reference) | planned | planned (through Java) | ✓ | planned | — |
@@ -458,7 +459,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (660)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (663)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -489,12 +490,13 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 | `error-packs-left-out-*` | [features/extending-with-providers.md](features/extending-with-providers.md) ([Where vocabulary lives](features/extending-with-providers.md#where-vocabulary-lives): a model that uses a left-out pack's type fails to load, naming the unknown type or subtype) |
 | `object-collection-name` | [features/migrations/physical-naming.md](features/migrations/physical-naming.md) (`@collectionName` and the `collections` pluralizer) |
 | `group-*`, `error-group-*`, `no-groups-unchanged` | [spec/decisions/ADR-0075-view-groups.md](../spec/decisions/ADR-0075-view-groups.md) (named view groups `group.views`, validators under `view.*`, inheritance via `extends`, the load checks, coexistence with custom app vocabulary, and 1.3.6 canonical byte-identity when no groups are declared) |
+| `place-*`, `error-place-unresolved` | [fixtures/screen-map-conformance/README.md](../fixtures/screen-map-conformance/README.md) (written `place.page` screens and nested steps, `@opens` on `place.page` / `view.hotlink` / `operation.command` / `transition.action`, place-name entries in `group.views` with object-member precedence, and `ERR_PLACE_UNRESOLVED`) |
 | `smoke-empty-metadata` | [features/entities.md](features/entities.md) |
 
-### `fixtures/yaml-conformance/` (20)
+### `fixtures/yaml-conformance/` (21)
 
-All 20 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
-splits into 13 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
+All 21 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
+splits into 14 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
 block scalars, mixed bare-and-prefixed, quoted leading zero, an overlay declared
 before its base in one file, parent-relative and root-escape `ref`s, a bare `of`
 on a reporting measure, etc.) and 7 `error-yaml-*` fixtures that pin the
@@ -1088,9 +1090,9 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 660 + yaml 20 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 663 + yaml 21 + verify 45
 + render 26 + persistence 72 + api-contract 259 + source-resolution 30 + scope 10 +
-dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, the
+dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
 composition, agent context, docs emit) rather than user-facing metamodel behaviour,

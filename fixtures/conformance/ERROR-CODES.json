@@ -46,6 +46,7 @@
     "ERR_GROUP_VIEW_AMBIGUOUS": "ADR-0075: an entry in a group.views @views list matches more than one target on the owning object.",
     "ERR_GROUP_EXTENDS_NOT_GROUP": "ADR-0075: a group.views node's extends resolves to a node that is not a group (for example an object or a field).",
     "ERR_GROUP_EXTENDS_CYCLE": "ADR-0075: a group.views node's extends chain forms a cycle.",
+    "ERR_PLACE_UNRESOLVED": "Screens flows: an @opens attribute (on place.page, view.hotlink, operation.command or transition.action) names no place, or names a place of an object that is not drawn (abstract, or with no store).",
     "ERR_INVALID_RELATIONSHIP": "FR-017: a M:N relationship's slim vocabulary is invalid — @through does not resolve to a junction declaring two identity.reference children (ADR-0042: @through resolves package-locally when bare, exactly when FQN — a bare cross-package @through no longer binds elsewhere), @sourceRefField does not match one of them, or a M:N-only attr (@through/@sourceRefField/@symmetric) is set on a non-M:N (1:N / @cardinality:one) relationship; OR a relationship's @objectRef does not resolve to any object in the loaded tree (a dangling target).",
     "ERR_INVALID_REFERENCE": "An identity.reference @references names an FK target object that does not resolve to any object in the loaded tree (a dangling cross-reference between metadata).",
     "ERR_VAR_NOT_ON_PAYLOAD": "Build-time verify: a template variable references a field the (contextual) payload view-object does not declare.",

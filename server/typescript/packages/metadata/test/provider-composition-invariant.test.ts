@@ -47,6 +47,26 @@ function vocabulary(providers: readonly (typeof coreProviders)[number][]): Map<s
   return out;
 }
 
+/** Drop `droppedId` and any provider that transitively depends on it so the reduced set is valid. */
+function withoutProviderAndDependents(
+  providers: readonly (typeof coreProviders)[number][],
+  droppedId: string,
+): (typeof coreProviders)[number][] {
+  const excluded = new Set<string>([droppedId]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const p of providers) {
+      if (excluded.has(p.id)) continue;
+      if ((p.dependencies ?? []).some((d) => excluded.has(d))) {
+        excluded.add(p.id);
+        changed = true;
+      }
+    }
+  }
+  return providers.filter((p) => !excluded.has(p.id));
+}
+
 const FULL = vocabulary([...coreProviders]);
 
 describe("provider composition — the OWN/PROJECTED invariant", () => {
@@ -59,7 +79,7 @@ describe("provider composition — the OWN/PROJECTED invariant", () => {
 
   for (const dropped of concerns) {
     test(`dropping ${dropped.id} weakens no surviving type`, () => {
-      const reduced = vocabulary(coreProviders.filter((p) => p.id !== dropped.id));
+      const reduced = vocabulary(withoutProviderAndDependents(coreProviders, dropped.id));
       const weakened: string[] = [];
 
       for (const [key, attrs] of FULL) {
@@ -80,7 +100,7 @@ describe("provider composition — the OWN/PROJECTED invariant", () => {
   // sweep above would pass trivially on a bundle where nothing projects anything.
   test("concern providers do project optional vocabulary (the sweep is not vacuous)", () => {
     const projecting = concerns.filter((dropped) => {
-      const reduced = vocabulary(coreProviders.filter((p) => p.id !== dropped.id));
+      const reduced = vocabulary(withoutProviderAndDependents(coreProviders, dropped.id));
       for (const [key, attrs] of FULL) {
         const survivor = reduced.get(key);
         if (survivor === undefined) continue;

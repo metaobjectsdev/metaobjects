@@ -1,0 +1,38 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            { "source.rdb": { "@table": "orders" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.string": { "name": "summary" } },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": ["id", "summary", "importOrders"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "place.page": {
+          "name": "summary",
+          "@title": "Summary page",
+          "@opens": ["Order.list"]
+        }
+      },
+      {
+        "place.page": {
+          "name": "importOrders",
+          "@title": "Import orders",
+          "@opens": ["Order.list"]
+        }
+      }
+    ]
+  }
+}

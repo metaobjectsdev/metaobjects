@@ -210,9 +210,30 @@ pub fn validate_groups(ctx: &Ctx<'_>, findings: &mut Findings) {
             for entry in &entries {
                 let candidates = resolve_entry_candidates(tree, &field_map, entry);
                 if candidates.is_empty() {
+                    if crate::places::resolve_group_place_entry(
+                        tree,
+                        ctx.root,
+                        ctx.objects,
+                        obj,
+                        entry,
+                    )
+                    .is_some()
+                    {
+                        continue;
+                    }
                     if is_inherited
                         && let Some(ref bfm) = base_field_map
                         && resolve_entry_candidates(tree, bfm, entry).is_empty()
+                        && group_parent.is_some_and(|p| {
+                            crate::places::resolve_group_place_entry(
+                                tree,
+                                ctx.root,
+                                ctx.objects,
+                                p,
+                                entry,
+                            )
+                            .is_none()
+                        })
                     {
                         continue;
                     }

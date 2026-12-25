@@ -25,6 +25,7 @@ import com.metaobjects.object.ReportMetaObject;
 import com.metaobjects.reporting.ReportShape;
 import com.metaobjects.screens.MetaGroup;
 import com.metaobjects.screens.MetaGroups;
+import com.metaobjects.screens.ScreenMaps;
 import com.metaobjects.view.MetaView;
 
 import java.util.ArrayList;
@@ -204,8 +205,12 @@ final class GroupsValidation {
                 for (String entry : entries) {
                     List<String> candidates = resolveEntryCandidates(fieldMap, entry);
                     if (candidates.isEmpty()) {
+                        if (ScreenMaps.resolveGroupPlaceEntry(root, obj, entry) != null) {
+                            continue;
+                        }
                         if (isInherited && baseFieldMap != null
-                                && resolveEntryCandidates(baseFieldMap, entry).isEmpty()) {
+                                && resolveEntryCandidates(baseFieldMap, entry).isEmpty()
+                                && ScreenMaps.resolveGroupPlaceEntry(root, group.getParent(), entry) == null) {
                             continue;
                         }
                         errors.add(new MetaDataException(

@@ -203,6 +203,7 @@ public class YamlConformanceTests
         var registry = Provider.ComposeRegistry([
             CoreTypes.CoreTypesProvider,
             MetaObjects.Persistence.Db.DbMetaDataProvider.Instance,
+            MetaObjects.Core.Rules.RulesMetaDataProvider.Instance,
             MetaObjects.Core.Reporting.ReportingMetaDataProvider.Instance,
             MetaObjects.Core.Requirement.RequirementsMetaDataProvider.Instance,
             MetaObjects.Presentation.Screens.ScreensMetaDataProvider.Instance,
@@ -310,6 +311,8 @@ public class YamlConformanceTests
                 foreach (var e in ValidationPasses.ValidateFieldObjectStorage(root)) AddEnvelope(e);
                 foreach (var e in ValidationPasses.ValidateTemplatePayloadRefs(root)) AddEnvelope(e);
                 foreach (var e in ValidationPasses.ValidateEnumValues(root)) AddEnvelope(e);
+                foreach (var e in ValidationPasses.ValidateGroups(root)) AddEnvelope(e);
+                foreach (var e in ValidationPasses.ValidatePlaces(root)) AddEnvelope(e);
             }
             catch (ParseException ex)
             {
