@@ -9,6 +9,7 @@ helpers the generated routes lean on (`parseFilterParams`) and a metadata-driven
 - Drivers
 - Physical names: the column object first, `<Entity>Names` where there is none
 - Getting the name INTO a query is a per-driver question
+- Enum members and guarded status writes
 - Return-type contract
 - Serving the REST contract
 - Granular routes — narrow stock CRUD with `expose` (don't read `node_modules`)
@@ -83,8 +84,8 @@ The generated query helpers and `ObjectManager` never make you spell a table or 
 Where you drop below them, bind to the Drizzle column object (`programs.createdAt` —
 checked against the schema at compile time), never a string. What Drizzle does not
 reach — a `sql` template fragment, a string-keyed Kysely identifier, a migration script,
-a log line — takes the generated `<Entity>.names.ts` (`namesFile()` is in the `meta init`
-scaffold):
+a log line — takes the generated `<Entity>.names.ts` (opt-in: list `namesFile()` in
+`generators`):
 
 ```ts
 import { sql } from "drizzle-orm";
@@ -166,6 +167,36 @@ const P = {
   ),
 };
 ```
+
+## Enum members and guarded status writes
+
+`entityFile()` exports each enum as `<Entity><Field>Enum`. Use its members, never the string. A
+declared transition goes through the generated service; where there is none, the write names the
+state it moves from:
+
+```ts
+import { and, eq } from "drizzle-orm";
+import { orders, OrderStatusEnum } from "./generated/Order";
+
+const moved = await db.update(orders)
+  .set({ status: OrderStatusEnum.enum.PAID })
+  .where(and(eq(orders.id, id), eq(orders.status, OrderStatusEnum.enum.PENDING)))
+  .returning();
+if (moved.length === 0) { /* it was not PENDING: refuse or skip, never ignore */ }
+```
+
+On the `ObjectManager`, `guardedUpdate` is the same write. It returns the row, or `null` when the
+row was not in a `from` state, and throws for a state the enum does not declare:
+
+```ts
+const row = await om.guardedUpdate("Order", id, {
+  field: "status", from: [OrderStatusEnum.enum.PENDING], to: OrderStatusEnum.enum.PAID,
+});
+```
+
+The generated `update<Entity>(db, id, patch)` and `om.update` are by primary key, so they are not
+guards. An enum marked `@provided` exports its type only; take the members from the module that
+provides it.
 
 ## Return-type contract
 

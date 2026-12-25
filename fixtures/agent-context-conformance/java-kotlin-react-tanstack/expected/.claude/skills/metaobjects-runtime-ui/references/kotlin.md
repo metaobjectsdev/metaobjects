@@ -17,6 +17,7 @@ CRUD / query / codec / transactions. Schema migrations run in your own tool or t
 - The generated table
 - Query + persist with Exposed
 - Physical names outside the DSL
+- Enum members and guarded status writes
 - Return-type contract
 - Serving the REST contract
 - Guarding generated routes and declaring access rules
@@ -103,6 +104,26 @@ The object mirrors the metadata tree: `AuthorNames.NAME` is the OBJECT's name
 so a write-through entity's replica view has a member of its own. Index names are
 `IDENTITY_<NAME>_INDEX` / `INDEX_<NAME>_INDEX`, which is what the generated
 `init { uniqueIndex(…) }` block references.
+
+## Enum members and guarded status writes
+
+Each enum is a generated `enum class` (`OrderStatus`), and the Exposed column is typed by it. No
+generated Kotlin service enforces a lifecycle yet, so a status change is an `update` whose
+predicate names the state it moves from:
+
+```kotlin
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
+
+val moved = transaction(db) {
+    OrderTable.update({ (OrderTable.id eq id) and (OrderTable.status eq OrderStatus.PENDING) }) {
+        it[status] = OrderStatus.PAID
+    }
+}
+if (moved == 0) { /* it was not PENDING: refuse or skip, never ignore */ }
+```
 
 ## Return-type contract
 

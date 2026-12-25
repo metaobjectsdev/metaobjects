@@ -1,6 +1,6 @@
 ---
 name: metaobjects-verify
-description: Use when checking a MetaObjects project for drift or changing its database schema — running and reading `meta verify` (--db, --codegen, --templates, --deps), emitting and applying migrations with `meta migrate`, fixing a model that will not load after an upgrade (`meta upgrade`), and interpreting conformance or test failures.
+description: Use when checking a MetaObjects project for drift or changing its database schema — running and reading `meta verify` (--db, --codegen, --templates, --deps), emitting and applying migrations with `meta migrate`, fixing a model that will not load after an upgrade (`meta upgrade`), and interpreting conformance or test failures; and when wiring verify into CI, git hooks, or a check, release or deploy script.
 ---
 
 # MetaObjects verify + migrations
@@ -104,8 +104,8 @@ Three advisory passes ride along. None fails the build, and each finding names i
   the target is renamed, where a flagged overlay would fail loudly with
   `ERR_OVERLAY_NO_TARGET`. Mute with `--no-overlay-lint`.
 
-On TypeScript the anti-pattern pass also asks the project to clean up after itself, each
-finding naming the exact change:
+On TypeScript the pass also asks the project to clean up after itself, each finding naming the
+exact change:
 
 - `unconsumed-generator`: a whole generator category that nothing outside generated code and
   tests imports. Add its name to `generatorsOff` in `metaobjects.config.ts`; remove it again
@@ -115,6 +115,10 @@ finding naming the exact change:
   the package (the line is in the finding) and `meta eject --undo` the copy.
 - `retyped-generated-name`: a string literal equal to a name a generated names module
   exports, in a file that does not import it. Import the constant.
+- `enum-literal`: a declared enum member typed as a string. Use the generated enum constant.
+- `ship-without-verify`: a deploy, release or publish script in `package.json` that never runs
+  `meta verify`.
+- `gen-before-verify`: a script that runs `meta gen` before `meta verify`, so it can only pass.
 
 **Only new findings, and declining costs one line.** `meta verify --write-advisory-baseline`
 records today's advisory findings in `.metaobjects/advisory-baseline.json` (commit it);
@@ -136,6 +140,24 @@ many it held back (`--limit <n>`, `--limit all`). On a pipe the default format i
 machine-readable document on stdout with every gate's verdict and every finding, uncapped,
 and narration on stderr (`--format json` for JSON). A pass that did not run reports
 `status: "skipped"` and why, so an empty list means "found nothing", never "did not look".
+
+## A gate that runs is not a gate that blocks
+
+List every way code reaches production in this project, then check that each one stops on a
+verify failure. A pull-request check covers pull requests only.
+
+- **Deploy and release commands.** One that can be run from a laptop (`npm run deploy`, `fly
+  deploy`, a `Makefile` target, a publish script) runs verify first and aborts on failure: on npm
+  a `predeploy` script, or `meta verify && <deploy>`.
+- **Verify before regenerating.** A `check` script that runs `meta gen` and then `meta verify
+  --codegen` rewrites the drift and reports green. Regenerate only as a separate, deliberate step.
+- **Direct pushes.** If anyone can push past branch protection, add a pre-push hook or enforce
+  the rule for admins.
+- **Checks that need a database.** `verify --db` and `verify --replay` belong on the path that
+  applies migrations, against the database that path deploys to.
+
+Say which paths are covered when you report the work done. "Verify runs in CI" is not that
+statement.
 
 ## The drift checks
 

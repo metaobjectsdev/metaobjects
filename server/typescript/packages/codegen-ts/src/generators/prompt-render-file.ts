@@ -1,5 +1,6 @@
 // Stock generator that emits ONE file of typed render handles — one
-// `render<Name>(payload, provider)` per template.prompt — over the render() engine.
+// `render<Name>(payload, provider)` per template.prompt — over the render() engine, and a
+// `<Name>Settings` constant beside it when the prompt declares `@model` or `@maxTokens`.
 //
 // ADR-0056: the handles take each prompt's @payloadRef value object's OWN interface, which
 // entityFile() declares in the value object's module, and import it from there. This file
@@ -17,6 +18,8 @@ import {
   TEMPLATE_ATTR_PAYLOAD_REF,
   TEMPLATE_ATTR_TEXT_REF,
   TEMPLATE_ATTR_FORMAT,
+  TEMPLATE_ATTR_MODEL,
+  TEMPLATE_ATTR_MAX_TOKENS,
   refTarget,
   type MetaData,
 } from "@metaobjectsdev/metadata";
@@ -58,6 +61,22 @@ function writeHandle(w: TsWriter, tmpl: MetaData, payloadType: string, payloadVo
   });
 }
 
+/**
+ * The prompt's declared model settings as a constant the call site imports: `<Name>Settings`
+ * with `model` and `maxTokens`, each present only when the template declares it. Nothing when
+ * it declares neither.
+ */
+function writeSettings(w: TsWriter, tmpl: MetaData): void {
+  // Resolving accessors (ADR-0039): a template may inherit its settings via extends.
+  const model = tmpl.attr(TEMPLATE_ATTR_MODEL);
+  const maxTokens = tmpl.attr(TEMPLATE_ATTR_MAX_TOKENS);
+  if (model === undefined && maxTokens === undefined) return;
+  w.blank().block(`export const ${templateSymbolBase(tmpl.name)}Settings = {`, () => {
+    if (model !== undefined) w.line(`model: ${JSON.stringify(model)},`);
+    if (maxTokens !== undefined) w.line(`maxTokens: ${JSON.stringify(maxTokens)},`);
+  }, "} as const;");
+}
+
 export const promptRender = function promptRender(opts?: PromptRenderOpts): Generator {
   const outFile = opts?.outFile ?? "prompts.ts";
   const generator: Generator = {
@@ -77,6 +96,7 @@ export const promptRender = function promptRender(opts?: PromptRenderOpts): Gene
         if (vo === undefined) continue;
         const imp = valueObjectImport(ctx.renderContext, vo, outFile, ctx.config.extStyle ?? "js");
         writeHandle(w, t, useValueObjectType(w, imp), vo);
+        writeSettings(w, t);
         handles++;
       }
       if (handles === 0) return [];

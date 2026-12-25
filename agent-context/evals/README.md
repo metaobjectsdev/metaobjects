@@ -1,7 +1,7 @@
 # Skill trigger evaluations
 
-Should-trigger and should-not-trigger cases for the `description` of three shipped skills,
-`metaobjects-prompts`, `metaobjects-codegen` and `metaobjects-authoring`. A description decides
+Should-trigger and should-not-trigger cases for the `description` of four shipped skills,
+`metaobjects-prompts`, `metaobjects-codegen`, `metaobjects-authoring` and `metaobjects-runtime-ui`. A description decides
 when a skill's whole
 body is loaded, so an over-eager one costs tokens on every unrelated edit. Each case is a
 one-message prompt plus a `tool_used: Skill` grader: positive cases require the skill to
@@ -15,6 +15,11 @@ selection only, not whether the agent then opens or follows that reference. Thei
 cases are work that leaves the model alone: a repository that does not use MetaObjects, infrastructure
 that is deliberately not modelled, an environment value in an env file, business logic and
 queries over generated code, and applying a migration.
+
+The `metaobjects-runtime-ui` cases ask for application code over modelled data (a status write, a
+query, an event, a repository method) without naming MetaObjects vocabulary, because that is the
+code where names and states drift. Their negative cases are the same requests in a project that
+does not use MetaObjects, a CSS change, and an entity field, which is authoring's work.
 
 Most cases are a fresh request. The `*-midtask-*` cases are the shape real work takes: the
 prompt states what has already been done in the session (entities declared, `meta gen` run, a
@@ -34,14 +39,14 @@ business logic over generated types, running a rename migration).
 agent-context/evals/run-skill-triggers.sh <out-dir>
 ```
 
-It starts real Claude sessions on your own login (43 cases x 3 runs = 129 sessions, a few
+It starts real Claude sessions on your own login (53 cases x 3 runs = 159 sessions, a few
 minutes with `-j 4`) and writes `<out-dir>/result.json`. To run one skill's cases, add
 `--eval-dir evals/<skill>` (`--eval-dir evals/metaobjects-authoring`). `--case '<glob>'` matches
 a case's own directory name, not its path, so `--case '*-midtask-*'` selects cases and
 `--case 'metaobjects-codegen/*'` selects none. It is manual-only and not part of CI, because
 model behaviour is not deterministic.
 
-Re-run it after editing any of the three descriptions. A `Reached maximum number of turns` note
+Re-run it after editing any of the four descriptions. A `Reached maximum number of turns` note
 on a case is expected: the runs are capped at 3 turns because only the first tool call matters.
 
 # Skill body A/B (`skill-ab/`)

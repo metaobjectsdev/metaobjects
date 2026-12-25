@@ -1,6 +1,6 @@
 ---
 name: metaobjects-runtime-ui
-description: Use when wiring MetaObjects generated code into an app — calling or serving the generated REST API (collection URLs, filters, sort, pagination, wire format), runtime queries and CRUD, and the web client (fetcher and base URL, forms, grids).
+description: Use when writing application code that reads or writes data a MetaObjects model declares — a query, an insert or update, a status or state change, comparing or assigning an enum value, an event or message name, a hand-written repository — and when calling or serving the generated REST API (collection URLs, filters, sort, pagination, wire format) or wiring the web client (fetcher and base URL, forms, grids).
 ---
 
 # Wiring MetaObjects runtime + web client
@@ -18,6 +18,8 @@ the imports and types for this project's stack are in the reference files.
 - **A table or column name comes from the generated names artifact, never a string literal.**
   `@column` is free-form, so a name guessed from the field is wrong silently. The artifact is
   opt-in: check it exists first.
+- **An enum member comes from the generated enum, never a string literal**, and a status write
+  goes through its declared transition or names the state it moves from.
 - **A collection URL is the entity NAME `snake_case`d, then pluralized** (`PostCategory` →
   `/post_categories`), never the physical table.
 - **Currency is integer minor units on the wire.** Format it in the client; never do float
@@ -76,17 +78,71 @@ emit it per object: `ProgramNames.fields.createdAt.column` on TypeScript,
 the metadata owns: rename the column in metadata and the constant follows, the literal does
 not, and nothing reports it. `callPurpose` may well live in `purpose_code`.
 
-**Prefer a typed handle where one exists.** A Drizzle column object, an Exposed `Column` or an
-EF Core property is checked against the schema at compile time; a string constant is not. The
-constants are for the places with no handle: raw SQL, a string-keyed query builder, and a
-hand-written repository on a port whose generated model has no persistence binding (Java,
-Python). Your server reference names both for this stack.
+**Three rungs, in order. Stop at the first that can express the query.**
+
+1. The generated query or repository helper, or the `ObjectManager`.
+2. The ORM's typed handle: a Drizzle column object, an Exposed `Column`, an EF Core property.
+   The compiler checks it against the schema.
+3. Raw SQL, only for what the first two cannot express. Every identifier comes from the names
+   artifact and every value is a bound parameter, an enum value fed from its generated constant.
+   Java and Python have no second rung: their generated models carry no persistence binding.
+
+Dropping to rung 3 because it is quicker to type is how names drift. A literal table, column or
+enum value inside SQL text is a defect on every rung.
 
 **Check the artifact exists first.** No port generates it by default: every port's generator
 list is the complete list, and upgrading never edits a config written earlier. Look for
 `<Entity>.names.ts` / `<Entity>Names` in the generated output. If it is missing, wiring the
 `names` generator is the first step (the `metaobjects-codegen` skill says how), not writing the
 literal because there is no constant.
+
+## Enum members come from the generated enum, never a literal
+
+Use the generated constant wherever a member is written or compared: an insert, an update, a
+filter, a `switch`, an event or message name. For an entity `Order` with an enum `status`:
+
+| Port | Generated | Reads as |
+|---|---|---|
+| TypeScript | `<Entity><Field>Enum` (a Zod enum) beside the union type; a shared one in `enums.ts` | `OrderStatusEnum.enum.PAID`, `OrderStatusEnum.options` |
+| C# | a nested `enum` on the entity; a shared one in `Enums.g.cs` | `Order.OrderStatus.PAID` |
+| Java | a nested `enum` on the generated DTO; a shared one is its own type | `OrderDto.OrderStatus.PAID` |
+| Kotlin | an `enum class` | `OrderStatus.PAID` |
+| Python | a shared enum only: a `str` `Enum` class in `enums.py`, member names upper-cased | `OrderStatus.PAID` (`.value` is the declared member) |
+| Rust | an `enum` | `OrderStatus::Paid` |
+
+Shared means a package-level abstract `field.enum` the field `extends`. On Python an enum
+declared inline on one field is typed `Literal[...]` and has no importable member: declare it as
+a shared one and the class is generated.
+
+A literal the compiler checks against the generated type (`const s: OrderStatus = "PAID"`)
+breaks the build on a rename and is safe. A literal nothing checks is not: an object spread into
+`.set(...)`, a `Record<string, unknown>`, a `dict`, a JSON body, an event name, SQL text. When
+in doubt, use the constant.
+
+## A status write names the state it moves from
+
+A write to a lifecycle column (`status`, `state`, `phase`) is a transition. **Declare it first**:
+a `transition.action` on the enum, or an `operation.command` that claims it (the
+`metaobjects-authoring` skill, `references/business-rules.md`). The `service` generators of
+TypeScript and Rust enforce the declared moves, so call the generated command there. Java,
+Kotlin, Python and C# verify the declaration but refuse to generate an operation with
+`@transitions`, so on those ports, and wherever the model has no transition, you write the guard.
+
+The guard makes the write conditional on the current value, in one statement, and checks how
+many rows it changed. Zero rows means the row was not in the state you assumed: handle it. A
+write by id alone lets a retry or a late callback move a row backwards.
+
+| Port | Guarded write |
+|---|---|
+| TypeScript | `om.guardedUpdate("Order", id, { field, from: [...], to })`, or a Drizzle `update` with the state in its `where` |
+| C# | EF Core `Where(id and state).ExecuteUpdateAsync(...)` |
+| Kotlin | Exposed `OrderTable.update({ id and state }) { ... }` |
+| Java, Python | the `ObjectManager` updates by primary key only, so one parameterised statement: names from the names artifact, both states bound from the enum |
+
+Your server reference has each one in full. The generated update helpers and `PATCH` routes are
+by primary key, so they are not guards. Several source states use `IN`. An insert's initial
+value is not a transition. Keep hand-written moves in one module, so the rule is not scattered
+across `where` clauses.
 
 ## The REST contract
 

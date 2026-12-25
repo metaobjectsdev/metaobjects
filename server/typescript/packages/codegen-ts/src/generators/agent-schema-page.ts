@@ -259,7 +259,10 @@ function relationshipLines(objects: readonly MetaObject[]): string[] {
  * SECOND derivation of a fact the page already carries correctly, in the direction that
  * promises the database will refuse a value it will accept.
  */
-function enumRows(objects: readonly MetaObject[]): AgentSchemaEnumRow[] {
+function enumRows(
+  objects: readonly MetaObject[],
+  constants: ReadonlyMap<string, string> | undefined,
+): AgentSchemaEnumRow[] {
   const rows: AgentSchemaEnumRow[] = [];
   for (const obj of objects) {
     for (const field of obj.fields()) {
@@ -275,10 +278,22 @@ function enumRows(objects: readonly MetaObject[]): AgentSchemaEnumRow[] {
         field: `${obj.resolutionKey()}.${field.name}`,
         members: members.map((m) => `\`${m}\``).join(", "),
         storage,
+        ...enumConstantCell(constants, `${obj.resolutionKey()}.${field.name}`),
       });
     }
   }
   return rows;
+}
+
+/** The enum row's constant cell, only on a page that carries the column; an em-dash for an enum
+ *  with no generated constant (a `@provided` one). */
+export function enumConstantCell(
+  constants: ReadonlyMap<string, string> | undefined,
+  field: string,
+): { readonly constant?: string } {
+  if (constants === undefined) return {};
+  const name = constants.get(field);
+  return { constant: name === undefined ? "—" : `\`${name}\`` };
 }
 
 /** One column row of a table, every cell finished. `sqlTypeCell` and `defaultCell` are ""
@@ -321,6 +336,8 @@ export interface AgentSchemaEnumRow {
   readonly field: string;
   readonly members: string;
   readonly storage: string;
+  /** The generated constant's name, on a page that has the column. */
+  readonly constant?: string;
 }
 
 /** What `agent/schema.md.mustache` renders. */
@@ -343,6 +360,9 @@ export interface AgentSchemaPageData {
   readonly hasRelationships: boolean;
   readonly relationships: readonly string[];
   readonly hasEnums: boolean;
+  /** Present, and true, only on the TypeScript page: its enum table names the constant the
+   *  `entity` generator exports. Absent from the page the ports share. */
+  readonly hasEnumConstants?: boolean;
   readonly enums: readonly AgentSchemaEnumRow[];
 }
 
@@ -364,6 +384,7 @@ function modelFacts(
   schema: AgentSchemaInput,
   columnNamingStrategy: ColumnNamingStrategy,
   inScope: ((fqn: string) => boolean) | undefined,
+  enumConstants: ReadonlyMap<string, string> | undefined,
 ): ModelFacts {
   // A dependency's object the project did not take into scope is not the project's schema.
   const objects = root.objects().filter((o) => inScope === undefined || inScope(o.resolutionKey()));
@@ -423,7 +444,7 @@ function modelFacts(
     }
     if (lineage.length > 0) viewLineage.set(key, lineage);
   }
-  return { declaredBy, viewLineage, reportViews, relationships: relationshipLines(objects), enums: enumRows(tableBacked) };
+  return { declaredBy, viewLineage, reportViews, relationships: relationshipLines(objects), enums: enumRows(tableBacked, enumConstants) };
 }
 
 function tableOf(
@@ -480,6 +501,8 @@ export interface AgentSchemaPageOptions {
   /** Keeps only the project's own objects (the run's `ctx.select`); a table or view a
    *  dependency's object declares is left out. Default: every object. */
   readonly inScope?: (fqn: string) => boolean;
+  /** `enumConstantNames(root)`: adds the enum table's constant column. Default: no column. */
+  readonly enumConstants?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -490,7 +513,7 @@ export function agentSchemaPageData(
   root: MetaRoot,
   input: AgentSchemaInput,
   columnNamingStrategy: ColumnNamingStrategy,
-  opts?: { readonly physical?: boolean; readonly inScope?: (fqn: string) => boolean },
+  opts?: Omit<AgentSchemaPageOptions, "provider">,
 ): AgentSchemaPageData | undefined {
   const inScope = opts?.inScope;
   const own = (t: { name: string; schema?: string | undefined }): boolean => {
@@ -501,7 +524,7 @@ export function agentSchemaPageData(
   const ownViews = input.views.filter(own);
   if (ownTables.length === 0 && ownViews.length === 0) return undefined;
   const physical = opts?.physical !== false;
-  const facts = modelFacts(root, input, columnNamingStrategy, inScope);
+  const facts = modelFacts(root, input, columnNamingStrategy, inScope, opts?.enumConstants);
 
   // The semantics nudge. A schema page carrying business meaning beside the columns is
   // worth more to a reader working from it than any format choice this page could make —
@@ -549,6 +572,7 @@ export function agentSchemaPageData(
     hasRelationships: facts.relationships.length > 0,
     relationships: facts.relationships,
     hasEnums: facts.enums.length > 0,
+    ...(opts?.enumConstants !== undefined && { hasEnumConstants: true }),
     enums: facts.enums,
   };
 }

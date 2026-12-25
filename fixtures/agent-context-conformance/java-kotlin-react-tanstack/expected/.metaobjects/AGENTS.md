@@ -73,7 +73,12 @@ When the project serves the generated routes (any port):
 
 - What the metadata describes is generated, never hand-written (tables, types, validators, foreign keys, schema, migrations). Hand-write only what it cannot describe, on top (or a one-off not worth modeling).
 - Never hand-edit generated output: change the metadata and regenerate. Output wrong for you, or broken? Fix the generator: eject it and it is yours, no permission needed, nothing to wait on.
-- Before writing a query, route, client, form or list of values, run `meta gen --list` and `meta types`. Import generated names; never retype one. A new deploy or settings file starts from the 1.4.0 packs.
+- Before writing a query, route, client, form or list of values, run `meta gen --list` and `meta types`. A new deploy or settings file starts from the 1.4.0 packs.
+- Never type a string the model already declares. A table or column name comes from the generated names artifact (`<Entity>Names`), an enum member or an event name it spells from the generated enum: a literal that agrees today does not follow a rename. No constant? Wire the generator that emits it.
+- Read and write through the generated query, repository or `ObjectManager`; then the ORM's typed handles; raw SQL only for what neither expresses, with names from the names artifact and every value bound. Never a literal table, column or enum value in SQL text.
+- A status changes through its declared transition. Where the model or the port has none, the write names the state it moves from (`... WHERE id = ? AND status = <from>`) and checks how many rows changed (`metaobjects-runtime-ui`).
+- A field another object owns is linked with `extends: "<Owner>.<field>"`, never declared again. A body served outside the app is a declared `object.projection` or `object.value`, never raw entity rows.
+- `meta verify` blocks every path that ships: pull requests, deploy and release scripts, direct pushes. Run it before `meta gen`, which would regenerate the drift away.
 - Wire a generator only for output you will import.
 - Never add a package for something a generator writes.
 - Never mount a generated route without a guard unless the model says anyone may call it.
@@ -82,13 +87,13 @@ When the project serves the generated routes (any port):
 - Secrets are `credential.secret` nodes whose values come from a secret store at runtime, never a value in code, settings or a client build.
 - What the model cannot express gets a requirement and a test first.
 - Business rules are declared, and only their bodies are hand-written: a status enum with allowed moves is a `transition.action` lifecycle on that field, a named action is an `operation.command` (a named read an `operation.query`), each with its permission point (`metaobjects-authoring`). The generated `service` and `service-routes` shells serve declared operations and ask their `@permission` points. No port in this stack generates a business-rules service layer: only transitions and state rules need your own service code, and `verify` still checks the declarations.
-- An LLM prompt in a project that declares `template.prompt` is a declared template (`metaobjects-prompts`); a grouped total or report view is an `object.report` (`metaobjects-authoring`). Open the skill before writing either by hand.
+- An LLM prompt in a project that declares `template.prompt` is a declared template (`metaobjects-prompts`): one function builds its payload for production and tests, and the model id and token budget are read from its `@model` and `@maxTokens`. A grouped total or report view is an `object.report` (`metaobjects-authoring`). Open the skill before writing either.
 - Never invent metadata vocabulary. Search it: `npx meta types <term>`, and `npx meta types <type>.<subType> --detail` for one construct's valid attributes. Vocabulary of your own says what a thing is and relates to, never a product, a version or a step.
 - Metadata nodes are fused-key maps, `{"field.string": {"name": "email"}}`. Attribute names are unique within a node, and package paths use `::`.
 
 ## Going deeper
 
 The loop above needs no skill. For less common work load a `metaobjects-*` skill by name, or open
-`.claude/skills/<skill>/SKILL.md` if your assistant does not load skills: `metaobjects-authoring` (unusual shapes, your own vocabulary, reports, adopting existing code), `metaobjects-codegen` (owning or writing a generator), `metaobjects-runtime-ui` (REST routes, the web client), `metaobjects-prompts` (LLM prompts), `metaobjects-verify` (migration edge cases, drift, upgrades), `metaobjects-audit` (an adoption review). Each names the one reference page to open.
+`.claude/skills/<skill>/SKILL.md` if your assistant does not load skills: `metaobjects-authoring` (unusual shapes, your own vocabulary, reports, adopting existing code), `metaobjects-codegen` (owning or writing a generator), `metaobjects-runtime-ui` (queries, status writes, REST routes, the web client), `metaobjects-prompts` (LLM prompts), `metaobjects-verify` (migration edge cases, drift, upgrades, CI and deploy gates), `metaobjects-audit` (an adoption review). Each names the one reference page to open.
 
 `meta init --refresh-docs` regenerates this file and the skills, so keep project guidance in the root `AGENTS.md` or `CLAUDE.md` (or copy a skill to a new name). A refresh never overwrites a file you edited; it writes `<path>.new` beside it, which you merge into `<path>` and delete. Never `--force` a refresh over local edits.

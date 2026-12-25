@@ -16,6 +16,7 @@ reference helper, not OMDB.
 - Serving the REST contract
 - Guarding generated routes and declaring access rules
 - Physical names in your repository implementation
+- Enum members and guarded status writes
 
 ## Construct an `ObjectManagerDB`
 
@@ -23,8 +24,8 @@ reference helper, not OMDB.
 `DatabaseDriver` for the dialect), then call `init()`:
 
 ```java
+import com.metaobjects.manager.ObjectConnection;
 import com.metaobjects.manager.db.ObjectManagerDB;
-import com.metaobjects.manager.db.ObjectConnection;
 import com.metaobjects.manager.db.driver.PostgresDriver;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.object.ValueObject;
@@ -193,9 +194,10 @@ earlier run left on disk.
 
 OMDB resolves columns itself — `setString("name", …)` and `getObjects` key by field — and
 nothing `codegen-spring` emits carries a physical name (the DTO is a record of logical
-names; the repository is a bare interface). The physical names appear in exactly one
-place: the persistence code **you** write behind `<Entity>Repository` (JDBC, jOOQ, a
-Spring Data query). Take them from the generated `<Entity>Names` — never a literal:
+names; the repository is a bare interface). Back the repository with the `ObjectManager` CRUD
+above wherever it can express the query. Physical names appear only where it cannot, in SQL
+**you** write behind `<Entity>Repository` (JDBC, jOOQ, a Spring Data query). Take them from the
+generated `<Entity>Names`, never a literal, and bind every value:
 
 ```java
 jdbc.query("SELECT " + AuthorNames.NAME_COLUMN + " FROM " + AuthorNames.SOURCE_PRIMARY_TABLE
@@ -218,6 +220,26 @@ restate.
 list. It is opt-in on the JVM — add `SpringNamesGenerator` to the pom's `<generators>`
 (see the codegen reference). It resolves columns through the project's one `naming` setting
 in `.metaobjects/config.json` (default `snake_case`), the same setting OMDB reads at
-runtime, so the constant always names the column a row lands in. There is no typed handle to prefer on this port — `<Entity>Names`
-is the only compile-checked route to a physical name, which is also why nothing else here
-catches a wrong pairing for free.
+runtime, so the constant always names the column a row lands in. This port generates no ORM
+handle, so below the `ObjectManager` `<Entity>Names` is the only compile-checked route to a
+physical name.
+
+## Enum members and guarded status writes
+
+An enum declared on a field is nested in the DTO (`OrderDto.OrderStatus`); a shared one is its
+own type. No generated Java service enforces a lifecycle yet, and `updateObject` is by primary
+key, so a status change is one parameterised statement that names the state it moves from.
+`execute` returns the affected-row count and needs the transaction `inTransaction` opens:
+
+```java
+import acme.OrderDto.OrderStatus;
+
+int moved = om.inTransaction(oc -> om.execute(oc,
+    "UPDATE " + OrderNames.SOURCE_PRIMARY_TABLE
+    + " SET " + OrderNames.STATUS_COLUMN + " = ?"
+    + " WHERE " + OrderNames.ID_COLUMN + " = ? AND " + OrderNames.STATUS_COLUMN + " = ?",
+    List.of(OrderStatus.PAID.name(), id, OrderStatus.PENDING.name())));
+if (moved == 0) { /* it was not PENDING: refuse or skip, never ignore */ }
+```
+
+An enum with `@intValueMap` stores its mapped integer, so bind that integer instead of `name()`.
