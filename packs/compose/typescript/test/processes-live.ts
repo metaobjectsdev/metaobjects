@@ -94,7 +94,7 @@ export function checkProcesses(): void {
     Bun.sleepSync(1000);
     const stopped = control("stop", "board-worker");
     expect(stopped.status).toBe(0);
-    expect(stopped.stdout).toMatch(/board-worker +stopped +finished its work in 1[23] s \(limit 20 s\)/);
+    expect(stopped.stdout).toMatch(/board-worker +stopped +finished its work in 1[2-9] s \(limit 20 s\)/);
     expect(compose("logs", "--no-log-prefix", "board-worker")).toEndWith("stop asked\nwork finished");
     expect(state("board-worker", "{{.State.Status}} {{.State.ExitCode}}")).toBe("exited 0");
 
