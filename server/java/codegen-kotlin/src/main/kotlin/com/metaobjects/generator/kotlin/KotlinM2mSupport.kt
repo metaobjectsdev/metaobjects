@@ -91,6 +91,8 @@ object KotlinM2mSupport {
         val targetCredentialFields: Set<String> = emptySet(),
         /** ADR-0066 Amendment 1: derived permission asked by traversal routes (`<targetPkg>.<Target>.list`). */
         val targetListPermission: String = "",
+        /** The object the query helper extends when it is not `<Source>Table`: an extended object's own view. */
+        val sourceObj: String? = null,
     )
 
     /**
@@ -126,6 +128,7 @@ object KotlinM2mSupport {
     fun resolve(entity: MetaObject, loader: MetaDataLoader, provided: Fr019SharedEnum.ProvidedEnumConfig): List<M2mNav> {
         val root = loader.root
         val out = ArrayList<M2mNav>()
+        val extendedView = KotlinTphPlan.extendedTableOwner(entity)?.let { KotlinNaming.viewObjectName(PackageMapping.splitFqn(entity.name).second) }
         for (rel in entity.relationships) {
             if (rel.cardinality != MetaRelationship.CARDINALITY_MANY) continue
             val through = rel.through
@@ -140,7 +143,8 @@ object KotlinM2mSupport {
             // (`AuthTable` / `Auth`). Redirect the target's PHYSICAL identity to that storage
             // object; `targetShortName` above keeps naming the DECLARED target for diagnostics.
             val target = KotlinTphPlan.storageObjectOf(declaredTarget)
-            val (junctionPkg, junctionShort) = PackageMapping.splitFqn(junction.name)
+            val junctionShort = PackageMapping.splitFqn(junction.name).second
+            val (junctionPkg, junctionTable) = KotlinNaming.writeTableObject(junction)
             val (targetPkg, targetShort) = PackageMapping.splitFqn(target.name)
             val declaredShort = PackageMapping.splitFqn(declaredTarget.name).second
             // The STORAGE object's full column set — base + folded subtype columns when it is a
@@ -151,9 +155,10 @@ object KotlinM2mSupport {
                 .map { it.name }
                 .distinct()
 
-            // `target !== declaredTarget` means the declared target WAS folded into a
-            // discriminator base's storage (KotlinTphPlan.storageObjectOf above) — either because
-            // it is a CONCRETE TPH subtype, or because it is an ABSTRACT mid-level `@objectRef`
+            // `target !== declaredTarget` means the declared target's rows live in ANOTHER
+            // object's table (KotlinTphPlan.storageObjectOf above). An extended object has every row
+            // of its base's table and no `@discriminatorValue`, so it narrows nothing. A TPH target
+            // is a CONCRETE subtype, or an ABSTRACT mid-level `@objectRef`
             // with no own `@discriminatorValue`. The two are different shapes, not the same
             // failure: an abstract mid-level legitimately has no single discriminator value —
             // it is never instantiated, and rows of every concrete subtype beneath it are valid
@@ -193,7 +198,7 @@ object KotlinM2mSupport {
                     relationName = rel.shortName ?: rel.name,
                     targetShortName = declaredShort,
                     targetTableObj = targetShort + "Table",
-                    junctionTableObj = junctionShort + "Table",
+                    junctionTableObj = junctionTable,
                     junctionShortName = junctionShort,
                     sourceField = fields.sourceField,
                     targetField = fields.targetField,
@@ -207,6 +212,7 @@ object KotlinM2mSupport {
                     targetCredentialFields = (target.metaFields + KotlinTphPlan.everySubtypeField(target, loader))
                         .filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet(),
                     targetListPermission = CrudPermissions.permission(declaredTarget, CrudPermissions.VERB_LIST),
+                    sourceObj = extendedView,
                 )
             )
         }

@@ -1,0 +1,26 @@
+{
+  "metadata.root": {
+    "package": "acme",
+    "children": [
+      { "object.entity": { "name": "Customer", "children": [
+        { "source.rdb": { "@table": "customers" } },
+        { "field.long": { "name": "id" } },
+        { "field.string": { "name": "name", "@maxLength": 80 } },
+        { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } }
+      ] } },
+      { "object.entity": { "name": "Order", "children": [
+        { "source.rdb": { "@table": "orders" } },
+        { "field.long": { "name": "id" } },
+        { "field.string": { "name": "note", "@maxLength": 200, "children": [
+          { "validator.length": { "name": "noteLength", "@min": 2 } }
+        ] } },
+        { "field.enum": { "name": "status", "@values": ["OPEN", "SHIPPED"], "@required": true } },
+        { "field.long": { "name": "customerId", "@required": true } },
+        { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } },
+        { "identity.reference": { "name": "fkCustomer", "@fields": "customerId", "@references": "Customer" } },
+        { "relationship.association": { "name": "customer", "@objectRef": "Customer", "@cardinality": "one" } },
+        { "index.lookup": { "name": "ordersByStatus", "@fields": "status" } }
+      ] } }
+    ]
+  }
+}

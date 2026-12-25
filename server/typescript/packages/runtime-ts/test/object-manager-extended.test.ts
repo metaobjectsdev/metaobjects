@@ -46,6 +46,35 @@ const MODEL = {
           ],
         },
       },
+      {
+        "object.entity": {
+          name: "Note",
+          children: [
+            { "source.rdb": { "@table": "notes" } },
+            { "field.long": { name: "id" } },
+            { "field.long": { name: "folderId" } },
+            { "field.enum": { name: "status", "@values": ["draft", "filed"] } },
+            { "relationship.association": { name: "folder", "@objectRef": "Folder", "@cardinality": "one" } },
+            pk,
+            { "identity.reference": { name: "fkFolder", "@fields": "folderId", "@references": "Folder" } },
+          ],
+        },
+      },
+      {
+        "object.entity": {
+          name: "NoteListing",
+          extends: "Note",
+          children: [
+            { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_note_listing" } },
+            {
+              "field.string": {
+                name: "folderOwner",
+                children: [{ "origin.passthrough": { "@from": "Folder.owner", "@via": "Note.folder" } }],
+              },
+            },
+          ],
+        },
+      },
     ],
   },
 };
@@ -62,6 +91,8 @@ async function manager(name: string): Promise<ObjectManager> {
     "CREATE TABLE folders (id INTEGER PRIMARY KEY, owner TEXT)",
     "CREATE TABLE cards (id INTEGER PRIMARY KEY, folder_id INTEGER, status TEXT, signed_by TEXT)",
     "CREATE VIEW v_cards AS SELECT c.*, f.owner AS folder_owner FROM cards c LEFT JOIN folders f ON f.id = c.folder_id",
+    "CREATE TABLE notes (id INTEGER PRIMARY KEY, folder_id INTEGER, status TEXT)",
+    "CREATE VIEW v_note_listing AS SELECT n.*, f.owner AS folder_owner FROM notes n LEFT JOIN folders f ON f.id = n.folder_id",
     "INSERT INTO folders (id, owner) VALUES (1, 'ada')",
   ]) await sql.raw(ddl).execute(db);
   return new ObjectManager({ metadata: root, driver: kyselyDriver({ db, dialect: "sqlite" }) });
@@ -71,6 +102,17 @@ const sent = { folderId: 1, status: "draft", folderOwner: "ignored", signedBy: "
 const answered = { folderId: 1, folderOwner: "ada", signedBy: "bo" };
 
 describe("ObjectManager on an extended object", () => {
+  test("an entity that inherits its table and declares only the view answers every write through the view", async () => {
+    const om = await manager("inherited");
+    const joined = { folderId: 1, folderOwner: "ada" };
+    const created = await om.create("NoteListing", { folderId: 1, status: "draft" });
+    expect(created).toMatchObject(joined);
+    expect(await om.update("NoteListing", created["id"], { folderId: 1 })).toMatchObject(joined);
+    expect(await om.guardedUpdate("NoteListing", created["id"], { field: "status", from: ["draft"], to: "filed" }))
+      .toMatchObject({ ...joined, status: "filed" });
+    expect((await om.createMany("NoteListing", [{ folderId: 1, status: "draft" }]))[0]).toMatchObject(joined);
+  });
+
   test("create, update and guardedUpdate answer the row with its joined fields", async () => {
     const om = await manager("single");
     const created = await om.create("Card", sent);

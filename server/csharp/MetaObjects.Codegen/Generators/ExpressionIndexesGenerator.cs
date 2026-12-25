@@ -49,7 +49,9 @@ public class ExpressionIndexesGenerator : IGenerator
     protected virtual SortedDictionary<string, string> CollectStatements(GenContext ctx)
     {
         var statements = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (var o in ctx.Entities.Where(o => o.IsEntity() && InstanceArtifacts.EmitsInstanceArtifacts(o)))
+        foreach (var o in ctx.Entities.Where(o => o.IsEntity() && InstanceArtifacts.EmitsInstanceArtifacts(o)
+            // Its indexes are its base's, on the base's table.
+            && !CSharpNaming.IsStoredByBase(o)))
         {
             // ADR-0039: resolving — an index an abstract base declares is each concrete child's, on
             // its own table (the layered enterprise → core shape). A TPH subtype's lands on its

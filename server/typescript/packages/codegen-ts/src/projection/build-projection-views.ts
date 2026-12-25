@@ -15,7 +15,6 @@ import {
   type MetaSource,
   isMetaRoot,
   isReadOnlySource,
-  isWritableSource,
   OBJECT_REPORT_ATTR_FROM,
   refTarget,
   SOURCE_KIND_VIEW,
@@ -356,8 +355,8 @@ function collectSqlDependsOn(
 ): string[] {
   const tables = new Set<string>();
   // The write-through host's own writable table (keyed the way the diff keys descriptors).
-  const hasWritableSource = host.ownChildren().some(isWritableSource);
-  if (hasWritableSource) {
+  // An extending entity's table is the one it inherits (isWriteThrough resolves it).
+  if (isWriteThrough(host)) {
     const t = joinTables[host.resolutionKey()];
     if (t !== undefined) tables.add(t);
   }

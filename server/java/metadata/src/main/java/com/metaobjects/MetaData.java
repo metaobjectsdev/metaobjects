@@ -32,6 +32,7 @@ import com.metaobjects.cache.HybridCache;
 import com.metaobjects.collections.IndexedMetaDataCollection;
 import com.metaobjects.source.CodeSource;
 import com.metaobjects.source.ErrorSource;
+import com.metaobjects.source.MetaSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -1535,10 +1536,24 @@ public class MetaData implements Cloneable, Serializable {
     }
     
     /**
-     * Creates a unique key for a child MetaData object
+     * The key an own child and an inherited one share when the own one replaces it. A source is
+     * keyed by its role too: an own read-only view beside an inherited table adds a source, it does
+     * not replace the table. A generated source name ({@code rdb1}) only counts the sources before
+     * it, so an unnamed source is keyed by its place among the unnamed sources of its role.
      */
     private String createChildKey(MetaData child) {
-        return child.getType() + "-" + child.getName();
+        if (!(child instanceof MetaSource source)) return child.getType() + "-" + child.getName();
+        String name = child.getName();
+        if (child.isAutoNamed()) {
+            int place = 0;
+            for (Iterator<MetaData> it = children.stream().iterator(); it.hasNext(); ) {
+                MetaData c = it.next();
+                if (c == child) break;
+                if (c instanceof MetaSource s && c.isAutoNamed() && s.getRole().equals(source.getRole())) place++;
+            }
+            name = "#" + place;
+        }
+        return child.getType() + "-" + source.getRole() + "-" + name;
     }
     
     /**
