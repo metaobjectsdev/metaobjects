@@ -201,11 +201,11 @@ def test_confirm_rejects_bad_type_on_command_and_is_unknown_on_query() -> None:
         [
             InMemoryStringSource(
                 """{
-                  "metadata": {
+                  "metadata.root": {
                     "package": "demo",
                     "children": [
-                      { "object": { "subType": "entity", "name": "Order", "children": [ { "field": { "subType": "long", "name": "id" } } ] } },
-                      { "api": { "subType": "operational", "name": "shopApi", "children": [ { "operation": { "subType": "command", "name": "refund", "objectRef": "Order", "confirm": "yes" } } ] } }
+                      { "object.entity": { "name": "Order", "children": [ { "field.long": { "name": "id" } } ] } },
+                      { "api.operational": { "name": "shopApi", "children": [ { "operation.command": { "name": "refund", "@objectRef": "Order", "@confirm": "yes" } } ] } }
                     ]
                   }
                 }""",

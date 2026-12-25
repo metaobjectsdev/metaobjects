@@ -454,13 +454,11 @@ These are children of `object.entity`, alongside its fields and identities.
 
 ## View groups (`group`) and view validators
 
-Declare ordered views on any `object.*` with `group` (`group.views`, ADR-0075):
-`- group: { name: list, views: [id, id.link, customer, stamps, ship, create] }`. Each `@views`
-entry names a field, `<field>.<view>`, relationship, `<relationship>.<group>`, section `group`,
-or action (`transition.action`, `operation.command`, `create`, `update`, `delete`). `extends`
-inherits or replaces `@views` whole; reserved defaults are `list`, `view`, `create`, `update`,
-`choice`. Set `@confirm: true` on `operation.command` / `transition.action` (delete always asks).
-Any `view.*` accepts `validator.*` children (loaded/exported today; form and route enforcement lands later).
+Declare ordered views on any `object.*` with `group` (`group.views`, ADR-0075): `@views` names fields,
+`<field>.<view>`, relationships, `<relationship>.<group>`, section `group`s, or actions (`transition.action`,
+`operation.command`, `create`, `update`, `delete`). `extends` inherits or replaces `@views` whole; defaults are
+`list`, `view`, `create`, `update`, `choice`. Set `@confirm: true` on `operation.command`/`transition.action`
+(delete always asks). Any `view.*` accepts `validator.*` children (form/route enforcement lands later).
 
 ## Discriminator inheritance (TPH)
 

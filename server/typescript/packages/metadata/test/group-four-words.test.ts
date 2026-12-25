@@ -11,6 +11,7 @@ import { describe, expect, test } from "bun:test";
 import {
   MetaDataLoader,
   InMemoryStringSource,
+  ParseError,
   composeRegistry,
   coreProviders,
   groupViews,
@@ -18,6 +19,10 @@ import {
   ACTION_ATTR_CONFIRM,
   type MetaObject,
 } from "../src/index.js";
+
+function errorCodes(errors: readonly Error[]): (string | undefined)[] {
+  return errors.map((e) => (e instanceof ParseError ? e.code : undefined));
+}
 
 async function loadYaml(yaml: string, strict = true) {
   const loader = new MetaDataLoader({ registry: composeRegistry(coreProviders), strict });
@@ -206,7 +211,7 @@ metadata.root:
           - group: { name: stamps, views: [id] }
           - group: { name: list, views: [stamps] }
 `);
-    expect(ambig.errors.map((e) => e.code)).toEqual(["ERR_GROUP_VIEW_AMBIGUOUS"]);
+    expect(errorCodes(ambig.errors)).toEqual(["ERR_GROUP_VIEW_AMBIGUOUS"]);
     expect(ambig.errors[0]!.message).toContain('field "stamps", group "stamps"');
 
     const cycle = await loadYaml(`
@@ -220,7 +225,7 @@ metadata.root:
           - group: { name: a, views: [b] }
           - group: { name: b, views: [a] }
 `);
-    expect(cycle.errors.map((e) => e.code)).toEqual(["ERR_GROUP_NESTING_CYCLE"]);
+    expect(errorCodes(cycle.errors)).toEqual(["ERR_GROUP_NESTING_CYCLE"]);
     expect(cycle.errors[0]!.message).toContain("Order.a -> Order.b -> Order.a");
   });
 
@@ -229,22 +234,20 @@ metadata.root:
     const badCommand = await loader.load([
       new InMemoryStringSource(
         JSON.stringify({
-          metadata: {
+          "metadata.root": {
             package: "demo",
             children: [
               {
-                object: {
-                  subType: "entity",
+                "object.entity": {
                   name: "Order",
-                  children: [{ field: { subType: "long", name: "id" } }],
+                  children: [{ "field.long": { name: "id" } }],
                 },
               },
               {
-                api: {
-                  subType: "operational",
+                "api.operational": {
                   name: "shopApi",
                   children: [
-                    { operation: { subType: "command", name: "refund", objectRef: "Order", confirm: "yes" } },
+                    { "operation.command": { name: "refund", "@objectRef": "Order", "@confirm": "yes" } },
                   ],
                 },
               },
@@ -254,7 +257,7 @@ metadata.root:
         { id: "bad-cmd.json", format: "json" },
       ),
     ]);
-    expect(badCommand.errors.map((e) => e.code)).toEqual(["ERR_BAD_ATTR_VALUE"]);
+    expect(errorCodes(badCommand.errors)).toEqual(["ERR_BAD_ATTR_VALUE"]);
 
     const badQuery = await loadYaml(`
 metadata.root:
@@ -269,6 +272,6 @@ metadata.root:
         children:
           - operation.query: { name: findOrders, objectRef: Order, confirm: true }
 `);
-    expect(badQuery.errors.map((e) => e.code)).toEqual(["ERR_UNKNOWN_ATTR"]);
+    expect(errorCodes(badQuery.errors)).toEqual(["ERR_UNKNOWN_ATTR"]);
   });
 });

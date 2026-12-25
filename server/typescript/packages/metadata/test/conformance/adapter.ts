@@ -123,6 +123,8 @@ const exampleCustomVocabularyProvider: MetaDataTypeProvider = {
  * (with `@confirm` string) on `object.*`, proving core's `group.views`
  * coexists cleanly beside an application's own `group.fields` and `action.*`.
  */
+class TestMetaData extends MetaDataBase {}
+
 const exampleAppOwnGroupsProvider: MetaDataTypeProvider = {
   id: "example-app-own-groups",
   dependencies: ["metaobjects-core-types"],
@@ -131,7 +133,7 @@ const exampleAppOwnGroupsProvider: MetaDataTypeProvider = {
     registry.register({
       typeId: new TypeId(TYPE_GROUP, "fields"),
       description: "Application-owned field list group — test-only.",
-      factory: (typeId, name) => new MetaDataBase(typeId, name),
+      factory: (typeId, name) => new TestMetaData(typeId, name),
       childRules: [
         { childType: TYPE_ATTR, childSubType: CHILD_RULE_WILDCARD, childName: CHILD_RULE_WILDCARD },
       ],
@@ -142,7 +144,7 @@ const exampleAppOwnGroupsProvider: MetaDataTypeProvider = {
     registry.register({
       typeId: new TypeId("action", "delete"),
       description: "Application-owned delete action — test-only.",
-      factory: (typeId, name) => new MetaDataBase(typeId, name),
+      factory: (typeId, name) => new TestMetaData(typeId, name),
       childRules: [
         { childType: TYPE_ATTR, childSubType: CHILD_RULE_WILDCARD, childName: CHILD_RULE_WILDCARD },
       ],

@@ -11,6 +11,7 @@ import { describe, expect, test } from "bun:test";
 import {
   MetaDataLoader,
   InMemoryStringSource,
+  ParseError,
   composeRegistry,
   coreProviders,
   groupViews,
@@ -19,6 +20,10 @@ import {
   WARN_GROUP_EMPTY,
   type MetaObject,
 } from "../src/index.js";
+
+function errorCodes(errors: readonly Error[]): (string | undefined)[] {
+  return errors.map((e) => (e instanceof ParseError ? e.code : undefined));
+}
 
 async function loadYaml(yaml: string) {
   const loader = new MetaDataLoader({ registry: composeRegistry(coreProviders) });
@@ -257,7 +262,7 @@ metadata.root:
                 - view.text: { name: plain }
           - group: { name: list, views: [missingField, status.noSuchView] }
 `);
-    expect(res.errors.map((e) => e.code)).toEqual([
+    expect(errorCodes(res.errors)).toEqual([
       "ERR_GROUP_VIEW_UNRESOLVED",
       "ERR_GROUP_VIEW_UNRESOLVED",
     ]);
@@ -284,7 +289,7 @@ metadata.root:
           - field.string: x
           - group: { name: g, extends: A.g }
 `);
-    expect(cross.errors.map((e) => e.code)).toEqual(["ERR_GROUP_VIEW_UNRESOLVED"]);
+    expect(errorCodes(cross.errors)).toEqual(["ERR_GROUP_VIEW_UNRESOLVED"]);
     expect(cross.errors[0]!.message).toContain('"y"');
 
     const dropped = await loadYaml(`
@@ -306,7 +311,7 @@ metadata.root:
         children:
           - field.long: { name: id }
 `);
-    expect(dropped.errors.map((e) => e.code)).toEqual(["ERR_GROUP_VIEW_UNRESOLVED"]);
+    expect(errorCodes(dropped.errors)).toEqual(["ERR_GROUP_VIEW_UNRESOLVED"]);
     expect(dropped.errors[0]!.message).toContain('"Child"');
     expect(dropped.errors[0]!.message).toContain('"id.link"');
   });
@@ -326,7 +331,7 @@ metadata.root:
           - field.string: name
           - group: { name: list, extends: Other }
 `);
-    expect(notGroup.errors.map((e) => e.code)).toEqual(["ERR_GROUP_EXTENDS_NOT_GROUP"]);
+    expect(errorCodes(notGroup.errors)).toEqual(["ERR_GROUP_EXTENDS_NOT_GROUP"]);
 
     const cycle = await loadYaml(`
 metadata.root:
@@ -339,7 +344,7 @@ metadata.root:
           - group: { name: a, extends: Client.b }
           - group: { name: b, extends: Client.a }
 `);
-    expect(cycle.errors.map((e) => e.code)).toEqual(["ERR_GROUP_EXTENDS_CYCLE"]);
+    expect(errorCodes(cycle.errors)).toEqual(["ERR_GROUP_EXTENDS_CYCLE"]);
   });
 
   test("meta verify advisories: WARN_GROUP_REPLACES_BASE and WARN_GROUP_EMPTY", async () => {

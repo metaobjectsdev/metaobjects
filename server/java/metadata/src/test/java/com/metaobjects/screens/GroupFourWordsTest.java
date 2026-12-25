@@ -223,11 +223,11 @@ metadata.root:
             loader.init();
             loader.load(List.of(new InMemoryStringSource("""
                 {
-                  "metadata": {
+                  "metadata.root": {
                     "package": "demo",
                     "children": [
-                      { "object": { "subType": "entity", "name": "Order", "children": [ { "field": { "subType": "long", "name": "id" } } ] } },
-                      { "api": { "subType": "operational", "name": "shopApi", "children": [ { "operation": { "subType": "command", "name": "refund", "objectRef": "Order", "confirm": "yes" } } ] } }
+                      { "object.entity": { "name": "Order", "children": [ { "field.long": { "name": "id" } } ] } },
+                      { "api.operational": { "name": "shopApi", "children": [ { "operation.command": { "name": "refund", "@objectRef": "Order", "@confirm": "yes" } } ] } }
                     ]
                   }
                 }
@@ -237,8 +237,7 @@ metadata.root:
             assertEquals(ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElse(null));
         }
 
-        try {
-            loadYaml("""
+        MetaDataLoader badQuery = loadYaml("""
 metadata.root:
   package: demo
   children:
@@ -251,9 +250,8 @@ metadata.root:
         children:
           - operation.query: { name: findOrders, objectRef: Order, confirm: true }
 """);
-            fail("expected ERR_UNKNOWN_ATTR");
-        } catch (MetaDataException ex) {
-            assertEquals(ErrorCode.ERR_UNKNOWN_ATTR, ex.getCode().orElse(null));
-        }
+        assertEquals(
+                List.of(ErrorCode.ERR_UNKNOWN_ATTR),
+                badQuery.getErrors().stream().map(e -> e.getCode().orElse(null)).toList());
     }
 }
