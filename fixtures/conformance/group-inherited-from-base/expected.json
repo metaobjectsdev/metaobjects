@@ -13,6 +13,15 @@
               }
             },
             {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
               "field.timestamp": {
                 "name": "createdAt"
               }

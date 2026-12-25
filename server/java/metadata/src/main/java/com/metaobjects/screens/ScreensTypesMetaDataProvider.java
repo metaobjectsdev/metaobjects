@@ -15,6 +15,7 @@
  */
 package com.metaobjects.screens;
 
+import com.metaobjects.attr.MetaAttribute;
 import com.metaobjects.registry.MetaDataRegistry;
 import com.metaobjects.registry.MetaDataTypeProvider;
 import com.metaobjects.registry.spec.SpecMetamodelReader;
@@ -39,6 +40,7 @@ public class ScreensTypesMetaDataProvider implements MetaDataTypeProvider {
             d.type(MetaGroup.TYPE_GROUP)
                 .subType(MetaGroup.SUBTYPE_MEMBERS)
                 .description("A named, ordered set of an object's members for one use.")
+                .optionalChild(MetaAttribute.TYPE_ATTR, "*", "*")
                 .optionalChild(MetaMember.TYPE_MEMBER, "*", "*");
         });
 
@@ -46,6 +48,7 @@ public class ScreensTypesMetaDataProvider implements MetaDataTypeProvider {
             d.type(MetaMember.TYPE_MEMBER)
                 .subType(MetaMember.SUBTYPE_FIELD)
                 .description("One entry of a group, naming a field of the owning object by its name.")
+                .optionalChild(MetaAttribute.TYPE_ATTR, "*", "*")
                 .parents(List.of(MetaGroup.TYPE_GROUP + "." + MetaGroup.SUBTYPE_MEMBERS));
         });
 

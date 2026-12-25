@@ -83,7 +83,7 @@ def validate_groups(root: MetaData, errors: list[MetaError]) -> None:
                         f'group "{child.name}" on "{obj.name}" extends {sup.type}.{sup.sub_type} "{sup.name}", '
                         "which is not a group — a group may only extend another group.",
                         ErrorCode.ERR_GROUP_EXTENDS_NOT_GROUP,
-                        source=child.source,
+                        envelope=child.source,
                     )
                 )
                 continue
@@ -102,7 +102,7 @@ def validate_groups(root: MetaData, errors: list[MetaError]) -> None:
                         MetaError(
                             f'group "{start.name}" on "{_owner_name(start)}" has an extends cycle: {chain}',
                             ErrorCode.ERR_GROUP_EXTENDS_CYCLE,
-                            source=start.source,
+                            envelope=start.source,
                         )
                     )
 
@@ -127,7 +127,7 @@ def validate_groups(root: MetaData, errors: list[MetaError]) -> None:
                             f'group "{group.name}" on "{obj.name}" names member "{member.name}", '
                             f'which is not a field of "{obj.name}"',
                             ErrorCode.ERR_GROUP_MEMBER_UNRESOLVED,
-                            source=member_source,
+                            envelope=member_source,
                         )
                     )
                     continue
@@ -139,7 +139,7 @@ def validate_groups(root: MetaData, errors: list[MetaError]) -> None:
                                 f'group "{group.name}" on "{obj.name}" includes field "{member.name}", '
                                 "which has @formExclude: true — remove the member from the group or drop @formExclude",
                                 ErrorCode.ERR_GROUP_MEMBER_FORM_EXCLUDED,
-                                source=member_source,
+                                envelope=member_source,
                             )
                         )
 
@@ -164,6 +164,6 @@ def validate_groups(root: MetaData, errors: list[MetaError]) -> None:
                         f'group "{group.name}" on "{obj.name}" includes field "{member.name}", '
                         "which has @formExclude: true — remove the member from the group or drop @formExclude",
                         ErrorCode.ERR_GROUP_MEMBER_FORM_EXCLUDED,
-                        source=field.source,
+                        envelope=field.source,
                     )
                 )

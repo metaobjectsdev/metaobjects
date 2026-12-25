@@ -6,7 +6,25 @@
         "object.entity": {
           "name": "Client",
           "children": [
-            { "field.string": { "name": "name" } },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
             {
               "group.members": {
                 "name": "a",

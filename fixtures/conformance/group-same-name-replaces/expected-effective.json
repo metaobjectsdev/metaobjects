@@ -13,6 +13,15 @@
               }
             },
             {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
               "group.members": {
                 "name": "list",
                 "children": [
@@ -35,6 +44,15 @@
             {
               "field.uuid": {
                 "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
               }
             },
             {

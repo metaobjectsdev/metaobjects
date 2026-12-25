@@ -121,29 +121,22 @@ final class ConformanceTestProviders {
         @Override public void registerTypes(MetaDataRegistry registry) {
             registry.registerType(AppOwnNode.class, def -> {
                 def.type("group").subType("fields")
-                   .description("Application-owned field list group — test-only.");
+                   .description("Application-owned field list group — test-only.")
+                   .optionalChild("attr", "*", "*");
                 def.optionalAttributeWithConstraints("fields")
                    .ofType(StringAttribute.SUBTYPE_STRING).asArray();
             });
             registry.registerType(AppOwnNode.class, def -> {
                 def.type("action").subType("delete")
-                   .description("Application-owned delete action — test-only.");
+                   .description("Application-owned delete action — test-only.")
+                   .optionalChild("attr", "*", "*");
                 def.optionalAttributeWithConstraints("confirm")
                    .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
             });
             for (var tid : new java.util.ArrayList<>(registry.getRegisteredTypes())) {
                 if (!"object".equals(tid.type())) continue;
-                var existing = registry.getTypeDefinition(tid.type(), tid.subType());
-                if (existing == null) continue;
-                registry.registerType(existing.getImplementationClass(), def -> {
-                    def.type(tid.type()).subType(tid.subType())
-                       .description(existing.getDescription());
-                    for (var cr : existing.getChildRequirements()) {
-                        def.optionalChild(cr.getExpectedType(), cr.getExpectedSubType(), cr.getName());
-                    }
-                    def.optionalChild("group", "*", "*");
-                    def.optionalChild("action", "*", "*");
-                });
+                registry.extendStructuralChild(tid.type(), tid.subType(), "group", "*");
+                registry.extendStructuralChild(tid.type(), tid.subType(), "action", "*");
             }
         }
         @Override public String getDescription() { return "Test-only: downstream group.fields and action.delete."; }

@@ -6,12 +6,34 @@
         "object.entity": {
           "name": "Client",
           "children": [
-            { "field.string": { "name": "name" } },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
             {
               "group.members": {
                 "name": "create",
                 "children": [
-                  { "member.field": { "name": "nmae" } }
+                  {
+                    "member.field": {
+                      "name": "nmae"
+                    }
+                  }
                 ]
               }
             }
@@ -22,14 +44,44 @@
         "object.entity": {
           "name": "Invoice",
           "children": [
-            { "field.string": { "name": "number" } },
-            { "field.string": { "name": "name" } },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
+              "field.string": {
+                "name": "number"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
             {
               "group.members": {
                 "name": "list",
                 "children": [
-                  { "member.field": { "name": "number" } },
-                  { "member.field": { "name": "name" } }
+                  {
+                    "member.field": {
+                      "name": "number"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "name"
+                    }
+                  }
                 ]
               }
             }
@@ -40,7 +92,25 @@
         "object.entity": {
           "name": "Prospect",
           "children": [
-            { "field.string": { "name": "name" } },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
             {
               "group.members": {
                 "name": "list",

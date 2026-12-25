@@ -7,16 +7,49 @@
           "name": "Tracked",
           "abstract": true,
           "children": [
-            { "field.uuid": { "name": "id" } },
-            { "field.timestamp": { "name": "createdAt" } },
-            { "field.timestamp": { "name": "updatedAt" } },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "createdAt"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "updatedAt"
+              }
+            },
             {
               "group.members": {
                 "name": "stamps",
                 "children": [
-                  { "member.field": { "name": "id" } },
-                  { "member.field": { "name": "createdAt" } },
-                  { "member.field": { "name": "updatedAt" } }
+                  {
+                    "member.field": {
+                      "name": "id"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "createdAt"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "updatedAt"
+                    }
+                  }
                 ]
               }
             }
@@ -28,7 +61,11 @@
           "name": "Client",
           "extends": "Tracked",
           "children": [
-            { "field.string": { "name": "name" } }
+            {
+              "field.string": {
+                "name": "name"
+              }
+            }
           ]
         }
       }

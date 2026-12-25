@@ -136,12 +136,10 @@ def _example_app_own_groups_provider() -> Provider:
     )
 
     def _extend(registry) -> None:
-        for tid in list(registry.all_types()):
-            if tid.type != TYPE_OBJECT:
-                continue
+        for st in list(registry.all_sub_types_of(TYPE_OBJECT)):
             registry.extend(
-                tid.type,
-                tid.sub_type,
+                TYPE_OBJECT,
+                st,
                 child_rules=[
                     ChildRule(TYPE_GROUP, "*", "*", min=0, max=None),
                     ChildRule("action", "*", "*", min=0, max=None),

@@ -7,6 +7,20 @@
           "name": "Client",
           "children": [
             {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
               "field.string": {
                 "name": "name"
               }

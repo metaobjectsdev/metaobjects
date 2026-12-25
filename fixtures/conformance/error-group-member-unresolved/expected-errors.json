@@ -7,7 +7,7 @@
         "files": [
           "model.json"
         ],
-        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[1]['group.members'].children[0]['member.field']"
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[3]['group.members'].children[0]['member.field']"
       }
     },
     {
@@ -17,7 +17,7 @@
         "files": [
           "model.json"
         ],
-        "jsonPath": "$['metadata.root'].children[2]['object.entity'].children[1]['group.members']"
+        "jsonPath": "$['metadata.root'].children[2]['object.entity'].children[3]['group.members']"
       }
     }
   ],

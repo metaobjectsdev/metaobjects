@@ -6,15 +6,49 @@
         "object.entity": {
           "name": "Client",
           "children": [
-            { "field.string": { "name": "name" } },
-            { "field.string": { "name": "site" } },
-            { "field.string": { "name": "notes" } },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
+            {
+              "field.string": {
+                "name": "site"
+              }
+            },
+            {
+              "field.string": {
+                "name": "notes"
+              }
+            },
             {
               "group.members": {
                 "name": "create",
                 "children": [
-                  { "member.field": { "name": "name" } },
-                  { "member.field": { "name": "site" } }
+                  {
+                    "member.field": {
+                      "name": "name"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "site"
+                    }
+                  }
                 ]
               }
             },
@@ -23,7 +57,11 @@
                 "name": "view",
                 "extends": "Client.create",
                 "children": [
-                  { "member.field": { "name": "notes" } }
+                  {
+                    "member.field": {
+                      "name": "notes"
+                    }
+                  }
                 ]
               }
             }

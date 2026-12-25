@@ -7,12 +7,29 @@
           "name": "Base",
           "abstract": true,
           "children": [
-            { "field.uuid": { "name": "id" } },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
             {
               "group.members": {
                 "name": "list",
                 "children": [
-                  { "member.field": { "name": "id" } }
+                  {
+                    "member.field": {
+                      "name": "id"
+                    }
+                  }
                 ]
               }
             }
@@ -24,14 +41,30 @@
           "name": "Client",
           "extends": "Base",
           "children": [
-            { "field.string": { "name": "name" } },
-            { "field.string": { "name": "site" } },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
+            {
+              "field.string": {
+                "name": "site"
+              }
+            },
             {
               "group.members": {
                 "name": "list",
                 "children": [
-                  { "member.field": { "name": "name" } },
-                  { "member.field": { "name": "site" } }
+                  {
+                    "member.field": {
+                      "name": "name"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "site"
+                    }
+                  }
                 ]
               }
             }

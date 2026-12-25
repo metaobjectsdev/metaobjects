@@ -7,7 +7,7 @@
         "files": [
           "model.json"
         ],
-        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[2]['group.members'].children[1]['member.field']"
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[4]['group.members'].children[1]['member.field']"
       }
     }
   ],

@@ -7,7 +7,20 @@
           "name": "Tracked",
           "abstract": true,
           "children": [
-            { "field.uuid": { "name": "id" } }
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            }
           ]
         }
       },
@@ -15,13 +28,35 @@
         "object.entity": {
           "name": "Client",
           "children": [
-            { "field.string": { "name": "name" } },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
             {
               "group.members": {
                 "name": "create",
                 "extends": "Tracked",
                 "children": [
-                  { "member.field": { "name": "name" } }
+                  {
+                    "member.field": {
+                      "name": "name"
+                    }
+                  }
                 ]
               }
             }
