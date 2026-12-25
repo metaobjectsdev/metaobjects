@@ -216,8 +216,16 @@ export function createWords<
   K extends string = string,
   RecordMap extends Record<string, unknown> = Record<string, unknown>,
 >(options: CreateWordsOptions<K, RecordMap> = {}): WordsLookup<K, RecordMap> {
+  return layeredWords(options, []);
+}
+
+function layeredWords<K extends string, RecordMap extends Record<string, unknown>>(
+  options: CreateWordsOptions<K, RecordMap>,
+  overlays: ReadonlyArray<WordsTable<K, RecordMap>>,
+): WordsLookup<K, RecordMap> {
   const localeTable = options.locale !== undefined ? options.locales?.[options.locale] : undefined;
   const tables: Array<Readonly<Record<string, WordValue<unknown> | undefined>> | undefined> = [
+    ...(overlays as ReadonlyArray<Readonly<Record<string, WordValue<unknown> | undefined>>>),
     localeTable as Readonly<Record<string, WordValue<unknown> | undefined>> | undefined,
     options.words as Readonly<Record<string, WordValue<unknown> | undefined>> | undefined,
     options.fallback as Readonly<Record<string, WordValue<unknown> | undefined>> | undefined,
@@ -231,16 +239,9 @@ export function createWords<
     return defaultWord(key, record, options.model);
   }) as WordsLookup<K, RecordMap>;
 
-  lookup.forLocale = (locale: string) =>
-    createWords<K, RecordMap>({ ...options, locale });
+  lookup.forLocale = (locale: string) => layeredWords({ ...options, locale }, overlays);
 
-  lookup.withTable = (table: WordsTable<K, RecordMap>) =>
-    createWords<K, RecordMap>({
-      ...options,
-      words: table,
-      fallback: localeTable ?? options.words ?? options.fallback,
-      locale: undefined,
-    });
+  lookup.withTable = (table: WordsTable<K, RecordMap>) => layeredWords(options, [table, ...overlays]);
 
   return lookup;
 }

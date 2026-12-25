@@ -129,7 +129,7 @@ export interface AddressAdapter {
   push(address: string): void;
   /** Navigate to `address`, replacing the current history entry. */
   replace(address: string): void;
-  /** Subscribe to external navigation (e.g. browser Back/Forward). Returns an unsubscribe function. */
+  /** Subscribe to address changes (push, replace, Back/Forward). Returns an unsubscribe function. */
   subscribe?(listener: (address: string) => void): () => void;
 }
 
@@ -177,24 +177,34 @@ export function memoryAddress(initial = "/"): MemoryAddressAdapter {
   };
 }
 
+const browserListeners = new Set<() => void>();
+
 /** Create a browser `AddressAdapter` backed by `window.location` and `window.history`. */
 export function browserAddress(): AddressAdapter {
   const hasWindow = typeof window !== "undefined" && typeof window.history !== "undefined";
   if (!hasWindow) return memoryAddress("/");
+  const current = (): string => `${window.location.pathname}${window.location.search}`;
+  const notify = (): void => {
+    for (const fn of browserListeners) fn();
+  };
   return {
-    current() {
-      return `${window.location.pathname}${window.location.search}`;
-    },
+    current,
     push(address: string) {
       window.history.pushState(null, "", normalizeAddress(address));
+      notify();
     },
     replace(address: string) {
       window.history.replaceState(null, "", normalizeAddress(address));
+      notify();
     },
     subscribe(listener) {
-      const onPop = (): void => listener(`${window.location.pathname}${window.location.search}`);
-      window.addEventListener("popstate", onPop);
-      return () => window.removeEventListener("popstate", onPop);
+      const onChange = (): void => listener(current());
+      browserListeners.add(onChange);
+      window.addEventListener("popstate", onChange);
+      return () => {
+        browserListeners.delete(onChange);
+        window.removeEventListener("popstate", onChange);
+      };
     },
   };
 }
@@ -362,6 +372,13 @@ function normalizeStaticPath(path: string): string {
   return p.endsWith("/") ? p.slice(0, -1) : p;
 }
 
+const KEY_PARAM = /\/:(?:key|id)(?=\/|$)/;
+
+function takesKey(place: string): boolean {
+  const { group } = parsePlaceName(place);
+  return group !== "list" && group !== "create";
+}
+
 /**
  * Create the web target's `open` function over a router-free {@link AddressAdapter}.
  *
@@ -397,16 +414,17 @@ export function webOpen<
   for (const p of options.places ?? []) registerPlace(p);
   for (const p of Object.keys(paths)) registerPlace(p);
 
-  // Reverse index for explicit path overrides (longest static prefix first).
-  const pathOverrides: Array<{ place: P; template: string; hasKeyParam: boolean; prefix: string }> = [];
+  // Reverse index for explicit path overrides (most literal text first).
+  const pathOverrides: Array<{ place: P; template: string; segments: string[]; keyIndex: number }> = [];
   for (const [place, rawPath] of Object.entries(paths) as Array<[P, string | undefined]>) {
     if (rawPath === undefined) continue;
-    const norm = normalizeStaticPath(rawPath);
-    const hasKeyParam = norm.includes(":key") || norm.includes(":id");
-    const prefix = hasKeyParam ? norm.replace(/\/:(?:key|id)$/, "") : norm;
-    pathOverrides.push({ place, template: norm, hasKeyParam, prefix });
+    const template = normalizeStaticPath(rawPath);
+    const segments = template.split("/").filter(Boolean);
+    const keyIndex = segments.findIndex((s) => s === ":key" || s === ":id");
+    pathOverrides.push({ place, template, segments, keyIndex });
   }
-  pathOverrides.sort((a, b) => b.prefix.length - a.prefix.length);
+  const literalLength = (template: string): number => template.replace(KEY_PARAM, "").length;
+  pathOverrides.sort((a, b) => literalLength(b.template) - literalLength(a.template));
 
   const segmentOf = (obj: string): string => collections[obj] ?? collectionSegmentFor(obj);
 
@@ -422,11 +440,11 @@ export function webOpen<
     const override = paths[place];
     if (override !== undefined) {
       const norm = normalizeStaticPath(override);
-      if (norm.includes(":key") || norm.includes(":id")) {
-        if (key === undefined) return `${basePath}${norm.replace(/\/:(?:key|id)$/, "") || "/"}`;
-        return `${basePath}${norm.replace(/:(?:key|id)/, encodeRecordKey(key))}`;
+      if (KEY_PARAM.test(norm)) {
+        if (key === undefined) return `${basePath}${norm.replace(KEY_PARAM, "") || "/"}`;
+        return `${basePath}${norm.replace(KEY_PARAM, `/${encodeRecordKey(key)}`)}`;
       }
-      if (key !== undefined) {
+      if (key !== undefined && takesKey(place)) {
         const joined = norm === "/" ? `/${encodeRecordKey(key)}` : `${norm}/${encodeRecordKey(key)}`;
         return `${basePath}${joined}`;
       }
@@ -524,41 +542,40 @@ export function webOpen<
       ...(values !== undefined ? { values } : {}),
     };
 
+    const segments = pathname.split("/").filter(Boolean);
+    const overridden = (place: P, rawKey?: string | undefined): ResolvedPlace<P> => ({
+      place,
+      kind: parsePlaceName(place).kind,
+      presentation: presentation(place),
+      ...(rawKey !== undefined ? { key: decodeRecordKey(rawKey) } : {}),
+      ...extras,
+    });
+
     // 1. Explicit path overrides first.
-    for (const entry of pathOverrides) {
-      if (!entry.hasKeyParam && pathname === entry.template) {
-        const { kind } = parsePlaceName(entry.place);
-        return { place: entry.place, kind, presentation: presentation(entry.place), ...extras };
-      }
-      if (entry.hasKeyParam && pathname.startsWith(`${entry.prefix}/`)) {
-        const rest = pathname.slice(entry.prefix.length + 1);
-        if (!rest.includes("/")) {
-          const { kind } = parsePlaceName(entry.place);
-          return {
-            place: entry.place,
-            kind,
-            presentation: presentation(entry.place),
-            key: decodeRecordKey(rest),
-            ...extras,
-          };
-        }
-      }
-      if (!entry.hasKeyParam && entry.template !== "/" && pathname.startsWith(`${entry.template}/`)) {
+    const exact = pathOverrides.find((e) => e.keyIndex === -1 && e.template === pathname);
+    if (exact) return overridden(exact.place);
+
+    const isDerivedLiteral =
+      segments.length === 2 &&
+      segmentToObject.has(segments[0]!) &&
+      (segments[1] === "new" || segments[1]!.startsWith("~"));
+    if (!isDerivedLiteral) {
+      const templated = pathOverrides.find(
+        (e) =>
+          e.keyIndex !== -1 &&
+          e.segments.length === segments.length &&
+          e.segments.every((s, i) => i === e.keyIndex || s === segments[i]),
+      );
+      if (templated) return overridden(templated.place, segments[templated.keyIndex]);
+
+      for (const entry of pathOverrides) {
+        if (entry.keyIndex !== -1 || entry.template === "/" || !takesKey(entry.place)) continue;
+        if (!pathname.startsWith(`${entry.template}/`)) continue;
         const rest = pathname.slice(entry.template.length + 1);
-        if (!rest.includes("/")) {
-          const { kind } = parsePlaceName(entry.place);
-          return {
-            place: entry.place,
-            kind,
-            presentation: presentation(entry.place),
-            key: decodeRecordKey(rest),
-            ...extras,
-          };
-        }
+        if (!rest.includes("/")) return overridden(entry.place, rest);
       }
     }
 
-    const segments = pathname.split("/").filter(Boolean);
     if (segments.length === 0) return null;
 
     // 2. Written places under `/p/<name>[/<key>]`.

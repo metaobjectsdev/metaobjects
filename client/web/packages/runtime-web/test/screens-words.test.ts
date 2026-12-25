@@ -127,4 +127,23 @@ describe("words — key forms, model defaults, record functions, and second lang
     expect(tEs("WorkOrder.list.title")).toBe("Órdenes de trabajo");
     expect(tEs("WorkOrder.status.in_progress")).toBe("In progress");
   });
+
+  test("withTable keeps every table already in the chain", () => {
+    const patch = { "A.list.title": "Patched" };
+    const t = createWords<string>({
+      words: { "A.list.empty": "en empty" },
+      fallback: { "A.list.description": "base description" },
+      locales: { fr: { "A.list.title": "Titre" }, es: { "A.x.label": "Equis" } },
+    });
+    const layered = t.forLocale("fr").withTable(patch).withTable({ "A.y.label": "Why" });
+    expect(layered("A.list.title")).toBe("Patched");
+    expect(layered("A.y.label")).toBe("Why");
+    expect(layered("A.list.empty")).toBe("en empty");
+    expect(layered("A.list.description")).toBe("base description");
+
+    const switched = layered.forLocale("es");
+    expect(switched("A.list.title")).toBe("Patched");
+    expect(switched("A.x.label")).toBe("Equis");
+    expect(switched("A.list.empty")).toBe("en empty");
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import {
+  browserAddress,
   collectionSegmentFor,
   encodeRecordKey,
   decodeRecordKey,
@@ -159,6 +160,83 @@ describe("webOpen — places, addresses, filters, and presentation", () => {
     expect(open.parse("/http_servers")).toMatchObject({ place: "HTTPServer.list", kind: "list" });
     expect(open.href("Stats.list")).toBe("/stats");
     expect(open.parse("/stats")).toMatchObject({ place: "Stats.list", kind: "list" });
+  });
+
+  test("path overrides give back the place that built the address", () => {
+    type Overridden =
+      | "Member.list"
+      | "Member.view"
+      | "Member.create"
+      | "WorkOrder.list"
+      | "WorkOrder.view"
+      | "WorkOrder.create"
+      | "WorkOrder.update"
+      | "customerByEmail";
+    const open = webOpen<Overridden>({
+      address: memoryAddress("/"),
+      paths: {
+        "Member.list": "/admin/people",
+        "Member.view": "/admin/people/:id",
+        "Member.create": "/admin/people/add",
+        "WorkOrder.list": "/work_orders",
+        "WorkOrder.update": "/orders/:key/edit",
+        customerByEmail: "/lookup",
+      },
+    });
+    const roundTrips: ReadonlyArray<readonly [Overridden, number | string | undefined]> = [
+      ["Member.list", undefined],
+      ["Member.view", 42],
+      ["Member.create", undefined],
+      ["WorkOrder.list", undefined],
+      ["WorkOrder.view", 42],
+      ["WorkOrder.create", undefined],
+      ["WorkOrder.update", 42],
+      ["customerByEmail", "ada@example.com"],
+    ];
+    for (const [place, key] of roundTrips) {
+      const parsed = open.parse(open.href(place, key));
+      expect(parsed?.place).toBe(place);
+      expect(parsed?.key).toBe(key === undefined ? undefined : String(key));
+    }
+    expect(open.href("WorkOrder.update", 42)).toBe("/orders/42/edit");
+
+    const sameAsDerived = webOpen<Overridden>({
+      address: memoryAddress("/"),
+      paths: { "Member.view": "/members/:id" },
+    });
+    expect(sameAsDerived.parse(sameAsDerived.href("Member.create"))?.place).toBe("Member.create");
+    expect(sameAsDerived.parse(sameAsDerived.href("Member.view", 7))?.place).toBe("Member.view");
+  });
+
+  test("browser address subscribers hear push, replace and Back/Forward", () => {
+    const location = { pathname: "/", search: "" };
+    const popstate = new Set<() => void>();
+    const go = (_state: unknown, _title: string, url: string): void => {
+      const [pathname, query] = url.split("?");
+      location.pathname = pathname!;
+      location.search = query ? `?${query}` : "";
+    };
+    const previous = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      location,
+      history: { pushState: go, replaceState: go },
+      addEventListener: (_type: string, fn: () => void) => popstate.add(fn),
+      removeEventListener: (_type: string, fn: () => void) => popstate.delete(fn),
+    };
+    try {
+      const seen: string[] = [];
+      const unsubscribe = browserAddress().subscribe!((a) => seen.push(a));
+      const other = browserAddress();
+      other.push("/a");
+      other.replace("/b?x=1");
+      for (const fn of popstate) fn();
+      unsubscribe();
+      other.push("/c");
+      expect(seen).toEqual(["/a", "/b?x=1", "/b?x=1"]);
+      expect(popstate.size).toBe(0);
+    } finally {
+      (globalThis as { window?: unknown }).window = previous;
+    }
   });
 
   test("list filters travel in the address in the list request's own bracketed form", () => {
