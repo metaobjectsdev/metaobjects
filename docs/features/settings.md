@@ -7,7 +7,7 @@ their own file, `.metaobjects/settings.json`, beside `config.json` (ADR-0070, ca
 **TypeScript only, and experimental.** Only TypeScript reads the settings file, so no other port's
 config reader changes and `config.json` gains no keys. The reader and the resolver ship in
 `@metaobjectsdev/sdk` in 1.4.0. The independent packs' generators read them (Compose, systemd,
-Railway and the config pack), and the file's shape may change in a minor release while the systems
+Railway, Cloudflare and the config pack), and the file's shape may change in a minor release while the systems
 work lands. A project with no settings file has no settings,
 and nothing changes for it.
 
