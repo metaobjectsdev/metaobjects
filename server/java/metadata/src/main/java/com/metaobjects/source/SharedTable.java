@@ -1,16 +1,17 @@
 package com.metaobjects.source;
 
 import com.metaobjects.MetaData;
-import com.metaobjects.database.ColumnNaming;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.identity.MetaIdentity;
 import com.metaobjects.identity.ReferenceIdentity;
 import com.metaobjects.index.Index;
 import com.metaobjects.io.util.IOUtil;
 import com.metaobjects.object.MetaObject;
+import com.metaobjects.validator.MetaValidator;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -31,8 +32,9 @@ public final class SharedTable {
      * owns its table, has none, or is part of a TPH hierarchy (whose base owns the single table by
      * its own rules). For a chain of extensions it is the entity at the top.
      *
-     * <p>An extension that adds something the base's table would have to store (a field that is
-     * not derived, an index, an enforced reference) does not share it.</p>
+     * <p>An extension that declares something the base's table would have to store (a field that is
+     * not derived, a key, an index, an enforced reference, a validator), new or redeclared, does
+     * not share it.</p>
      */
     public static MetaObject baseOf(MetaObject obj) {
         if (!isStoredEntityCandidate(obj)) return null;
@@ -64,31 +66,27 @@ public final class SharedTable {
     }
 
     private static boolean addsNothingStored(MetaObject obj, MetaObject base) {
-        return storedFields(base).containsAll(storedFields(obj))
-            && constraints(base).containsAll(constraints(obj));
+        // Only the inherited node itself is already stored: a redeclaration may shape the column
+        // or constraint differently. By identity, because MetaData.equals ignores attribute values.
+        Set<MetaData> inherited = Collections.newSetFromMap(new IdentityHashMap<>());
+        inherited.addAll(storedNodes(base));
+        return inherited.containsAll(storedNodes(obj));
     }
 
-    private static Set<String> storedFields(MetaObject obj) {
-        // By name and column: a field moved to another column is not stored in the base's table.
-        Set<String> out = new HashSet<>();
+    /** What the table carries as a column, a key, an index, a foreign key or a check. */
+    private static List<MetaData> storedNodes(MetaObject obj) {
+        List<MetaData> out = new ArrayList<>();
         for (MetaField<?> f : obj.getMetaFields()) {
-            if (!f.isDerived()) out.add(f.getName() + "|" + ColumnNaming.resolve(f));
+            if (!f.isDerived()) out.add(f);
         }
-        return out;
-    }
-
-    /** What the table carries as a key, an index or a foreign key. */
-    private static Set<String> constraints(MetaObject obj) {
-        Set<String> out = new HashSet<>();
         for (MetaIdentity i : obj.getIdentities(true)) {
             // A logical-only reference is no constraint.
             if (i.hasMetaAttr(ReferenceIdentity.ATTR_ENFORCE)
                 && Boolean.FALSE.equals(i.getMetaAttr(ReferenceIdentity.ATTR_ENFORCE).getValue())) continue;
-            out.add(i.getType() + "|" + i.getSubType() + "|" + String.join("|", i.getFields()));
+            out.add(i);
         }
-        for (Index i : obj.getChildren(Index.class, true)) {
-            out.add(i.getType() + "|" + i.getSubType() + "|" + String.join("|", i.getFields()));
-        }
+        out.addAll(obj.getChildren(Index.class, true));
+        out.addAll(obj.getChildren(MetaValidator.class, true));
         return out;
     }
 }

@@ -29,7 +29,7 @@ function header(w: TsWriter, ...lines: string[]): void {
 function tablesOf(w: TsWriter, model: IamPolicyModel, path: string, self: ResolvedTarget, ctx: RenderContext) {
   return (name: IamPolicyObject): string => {
     const obj = model.objects[name];
-    return w.use(ctx.collectionName(obj.name), entityTargetSpecifier(path, entityModuleFile(tphStorageObject(obj), ctx), self, ctx));
+    return w.use(ctx.collectionName(obj), entityTargetSpecifier(path, entityModuleFile(tphStorageObject(obj), ctx), self, ctx));
   };
 }
 

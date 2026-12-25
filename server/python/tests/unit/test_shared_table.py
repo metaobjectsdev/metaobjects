@@ -69,6 +69,11 @@ def test_an_extension_that_adds_a_stored_field_does_not_share_the_table() -> Non
     assert shared_table_base(listing) is None
 
 
+def test_an_extension_that_redeclares_a_stored_field_does_not_share_the_table() -> None:
+    _, listing = _listing(_VIEW, {"field.long": {"name": "customerId", "@required": True}})
+    assert shared_table_base(listing) is None
+
+
 def test_an_extension_that_adds_an_index_does_not_share_the_table() -> None:
     _, listing = _listing(_VIEW, {"index.lookup": {"name": "byCustomer", "@fields": "customerId"}})
     assert shared_table_base(listing) is None

@@ -53,6 +53,12 @@ describe("sharedTableBase", () => {
     expect(await ownerWith([VIEW, { "identity.secondary": { name: "byNote", "@fields": "note" } }])).toBeUndefined();
   });
 
+  test("an extension that redeclares what the base stores, or adds a check, does not share", async () => {
+    expect(await ownerWith([VIEW, { "field.string": { name: "note", "@maxLength": 10 } }])).toBeUndefined();
+    expect(await ownerWith([VIEW, { "identity.primary": { name: "id", "@fields": "id", "@generation": "uuid" } }])).toBeUndefined();
+    expect(await ownerWith([VIEW, { "validator.requiredWhen": { "@field": "note", "@when": "id", "@equals": 1 } }])).toBeUndefined();
+  });
+
   test("an abstract base owns no table to share", async () => {
     const doc = { "metadata.root": { package: "acme", children: [
       { "object.entity": { name: "Base", abstract: true, children: (BASE["object.entity"].children) } },

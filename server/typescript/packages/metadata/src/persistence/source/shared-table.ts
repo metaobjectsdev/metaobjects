@@ -8,24 +8,22 @@
 
 import type { MetaData } from "../../shared/meta-data.js";
 import type { MetaObject } from "../../core/object/meta-object.js";
-import { TYPE_IDENTITY, TYPE_INDEX } from "../../shared/base-types.js";
+import { TYPE_IDENTITY, TYPE_INDEX, TYPE_VALIDATOR } from "../../shared/base-types.js";
 import { isMetaObject, isMetaSource } from "../../shared/node-guards.js";
 import {
   OBJECT_ATTR_DISCRIMINATOR, OBJECT_SUBTYPE_ENTITY,
 } from "../../core/object/object-constants.js";
-import {
-  IDENTITY_ATTR_FIELDS, IDENTITY_REFERENCE_ATTR_ENFORCE, IDENTITY_SUBTYPE_REFERENCE,
-} from "../../core/identity/identity-constants.js";
+import { IDENTITY_REFERENCE_ATTR_ENFORCE, IDENTITY_SUBTYPE_REFERENCE } from "../../core/identity/identity-constants.js";
 import { SOURCE_ROLE_PRIMARY } from "./source-constants.js";
-import { primaryRdbSource, resolveColumnName, sourceAddressKey } from "../../naming.js";
+import { primaryRdbSource, sourceAddressKey } from "../../naming.js";
 
 /**
  * The entity whose table `obj` shares through `extends`, or undefined when `obj` owns its
  * table, has none, or is part of a TPH hierarchy (whose base owns the single table by its own
  * rules). For a chain of extensions it is the entity at the top, the one that owns the table.
  *
- * An extension that adds something the base's table would have to store (a field that is not
- * derived, an index, an enforced reference) does not share it: the table belongs to the base,
+ * An extension that declares something the base's table would have to store (a field that is not
+ * derived, a key, an index, an enforced reference, a validator), new or redeclared, does not share it: the table belongs to the base,
  * so the addition belongs there too. `meta migrate` then refuses the pair by name instead of
  * dropping the column in silence.
  */
@@ -56,23 +54,16 @@ function tableAddress(obj: MetaObject): string | undefined {
 }
 
 function addsNothingStored(obj: MetaObject, base: MetaObject): boolean {
-  // By name and column: a field moved to another column is not stored in the base's table.
-  const stored = (o: MetaObject): string[] =>
-    o.fields().filter((f) => !f.isDerived()).map((f) => `${f.name}|${resolveColumnName(f)}`);
-  const columns = new Set(stored(base));
-  if (!stored(obj).every((c) => columns.has(c))) return false;
-  const keys = new Set(base.children().filter(isConstraint).map(constraintKey));
-  return obj.children().filter(isConstraint).every((c) => keys.has(constraintKey(c)));
+  // Only the inherited node itself is already stored: a redeclaration may shape the column or
+  // constraint differently.
+  const inherited = new Set<MetaData>(base.children());
+  return [...obj.fields().filter((f) => !f.isDerived()), ...obj.children().filter(isConstraint)]
+    .every((n) => inherited.has(n));
 }
 
-/** A node the table carries as a key, an index or a foreign key. */
+/** A node the table carries as a key, an index, a foreign key or a check. */
 function isConstraint(node: MetaData): boolean {
-  if (node.type === TYPE_INDEX) return true;
+  if (node.type === TYPE_INDEX || node.type === TYPE_VALIDATOR) return true;
   return node.type === TYPE_IDENTITY &&
     !(node.subType === IDENTITY_SUBTYPE_REFERENCE && node.attr(IDENTITY_REFERENCE_ATTR_ENFORCE) === false);
-}
-
-function constraintKey(node: MetaData): string {
-  const fields = node.attr(IDENTITY_ATTR_FIELDS);
-  return [node.type, node.subType, ...(Array.isArray(fields) ? fields.map(String) : [String(fields ?? "")])].join("|");
 }

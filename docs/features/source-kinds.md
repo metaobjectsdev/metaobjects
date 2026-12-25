@@ -120,7 +120,8 @@ no port's generated code declares the table twice. A model that does repeat the 
 `OrderListing` loads and means the same.
 
 The pair shares the table only while the extending entity adds nothing stored: every field it adds
-is derived. Two entities on one table that do not extend one another are still refused by
+is derived, and it declares no key, index, enforced reference or validator of its own. Redeclaring an
+inherited one counts as its own, so declare it on the base. Two entities on one table that do not extend one another are still refused by
 `meta migrate` (`ERR_DUPLICATE_SQL_NAME`), and an object with no writable source, own or
 inherited, is still refused at load (`ERR_SOURCE_NO_PRIMARY`).
 

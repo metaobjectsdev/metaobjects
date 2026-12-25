@@ -59,7 +59,8 @@ fn an_extension_that_stores_something_of_its_own_does_not_share() {
     let index = r#"{"index.lookup": {"name": "byNote", "@fields": "note"}}"#;
     let table = r#"{"source.rdb": {"@table": "order_listings"}}"#;
     let moved = r#"{"field.string": {"name": "note", "@column": "remark"}}"#;
-    for own in [field, index, table, moved] {
+    let bounded = r#"{"field.string": {"name": "note", "@maxLength": 10}}"#;
+    for own in [field, index, table, moved, bounded] {
         assert_eq!(owner("OrderListing", &[VIEW, own], ""), None, "{own}");
     }
 }

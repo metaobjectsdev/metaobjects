@@ -12,7 +12,6 @@ from __future__ import annotations
 from typing import TypeGuard
 
 from .meta.core.identity.identity_constants import (
-    IDENTITY_ATTR_FIELDS,
     IDENTITY_REFERENCE_ATTR_ENFORCE,
     IDENTITY_SUBTYPE_REFERENCE,
 )
@@ -21,8 +20,7 @@ from .meta.core.object.object_constants import OBJECT_ATTR_DISCRIMINATOR, OBJECT
 from .meta.meta_data import MetaData
 from .meta.persistence.source.meta_source import MetaSource
 from .meta.persistence.source.source_constants import SOURCE_ROLE_PRIMARY
-from .naming import resolve_column_name
-from .shared.base_types import TYPE_IDENTITY, TYPE_INDEX
+from .shared.base_types import TYPE_IDENTITY, TYPE_INDEX, TYPE_VALIDATOR
 from .source_resolution import primary_rdb_source, source_address_key
 
 
@@ -31,8 +29,9 @@ def shared_table_base(obj: MetaData) -> MetaObject | None:
     table, has none, or is part of a TPH hierarchy. For a chain of extensions it is the entity
     at the top, the one that owns the table.
 
-    An extension that adds something the base's table would have to store (a field that is not
-    derived, an index, an enforced reference) does not share it."""
+    An extension that declares something the base's table would have to store (a field that is not
+    derived, a key, an index, an enforced reference, a validator), new or redeclared, does not
+    share it."""
     if not _is_stored_entity_candidate(obj):
         return None
     bases: list[MetaObject] = []
@@ -65,27 +64,19 @@ def _table_address(obj: MetaObject) -> str | None:
 
 
 def _adds_nothing_stored(obj: MetaObject, base: MetaObject) -> bool:
-    # By name and column: a field moved to another column is not stored in the base's table.
-    def columns(o: MetaObject) -> set[tuple[str, str]]:
-        return {(f.name, resolve_column_name(f)) for f in o.fields() if not f.is_derived()}
-
-    def constraints(o: MetaObject) -> set[tuple[str, ...]]:
-        return {_constraint_key(c) for c in o.children() if _is_constraint(c)}
-
-    return columns(obj) <= columns(base) and constraints(obj) <= constraints(base)
+    # Only the inherited node itself is already stored: a redeclaration may shape the column or
+    # constraint differently.
+    inherited = set(base.children())
+    stored: list[MetaData] = [f for f in obj.fields() if not f.is_derived()]
+    stored += [c for c in obj.children() if _is_constraint(c)]
+    return all(n in inherited for n in stored)
 
 
 def _is_constraint(node: MetaData) -> bool:
-    """A node the table carries as a key, an index or a foreign key."""
-    if node.type == TYPE_INDEX:
+    """A node the table carries as a key, an index, a foreign key or a check."""
+    if node.type in (TYPE_INDEX, TYPE_VALIDATOR):
         return True
     return node.type == TYPE_IDENTITY and not (
         node.sub_type == IDENTITY_SUBTYPE_REFERENCE
         and node.get_meta_attr(IDENTITY_REFERENCE_ATTR_ENFORCE) is False
     )
-
-
-def _constraint_key(node: MetaData) -> tuple[str, ...]:
-    fields = node.get_meta_attr(IDENTITY_ATTR_FIELDS)
-    names = [str(f) for f in fields] if isinstance(fields, (list, tuple)) else [str(fields or "")]
-    return (node.type, node.sub_type, *names)

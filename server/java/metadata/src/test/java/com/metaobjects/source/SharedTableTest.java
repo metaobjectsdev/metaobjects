@@ -40,6 +40,7 @@ public class SharedTableTest extends SharedRegistryTestBase {
         for (String own : new String[] {
             "{ \"field.string\": { \"name\": \"extra\" } }",
             "{ \"field.string\": { \"name\": \"note\", \"@column\": \"remark\" } }",
+            "{ \"field.string\": { \"name\": \"note\", \"@maxLength\": 10 } }",
             "{ \"index.lookup\": { \"name\": \"byNote\", \"@fields\": \"note\" } }",
             "{ \"source.rdb\": { \"@table\": \"order_listings\" } }",
         }) {

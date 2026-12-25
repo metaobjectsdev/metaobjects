@@ -1,6 +1,6 @@
 // RenderContext — cross-cutting state passed to every template.
 
-import type { MetaRoot, MetaData } from "@metaobjectsdev/metadata";
+import type { MetaRoot, MetaData, MetaObject } from "@metaobjectsdev/metadata";
 import { FIELD_ATTR_OBJECT_REF, PACKAGE_SEPARATOR, TYPE_OBJECT, collectionNameOf, declaredCollectionName, physicalNamingOf, refTarget, stripPackage } from "@metaobjectsdev/metadata";
 import type { Dialect } from "./column-mapper.js";
 import type { SchemaBuildSettings } from "@metaobjectsdev/migrate-ts";
@@ -149,7 +149,7 @@ export interface RenderContext {
    * template that emits or references a table var goes through this so the
    * declaration and all references agree. Defaults to always-pluralize.
    */
-  collectionName: (entityName: string) => string;
+  collectionName: (entity: string | MetaObject) => string;
   /** The target THIS generator emits to (drives path layout + same-target imports). */
   selfTarget: ResolvedTarget;
   /** Where entity files live (drives cross-target entity imports). */
@@ -262,12 +262,9 @@ export function makeRenderContext(opts: RenderContextInput): RenderContext {
     pluralize: opts.pluralizeCollections ?? true,
     overrides: { ...modelCollections, ...(opts.collectionNameOverrides ?? {}) },
   };
-  // An extended object has no table variable of its own: its rows are in the base's table.
-  const tableOwners = new Map<string, string>();
-  for (const obj of opts.loadedRoot.objects()) {
-    const owner = extendedTableOwner(obj);
-    if (owner !== undefined) tableOwners.set(obj.name, owner.name);
-  }
+  // A bare name two objects share names neither of them.
+  const byName = new Map<string, MetaObject | undefined>();
+  for (const obj of opts.loadedRoot.objects()) byName.set(obj.name, byName.has(obj.name) ? undefined : obj);
   const resolveValueObject = (field: MetaData): MetaData | undefined => refTarget(field, FIELD_ATTR_OBJECT_REF);
   return {
     ...opts,
@@ -299,6 +296,12 @@ export function makeRenderContext(opts: RenderContextInput): RenderContext {
     },
     selfTarget: defaultTarget,
     entityModuleTarget: opts.entityModuleTarget ?? defaultTarget,
-    collectionName: (entityName: string) => variableNameFromEntity(tableOwners.get(entityName) ?? entityName, collectionNameOpts),
+    collectionName: (entity: string | MetaObject) => {
+      const obj = typeof entity === "string" ? byName.get(entity) : entity;
+      // An extended object has no table variable of its own: its rows are in the base's table.
+      const owner = obj === undefined ? undefined : extendedTableOwner(obj);
+      const name = owner?.name ?? (typeof entity === "string" ? entity : entity.name);
+      return variableNameFromEntity(name, collectionNameOpts);
+    },
   };
 }

@@ -2,8 +2,6 @@
 //
 // Ported from typescript/packages/metadata/src/persistence/source/shared-table.ts.
 
-using System.Collections;
-
 namespace MetaObjects.Meta;
 
 /// <summary>
@@ -18,8 +16,9 @@ public static class SharedTable
     /// it owns its table, has none, or is part of a TPH hierarchy (whose base owns the single
     /// table by its own rules). For a chain of extensions it is the entity at the top.
     ///
-    /// <para>An extension that adds something the base's table would have to store (a field that
-    /// is not derived, an index, an enforced reference) does not share it.</para>
+    /// <para>An extension that declares something the base's table would have to store (a field
+    /// that is not derived, a key, an index, an enforced reference, a validator), new or
+    /// redeclared, does not share it.</para>
     /// </summary>
     public static MetaObject? BaseOf(MetaObject obj)
     {
@@ -47,30 +46,19 @@ public static class SharedTable
 
     private static bool AddsNothingStored(MetaObject obj, MetaObject baseObj)
     {
-        // By name and column: a field moved to another column is not stored in the base's table.
-        static IEnumerable<string> Columns(MetaObject o) =>
-            o.Fields().Where(f => !f.IsDerived()).Select(f => $"{f.Name}|{PhysicalNaming.ResolveColumnName(f)}");
-        static IEnumerable<string> Constraints(MetaObject o) =>
-            o.Children().Where(IsConstraint).Select(ConstraintKey);
-        return !Columns(obj).Except(Columns(baseObj), StringComparer.Ordinal).Any()
-            && !Constraints(obj).Except(Constraints(baseObj), StringComparer.Ordinal).Any();
+        // Only the inherited node itself is already stored: a redeclaration may shape the column
+        // or constraint differently.
+        var inherited = new HashSet<MetaData>(baseObj.Children(), ReferenceEqualityComparer.Instance);
+        return obj.Fields().Where(f => !f.IsDerived()).Cast<MetaData>()
+            .Concat(obj.Children().Where(IsConstraint))
+            .All(inherited.Contains);
     }
 
-    /// <summary>A node the table carries as a key, an index or a foreign key.</summary>
+    /// <summary>A node the table carries as a key, an index, a foreign key or a check.</summary>
     private static bool IsConstraint(MetaData node) =>
         node.Type == TYPE_INDEX
+        || node.Type == TYPE_VALIDATOR
         || (node.Type == TYPE_IDENTITY
             && !(node.SubType == IDENTITY_SUBTYPE_REFERENCE
                 && node.Attr(IDENTITY_REFERENCE_ATTR_ENFORCE) is false));
-
-    private static string ConstraintKey(MetaData node)
-    {
-        var fields = node.Attr(IDENTITY_ATTR_FIELDS) switch
-        {
-            string s => [s],
-            IEnumerable list => list.Cast<object?>().Select(x => x?.ToString() ?? ""),
-            _ => Enumerable.Repeat("", 1),
-        };
-        return string.Join("|", new[] { node.Type, node.SubType }.Concat(fields));
-    }
 }

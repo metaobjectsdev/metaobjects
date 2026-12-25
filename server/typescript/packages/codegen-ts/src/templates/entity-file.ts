@@ -240,7 +240,7 @@ export class EntityFileWriter extends TsWriter {
    */
   protected writeSharedTable(owner: MetaObject): void {
     const { entity, ctx } = this;
-    const table = this.use(ctx.collectionName(entity.name), crossEntitySpecifier(
+    const table = this.use(ctx.collectionName(entity), crossEntitySpecifier(
       ctx.outputLayout, effectivePackage(entity), effectivePackage(owner), owner.name, ctx.extStyle,
     ));
     this.doc(`${entity.name} extends ${owner.name}: its rows are in ${owner.name}'s table.`);

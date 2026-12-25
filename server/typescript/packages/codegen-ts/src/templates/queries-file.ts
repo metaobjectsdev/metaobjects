@@ -108,7 +108,7 @@ export function writeQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContex
   // ADR-0074 — an `appendOnly` object keeps its reads and its create, and nothing changes a row.
   const changes = !isAppendOnlyObject(obj);
   const spec = entitySpecifier(obj, ctx);
-  w.use(ctx.collectionName(entityName), spec);
+  w.use(ctx.collectionName(obj), spec);
   w.useType(entityName, spec);
   if (changes) w.useType(`${entityName}Patch`, spec);
   useCreateSchemas(w, obj, ctx);
@@ -212,7 +212,7 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
 function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void {
   const entityName = obj.name;
   const viewVar = `${entityName.charAt(0).toLowerCase() + entityName.slice(1)}View`;
-  const tableVar = ctx.collectionName(entityName);
+  const tableVar = ctx.collectionName(obj);
   const singularVar = singleRowVarName(entityName, tableVar);
   const { fieldName: pkField, tsType: pkType } = getPkInfo(obj, ctx);
   const pkFields = getPkFields(obj);

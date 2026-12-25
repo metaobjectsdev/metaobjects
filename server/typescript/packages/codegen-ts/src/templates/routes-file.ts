@@ -176,7 +176,7 @@ export function writeRoutesFile(
   const constRef = fromEntity(entityName);
   // An extended object writes the table of the entity it extends, from that entity's module.
   const storage = tphStorageObject(entity);
-  const tableRef = w.use(ctx.collectionName(entityName), entityModuleSpecifier(
+  const tableRef = w.use(ctx.collectionName(entity), entityModuleSpecifier(
     ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(storage), storage.name, ctx.extStyle,
   ));
   const readView = isWriteThrough(entity) ? [`readView: ${fromEntity(`${camelName}View`)},`] : [];
@@ -385,7 +385,7 @@ function writeM2mMount(
   // SOURCE's package rather than the junction/target entity's own).
   const sourcePkg = effectivePackage(source);
   const junctionTable = w.use(
-    ctx.collectionName(entry.junctionEntity),
+    ctx.collectionName(entry.junction),
     crossEntitySpecifier(ctx.outputLayout, sourcePkg, effectivePackage(entry.junction), entry.junctionEntity, ctx.extStyle),
   );
   // An M:N onto a TPH subtype traverses into its discriminator BASE's table — the
@@ -398,9 +398,9 @@ function writeM2mMount(
   // the entity module; a second import of the same binding is TS2300, and a SyntaxError
   // when Node loads the module.
   const targetTable = target === tphStorageObject(source)
-    ? ctx.collectionName(source.name)
+    ? ctx.collectionName(source)
     : w.use(
-      ctx.collectionName(target.name),
+      ctx.collectionName(target),
       crossEntitySpecifier(ctx.outputLayout, sourcePkg, effectivePackage(target), target.name, ctx.extStyle),
     );
   const mount = w.use("mountM2mRoute", httpRuntimeSpecifier("drizzle-fastify", ctx, sourcePkg));

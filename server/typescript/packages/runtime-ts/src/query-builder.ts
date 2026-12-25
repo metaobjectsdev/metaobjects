@@ -3,7 +3,8 @@ import {
   TYPE_FIELD, TYPE_IDENTITY, TYPE_ORIGIN,
   IDENTITY_SUBTYPE_PRIMARY,
   IDENTITY_ATTR_FIELDS,
-  OBJECT_SUBTYPE_REPORT,
+  OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_REPORT,
+  isReadOnlySource, isWritableSource,
   DEFAULT_COLUMN_NAMING_STRATEGY,
   FIELD_SUBTYPE_DURATION, FIELD_SUBTYPE_ENUM,
   MetaSource, SOURCE_ATTR_SCHEMA, SOURCE_ROLE_PRIMARY,
@@ -45,8 +46,12 @@ export function readTableTarget(entity: MetaData): TableTarget {
 
 /** True when `entity` declares an own read-only source beside a writable table (write-through / extended). */
 export function hasOwnReadView(entity: MetaData): boolean {
-  const ownSources = entity.ownChildren().filter((c): c is MetaSource => c instanceof MetaSource);
-  return ownSources.some((s) => s.isReadOnly()) && ownSources.some((s) => s.isWritable());
+  // ADR-0039: own — the read view is classified by the source the object itself declares.
+  if (!entity.ownChildren().some(isReadOnlySource)) return false;
+  // ADR-0039: resolving for an entity, which may inherit its table through extends; own for any
+  // other object, whose read-only-ness no `extends` changes.
+  const sources = entity.subType === OBJECT_SUBTYPE_ENTITY ? entity.children() : entity.ownChildren();
+  return sources.some(isWritableSource);
 }
 
 export type Filter = Record<string, FilterValue> | { $and: Filter[] } | { $or: Filter[] };
