@@ -113,6 +113,23 @@ payload goes on the sourceless projection. Projections in general are covered by
 Declaring the shape is what makes payload bloat visible: adding a field to the prompt is a
 diff on the declared shape.
 
+**Link a payload field to the entity field it is filled from.** A field the call site fills from
+an entity (`payload.name = customer.name`) declares `extends: "Customer.name"`. Unlinked, a
+rename of the entity field leaves the payload's own copy matching the template, and the template
+drift check stays green while the prompt degrades. A field no entity owns (the user's question, a
+date the caller computes) stays free-standing.
+
+**Build each payload in one function**, called by the production path and by the snapshot tests.
+A payload assembled inline and again in a test helper means the tests exercise a copy production
+does not run.
+
+**Model settings are metadata.** Declare the model id in `@model` and the budget in `@maxTokens`
+on the `template.prompt` (a `template.toolcall` has `@maxTokens` only). The call reads them from
+there: on TypeScript `promptRender()` exports them as `<Name>Settings`; on the other ports read
+the attributes of the loaded template node. A model id or `max_tokens` typed into the HTTP
+client is a second spelling, and the commonest one to go stale. A generator you own that makes
+the call reads the attributes too.
+
 A complete payload and prompt declaration is in `references/payload-example.md`.
 
 ## Prompt text is external and provider-resolved

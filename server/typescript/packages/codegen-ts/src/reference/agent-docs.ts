@@ -48,6 +48,7 @@ import { physicalNamingGuideUrl } from "@metaobjectsdev/metadata/release-docs";
 import { physicalNamingOf, physicalNamingRemovedMessage } from "@metaobjectsdev/metadata";
 import {
   docsTemplateRoot,
+  enumConstantNames,
   projectProvider,
   type AgentSchemaInput,
   type EmittedFile,
@@ -110,12 +111,14 @@ export const agentDocsFile = function agentDocsFile(opts?: AgentDocsFileOpts): G
       {
         // With no expected schema (no dialect, so no `meta migrate` either), the model-only
         // page every port writes, read off the docs view.
+        const enumConstants = enumConstantNames(ctx.loadedRoot, ctx.renderContext?.valueObjectEmittedName);
         const content = schemaInput !== undefined
           ? renderAgentSchemaPage(ctx.loadedRoot, schemaInput, columnNamingStrategy, {
               provider,
+              enumConstants,
               ...(ctx.select !== undefined && { inScope: ctx.select }),
             })
-          : renderAgentSchemaPageFromView(buildDocsView({ root: ctx.loadedRoot }), false, provider, ctx.select);
+          : renderAgentSchemaPageFromView(buildDocsView({ root: ctx.loadedRoot }), false, provider, ctx.select, enumConstants);
         if (content !== "") files.push({ path: `${dir}/schema.md`, content });
       }
 

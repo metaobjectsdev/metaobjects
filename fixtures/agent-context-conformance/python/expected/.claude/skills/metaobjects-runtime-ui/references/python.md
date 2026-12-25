@@ -16,6 +16,7 @@ in your own tool or the Node `meta migrate` reference helper, not the runtime.
 - Serving the REST contract
 - Guarding generated routes and declaring access rules
 - Physical names in your repository implementation
+- Enum members and guarded status writes
 
 ## Construct an `ObjectManagerDb`
 
@@ -138,7 +139,8 @@ generated, and the body reads `ctx.actor` to filter or enforce ownership. A non-
 ## Physical names in your repository implementation
 
 `ObjectManager` calls key by field name (`om.find_many("Author", {"name": …})`) and
-resolve the column themselves, so that path never needs a physical name. The moment the
+resolve the column themselves, so that path never needs a physical name: use it first. Only
+where it cannot express the query is SQL yours to write, with every value bound. The moment the
 repository `Protocol` is backed by your own SQLAlchemy Core / asyncpg / psycopg code, it
 does — and nothing Python generates carries one: the Pydantic models, create/patch
 shapes, router and allowlist all key by field. Take it from the generated
@@ -156,7 +158,37 @@ row = await conn.fetchrow(
 )
 ```
 
-There is no typed handle to prefer on this port, so this is never the wrong choice here.
+This port generates no ORM handle, so the constants are the only checked names below the
+`ObjectManager`.
 The constants and the `ObjectManager` both resolve columns through the project's one `naming`
 setting in `.metaobjects/config.json` (default `snake_case`), so the constant always names
 the column a row lands in.
+
+## Enum members and guarded status writes
+
+A shared enum (a package-level abstract `field.enum` the field `extends`) generates a
+`class OrderStatus(str, Enum)` in `enums.py`. Its member names are upper-cased and `.value` is
+the declared member. An enum declared inline is only a `Literal[...]` type, with nothing to
+import: share it when code writes or compares it.
+
+No generated Python service enforces a lifecycle yet, and `om.update` is by primary key, so a
+status change is one parameterised statement that names the state it moves from.
+`execute_rowcount` is on the driver you built the `ObjectManager` with (`%s` on Postgres and
+MySQL, `?` on SQLite) and commits unless a `transaction()` is open:
+
+```python
+from generated.enums import OrderStatus
+from generated.order_names import (
+    ORDER_ID_COLUMN, ORDER_SOURCE_PRIMARY_TABLE, ORDER_STATUS_COLUMN,
+)
+
+moved = driver.execute_rowcount(
+    f"UPDATE {ORDER_SOURCE_PRIMARY_TABLE} SET {ORDER_STATUS_COLUMN} = %s "
+    f"WHERE {ORDER_ID_COLUMN} = %s AND {ORDER_STATUS_COLUMN} = %s",
+    (OrderStatus.PAID.value, order_id, OrderStatus.PENDING.value),
+)
+if moved == 0:
+    ...  # it was not PENDING: refuse or skip, never ignore
+```
+
+An enum with `@intValueMap` stores its mapped integer, so bind that integer instead of `.value`.

@@ -334,6 +334,16 @@ reads the code you wrote: `--codegen` compares generated files with a fresh gene
 
 The fix for a hit is the `<Entity>Names` constant (`metaobjects-runtime-ui`).
 
+An **enum member as a literal** takes the same ratchet, one alternation per enum built from its
+`@values`. Scope it to the enum's own field so an ordinary word does not match, and exempt a
+test that pins the wire value on purpose. On TypeScript `meta verify` already advises on these
+(`enum-literal`); this is the form for the other ports, or to make it fail:
+
+```
+# fail the build if a member of Order.status is typed as a string in hand-written source.
+! grep -rEn "status['\"]?[^a-zA-Z]{1,8}['\"](PENDING|PAID)['\"]" src/ --exclude-dir=generated
+```
+
 ## Not yet shipped
 
 Triggers, generated (computed) columns, exclusion (`EXCLUDE`) constraints, MySQL

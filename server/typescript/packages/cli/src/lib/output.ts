@@ -5,7 +5,7 @@
 
 import type { Dialect } from "./kysely.js";
 import { toonEncode } from "./format.js";
-import { skippedSection, type AdvisoryFindingRow, type AdvisorySection } from "./advisory.js";
+import { advisoryHelpLines, skippedSection, type AdvisoryFindingRow, type AdvisorySection } from "./advisory.js";
 import { blockedHintLines } from "./allow.js";
 
 export interface FormatOptions {
@@ -314,11 +314,7 @@ export function genResultToData(result: GenResultShape): {
     ?? skippedSection<AdvisoryFindingRow>("the advisory anti-pattern pass did not run for this result");
   // One more next step when there is something to act on — the whole reason the
   // findings are in the payload is that somebody can now act on all of them.
-  if (antiPatterns.total > 0) {
-    help.push(
-      `${antiPatterns.total} authored site(s) hand-roll what MetaObjects can model — see antiPatterns.rows[] and run \`meta types <construct>\``,
-    );
-  }
+  help.push(...advisoryHelpLines(antiPatterns.rows));
   return {
     gen: result.files.map((f) => ({ file: f.path, status: f.status })),
     summary,
