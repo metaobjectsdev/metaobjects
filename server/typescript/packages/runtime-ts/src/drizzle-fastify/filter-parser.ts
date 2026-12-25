@@ -7,13 +7,13 @@ import {
 import type { SqlDialect } from "../sql-dialect.js";
 import type { FilterAllowlist, FilterFieldRule, SortAllowlist } from "./filter-allowlist.js";
 import { FilterParseError } from "./list-params.js";
-import { likePatternToGlob, parseListQuery, type FilterLeaf, type FilterNode, type FilterScalar, type ListSearch } from "./list-query.js";
+import { likePatternToGlob, parseListQuery, type FilterLeaf, type FilterNode, type FilterScalar, type ListQuery, type ListSearch, type ListSort } from "./list-query.js";
 
 // Re-exported so existing importers keep one door; the definitions live in the
 // drizzle-free list-params and list-query modules, which the ObjectManager Fastify mount also uses.
-export { FilterParseError, parsePageBound, pageLimit, parseM2mPage, limitTooLargeError, limitTooLargeMessage, ERROR_CODE_LIMIT_TOO_LARGE, type PageSize, type M2mPage, PAGINATION_EXPECTED, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, parseReportPage, SORT_EXPECTED } from "./list-params.js";
+export { FilterParseError, parsePageBound, pageLimit, parseM2mPage, limitTooLargeError, limitTooLargeMessage, ERROR_CODE_LIMIT_TOO_LARGE, type PageSize, type M2mPage, PAGINATION_EXPECTED, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, parseReportPage, SORT_EXPECTED, SORT_REPEATED_EXPECTED, AFTER_EXPECTED, MARKER_LIMIT_EXPECTED } from "./list-params.js";
 export {
-  likePatternToGlob, parseListQuery, parseListQueryString, rawQueryOf, searchFields, DEFAULT_MAX_IN_LIST, DEFAULT_MAX_NESTING,
+  likePatternToGlob, parseListQuery, parseListQueryString, rawQueryOf, searchFields, DEFAULT_MAX_IN_LIST, DEFAULT_MAX_NESTING, MAX_SORT_KEYS,
   type FilterLeaf, type FilterNode, type FilterScalar, type ListQuery, type ListSearch, type ListSort, type ParseListQueryOpts,
 } from "./list-query.js";
 import { FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_DURATION } from "@metaobjectsdev/metadata";
@@ -30,10 +30,14 @@ export interface ParseFilterOpts {
   dialect: SqlDialect;
   maxNesting?: number;
   maxInListSize?: number;
+  /** False: a bare parameter naming a column is ignored, on a list with no filter to point at. */
+  bareFields?: boolean;
 }
 
-export interface ParseFilterResult {
+export interface ParseFilterResult extends Pick<ListQuery, "withMore" | "withNext" | "after"> {
   where?: SQL;
+  /** The sort keys sent, in order; `orderBy` is their SQL. */
+  sort: readonly ListSort[];
   orderBy?: SQLWrapper[];
   limit?: number;
   offset?: number;
@@ -70,17 +74,21 @@ export function parseFilterParams(opts: ParseFilterOpts): ParseFilterResult {
     query: opts.query,
     allowlist: opts.allowlist,
     sortAllowlist: opts.sortAllowlist,
-    isField: (name) => isEntityColumn(table, name),
+    ...(opts.bareFields === false ? {} : { isField: (name: string) => isEntityColumn(table, name) }),
     hasColumn: (name) => table[name] !== undefined,
     enumValuesOf: (name) => columnEnumValues(table[name]),
     ...(opts.maxNesting !== undefined ? { maxNesting: opts.maxNesting } : {}),
     ...(opts.maxInListSize !== undefined ? { maxInListSize: opts.maxInListSize } : {}),
   });
-  const result: ParseFilterResult = {};
+  const sort = parsed.sort === undefined ? [] : [parsed.sort, ...(parsed.thenBy ?? [])];
+  const result: { -readonly [K in keyof ParseFilterResult]: ParseFilterResult[K] } = { sort };
+  if (parsed.withMore) result.withMore = true;
+  if (parsed.withNext) result.withNext = true;
+  if (parsed.after !== undefined) result.after = parsed.after;
   if (parsed.limit !== undefined) result.limit = parsed.limit;
   if (parsed.offset !== undefined) result.offset = parsed.offset;
   if (parsed.filter !== undefined) result.where = compileFilterNode(parsed.filter, table, opts.allowlist, opts.dialect);
-  if (parsed.sort !== undefined) result.orderBy = nullsAsLargest(table[parsed.sort.field], parsed.sort.order, opts.dialect);
+  if (sort.length > 0) result.orderBy = sort.flatMap((k) => nullsAsLargest(table[k.field], k.order, opts.dialect));
   if (parsed.search !== undefined) result.searchWhere = compileSearch(parsed.search, table, opts.dialect);
   return result;
 }
@@ -179,7 +187,7 @@ function bindOperand(v: FilterScalar, rule: FilterFieldRule, leaf: FilterLeaf, d
  * (3.30+, D1 included) and Postgres take `NULLS FIRST/LAST`; MySQL has no such clause, so it
  * gets a leading `col IS NULL` key (0 for a value, 1 for null).
  */
-function nullsAsLargest(col: SQLWrapper, order: "asc" | "desc", dialect: SqlDialect | undefined): SQLWrapper[] {
+export function nullsAsLargest(col: SQLWrapper, order: "asc" | "desc", dialect: SqlDialect | undefined): SQLWrapper[] {
   if (dialect === "mysql") {
     return order === "asc"
       ? [asc(sql`(${col} IS NULL)`), asc(col)]

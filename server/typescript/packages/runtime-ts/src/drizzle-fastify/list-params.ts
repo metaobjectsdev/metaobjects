@@ -117,6 +117,22 @@ export function parseM2mPage(query: Record<string, unknown>, pageSize?: PageSize
 /** The `expected` member of an `invalid_sort` answer — the one spelling `?sort` takes. */
 export const SORT_EXPECTED = "sort=<field>:asc|desc";
 
+/** The `expected` member of an `invalid_sort` answer to a field sent twice. */
+export const SORT_REPEATED_EXPECTED = "each field at most once";
+
+/** The `expected` member of the answer to an `after` that is no marker of this list. */
+export const AFTER_EXPECTED = "a marker from this list's `next`, sent with the same sort";
+
+/** The `expected` member of the answer to `limit=0` beside `withNext` or `after`. */
+export const MARKER_LIMIT_EXPECTED = "an integer of 1 or more when paging with withNext or after";
+
+/** Whether an opt-in flag of a list (`withCount`, `withMore`, `withNext`) is set: `1`. */
+export function isTruthyFlag(v: unknown): boolean {
+  if (v === undefined || v === null) return false;
+  if (typeof v === "boolean") return v;
+  return String(v) === "1";
+}
+
 /** The page a report list reads: `limit` is how many rows to FETCH, which is one past the
  *  cap when the caller sent none, so the caller can tell exactly the cap apart from more than it. */
 export interface ReportPage {
