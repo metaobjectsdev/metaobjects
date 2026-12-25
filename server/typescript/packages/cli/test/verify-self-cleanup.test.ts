@@ -190,12 +190,12 @@ describe("unconsumed generator categories", () => {
     expect(out).not.toContain("could not check");
   });
 
-  test("a bare package subpath or non-glob string does not keep an unused category in use", async () => {
+  test("a plain source root, a bare package subpath, or a non-glob string does not keep an unused category in use", async () => {
     const root = project();
     await capture(() => genCommand([], root));
     writeFileSync(
       join(root, "src", "app.ts"),
-      `import s from "next/src";\nexport const route = "./src/[id]/page.tsx";\nexport const bold = "**";\n`,
+      `import s from "next/src";\nexport const alias = { "@": "./src" };\nexport const files = ["src"];\nexport const route = "./src/[id]/page.tsx";\nexport const bold = "**";\n`,
     );
     const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
     expect(rows.map((r) => r.construct)).toContain("extra");
@@ -252,7 +252,7 @@ describe("unconsumed generator categories", () => {
     expect(rows.map((r) => r.construct)).toContain("extra");
   });
 
-  test("a root-level ** glob or ancestor directory consumer credits nested generated files; an unreadable glob reports could not check", async () => {
+  test("a root-level ** glob credits nested generated files; an unreadable glob reports could not check", async () => {
     for (const [file, code, usedExtra, usedEntity] of [
       ["src/main.ts", `export const mods = import.meta.glob("./**/*.extra.ts");\n`, true, false],
       ["src/sub/loader.ts", `export const mods = import.meta.glob("../**/*.extra.ts");\n`, true, false],
@@ -276,22 +276,33 @@ describe("unconsumed generator categories", () => {
       else expect(unconsumed).toContain("entity");
     }
 
-    // An autoloader directory holding a nested output directory credits generated files under it.
-    {
+    // A glob whose reach cannot be decided reports "could not check", never "turn off" —
+    // including when whitespace sits inside braces or an extglob.
+    for (const pattern of [
+      "./src/**/!(*.test).ts",
+      "./src/{a,{b,c}}/**/*.ts",
+      "./src/**/*.(ts|tsx)",
+      "./src/{a, {b,c}}/**/*.ts",
+      "./src/**/@(WorkOrder | Customer).extra.ts",
+    ]) {
+      const root = project();
+      await capture(() => genCommand([], root));
+      writeFileSync(join(root, "src", "load.ts"), `export const glob = "${pattern}";\n`);
+      const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
+      expect(rows).toEqual([]);
+      const { out } = await capture(() => verifyCommand(RENDER, root));
+      expect(out).toContain("could not check");
+      expect(out).toContain("src/load.ts:1");
+      expect(out).not.toContain("generatorsOff: [");
+    }
+
+    // A space in the fixed folder prefix of an unreadable glob still reports "could not check".
+    for (const pattern of ["./src/Admin Panel/**/[A-Z]*.ts", "./src/Admin Panel/generated/!(*.test).ts"]) {
       const root = project();
       writeFileSync(
         join(root, "metaobjects.config.ts"),
-        readFileSync(join(root, "metaobjects.config.ts"), "utf8").replace(`outDir: "src/generated"`, `outDir: "src/modules/generated"`),
+        readFileSync(join(root, "metaobjects.config.ts"), "utf8").replace(`outDir: "src/generated"`, `outDir: "src/Admin Panel/generated"`),
       );
-      await capture(() => genCommand([], root));
-      writeFileSync(join(root, "src", "server.ts"), `export const autoload = { dir: "./src/modules" };\n`);
-      const unconsumed = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
-      expect(unconsumed).toEqual([]);
-    }
-
-    // A glob whose reach cannot be decided reports "could not check", never "turn off".
-    for (const pattern of ["./src/**/!(*.test).ts", "./src/{a,{b,c}}/**/*.ts", "./src/**/*.(ts|tsx)"]) {
-      const root = project();
       await capture(() => genCommand([], root));
       writeFileSync(join(root, "src", "load.ts"), `export const glob = "${pattern}";\n`);
       const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");

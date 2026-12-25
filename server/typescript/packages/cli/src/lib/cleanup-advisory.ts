@@ -18,12 +18,13 @@
 //
 // ADVISORY ONLY, and biased to under-flag (a false-positive rate above 15% kills a check):
 // anything that might be a use counts as one. A barrel import counts every category it
-// re-exports; a string that names a generated file or a directory holding it counts at any depth
-// (a plugin autoloader reads a directory tree, not an import); a glob — including `**` from a
-// source root — counts every generated file it can reach at any depth; a bare specifier counts
-// when its last segment is a generated module's name or the name of an output directory (path
-// aliases, importBase package paths). The scan covers the workspace the project sits in, so a
-// consumer in a sibling package counts too.
+// re-exports; a string that names a generated file or its directory counts (a plugin autoloader
+// reads a directory tree, not an import); a glob — including `**` from a source root — counts
+// every generated file it can reach at any depth; a bare specifier counts when its last segment
+// is a generated module's name or the name of an output directory (path aliases, importBase
+// package paths). A plain directory string is read at any depth only inside an output directory:
+// a source root also holds hand-written code. The scan covers the workspace the project sits in,
+// so a consumer in a sibling package counts too.
 //
 // Turning a category off deletes its files on the next `meta gen`, so the advice is given only
 // when the scan PROVED nothing uses the category. A reference whose reach cannot be decided (a
@@ -289,12 +290,29 @@ function expandBraces(glob: string): string[] | undefined {
 /** Glob syntax {@link globToRegExp} does not read: a class, an alternation group or an extglob. */
 const UNREAD_GLOB = /[[\]]|[*?!+@]\(|\([^()]*\|/;
 /** Glob metacharacters that split a fixed directory prefix from the pattern tail. */
-const GLOB_META = /[*?{[]|[!+@]\(/;
+const GLOB_META = /[*?{[]|[!+@]\(|\([^()]*\|/;
 /** Pattern characters that distinguish a real glob from a route-parameter bracket such as `[id]`. */
-const REAL_GLOB_TAIL = /[*?{]|[!+@]\(/;
+const REAL_GLOB_TAIL = /[*?{]|[!+@]\(|\([^()]*\|/;
 /** Pure parent-traversal prefix (`..`, `../..`): resolved only from the file's directory, never
  *  above the project root (which would enclose the whole repository unintentionally). */
 const ONLY_PARENTS = /^\.\.(?:\/\.\.)*$/;
+
+/** True when `s` has whitespace outside `{...}`, `(...)` and `[...]`, as prose does. */
+function hasOuterWhitespace(s: string): boolean {
+  let brace = 0;
+  let paren = 0;
+  let bracket = 0;
+  for (const c of s) {
+    if (c === "{") brace++;
+    else if (c === "}" && brace > 0) brace--;
+    else if (c === "(") paren++;
+    else if (c === ")" && paren > 0) paren--;
+    else if (c === "[") bracket++;
+    else if (c === "]" && bracket > 0) bracket--;
+    else if (/\s/.test(c) && brace === 0 && paren === 0 && bracket === 0) return true;
+  }
+  return false;
+}
 
 /** A matcher for the part of a glob after its fixed directory; undefined when unread syntax. */
 function globMatcher(rest: string): ((rel: string) => boolean) | undefined {
@@ -369,10 +387,9 @@ class GeneratedIndex {
       if (v === "" || v === "." || v === "..") return { hits };
       for (const base of parentOnly ? [fromDir] : [fromDir, projectRoot]) {
         const abs = resolve(base, v);
-        // A directory that is a module (its index) is that module; any other directory string
-        // (an output directory or an ancestor holding it, e.g. a plugin autoloader) reads its
-        // generated files at any depth.
-        for (const f of this.byPath.get(stripCodeExt(abs)) ?? this.under(abs, true)) hits.add(f);
+        // A directory that is a module (its index) is that module; an output directory a
+        // string names is read whole, subdirectories included (a plugin autoloader).
+        for (const f of this.byPath.get(stripCodeExt(abs)) ?? this.under(abs)) hits.add(f);
       }
       return { hits };
     }
@@ -396,10 +413,11 @@ class GeneratedIndex {
         continue;
       }
       // Unreadable glob syntax (`!(...)`, `[a-z]`, nested braces, >64 brace alternatives): skip
-      // dynamic-route strings like `src/[id]/page.tsx` outside output dirs, and otherwise flag
-      // as unreadable whenever generated files exist within the depth the pattern can reach.
+      // dynamic-route strings like `src/[id]/page.tsx` outside output dirs and prose with outer
+      // whitespace, and otherwise flag as unreadable whenever generated files exist within the
+      // depth the pattern can reach.
       const deep = rest.includes("/") || rest.includes("**") || this.isOutput(abs);
-      if (!/\s/.test(path) && (this.isOutput(abs) || REAL_GLOB_TAIL.test(rest)) && this.under(abs, deep).length > 0) {
+      if (!hasOuterWhitespace(rest) && (this.isOutput(abs) || REAL_GLOB_TAIL.test(rest)) && this.under(abs, deep).length > 0) {
         unreadable = true;
       }
     }

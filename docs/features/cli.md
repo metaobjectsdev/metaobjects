@@ -786,11 +786,12 @@ before the verify:
 `unconsumed-generator` advises a category off only when it proved nothing uses it, because
 the next `meta gen` deletes the files. Anything that may be a use counts as one: a path or a
 glob (including `**` from the source root) that can reach a generated file at any depth, a
-directory a plugin autoloader reads (at any depth), and a dynamic import whose fixed part names
-an output directory. A dynamic import or `require` of a computed specifier (`import(name)`, or a
-fixed part above the output, such as `../${name}`), or a glob whose syntax the scan cannot
-decide, may name any file, so in a project that has one, the categories the scan did not see
-used are reported as **not checked**, naming that file and line, and nothing is advised off. If
+directory a plugin autoloader reads, and a dynamic import whose fixed part names an output
+directory. A plain directory string is read at any depth only inside `outDir` or a target's
+`outDir`; a source root such as `./src` reaches only the generated files directly in it. A
+dynamic import or `require` of a computed specifier (`import(name)`, or a fixed part above the
+output, such as `../${name}`), or a glob whose syntax the scan cannot decide, may name any file,
+so in a project that has one, the categories the scan did not see used are reported as **not checked**, naming that file and line, and nothing is advised off. If
 that reference cannot reach generated code, add a plain path glob, an unscoped
 `{ path: "scripts/load.ts", reason: "<why it cannot reach generated code>" }`, or a rule-scoped
 `{ rule: "unconsumed-generator", path: "scripts/load.ts", reason: "<why>" }` to
