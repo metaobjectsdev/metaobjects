@@ -139,7 +139,7 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
 }
 
 /** A `@default` the database computes (`now()`, `gen_random_uuid()`): it says how, and holds no value. */
-const COMPUTED_DEFAULT = /^(now|current_timestamp|current_date|current_time|.*\(\))$/i;
+const COMPUTED_DEFAULT = /^(now|current_timestamp|current_date|current_time|[a-z_][a-z0-9_.]*\(\))$/i;
 
 /** Every declared field whose effective `@secret` and literal `@default` would put a secret in the file. */
 function secretsWithDefault(node: MetaData, path = ""): string[] {

@@ -2026,13 +2026,14 @@ public class RoutesGenerator : PerEntityGenerator
     }
 
     /// <summary>The DbSet being saved when its table holds a credential, else <see langword="null"/>:
-    /// set before each <see cref="WriteSaveChanges"/> call.</summary>
+    /// set only for the duration of each <see cref="WriteSaveChanges"/> call.</summary>
     protected string? RedactAs { get; private set; }
 
     private void WriteGuardedSave(CsWriter w, string? redactAs)
     {
         RedactAs = redactAs;
-        WriteSaveChanges(w);
+        try { WriteSaveChanges(w); }
+        finally { RedactAs = null; }
     }
 
     /// <summary>

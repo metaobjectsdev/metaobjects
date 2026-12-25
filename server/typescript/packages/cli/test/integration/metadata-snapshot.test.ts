@@ -143,7 +143,11 @@ describe("a secret written as a default", () => {
   });
 
   test("is refused by name, without the value, when the default is declared or inherited", async () => {
-    for (const pin of [{ "@secret": true, "@default": "hunter2" }, { "@secret": true, extends: "code" }]) {
+    for (const pin of [
+      { "@secret": true, "@default": "hunter2" },
+      { "@secret": true, extends: "code" },
+      { "@secret": true, "@default": "hunter2-token()" },
+    ]) {
       const r = await snapshot(project(model(pin)), ...flags);
       expect(r.exit).toBe(1);
       expect(r.out).toBe("");
