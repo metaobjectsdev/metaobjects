@@ -101,16 +101,16 @@ public class SpringTphM2mCodegenTest extends SharedRegistryTestBase {
     public void repositoryEmitsWholeTableFinderForBaseDeclaredRelation() throws Exception {
         String src = generate(new SpringRepositoryGenerator(), loadFixture(), "acme/auth/AuthRepository.java");
         assertTrue("expected whole-table findTags; saw:\n" + src,
-            src.contains("List<TagDto> findTags(Long sourceId);"));
+            src.contains("List<TagDto> findTags(Long sourceId, int limit, int offset);"));
     }
 
     @Test
     public void repositoryEmitsSubtypeScopedFinderForInheritedRelation() throws Exception {
         String src = generate(new SpringRepositoryGenerator(), loadFixture(), "acme/auth/AuthRepository.java");
         assertTrue("expected Bridge-scoped findTagsForBridge; saw:\n" + src,
-            src.contains("List<TagDto> findTagsForBridge(Long sourceId);"));
+            src.contains("List<TagDto> findTagsForBridge(Long sourceId, int limit, int offset);"));
         assertTrue("expected Coupon-scoped findTagsForCoupon; saw:\n" + src,
-            src.contains("List<TagDto> findTagsForCoupon(Long sourceId);"));
+            src.contains("List<TagDto> findTagsForCoupon(Long sourceId, int limit, int offset);"));
     }
 
     @Test
@@ -122,7 +122,7 @@ public class SpringTphM2mCodegenTest extends SharedRegistryTestBase {
         // coverage of that gate; this test's own concern is unchanged (subtype-OWN relation
         // scoping + the Coupon exclusion).
         assertTrue("expected Bridge-scoped findLinkedAuthsForBridge; saw:\n" + src,
-            src.contains("List<BridgeAuthDto> findLinkedAuthsForBridge(Long sourceId, String targetSubtype);"));
+            src.contains("List<BridgeAuthDto> findLinkedAuthsForBridge(Long sourceId, String targetSubtype, int limit, int offset);"));
         // linkedAuths is declared on BridgeAuth only — Coupon never resolves it.
         assertFalse("Coupon must not get a linkedAuths finder; saw:\n" + src,
             src.contains("findLinkedAuthsForCoupon"));
@@ -136,9 +136,9 @@ public class SpringTphM2mCodegenTest extends SharedRegistryTestBase {
         assertTrue("expected @GetMapping(\"/{id}/tags\"); saw:\n" + src,
             src.contains("@GetMapping(\"/{id}/tags\")"));
         assertTrue("expected findTags delegate; saw:\n" + src,
-            src.contains("public ResponseEntity<List<TagDto>> findTags(@PathVariable Long id)"));
-        assertTrue("expected delegation to repository.findTags(id); saw:\n" + src,
-            src.contains("repository.findTags(id)"));
+            src.contains("public ResponseEntity<?> findTags(@PathVariable Long id, @RequestParam(required = false) String limit, @RequestParam(required = false) String offset)"));
+        assertTrue("expected delegation to repository.findTags(id, fetchLimit, actualOffset); saw:\n" + src,
+            src.contains("repository.findTags(id, fetchLimit, actualOffset)"));
     }
 
     @Test
@@ -147,14 +147,14 @@ public class SpringTphM2mCodegenTest extends SharedRegistryTestBase {
         assertTrue("expected /bridge/{id}/tags; saw:\n" + src,
             src.contains("@GetMapping(\"/bridge/{id}/tags\")"));
         assertTrue("expected findTagsForBridge delegate; saw:\n" + src,
-            src.contains("public ResponseEntity<List<TagDto>> findTagsForBridge(@PathVariable Long id)"));
-        assertTrue("expected repository.findTagsForBridge(id); saw:\n" + src,
-            src.contains("repository.findTagsForBridge(id)"));
+            src.contains("public ResponseEntity<?> findTagsForBridge(@PathVariable Long id, @RequestParam(required = false) String limit, @RequestParam(required = false) String offset)"));
+        assertTrue("expected repository.findTagsForBridge(id, fetchLimit, actualOffset); saw:\n" + src,
+            src.contains("repository.findTagsForBridge(id, fetchLimit, actualOffset)"));
 
         assertTrue("expected /coupon/{id}/tags; saw:\n" + src,
             src.contains("@GetMapping(\"/coupon/{id}/tags\")"));
         assertTrue("expected findTagsForCoupon delegate; saw:\n" + src,
-            src.contains("public ResponseEntity<List<TagDto>> findTagsForCoupon(@PathVariable Long id)"));
+            src.contains("public ResponseEntity<?> findTagsForCoupon(@PathVariable Long id, @RequestParam(required = false) String limit, @RequestParam(required = false) String offset)"));
     }
 
     @Test
@@ -163,7 +163,7 @@ public class SpringTphM2mCodegenTest extends SharedRegistryTestBase {
         assertTrue("expected /bridge/{id}/linkedAuths; saw:\n" + src,
             src.contains("@GetMapping(\"/bridge/{id}/linkedAuths\")"));
         assertTrue("expected findLinkedAuthsForBridge delegate; saw:\n" + src,
-            src.contains("public ResponseEntity<List<BridgeAuthDto>> findLinkedAuthsForBridge(@PathVariable Long id)"));
+            src.contains("public ResponseEntity<?> findLinkedAuthsForBridge(@PathVariable Long id, @RequestParam(required = false) String limit, @RequestParam(required = false) String offset)"));
         // Coupon resolves no linkedAuths relationship — no mount, no finder reference.
         assertFalse("Coupon must not mount /coupon/{id}/linkedAuths; saw:\n" + src,
             src.contains("/coupon/{id}/linkedAuths"));
@@ -194,18 +194,18 @@ public class SpringTphM2mCodegenTest extends SharedRegistryTestBase {
     public void repositoryFinderForTphSubtypeTargetGainsTargetSubtypeParam() throws Exception {
         String src = generate(new SpringRepositoryGenerator(), loadFixture(), "acme/auth/AuthRepository.java");
         assertTrue("expected findLinkedAuthsForBridge to carry a targetSubtype param; saw:\n" + src,
-            src.contains("List<BridgeAuthDto> findLinkedAuthsForBridge(Long sourceId, String targetSubtype);"));
+            src.contains("List<BridgeAuthDto> findLinkedAuthsForBridge(Long sourceId, String targetSubtype, int limit, int offset);"));
         assertFalse("the bare (no targetSubtype) form must not also leak; saw:\n" + src,
-            src.contains("List<BridgeAuthDto> findLinkedAuthsForBridge(Long sourceId);"));
+            src.contains("List<BridgeAuthDto> findLinkedAuthsForBridge(Long sourceId, int limit, int offset);"));
     }
 
     @Test
     public void controllerCallSiteForTphSubtypeTargetPassesTheResolvedDiscriminatorLiteral() throws Exception {
         String src = generate(new SpringControllerGenerator(), loadFixture(), "acme/auth/AuthController.java");
-        assertTrue("expected repository.findLinkedAuthsForBridge(id, \"Bridge\"); saw:\n" + src,
-            src.contains("repository.findLinkedAuthsForBridge(id, \"Bridge\")"));
-        assertFalse("the unwidened 1-arg call must not remain; saw:\n" + src,
-            src.contains("repository.findLinkedAuthsForBridge(id));"));
+        assertTrue("expected repository.findLinkedAuthsForBridge(id, \"Bridge\", fetchLimit, actualOffset); saw:\n" + src,
+            src.contains("repository.findLinkedAuthsForBridge(id, \"Bridge\", fetchLimit, actualOffset)"));
+        assertFalse("the unwidened call must not remain; saw:\n" + src,
+            src.contains("repository.findLinkedAuthsForBridge(id, fetchLimit, actualOffset)"));
     }
 
     @Test
@@ -213,16 +213,16 @@ public class SpringTphM2mCodegenTest extends SharedRegistryTestBase {
         // Regression guard: tags -> Tag (Tag is NOT a TPH subtype) must stay
         // byte-identical — no targetSubtype param anywhere for this relation name.
         String repoSrc = generate(new SpringRepositoryGenerator(), loadFixture(), "acme/auth/AuthRepository.java");
-        assertTrue(repoSrc.contains("List<TagDto> findTags(Long sourceId);"));
-        assertTrue(repoSrc.contains("List<TagDto> findTagsForBridge(Long sourceId);"));
-        assertTrue(repoSrc.contains("List<TagDto> findTagsForCoupon(Long sourceId);"));
-        assertFalse(repoSrc.contains("findTags(Long sourceId, String targetSubtype)"));
-        assertFalse(repoSrc.contains("findTagsForBridge(Long sourceId, String targetSubtype)"));
-        assertFalse(repoSrc.contains("findTagsForCoupon(Long sourceId, String targetSubtype)"));
+        assertTrue(repoSrc.contains("List<TagDto> findTags(Long sourceId, int limit, int offset);"));
+        assertTrue(repoSrc.contains("List<TagDto> findTagsForBridge(Long sourceId, int limit, int offset);"));
+        assertTrue(repoSrc.contains("List<TagDto> findTagsForCoupon(Long sourceId, int limit, int offset);"));
+        assertFalse(repoSrc.contains("findTags(Long sourceId, String targetSubtype"));
+        assertFalse(repoSrc.contains("findTagsForBridge(Long sourceId, String targetSubtype"));
+        assertFalse(repoSrc.contains("findTagsForCoupon(Long sourceId, String targetSubtype"));
 
         String ctrlSrc = generate(new SpringControllerGenerator(), loadFixture(), "acme/auth/AuthController.java");
-        assertTrue(ctrlSrc.contains("repository.findTags(id));"));
-        assertTrue(ctrlSrc.contains("repository.findTagsForBridge(id));"));
-        assertTrue(ctrlSrc.contains("repository.findTagsForCoupon(id));"));
+        assertTrue(ctrlSrc.contains("repository.findTags(id, fetchLimit, actualOffset)"));
+        assertTrue(ctrlSrc.contains("repository.findTagsForBridge(id, fetchLimit, actualOffset)"));
+        assertTrue(ctrlSrc.contains("repository.findTagsForCoupon(id, fetchLimit, actualOffset)"));
     }
 }

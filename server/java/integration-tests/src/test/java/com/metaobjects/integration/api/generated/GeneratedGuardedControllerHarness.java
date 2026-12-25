@@ -348,7 +348,7 @@ public final class GeneratedGuardedControllerHarness implements AutoCloseable {
                         }
 
                         @Override
-                        public List<TagDto> findTags(Long id) {
+                        public List<TagDto> findTags(Long id, int limit, int offset) {
                             List<TagDto> out = new ArrayList<>();
                             for (long[] pair : itemTags) {
                                 if (pair[0] == id) {
@@ -356,7 +356,8 @@ public final class GeneratedGuardedControllerHarness implements AutoCloseable {
                                     if (t != null) out.add(t);
                                 }
                             }
-                            return out;
+                            out.sort(Comparator.comparing(TagDto::id));
+                            return page(out, limit, offset);
                         }
                     };
                 }

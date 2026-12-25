@@ -430,6 +430,7 @@ function writeM2mMount(
     ["targetPkColumn: ", targetPkColumn, ","],
     `symmetric: ${entry.symmetric ? "true" : "false"},`,
     ...decimalColumnsMembers(m2mTargetObjects(entry.target, ctx), ctx.loadedRoot),
+    ...paginationMembers(source, ctx.loadedRoot),
     ...(pin !== undefined
       ? [["targetDiscriminator: { column: ", resolveJunctionColumn(target, pin.fieldName, ctx, sourcePkg), `, value: ${str(pin.value)} },`]]
       : []),

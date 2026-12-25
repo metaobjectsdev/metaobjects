@@ -417,4 +417,5 @@ export async function readThroughView(
 // same functions the flat routes call, so the service answers what they answer.
 export { readOnlyGet, readOnlyList, type ReadOnlyPage, type ReadOnlySpec } from "../read-only-read.js";
 export { m2mRelated, type M2mScopes, type M2mSpec } from "../m2m-read.js";
+export { parseM2mPage, type M2mPage } from "../drizzle-fastify/list-params.js";
 export type { ReportExportSpec } from "../drizzle-fastify/report-export.js";

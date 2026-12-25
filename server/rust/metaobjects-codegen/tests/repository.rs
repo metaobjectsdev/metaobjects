@@ -167,10 +167,10 @@ async fn main() {
         rows.sort_by_key(|p| p.id);
         rows.into_iter().map(|p| p.id).collect()
     };
-    show("friends-1", &ids(person::friends_of(&mut c, 1).await.unwrap()));
-    show("friends-4", &ids(person::friends_of(&mut c, 4).await.unwrap()));
-    show("following-1", &ids(person::following_of(&mut c, 1).await.unwrap()));
-    show("following-3", &ids(person::following_of(&mut c, 3).await.unwrap()));
+    show("friends-1", &ids(person::friends_of(&mut c, 1, None, None).await.unwrap()));
+    show("friends-4", &ids(person::friends_of(&mut c, 4, None, None).await.unwrap()));
+    show("following-1", &ids(person::following_of(&mut c, 1, None, None).await.unwrap()));
+    show("following-3", &ids(person::following_of(&mut c, 3, None, None).await.unwrap()));
 }
 "##;
 

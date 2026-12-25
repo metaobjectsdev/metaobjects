@@ -168,7 +168,13 @@ class AuthRepository(Protocol):
     def create(self, subtype: str, dto: Any) -> Any: ...
     def update(self, subtype: str, id: int, dto: Any) -> Any | None: ...
     def delete(self, subtype: str, id: int) -> bool: ...
-    def find_related_posts(self, subtype: str | None, id: int) -> _list[Any]: ...
+    def find_related_posts(
+        self,
+        subtype: str | None,
+        id: int,
+        limit: int,
+        offset: int,
+    ) -> _list[Any]: ...
 
 
 def get_repository() -> AuthRepository:
@@ -199,7 +205,7 @@ def list_auths_bridge(
         )
     if limit is not None and limit > 1000:
         return JSONResponse(
-            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
         )
     actual_limit = limit if limit is not None else 50
     actual_offset = offset if offset is not None else 0
@@ -368,7 +374,7 @@ def list_auths_coupon(
         )
     if limit is not None and limit > 1000:
         return JSONResponse(
-            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
         )
     actual_limit = limit if limit is not None else 50
     actual_offset = offset if offset is not None else 0
@@ -537,7 +543,7 @@ def list_auths_permit(
         )
     if limit is not None and limit > 1000:
         return JSONResponse(
-            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
         )
     actual_limit = limit if limit is not None else 50
     actual_offset = offset if offset is not None else 0
@@ -706,7 +712,7 @@ def list_auths_referral(
         )
     if limit is not None and limit > 1000:
         return JSONResponse(
-            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
         )
     actual_limit = limit if limit is not None else 50
     actual_offset = offset if offset is not None else 0
@@ -858,13 +864,48 @@ def delete_auths_referral(
 def list_auths_referral_posts(
     auth_id: int,
     repo: Annotated[AuthRepository, Depends(get_repository)],
-) -> list[Any]:
+    limit: str | None = Query(None),
+    offset: str | None = Query(None),
+) -> Any:
+    requested_limit: int | None = None
+    if limit is not None:
+        if not (limit.isascii() and limit.isdigit()):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "pagination.invalid_value",
+                    "param": "limit",
+                    "value": limit,
+                    "expected": "a non-negative integer (0 or more)",
+                },
+            )
+        requested_limit = int(limit)
+        if requested_limit > 1000:
+            return JSONResponse(status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."})
+    actual_offset = 0
+    if offset is not None:
+        if not (offset.isascii() and offset.isdigit()):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "pagination.invalid_value",
+                    "param": "offset",
+                    "value": offset,
+                    "expected": "a non-negative integer (0 or more)",
+                },
+            )
+        actual_offset = int(offset)
     if repo.find_by_id("Referral", auth_id) is None:
         return []
-    rows: list[Any] = render_wire(
-        repo.find_related_posts("Referral", auth_id),
-        _WIRE_POST,
-    )
+    if requested_limit == 0:
+        return []
+    fetch_limit = requested_limit if requested_limit is not None else 1001
+    raw_rows = repo.find_related_posts("Referral", auth_id, fetch_limit, actual_offset)
+    if requested_limit is None and len(raw_rows) > 1000:
+        return JSONResponse(
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
+        )
+    rows: list[Any] = render_wire(raw_rows, _WIRE_POST)
     return rows
 
 
@@ -889,7 +930,7 @@ def list_auths(
         )
     if limit is not None and limit > 1000:
         return JSONResponse(
-            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
         )
     actual_limit = limit if limit is not None else 50
     actual_offset = offset if offset is not None else 0

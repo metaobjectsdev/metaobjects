@@ -90,18 +90,18 @@ public class SpringM2mTargetTphCodegenTest extends SharedRegistryTestBase {
     @Test
     public void repositoryFinderGainsTargetSubtypeParamForAVanillaSourceEntity() throws Exception {
         String src = generate(new SpringRepositoryGenerator(), loadFixture(), "acme/sponsor/SponsorRepository.java");
-        assertTrue("expected findBridgeAuths(Long, String); saw:\n" + src,
-            src.contains("List<BridgeAuthDto> findBridgeAuths(Long sourceId, String targetSubtype);"));
-        assertFalse("the bare 1-arg form must not remain; saw:\n" + src,
-            src.contains("List<BridgeAuthDto> findBridgeAuths(Long sourceId);"));
+        assertTrue("expected findBridgeAuths(Long, String, int, int); saw:\n" + src,
+            src.contains("List<BridgeAuthDto> findBridgeAuths(Long sourceId, String targetSubtype, int limit, int offset);"));
+        assertFalse("the bare form without targetSubtype must not remain; saw:\n" + src,
+            src.contains("List<BridgeAuthDto> findBridgeAuths(Long sourceId, int limit, int offset);"));
     }
 
     @Test
     public void controllerCallSitePassesTheResolvedDiscriminatorLiteral() throws Exception {
         String src = generate(new SpringControllerGenerator(), loadFixture(), "acme/sponsor/SponsorController.java");
-        assertTrue("expected repository.findBridgeAuths(id, \"Bridge\"); saw:\n" + src,
-            src.contains("repository.findBridgeAuths(id, \"Bridge\")"));
-        assertFalse("the unwidened 1-arg call must not remain; saw:\n" + src,
-            src.contains("repository.findBridgeAuths(id));"));
+        assertTrue("expected repository.findBridgeAuths(id, \"Bridge\", fetchLimit, actualOffset); saw:\n" + src,
+            src.contains("repository.findBridgeAuths(id, \"Bridge\", fetchLimit, actualOffset)"));
+        assertFalse("the unwidened call must not remain; saw:\n" + src,
+            src.contains("repository.findBridgeAuths(id, fetchLimit, actualOffset)"));
     }
 }

@@ -65,8 +65,19 @@ public static class M2MResolver
     /// <param name="entityName">the source entity declaring the relationship.</param>
     /// <param name="sourceId">the source record key (a scalar; coerced to the PK's native type).</param>
     /// <param name="relationName">the M:N relationship name on the source entity.</param>
+    public static Task<IReadOnlyList<IReadOnlyDictionary<string, object?>>> RelateAsync(
+        DbConnection conn, MetaRoot root, string entityName, object? sourceId, string relationName) =>
+        RelateAsync(conn, root, entityName, sourceId, relationName, limit: null, offset: null, targetDiscriminatorColumn: null, targetDiscriminatorValue: null);
+
+    /// <summary>
+    /// Traverse <paramref name="relationName"/> from <paramref name="sourceId"/> with optional
+    /// <paramref name="limit"/> / <paramref name="offset"/> and optional target TPH discriminator
+    /// narrowing, ordered stably by the target primary key ascending in a single SQL query.
+    /// </summary>
     public static async Task<IReadOnlyList<IReadOnlyDictionary<string, object?>>> RelateAsync(
-        DbConnection conn, MetaRoot root, string entityName, object? sourceId, string relationName)
+        DbConnection conn, MetaRoot root, string entityName, object? sourceId, string relationName,
+        long? limit, long? offset,
+        string? targetDiscriminatorColumn = null, string? targetDiscriminatorValue = null)
     {
         var source = root.FindObject(entityName)
             ?? throw new InvalidOperationException($"relate: entity '{entityName}' not found in metadata");
@@ -94,100 +105,30 @@ public static class M2MResolver
         var targetCol = ColumnOf(junction, fields.TargetField);
         var targetPkCol = ColumnOf(target, PrimaryKeyField(target));
 
-        // The `by` id arrives as a scalar (often a string); coerce it to the source
-        // entity's PK native type so the parameter binds with the right SQL type
-        // (a string would make Postgres reject `bigint = text`).
         var sourcePkField = source.FindField(PrimaryKeyField(source));
         var typedSourceId = CoerceId(sourceId, sourcePkField);
 
-        // 1. Query the junction for the related target ids.
-        var relatedIds = rel.Symmetric
-            ? await CollectSymmetricAsync(conn, junctionTable, sourceCol, targetCol, typedSourceId)
-            : await CollectDirectedAsync(conn, junctionTable, sourceCol, targetCol, typedSourceId);
+        if (limit == 0) return Array.Empty<IReadOnlyDictionary<string, object?>>();
 
-        if (relatedIds.Count == 0)
-            return Array.Empty<IReadOnlyDictionary<string, object?>>();
-
-        // 2. Load the target rows by PK.
-        return await LoadByIdsAsync(conn, target, targetTable, targetPkCol, relatedIds);
-    }
-
-    // -----------------------------------------------------------------------
-    // Junction traversal
-    // -----------------------------------------------------------------------
-
-    /// <summary>Hetero + directed self-join: junction WHERE sourceCol = id → targetCol.</summary>
-    private static async Task<List<object>> CollectDirectedAsync(
-        DbConnection conn, string junctionTable, string sourceCol, string targetCol, object? sourceId)
-    {
-        var sql = $"SELECT {Quote(targetCol)} FROM {Quote(junctionTable)} WHERE {Quote(sourceCol)} = @id";
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = sql;
-        AddParam(cmd, "id", sourceId);
-
-        var ids = new List<object>();
-        var seen = new HashSet<string>();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            if (reader.IsDBNull(0)) continue;
-            var v = reader.GetValue(0);
-            if (seen.Add(KeyOf(v))) ids.Add(v);
-        }
-        return ids;
-    }
-
-    /// <summary>
-    /// Symmetric union-on-read: junction WHERE sourceCol = id OR targetCol = id;
-    /// for each row the related id is whichever column is NOT the source id. A
-    /// self-pair row (both columns equal the source id) yields the source id.
-    /// </summary>
-    private static async Task<List<object>> CollectSymmetricAsync(
-        DbConnection conn, string junctionTable, string sourceCol, string targetCol, object? sourceId)
-    {
-        var sql =
-            $"SELECT {Quote(sourceCol)}, {Quote(targetCol)} FROM {Quote(junctionTable)} " +
-            $"WHERE {Quote(sourceCol)} = @id OR {Quote(targetCol)} = @id";
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = sql;
-        AddParam(cmd, "id", sourceId);
-
-        var sourceKey = sourceId is null ? null : KeyOf(sourceId);
-        var ids = new List<object>();
-        var seen = new HashSet<string>();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            var a = reader.IsDBNull(0) ? null : reader.GetValue(0);
-            var b = reader.IsDBNull(1) ? null : reader.GetValue(1);
-            // The related endpoint is the column that is NOT the source id; when
-            // `a` is the source, the other endpoint is `b` (and vice-versa). For a
-            // self-pair both are the source id, so `other` resolves to the source.
-            var aIsSource = a is not null && sourceKey is not null && KeyOf(a) == sourceKey;
-            var other = aIsSource ? b : a;
-            if (other is null) continue;
-            if (seen.Add(KeyOf(other))) ids.Add(other);
-        }
-        return ids;
-    }
-
-    /// <summary>Load target rows WHERE pk = ANY(ids), keyed by metadata field name.</summary>
-    private static async Task<IReadOnlyList<IReadOnlyDictionary<string, object?>>> LoadByIdsAsync(
-        DbConnection conn, MetaObject target, string targetTable, string targetPkCol, List<object> ids)
-    {
-        // SELECT every scalar field column of the target, aliased back to the
-        // metadata field name so the row shape matches the wire contract.
         var scalarFields = target.Fields().ToList();
         var selectList = string.Join(", ",
-            scalarFields.Select(f => $"{Quote(ColumnOf(target, f.Name))} AS {Quote(f.Name)}"));
-        var sql = $"SELECT {selectList} FROM {Quote(targetTable)} WHERE {Quote(targetPkCol)} = ANY(@ids)";
+            scalarFields.Select(f => $"t.{Quote(ColumnOf(target, f.Name))} AS {Quote(f.Name)}"));
+        var existsCond = rel.Symmetric
+            ? $"(j.{Quote(sourceCol)} = @id AND j.{Quote(targetCol)} = t.{Quote(targetPkCol)}) OR (j.{Quote(targetCol)} = @id AND j.{Quote(sourceCol)} = t.{Quote(targetPkCol)})"
+            : $"j.{Quote(sourceCol)} = @id AND j.{Quote(targetCol)} = t.{Quote(targetPkCol)}";
+        var sql =
+            $"SELECT {selectList} FROM {Quote(targetTable)} t " +
+            $"WHERE EXISTS (SELECT 1 FROM {Quote(junctionTable)} j WHERE {existsCond})";
+        if (targetDiscriminatorColumn is not null)
+            sql += $" AND t.{Quote(targetDiscriminatorColumn)} = @disc";
+        sql += $" ORDER BY t.{Quote(targetPkCol)} ASC";
+        if (limit is { } lim) sql += $" LIMIT {lim}";
+        if (offset is { } off && off > 0) sql += $" OFFSET {off}";
 
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = sql;
-        // Bind a strongly-typed array — the FK values read from the junction are
-        // already native (BIGINT → long etc.), so a homogeneous typed array lets
-        // the provider infer the right element type (an object[] would not bind).
-        AddParam(cmd, "ids", ToTypedArray(ids));
+        AddParam(cmd, "id", typedSourceId);
+        if (targetDiscriminatorColumn is not null) AddParam(cmd, "disc", targetDiscriminatorValue);
 
         var rows = new List<IReadOnlyDictionary<string, object?>>();
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -244,22 +185,7 @@ public static class M2MResolver
         return pk.Fields[0];
     }
 
-    // String-coerced identity key — source ids (from input) and junction FK values
-    // (from the driver) may differ in CLR type (long vs the same long boxed
-    // differently); compare by string to bridge, mirroring the other ports.
-    private static string KeyOf(object value) => Convert.ToString(value, CultureInfo.InvariantCulture)!;
-
     private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"") + "\"";
-
-    // Build a homogeneous typed array from collected FK values so the provider infers
-    // the element type. All elements share one CLR type (one junction FK column).
-    private static Array ToTypedArray(List<object> values)
-    {
-        var elementType = values[0].GetType();
-        var arr = Array.CreateInstance(elementType, values.Count);
-        for (int i = 0; i < values.Count; i++) arr.SetValue(values[i], i);
-        return arr;
-    }
 
     private static void AddParam(DbCommand cmd, string name, object? value)
     {

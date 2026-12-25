@@ -428,13 +428,20 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
                 function(
                     w,
                     &format!(
-                        "The rows `{}` relates to the row whose `{key}` is `id`, in no order.",
+                        "The rows `{}` relates to the row whose `{key}` is `id`, ordered by target primary key ascending.",
                         t.relation
                     ),
                     &t.function,
-                    &[format!("id: {ty}")],
+                    &[
+                        format!("id: {ty}"),
+                        "limit: Option<u64>".to_string(),
+                        "offset: Option<u64>".to_string(),
+                    ],
                     &format!("Vec<{}>", t.target_row),
-                    &format!("meta_store::related(c, &{}, &{}, id).await", t.target_table, t.constant),
+                    &format!(
+                        "meta_store::related(c, &{}, &{}, id, limit, offset).await",
+                        t.target_table, t.constant
+                    ),
                 );
             }
         }

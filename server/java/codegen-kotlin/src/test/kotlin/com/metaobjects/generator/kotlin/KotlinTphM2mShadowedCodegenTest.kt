@@ -146,8 +146,10 @@ class KotlinTphM2mShadowedCodegenTest {
     @Test fun couponScopedMountReturnsSpecialTagAndCallsItsOwnHelper() {
         val src = controller()
         assertTrue("@GetMapping(\"/coupon/{id}/tags\")" in src, "expected /coupon/{id}/tags; saw:\n$src")
-        assertTrue("fun tagsCoupon(@PathVariable id: Long): ResponseEntity<List<SpecialTag>>" in src,
-            "expected tagsCoupon() to return List<SpecialTag> (already correct pre-fix); saw:\n$src")
+        assertTrue("fun tagsCoupon(@PathVariable id: Long, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?): ResponseEntity<Any>" in src,
+            "expected tagsCoupon() handler; saw:\n$src")
+        assertTrue("SpecialTag(" in src.substringAfter("fun tagsCoupon(").substringBefore("\n    }\n"),
+            "expected tagsCoupon() to map SpecialTag; saw:\n$src")
 
         val tagsCouponBody = src.substringAfter("fun tagsCoupon(").substringBefore("\n    }\n")
 
@@ -167,8 +169,10 @@ class KotlinTphM2mShadowedCodegenTest {
     @Test fun bridgeScopedMountIsUnaffectedByTheShadow() {
         val src = controller()
         assertTrue("@GetMapping(\"/bridge/{id}/tags\")" in src, "expected /bridge/{id}/tags; saw:\n$src")
-        assertTrue("fun tagsBridge(@PathVariable id: Long): ResponseEntity<List<Tag>>" in src,
-            "expected tagsBridge() to still return List<Tag> (inherits the base shape unchanged); saw:\n$src")
+        assertTrue("fun tagsBridge(@PathVariable id: Long, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?): ResponseEntity<Any>" in src,
+            "expected tagsBridge() handler; saw:\n$src")
+        assertTrue("Tag(" in src.substringAfter("fun tagsBridge(").substringBefore("\n    }\n"),
+            "expected tagsBridge() to still map Tag (inherits the base shape unchanged); saw:\n$src")
         val tagsBridgeBody = src.substringAfter("fun tagsBridge(").substringBefore("\n    }\n")
         assertTrue("AuthTable.tagsQuery(id)" in tagsBridgeBody,
             "expected tagsBridge() to keep reusing the shared base-shape helper; saw:\n$tagsBridgeBody")
@@ -177,8 +181,8 @@ class KotlinTphM2mShadowedCodegenTest {
     @Test fun baseUnscopedMountIsUnaffectedByTheShadow() {
         val src = controller()
         assertTrue("@GetMapping(\"/{id}/tags\")" in src, "expected base-level /{id}/tags; saw:\n$src")
-        assertTrue("fun tags(@PathVariable id: Long): ResponseEntity<List<Tag>>" in src,
-            "expected unscoped tags() handler returning List<Tag>; saw:\n$src")
+        assertTrue("fun tags(@PathVariable id: Long, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?): ResponseEntity<Any>" in src,
+            "expected unscoped tags() handler; saw:\n$src")
         assertTrue("AuthTable.tagsQuery(id)" in src.substringAfter("fun tags(").substringBefore("fun tagsBridge"),
             "expected the base mount to keep calling AuthTable.tagsQuery(id); saw:\n$src")
     }

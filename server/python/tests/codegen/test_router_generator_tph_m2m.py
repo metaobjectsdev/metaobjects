@@ -254,9 +254,12 @@ def test_base_declared_m2m_mounted_at_base_path_with_no_subtype_gate() -> None:
         "def list_auth_tags(\n"
         "    auth_id: int,\n"
         "    repo: Annotated[AuthRepository, Depends(get_repository)],\n"
-        ") -> list[Any]:\n"
-        "    rows: list[Any] = render_wire(repo.find_related_tags(None, auth_id), _WIRE_TAG)"
+        "    limit: str | None = Query(None),\n"
+        "    offset: str | None = Query(None),\n"
+        ") -> Any:"
     ) in out
+    assert "raw_rows = repo.find_related_tags(None, auth_id, fetch_limit, actual_offset)" in out
+    assert "rows: list[Any] = render_wire(raw_rows, _WIRE_TAG)" in out
     # No gate anywhere near this handler — find_by_id is never called with None.
     assert 'repo.find_by_id(None, auth_id) is None' not in out
 
@@ -285,8 +288,10 @@ def _gated_body(
     return one_line(
         f'    if repo.find_by_id("{subtype}", {pk_param}) is None:\n'
         "        return []\n"
-        f'    rows: list[Any] = render_wire(repo.find_related_{relation}("{subtype}", {pk_param}{tail}), '
-        f"{_TARGET_WIRE[relation]})"
+        "    if requested_limit == 0:\n"
+        "        return []\n"
+        "    fetch_limit = requested_limit if requested_limit is not None else 1001\n"
+        f'    raw_rows = repo.find_related_{relation}("{subtype}", {pk_param}{tail}, fetch_limit, actual_offset)'
     )
 
 
@@ -332,9 +337,11 @@ def test_priority_tickets_target_discriminator_independent_of_source_gate() -> N
         "def list_auth_priorityTickets(\n"
         "    auth_id: int,\n"
         "    repo: Annotated[AuthRepository, Depends(get_repository)],\n"
-        ") -> list[Any]:\n"
-        '    rows: list[Any] = render_wire(repo.find_related_priorityTickets(None, auth_id, "Priority"), _WIRE_PRIORITY_TICKET)'
+        "    limit: str | None = Query(None),\n"
+        "    offset: str | None = Query(None),\n"
+        ") -> Any:"
     ) in out
+    assert 'raw_rows = repo.find_related_priorityTickets(None, auth_id, "Priority", fetch_limit, actual_offset)' in out
     # Inherited by every subtype too (rule b) — each subtype's OWN gate applies,
     # while the target literal stays fixed at "Priority" regardless.
     for value in ("Bridge", "Coupon", "Permit"):
@@ -367,15 +374,15 @@ def test_repository_protocol_declares_one_seam_per_relation_name() -> None:
     # Subtype-keyed like every other TPH seam method (`find_by_id(subtype, id)`, ...):
     # `subtype` is None from the base route, the @discriminatorValue from a subtype
     # route — the consumer's repo verifies the id is really that subtype's.
-    assert out.count("def find_related_tags(self, subtype: str | None, id: int) -> _list[Any]: ...") == 1
+    assert out.count("def find_related_tags(self, subtype: str | None, id: int, limit: int, offset: int) -> _list[Any]: ...") == 1
     # linkedAuths' and priorityTickets' targets are TPH subtypes — their seam
     # signatures gain target_subtype (FW-8 follow-up).
     assert out.count(
-        "def find_related_linkedAuths(self, subtype: str | None, id: int, target_subtype: str) -> _list[Any]: ..."
+        "def find_related_linkedAuths(self, subtype: str | None, id: int, target_subtype: str, limit: int, offset: int) -> _list[Any]: ..."
     ) == 1
-    assert out.count("def find_related_auditors(self, subtype: str | None, id: int) -> _list[Any]: ...") == 1
+    assert out.count("def find_related_auditors(self, subtype: str | None, id: int, limit: int, offset: int) -> _list[Any]: ...") == 1
     assert out.count(
-        "def find_related_priorityTickets(self, subtype: str | None, id: int, target_subtype: str) -> _list[Any]: ..."
+        "def find_related_priorityTickets(self, subtype: str | None, id: int, target_subtype: str, limit: int, offset: int) -> _list[Any]: ..."
     ) == 1
 
 

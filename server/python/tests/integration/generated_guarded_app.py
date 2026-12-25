@@ -136,9 +136,10 @@ class ItemRepo:
                 return True
         return False
 
-    def find_related_tags(self, id: int) -> list[dict[str, Any]]:
+    def find_related_tags(self, id: int, limit: int = 1001, offset: int = 0) -> list[dict[str, Any]]:
         tag_ids = {jt["tagId"] for jt in self._s.item_tags if jt["itemId"] == id}
-        return [dict(t) for t in self._s.tags if t["id"] in tag_ids]
+        rows = sorted((dict(t) for t in self._s.tags if t["id"] in tag_ids), key=lambda t: t["id"])
+        return rows[offset : offset + limit]
 
 
 class TagRepo:

@@ -166,7 +166,7 @@ public class JavaApiModelBuilderTest extends SharedRegistryTestBase {
         ApiUnit sponsor = unit(m, "Sponsor");
         ApiSymbol repo = symbol(sponsor, ApiSymbolKind.DATA_ACCESS, "SponsorRepository");
         assertTrue("repo signature widens the TPH-target finder with targetSubtype; saw:\n" + repo.signature(),
-            repo.signature().contains("findBridgeAuths(Long sourceId, String targetSubtype)"));
+            repo.signature().contains("findBridgeAuths(Long sourceId, String targetSubtype, int limit, int offset)"));
 
         // Author's `tags -> Tag` (from the other fixture in this test class) has a non-TPH
         // target, so its finder must stay the bare one-argument form, unchanged.
@@ -175,10 +175,10 @@ public class JavaApiModelBuilderTest extends SharedRegistryTestBase {
         JavaApiModel nonTphModel = new JavaApiModelBuilder().build(nonTphLoader, "acme-blog");
         ApiUnit author = unit(nonTphModel, "Author");
         ApiSymbol authorRepo = symbol(author, ApiSymbolKind.DATA_ACCESS, "AuthorRepository");
-        assertTrue("non-TPH-target finder stays bare 1-arg; saw:\n" + authorRepo.signature(),
-            authorRepo.signature().contains("findTags(Long sourceId)"));
+        assertTrue("non-TPH-target finder carries limit and offset; saw:\n" + authorRepo.signature(),
+            authorRepo.signature().contains("findTags(Long sourceId, int limit, int offset)"));
         assertFalse("non-TPH-target finder must not gain targetSubtype; saw:\n" + authorRepo.signature(),
-            authorRepo.signature().contains("findTags(Long sourceId, String targetSubtype)"));
+            authorRepo.signature().contains("findTags(Long sourceId, String targetSubtype"));
     }
 
     // ----- test helpers ------------------------------------------------------

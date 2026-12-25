@@ -482,6 +482,34 @@ async fn main() {
     if std::env::var_os("PROBE_EMPTY").is_none() {
         seed(&pool).await;
     }
+    if let Ok(spec) = std::env::var("PROBE_EXTRA_POST_TAGS") {
+        let mut parts = spec.split(':');
+        let post_id: i64 = parts.next().unwrap().parse().unwrap();
+        let count: i64 = parts.next().unwrap().parse().unwrap();
+        sqlx::query("INSERT OR IGNORE INTO \"posts\" (\"id\", \"title\") VALUES (?, ?)")
+            .bind(post_id)
+            .bind(format!("Bulk post {post_id}"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        for i in 1..=count {
+            let tag_id = 1000 + i;
+            sqlx::query("INSERT INTO \"tags\" (\"id\", \"name\") VALUES (?, ?)")
+                .bind(tag_id)
+                .bind(format!("bulk-{i}"))
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO \"post_tags\" (\"postId\", \"tagId\") VALUES (?, ?)")
+                .bind(post_id)
+                .bind(tag_id)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
     let app = axum::Router::new().nest("/api", corpus::app(pool));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     println!("{}", listener.local_addr().unwrap());
@@ -560,11 +588,14 @@ struct Server {
 }
 
 impl Server {
-    fn start(binary: &Path, empty: bool) -> Server {
+    fn start(binary: &Path, empty: bool, extra_post_tags: Option<(i64, i64)>) -> Server {
         let mut cmd = Command::new(binary);
         cmd.stdout(Stdio::piped()).stderr(Stdio::inherit());
         if empty {
             cmd.env("PROBE_EMPTY", "1");
+        }
+        if let Some((post_id, count)) = extra_post_tags {
+            cmd.env("PROBE_EXTRA_POST_TAGS", format!("{post_id}:{count}"));
         }
         let mut child = cmd.spawn().expect("the probe starts");
         let mut line = String::new();
@@ -783,7 +814,10 @@ fn check(status: u16, text: &str, expect: &Value) -> Vec<String> {
 
 fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
     let empty = doc["setup"]["truncate"] == Value::Bool(true);
-    let server = Server::start(binary, empty);
+    let extra = doc["setup"]["extraPostTags"]
+        .as_object()
+        .map(|m| (m["postId"].as_i64().unwrap(), m["count"].as_i64().unwrap()));
+    let server = Server::start(binary, empty, extra);
     let mut faults = Vec::new();
     for r in doc["requests"].as_array().unwrap() {
         let id = r["id"].as_str().unwrap_or("?");
@@ -901,6 +935,130 @@ fn the_generated_transport_answers_the_shared_rest_contract() {
     for c in corpora() {
         run_corpus(&c);
     }
+}
+
+#[test]
+fn the_generated_transport_answers_the_m2m_limit_and_traversal_scenarios() {
+    let root = corpus_dir();
+    let dir = root.join("m2m");
+    let mut meta: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("meta.json")).unwrap()).unwrap();
+    // Keep the non-TPH entities of the shared m2m corpus (TPH routes remain on LEDGER).
+    const TPH_ONLY: &[&str] = &[
+        "Account",
+        "ScopedAccount",
+        "MemberAccount",
+        "GuestAccount",
+        "AccountTag",
+        "ScopedAccountTag",
+        "MemberAccountTag",
+        "PostReviewer",
+    ];
+    let children = meta["metadata.root"]["children"].as_array_mut().unwrap();
+    children.retain(|entry| {
+        let Some(name) = entry["object.entity"]["name"].as_str() else {
+            return true;
+        };
+        !TPH_ONLY.contains(&name)
+    });
+    for entry in children.iter_mut() {
+        if entry["object.entity"]["name"].as_str() == Some("Post")
+            && let Some(post_children) = entry["object.entity"]["children"].as_array_mut()
+        {
+            post_children
+                .retain(|c| c["relationship.association"]["name"].as_str() != Some("reviewers"));
+        }
+    }
+    let meta_text = serde_json::to_string_pretty(&meta).unwrap();
+    let config_text = std::fs::read_to_string(root.join(ROOT_CONFIG)).unwrap();
+    let gen_list = common::crate_generator_list();
+    let project = Scratch::project(
+        "api-m2m-non-tph",
+        &[
+            ("metaobjects/meta.json", &meta_text),
+            (ROOT_CONFIG, &config_text),
+            (GENERATOR_LIST_FILE, &gen_list),
+        ],
+    );
+    generate_all(&project, &[]);
+    let c = Corpus {
+        tag: "m2m-non-tph",
+        dir: "m2m",
+        config: Some(ROOT_CONFIG),
+        scenarios: "m2m/scenarios",
+        schema: r#"CREATE TABLE "posts" ("id" INTEGER PRIMARY KEY NOT NULL, "title" TEXT NOT NULL);
+CREATE TABLE "tags" ("id" INTEGER PRIMARY KEY NOT NULL, "name" TEXT NOT NULL);
+CREATE TABLE "post_tags" ("postId" INTEGER NOT NULL, "tagId" INTEGER NOT NULL, PRIMARY KEY ("postId", "tagId"));
+CREATE TABLE "people" ("id" INTEGER PRIMARY KEY NOT NULL, "name" TEXT NOT NULL);
+CREATE TABLE "follows" ("followerId" INTEGER NOT NULL, "followeeId" INTEGER NOT NULL, PRIMARY KEY ("followerId", "followeeId"));
+CREATE TABLE "friendships" ("personAId" INTEGER NOT NULL, "personBId" INTEGER NOT NULL, PRIMARY KEY ("personAId", "personBId"));
+CREATE TABLE "blog_categories" ("id" INTEGER PRIMARY KEY NOT NULL, "name" TEXT NOT NULL);
+"#,
+        module: r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("posts", &acme_social_store::post::TABLE),
+    ("tags", &acme_social_store::tag::TABLE),
+    ("post_tags", &acme_social_store::post_tag::TABLE),
+    ("people", &acme_social_store::person::TABLE),
+    ("follows", &acme_social_store::follow::TABLE),
+    ("friendships", &acme_social_store::friendship::TABLE),
+    ("blog_categories", &acme_social_store::post_category::TABLE),
+];
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_social_http::router(acme_social_service::SocialService::<_, ()>::new(pool), ())
+}
+"#,
+        crates: &[
+            "acme_social_store",
+            "acme_social_service",
+            "acme_social_http",
+        ],
+    };
+    let deps = probe_dependencies(&c);
+    let ws = generated_workspace("api-m2m-non-tph-ws", &project, Some((&deps, PROBE_MAIN)));
+    let package = "probe_m2m_non_tph";
+    ws.write(
+        "probe/Cargo.toml",
+        &format!(
+            "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\n{deps}"
+        ),
+    );
+    ws.write(
+        "probe/src/corpus.rs",
+        &format!("#![allow(dead_code, unused_imports)]\n{}", c.module),
+    );
+    ws.write("probe/schema.sql", c.schema);
+    ws.write(
+        "probe/seed.json",
+        &std::fs::read_to_string(dir.join("seed.json")).unwrap(),
+    );
+    assert_builds(&ws, "the m2m non-tph corpus");
+    let built = cargo(ws.path(), &["build", "-q", "-p", package]);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    assert_pinned(&ws);
+    let binary = target_dir().join("debug").join(package);
+    let mut faults = Vec::new();
+    let list: Vec<_> = scenarios(&root.join(c.scenarios))
+        .into_iter()
+        .filter(|(name, _)| !name.starts_with("tph-"))
+        .collect();
+    assert!(!list.is_empty(), "m2m has no non-tph scenarios");
+    let mut requests = 0;
+    for (name, doc) in &list {
+        requests += doc["requests"].as_array().map_or(0, Vec::len);
+        faults.extend(run_scenario(&binary, name, doc));
+    }
+    eprintln!("m2m-non-tph: {} scenarios, {requests} requests", list.len());
+    assert!(
+        faults.is_empty(),
+        "m2m-non-tph corpus:\n{}",
+        faults.join("\n")
+    );
 }
 
 #[test]

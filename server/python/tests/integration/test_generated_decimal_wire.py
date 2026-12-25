@@ -569,8 +569,8 @@ def _m2m_client(wire: WireFormat, tags: list[dict[str, Any]]) -> TestClient:
         sys.path.remove(str(tmp))
 
     class Repo:
-        def find_related_tags(self, id: int) -> list[Any]:
-            return tags
+        def find_related_tags(self, id: int, limit: int = 1001, offset: int = 0) -> list[Any]:
+            return tags[offset : offset + limit]
 
     app = FastAPI()
     app.include_router(mod.router)

@@ -33,15 +33,22 @@ import java.sql.DriverManager
 class M2mReferenceServer(
     private val pg: PostgresContainer,
     seed: Map<String, List<Map<String, Any?>>>,
+    extraPostTags: M2mScenarios.ExtraPostTags? = null,
 ) : AutoCloseable {
 
     private val mapper = ObjectMapper()
     private val httpServer: HttpServer
     val baseUrl: String
 
+    companion object {
+        private const val MAX_LIMIT = 1000
+        private const val LIMIT_TOO_LARGE_MSG =
+            "At most $MAX_LIMIT rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."
+    }
+
     init {
         createSchema()
-        applySeed(seed)
+        applySeed(seed, extraPostTags)
         httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         httpServer.createContext("/api/", ::handle)
         httpServer.executor = null
@@ -86,7 +93,7 @@ class M2mReferenceServer(
         }
     }
 
-    private fun applySeed(seed: Map<String, List<Map<String, Any?>>>) {
+    private fun applySeed(seed: Map<String, List<Map<String, Any?>>>, extraPostTags: M2mScenarios.ExtraPostTags?) {
         connect().use { c ->
             insertRows(c, "INSERT INTO \"posts\" (id, title) VALUES (?, ?)",
                 M2mSeed.rows(seed, "posts"), "id", "title")
@@ -111,6 +118,28 @@ class M2mReferenceServer(
                 M2mSeed.rows(seed, "post_reviewers"), "postId", "accountId")
             insertRows(c, "INSERT INTO \"blog_categories\" (id, name) VALUES (?, ?)",
                 M2mSeed.rows(seed, "blog_categories"), "id", "name")
+            if (extraPostTags != null && extraPostTags.count > 0) {
+                c.prepareStatement("INSERT INTO \"posts\" (id, title) VALUES (?, ?)").use { ps ->
+                    ps.setLong(1, extraPostTags.postId)
+                    ps.setString(2, "Bulk")
+                    ps.executeUpdate()
+                }
+                c.prepareStatement("INSERT INTO \"tags\" (id, name) VALUES (?, ?)").use { psTag ->
+                    c.prepareStatement("INSERT INTO \"post_tags\" (\"postId\", \"tagId\") VALUES (?, ?)").use { psLink ->
+                        for (i in 1..extraPostTags.count) {
+                            val id = 1000L + i
+                            psTag.setLong(1, id)
+                            psTag.setString(2, "tag-%04d".format(i))
+                            psTag.addBatch()
+                            psLink.setLong(1, extraPostTags.postId)
+                            psLink.setLong(2, id)
+                            psLink.addBatch()
+                        }
+                        psTag.executeBatch()
+                        psLink.executeBatch()
+                    }
+                }
+            }
         }
     }
 
@@ -195,32 +224,52 @@ class M2mReferenceServer(
         }
         val plural = seg[2]
 
+        val qs = parseQuery(exchange.requestURI.rawQuery)
+        var requestedLimit: Int? = null
+        if (qs.containsKey("limit")) {
+            val raw = qs.getValue("limit")
+            val n = raw.toLongOrNull()?.takeIf { it >= 0 }
+            if (n == null) {
+                sendJson(exchange, 400, mapOf("error" to "pagination.invalid_value", "param" to "limit",
+                    "value" to raw, "expected" to "a non-negative integer (0 or more)")); return
+            }
+            if (n > MAX_LIMIT) {
+                sendJson(exchange, 400, mapOf("error" to "limit_too_large", "maxLimit" to MAX_LIMIT, "message" to LIMIT_TOO_LARGE_MSG)); return
+            }
+            requestedLimit = n.toInt()
+        }
+        var actualOffset = 0
+        if (qs.containsKey("offset")) {
+            val raw = qs.getValue("offset")
+            val n = raw.toLongOrNull()?.takeIf { it >= 0 }
+            if (n == null) {
+                sendJson(exchange, 400, mapOf("error" to "pagination.invalid_value", "param" to "offset",
+                    "value" to raw, "expected" to "a non-negative integer (0 or more)")); return
+            }
+            actualOffset = n.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+        val fetchLimit = requestedLimit ?: (MAX_LIMIT + 1)
+
         val rows: List<Map<String, Any?>> = when {
             seg.size == 5 -> {
-                // ["", "api", "<plural>", "<id>", "<relation>"]
                 val id = seg[3].toLong()
                 val relation = seg[4]
                 when {
                     plural == "posts" && relation == "tags" ->
-                        traverse(id, "post_tags", "postId", "tagId", "tags", false)
+                        traverse(id, "post_tags", "postId", "tagId", "tags", false, fetchLimit, actualOffset)
                     plural == "posts" && relation == "reviewers" ->
-                        // FW-8 target side: post_reviewers -> accounts, narrowed to kind = "Member"
-                        // (the target @objectRef resolves to the concrete TPH subtype MemberAccount).
                         traverseTargetScoped(id, "post_reviewers", "postId", "accountId",
-                            "accounts", "kind", "Member")
+                            "accounts", "kind", "Member", fetchLimit, actualOffset)
                     plural == "persons" && relation == "following" ->
-                        traverse(id, "follows", "followerId", "followeeId", "people", false)
+                        traverse(id, "follows", "followerId", "followeeId", "people", false, fetchLimit, actualOffset)
                     plural == "persons" && relation == "friends" ->
-                        traverse(id, "friendships", "personAId", "personBId", "people", true)
+                        traverse(id, "friendships", "personAId", "personBId", "people", true, fetchLimit, actualOffset)
                     plural == "accounts" && relation == "badges" ->
-                        // FW-8 rule (a): base-declared, UNGATED — every row of the shared
-                        // accounts table (Member or Guest) is a legitimate source.
-                        traverse(id, "account_tags", "accountId", "tagId", "tags", false)
+                        traverse(id, "account_tags", "accountId", "tagId", "tags", false, fetchLimit, actualOffset)
                     else -> { sendJson(exchange, 404, mapOf("error" to "not_found")); return }
                 }
             }
             seg.size == 6 && plural == "accounts" -> {
-                // FW-8 rule (b)/(c): ["", "api", "accounts", "<subtypeSeg>", "<id>", "<relation>"]
                 val subtypeValue = when (seg[3]) {
                     "member" -> "Member"
                     "guest" -> "Guest"
@@ -235,98 +284,86 @@ class M2mReferenceServer(
                     else -> null
                 }
                 if (junctionTable == null) { sendJson(exchange, 404, mapOf("error" to "not_found")); return }
-                // Rule (c): verify sourceId names a row of THIS subtype BEFORE ever joining —
-                // a miss answers 200 [] rather than reaching the junction, where the FK alone
-                // addresses the shared base table and cannot tell subtypes apart.
                 if (!rowIsKind(id, "accounts", "kind", subtypeValue)) {
                     sendJson(exchange, 200, emptyList<Map<String, Any?>>()); return
                 }
-                traverse(id, junctionTable, "accountId", "tagId", "tags", false)
+                traverse(id, junctionTable, "accountId", "tagId", "tags", false, fetchLimit, actualOffset)
             }
             else -> { sendJson(exchange, 404, mapOf("error" to "not_found")); return }
+        }
+        if (requestedLimit == null && rows.size > MAX_LIMIT) {
+            sendJson(exchange, 400, mapOf("error" to "limit_too_large", "maxLimit" to MAX_LIMIT, "message" to LIMIT_TOO_LARGE_MSG)); return
         }
         sendJson(exchange, 200, rows)
     }
 
-    /**
-     * Resolve the related target rows by traversing a junction. Hetero/directed:
-     * `WHERE sourceFk = :id`, related id = targetFk. Symmetric: `WHERE sourceFk = :id
-     * OR targetFk = :id`, related id = the column that is NOT the source id.
-     */
+    private fun parseQuery(raw: String?): Map<String, String> {
+        if (raw.isNullOrEmpty()) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (pair in raw.split('&')) {
+            if (pair.isEmpty()) continue
+            val eq = pair.indexOf('=')
+            val k = if (eq < 0) pair else pair.substring(0, eq)
+            val v = if (eq < 0) "" else pair.substring(eq + 1)
+            out[k] = v
+        }
+        return out
+    }
+
     private fun traverse(
         sourceId: Long, junction: String, sourceFk: String, targetFk: String,
-        targetTable: String, symmetric: Boolean,
+        targetTable: String, symmetric: Boolean, limit: Int, offset: Int,
     ): List<Map<String, Any?>> {
-        val relatedIds = LinkedHashSet<Long>()
-        val where = if (symmetric) "\"$sourceFk\" = ? OR \"$targetFk\" = ?" else "\"$sourceFk\" = ?"
-        connect().use { c ->
-            c.prepareStatement(
-                "SELECT \"$sourceFk\", \"$targetFk\" FROM \"$junction\" WHERE $where").use { ps ->
-                ps.setLong(1, sourceId)
-                if (symmetric) ps.setLong(2, sourceId)
-                ps.executeQuery().use { rs ->
-                    while (rs.next()) {
-                        val a = rs.getLong(1); val b = rs.getLong(2)
-                        relatedIds.add(if (symmetric) (if (a == sourceId) b else a) else b)
-                    }
-                }
-            }
+        if (limit == 0) return emptyList()
+        val existsCond = if (symmetric) {
+            "(j.\"$sourceFk\" = ? AND j.\"$targetFk\" = t.id) OR (j.\"$targetFk\" = ? AND j.\"$sourceFk\" = t.id)"
+        } else {
+            "j.\"$sourceFk\" = ? AND j.\"$targetFk\" = t.id"
         }
-        if (relatedIds.isEmpty()) return emptyList()
-
-        val out = ArrayList<Map<String, Any?>>(relatedIds.size)
+        val sql = "SELECT t.id, t.name FROM \"$targetTable\" t " +
+            "WHERE EXISTS (SELECT 1 FROM \"$junction\" j WHERE $existsCond) " +
+            "ORDER BY t.id ASC LIMIT ? OFFSET ?"
+        val out = ArrayList<Map<String, Any?>>()
         connect().use { c ->
-            for (rid in relatedIds) {
-                c.prepareStatement("SELECT id, name FROM \"$targetTable\" WHERE id = ?").use { ps ->
-                    ps.setLong(1, rid)
-                    ps.executeQuery().use { rs ->
-                        if (rs.next()) out.add(linkedMapOf("id" to rs.getLong("id"), "name" to rs.getString("name")))
-                    }
+            c.prepareStatement(sql).use { ps ->
+                var idx = 1
+                ps.setLong(idx++, sourceId)
+                if (symmetric) ps.setLong(idx++, sourceId)
+                ps.setInt(idx++, limit)
+                ps.setInt(idx, offset)
+                ps.executeQuery().use { rs ->
+                    while (rs.next()) out.add(linkedMapOf("id" to rs.getLong("id"), "name" to rs.getString("name")))
                 }
             }
         }
         return out
     }
 
-    /**
-     * FW-8 target side: the relationship's `@objectRef` target is a concrete TPH subtype,
-     * so its rows physically live in its discriminator base's shared table alongside its
-     * siblings — an unscoped join cannot tell a genuine match from a same-table sibling.
-     * Narrow the joined target rows to `targetDiscValue` AFTER the join (the junction FK
-     * itself addresses the shared base table either way).
-     */
     private fun traverseTargetScoped(
         sourceId: Long, junction: String, sourceFk: String, targetFk: String,
         targetTable: String, targetDiscColumn: String, targetDiscValue: String,
+        limit: Int, offset: Int,
     ): List<Map<String, Any?>> {
-        val relatedIds = LinkedHashSet<Long>()
+        if (limit == 0) return emptyList()
+        val sql = "SELECT t.id, t.kind, t.handle, t.karma FROM \"$targetTable\" t " +
+            "WHERE EXISTS (SELECT 1 FROM \"$junction\" j WHERE j.\"$sourceFk\" = ? AND j.\"$targetFk\" = t.id) " +
+            "AND t.\"$targetDiscColumn\" = ? ORDER BY t.id ASC LIMIT ? OFFSET ?"
+        val out = ArrayList<Map<String, Any?>>()
         connect().use { c ->
-            c.prepareStatement(
-                "SELECT \"$targetFk\" FROM \"$junction\" WHERE \"$sourceFk\" = ?").use { ps ->
+            c.prepareStatement(sql).use { ps ->
                 ps.setLong(1, sourceId)
-                ps.executeQuery().use { rs -> while (rs.next()) relatedIds.add(rs.getLong(1)) }
-            }
-        }
-        if (relatedIds.isEmpty()) return emptyList()
-
-        val out = ArrayList<Map<String, Any?>>(relatedIds.size)
-        connect().use { c ->
-            for (rid in relatedIds) {
-                c.prepareStatement(
-                    "SELECT id, kind, handle, karma FROM \"$targetTable\" WHERE id = ? AND \"$targetDiscColumn\" = ?"
-                ).use { ps ->
-                    ps.setLong(1, rid)
-                    ps.setString(2, targetDiscValue)
-                    ps.executeQuery().use { rs ->
-                        if (rs.next()) {
-                            val karma = rs.getInt("karma")
-                            out.add(linkedMapOf(
-                                "id" to rs.getLong("id"),
-                                "kind" to rs.getString("kind"),
-                                "handle" to rs.getString("handle"),
-                                "karma" to (if (rs.wasNull()) null else karma),
-                            ))
-                        }
+                ps.setString(2, targetDiscValue)
+                ps.setInt(3, limit)
+                ps.setInt(4, offset)
+                ps.executeQuery().use { rs ->
+                    while (rs.next()) {
+                        val karma = rs.getInt("karma")
+                        out.add(linkedMapOf(
+                            "id" to rs.getLong("id"),
+                            "kind" to rs.getString("kind"),
+                            "handle" to rs.getString("handle"),
+                            "karma" to (if (rs.wasNull()) null else karma),
+                        ))
                     }
                 }
             }

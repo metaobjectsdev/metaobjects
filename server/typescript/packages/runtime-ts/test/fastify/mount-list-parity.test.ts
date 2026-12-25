@@ -210,6 +210,10 @@ describe("ObjectManager Fastify list mount — default page without api.paginati
     expect(ok.json()).toHaveLength(55);
     const over = await app.inject({ method: "GET", url: "/parts?limit=1001" });
     expect(over.statusCode).toBe(400);
-    expect(over.json()).toEqual({ error: "limit_too_large", maxLimit: 1000 });
+    expect(over.json()).toEqual({
+      error: "limit_too_large",
+      maxLimit: 1000,
+      message: "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.",
+    });
   });
 });

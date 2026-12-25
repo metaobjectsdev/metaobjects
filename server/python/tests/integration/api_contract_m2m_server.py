@@ -64,9 +64,20 @@ from contextlib import closing
 from typing import Any
 
 import pg8000.dbapi as pg8000
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
+from fastapi.responses import JSONResponse
 
 from .postgres_container import PostgresInfo
+
+_M2M_MAX_LIMIT = 1000
+_M2M_TOO_LARGE_BODY = {
+    "error": "limit_too_large",
+    "maxLimit": _M2M_MAX_LIMIT,
+    "message": (
+        f"At most {_M2M_MAX_LIMIT} rows per response; "
+        "read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."
+    ),
+}
 
 _SCHEMA = (
     'CREATE TABLE IF NOT EXISTS "posts"  ("id" BIGSERIAL PRIMARY KEY, "title" VARCHAR(200) NOT NULL)',
@@ -124,7 +135,11 @@ class M2mRepository:
         for ddl in _SCHEMA:
             self._exec(ddl)
 
-    def apply_seed(self, seed: dict[str, list[dict[str, Any]]]) -> None:
+    def apply_seed(
+        self,
+        seed: dict[str, list[dict[str, Any]]],
+        extra_post_tags: dict[str, Any] | None = None,
+    ) -> None:
         table_list = ",".join(f'"{t}"' for t in _TABLES)
         self._exec(f"TRUNCATE TABLE {table_list} RESTART IDENTITY")
         with closing(self._connect()) as conn:
@@ -139,6 +154,23 @@ class M2mRepository:
                     sql = f'INSERT INTO "{table}" ({col_list}) VALUES ({placeholders})'
                     for r in rows:
                         cur.execute(sql, tuple(r[c] for c in cols))
+                if extra_post_tags:
+                    post_id = int(extra_post_tags["postId"])
+                    count = int(extra_post_tags["count"])
+                    cur.execute(
+                        'INSERT INTO "posts" ("id", "title") VALUES (%s, %s) ON CONFLICT ("id") DO NOTHING',
+                        (post_id, f"Bulk post {post_id}"),
+                    )
+                    cur.execute(
+                        'INSERT INTO "tags" ("id", "name") '
+                        "SELECT 1000 + g, 'bulk-' || g FROM generate_series(1, %s) AS g",
+                        (count,),
+                    )
+                    cur.execute(
+                        'INSERT INTO "post_tags" ("postId", "tagId") '
+                        "SELECT %s, 1000 + g FROM generate_series(1, %s) AS g",
+                        (post_id, count),
+                    )
                 conn.commit()
             finally:
                 cur.close()
@@ -170,37 +202,41 @@ class M2mRepository:
         target_column: str,
         target_pk_column: str,
         symmetric: bool,
+        limit: int = _M2M_MAX_LIMIT + 1,
+        offset: int = 0,
+        target_discriminator_column: str | None = None,
+        target_discriminator_value: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Two-stage join: junction rows for ``source_id`` → related target rows.
-
-        Symmetric: union both junction FK columns; per row the related id is the
-        column that is NOT the source id (self-loop relates to the source itself).
-        """
+        """Single bounded EXISTS query: related target rows ordered stably by
+        target PK ascending, bounded by LIMIT/OFFSET so an oversized relation
+        never loads the whole set."""
+        if limit <= 0:
+            return []
         with closing(self._connect()) as conn:
             cur = conn.cursor()
             try:
                 if symmetric:
-                    cur.execute(
-                        f'SELECT "{source_column}", "{target_column}" FROM "{junction_table}" '
-                        f'WHERE "{source_column}" = %s OR "{target_column}" = %s',
-                        (source_id, source_id),
+                    exists_cond = (
+                        f'(j."{source_column}" = %s AND j."{target_column}" = t."{target_pk_column}") '
+                        f'OR (j."{target_column}" = %s AND j."{source_column}" = t."{target_pk_column}")'
                     )
-                    related = _collect_symmetric(cur.fetchall(), source_id)
+                    params: list[Any] = [source_id, source_id]
                 else:
-                    cur.execute(
-                        f'SELECT "{target_column}" FROM "{junction_table}" '
-                        f'WHERE "{source_column}" = %s',
-                        (source_id,),
+                    exists_cond = (
+                        f'j."{source_column}" = %s AND j."{target_column}" = t."{target_pk_column}"'
                     )
-                    related = _distinct([row[0] for row in cur.fetchall()])
-
-                if not related:
-                    return []
-                placeholders = ", ".join(["%s"] * len(related))
+                    params = [source_id]
+                disc_clause = ""
+                if target_discriminator_column is not None and target_discriminator_value is not None:
+                    disc_clause = f' AND t."{target_discriminator_column}" = %s'
+                    params.append(target_discriminator_value)
+                params.extend([limit, offset])
                 cur.execute(
-                    f'SELECT * FROM "{target_table}" '
-                    f'WHERE "{target_pk_column}" IN ({placeholders})',
-                    tuple(related),
+                    f'SELECT t.* FROM "{target_table}" t '
+                    f'WHERE EXISTS (SELECT 1 FROM "{junction_table}" j WHERE {exists_cond})'
+                    f'{disc_clause} '
+                    f'ORDER BY t."{target_pk_column}" ASC LIMIT %s OFFSET %s',
+                    tuple(params),
                 )
                 col_names = [d[0] for d in cur.description]
                 return [_normalize(dict(zip(col_names, row))) for row in cur.fetchall()]
@@ -221,6 +257,8 @@ class M2mRepository:
         source_column: str,
         target_column: str,
         target_pk_column: str,
+        limit: int = _M2M_MAX_LIMIT + 1,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         """Rule (c): a subtype-scoped mount verifies the source id names a row
         of ``subtype`` in the shared discriminator table BEFORE ever joining —
@@ -237,6 +275,7 @@ class M2mRepository:
             junction_table=junction_table, target_table=target_table,
             source_column=source_column, target_column=target_column,
             target_pk_column=target_pk_column, symmetric=False,
+            limit=limit, offset=offset,
         )
 
     def find_related_target_scoped(
@@ -250,19 +289,20 @@ class M2mRepository:
         target_pk_column: str,
         target_discriminator_column: str,
         target_discriminator_value: str,
+        limit: int = _M2M_MAX_LIMIT + 1,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
-        """FW-8 target side: the relationship's ``@objectRef`` target is a TPH
-        subtype, so its rows live in a shared table alongside its siblings — an
-        unscoped join cannot tell a genuine match from a same-table sibling.
-        Narrow the joined rows to ``target_discriminator_value`` after the join
-        (the junction FK itself addresses the shared base table either way)."""
-        rows = self.find_related(
+        """FW-8 target side: narrow the bounded EXISTS query to
+        ``target_discriminator_value``."""
+        return self.find_related(
             source_id,
             junction_table=junction_table, target_table=target_table,
             source_column=source_column, target_column=target_column,
             target_pk_column=target_pk_column, symmetric=False,
+            limit=limit, offset=offset,
+            target_discriminator_column=target_discriminator_column,
+            target_discriminator_value=target_discriminator_value,
         )
-        return [r for r in rows if r.get(target_discriminator_column) == target_discriminator_value]
 
     def _row_is_kind(self, row_id: int, *, table: str, column: str, value: str) -> bool:
         with closing(self._connect()) as conn:
@@ -297,6 +337,48 @@ class M2mRepository:
                 cur.close()
 
 
+def _m2m_page_response(
+    limit: str | None,
+    offset: str | None,
+    fetch: Any,
+) -> Any:
+    requested_limit: int | None = None
+    if limit is not None:
+        if not (limit.isascii() and limit.isdigit()):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "pagination.invalid_value",
+                    "param": "limit",
+                    "value": limit,
+                    "expected": "a non-negative integer (0 or more)",
+                },
+            )
+        requested_limit = int(limit)
+        if requested_limit > _M2M_MAX_LIMIT:
+            return JSONResponse(status_code=400, content=_M2M_TOO_LARGE_BODY)
+    actual_offset = 0
+    if offset is not None:
+        if not (offset.isascii() and offset.isdigit()):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "pagination.invalid_value",
+                    "param": "offset",
+                    "value": offset,
+                    "expected": "a non-negative integer (0 or more)",
+                },
+            )
+        actual_offset = int(offset)
+    if requested_limit == 0:
+        return []
+    fetch_limit = requested_limit if requested_limit is not None else _M2M_MAX_LIMIT + 1
+    rows = fetch(fetch_limit, actual_offset)
+    if requested_limit is None and len(rows) > _M2M_MAX_LIMIT:
+        return JSONResponse(status_code=400, content=_M2M_TOO_LARGE_BODY)
+    return rows
+
+
 def make_app(repo: M2mRepository) -> FastAPI:
     """Mount the M:N traversal sub-resources, plus the one plain collection the
     route-spelling scenario needs."""
@@ -310,80 +392,140 @@ def make_app(repo: M2mRepository) -> FastAPI:
         return repo.list_all("blog_categories")
 
     @app.get("/api/posts/{post_id}/tags")
-    def posts_tags(post_id: int) -> list[dict[str, Any]]:
-        return repo.find_related(
-            post_id, junction_table="post_tags", target_table="tags",
-            source_column="postId", target_column="tagId", target_pk_column="id",
-            symmetric=False,
+    def posts_tags(
+        post_id: int,
+        limit: str | None = Query(None),
+        offset: str | None = Query(None),
+    ) -> Any:
+        return _m2m_page_response(
+            limit, offset,
+            lambda lim, off: repo.find_related(
+                post_id, junction_table="post_tags", target_table="tags",
+                source_column="postId", target_column="tagId", target_pk_column="id",
+                symmetric=False, limit=lim, offset=off,
+            ),
         )
 
     @app.get("/api/persons/{person_id}/following")
-    def persons_following(person_id: int) -> list[dict[str, Any]]:
-        return repo.find_related(
-            person_id, junction_table="follows", target_table="people",
-            source_column="followerId", target_column="followeeId", target_pk_column="id",
-            symmetric=False,
+    def persons_following(
+        person_id: int,
+        limit: str | None = Query(None),
+        offset: str | None = Query(None),
+    ) -> Any:
+        return _m2m_page_response(
+            limit, offset,
+            lambda lim, off: repo.find_related(
+                person_id, junction_table="follows", target_table="people",
+                source_column="followerId", target_column="followeeId", target_pk_column="id",
+                symmetric=False, limit=lim, offset=off,
+            ),
         )
 
     @app.get("/api/persons/{person_id}/friends")
-    def persons_friends(person_id: int) -> list[dict[str, Any]]:
-        return repo.find_related(
-            person_id, junction_table="friendships", target_table="people",
-            source_column="personAId", target_column="personBId", target_pk_column="id",
-            symmetric=True,
+    def persons_friends(
+        person_id: int,
+        limit: str | None = Query(None),
+        offset: str | None = Query(None),
+    ) -> Any:
+        return _m2m_page_response(
+            limit, offset,
+            lambda lim, off: repo.find_related(
+                person_id, junction_table="friendships", target_table="people",
+                source_column="personAId", target_column="personBId", target_pk_column="id",
+                symmetric=True, limit=lim, offset=off,
+            ),
         )
 
     # ----- FW-8: M:N traversal inside a TPH hierarchy (Account) --------------
 
     @app.get("/api/accounts/{account_id}/badges")
-    def accounts_badges(account_id: int) -> list[dict[str, Any]]:
+    def accounts_badges(
+        account_id: int,
+        limit: str | None = Query(None),
+        offset: str | None = Query(None),
+    ) -> Any:
         # Base-declared, UNGATED (rule a): every row of the shared `accounts`
         # table — Member or Guest — is a legitimate source here.
-        return repo.find_related(
-            account_id, junction_table="account_tags", target_table="tags",
-            source_column="accountId", target_column="tagId", target_pk_column="id",
-            symmetric=False,
+        return _m2m_page_response(
+            limit, offset,
+            lambda lim, off: repo.find_related(
+                account_id, junction_table="account_tags", target_table="tags",
+                source_column="accountId", target_column="tagId", target_pk_column="id",
+                symmetric=False, limit=lim, offset=off,
+            ),
         )
 
     @app.get("/api/accounts/member/{account_id}/badges")
-    def accounts_member_badges(account_id: int) -> list[dict[str, Any]]:
+    def accounts_member_badges(
+        account_id: int,
+        limit: str | None = Query(None),
+        offset: str | None = Query(None),
+    ) -> Any:
         # The SAME relationship, also mounted under the subtype segment (rule
         # b) — the overlap with the base route above is deliberate.
-        return repo.find_related_scoped(
-            account_id, subtype="Member",
-            junction_table="account_tags", target_table="tags",
-            source_column="accountId", target_column="tagId", target_pk_column="id",
+        return _m2m_page_response(
+            limit, offset,
+            lambda lim, off: repo.find_related_scoped(
+                account_id, subtype="Member",
+                junction_table="account_tags", target_table="tags",
+                source_column="accountId", target_column="tagId", target_pk_column="id",
+                limit=lim, offset=off,
+            ),
         )
 
     @app.get("/api/accounts/member/{account_id}/scopes")
-    def accounts_member_scopes(account_id: int) -> list[dict[str, Any]]:
+    def accounts_member_scopes(
+        account_id: int,
+        limit: str | None = Query(None),
+        offset: str | None = Query(None),
+    ) -> Any:
         # Declared on the ABSTRACT mid level ScopedAccount — no path of its
         # own; served only under its one concrete descendant (rule d).
-        return repo.find_related_scoped(
-            account_id, subtype="Member",
-            junction_table="scoped_account_tags", target_table="tags",
-            source_column="accountId", target_column="tagId", target_pk_column="id",
+        return _m2m_page_response(
+            limit, offset,
+            lambda lim, off: repo.find_related_scoped(
+                account_id, subtype="Member",
+                junction_table="scoped_account_tags", target_table="tags",
+                source_column="accountId", target_column="tagId", target_pk_column="id",
+                limit=lim, offset=off,
+            ),
         )
 
     @app.get("/api/accounts/member/{account_id}/interests")
-    def accounts_member_interests(account_id: int) -> list[dict[str, Any]]:
+    def accounts_member_interests(
+        account_id: int,
+        limit: str | None = Query(None),
+        offset: str | None = Query(None),
+    ) -> Any:
         # Declared on the CONCRETE subtype MemberAccount itself (rule b).
-        return repo.find_related_scoped(
-            account_id, subtype="Member",
-            junction_table="member_account_tags", target_table="tags",
-            source_column="accountId", target_column="tagId", target_pk_column="id",
+        return _m2m_page_response(
+            limit, offset,
+            lambda lim, off: repo.find_related_scoped(
+                account_id, subtype="Member",
+                junction_table="member_account_tags", target_table="tags",
+                source_column="accountId", target_column="tagId", target_pk_column="id",
+                limit=lim, offset=off,
+            ),
         )
 
     @app.get("/api/posts/{post_id}/reviewers")
-    def posts_reviewers(post_id: int) -> list[dict[str, Any]]:
+    def posts_reviewers(
+        post_id: int,
+        limit: str | None = Query(None),
+        offset: str | None = Query(None),
+    ) -> Any:
         # FW-8 target side: Post is NOT TPH, but @objectRef targets MemberAccount
         # — a TPH subtype whose rows live in the shared `accounts` table. Narrow
         # to "Member" so a Guest co-tenant (post 2 → account 2, deliberately
         # seeded) never leaks through.
-        return repo.find_related_target_scoped(
-            post_id, junction_table="post_reviewers", target_table="accounts",
-            source_column="postId", target_column="accountId", target_pk_column="id",
-            target_discriminator_column="kind", target_discriminator_value="Member",
+        return _m2m_page_response(
+            limit, offset,
+            lambda lim, off: repo.find_related_target_scoped(
+                post_id, junction_table="post_reviewers", target_table="accounts",
+                source_column="postId", target_column="accountId", target_pk_column="id",
+                target_discriminator_column="kind", target_discriminator_value="Member",
+                limit=lim, offset=off,
+            ),
         )
 
     return app

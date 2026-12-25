@@ -485,6 +485,16 @@ function m2mPaths(
   defaultSecurity: boolean,
 ): Record<string, JsonSchema> {
   const paths: Record<string, JsonSchema> = {};
+  const maxLimit = apiPaginationOf(root)?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
+  const pageParams: JsonSchema[] = [
+    {
+      name: "limit",
+      in: "query",
+      description: `Rows per page. Absent, answers the whole related set up to ${maxLimit} rows and refuses above it with 400 limit_too_large; above ${maxLimit} it answers 400 limit_too_large.`,
+      schema: { type: "integer", minimum: 0, maximum: maxLimit },
+    },
+    { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } },
+  ];
   for (const entry of relationMap.get(source.name) ?? []) {
     if (entry.junctionEntity === undefined || entry.junction === undefined) continue;
     const scoped = [source, entry.junction, entry.target].some((o) => tenantScopedClassOf(o, root) !== undefined);
@@ -494,8 +504,10 @@ function m2mPaths(
         operationId: `list${source.name}${entry.name.charAt(0).toUpperCase()}${entry.name.slice(1)}`,
         tags: [source.name],
         ...guardSecurity(defaultSecurity && (guarded || scoped)),
+        parameters: pageParams,
         responses: {
           "200": { description: "The related rows.", content: jsonContent({ type: "array", items: pathRef(refs, entry.target, "read") }) },
+          "400": errorResponse("Invalid id or page bound, or more related rows than maxLimit allows."),
           ...guardResponses({ guarded, scoped }, crudPermission(entry.target, "list")),
         },
       },

@@ -32,7 +32,7 @@ const PROBE_MAIN: &str = r##"
 use std::io::{Read, Write};
 
 use clap::Parser;
-use meta_client::Direction;
+use meta_client::{Direction, RelatedQuery};
 use shop::{Address, Category, Currency, Order, OrderCreate, OrderPatch, OrderStatus};
 use shop_billing::Invoice;
 use shop_client::{OrderClient, OrderQuery, OrderSort};
@@ -126,9 +126,11 @@ async fn over_http(order: &Order, order_json: &str) {
         (200, row.clone()),
         (204, String::new()),
         (200, "[]".to_string()),
+        (200, "[]".to_string()),
         (200, r#"{"rows":[],"total":0}"#.to_string()),
         (201, row.clone()),
         (200, row.clone()),
+        (200, "[]".to_string()),
         (200, "[]".to_string()),
         (200, "this is not json".to_string()),
     ]);
@@ -171,7 +173,14 @@ async fn over_http(order: &Order, order_json: &str) {
     let patch: OrderPatch = serde_json::from_str(r#"{"total":5,"taxRate":null}"#).unwrap();
     assert_eq!(orders.update(7, &patch).await.unwrap(), *order);
     orders.delete(7).await.unwrap();
-    assert!(orders.categories_of(7).await.unwrap().is_empty());
+    assert!(orders.categories_of(7, &RelatedQuery::new()).await.unwrap().is_empty());
+    assert!(
+        orders
+            .categories_of(7, &RelatedQuery::new().limit(50).offset(50))
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     // The same calls from a command line. A list checks its filters against the model.
     let listed = command(
@@ -193,6 +202,12 @@ async fn over_http(order: &Order, order_json: &str) {
         .await
         .unwrap();
     assert_eq!(command(&client, &["order", "categories", "7"]).await.unwrap(), serde_json::json!([]));
+    assert_eq!(
+        command(&client, &["order", "categories", "7", "--limit", "50", "--offset", "50"])
+            .await
+            .unwrap(),
+        serde_json::json!([])
+    );
 
     // What the model refuses never reaches the server.
     let refused = command(&client, &["order", "list", "--filter", "currency=usd"]).await.unwrap_err();
@@ -344,10 +359,12 @@ fn generated_crates_compile_are_formatted_and_round_trip_through_serde() {
             r#"PATCH /api/orders/7 | {"total":5,"taxRate":null}"#.to_string(),
             "DELETE /api/orders/7 | ".to_string(),
             "GET /api/orders/7/categories | ".to_string(),
+            "GET /api/orders/7/categories?limit=50&offset=50 | ".to_string(),
             "GET /api/orders?filter[status][eq]=NEW&filter[total][gte]=5&sort=total:desc&withCount=1 | ".to_string(),
             format!("POST /api/orders | {}", create.replace(r#""shipTo""#, r#""tags":["a","b"],"shipTo""#)),
             r#"PATCH /api/orders/7 | {"total":5,"taxRate":null}"#.to_string(),
             "GET /api/orders/7/categories | ".to_string(),
+            "GET /api/orders/7/categories?limit=50&offset=50 | ".to_string(),
             "GET /api/orders/7 | ".to_string(),
         ]
     );
