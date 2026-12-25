@@ -165,21 +165,18 @@ function tokenizeSource(src: string): Token[] {
       continue;
     }
     if (ch === "\"" || ch === "'" || ch === "`") {
-      const quote = ch;
       let val = "";
-      i += 1;
-      while (i < n && src[i] !== quote) {
-        if (src[i] === "\\" && i + 1 < n) {
-          val += src[i + 1]!;
-          i += 2;
-          continue;
-        }
-        val += src[i]!;
-        i += 1;
+      let end = i + 1;
+      while (end < n && src[end] !== ch && (ch === "`" || src[end] !== "\n")) {
+        if (src[end] === "\\" && end + 1 < n) end += 1;
+        val += src[end]!;
+        end += 1;
       }
-      i += 1;
-      out.push({ kind: "string", value: val });
-      continue;
+      if (src[end] === ch) {
+        out.push({ kind: "string", value: val });
+        i = end + 1;
+        continue;
+      }
     }
     if (/[A-Za-z_$]/.test(ch)) {
       let end = i + 1;
@@ -208,12 +205,16 @@ function matchingClose(tokens: readonly Token[], openIdx: number, open = "{", cl
   return -1;
 }
 
-/** Parse top-level `key: value` ranges inside `{ ... }` (indices between open and close). */
+/**
+ * Parse top-level `key: value` ranges inside `{ ... }` (indices between open and close).
+ * `undefined` when a member cannot be read (a spread, a computed key, a method): the object
+ * may then hold any key.
+ */
 function parseObjectEntries(
   tokens: readonly Token[],
   openIdx: number,
   closeIdx: number,
-): Array<{ key: string; valueStart: number; valueEnd: number }> {
+): Array<{ key: string; valueStart: number; valueEnd: number }> | undefined {
   const entries: Array<{ key: string; valueStart: number; valueEnd: number }> = [];
   let i = openIdx + 1;
   while (i < closeIdx) {
@@ -222,11 +223,7 @@ function parseObjectEntries(
       i += 1;
       continue;
     }
-    if (t.kind !== "ident" && t.kind !== "string") {
-      // Skip spread or unexpected token to next top-level comma.
-      i = skipToTopLevelComma(tokens, i, closeIdx) + 1;
-      continue;
-    }
+    if (t.kind === "punct") return undefined;
     const key = t.value;
     const next = tokens[i + 1];
     if (next !== undefined && next.kind === "punct" && next.value === ":") {
@@ -239,7 +236,7 @@ function parseObjectEntries(
       entries.push({ key, valueStart: i, valueEnd: i + 1 });
       i += 1;
     } else {
-      i = skipToTopLevelComma(tokens, i, closeIdx) + 1;
+      return undefined;
     }
   }
   return entries;
@@ -275,7 +272,10 @@ export function inspectScreensDrawCoverage(source: string): DrawCoverage {
       let angle = 0;
       while (j < tokens.length) {
         if (tokens[j]!.kind === "punct" && tokens[j]!.value === "<") angle += 1;
-        else if (tokens[j]!.kind === "punct" && tokens[j]!.value === ">") {
+        else if (
+          tokens[j]!.kind === "punct" && tokens[j]!.value === ">" &&
+          !(tokens[j - 1]!.kind === "punct" && tokens[j - 1]!.value === "=")
+        ) {
           angle -= 1;
           if (angle === 0) {
             j += 1;
@@ -293,6 +293,7 @@ export function inspectScreensDrawCoverage(source: string): DrawCoverage {
     const configClose = matchingClose(tokens, argStart);
     if (configClose === -1) return { kind: "dynamic" };
     const configEntries = parseObjectEntries(tokens, argStart, configClose);
+    if (configEntries === undefined) return { kind: "dynamic" };
     const drawEntry = configEntries.find((e) => e.key === "draw");
     if (drawEntry === undefined) return { kind: "missing" };
     const firstVal = tokens[drawEntry.valueStart];
@@ -304,17 +305,20 @@ export function inspectScreensDrawCoverage(source: string): DrawCoverage {
     const map = new Map<string, ReadonlySet<ScreenSurface>>();
     const isUndefinedVal = (start: number, end: number): boolean =>
       end === start + 1 && tokens[start]?.kind === "ident" && tokens[start]?.value === "undefined";
-    for (const entry of parseObjectEntries(tokens, drawEntry.valueStart, drawClose)) {
+    const drawEntries = parseObjectEntries(tokens, drawEntry.valueStart, drawClose);
+    if (drawEntries === undefined) return { kind: "dynamic" };
+    for (const entry of drawEntries) {
       if (isUndefinedVal(entry.valueStart, entry.valueEnd)) continue;
       const valTok = tokens[entry.valueStart];
       if (valTok?.kind === "punct" && valTok.value === "{") {
         const innerClose = matchingClose(tokens, entry.valueStart);
-        if (innerClose === -1) {
+        const inners = innerClose === -1 ? undefined : parseObjectEntries(tokens, entry.valueStart, innerClose);
+        if (inners === undefined) {
           map.set(entry.key, ALL_SURFACES);
           continue;
         }
         const surfaces = new Set<ScreenSurface>();
-        for (const inner of parseObjectEntries(tokens, entry.valueStart, innerClose)) {
+        for (const inner of inners) {
           if (isUndefinedVal(inner.valueStart, inner.valueEnd)) continue;
           if (inner.key === "grid" || inner.key === "cell") surfaces.add(VIEW_CONTEXT_GRID);
           else if (inner.key === "form") surfaces.add(VIEW_CONTEXT_FORM);

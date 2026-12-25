@@ -235,6 +235,23 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo): Gr
   return grids;
 }
 
+/** The polymorphic-grid context of a TPH discriminator base, else undefined. */
+function tphGridInfo(entity: MetaObject, root: MetaRoot): TphGridInfo | undefined {
+  if (!isTphDiscriminatorBase(entity, root)) return undefined;
+  return {
+    // ADR-0039: own — @discriminator is read own to identify the TPH base level
+    // (this entity is the base, guarded by isTphDiscriminatorBase above).
+    discField: (entity.ownAttr(OBJECT_ATTR_DISCRIMINATOR) as string) ?? "",
+    subtypeFields: collectTphSubtypeFields(entity, root),
+  };
+}
+
+/** The view subtypes the grids of `entity` render, one per column. */
+export function gridViewSubTypes(entity: MetaObject, root: MetaRoot): string[] {
+  return extractGrids(entity, root, tphGridInfo(entity, root))
+    .flatMap((grid) => grid.columns.map((col) => col.viewKind));
+}
+
 /** One column definition: `{ id, accessorKey, header, meta: { view, ... } }`. */
 function columnDef(col: ColumnSpec): Props {
   const meta = props().set("view", str(col.viewKind));
@@ -279,15 +296,7 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
   // FR-017: a TPH discriminator base emits a polymorphic grid typed against the
   // raw single-table row (<Base>Row — all columns, subtype-only nullable),
   // NOT the discriminated union (whose members lack the other subtypes' fields).
-  const tphBase = isTphDiscriminatorBase(entity, ctx.loadedRoot);
-  const tph: TphGridInfo | undefined = tphBase
-    ? {
-        // ADR-0039: own — @discriminator is read own to identify the TPH base level
-        // (this entity is the base, guarded by isTphDiscriminatorBase above).
-        discField: (entity.ownAttr(OBJECT_ATTR_DISCRIMINATOR) as string) ?? "",
-        subtypeFields: collectTphSubtypeFields(entity, ctx.loadedRoot),
-      }
-    : undefined;
+  const tph = tphGridInfo(entity, ctx.loadedRoot);
   const grids      = extractGrids(entity, ctx.loadedRoot, tph);
 
   w.header(
@@ -307,7 +316,7 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
   // TPH base: <Base>Row is a distinct export (the all-columns row); import it
   // directly. Non-TPH: the entity type IS the row, imported under the Row alias.
   // <Entity>Filter is imported only by a grid that emits a filter const.
-  const row = tphBase
+  const row = tph
     ? w.useType(`${entityName}Row`, entityModule)
     : w.useType(entityName, entityModule, `${entityName}Row`);
   const columnDefType = w.useType("ColumnDef", "@tanstack/react-table");

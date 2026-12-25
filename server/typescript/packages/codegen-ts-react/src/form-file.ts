@@ -8,13 +8,10 @@ import {
   hasGeneratedForm,
   withClientDirective,
   effectivePackage,
-  flatSurfaceFields,
-  viewForContext,
   VIEW_CONTEXT_FORM,
-  isAppOwnedView,
   warnMissingAppOwnedViewDrawings,
 } from "@metaobjectsdev/codegen-ts";
-import { renderFormFile } from "./templates/form-file.js";
+import { formViewSubTypes, renderFormFile } from "./templates/form-file.js";
 
 export interface FormFileOpts {
   filter?: (entity: MetaObject) => boolean;
@@ -83,10 +80,7 @@ export const formFile = function formFile(opts?: FormFileOpts): Generator {
       const appViews = new Set<string>();
       for (const entity of ctx.entities) {
         if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;
-        for (const field of flatSurfaceFields(entity)) {
-          const view = viewForContext(field, VIEW_CONTEXT_FORM);
-          if (view !== undefined && isAppOwnedView(view.subType)) appViews.add(view.subType);
-        }
+        for (const subType of formViewSubTypes(entity)) appViews.add(subType);
       }
       warnMissingAppOwnedViewDrawings(ctx, appViews, VIEW_CONTEXT_FORM, opts?.screens);
       return emit(ctx);
