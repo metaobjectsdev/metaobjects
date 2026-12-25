@@ -37,6 +37,7 @@ from __future__ import annotations
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.core.validator import validator_constants as vc
+from metaobjects.meta.persistence.db.default_expression import database_default_expression
 from metaobjects.meta.template.template_constants import TEMPLATE_ATTR_XML_TEXT
 from metaobjects.meta.meta_data import MetaData
 from metaobjects.naming_refs import ref_target
@@ -227,7 +228,8 @@ def _field_shape_for(
         num_max = _numeric_bound(field, vc.VALIDATOR_ATTR_MAX)
         if num_min is not None or num_max is not None:
             return FieldSpec.range_(name, kind, required, num_min, num_max)
-    dv = _resolved_attr_string(field, fc.FIELD_ATTR_DEFAULT)
+    # A default the database works out is not a value a reply can be filled with.
+    dv = None if database_default_expression(field) is not None else _resolved_attr_string(field, fc.FIELD_ATTR_DEFAULT)
     return FieldSpec.scalar(name, kind, required, dv)
 
 

@@ -370,3 +370,27 @@ def test_extract_schema_for_mirrors_metadata_shape() -> None:
     assert threads.array is True
     assert threads.nested is not None
     assert threads.nested.root_name == "ThreadCheck"
+
+
+def test_a_default_the_database_works_out_fills_nothing() -> None:
+    """Whichever attribute holds it; text that only looks like a call is a value."""
+    meta = {
+        "metadata.root": {
+            "package": PKG,
+            "children": [
+                {
+                    "object.value": {
+                        "name": "Note",
+                        "children": [
+                            {"field.string": {"name": "stamp", "@default": "now()"}},
+                            {"field.string": {"name": "token", "@dbDefault": "gen_random_uuid()"}},
+                            {"field.string": {"name": "title", "@default": "Untitled()"}},
+                        ],
+                    }
+                }
+            ],
+        }
+    }
+    root = load_string(json.dumps(meta)).root
+    schema = extract_schema_for(_find_object(root, "Note"), Format.JSON)
+    assert [f.default_value for f in schema.fields] == [None, None, "Untitled()"]
