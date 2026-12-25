@@ -454,40 +454,11 @@ These are children of `object.entity`, alongside its fields and identities.
 
 ## View groups (`group`) and view validators
 
-Declare which views of an object's fields a list, record, form or picker shows, and in what
-order, with `group.views` (short form `group`) on any `object.*`, and attach view-specific
-validators directly under any `view.*` (ADR-0075):
-
-```yaml
-- object.entity:
-    name: Order
-    extends: Tracked   # Tracked declares id with views plain + link, and group stamps
-    children:
-      - field.string:
-          name: email
-          children:
-            - view.text:
-                name: entry
-                children:
-                  - validator.regex: { name: looksLikeEmail, pattern: "^[^@ ]+@[^@ ]+$" }
-      - group: { name: list, title: Orders, views: [id, id.link, orderNumber, email] }
-      - group: { name: update, views: [orderNumber, email.entry] }
-      - group: { name: brief, extends: Order.list, title: Compact orders }
-```
-
-- Each entry in `@views` names `field` (its first declared `view.*`, else derived from its type)
-  or `field.view`, so the same field can appear twice under different views (`id`, `id.link`).
-  Other entry kinds (relationships, sections, actions, places) are added in follow-up builds and
-  are refused as `ERR_GROUP_VIEW_UNRESOLVED` until then.
-- Inheritance is ordinary `extends`: an object inherits its base's groups, a same-named group
-  replaces it (`meta verify` advises `WARN_GROUP_REPLACES_BASE`), and `extends: Base.<group>`
-  inherits `@views` whole or replaces `@views` whole (no merge of entries).
-- Reserved names with defaults: `list` (falls back to `layout.dataGrid @columns`, else all
-  fields), `view` (all fields), `create` / `update` (settable fields; `@mutability: writeOnce` is
-  open on `create` only), and `choice` (first required text field, else first text field, else
-  the primary key). Any other name is a section or your own group.
-- Validators under `view.*` are loaded, exported and documented today; form and `create`/`update`
-  route enforcement lands in follow-up builds (they are not enforced at runtime yet).
+Declare ordered views on any `object.*` with `group` (`group.views`, ADR-0075):
+`- group: { name: list, views: [id, id.link, orderNumber] }`. Each `@views` entry names a field
+(first declared view, else type default) or `<field>.<view>` (allowing one field twice).
+`extends` inherits or replaces `@views` whole; reserved defaults are `list`, `view`, `create`,
+`update`, `choice`. Any `view.*` accepts `validator.*` children (loaded/exported today; form and route enforcement lands later).
 
 ## Discriminator inheritance (TPH)
 

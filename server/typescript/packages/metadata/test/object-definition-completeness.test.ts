@@ -117,7 +117,7 @@ function expectedAttrsFor(subType: string): Record<string, ExpectedAttr> {
 // relationship (7); entity adds relationship + template (8); projection inherits
 // base only (6). NO subtype carries an `attr` wildcard rule (strict/fail-closed —
 // attrs enforce via the named AttrSchema set, ERR_UNKNOWN_ATTR).
-const BASE_RULE_TYPES = ["field", "identity", "validator", "layout", "source", "index"];
+const BASE_RULE_TYPES = ["field", "identity", "validator", "layout", "source", "index", "group"];
 const VALUE_RULE_TYPES = [...BASE_RULE_TYPES, TYPE_RELATIONSHIP];
 // FR-044: object.entity also hosts the reporting vocabulary (dimension / measure / segment).
 const ENTITY_RULE_TYPES = [
@@ -181,12 +181,12 @@ describe("object provider — strict per-subtype completeness (FR-033 S1-object)
     });
   }
 
-  test("composed childRule counts: base=6, value=7, entity=11, projection=6, report=6", () => {
-    expect(registry.find(TYPE_OBJECT, SUBTYPE_BASE)!.childRules.length).toBe(6);
-    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_VALUE)!.childRules.length).toBe(7);
-    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_ENTITY)!.childRules.length).toBe(11);
-    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_PROJECTION)!.childRules.length).toBe(6);
-    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_REPORT)!.childRules.length).toBe(6);
+  test("composed childRule counts: base=7, value=8, entity=12, projection=7, report=7", () => {
+    expect(registry.find(TYPE_OBJECT, SUBTYPE_BASE)!.childRules.length).toBe(7);
+    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_VALUE)!.childRules.length).toBe(8);
+    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_ENTITY)!.childRules.length).toBe(12);
+    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_PROJECTION)!.childRules.length).toBe(7);
+    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_REPORT)!.childRules.length).toBe(7);
   });
 
   test("only object.entity carries the template childRule", () => {
