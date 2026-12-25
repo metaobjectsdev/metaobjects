@@ -34,6 +34,15 @@ object KotlinNaming {
     fun tableObjectName(shortName: String): String = shortName + "Table"
 
     /**
+     * The (Kotlin package, Exposed object name) of the table [obj]'s rows are written to: its own,
+     * or its base's when [obj] is an extended object ([KotlinTphPlan.extendedTableOwner]).
+     */
+    fun writeTableObject(obj: MetaObject): Pair<String, String> {
+        val (pkg, shortName) = PackageMapping.splitFqn((KotlinTphPlan.extendedTableOwner(obj) ?: obj).name)
+        return pkg to tableObjectName(shortName)
+    }
+
+    /**
      * [KotlinExposedTableGenerator]: `shortName + "View"` — the read-view Exposed object of a
      * WRITE-THROUGH entity read-view (FR-024 §7, #214). A write-through entity emits TWO Exposed
      * objects: the write `<Short>Table` (from the writable `source.rdb`, derived-free) and this

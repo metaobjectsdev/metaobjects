@@ -112,6 +112,13 @@ internal static class ApiContractCorpusPaths
     public static readonly string DurationSchemaMysqlSql = Path.Combine(DurationDir, "schema.mysql.sql");
 
     // #214 write-through read-your-writes subcorpus.
+    // One table, two objects: Order, and OrderListing, which extends it and adds only a view.
+    public static readonly string ExtendedDir = Path.Combine(Corpus, "extended");
+    public static readonly string ExtendedScenariosDir = Path.Combine(ExtendedDir, "scenarios");
+    public static readonly string ExtendedSeedFile = Path.Combine(ExtendedDir, "seed.json");
+    public static readonly string ExtendedMetaJson = Path.Combine(ExtendedDir, "meta.json");
+    public static readonly string ExtendedSchemaSql = Path.Combine(ExtendedDir, "schema.postgres.sql");
+
     public static readonly string WriteThroughDir = Path.Combine(Corpus, "write-through");
     public static readonly string WriteThroughScenariosDir = Path.Combine(WriteThroughDir, "scenarios");
     public static readonly string WriteThroughSeedFile = Path.Combine(WriteThroughDir, "seed.json");

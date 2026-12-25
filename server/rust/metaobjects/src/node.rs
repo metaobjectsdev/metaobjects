@@ -244,12 +244,13 @@ impl Tree {
         visited.push(sup);
         let mut result = self.effective_children(sup, visited);
         // Each own child replaces the FIRST not-yet-claimed inherited child of its type
-        // and name; index the inherited ones by that key so the match is not quadratic.
-        let mut slots: HashMap<(&str, &str), (Vec<usize>, usize)> = HashMap::new();
-        for (i, &c) in result.iter().enumerate() {
-            let c = self.node(c);
+        // and name (and, for a source, its role); index the inherited ones by that key so
+        // the match is not quadratic.
+        let mut slots: HashMap<(&str, &str, &str), (Vec<usize>, usize)> = HashMap::new();
+        for (i, &id) in result.iter().enumerate() {
+            let c = self.node(id);
             slots
-                .entry((c.type_name.as_str(), c.name.as_str()))
+                .entry((c.type_name.as_str(), c.name.as_str(), self.shadow_role(id)))
                 .or_default()
                 .0
                 .push(i);
@@ -259,7 +260,7 @@ impl Tree {
         for &own in &node.children {
             let o = self.node(own);
             let hit = slots
-                .get_mut(&(o.type_name.as_str(), o.name.as_str()))
+                .get_mut(&(o.type_name.as_str(), o.name.as_str(), self.shadow_role(own)))
                 .and_then(|(idx, next)| {
                     let i = idx.get(*next).copied();
                     *next += 1;
@@ -275,6 +276,17 @@ impl Tree {
         }
         result.extend(append);
         result
+    }
+
+    /// What two children must also share, beside type and name, for the own one to replace
+    /// the inherited one. Only a source has one: its `@role`. A source is usually unnamed, so
+    /// an extension's replica view would otherwise replace the base's primary table.
+    fn shadow_role(&self, id: NodeId) -> &str {
+        if self.node(id).type_name == crate::naming::TYPE_SOURCE {
+            crate::naming::source_role(self, id)
+        } else {
+            ""
+        }
     }
 
     // ---- attributes ------------------------------------------------------

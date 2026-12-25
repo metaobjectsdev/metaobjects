@@ -391,6 +391,11 @@ class MetaData:
         """
         return self._cached("children", lambda: self._effective_children_inner({self}))
 
+    def _shadow_role(self) -> str:
+        """What an own child must match, beyond (type, name), to replace an inherited one.
+        ``""`` for every node but a source: a replica view does not replace the primary table."""
+        return ""
+
     def _effective_children_inner(
         self, visited: "set[MetaData]"
     ) -> list["MetaData"]:
@@ -429,7 +434,12 @@ class MetaData:
             for own in self._children:
                 idx = None
                 for i, c in enumerate(result):
-                    if not claimed[i] and c.type == own.type and c.name == own.name:
+                    if (
+                        not claimed[i]
+                        and c.type == own.type
+                        and c.name == own.name
+                        and c._shadow_role() == own._shadow_role()
+                    ):
                         idx = i
                         break
                 if idx is None:

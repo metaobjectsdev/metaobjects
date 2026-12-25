@@ -1,0 +1,39 @@
+name: added-field-is-read-only
+description: >
+  customerName is read from Customer, never saved. A value sent for it is ignored, on
+  create and on update: the row is saved and the answer carries the joined name.
+requests:
+  - id: create
+    method: POST
+    path: /api/order_listings
+    body:
+      customerId: 1
+      customerName: "Forged"
+    expect:
+      status: 201
+      body:
+        hasId: true
+        row:
+          customerId: 1
+          customerName: "Acme"
+  - id: update
+    method: PATCH
+    path: /api/order_listings/100
+    body:
+      note: "kept"
+      customerName: "Forged"
+    expect:
+      status: 200
+      body:
+        row:
+          customerId: 2
+          note: "kept"
+          customerName: "Globex"
+  - id: read
+    method: GET
+    path: /api/order_listings/100
+    expect:
+      status: 200
+      body:
+        row:
+          customerName: "Globex"

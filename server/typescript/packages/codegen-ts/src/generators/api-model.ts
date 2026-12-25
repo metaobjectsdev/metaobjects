@@ -136,7 +136,7 @@ import {
 import { getPkInfo } from "../pk-resolver.js";
 import { isAppendOnlyObject, refusedVerb } from "../append-only.js";
 import { responseShape } from "../templates/find-inbound.js";
-import { isTphSubtype } from "../tph.js";
+import { extendedTableOwner, isTphSubtype } from "../tph.js";
 import { createTakesNull } from "../templates/zod-validators.js";
 import { isTphDiscriminatorBase } from "../templates/tph-discriminator.js";
 import { isCallableEntity } from "../templates/callable-file.js";
@@ -843,6 +843,8 @@ function relationSymbol(
   entityMod: string,
   relationMap: RelationMap,
 ): ApiSymbol | undefined {
+  // An entity on another entity's table emits no relations() block of its own.
+  if (extendedTableOwner(obj) !== undefined) return undefined;
   const entries = relationMap.get(obj.name);
   if (entries === undefined || entries.length === 0) return undefined;
 
