@@ -497,8 +497,8 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ### `fixtures/yaml-conformance/` (22)
 
-All 21 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
-splits into 14 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
+All 22 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
+splits into 15 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
 block scalars, mixed bare-and-prefixed, quoted leading zero, an overlay declared
 before its base in one file, parent-relative and root-escape `ref`s, a bare `of`
 on a reporting measure, etc.) and 7 `error-yaml-*` fixtures that pin the

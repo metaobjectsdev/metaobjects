@@ -7,7 +7,14 @@
           "name": "Tracked",
           "abstract": true,
           "children": [
-            { "field.long": { "name": "id" } },
+            {
+              "field.long": {
+                "name": "id",
+                "children": [
+                  { "view.hotlink": { "name": "inheritedShort", "@opens": "create" } }
+                ]
+              }
+            },
             { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
           ]
         }

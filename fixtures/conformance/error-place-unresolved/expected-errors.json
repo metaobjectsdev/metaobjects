@@ -99,6 +99,16 @@
         ],
         "jsonPath": "$['metadata.root'].children[4]['api.operational'].children[0]['operation.command']"
       }
+    },
+    {
+      "code": "ERR_PLACE_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[0]['field.long'].children[0]['view.hotlink']"
+      }
     }
   ],
   "warnings": []

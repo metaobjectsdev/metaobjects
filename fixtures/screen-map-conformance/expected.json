@@ -89,6 +89,14 @@
       "group": "view"
     },
     {
+      "name": "create",
+      "kind": "page",
+      "title": "Create",
+      "parent": null,
+      "object": null,
+      "group": null
+    },
+    {
       "name": "customer",
       "kind": "page",
       "title": "Customer",
@@ -170,6 +178,11 @@
     },
     {
       "from": "Order.brief",
+      "to": "Customer.view",
+      "kind": "free"
+    },
+    {
+      "from": "Order.brief",
       "to": "Order.create",
       "kind": "free"
     },
@@ -181,6 +194,16 @@
     {
       "from": "Order.brief",
       "to": "Order.view",
+      "kind": "written"
+    },
+    {
+      "from": "Order.brief",
+      "to": "customer",
+      "kind": "written"
+    },
+    {
+      "from": "Order.brief",
+      "to": "importOrders",
       "kind": "written"
     },
     {
@@ -272,6 +295,11 @@
       "from": "OrderSummary.list",
       "to": "OrderSummary.view",
       "kind": "free"
+    },
+    {
+      "from": "OrderSummary.list",
+      "to": "create",
+      "kind": "written"
     },
     {
       "from": "OrderSummary.view",

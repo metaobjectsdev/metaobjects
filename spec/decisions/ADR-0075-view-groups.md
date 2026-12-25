@@ -55,8 +55,8 @@ owning object says what it draws:
   that claims a same-name transition via `@transitions` supersedes it so there is one action), or
   a built-in CRUD verb (`create`, `update`, `delete`).
 
-Place entries are added in a sibling build. Until then, any entry other than the kinds above is
-refused as `ERR_GROUP_VIEW_UNRESOLVED`, so adding places only relaxes the check.
+- **place** — a written place, named by an entry that the object has no member for. An entry that
+  is neither one of the kinds above nor a written place is refused as `ERR_GROUP_VIEW_UNRESOLVED`.
 
 **View validators today:** `validator.*` under `view.*` is loaded, serialized, exported and
 documented in all six ports in this build. Forms and `create`/`update` routes enforce view

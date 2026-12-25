@@ -347,8 +347,6 @@ public static class ScreenMaps
 
     private static bool ObjectHasOwnNamedMember(PlaceIndex index, MetaData obj, string entry)
     {
-        if (BuiltinObjectActions.Contains(entry)) return true;
-
         if (obj.SubType == OBJECT_SUBTYPE_REPORT && index.Root is MetaRoot metaRoot && obj is MetaObject reportObj)
         {
             try
@@ -373,6 +371,7 @@ public static class ScreenMaps
 
         if (obj.SubType == OBJECT_SUBTYPE_ENTITY)
         {
+            if (BuiltinObjectActions.Contains(entry)) return true;
             foreach (var tr in Lifecycles.EntityTransitions(obj))
             {
                 if (tr.Name == entry) return true;
@@ -490,13 +489,7 @@ public static class ScreenMaps
             string updatePlace = $"{qualifier}.{GROUP_NAME_UPDATE}";
             bool isEntity = obj.SubType == OBJECT_SUBTYPE_ENTITY;
 
-            var effRels = new Dictionary<string, MetaData>(StringComparer.Ordinal);
-            var effFields = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var child in obj.Children())
-            {
-                if (child.Type == TYPE_RELATIONSHIP) effRels[child.Name] = child;
-                else if (child.Type == TYPE_FIELD) effFields.Add(child.Name);
-            }
+            var listedActions = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 
             foreach (var dp in derived)
             {
@@ -523,12 +516,16 @@ public static class ScreenMaps
                     AddArrow(dp.PlaceName, viewPlace, "free");
                 }
 
-                if (dp.ScreenKind == GROUP_NAME_LIST || dp.ScreenKind == GROUP_NAME_VIEW)
+                // The group's entries with nested sections expanded in place: link views (list and
+                // record screens), relationship entries and place button entries.
+                bool drawsLinks = dp.ScreenKind == GROUP_NAME_LIST || dp.ScreenKind == GROUP_NAME_VIEW;
+                var actions = new HashSet<string>(StringComparer.Ordinal);
+                listedActions[dp.PlaceName] = actions;
+                foreach (var entry in MetaGroups.GroupViews(obj, dp.GroupName))
                 {
-                    foreach (var entry in MetaGroups.GroupViews(obj, dp.GroupName))
+                    var view = entry.View;
+                    if (drawsLinks && view is not null && view.SubType == VIEW_SUBTYPE_HOTLINK)
                     {
-                        var view = entry.View;
-                        if (view is null || view.SubType != VIEW_SUBTYPE_HOTLINK) continue;
                         string? explicitOpens = StringAttr(view, PLACE_ATTR_OPENS);
                         if (explicitOpens is not null)
                         {
@@ -547,43 +544,39 @@ public static class ScreenMaps
                             }
                         }
                     }
-                }
 
-                if (dp.GroupNode is not null)
-                {
-                    foreach (var rawEntry in StringArrayAttr(dp.GroupNode, GROUP_ATTR_VIEWS))
+                    var rel = entry.Relationship;
+                    if (entry.Kind == GroupViewEntryKind.Action)
                     {
-                        int dotIdx = rawEntry.IndexOf('.');
-                        string head = dotIdx == -1 ? rawEntry : rawEntry[..dotIdx];
-                        if (!effFields.Contains(head) && effRels.TryGetValue(head, out var rel))
+                        actions.Add(entry.Text);
+                    }
+                    else if (rel is not null)
+                    {
+                        string? targetRef = StringAttr(rel, RELATIONSHIP_ATTR_OBJECT_REF);
+                        if (targetRef is null) continue;
+                        var targetObj = Lifecycles.ResolveObjectOn(rel, targetRef);
+                        if (targetObj is null || !IsDrawnObject(targetObj)) continue;
+                        string targetQual = index.ObjectQualifier[targetObj];
+                        bool isOne = Equals(rel.Attr(RELATIONSHIP_ATTR_CARDINALITY), CARDINALITY_ONE);
+                        if (!isOne)
                         {
-                            string? targetRef = StringAttr(rel, RELATIONSHIP_ATTR_OBJECT_REF);
-                            if (targetRef is not null)
-                            {
-                                var targetObj = Lifecycles.ResolveObjectOn(rel, targetRef);
-                                if (targetObj is not null && IsDrawnObject(targetObj))
-                                {
-                                    string targetQual = index.ObjectQualifier[targetObj];
-                                    bool isOne = Equals(rel.Attr(RELATIONSHIP_ATTR_CARDINALITY), CARDINALITY_ONE);
-                                    if (!isOne)
-                                    {
-                                        AddArrow(dp.PlaceName, $"{targetQual}.{GROUP_NAME_VIEW}", "free");
-                                        AddArrow(dp.PlaceName, $"{targetQual}.{GROUP_NAME_LIST}", "free");
-                                    }
-                                    else if (dp.ScreenKind != GROUP_NAME_CREATE && dp.ScreenKind != GROUP_NAME_UPDATE)
-                                    {
-                                        AddArrow(dp.PlaceName, $"{targetQual}.{GROUP_NAME_VIEW}", "free");
-                                    }
-                                }
-                            }
+                            AddArrow(dp.PlaceName, $"{targetQual}.{GROUP_NAME_VIEW}", "free");
+                            AddArrow(dp.PlaceName, $"{targetQual}.{GROUP_NAME_LIST}", "free");
                         }
-                        else if (dotIdx == -1 && !ObjectHasOwnNamedMember(index, obj, rawEntry))
+                        else if (dp.ScreenKind != GROUP_NAME_CREATE && dp.ScreenKind != GROUP_NAME_UPDATE)
                         {
-                            var written = ResolveWrittenPlace(index, rawEntry, obj);
-                            if (written is not null)
-                            {
-                                AddArrow(dp.PlaceName, written.Name, "written");
-                            }
+                            AddArrow(dp.PlaceName, $"{targetQual}.{GROUP_NAME_VIEW}", "free");
+                        }
+                    }
+                    else if (dp.GroupNode is not null
+                        && entry.Kind == GroupViewEntryKind.Unresolved
+                        && !entry.Text.Contains('.')
+                        && !ObjectHasOwnNamedMember(index, obj, entry.Text))
+                    {
+                        var written = ResolveWrittenPlace(index, entry.Text, obj);
+                        if (written is not null)
+                        {
+                            AddArrow(dp.PlaceName, written.Name, "written");
                         }
                     }
                 }
@@ -599,8 +592,7 @@ public static class ScreenMaps
                     if (res.Status != PlaceResolutionStatus.Ok || res.PlaceName is null) continue;
                     foreach (var dp in derived)
                     {
-                        if (dp.ScreenKind == GROUP_NAME_VIEW
-                            || (dp.GroupNode is not null && StringArrayAttr(dp.GroupNode, GROUP_ATTR_VIEWS).Contains(tr.Name, StringComparer.Ordinal)))
+                        if (dp.ScreenKind == GROUP_NAME_VIEW || listedActions[dp.PlaceName].Contains(tr.Name))
                         {
                             AddArrow(dp.PlaceName, res.PlaceName, "written");
                         }
@@ -619,8 +611,7 @@ public static class ScreenMaps
                     string defaultKind = Lifecycles.OperationIsKeyed(op) ? GROUP_NAME_VIEW : GROUP_NAME_LIST;
                     foreach (var dp in derived)
                     {
-                        if (dp.ScreenKind == defaultKind
-                            || (dp.GroupNode is not null && StringArrayAttr(dp.GroupNode, GROUP_ATTR_VIEWS).Contains(op.Name, StringComparer.Ordinal)))
+                        if (dp.ScreenKind == defaultKind || listedActions[dp.PlaceName].Contains(op.Name))
                         {
                             AddArrow(dp.PlaceName, res.PlaceName, "written");
                         }

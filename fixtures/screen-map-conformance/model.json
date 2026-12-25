@@ -116,7 +116,13 @@
                 "name": "brief",
                 "extends": "Order.list",
                 "@title": "Brief orders",
-                "@views": ["id", "orderNumber.open"]
+                "@views": ["id", "orderNumber.open", "extras"]
+              }
+            },
+            {
+              "group.views": {
+                "name": "extras",
+                "@views": ["customer", "importOrders", "refund"]
               }
             }
           ]
@@ -145,6 +151,12 @@
                   { "view.hotlink": { "name": "link" } }
                 ]
               }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": ["id", "customerName", "create"]
+              }
             }
           ]
         }
@@ -166,8 +178,21 @@
                 "@objectRef": "Order",
                 "@opens": "today"
               }
+            },
+            {
+              "operation.command": {
+                "name": "refund",
+                "@inputRef": "ArchiveOrderInput",
+                "@opens": "customer"
+              }
             }
           ]
+        }
+      },
+      {
+        "place.page": {
+          "name": "create",
+          "@title": "Create"
         }
       },
       {

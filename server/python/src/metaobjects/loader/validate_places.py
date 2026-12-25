@@ -30,6 +30,24 @@ from ..shared.base_types import (
 def validate_places(root: MetaData, errors: list[MetaError]) -> None:
     """Validate all ``place.page``, ``view.hotlink``, ``operation.command`` and ``transition.action`` ``@opens``."""
     index = build_place_index(root)
+    reported_views: set[int] = set()
+
+    def _check_hotlink(view: MetaData, owner: MetaData | None, carrier: str) -> None:
+        if id(view) in reported_views:
+            return
+        target = view.get_meta_attr(PLACE_ATTR_OPENS)
+        if not isinstance(target, str):
+            return
+        res = resolve_opens_target(index, target, view, owner)
+        if res.status not in ("ok", "ok-abstract-template"):
+            reported_views.add(id(view))
+            errors.append(
+                MetaError(
+                    format_unresolved_message(carrier, target, res),
+                    ErrorCode.ERR_PLACE_UNRESOLVED,
+                    envelope=view.source,
+                )
+            )
 
     def _check_place(place: MetaData) -> None:
         carrier = f'place "{place.name}"'
@@ -63,21 +81,7 @@ def validate_places(root: MetaData, errors: list[MetaError]) -> None:
                 continue
             for child in field.own_children():
                 if child.type == TYPE_VIEW and child.sub_type == VIEW_SUBTYPE_HOTLINK:
-                    target = child.get_meta_attr(PLACE_ATTR_OPENS)
-                    if isinstance(target, str):
-                        res = resolve_opens_target(index, target, child, obj)
-                        if res.status not in ("ok", "ok-abstract-template"):
-                            errors.append(
-                                MetaError(
-                                    format_unresolved_message(
-                                        f'view "{field.name}.{child.name}" on "{obj.name}"',
-                                        target,
-                                        res,
-                                    ),
-                                    ErrorCode.ERR_PLACE_UNRESOLVED,
-                                    envelope=child.source,
-                                )
-                            )
+                    _check_hotlink(child, obj, f'view "{field.name}.{child.name}" on "{obj.name}"')
                 elif child.type == TYPE_TRANSITION and child.sub_type == TRANSITION_SUBTYPE_ACTION:
                     target = child.get_meta_attr(PLACE_ATTR_OPENS)
                     if isinstance(target, str):
@@ -101,21 +105,7 @@ def validate_places(root: MetaData, errors: list[MetaError]) -> None:
             continue
         for child in field.own_children():
             if child.type == TYPE_VIEW and child.sub_type == VIEW_SUBTYPE_HOTLINK:
-                target = child.get_meta_attr(PLACE_ATTR_OPENS)
-                if isinstance(target, str):
-                    res = resolve_opens_target(index, target, child, None)
-                    if res.status not in ("ok", "ok-abstract-template"):
-                        errors.append(
-                            MetaError(
-                                format_unresolved_message(
-                                    f'view "{field.name}.{child.name}"',
-                                    target,
-                                    res,
-                                ),
-                                ErrorCode.ERR_PLACE_UNRESOLVED,
-                                envelope=child.source,
-                            )
-                        )
+                _check_hotlink(child, None, f'view "{field.name}.{child.name}"')
 
     # 4. APIs -> operation.command @opens.
     for api in top_level:
@@ -139,3 +129,13 @@ def validate_places(root: MetaData, errors: list[MetaError]) -> None:
                             envelope=op.source,
                         )
                     )
+
+    # 5. Drawn objects' effective link views: an inherited short-form @opens must name a
+    #    place of each drawn object that inherits it.
+    for obj in index.drawn_objects:
+        for field in obj.children():
+            if field.type != TYPE_FIELD:
+                continue
+            for child in field.children():
+                if child.type == TYPE_VIEW and child.sub_type == VIEW_SUBTYPE_HOTLINK:
+                    _check_hotlink(child, obj, f'view "{field.name}.{child.name}" on "{obj.name}"')

@@ -454,8 +454,6 @@ public final class ScreenMaps {
     }
 
     private static boolean objectHasOwnNamedMember(PlaceIndex index, MetaData obj, String entry) {
-        if (BUILTIN_OBJECT_ACTIONS.contains(entry)) return true;
-
         if (ReportMetaObject.SUBTYPE_REPORT.equals(obj.getSubType())
                 && index.root instanceof MetaRoot metaRoot && obj instanceof MetaObject reportObj) {
             try {
@@ -478,6 +476,7 @@ public final class ScreenMaps {
         }
 
         if (MetaObject.SUBTYPE_ENTITY.equals(obj.getSubType())) {
+            if (BUILTIN_OBJECT_ACTIONS.contains(entry)) return true;
             for (MetaData tr : Lifecycles.entityTransitions(obj)) {
                 if (entry.equals(shortName(tr))) return true;
             }
@@ -592,15 +591,7 @@ public final class ScreenMaps {
             String updatePlace = qualifier + "." + MetaGroup.NAME_UPDATE;
             boolean isEntity = MetaObject.SUBTYPE_ENTITY.equals(obj.getSubType());
 
-            Map<String, MetaData> effRels = new HashMap<>();
-            Set<String> effFields = new HashSet<>();
-            for (MetaData child : MetaGroups.effectiveChildrenInOrder(obj)) {
-                if (MetaRelationship.TYPE_RELATIONSHIP.equals(child.getType())) {
-                    effRels.put(shortName(child), child);
-                } else if (MetaField.TYPE_FIELD.equals(child.getType())) {
-                    effFields.add(shortName(child));
-                }
-            }
+            Map<String, Set<String>> listedActions = new HashMap<>();
 
             for (DerivedPlaceInfo dp : derived) {
                 places.add(new ScreenPlace(
@@ -622,10 +613,15 @@ public final class ScreenMaps {
                     addArrow(arrowSet, dp.placeName(), viewPlace, "free");
                 }
 
-                if (MetaGroup.NAME_LIST.equals(dp.screenKind()) || MetaGroup.NAME_VIEW.equals(dp.screenKind())) {
-                    for (GroupViewEntry entry : MetaGroups.groupViews(obj, dp.groupName())) {
-                        MetaData view = entry.view();
-                        if (view == null || !VIEW_SUBTYPE_HOTLINK.equals(view.getSubType())) continue;
+                // The group's entries with nested sections expanded in place: link views (list and
+                // record screens), relationship entries and place button entries.
+                boolean drawsLinks = MetaGroup.NAME_LIST.equals(dp.screenKind())
+                        || MetaGroup.NAME_VIEW.equals(dp.screenKind());
+                Set<String> actions = new HashSet<>();
+                listedActions.put(dp.placeName(), actions);
+                for (GroupViewEntry entry : MetaGroups.groupViews(obj, dp.groupName())) {
+                    MetaData view = entry.view();
+                    if (drawsLinks && view != null && VIEW_SUBTYPE_HOTLINK.equals(view.getSubType())) {
                         String explicitOpens = stringAttr(view, MetaPlace.ATTR_OPENS);
                         if (explicitOpens != null) {
                             PlaceResolution res = resolveOpensTarget(index, explicitOpens, view, obj);
@@ -639,34 +635,31 @@ public final class ScreenMaps {
                             }
                         }
                     }
-                }
 
-                if (dp.groupNode() != null) {
-                    for (String rawEntry : stringArrayAttr(dp.groupNode(), MetaGroup.ATTR_VIEWS)) {
-                        int dotIdx = rawEntry.indexOf('.');
-                        String head = dotIdx == -1 ? rawEntry : rawEntry.substring(0, dotIdx);
-                        if (!effFields.contains(head) && effRels.containsKey(head)) {
-                            MetaData rel = effRels.get(head);
-                            String targetRef = stringAttr(rel, ATTR_OBJECT_REF);
-                            if (targetRef != null) {
-                                MetaData targetObj = Lifecycles.resolveObjectOn(rel, targetRef);
-                                if (targetObj != null && isDrawnObject(targetObj)) {
-                                    String targetQual = index.objectQualifier.get(targetObj);
-                                    boolean isOne = CARDINALITY_ONE.equals(stringAttr(rel, ATTR_CARDINALITY));
-                                    if (!isOne) {
-                                        addArrow(arrowSet, dp.placeName(), targetQual + "." + MetaGroup.NAME_VIEW, "free");
-                                        addArrow(arrowSet, dp.placeName(), targetQual + "." + MetaGroup.NAME_LIST, "free");
-                                    } else if (!MetaGroup.NAME_CREATE.equals(dp.screenKind())
-                                            && !MetaGroup.NAME_UPDATE.equals(dp.screenKind())) {
-                                        addArrow(arrowSet, dp.placeName(), targetQual + "." + MetaGroup.NAME_VIEW, "free");
-                                    }
-                                }
-                            }
-                        } else if (dotIdx == -1 && !objectHasOwnNamedMember(index, obj, rawEntry)) {
-                            WrittenPlaceInfo written = resolveWrittenPlace(index, rawEntry, obj);
-                            if (written != null) {
-                                addArrow(arrowSet, dp.placeName(), written.name(), "written");
-                            }
+                    MetaData rel = entry.relationship();
+                    if (entry.kind() == GroupViewEntryKind.ACTION) {
+                        actions.add(entry.text());
+                    } else if (rel != null) {
+                        String targetRef = stringAttr(rel, ATTR_OBJECT_REF);
+                        if (targetRef == null) continue;
+                        MetaData targetObj = Lifecycles.resolveObjectOn(rel, targetRef);
+                        if (targetObj == null || !isDrawnObject(targetObj)) continue;
+                        String targetQual = index.objectQualifier.get(targetObj);
+                        boolean isOne = CARDINALITY_ONE.equals(stringAttr(rel, ATTR_CARDINALITY));
+                        if (!isOne) {
+                            addArrow(arrowSet, dp.placeName(), targetQual + "." + MetaGroup.NAME_VIEW, "free");
+                            addArrow(arrowSet, dp.placeName(), targetQual + "." + MetaGroup.NAME_LIST, "free");
+                        } else if (!MetaGroup.NAME_CREATE.equals(dp.screenKind())
+                                && !MetaGroup.NAME_UPDATE.equals(dp.screenKind())) {
+                            addArrow(arrowSet, dp.placeName(), targetQual + "." + MetaGroup.NAME_VIEW, "free");
+                        }
+                    } else if (dp.groupNode() != null
+                            && entry.kind() == GroupViewEntryKind.UNRESOLVED
+                            && entry.text().indexOf('.') == -1
+                            && !objectHasOwnNamedMember(index, obj, entry.text())) {
+                        WrittenPlaceInfo written = resolveWrittenPlace(index, entry.text(), obj);
+                        if (written != null) {
+                            addArrow(arrowSet, dp.placeName(), written.name(), "written");
                         }
                     }
                 }
@@ -681,8 +674,7 @@ public final class ScreenMaps {
                     String trName = shortName(tr);
                     for (DerivedPlaceInfo dp : derived) {
                         if (MetaGroup.NAME_VIEW.equals(dp.screenKind())
-                                || (dp.groupNode() != null
-                                        && stringArrayAttr(dp.groupNode(), MetaGroup.ATTR_VIEWS).contains(trName))) {
+                                || listedActions.get(dp.placeName()).contains(trName)) {
                             addArrow(arrowSet, dp.placeName(), res.placeName(), "written");
                         }
                     }
@@ -700,8 +692,7 @@ public final class ScreenMaps {
                     String opName = shortName(op);
                     for (DerivedPlaceInfo dp : derived) {
                         if (defaultKind.equals(dp.screenKind())
-                                || (dp.groupNode() != null
-                                        && stringArrayAttr(dp.groupNode(), MetaGroup.ATTR_VIEWS).contains(opName))) {
+                                || listedActions.get(dp.placeName()).contains(opName)) {
                             addArrow(arrowSet, dp.placeName(), res.placeName(), "written");
                         }
                     }

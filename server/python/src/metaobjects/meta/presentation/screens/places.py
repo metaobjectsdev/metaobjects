@@ -64,7 +64,6 @@ from ..view.view_constants import VIEW_SUBTYPE_HOTLINK
 from .group_views import group_views
 from .screens_constants import (
     ENTITY_SCREEN_GROUP_NAMES,
-    GROUP_ATTR_VIEWS,
     GROUP_NAME_CREATE,
     GROUP_NAME_LIST,
     GROUP_NAME_UPDATE,
@@ -434,9 +433,6 @@ def format_unresolved_message(carrier: str, target: str, res: PlaceResolution) -
 
 
 def _object_has_own_named_member(index: PlaceIndex, obj: MetaData, entry: str) -> bool:
-    if entry in _BUILTIN_OBJECT_ACTIONS:
-        return True
-
     if (
         obj.sub_type == OBJECT_SUBTYPE_REPORT
         and isinstance(index.root, MetaRoot)
@@ -454,6 +450,8 @@ def _object_has_own_named_member(index: PlaceIndex, obj: MetaData, entry: str) -
             return True
 
     if obj.sub_type == OBJECT_SUBTYPE_ENTITY:
+        if entry in _BUILTIN_OBJECT_ACTIONS:
+            return True
         for tr in entity_transitions(obj):
             if tr.name == entry:
                 return True
@@ -566,13 +564,7 @@ def screen_map(root: MetaData) -> ScreenMap:
         update_place = f"{qualifier}.{GROUP_NAME_UPDATE}"
         is_entity = obj.sub_type == OBJECT_SUBTYPE_ENTITY
 
-        eff_rels: dict[str, MetaData] = {}
-        eff_fields: set[str] = set()
-        for child in obj.children():
-            if child.type == TYPE_RELATIONSHIP:
-                eff_rels[child.name] = child
-            elif child.type == TYPE_FIELD:
-                eff_fields.add(child.name)
+        listed_actions: dict[str, set[str]] = {}
 
         for dp in derived:
             places.append(
@@ -600,11 +592,14 @@ def screen_map(root: MetaData) -> ScreenMap:
             elif dp.screen_kind in (GROUP_NAME_CREATE, GROUP_NAME_UPDATE) and is_entity:
                 add_arrow(dp.place_name, view_place, "free")
 
-            if dp.screen_kind in (GROUP_NAME_LIST, GROUP_NAME_VIEW):
-                for entry in group_views(obj, dp.group_name):
-                    view = entry.view
-                    if view is None or view.sub_type != VIEW_SUBTYPE_HOTLINK:
-                        continue
+            # The group's entries with nested sections expanded in place: link views (list and
+            # record screens), relationship entries and place button entries.
+            draws_links = dp.screen_kind in (GROUP_NAME_LIST, GROUP_NAME_VIEW)
+            actions: set[str] = set()
+            listed_actions[dp.place_name] = actions
+            for entry in group_views(obj, dp.group_name):
+                view = entry.view
+                if draws_links and view is not None and view.sub_type == VIEW_SUBTYPE_HOTLINK:
                     explicit_opens = string_attr(view, PLACE_ATTR_OPENS)
                     if explicit_opens is not None:
                         res = resolve_opens_target(index, explicit_opens, view, obj)
@@ -617,36 +612,32 @@ def screen_map(root: MetaData) -> ScreenMap:
                         if derived_target is not None:
                             add_arrow(dp.place_name, derived_target, "free")
 
-            if dp.group_node is not None:
-                for raw_entry in string_array_attr(dp.group_node, GROUP_ATTR_VIEWS):
-                    dot_idx = raw_entry.find(".")
-                    head = raw_entry if dot_idx == -1 else raw_entry[:dot_idx]
-                    if head not in eff_fields and head in eff_rels:
-                        rel = eff_rels[head]
-                        target_ref = string_attr(rel, RELATIONSHIP_ATTR_OBJECT_REF)
-                        if target_ref is not None:
-                            target_obj = resolve_object_on(rel, target_ref)
-                            if target_obj is not None and is_drawn_object(target_obj):
-                                target_qual = index.object_qualifier[id(target_obj)]
-                                is_one = (
-                                    rel.get_meta_attr(RELATIONSHIP_ATTR_CARDINALITY)
-                                    == CARDINALITY_ONE
-                                )
-                                if not is_one:
-                                    add_arrow(
-                                        dp.place_name, f"{target_qual}.{GROUP_NAME_VIEW}", "free"
-                                    )
-                                    add_arrow(
-                                        dp.place_name, f"{target_qual}.{GROUP_NAME_LIST}", "free"
-                                    )
-                                elif dp.screen_kind not in (GROUP_NAME_CREATE, GROUP_NAME_UPDATE):
-                                    add_arrow(
-                                        dp.place_name, f"{target_qual}.{GROUP_NAME_VIEW}", "free"
-                                    )
-                    elif dot_idx == -1 and not _object_has_own_named_member(index, obj, raw_entry):
-                        written = resolve_written_place(index, raw_entry, obj)
-                        if written is not None:
-                            add_arrow(dp.place_name, written.name, "written")
+                rel = entry.relationship
+                if entry.kind == "action":
+                    actions.add(entry.text)
+                elif rel is not None:
+                    target_ref = string_attr(rel, RELATIONSHIP_ATTR_OBJECT_REF)
+                    if target_ref is None:
+                        continue
+                    target_obj = resolve_object_on(rel, target_ref)
+                    if target_obj is None or not is_drawn_object(target_obj):
+                        continue
+                    target_qual = index.object_qualifier[id(target_obj)]
+                    is_one = rel.get_meta_attr(RELATIONSHIP_ATTR_CARDINALITY) == CARDINALITY_ONE
+                    if not is_one:
+                        add_arrow(dp.place_name, f"{target_qual}.{GROUP_NAME_VIEW}", "free")
+                        add_arrow(dp.place_name, f"{target_qual}.{GROUP_NAME_LIST}", "free")
+                    elif dp.screen_kind not in (GROUP_NAME_CREATE, GROUP_NAME_UPDATE):
+                        add_arrow(dp.place_name, f"{target_qual}.{GROUP_NAME_VIEW}", "free")
+                elif (
+                    dp.group_node is not None
+                    and entry.kind == "unresolved"
+                    and "." not in entry.text
+                    and not _object_has_own_named_member(index, obj, entry.text)
+                ):
+                    written = resolve_written_place(index, entry.text, obj)
+                    if written is not None:
+                        add_arrow(dp.place_name, written.name, "written")
 
         if is_entity:
             for tr in entity_transitions(obj):
@@ -657,10 +648,7 @@ def screen_map(root: MetaData) -> ScreenMap:
                 if res.status != "ok" or res.place_name is None:
                     continue
                 for dp in derived:
-                    if dp.screen_kind == GROUP_NAME_VIEW or (
-                        dp.group_node is not None
-                        and tr.name in string_array_attr(dp.group_node, GROUP_ATTR_VIEWS)
-                    ):
+                    if dp.screen_kind == GROUP_NAME_VIEW or tr.name in listed_actions[dp.place_name]:
                         add_arrow(dp.place_name, res.place_name, "written")
 
             lineage_ids = {id(e) for e in entity_lineage(obj)}
@@ -676,10 +664,7 @@ def screen_map(root: MetaData) -> ScreenMap:
                     continue
                 default_kind = GROUP_NAME_VIEW if operation_is_keyed(op) else GROUP_NAME_LIST
                 for dp in derived:
-                    if dp.screen_kind == default_kind or (
-                        dp.group_node is not None
-                        and op.name in string_array_attr(dp.group_node, GROUP_ATTR_VIEWS)
-                    ):
+                    if dp.screen_kind == default_kind or op.name in listed_actions[dp.place_name]:
                         add_arrow(dp.place_name, res.place_name, "written")
 
     places.sort(key=lambda p: p.name)

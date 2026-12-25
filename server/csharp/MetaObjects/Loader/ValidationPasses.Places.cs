@@ -17,6 +17,22 @@ public static partial class ValidationPasses
     {
         var index = ScreenMaps.BuildPlaceIndex(root);
         var errors = new List<MetaError>();
+        var reportedViews = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);
+
+        void CheckHotlink(MetaData view, MetaData? owner, string carrier)
+        {
+            if (reportedViews.Contains(view) || view.Attr(PLACE_ATTR_OPENS) is not string target) return;
+            var res = ScreenMaps.ResolveOpensTarget(index, target, view, owner);
+            if (res.Status != ScreenMaps.PlaceResolutionStatus.Ok
+                && res.Status != ScreenMaps.PlaceResolutionStatus.OkAbstractTemplate)
+            {
+                reportedViews.Add(view);
+                errors.Add(new MetaError(
+                    ScreenMaps.FormatUnresolvedMessage(carrier, target, res),
+                    ErrorCode.ERR_PLACE_UNRESOLVED,
+                    Envelope: view.Source));
+            }
+        }
 
         void CheckPlace(MetaData place)
         {
@@ -56,19 +72,7 @@ public static partial class ValidationPasses
                 {
                     if (child.Type == TYPE_VIEW && child.SubType == VIEW_SUBTYPE_HOTLINK)
                     {
-                        if (child.Attr(PLACE_ATTR_OPENS) is string target)
-                        {
-                            var res = ScreenMaps.ResolveOpensTarget(index, target, child, obj);
-                            if (res.Status != ScreenMaps.PlaceResolutionStatus.Ok
-                                && res.Status != ScreenMaps.PlaceResolutionStatus.OkAbstractTemplate)
-                            {
-                                errors.Add(new MetaError(
-                                    ScreenMaps.FormatUnresolvedMessage(
-                                        $"view \"{field.Name}.{child.Name}\" on \"{obj.Name}\"", target, res),
-                                    ErrorCode.ERR_PLACE_UNRESOLVED,
-                                    Envelope: child.Source));
-                            }
-                        }
+                        CheckHotlink(child, obj, $"view \"{field.Name}.{child.Name}\" on \"{obj.Name}\"");
                     }
                     else if (child.Type == TYPE_TRANSITION && child.SubType == TRANSITION_SUBTYPE_ACTION)
                     {
@@ -96,19 +100,9 @@ public static partial class ValidationPasses
             if (field.Type != TYPE_FIELD) continue;
             foreach (var child in field.OwnChildren())
             {
-                if (child.Type == TYPE_VIEW && child.SubType == VIEW_SUBTYPE_HOTLINK
-                    && child.Attr(PLACE_ATTR_OPENS) is string target)
+                if (child.Type == TYPE_VIEW && child.SubType == VIEW_SUBTYPE_HOTLINK)
                 {
-                    var res = ScreenMaps.ResolveOpensTarget(index, target, child, null);
-                    if (res.Status != ScreenMaps.PlaceResolutionStatus.Ok
-                        && res.Status != ScreenMaps.PlaceResolutionStatus.OkAbstractTemplate)
-                    {
-                        errors.Add(new MetaError(
-                            ScreenMaps.FormatUnresolvedMessage(
-                                $"view \"{field.Name}.{child.Name}\"", target, res),
-                            ErrorCode.ERR_PLACE_UNRESOLVED,
-                            Envelope: child.Source));
-                    }
+                    CheckHotlink(child, null, $"view \"{field.Name}.{child.Name}\"");
                 }
             }
         }
@@ -131,6 +125,23 @@ public static partial class ValidationPasses
                                 $"operation \"{op.Name}\" on \"{api.Name}\"", target, res),
                             ErrorCode.ERR_PLACE_UNRESOLVED,
                             Envelope: op.Source));
+                    }
+                }
+            }
+        }
+
+        // 5. Drawn objects' effective link views: an inherited short-form @opens must name a
+        // place of each drawn object that inherits it.
+        foreach (var obj in index.DrawnObjects)
+        {
+            foreach (var field in obj.Children())
+            {
+                if (field.Type != TYPE_FIELD) continue;
+                foreach (var child in field.Children())
+                {
+                    if (child.Type == TYPE_VIEW && child.SubType == VIEW_SUBTYPE_HOTLINK)
+                    {
+                        CheckHotlink(child, obj, $"view \"{field.Name}.{child.Name}\" on \"{obj.Name}\"");
                     }
                 }
             }

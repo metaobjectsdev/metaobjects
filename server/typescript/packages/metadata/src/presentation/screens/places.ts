@@ -65,7 +65,6 @@ import { reportShape } from "../../core/reporting/report-shape.js";
 import { DOC_ATTR_TITLE } from "../../core/documentation/doc-constants.js";
 import {
   ENTITY_SCREEN_GROUP_NAMES,
-  GROUP_ATTR_VIEWS,
   GROUP_NAME_CREATE,
   GROUP_NAME_LIST,
   GROUP_NAME_UPDATE,
@@ -480,8 +479,6 @@ function objectHasOwnNamedMember(
   obj: MetaData,
   entry: string,
 ): boolean {
-  if (BUILTIN_OBJECT_ACTIONS.has(entry)) return true;
-
   if (obj.subType === OBJECT_SUBTYPE_REPORT && isMetaRoot(index.root) && isMetaObject(obj)) {
     try {
       const shape = reportShape(obj, index.root);
@@ -503,6 +500,7 @@ function objectHasOwnNamedMember(
   }
 
   if (obj.subType === OBJECT_SUBTYPE_ENTITY) {
+    if (BUILTIN_OBJECT_ACTIONS.has(entry)) return true;
     for (const tr of entityTransitions(obj)) {
       if (tr.name === entry) return true;
     }
@@ -545,6 +543,23 @@ export function resolveGroupPlaceEntry(
 export function validatePlaces(root: MetaData): ParseError[] {
   const index = buildPlaceIndex(root);
   const errors: ParseError[] = [];
+  const reportedViews = new Set<MetaData>();
+
+  function checkHotlink(view: MetaData, owner: MetaData | undefined, carrier: string): void {
+    if (reportedViews.has(view)) return;
+    const target = view.attr(PLACE_ATTR_OPENS);
+    if (typeof target !== "string") return;
+    const res = resolveOpensTarget(index, target, view, owner);
+    if (res.status !== "ok" && res.status !== "ok-abstract-template") {
+      reportedViews.add(view);
+      errors.push(
+        new ParseError(formatUnresolvedMessage(carrier, target, res), {
+          code: "ERR_PLACE_UNRESOLVED",
+          source: view.source,
+        }),
+      );
+    }
+  }
 
   function checkPlace(place: MetaData): void {
     const carrier = `place "${place.name}"`;
@@ -576,22 +591,7 @@ export function validatePlaces(root: MetaData): ParseError[] {
       if (field.type !== TYPE_FIELD) continue;
       for (const child of field.ownChildren()) {
         if (child.type === TYPE_VIEW && child.subType === VIEW_SUBTYPE_HOTLINK) {
-          const target = child.attr(PLACE_ATTR_OPENS);
-          if (typeof target === "string") {
-            const res = resolveOpensTarget(index, target, child, obj);
-            if (res.status !== "ok" && res.status !== "ok-abstract-template") {
-              errors.push(
-                new ParseError(
-                  formatUnresolvedMessage(
-                    `view "${field.name}.${child.name}" on "${obj.name}"`,
-                    target,
-                    res,
-                  ),
-                  { code: "ERR_PLACE_UNRESOLVED", source: child.source },
-                ),
-              );
-            }
-          }
+          checkHotlink(child, obj, `view "${field.name}.${child.name}" on "${obj.name}"`);
         } else if (child.type === TYPE_TRANSITION && child.subType === TRANSITION_SUBTYPE_ACTION) {
           const target = child.attr(PLACE_ATTR_OPENS);
           if (typeof target === "string") {
@@ -619,18 +619,7 @@ export function validatePlaces(root: MetaData): ParseError[] {
     if (field.type !== TYPE_FIELD) continue;
     for (const child of field.ownChildren()) {
       if (child.type === TYPE_VIEW && child.subType === VIEW_SUBTYPE_HOTLINK) {
-        const target = child.attr(PLACE_ATTR_OPENS);
-        if (typeof target === "string") {
-          const res = resolveOpensTarget(index, target, child, undefined);
-          if (res.status !== "ok" && res.status !== "ok-abstract-template") {
-            errors.push(
-              new ParseError(
-                formatUnresolvedMessage(`view "${field.name}.${child.name}"`, target, res),
-                { code: "ERR_PLACE_UNRESOLVED", source: child.source },
-              ),
-            );
-          }
-        }
+        checkHotlink(child, undefined, `view "${field.name}.${child.name}"`);
       }
     }
   }
@@ -650,6 +639,19 @@ export function validatePlaces(root: MetaData): ParseError[] {
               { code: "ERR_PLACE_UNRESOLVED", source: op.source },
             ),
           );
+        }
+      }
+    }
+  }
+
+  // 5. Drawn objects' effective link views: an inherited short-form @opens must name a
+  // place of each drawn object that inherits it.
+  for (const obj of index.drawnObjects) {
+    for (const field of obj.children()) {
+      if (field.type !== TYPE_FIELD) continue;
+      for (const child of field.children()) {
+        if (child.type === TYPE_VIEW && child.subType === VIEW_SUBTYPE_HOTLINK) {
+          checkHotlink(child, obj, `view "${field.name}.${child.name}" on "${obj.name}"`);
         }
       }
     }
@@ -768,12 +770,7 @@ export function screenMap(root: MetaData): ScreenMap {
     const updatePlace = `${qualifier}.${GROUP_NAME_UPDATE}`;
     const isEntity = obj.subType === OBJECT_SUBTYPE_ENTITY;
 
-    const effRels = new Map<string, MetaData>();
-    const effFields = new Set<string>();
-    for (const child of obj.children()) {
-      if (child.type === TYPE_RELATIONSHIP) effRels.set(child.name, child);
-      else if (child.type === TYPE_FIELD) effFields.add(child.name);
-    }
+    const listedActions = new Map<string, Set<string>>();
 
     for (const dp of derived) {
       places.push({
@@ -799,12 +796,17 @@ export function screenMap(root: MetaData): ScreenMap {
         addArrow(dp.placeName, viewPlace, "free");
       }
 
-      // Link views inside list and record screens (section 4.3, section 6.3 rows 6 & 12,
-      // section 10: grid and record generators read link views; create/update forms take input).
-      if (dp.screenKind === GROUP_NAME_LIST || dp.screenKind === GROUP_NAME_VIEW) {
-        for (const entry of groupViews(obj, dp.groupName)) {
-          const view = entry.view;
-          if (view === undefined || view.subType !== VIEW_SUBTYPE_HOTLINK) continue;
+      // The group's entries with nested sections expanded in place:
+      //   - link views inside list and record screens (section 4.3, section 6.3 rows 6 & 12,
+      //     section 10: grid and record generators read link views; create/update forms take input)
+      //   - relationship entries (row 7) and place button entries (row 14) of an explicit group
+      const drawsLinks =
+        dp.screenKind === GROUP_NAME_LIST || dp.screenKind === GROUP_NAME_VIEW;
+      const actions = new Set<string>();
+      listedActions.set(dp.placeName, actions);
+      for (const entry of groupViews(obj, dp.groupName)) {
+        const view = entry.view;
+        if (drawsLinks && view !== undefined && view.subType === VIEW_SUBTYPE_HOTLINK) {
           const explicitOpens = stringAttr(view, PLACE_ATTR_OPENS);
           if (explicitOpens !== undefined) {
             const res = resolveOpensTarget(index, explicitOpens, view, obj);
@@ -818,37 +820,35 @@ export function screenMap(root: MetaData): ScreenMap {
             }
           }
         }
-      }
 
-      // Explicit group @views entries: relationship entries (row 7) and place button entries (row 14).
-      if (dp.groupNode !== undefined) {
-        for (const rawEntry of stringArrayAttr(dp.groupNode, GROUP_ATTR_VIEWS)) {
-          const dotIdx = rawEntry.indexOf(".");
-          const head = dotIdx === -1 ? rawEntry : rawEntry.slice(0, dotIdx);
-          if (!effFields.has(head) && effRels.has(head)) {
-            const rel = effRels.get(head)!;
-            const targetRef = stringAttr(rel, RELATIONSHIP_ATTR_OBJECT_REF);
-            if (targetRef !== undefined) {
-              const targetObj = resolveObjectOn(rel, targetRef);
-              if (targetObj !== undefined && isDrawnObject(targetObj)) {
-                const targetQual = index.objectQualifier.get(targetObj)!;
-                const isOne = rel.attr(RELATIONSHIP_ATTR_CARDINALITY) === CARDINALITY_ONE;
-                if (!isOne) {
-                  addArrow(dp.placeName, `${targetQual}.${GROUP_NAME_VIEW}`, "free");
-                  addArrow(dp.placeName, `${targetQual}.${GROUP_NAME_LIST}`, "free");
-                } else if (
-                  dp.screenKind !== GROUP_NAME_CREATE &&
-                  dp.screenKind !== GROUP_NAME_UPDATE
-                ) {
-                  addArrow(dp.placeName, `${targetQual}.${GROUP_NAME_VIEW}`, "free");
-                }
-              }
-            }
-          } else if (dotIdx === -1 && !objectHasOwnNamedMember(index, obj, rawEntry)) {
-            const written = resolveWrittenPlace(index, rawEntry, obj);
-            if (written !== undefined) {
-              addArrow(dp.placeName, written.name, "written");
-            }
+        const rel = entry.relationship;
+        if (entry.kind === "action") {
+          actions.add(entry.text);
+        } else if (rel !== undefined) {
+          const targetRef = stringAttr(rel, RELATIONSHIP_ATTR_OBJECT_REF);
+          if (targetRef === undefined) continue;
+          const targetObj = resolveObjectOn(rel, targetRef);
+          if (targetObj === undefined || !isDrawnObject(targetObj)) continue;
+          const targetQual = index.objectQualifier.get(targetObj)!;
+          const isOne = rel.attr(RELATIONSHIP_ATTR_CARDINALITY) === CARDINALITY_ONE;
+          if (!isOne) {
+            addArrow(dp.placeName, `${targetQual}.${GROUP_NAME_VIEW}`, "free");
+            addArrow(dp.placeName, `${targetQual}.${GROUP_NAME_LIST}`, "free");
+          } else if (
+            dp.screenKind !== GROUP_NAME_CREATE &&
+            dp.screenKind !== GROUP_NAME_UPDATE
+          ) {
+            addArrow(dp.placeName, `${targetQual}.${GROUP_NAME_VIEW}`, "free");
+          }
+        } else if (
+          dp.groupNode !== undefined &&
+          entry.kind === "unresolved" &&
+          !entry.text.includes(".") &&
+          !objectHasOwnNamedMember(index, obj, entry.text)
+        ) {
+          const written = resolveWrittenPlace(index, entry.text, obj);
+          if (written !== undefined) {
+            addArrow(dp.placeName, written.name, "written");
           }
         }
       }
@@ -863,11 +863,7 @@ export function screenMap(root: MetaData): ScreenMap {
         const res = resolveOpensTarget(index, opens, tr, undefined);
         if (res.status !== "ok") continue;
         for (const dp of derived) {
-          if (
-            dp.screenKind === GROUP_NAME_VIEW ||
-            (dp.groupNode !== undefined &&
-              stringArrayAttr(dp.groupNode, GROUP_ATTR_VIEWS).includes(tr.name))
-          ) {
+          if (dp.screenKind === GROUP_NAME_VIEW || listedActions.get(dp.placeName)!.has(tr.name)) {
             addArrow(dp.placeName, res.placeName, "written");
           }
         }
@@ -886,11 +882,7 @@ export function screenMap(root: MetaData): ScreenMap {
           ? GROUP_NAME_VIEW
           : GROUP_NAME_LIST;
         for (const dp of derived) {
-          if (
-            dp.screenKind === defaultKind ||
-            (dp.groupNode !== undefined &&
-              stringArrayAttr(dp.groupNode, GROUP_ATTR_VIEWS).includes(op.name))
-          ) {
+          if (dp.screenKind === defaultKind || listedActions.get(dp.placeName)!.has(op.name)) {
             addArrow(dp.placeName, res.placeName, "written");
           }
         }

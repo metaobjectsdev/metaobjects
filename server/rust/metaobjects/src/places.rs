@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use crate::groups::{
-    GROUP_ATTR_VIEWS, GROUP_NAME_CHOICE, GROUP_NAME_CREATE, GROUP_NAME_LIST, GROUP_NAME_UPDATE,
-    GROUP_NAME_VIEW, GROUP_SUBTYPE_VIEWS, TYPE_GROUP, group_views,
+    GROUP_NAME_CHOICE, GROUP_NAME_CREATE, GROUP_NAME_LIST, GROUP_NAME_UPDATE, GROUP_NAME_VIEW,
+    GROUP_SUBTYPE_VIEWS, GroupViewEntryKind, TYPE_GROUP, group_views,
 };
 use crate::loader::{owner_candidate_keys, split_child_tail};
 use crate::node::{NodeId, PACKAGE_SEP, Tree};
@@ -565,9 +565,6 @@ pub(crate) fn format_unresolved_message(
 }
 
 fn object_has_own_named_member(index: &PlaceIndex<'_>, obj: NodeId, entry: &str) -> bool {
-    if BUILTIN_OBJECT_ACTIONS.contains(&entry) {
-        return true;
-    }
     let tree = index.tree;
     if tree.node(obj).sub_type == OBJECT_SUBTYPE_REPORT
         && let Ok(shape) = report_shape(tree, index.objects, obj)
@@ -588,6 +585,9 @@ fn object_has_own_named_member(index: &PlaceIndex<'_>, obj: NodeId, entry: &str)
     }
 
     if tree.node(obj).sub_type == OBJECT_SUBTYPE_ENTITY {
+        if BUILTIN_OBJECT_ACTIONS.contains(&entry) {
+            return true;
+        }
         for tr in entity_transitions(tree, obj) {
             if tree.node(tr).name == entry {
                 return true;
@@ -793,16 +793,7 @@ pub fn screen_map(tree: &Tree, root: NodeId) -> ScreenMap {
         let update_place = format!("{qualifier}.{GROUP_NAME_UPDATE}");
         let is_entity = tree.node(obj).sub_type == OBJECT_SUBTYPE_ENTITY;
 
-        let mut eff_rels: HashMap<&str, NodeId> = HashMap::new();
-        let mut eff_fields: HashSet<&str> = HashSet::new();
-        for &child in tree.children(obj).iter() {
-            let cn = tree.node(child);
-            if cn.type_name == TYPE_RELATIONSHIP {
-                eff_rels.insert(cn.name.as_str(), child);
-            } else if cn.type_name == TYPE_FIELD {
-                eff_fields.insert(cn.name.as_str());
-            }
-        }
+        let mut listed_actions: HashMap<&str, HashSet<String>> = HashMap::new();
 
         for dp in derived {
             places.push(ScreenPlace {
@@ -831,14 +822,16 @@ pub fn screen_map(tree: &Tree, root: NodeId) -> ScreenMap {
                 add_arrow(&dp.place_name, &view_place, "free");
             }
 
-            if dp.screen_kind == GROUP_NAME_LIST || dp.screen_kind == GROUP_NAME_VIEW {
-                for entry in group_views(tree, obj, &dp.group_name) {
-                    let Some(view) = entry.view else {
-                        continue;
-                    };
-                    if tree.node(view).sub_type != VIEW_SUBTYPE_HOTLINK {
-                        continue;
-                    }
+            // The group's entries with nested sections expanded in place: link views (list and
+            // record screens), relationship entries and place button entries.
+            let draws_links =
+                dp.screen_kind == GROUP_NAME_LIST || dp.screen_kind == GROUP_NAME_VIEW;
+            let actions = listed_actions.entry(dp.place_name.as_str()).or_default();
+            for entry in group_views(tree, obj, &dp.group_name) {
+                if draws_links
+                    && let Some(view) = entry.view
+                    && tree.node(view).sub_type == VIEW_SUBTYPE_HOTLINK
+                {
                     if let Some(explicit_opens) = str_attr(tree, view, PLACE_ATTR_OPENS) {
                         if let PlaceResolution::Ok(place_name) =
                             resolve_opens_target(&index, explicit_opens, view, Some(obj))
@@ -852,51 +845,44 @@ pub fn screen_map(tree: &Tree, root: NodeId) -> ScreenMap {
                         add_arrow(&dp.place_name, &derived_target, "free");
                     }
                 }
-            }
 
-            if let Some(group_node) = dp.group_node {
-                for raw_entry in str_array_attr(tree, group_node, GROUP_ATTR_VIEWS) {
-                    let dot_idx = raw_entry.find('.');
-                    let head = match dot_idx {
-                        Some(i) => &raw_entry[..i],
-                        None => raw_entry.as_str(),
-                    };
-                    if !eff_fields.contains(head)
-                        && let Some(&rel) = eff_rels.get(head)
+                if entry.kind == GroupViewEntryKind::Action {
+                    actions.insert(entry.text);
+                } else if let Some(rel) = entry.relationship {
+                    if let Some(target_ref) = str_attr(tree, rel, "objectRef")
+                        && let Some(target_obj) = resolve_object_on(&index, rel, target_ref)
+                        && is_drawn_object(tree, target_obj)
                     {
-                        if let Some(target_ref) = str_attr(tree, rel, "objectRef")
-                            && let Some(target_obj) = resolve_object_on(&index, rel, target_ref)
-                            && is_drawn_object(tree, target_obj)
+                        let target_qual = &index.object_qualifier[&target_obj];
+                        let is_one = str_attr(tree, rel, "cardinality") == Some("one");
+                        if !is_one {
+                            add_arrow(
+                                &dp.place_name,
+                                &format!("{target_qual}.{GROUP_NAME_VIEW}"),
+                                "free",
+                            );
+                            add_arrow(
+                                &dp.place_name,
+                                &format!("{target_qual}.{GROUP_NAME_LIST}"),
+                                "free",
+                            );
+                        } else if dp.screen_kind != GROUP_NAME_CREATE
+                            && dp.screen_kind != GROUP_NAME_UPDATE
                         {
-                            let target_qual = &index.object_qualifier[&target_obj];
-                            let is_one = str_attr(tree, rel, "cardinality") == Some("one");
-                            if !is_one {
-                                add_arrow(
-                                    &dp.place_name,
-                                    &format!("{target_qual}.{GROUP_NAME_VIEW}"),
-                                    "free",
-                                );
-                                add_arrow(
-                                    &dp.place_name,
-                                    &format!("{target_qual}.{GROUP_NAME_LIST}"),
-                                    "free",
-                                );
-                            } else if dp.screen_kind != GROUP_NAME_CREATE
-                                && dp.screen_kind != GROUP_NAME_UPDATE
-                            {
-                                add_arrow(
-                                    &dp.place_name,
-                                    &format!("{target_qual}.{GROUP_NAME_VIEW}"),
-                                    "free",
-                                );
-                            }
+                            add_arrow(
+                                &dp.place_name,
+                                &format!("{target_qual}.{GROUP_NAME_VIEW}"),
+                                "free",
+                            );
                         }
-                    } else if dot_idx.is_none()
-                        && !object_has_own_named_member(&index, obj, &raw_entry)
-                        && let Some(written) = resolve_written_place(&index, &raw_entry, obj)
-                    {
-                        add_arrow(&dp.place_name, &written.name, "written");
                     }
+                } else if dp.group_node.is_some()
+                    && entry.kind == GroupViewEntryKind::Unresolved
+                    && !entry.text.contains('.')
+                    && !object_has_own_named_member(&index, obj, &entry.text)
+                    && let Some(written) = resolve_written_place(&index, &entry.text, obj)
+                {
+                    add_arrow(&dp.place_name, &written.name, "written");
                 }
             }
         }
@@ -912,9 +898,7 @@ pub fn screen_map(tree: &Tree, root: NodeId) -> ScreenMap {
                 };
                 let tr_name = &tree.node(tr).name;
                 for dp in derived {
-                    let named_in_group = dp.group_node.is_some_and(|g| {
-                        str_array_attr(tree, g, GROUP_ATTR_VIEWS).contains(tr_name)
-                    });
+                    let named_in_group = listed_actions[dp.place_name.as_str()].contains(tr_name);
                     if dp.screen_kind == GROUP_NAME_VIEW || named_in_group {
                         add_arrow(&dp.place_name, &place_name, "written");
                     }
@@ -944,9 +928,7 @@ pub fn screen_map(tree: &Tree, root: NodeId) -> ScreenMap {
                 };
                 let op_name = &tree.node(op).name;
                 for dp in derived {
-                    let named_in_group = dp.group_node.is_some_and(|g| {
-                        str_array_attr(tree, g, GROUP_ATTR_VIEWS).contains(op_name)
-                    });
+                    let named_in_group = listed_actions[dp.place_name.as_str()].contains(op_name);
                     if dp.screen_kind == default_kind || named_in_group {
                         add_arrow(&dp.place_name, &place_name, "written");
                     }
