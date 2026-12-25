@@ -1,8 +1,8 @@
 // The pilot project run for real: a web part and a worker started by their own commands from one
 // image that holds no curl or wget, the health page asked by deploy.sh, a stop that waits for work
 // longer than Docker's own 10 seconds, a crash of each that Docker restarts, every word of control.sh,
-// and a health page that does not answer. MO_CONTROL_TRANSCRIPT names a file that
-// gets what control.sh printed. The project has a name of its own and free ports, and is removed when it ends.
+// and a health page that does not answer. MO_CONTROL_TRANSCRIPT names a file that gets what
+// control.sh printed. The project has a name of its own and free ports, and is removed when it ends.
 import { expect } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -55,6 +55,7 @@ export function checkProcesses(): void {
     ports: !override ["127.0.0.1::8081"]
     command: ["python3", "/app/server.py", "8081"]
   log:
+    image: ${IMAGE}
     ${app}
 `,
     );
