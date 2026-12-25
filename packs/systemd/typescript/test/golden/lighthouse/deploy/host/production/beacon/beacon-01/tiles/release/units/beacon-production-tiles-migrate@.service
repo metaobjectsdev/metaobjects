@@ -21,3 +21,4 @@ Environment="DB_USERNAME=beacon_api"
 # Docker reads migrate.env, what only the migration reads (NAME=value, taken literally), after the names this release passes on, so it wins.
 ExecStartPre=-/usr/bin/env docker rm --force beacon-production-tiles-migrate-%i
 ExecStart=/usr/bin/env docker run --rm --network host --log-driver none --name beacon-production-tiles-migrate-%i --env-file /opt/apps/beacon-production-tiles/releases/%i/.release/migrate.names --env-file /opt/apps/beacon-production-tiles/migrate.env --entrypoint /bin/sh ${RELEASE_IMAGE} -c "migrate-tiles"
+ExecStopPost=-/usr/bin/env docker rm --force beacon-production-tiles-migrate-%i

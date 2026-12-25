@@ -22,7 +22,7 @@ services:
       RELEASE_PROJECT: "pilot::Pilot"
       RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
       RELEASE_VERSION: "${RELEASE_VERSION:-}"
-    restart: "always"
+    restart: "unless-stopped"
 
   # app.service Pilot.board, process worker.
   board-worker:

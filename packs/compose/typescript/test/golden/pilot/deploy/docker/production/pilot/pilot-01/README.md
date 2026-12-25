@@ -27,6 +27,20 @@ Run a job with `docker compose run --rm <job>`.
 `deploy.sh` checks each once, after the start, with `curl` on the machine Docker runs on (over ssh when `DOCKER_HOST` or the Docker context is `ssh://`); the image needs no program for it.
 When one fails, the script names the service, shows the end of its log and stops. What it started stays, and nothing is rolled back.
 
+## Start, stop and look
+
+```bash
+bash control.sh status             # each process, its health and the release
+bash control.sh stop               # start and restart too; add a process name for one
+bash control.sh logs [--follow]
+```
+
+The processes are `board`, `board-worker`, `gauge`, `log`: this project's services, without its databases and caches, which no word touches. It needs only bash and docker, with curl on the machine Docker runs on for a health page, and none of the variables below. `status` and `logs` only read. It exits 0 when the apps run and are healthy or the word worked, 1 when not, 2 for wrong use.
+
+`stop` gives each process its `@drainSeconds`, or Docker's own 10 seconds, to finish what it has in hand, says how long it took, and ends it after that. It stays stopped, also after a reboot, until "start" or the next deploy.
+
+Nothing here starts a job, so `start` and `restart` leave it alone and `stop` ends a run in hand. A timer of your own is not held back by `stop`: let it run `bash control.sh status board && docker compose run --rm log`, and it starts nothing while the app is stopped.
+
 ## Variables
 
 | Variable | Holds | Kept in | Read by |

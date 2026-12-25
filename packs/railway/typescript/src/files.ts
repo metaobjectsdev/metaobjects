@@ -10,7 +10,7 @@
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import { type MetaRoot } from "@metaobjectsdev/metadata";
-import { snapshotStep, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
+import { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_ROW_SH, FILE_CONTROL, snapshotStep, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
 import type { Settings } from "@metaobjectsdev/sdk";
 import {
   FILE_DEPLOY,
@@ -463,6 +463,147 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
   ]);
 }
 
+// ── control.sh ───────────────────────────────────────────────────────────────
+
+/** The statuses of a deployment that is still on its way (https://docs.railway.com/deployments/reference). */
+const UNDER_WAY = "INITIALIZING | WAITING | QUEUED | BUILDING | DEPLOYING";
+
+const CONTROL_SH = String.raw`
+for tool in railway jq curl; do
+  command -v "$tool" >/dev/null || { echo "control: $tool is not installed" >&2; exit 2; }
+done
+chosen=() width=7
+for i in "~{!NAMES[@]}"; do
+  if [ -n "$process" ] && [ "$process" != "~{NAMES[$i]}" ]; then continue; fi
+  chosen+=("$i")
+  [ "~{#NAMES[$i]}" -le "$width" ] || width="~{#NAMES[$i]}"
+done
+if [ "~{#chosen[@]}" = 0 ]; then
+  if [ -n "$process" ]; then echo "control: there is no service $process here: ~{NAMES[*]}" >&2; else echo "control: no service runs in $ENVIRONMENT" >&2; fi
+  exit 2
+fi
+if [ "$verb" = logs ] && [ -n "$follow" ] && [ "~{#chosen[@]}" -gt 1 ]; then
+  echo "control: Railway streams one service at a time, name one of: ~{NAMES[*]}" >&2
+  exit 2
+fi
+link "$ENVIRONMENT" || { echo "control: cannot link environment $ENVIRONMENT of Railway project $PROJECT" >&2; exit 1; }
+[ "$verb" = logs ] || printf '%s on Railway, %s\n' "$PROJECT" "$ENVIRONMENT"
+
+# deployments <service>: the status of each on Railway, newest first
+deployments() { railway deployment list --service "$1" --environment "$ENVIRONMENT" --limit 20 --json | jq -r '.[].status'; }
+serves() { grep -qx SUCCESS <<<"$1"; }
+
+# Prints one service as it is. Succeeds when it is deployed and each of its pages answers.
+report() { # <its place in NAMES>
+  local name="~{NAMES[$1]}" all newest detail="" url code=0
+  all="$(deployments "$name")" || { row "$name" unknown "Railway did not list its deployments"; return 1; }
+  newest="~{all%%$'\n'*}"
+  if ! serves "$all"; then
+    case "$newest" in
+      "") row "$name" stopped "it has no deployment: run deploy.sh" ;;
+      ${UNDER_WAY}) row "$name" starting "its deployment is $newest" ;;
+      *) row "$name" stopped "its newest deployment is $newest" ;;
+    esac
+    return 1
+  fi
+  [ "$newest" = SUCCESS ] || detail="its newest deployment is $newest, an older one serves"
+  if [ "~{KINDS[$1]}" = job ]; then row "$name" waiting "~{detail:-its schedule starts it}"; return 0; fi
+  while IFS= read -r url; do
+    [ -n "$url" ] || continue
+    if curl -fsS -o /dev/null --max-time 10 "$url" 2>/dev/null; then detail="~{detail:-health ok}"; else detail="$url does not answer 2xx" code=1; fi
+  done <<<"~{PAGES[$1]}"
+  row "$name" running "$detail"
+  return "$code"
+}
+
+code=0
+case "$verb" in
+  status) for i in "~{chosen[@]}"; do report "$i" || code=1; done ;;
+  logs)
+    for i in "~{chosen[@]}"; do
+      [ "~{#chosen[@]}" = 1 ] || printf '== %s ==\n' "~{NAMES[$i]}"
+      if [ -n "$follow" ]; then
+        railway logs --service "~{NAMES[$i]}" --environment "$ENVIRONMENT" || code=1
+      else
+        railway logs --service "~{NAMES[$i]}" --environment "$ENVIRONMENT" --lines ${CONTROL_LOG_LINES} || code=1
+      fi
+    done
+    ;;
+  stop)
+    for i in "~{chosen[@]}"; do
+      name="~{NAMES[$i]}"
+      all="$(deployments "$name")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
+      case "~{all%%$'\n'*}" in
+        "") row "$name" stopped "it has no deployment: run deploy.sh"; code=1; continue ;;
+        ${UNDER_WAY}) row "$name" starting "a deployment is on its way: stop it again once that has ended"; code=1; continue ;;
+      esac
+      if ! serves "$all"; then row "$name" stopped "it was not running"; continue; fi
+      SECONDS=0
+      if railway down --service "$name" --environment "$ENVIRONMENT" --yes >/dev/null; then
+        row "$name" stopped "Railway removed its deployment in $SECONDS s"
+      else
+        row "$name" running "Railway did not stop it"
+        code=1
+      fi
+    done
+    [ "$code" != 0 ] || echo 'No script here starts it again before "start" or the next deploy. A push to a connected branch is a deploy.'
+    ;;
+  start | restart)
+    for i in "~{chosen[@]}"; do
+      name="~{NAMES[$i]}"
+      all="$(deployments "$name")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
+      if [ -z "$all" ]; then
+        row "$name" stopped "it has no deployment: run deploy.sh"
+        code=1
+        continue
+      elif ! serves "$all"; then
+        railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start it"; code=1; continue; }
+      elif [ "$verb" = restart ] && [ "~{KINDS[$i]}" = service ]; then
+        railway restart --service "$name" --yes >/dev/null || { row "$name" running "Railway did not restart it"; code=1; continue; }
+      fi
+      deadline=$((SECONDS + ~{LIMITS[$i]}))
+      until line="$(report "$i")"; do
+        [ "$SECONDS" -lt "$deadline" ] || { code=1; break; }
+        sleep 5
+      done
+      printf '%s\n' "$line"
+    done
+    ;;
+esac
+exit "$code"`.replaceAll("~{", "${");
+
+function controlSh(project: Project, dir: string): string {
+  const s: Script = { project, file: FILE_CONTROL, dir, args: "<environment> start|stop|restart|status|logs [<service>] [--follow]" };
+  return text([
+    ...head(
+      s,
+      [
+        "Runs what deploy.sh deployed, through Railway's own commands. `status` and `logs` only read; --follow",
+        "goes with `logs`. Exit 0: running and healthy, or the word worked. 1: not. 2: wrong use, or Railway",
+        "cannot do it. These commands follow Railway's documentation and have not been tried on Railway.",
+        "",
+        "Needs: railway (logged in), jq, curl.",
+      ],
+      "set -uo pipefail",
+    ),
+    `usage() { echo ${sh(`usage: ${usage(s)}`)} >&2; exit 2; }`,
+    '[ "$#" -gt 0 ] || usage',
+    "shift",
+    ...CONTROL_ARGS_SH,
+    "",
+    ...LINK,
+    "NAMES=() KINDS=() LIMITS=() PAGES=()",
+    "# has <service> <service or job> <seconds it may take to be healthy> <its health pages, one a line>",
+    'has() { NAMES+=("$1") KINDS+=("$2") LIMITS+=("$3") PAGES+=("$4"); }',
+    ...perEnvironment(s, (env) =>
+      env.services.length === 0
+        ? [":"]
+        : env.services.map((x) => `has ${sh(x.name)} ${x.cron === undefined ? "service" : "job"} ${x.process?.healthTimeoutSeconds ?? HEALTH_SECONDS} ${healthUrls(x).length === 0 ? "''" : sh(healthUrls(x).join("\n"))}`),
+    ),
+    ...CONTROL_ROW_SH,
+  ]) + `${CONTROL_SH}\n`;
+}
+
 // ── the deploy skill ─────────────────────────────────────────────────────────
 
 function sourceText(s: Service): string {
@@ -523,6 +664,17 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     "   Add `--redeploy` to deploy again now and wait for the health check.",
     `${sync ? 4 : 3}. \`${script(FILE_DOCTOR)} <environment>\` again. Every line should be \`ok\`.`,
     "",
+    ...(names.length === 0
+      ? []
+      : [
+          "## Start, stop and look",
+          "",
+          `\`${script(FILE_CONTROL)} <environment> start|stop|restart|status|logs [<service>] [--follow]\`. \`status\` and \`logs\``,
+          "only read. It exits 0 when the services run and are healthy or the word worked, 1 when not, 2 for wrong use.",
+          "Its commands follow Railway's documentation and have not been tried on Railway: after `stop` and `start`,",
+          "look at `status`. A push to a connected branch deploys a stopped service again.",
+          "",
+        ]),
     "## Rules",
     "",
     "- Never print a secret value, put one on a command line, or paste one into a file.",
@@ -565,6 +717,7 @@ export function railwayTree(root: MetaRoot, settings: Settings, prefix = "", pro
     add(FILE_RAILWAY_TS, renderRailwayTs(p, header(p, FILE_RAILWAY_TS, "//")));
     add(FILE_DEPLOY, deploySh(p, dir, send, project));
     add(FILE_DOCTOR, doctorSh(p, dir));
+    if (services(p).length > 0) add(FILE_CONTROL, controlSh(p, dir));
     if (copies(p)) add(FILE_SYNC_SECRETS, syncSecretsSh(p, dir));
     if (provisions(p)) {
       add(FILE_PROVISION, provisionSh(p, dir));

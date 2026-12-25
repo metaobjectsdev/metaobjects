@@ -57,6 +57,8 @@ export const RELEASE_FILE = "release.env";
 export { RELEASE_VARIABLES } from "@metaobjectsdev/pack-delivery";
 /** In each release of an image that migrates: the names Docker fills from the unit's environment. */
 export const MIGRATE_NAMES_FILE = "migrate.names";
+/** In each release: the processes control.sh acts on, with their units and stop times. */
+export const PROCESSES_FILE = "processes";
 
 /**
  * A resource kept on a host target (plan row HS3). `product` is the settings' (`resourceDefaults`,
@@ -94,4 +96,6 @@ export const ERR_SYSTEMD_SETTING = "ERR_SYSTEMD_SETTING";
 export const ERR_SYSTEMD_SCHEDULE = "ERR_SYSTEMD_SCHEDULE";
 /** Two apps on one host would share a unit and a release directory. */
 export const ERR_SYSTEMD_UNIT_CLASH = "ERR_SYSTEMD_UNIT_CLASH";
-export type SystemdErrorCode = typeof ERR_SYSTEMD_SETTING | typeof ERR_SYSTEMD_SCHEDULE | typeof ERR_SYSTEMD_UNIT_CLASH;
+/** A name in the model is one a unit or a script cannot carry. */
+export const ERR_SYSTEMD_NAME = "ERR_SYSTEMD_NAME";
+export type SystemdErrorCode = typeof ERR_SYSTEMD_NAME | typeof ERR_SYSTEMD_SETTING | typeof ERR_SYSTEMD_SCHEDULE | typeof ERR_SYSTEMD_UNIT_CLASH;

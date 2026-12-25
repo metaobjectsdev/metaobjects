@@ -8,13 +8,13 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 ## deploy/docker/production/pilot/pilot-01
 
 - app.service Pilot.board has a process, web, with a health page, /health: deploy.sh asks it at each deployment, and nothing asks it afterwards. compose.yaml has no healthcheck for it, since the image may hold no program that could ask, so `docker compose ps` does not show its health.
-- app.service Pilot.board has a process, web, that asks for 5 seconds in which the old process and the new one both run. Compose stops the old container before it starts the new one, with that long to finish its work, and its port is closed until the new one listens.
-- app.service Pilot.board has a process, web, that is always restarted: Docker also starts it again after a reboot or its own restart, even when it was stopped by hand. `docker compose down` removes it for good.
+- app.service Pilot.board has a process, web, that is given 5 seconds to finish when it is stopped or replaced. Compose stops the old container before it starts the new one, with that long to finish its work, and its port is closed until the new one listens.
+- app.service Pilot.board has a process, web, that is always restarted: Docker also starts it again after a reboot or its own restart, unless it was stopped.
 - app.service Pilot.board is public, and port 8080 of board is open on 127.0.0.1 of Docker's machine only: nothing here gives it a public address or a certificate. Point a reverse proxy or a tunnel at it by hand.
 - app.service Pilot.board has a process, worker, with no @port and no @healthPath: a deployment checks only that it stays up for 5 seconds. With a port and a health page, its answer is checked too.
-- app.service Pilot.board has a process, worker, that asks for 20 seconds in which the old process and the new one both run. Compose stops the old container before it starts the new one, with that long to finish its work.
-- app.service Pilot.board has a process, worker, with @restart onFailure: Docker keeps that while it runs, and does not start the process again after a reboot or its own restart. Run `docker compose up -d` then.
+- app.service Pilot.board has a process, worker, that is given 20 seconds to finish when it is stopped or replaced. Compose stops the old container before it starts the new one, with that long to finish its work.
+- app.service Pilot.board has a process, worker, with @restart onFailure: Docker keeps that while it runs, and does not start the process again after a reboot or its own restart. Run `bash control.sh start` then.
 - app.service Pilot.gauge has a process, listen, with no @healthPath: a deployment checks only that it stays up for 5 seconds. With a port and a health page, its answer is checked too.
-- app.service Pilot.gauge has a process, listen, with @restart never: Docker keeps that while it runs, and does not start the process again after a reboot or its own restart. Run `docker compose up -d` then.
+- app.service Pilot.gauge has a process, listen, with @restart never: Docker keeps that while it runs, and does not start the process again after a reboot or its own restart. Run `bash control.sh start` then.
 - app.job Pilot.log has @restart onFailure on its process: `docker compose run` runs a job once and Compose starts it no second time. Whatever starts it has to start it again.
 - app.job Pilot.log runs on "0 4 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm log`.

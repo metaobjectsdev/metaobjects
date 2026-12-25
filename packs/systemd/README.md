@@ -77,10 +77,12 @@ deploy/<platform>/
 ├── unexpressed.md                               what the files do not carry, with the manual step
 └── <environment>/<system>/<target>/<app>/
     ├── deploy.sh                                run it where the repository is: bash deploy.sh [<commit>]
-    ├── host.sh                                  its half on the host, sent over ssh
+    ├── control.sh                               starts, stops, restarts and shows what deploy.sh deployed
+    ├── host.sh                                  their half on the host, sent over ssh
     ├── README.md                                the steps, every variable with its store, the checks
     └── release/                                 goes into each release as .release/
         ├── health                               what each service has to answer, and by when
+        ├── processes                            each process with its unit and stop time, for control.sh
         ├── migrate.names                        for a build.image that migrates: the variables Docker passes on
         └── units/                               <system>-<environment>-<app>.service, .timer, -migrate@.service
 └── <environment>/<system>/<target>/<resource>/
@@ -115,7 +117,8 @@ systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.
   stops there. A failure after the swap brings back the previous release's directory and units, checks
   them, and exits with an error.
 - **The port is closed for a moment.** One unit runs one process, so the old one stops before the new
-  one starts. `@drainSeconds` becomes `TimeoutStopSec=`, and the overlap it asks for is unexpressed.
+  one starts. `@drainSeconds` becomes `TimeoutStopSec=`: how long the process has to finish its work at
+  any stop, whether by hand, at a restart or at a deployment.
 - **A rollback swaps code only.** The schema stays as the migration left it; `deploy.sh` and the
   generated README say so. Write migrations the previous release can run on.
 - **Every release says what it is.** `release.env` holds the project, app, environment, version, git
@@ -125,6 +128,9 @@ systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.
   values that elapse at the same minutes; when both day fields are restricted cron runs on either, so
   there are two. What has no one meaning in cron (`5/15`, `22-2`, `0 0 */2 * 1`) is refused
   (`ERR_SYSTEMD_SCHEDULE`).
+- **A name can never be a command.** Units and scripts carry the names of the model, so a system,
+  environment, app, resource or process whose name holds anything but letters, digits, `.`, `_` and `-` is refused
+  (`ERR_SYSTEMD_NAME`).
 - **Two apps never share a unit on a host** (`ERR_SYSTEMD_UNIT_CLASH`), and no resource's directory
   or backup unit shares an app's name.
 
@@ -133,6 +139,36 @@ When the settings name a `snapshotServer`, `deploy.sh` ends by sending the
 to it. A failure there is a warning and never a failed deployment. It sends only when the
 checkout is the deployed commit and has no changes, because the model is read from the checkout; a
 rollback to an older commit therefore warns and sends nothing.
+
+## Start, stop and look
+
+`control.sh` runs an app that `deploy.sh` deployed. It reaches the host as `deploy.sh` does, needs only
+bash and `ssh` where you run it, and needs neither MetaObjects nor Node on the host.
+
+```bash
+bash control.sh status                # each process, its health and the release
+bash control.sh stop [<process>]      # start and restart too; every process when none is named
+bash control.sh logs [<process>] [--follow]
+```
+
+| Exit | Means |
+|---|---|
+| 0 | It runs and is healthy, or the word worked |
+| 1 | It does not, or the word failed |
+| 2 | Wrong use, or this host cannot do it |
+
+The words, answers and exit codes are the [compose pack's](../compose/README.md#start-stop-and-look).
+
+- **`stop`** tells every process at the same moment, gives each its `@drainSeconds` (systemd's own 90
+  seconds without one), says how long it took and whether the work was finished, and ends it after that.
+  It also disables the units, so a stopped app stays stopped after a reboot, until `start` or the next deploy.
+- **`start`** and **`restart`** wait for the health check `deploy.sh` uses, and exit 1 when it does not pass.
+- **A scheduled job** (`app.job` with a `@schedule`): `stop` stops its timer and a run in hand, and no run
+  starts until `start` or the next deploy. `restart` restarts the timer and leaves a run in hand alone.
+  A job with no schedule can be stopped, not started: `start` exits 2 and names the unit to run.
+- **`status` and `logs`** only read. No word touches a database.
+
+`logs --follow` ends with Ctrl-C. Over ssh the host's half ends when it next writes a line.
 
 ## Resources on the host
 
@@ -174,7 +210,9 @@ address and certificate, a resource in any other product (and installing a serve
 `bun test` in `typescript/` holds the golden tree to the generator, checks the schedules against
 systemd's own calendar, and runs `systemd-analyze verify` and shellcheck on every generated file. With a stand-in for `ssh` it also runs a
 `deploy.sh` that sends the metadata snapshot to a server that answers and to one that is down.
-`scripts/ci-local.sh --only estate` also deploys the golden apps for real, to a throwaway container
+It refuses names that would run a command.
+`scripts/ci-local.sh --only estate` also runs every word of `control.sh` in a container of its own, over a
+reboot with the app running and one with it stopped, and deploys the golden apps for real, to a throwaway container
 whose PID 1 is systemd: a first release, a swap, a rollback, pruning, a timer and user units. The container
 runs a PostgreSQL 18 cluster on a tmpfs that already serves another app's database: the resources'
 `provision.sh` scripts add the estate's database to it, and a SQLite file and a volume beside the

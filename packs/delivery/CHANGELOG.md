@@ -4,6 +4,12 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **`@drainSeconds` is described as what it does.** It is how long a process is given to finish its work at every
+  stop: by hand, at a restart and at a deployment. The text named only the replacement by a new deployment. Its
+  type and its value do not change.
+- **New: the words of `control.sh`.** The start, stop, restart, status and logs that the deploy packs write
+  read their arguments and print their answers with one shared text, so they are the same on every host.
+
 - **New: the step that sends the metadata snapshot.** `snapshotStep(settings)` returns the last step of a
   generated deploy script, or nothing when the settings have no `snapshotServer`; `projectDirFrom` says how
   a script reaches the project's directory. The compose, systemd, railway and cloudflare packs place it.

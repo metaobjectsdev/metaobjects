@@ -27,11 +27,18 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 - `/opt/apps/beacon-production-reindex/app.env` is optional: the model gives this app no variable that needs one.
 
+## Start, stop and look
+
+```bash
+bash control.sh status             # each process, its health and the release
+bash control.sh stop               # start and restart too; add a process name for one
+bash control.sh logs [--follow]
+```
+
+The processes are `run`. It needs only bash and ssh here, and nothing on the host that deploy.sh did not. `status` and `logs` only read. It exits 0 when the app runs and is healthy or the word worked, 1 when not, 2 for wrong use.
+
+Nothing schedules this job, so `start` and `restart` are refused; `stop` ends a run in hand. Run it with `systemctl start beacon-production-reindex.service` on the host.
+
 ## What is running
 
 `/opt/apps/beacon-production-reindex/current/.release/release.env` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (`RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT`, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT`).
-
-```bash
-systemctl status beacon-production-reindex.service
-journalctl --unit beacon-production-reindex.service
-```

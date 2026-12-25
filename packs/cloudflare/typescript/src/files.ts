@@ -12,7 +12,7 @@
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
-import { snapshotStep, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
+import { CONTROL_ARGS_SH, CONTROL_ROW_SH, FILE_CONTROL, snapshotStep, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
 import type { Settings } from "@metaobjectsdev/sdk";
 import {
   ACCOUNT_ID_VARIABLE,
@@ -54,6 +54,7 @@ interface Paths {
   readonly deploy: string;
   readonly syncSecrets: string;
   readonly doctor: string;
+  readonly control: string;
 }
 
 function header(s: Site, file: string, comment: string): string[] {
@@ -370,6 +371,73 @@ function doctorSh(s: Site, p: Paths): string {
   ]);
 }
 
+// ── control.sh ───────────────────────────────────────────────────────────────
+
+function controlSh(s: Site, p: Paths): string {
+  const usage = `bash ${p.control} <environment> start|stop|restart|status|logs [<${pages(s) ? "Pages project" : "Worker"}>] [--follow]`;
+  const isPages = pages(s);
+  const anyDomain = s.environments.some((e) => e.hosts.length > 0);
+  const run = `bash ${sh(p.runner)} "$ENVIRONMENT"`;
+  return text([
+    ...head(
+      s,
+      FILE_CONTROL,
+      [
+        `Looks at what deploy.sh deployed, through wrangler. ${isPages ? "A Pages project" : "A Worker"} has no process: Cloudflare runs it`,
+        "when a request or a schedule calls it, so start, stop and restart say so and exit 2. `status` and",
+        "`logs --follow` only read. Exit 0: deployed and healthy, or the word worked. 1: not. 2: wrong use, or",
+        "Cloudflare cannot do it. These commands follow Cloudflare's documentation and have not been tried there.",
+        "",
+        `Needs: ${anyDomain ? "jq, curl" : "jq"}, and what ${p.runner} needs.`,
+      ],
+      usage,
+      "set -uo pipefail",
+      p.control,
+    ),
+    `usage() { echo ${sh(`usage: ${usage}`)} >&2; exit 2; }`,
+    '[ "$#" -gt 0 ] || usage',
+    "shift",
+    ...CONTROL_ARGS_SH,
+    "",
+    ...perEnvironment(s, usage, (e) => [
+      `NAME=${sh(e.cfName)}`,
+      `ON=(${isPages ? `--project-name ${sh(e.cfName)} --environment ${e.pagesEnvironment!}` : workerTarget(s, e, p)})`,
+      ...(anyDomain ? [`PAGES=(${e.hosts.map((host) => sh(`https://${host}${e.healthPath}`)).join(" ")})`] : []),
+    ]),
+    'if [ -n "$process" ] && [ "$process" != "$NAME" ]; then echo "control: there is no $process here: $NAME" >&2; exit 2; fi',
+    'width="${#NAME}"',
+    ...CONTROL_ROW_SH,
+    "",
+    'case "$verb" in',
+    "  start | stop | restart)",
+    `    echo "control: Cloudflare does this itself: $NAME has no process to $verb, it runs when it is called for as long as it is deployed" >&2`,
+    "    exit 2",
+    "    ;;",
+    "  logs)",
+    `    [ -n "$follow" ] || { echo "control: wrangler shows a log only while it is written: use logs --follow" >&2; exit 2; }`,
+    `    ${run} ${isPages ? "pages deployment tail" : "tail"} "\${ON[@]}"`,
+    "    exit",
+    "    ;;",
+    "esac",
+    "",
+    ...["jq", ...(anyDomain ? ["curl"] : [])].map((tool) => `command -v ${tool} >/dev/null || { echo "control: ${tool} is not installed" >&2; exit 2; }`),
+    `printf '%s on Cloudflare, %s\\n' "$NAME" "$ENVIRONMENT"`,
+    ...(isPages
+      ? [`found="$(${run} pages deployment list "\${ON[@]}" --json)" || { row "$NAME" unknown "wrangler did not list its deployments"; exit 1; }`, `if ! jq -e 'length > 0' <<<"$found" >/dev/null; then row "$NAME" stopped "it has no deployment: run deploy.sh"; exit 1; fi`, 'detail=""']
+      : [`found="$(${run} deployments status "\${ON[@]}" --json)" || { row "$NAME" unknown "wrangler gave no deployment: run deploy.sh if there was none"; exit 1; }`, `detail="$(jq -r '.created_on // empty | "since " + .' <<<"$found")" || detail=""`]),
+    "code=0",
+    ...(anyDomain
+      ? [
+          'for url in "${PAGES[@]}"; do',
+          '  if curl -fsS -o /dev/null --max-time 10 "$url" 2>/dev/null; then detail="${detail:+$detail  }$url answers"; else detail="${detail:+$detail  }$url does not answer 2xx" code=1; fi',
+          "done",
+        ]
+      : []),
+    'row "$NAME" deployed "$detail"',
+    'exit "$code"',
+  ]);
+}
+
 // ── the deploy skill ─────────────────────────────────────────────────────────
 
 function skillMd(s: Site, p: Paths, platformDir: string, send: SnapshotStep | undefined): string {
@@ -410,6 +478,11 @@ function skillMd(s: Site, p: Paths, platformDir: string, send: SnapshotStep | un
     ...(sync ? [`2. \`bash ${p.syncSecrets} <environment> --dry-run\` to see which keys will be copied.`] : []),
     `${sync ? 3 : 2}. \`bash ${p.deploy} <environment>\`.`,
     `${sync ? 4 : 3}. \`bash ${p.doctor} <environment>\` again. Every line should be \`ok\`.`,
+    "",
+    "## Look",
+    "",
+    `\`bash ${p.control} <environment> status\` says whether it is deployed and its domains answer; \`logs --follow\` shows`,
+    `its log as it is written. Both only read. There is nothing to start or stop: Cloudflare runs it when it is called, for as long as it is deployed.`,
     "",
     "## Rules",
     "",
@@ -464,6 +537,7 @@ export function cloudflareTree(root: MetaRoot, settings: Settings, prefix = "", 
       deploy: `${dir}/${FILE_DEPLOY}`,
       syncSecrets: `${dir}/${FILE_SYNC_SECRETS}`,
       doctor: `${dir}/${FILE_DOCTOR}`,
+      control: `${dir}/${FILE_CONTROL}`,
     };
     if (!pages(s)) {
       workerFacts(s, p);
@@ -472,6 +546,7 @@ export function cloudflareTree(root: MetaRoot, settings: Settings, prefix = "", 
     files.push({ path: p.runner, content: runnerSh(s, p) });
     files.push({ path: p.deploy, content: deploySh(s, p, send, project) });
     files.push({ path: p.doctor, content: doctorSh(s, p) });
+    files.push({ path: p.control, content: controlSh(s, p) });
     if (copies(s)) files.push({ path: p.syncSecrets, content: syncSecretsSh(s, p) });
     files.push({ path: `.claude/skills/${skillName(s)}/SKILL.md`, content: skillMd(s, p, `${prefix}deploy/${s.platform}`, send) });
   }

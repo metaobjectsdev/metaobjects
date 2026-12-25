@@ -38,6 +38,10 @@ import {
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
 import {
+  CONTROL_NAME,
+  FILE_CONTROL,
+  STAYS_STOPPED,
+  controlUsage,
   ENVIRONMENT_ATTR_LIFESPAN,
   ENVIRONMENT_ATTR_PURPOSE,
   RDB_ACCESS_READ_WRITE,
@@ -105,6 +109,7 @@ import {
   TEST_DATA_CAP,
   TEST_PROJECT_SUFFIX,
 } from "./constants.js";
+import { controlBody, type ControlledService } from "./control.js";
 import { DOCKER_HOST_SH, HEALTHY_SH } from "./health.js";
 import { composeLiteral, required, yamlKey, yamlString } from "./yaml.js";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
@@ -115,11 +120,11 @@ export interface ComposeFile {
   readonly content: string;
 }
 
-/** Two services of a project, two projects or one variable's two values would clash. Every clash is listed. */
+/** Two services of a project, two projects or one variable's two values would clash, or a name is one no script can carry. Every clash is listed. */
 export class ComposeError extends Error {
   readonly code = ERR_COMPOSE_SERVICE_CLASH;
   constructor(readonly clashes: readonly string[]) {
-    super(`The Compose projects would clash:\n${clashes.map((c) => `  - ${c}`).join("\n")}`);
+    super(`The Compose projects cannot be written:\n${clashes.map((c) => `  - ${c}`).join("\n")}`);
     this.name = "ComposeError";
   }
 }
@@ -130,7 +135,8 @@ const STORE_ENV_FILE = "env-file";
 const OUTPUT_HOST = "host";
 const OUTPUT_PORT = "port";
 const OUTPUT_ADDRESS = "address";
-const RESTARTS: Readonly<Record<string, string>> = { [RESTART_ALWAYS]: "always", [RESTART_ON_FAILURE]: "on-failure", [RESTART_NEVER]: "no" };
+// `unless-stopped`: Docker's `always` starts a container stopped by hand again after a reboot.
+const RESTARTS: Readonly<Record<string, string>> = { [RESTART_ALWAYS]: "unless-stopped", [RESTART_ON_FAILURE]: "on-failure", [RESTART_NEVER]: "no" };
 
 const upper = (s: string): string => toSnakeCase(s).toUpperCase();
 const kebab = (s: string): string => toKebabCase(s);
@@ -207,7 +213,7 @@ interface Project {
   readonly apps: App[];
   readonly needed: Map<string, Needed>;
   readonly facts: string[];
-  /** What in this project would clash, reported together once every project is written. */
+  /** What in this project would clash or cannot be named, reported together once every project is written. */
   readonly clashes: string[];
 }
 
@@ -407,7 +413,7 @@ function secondsFor(p: Process): number {
   return pageOf(p) === undefined ? Math.max(seconds, 2 * STEADY_SECONDS) : seconds;
 }
 
-/** Compose's word for when a service's process is restarted: always, unless the model says otherwise. */
+/** Compose's word for when a service's process is restarted: whatever ends it but a stop, unless the model says otherwise. */
 const restartOf = (p: Process): string => RESTARTS[p.restart ?? RESTART_ALWAYS]!;
 
 /** Which file a service is written for: the environment's own, or its throwaway test stack. */
@@ -788,6 +794,14 @@ function provisionSh(p: Project, root: MetaRoot, scripts: ReadonlyMap<string, Pr
 // deploy.sh
 // ---------------------------------------------------------------------------------------------
 
+/** Every name of a project, service and process is one a script can carry. */
+function checkNames(p: Project): void {
+  const names = [p.name, ...p.apps.filter(served).flatMap((a) => a.units.flatMap((u) => [u.service, ...(u.process === undefined ? [] : [u.process.name])]))];
+  for (const name of new Set(names.filter((n) => !CONTROL_NAME.test(n)))) {
+    p.clashes.push(`${p.dir}: ${JSON.stringify(name)} would name a project, service or process: spell it with letters, digits, ".", "_" and "-", not beginning with "." or "-"`);
+  }
+}
+
 const servicesOf = (p: Project): App[] => p.apps.filter((a) => served(a) && !isJob(a));
 
 /** The services that keep running and that Compose waits for: every started resource, and every app with no process in the model. */
@@ -812,12 +826,54 @@ const healthChecks = (p: Project): HealthCheck[] =>
     }),
   );
 
+/** The services whose stop Docker forgets at a reboot: control.sh stop turns their rule off, and start and deploy.sh put it back. */
+const forgetsAStop = (u: Unit): boolean => u.process !== undefined && restartOf(u.process) === "on-failure";
+
+function controlled(p: Project): ControlledService[] {
+  return p.apps.filter(served).flatMap((a) =>
+    a.units
+      .filter(() => isJob(a) || copiesOf(a) > 0)
+      .map((u) => {
+        const path = u.process === undefined || isJob(a) ? undefined : pageOf(u.process);
+        return {
+          kind: isJob(a) ? ("job" as const) : ("service" as const),
+          service: u.service,
+          copies: isJob(a) ? 1 : copiesOf(a),
+          restart: !isJob(a) && forgetsAStop(u) ? "on-failure" : "-",
+          ...(u.process?.drainSeconds !== undefined ? { limit: u.process.drainSeconds } : {}),
+          seconds: secondsFor(u.process ?? { name: "" }),
+          ...(path !== undefined ? { page: { port: u.process!.port!, path } } : {}),
+        };
+      }),
+  );
+}
+
+function controlSh(p: Project): string {
+  const services = controlled(p);
+  const pages = services.some((s) => s.page !== undefined);
+  return `${[
+    "#!/usr/bin/env bash",
+    ...header(p, FILE_CONTROL, "#"),
+    "# Runs what deploy.sh deployed: start, stop, restart, status, logs. `status` and `logs` only read.",
+    "# It acts on the apps' containers and never on a database or a cache, and needs none of the variables README.md lists.",
+    "# Exit 0: running and healthy, or the word worked. 1: not. 2: wrong use, or this host cannot do it.",
+    `# Needs: docker${pages ? ", and curl on the machine Docker runs on" : ""}. A project started under another name: COMPOSE_PROJECT_NAME=<name>.`,
+    "# shellcheck disable=SC2086 # container ids are split into words on purpose",
+    "set -euo pipefail",
+    `name="\${COMPOSE_PROJECT_NAME:-${p.name}}"`,
+    `target=${shellWord(p.target)}`,
+    "",
+    ...controlBody(services, `${shellWord(controlUsage("bash control.sh ", "process"))} ${shellWord(`processes: ${services.map((s) => s.service).join(", ")}`)}`),
+  ].join("\n").trimEnd()}\n`;
+}
+
 function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefined, project: string): string {
   // Compose reports a failure when it is asked to start nothing, and when a container it waits for
   // finishes, even with 0: so everything is started first, and only these are waited for.
   const services = waitedFor(p);
   const checks = healthChecks(p);
   const pages = checks.some((c) => c.page !== undefined);
+  const resumed = servicesOf(p).flatMap((a) => (copiesOf(a) < 1 ? [] : a.units.filter(forgetsAStop).map((u) => u.service)));
   const starts = services.length > 0 || servicesOf(p).length > 0;
   const steps = [
     ...(hasProvision ? ["provision.sh: starts the databases and caches and sets them up from the model's grants"] : []),
@@ -849,7 +905,7 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
     `export ${CHECKOUT_VARIABLES.join(" ")}`,
     "",
     ...(send === undefined ? [] : [...send.definition, ""]),
-    ...(checks.length === 0 ? [] : [`name=${shellWord(p.name)}`, "", ...(pages ? [...DOCKER_HOST_SH, ""] : []), ...HEALTHY_SH, ""]),
+    ...(checks.length === 0 ? [] : [`name=${shellWord(p.name)}`, 'compose() { docker compose "$@"; }', "", ...(pages ? [...DOCKER_HOST_SH, ""] : []), ...HEALTHY_SH, ""]),
     ...(hasProvision ? ["bash provision.sh"] : []),
     ...(starts
       ? [
@@ -857,7 +913,13 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
           ...(services.length === 0
             ? []
             : ["# Only the services that keep running are waited for: one that finishes by itself is no failure.", `docker compose up -d --no-deps --wait ${services.map(shellWord).join(" ")}`]),
-          ...checks.map((c) => `healthy ${c.service} ${c.copies} ${c.seconds} ${c.page === undefined ? "-" : `${c.page.port} ${shellWord(c.page.path)}`}`),
+          ...(resumed.length === 0
+            ? []
+            : [
+                "# control.sh stop turns these restart rules off, and Compose does not put one back on a container it keeps.",
+                `docker compose ps --all --quiet ${resumed.map(shellWord).join(" ")} | while read -r id; do docker update --restart on-failure "$id"; done >/dev/null`,
+              ]),
+          ...checks.map((c) => `healthy ${shellWord(c.service)} ${c.copies} ${c.seconds} ${c.page === undefined ? "-" : `${c.page.port} ${shellWord(c.page.path)}`}`),
         ]
       : [`echo ${shellWord(`${p.name}: no service to start`)}`]),
     ...(send?.calls({
@@ -936,6 +998,7 @@ function readme(p: Project, settings: Settings, hasProvision: boolean, send: Sna
       "When one fails, the script names the service, shows the end of its log and stops. What it started stays, and nothing is rolled back.",
     );
   }
+  if (controlled(p).length > 0) lines.push(...controlReadme(p));
   if (throwawayTest(p)) lines.push(...testStackReadme(p));
   lines.push("", "## Variables", "", "| Variable | Holds | Kept in | Read by |", "|---|---|---|---|");
   for (const n of [...p.needed.values()].sort((a, b) => cmp(a.variable, b.variable))) {
@@ -951,6 +1014,35 @@ function readme(p: Project, settings: Settings, hasProvision: boolean, send: Sna
     lines.push(`| \`${n.variable}\` | ${holds} | ${kept} | ${[...n.usedBy].sort().join(", ")} |`);
   }
   return `${lines.join("\n")}\n`;
+}
+
+function controlReadme(p: Project): string[] {
+  const services = controlled(p);
+  const jobs = services.filter((s) => s.kind === "job");
+  const service = services.find((s) => s.kind === "service");
+  return [
+    "",
+    "## Start, stop and look",
+    "",
+    "```bash",
+    "bash control.sh status             # each process, its health and the release",
+    "bash control.sh stop               # start and restart too; add a process name for one",
+    "bash control.sh logs [--follow]",
+    "```",
+    "",
+    `The processes are ${services.map((s) => `\`${s.service}\``).join(", ")}: this project's services, without its databases and caches, which no word touches. It needs only bash and docker${services.some((s) => s.page !== undefined) ? ", with curl on the machine Docker runs on for a health page" : ""}, and none of the variables below. \`status\` and \`logs\` only read. It exits 0 when the apps run and are healthy or the word worked, 1 when not, 2 for wrong use.`,
+    ...(service === undefined
+      ? []
+      : ["", `\`stop\` gives each process its \`@drainSeconds\`, or Docker's own 10 seconds, to finish what it has in hand, says how long it took, and ends it after that. ${STAYS_STOPPED}`]),
+    ...(jobs.length === 0
+      ? []
+      : [
+          "",
+          `Nothing here starts a job, so \`start\` and \`restart\` leave it alone and \`stop\` ends a run in hand. A timer of your own is not held back by \`stop\`: ${
+            service === undefined ? "stop that timer too." : `let it run \`bash control.sh status ${service.service} && docker compose run --rm ${jobs[0]!.service}\`, and it starts nothing while the app is stopped.`
+          }`,
+        ]),
+  ];
 }
 
 /** How to run compose.test.yaml: provision.sh is the same script, pointed at it by COMPOSE_FILE. */
@@ -1008,14 +1100,14 @@ function processFacts(p: Project, a: App): void {
     }
     if (process.drainSeconds !== undefined) {
       p.facts.push(
-        `${what} that asks for ${process.drainSeconds} seconds in which the old process and the new one both run. Compose stops the old container before it starts the new one, with that long to finish its work${process.port === undefined ? "" : ", and its port is closed until the new one listens"}.`,
+        `${what} that is given ${process.drainSeconds} seconds to finish when it is stopped or replaced. Compose stops the old container before it starts the new one, with that long to finish its work${process.port === undefined ? "" : ", and its port is closed until the new one listens"}.`,
       );
     }
     const restart = process.restart ?? RESTART_ALWAYS;
     p.facts.push(
       restart === RESTART_ALWAYS
-        ? `${what} that is always restarted: Docker also starts it again after a reboot or its own restart, even when it was stopped by hand. \`docker compose down\` removes it for good.`
-        : `${what} with @restart ${restart}: Docker keeps that while it runs, and does not start the process again after a reboot or its own restart. Run \`docker compose up -d\` then.`,
+        ? `${what} that is always restarted: Docker also starts it again after a reboot or its own restart, unless it was stopped.`
+        : `${what} with @restart ${restart}: Docker keeps that while it runs, and does not start the process again after a reboot or its own restart. Run \`bash control.sh start\` then.`,
     );
     if (process.port !== undefined) {
       if (u.freePort !== undefined) {
@@ -1100,7 +1192,7 @@ function unexpressedMd(platform: string, ps: readonly Project[]): string {
 
 /**
  * Every file of the Compose tree for `root` under `settings`: per project `compose.yaml`,
- * `compose.test.yaml` when its environment is a throwaway test one, `deploy.sh`, `README.md`, and when it starts a database or cache `provision.sh` with a copy of each
+ * `compose.test.yaml` when its environment is a throwaway test one, `deploy.sh`, `control.sh` when it runs an app, `README.md`, and when it starts a database or cache `provision.sh` with a copy of each
  * database's provisioning script; per platform `unexpressed.md`. Empty when no target's platform
  * names the compose emitter. Throws one {@link ComposeError} listing every clash of every project
  * (two services sharing a name, two projects sharing a directory, one variable given two values),
@@ -1115,6 +1207,7 @@ export function composeTree(root: MetaRoot, settings: Settings, project = "."): 
   const scripts = new Map(provisioningSql(root, contract).map((s) => [s.resource, s] as const));
   const files: ComposeFile[] = [];
   for (const p of ps) {
+    checkNames(p);
     files.push({ path: `${p.dir}/compose.yaml`, content: composeYaml(p, settings, "standing") });
     if (throwawayTest(p)) files.push({ path: `${p.dir}/${COMPOSE_TEST_FILE}`, content: composeYaml(p, settings, "test") });
     const sh = provisionSh(p, root, scripts);
@@ -1126,6 +1219,7 @@ export function composeTree(root: MetaRoot, settings: Settings, project = "."): 
       }
     }
     files.push({ path: `${p.dir}/deploy.sh`, content: deploySh(p, sh !== undefined, send, project) });
+    if (controlled(p).length > 0) files.push({ path: `${p.dir}/${FILE_CONTROL}`, content: controlSh(p) });
     collectFacts(p, settings, estate.resources);
     files.push({ path: `${p.dir}/README.md`, content: readme(p, settings, sh !== undefined, send) });
   }

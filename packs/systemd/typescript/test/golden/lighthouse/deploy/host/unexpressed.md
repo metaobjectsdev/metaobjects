@@ -8,7 +8,7 @@ What the model and .metaobjects/settings.json say that these files do not carry,
 
 - app.service Beacon.api reads DB_PASSWORD from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
 - app.service Beacon.api is public, and nothing here gives it a public address or a certificate. Point a reverse proxy or a tunnel at its port by hand.
-- app.service Beacon.api asks for 5 seconds in which the old process and the new one both run. One unit runs one process, so the old one stops first, with that long to finish its requests, and the port is closed until the new one listens.
+- app.service Beacon.api is given 5 seconds to finish when it is replaced. One unit runs one process, so the old one stops first, with that long to finish what it has in hand, and the port is closed until the new one listens.
 - app.service Beacon.api has a process, worker, with no @port and @healthPath: a deployment checks only that it stays up for 5 seconds. Declare both to have its answer checked.
 - resource.rdb Beacon.db is database beacon_db in the PostgreSQL cluster already on the host (port 5432, administrator postgres); its provision.sh creates what is missing of its roles, schemas and grants and never touches another database. Nothing here installs or configures PostgreSQL: its pg_hba.conf has to accept a password login from 127.0.0.1, and the cluster is backed up by whoever runs it. The database alone is dumped before each migration.
 - Login beacon_migrator of Beacon.db: no app on this host runs as it, so provision.sh does not set its password (key `BEACON_MIGRATOR_DB_PASSWORD`, store vault (openbao, address https://bao.lighthouse.example, mount beacon/)). Set it by hand: psql -p 5432 -U postgres -c '\password beacon_migrator'.
@@ -17,7 +17,7 @@ What the model and .metaobjects/settings.json say that these files do not carry,
 
 - app.service Beacon.api reads DB_PASSWORD from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
 - app.service Beacon.api is public, and nothing here gives it a public address or a certificate. Point a reverse proxy or a tunnel at its port by hand.
-- app.service Beacon.api asks for 5 seconds in which the old process and the new one both run. One unit runs one process, so the old one stops first, with that long to finish its requests, and the port is closed until the new one listens.
+- app.service Beacon.api is given 5 seconds to finish when it is replaced. One unit runs one process, so the old one stops first, with that long to finish what it has in hand, and the port is closed until the new one listens.
 - app.service Beacon.api has a process, worker, with no @port and @healthPath: a deployment checks only that it stays up for 5 seconds. Declare both to have its answer checked.
 - app.job Beacon.tidy reads DB_PASSWORD from app.env on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.
 - app.job Beacon.reindex has no schedule, so nothing starts it. Run it by hand: systemctl start beacon-production-reindex.service.
