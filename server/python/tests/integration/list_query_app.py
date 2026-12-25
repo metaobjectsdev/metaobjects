@@ -13,6 +13,7 @@ from types import ModuleType
 from metaobjects import MetaDataLoader
 from metaobjects.codegen.generators.entity_model import render_entity_model
 from metaobjects.codegen.generators.filter_allowlist_generator import render_filter_allowlist
+from metaobjects.codegen.generators.report_export_generator import ReportExportGenerator
 from metaobjects.codegen.generators.router_generator import render_router
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.shared.base_types import TYPE_OBJECT
@@ -26,7 +27,14 @@ def fixture_dir(*parts: str) -> Path:
     raise RuntimeError(f"fixtures/{'/'.join(parts)} not found above {__file__}")
 
 
-def generated_router(meta_json: Path, entity_name: str, *, sort: str = "all") -> ModuleType:
+def generated_router(
+    meta_json: Path,
+    entity_name: str,
+    *,
+    sort: str = "all",
+    report_export: bool = False,
+    max_rows: int = 100_000,
+) -> ModuleType:
     with tempfile.TemporaryDirectory(prefix="listq-meta-") as tmp:
         shutil.copy(meta_json, Path(tmp) / "meta.json")
         result = MetaDataLoader.from_directory(tmp)
@@ -40,12 +48,16 @@ def generated_router(meta_json: Path, entity_name: str, *, sort: str = "all") ->
     package = f"genlist_{uuid.uuid4().hex[:8]}"
     root = Path(tempfile.mkdtemp(prefix="listq-gen-"))
     (root / package).mkdir()
-    sources = {
+    sources: dict[str, str | None] = {
         "__init__.py": "",
         f"{snake}_filter_allowlist.py": render_filter_allowlist(entity),
         f"{entity_name}.py": render_entity_model(entity),
-        f"{snake}_router.py": render_router(entity, sort=sort),
+        f"{snake}_router.py": render_router(entity, sort=sort, report_export=report_export),
     }
+    if report_export:
+        exp = ReportExportGenerator(max_rows=max_rows)
+        sources["report_export_writer.py"] = exp.render_writer()
+        sources[f"{snake}_export.py"] = exp.render_report(entity)
     for name, source in sources.items():
         assert source is not None, name
         (root / package / name).write_text(source)

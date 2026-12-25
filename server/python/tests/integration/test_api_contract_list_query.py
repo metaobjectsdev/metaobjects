@@ -8,8 +8,10 @@ whole parsed query (``list_query`` / ``count_query``) and renders it with
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterator
 from typing import Any
+from urllib.parse import quote
 
 import pg8000.dbapi
 import pytest
@@ -29,6 +31,7 @@ _SEED = json.loads((_CORPUS / "seed.json").read_text())["rows"]
 _SCENARIOS = [yaml.safe_load(p.read_text()) for p in sorted((_CORPUS / "scenarios").glob("*.yaml"))]
 
 _NAMES = ("id", "name", "sku", "category", "stock", "notes")
+_NON_NULL = frozenset({"id", "name", "sku", "category", "stock"})
 _COLUMNS = {n: n for n in _NAMES}
 _SELECT = "SELECT " + ", ".join(f'"{n}"' for n in _NAMES) + ' FROM "parts"'
 
@@ -61,15 +64,14 @@ class PartRepository:
         )
 
     def list_query(self, query: ListQuery) -> list[dict[str, Any]]:
-        sql = render_list_sql(query, _COLUMNS)
-        order = sql.order_by or ' ORDER BY "id"'
+        sql = render_list_sql(query, _COLUMNS, identity=("id",), non_null_fields=_NON_NULL)
         return self._rows(
-            f"{_SELECT}{sql.where}{order} LIMIT %s OFFSET %s",
+            f"{_SELECT}{sql.where}{sql.order_by} LIMIT %s OFFSET %s",
             [*sql.params, query.limit, query.offset],
         )
 
     def count_query(self, query: ListQuery) -> int:
-        sql = render_list_sql(query, _COLUMNS)
+        sql = render_list_sql(query, _COLUMNS, include_after=False)
         cursor = self._connection.cursor()
         cursor.execute(f'SELECT COUNT(*) FROM "parts"{sql.where}', sql.params)
         return int(cursor.fetchone()[0])
@@ -111,7 +113,7 @@ class PartRepository:
 
 @pytest.fixture(scope="module")
 def served() -> Iterator[tuple[TestClient, PartRepository]]:
-    router = generated_router(_CORPUS / "meta.json", "Part")
+    router = generated_router(_CORPUS / "meta.json", "Part", report_export=True, max_rows=60)
     with PostgresContainer() as container:
         info = container.info()
         connection = pg8000.dbapi.connect(
@@ -136,14 +138,20 @@ def test_list_query_scenario(
 ) -> None:
     client, repository = served
     repository.reset()
+    captured: dict[str, str] = {}
     for request in scenario["requests"]:
+        path = re.sub(
+            r"\{\{([^}]+)\}\}",
+            lambda m: quote(captured[m.group(1)], safe=""),
+            str(request["path"]),
+        )
         kwargs: dict[str, Any] = {}
         if request.get("body") is not None:
             kwargs["json"] = request["body"]
         if request.get("rawBody") is not None:
             kwargs["content"] = request["rawBody"]
             kwargs["headers"] = {"content-type": "application/json"}
-        response = client.request(request["method"], request["path"], **kwargs)
+        response = client.request(request["method"], path, **kwargs)
         try:
             body = api_contract_assertions.parse_body(response.text) if response.text else None
         except json.JSONDecodeError:
@@ -155,4 +163,10 @@ def test_list_query_scenario(
             expect_body=request["expect"].get("body"),
             status=response.status_code,
             body=body,
+            raw_text=response.text,
+            headers=dict(response.headers),
+            expect_headers=request["expect"].get("headers"),
         )
+        for field_name, var_name in (request.get("capture") or {}).items():
+            assert isinstance(body, dict) and isinstance(body.get(field_name), str)
+            captured[var_name] = body[field_name]

@@ -43,7 +43,10 @@ from metaobjects.codegen.runtime.list_query import (
     ListQueryRefusal,
     ListRules,
     SortRule,
+    encode_marker,
     filter_rules,
+    list_page_body,
+    no_identity_refusal,
     parse_integer_id,
     parse_list_query,
     repository_count,
@@ -134,6 +137,7 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({
 })
 
 
+_IDENTITY: tuple[str, ...] = ("id",)
 _LIST_RULES = ListRules(
     filters=filter_rules(
         AUTH_FILTER_OPS_BY_FIELD,
@@ -229,6 +233,9 @@ def list_auths_bridge(
     sort: str | None = Query(None),
     search: str | None = Query(None),
     with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
     try:
         query = parse_list_query(request.url.query, _LIST_RULES)
@@ -240,18 +247,30 @@ def list_auths_bridge(
         )
     actual_limit = query.limit if query.limit is not None else 50
     actual_offset = query.offset or 0
-    rows = repository_rows(
-        repo,
-        query,
-        actual_limit,
-        actual_offset,
-        _legacy_args,
-        "Bridge",
+    if (query.with_next or query.after is not None) and not _IDENTITY:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
+    needs_peek = query.with_more or query.with_next or query.after is not None
+    fetch_limit = actual_limit + 1 if needs_peek else actual_limit
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args, "Bridge")
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    has_more = len(rows) > actual_limit if needs_peek else False
+    if needs_peek:
+        rows = rows[:actual_limit]
+    has_next = query.with_next or query.after is not None
+    next_marker = encode_marker(rows[-1], query.sort, _IDENTITY) if has_next and has_more and rows else None
+    total = repository_count(repo, query, _legacy_args, "Bridge") if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+        has_next=has_next,
+        next_marker=next_marker,
     )
-    if with_count == "1":
-        total = repository_count(repo, query, _legacy_args, "Bridge")
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
 
 
 @router.post("/bridge", status_code=status.HTTP_201_CREATED)
@@ -393,6 +412,9 @@ def list_auths_coupon(
     sort: str | None = Query(None),
     search: str | None = Query(None),
     with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
     try:
         query = parse_list_query(request.url.query, _LIST_RULES)
@@ -404,18 +426,30 @@ def list_auths_coupon(
         )
     actual_limit = query.limit if query.limit is not None else 50
     actual_offset = query.offset or 0
-    rows = repository_rows(
-        repo,
-        query,
-        actual_limit,
-        actual_offset,
-        _legacy_args,
-        "Coupon",
+    if (query.with_next or query.after is not None) and not _IDENTITY:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
+    needs_peek = query.with_more or query.with_next or query.after is not None
+    fetch_limit = actual_limit + 1 if needs_peek else actual_limit
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args, "Coupon")
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    has_more = len(rows) > actual_limit if needs_peek else False
+    if needs_peek:
+        rows = rows[:actual_limit]
+    has_next = query.with_next or query.after is not None
+    next_marker = encode_marker(rows[-1], query.sort, _IDENTITY) if has_next and has_more and rows else None
+    total = repository_count(repo, query, _legacy_args, "Coupon") if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+        has_next=has_next,
+        next_marker=next_marker,
     )
-    if with_count == "1":
-        total = repository_count(repo, query, _legacy_args, "Coupon")
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
 
 
 @router.post("/coupon", status_code=status.HTTP_201_CREATED)
@@ -557,6 +591,9 @@ def list_auths_permit(
     sort: str | None = Query(None),
     search: str | None = Query(None),
     with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
     try:
         query = parse_list_query(request.url.query, _LIST_RULES)
@@ -568,18 +605,30 @@ def list_auths_permit(
         )
     actual_limit = query.limit if query.limit is not None else 50
     actual_offset = query.offset or 0
-    rows = repository_rows(
-        repo,
-        query,
-        actual_limit,
-        actual_offset,
-        _legacy_args,
-        "Permit",
+    if (query.with_next or query.after is not None) and not _IDENTITY:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
+    needs_peek = query.with_more or query.with_next or query.after is not None
+    fetch_limit = actual_limit + 1 if needs_peek else actual_limit
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args, "Permit")
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    has_more = len(rows) > actual_limit if needs_peek else False
+    if needs_peek:
+        rows = rows[:actual_limit]
+    has_next = query.with_next or query.after is not None
+    next_marker = encode_marker(rows[-1], query.sort, _IDENTITY) if has_next and has_more and rows else None
+    total = repository_count(repo, query, _legacy_args, "Permit") if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+        has_next=has_next,
+        next_marker=next_marker,
     )
-    if with_count == "1":
-        total = repository_count(repo, query, _legacy_args, "Permit")
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
 
 
 @router.post("/permit", status_code=status.HTTP_201_CREATED)
@@ -721,6 +770,9 @@ def list_auths_referral(
     sort: str | None = Query(None),
     search: str | None = Query(None),
     with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
     try:
         query = parse_list_query(request.url.query, _LIST_RULES)
@@ -732,18 +784,30 @@ def list_auths_referral(
         )
     actual_limit = query.limit if query.limit is not None else 50
     actual_offset = query.offset or 0
-    rows = repository_rows(
-        repo,
-        query,
-        actual_limit,
-        actual_offset,
-        _legacy_args,
-        "Referral",
+    if (query.with_next or query.after is not None) and not _IDENTITY:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
+    needs_peek = query.with_more or query.with_next or query.after is not None
+    fetch_limit = actual_limit + 1 if needs_peek else actual_limit
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args, "Referral")
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    has_more = len(rows) > actual_limit if needs_peek else False
+    if needs_peek:
+        rows = rows[:actual_limit]
+    has_next = query.with_next or query.after is not None
+    next_marker = encode_marker(rows[-1], query.sort, _IDENTITY) if has_next and has_more and rows else None
+    total = repository_count(repo, query, _legacy_args, "Referral") if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+        has_next=has_next,
+        next_marker=next_marker,
     )
-    if with_count == "1":
-        total = repository_count(repo, query, _legacy_args, "Referral")
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
 
 
 @router.post("/referral", status_code=status.HTTP_201_CREATED)
@@ -937,6 +1001,9 @@ def list_auths(
     sort: str | None = Query(None),
     search: str | None = Query(None),
     with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
     try:
         query = parse_list_query(request.url.query, _LIST_RULES)
@@ -948,11 +1015,30 @@ def list_auths(
         )
     actual_limit = query.limit if query.limit is not None else 50
     actual_offset = query.offset or 0
-    rows = repository_rows(repo, query, actual_limit, actual_offset, _legacy_args, None)
-    if with_count == "1":
-        total = repository_count(repo, query, _legacy_args, None)
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
+    if (query.with_next or query.after is not None) and not _IDENTITY:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
+    needs_peek = query.with_more or query.with_next or query.after is not None
+    fetch_limit = actual_limit + 1 if needs_peek else actual_limit
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args, None)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    has_more = len(rows) > actual_limit if needs_peek else False
+    if needs_peek:
+        rows = rows[:actual_limit]
+    has_next = query.with_next or query.after is not None
+    next_marker = encode_marker(rows[-1], query.sort, _IDENTITY) if has_next and has_more and rows else None
+    total = repository_count(repo, query, _legacy_args, None) if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+        has_next=has_next,
+        next_marker=next_marker,
+    )
 
 
 @router.get("/{auth_id}")

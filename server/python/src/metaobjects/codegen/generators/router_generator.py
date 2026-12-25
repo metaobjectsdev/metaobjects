@@ -1141,6 +1141,9 @@ _LIST_QUERY_PARAMS: tuple[str, ...] = (
     "sort: str | None = Query(None)",
     "search: str | None = Query(None)",
     'with_count: str | None = Query(None, alias="withCount")',
+    'with_more: str | None = Query(None, alias="withMore")',
+    'with_next: str | None = Query(None, alias="withNext")',
+    "after: str | None = Query(None)",
 )
 
 
@@ -1182,8 +1185,9 @@ def _pk_bits(entity: MetaObject) -> dict[str, int]:
 def _use_list_imports(w: PyWriter, scope: ModuleScope, pk_type: str) -> None:
     """The ``list_query`` runtime names a router with a list route uses."""
     names = [
-        "FilterRule", "ListQuery", "ListQueryRefusal", "ListRules", "SortRule", "filter_rules",
-        "parse_list_query", "repository_count", "repository_rows", "simple_leaves",
+        "FilterRule", "ListQuery", "ListQueryRefusal", "ListRules", "SortRule", "encode_marker",
+        "filter_rules", "list_page_body", "no_identity_refusal", "parse_list_query",
+        "repository_count", "repository_rows", "simple_leaves",
     ]
     if pk_type == "int":
         names.append("parse_integer_id")
@@ -1236,11 +1240,44 @@ def _declared_sortable(f: MetaField) -> bool:
     return sortable in (True, "true")
 
 
+def _identity_fields(entity: MetaObject, *, writable: bool) -> tuple[str, ...]:
+    """Primary identity field names on *entity* (for keyset tie-breaks and markers), or ``()``."""
+    if entity.sub_type == OBJECT_SUBTYPE_REPORT:
+        return ()
+    primary = entity.primary_identity()
+    if primary is None:
+        return ("id",) if writable else ()
+    raw_fields = primary.get_meta_attr("fields")
+    names: list[str] = []
+    if isinstance(raw_fields, (list, tuple)):
+        names = [str(f).strip() for f in raw_fields if str(f).strip()]
+    elif isinstance(raw_fields, str) and raw_fields.strip():
+        names = [p.strip() for p in raw_fields.split(",") if p.strip()]
+    entity_fields = list(entity.fields())
+    by_name = {f.name for f in entity_fields}
+    resolved: list[str] = []
+    for n in names:
+        if n in by_name:
+            resolved.append(n)
+            continue
+        ext = next((f.name for f in entity_fields if (f.super_ref or "").endswith(f".{n}")), None)
+        if ext is not None:
+            resolved.append(ext)
+    if not resolved and writable:
+        return ("id",)
+    return tuple(resolved)
+
+
 def _write_list_support(
-    w: PyWriter, entities: list[MetaObject], ops_const: str, sort_field_nodes: list[MetaField]
+    w: PyWriter,
+    entities: list[MetaObject],
+    ops_const: str,
+    sort_field_nodes: list[MetaField],
+    identity: tuple[str, ...] = (),
 ) -> None:
-    """``_LIST_RULES`` (the parser's allowlist) and ``_legacy_args`` (the ``list()`` /
-    ``count()`` arguments). *entities* is the table's objects: one, or a whole hierarchy."""
+    """``_LIST_RULES`` (the parser's allowlist), ``_IDENTITY`` (primary key fields) and
+    ``_legacy_args`` (the ``list()`` / ``count()`` arguments). *entities* is the table's
+    objects: one, or a whole hierarchy."""
     fields = [f for e in entities for f in e.fields()]
     credentials = {f.name for f in fields if is_credential_field(f)}
     specs: dict[str, Piece | None] = {}
@@ -1254,6 +1291,10 @@ def _write_list_support(
         rule = [str_lit(order)] if order == "desc" else []
         sorts.append((str_lit(f.name), call("SortRule", rule)))
     w.gap()
+    id_lit = (
+        "(" + ", ".join(str_lit(n) for n in identity) + ("," if len(identity) == 1 else "") + ")"
+    )
+    w.line(f"_IDENTITY: tuple[str, ...] = {id_lit}")
     w.line("_LIST_RULES = ", call("ListRules", [
         ["filters=", call("filter_rules", [ops_const, spec_map])],
         ["sort=", mapping(sorts)],
@@ -1346,23 +1387,107 @@ def _write_report_paging(w: PyWriter) -> None:
     )
 
 
+def _write_list_page_fetch_and_return(
+    w: PyWriter,
+    repo_var: str,
+    total_expr: str,
+    scope_arg: str = "",
+) -> None:
+    """Fetch a list page (reading one row past the limit when ``withMore`` / ``withNext`` /
+    ``after`` is set), compute ``more`` / ``next``, and return the bare array or additive
+    ``{rows, total?, more?, next?}`` envelope."""
+    extra = f", {scope_arg}" if scope_arg else ""
+    w.text(f"""
+        if (query.with_next or query.after is not None) and not _IDENTITY:
+            return JSONResponse(
+                status_code=400,
+                content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+            )
+        needs_peek = query.with_more or query.with_next or query.after is not None
+        fetch_limit = actual_limit + 1 if needs_peek else actual_limit
+        try:
+            rows = repository_rows({repo_var}, query, fetch_limit, actual_offset, _legacy_args{extra})
+        except ListQueryRefusal as exc:
+            return JSONResponse(status_code=400, content=exc.body)
+        has_more = len(rows) > actual_limit if needs_peek else False
+        if needs_peek:
+            rows = rows[:actual_limit]
+        has_next = query.with_next or query.after is not None
+        next_marker = encode_marker(rows[-1], query.sort, _IDENTITY) if has_next and has_more and rows else None
+        total = {total_expr} if with_count == "1" else None
+        return list_page_body(
+            render_wire(rows, _WIRE),
+            total=total,
+            more=has_more if query.with_more else None,
+            has_next=has_next,
+            next_marker=next_marker,
+        )
+    """)
+
+
+def _write_entity_export_branch(
+    w: PyWriter,
+    plural: str,
+    repo_var: str = "repo",
+    scope_arg: str = "",
+) -> None:
+    """The ``?format=csv`` branch of an entity or projection list route when ``report-export``
+    is wired."""
+    extra = f", {scope_arg}" if scope_arg else ""
+    w.text(f"""
+        fmt = requested_format(request.query_params)
+        if fmt is not None:
+            if fmt not in ENTITY_EXPORT_FORMATS:
+                return JSONResponse(status_code=400, content=invalid_format_envelope(ENTITY_EXPORT_FORMATS))
+            if is_truthy_flag(with_count):
+                return JSONResponse(status_code=400, content=export_with_count_envelope())
+            paging_err = export_paging_refusal(request.query_params)
+            if paging_err is not None:
+                return JSONResponse(status_code=400, content=paging_err)
+            try:
+                query = parse_list_query(request.url.query, _LIST_RULES)
+            except ListQueryRefusal as exc:
+                return JSONResponse(status_code=400, content=exc.body)
+            if query.limit is not None and query.limit > EXPORT_MAX_ROWS:
+                return JSONResponse(status_code=400, content=export_too_large_envelope(EXPORT_MAX_ROWS))
+            fetch_limit = query.limit if query.limit is not None else EXPORT_MAX_ROWS + 1
+            rows = repository_rows({repo_var}, query, fetch_limit, query.offset or 0, _legacy_args{extra})
+            if query.limit is None and len(rows) > EXPORT_MAX_ROWS:
+                return JSONResponse(status_code=400, content=export_too_large_envelope(EXPORT_MAX_ROWS))
+            data = jsonable_encoder(render_wire(rows, _WIRE))
+            headers = {{"Content-Disposition": content_disposition("{plural}", fmt)}}
+            return Response(content=export_csv(data), media_type=EXPORT_CONTENT_TYPES[fmt], headers=headers)
+    """)
+
+
 def _write_report_fetch(w: PyWriter) -> None:
     w.text("""
+        if query.with_next or query.after is not None:
+            return JSONResponse(
+                status_code=400,
+                content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+            )
         # With no limit the repository is asked for one row past the cap, so the
         # refusal comes before any body is written.
-        fetch_limit = requested_limit if requested_limit is not None else max_rows + 1
+        peek = query.with_more and requested_limit is not None
+        fetch_limit = (requested_limit + 1 if peek else requested_limit) if requested_limit is not None else max_rows + 1
         rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
         if requested_limit is None and len(rows) > max_rows:
             return too_large
+        has_more = (len(rows) > requested_limit) if (peek and requested_limit is not None) else False
+        if peek and requested_limit is not None:
+            rows = rows[:requested_limit]
     """)
 
 
 def _write_with_count_return(w: PyWriter, total: str) -> None:
     w.text(f"""
-        if with_count == "1":
-            total = {total}
-            return {{"rows": render_wire(rows, _WIRE), "total": total}}
-        return render_wire(rows, _WIRE)
+        total = {total} if with_count == "1" else None
+        return list_page_body(
+            render_wire(rows, _WIRE),
+            total=total,
+            more=has_more if query.with_more else None,
+        )
     """)
 
 
@@ -1413,6 +1538,9 @@ def _report_list_params(repo_class: str, *, policy_class: str | None = None) -> 
         "offset: str | None = Query(None)",
         "sort: str | None = Query(None)",
         'with_count: str | None = Query(None, alias="withCount")',
+        'with_more: str | None = Query(None, alias="withMore")',
+        'with_next: str | None = Query(None, alias="withNext")',
+        "after: str | None = Query(None)",
     ]
 
 
@@ -1506,10 +1634,10 @@ class RouterGenerator:
         if sort not in SORT_MODES:
             raise ValueError(f"routes: sort must be one of {', '.join(SORT_MODES)}, got {sort!r}")
         self.sort = sort
-        """*report_max_rows* is the row cap of a served report's list route: with no ``limit``
-        the route answers every row up to it, and one more row (or a ``limit`` above it) is
-        ``400 {"error": "report_too_large", "maxRows": N}``. Reports only; an entity's list
-        keeps its paging."""
+        # *report_max_rows* is the row cap of a served report's list route: with no `limit`
+        # the route answers every row up to it, and one more row (or a `limit` above it) is
+        # 400 {"error": "report_too_large", "maxRows": N}. Reports only; an entity's list
+        # keeps its paging.
         self.report_max_rows = report_max_rows
 
     def _sorted_by(self, entity: MetaObject, fields: list[MetaField]) -> list[MetaField]:
@@ -1607,6 +1735,9 @@ class RouterGenerator:
                     return JSONResponse(status_code=400, content=invalid_format_envelope())
                 if fmt != "json" and is_truthy_flag(with_count):
                     return JSONResponse(status_code=400, content=export_with_count_envelope())
+                paging_err = export_paging_refusal(request.query_params)
+                if paging_err is not None:
+                    return JSONResponse(status_code=400, content=paging_err)
                 max_rows = EXPORT_MAX_ROWS
                 too_large = JSONResponse(
                     status_code=400, content=export_too_large_envelope(max_rows)
@@ -1639,10 +1770,12 @@ class RouterGenerator:
                 return Response(
                     content=body, media_type=EXPORT_CONTENT_TYPES[fmt], headers=headers
                 )
-            if counted:
-                total = repository_count(repo, query, _legacy_args)
-                return {{"rows": render_wire(rows, _WIRE), "total": total}}
-            return render_wire(rows, _WIRE)
+            total = repository_count(repo, query, _legacy_args) if counted else None
+            return list_page_body(
+                render_wire(rows, _WIRE),
+                total=total,
+                more=has_more if query.with_more else None,
+            )
         """)
         w.dedent()
 
@@ -1726,10 +1859,11 @@ class RouterGenerator:
                 "Any", '@router.get("")',
             )
             _write_guard_check(w, permission)
+            if report_export:
+                _write_entity_export_branch(w, plural)
             _write_list_query_parse(w)
             _write_list_limit(w, pagination)
-            w.line("rows = repository_rows(repo, query, actual_limit, actual_offset, _legacy_args)")
-            _write_with_count_return(w, "repository_count(repo, query, _legacy_args)")
+            _write_list_page_fetch_and_return(w, "repo", "repository_count(repo, query, _legacy_args)")
             w.dedent()
             return
         if name == "get":
@@ -1937,16 +2071,19 @@ class RouterGenerator:
         ops_const: str,
         repo_var: str = "repo",
         pagination: ApiPagination | None = None,
+        plural: str = "",
+        report_export: bool = False,
     ) -> None:
         """The shared list-handler body. *subtype_expr* is the Python literal threaded as
         the discriminator scope: ``None`` for the polymorphic base, or a quoted
         ``@discriminatorValue`` for a per-subtype route."""
+        if report_export and plural:
+            _write_entity_export_branch(w, plural, repo_var=repo_var, scope_arg=subtype_expr)
         _write_list_query_parse(w)
         _write_list_limit(w, pagination)
-        w.line("rows = ", call("repository_rows", [
-            repo_var, "query", "actual_limit", "actual_offset", "_legacy_args", subtype_expr,
-        ]))
-        _write_with_count_return(w, f"repository_count({repo_var}, query, _legacy_args, {subtype_expr})")
+        _write_list_page_fetch_and_return(
+            w, repo_var, f"repository_count({repo_var}, query, _legacy_args, {subtype_expr})", subtype_expr
+        )
 
     def _render_tph_router(
         self,
@@ -1958,6 +2095,7 @@ class RouterGenerator:
         api_prefix: str = DEFAULT_API_PREFIX,
         scope: ModuleScope = ModuleScope(),
         api: ApiSettings | None = None,
+        report_export: bool = False,
     ) -> str:
         """FR-017 TPH: emit the discriminator base's router — a polymorphic collection
         at the base path + a full per-subtype CRUD set at /<base>/<segment>. The repo
@@ -2068,6 +2206,17 @@ class RouterGenerator:
             w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports,
             redacts=redact_as is not None, pk_type=pk_type,
         )
+        if report_export:
+            w.use("jsonable_encoder", "fastapi.encoders")
+            for name in (
+                "ENTITY_EXPORT_FORMATS", "EXPORT_CONTENT_TYPES", "content_disposition",
+                "export_paging_refusal", "export_too_large_envelope",
+                "export_with_count_envelope", "invalid_format_envelope", "is_truthy_flag",
+                "requested_format",
+            ):
+                w.use(name, _runtime_module(EXPORT_RUNTIME_MODULE, scope))
+            use_import(w, import_line(scope.sibling(scope.pkg, f"{snake}_export"), "export_csv"))
+            use_import(w, import_line(scope.root(EXPORT_WRITER_MODULE), "EXPORT_MAX_ROWS"))
         if policy_class is not None:
             _use_guard_imports(w, scope, policy_class)
         use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), ops_const))
@@ -2099,7 +2248,10 @@ class RouterGenerator:
         if reject:
             _write_known_fields(w, hierarchy)
         _write_denied_const(w, denied_names)
-        _write_list_support(w, hierarchy, ops_const, self._sorted_by(entity, sort_field_nodes))
+        _write_list_support(
+            w, hierarchy, ops_const, self._sorted_by(entity, sort_field_nodes),
+            _identity_fields(entity, writable=True),
+        )
         # Subtype-keyed repository Protocol (None == the polymorphic base).
         w.gap()
         w.open(f"class {repo_class}(Protocol):")
@@ -2159,7 +2311,9 @@ class RouterGenerator:
             item = f'"/{seg}/{{{pk_param}}}"'
             _open_def(w, f"list_{plural}_{sfx}", list_params, "Any", f'@router.get("/{seg}")')
             _write_guard_check(w, crud_permission(st.entity, "list") if guarded else None)
-            self._emit_tph_list_body(w, f'"{val}"', fields_const, ops_const, pagination=page)
+            self._emit_tph_list_body(
+                w, f'"{val}"', fields_const, ops_const, pagination=page, plural=seg, report_export=report_export
+            )
             w.dedent()
 
             _open_def(
@@ -2261,7 +2415,9 @@ class RouterGenerator:
         # --- Polymorphic base routes LAST (so /{id} doesn't shadow /<segment>). ---
         _open_def(w, f"list_{plural}", list_params, "Any", '@router.get("")')
         _write_guard_check(w, crud_permission(entity, "list") if guarded else None)
-        self._emit_tph_list_body(w, "None", fields_const, ops_const, pagination=page)
+        self._emit_tph_list_body(
+            w, "None", fields_const, ops_const, pagination=page, plural=plural, report_export=report_export
+        )
         w.dedent()
         _open_def(w, f"get_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Any", f'@router.get("/{{{pk_param}}}")')
         _write_guard_check(w, crud_permission(entity, "get") if guarded else None)
@@ -2371,7 +2527,8 @@ class RouterGenerator:
             plan = tph_plan_for(entity, object_index)
             if plan is not None:
                 return self._render_tph_router(
-                    entity, plan, object_index, column_naming, wire, api_prefix, scope, api
+                    entity, plan, object_index, column_naming, wire, api_prefix, scope, api,
+                    report_export=report_export,
                 )
 
         m2m: list[M2mDescriptor] = (
@@ -2420,6 +2577,17 @@ class RouterGenerator:
             w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports,
             redacts=redact_as is not None, pk_type=pk_type,
         )
+        if report_export:
+            w.use("jsonable_encoder", "fastapi.encoders")
+            for name in (
+                "ENTITY_EXPORT_FORMATS", "EXPORT_CONTENT_TYPES", "content_disposition",
+                "export_paging_refusal", "export_too_large_envelope",
+                "export_with_count_envelope", "invalid_format_envelope", "is_truthy_flag",
+                "requested_format",
+            ):
+                w.use(name, _runtime_module(EXPORT_RUNTIME_MODULE, scope))
+            use_import(w, import_line(scope.sibling(scope.pkg, f"{snake}_export"), "export_csv"))
+            use_import(w, import_line(scope.root(EXPORT_WRITER_MODULE), "EXPORT_MAX_ROWS"))
         if policy_class is not None:
             _use_guard_imports(w, scope, policy_class)
         use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), ops_const))
@@ -2460,7 +2628,10 @@ class RouterGenerator:
             _write_known_fields(w, [entity])
         denied_names = _denied_names(entity)
         _write_denied_const(w, denied_names)
-        _write_list_support(w, [entity], ops_const, self._sorted_by(entity, sort_field_nodes))
+        _write_list_support(
+            w, [entity], ops_const, self._sorted_by(entity, sort_field_nodes),
+            _identity_fields(entity, writable=True),
+        )
         self._emit_repository_protocol(w, repo_class, m2m, pk_type)
         self._emit_reverse_finders(w, entity)
         w.dedent()
@@ -2487,6 +2658,7 @@ class RouterGenerator:
             denied_strip=_denied_strip_step(denied_names),
             reject_unknown=reject,
             pagination=page,
+            **({"report_export": True} if report_export else {}),
             **_pk_bits(entity),
         )
         for hname in ("list", "get", "create", "update", "delete"):
@@ -2600,8 +2772,8 @@ class RouterGenerator:
         item_route = has_item_route(entity)
         is_report = entity.sub_type == OBJECT_SUBTYPE_REPORT
         noun = "report" if is_report else "projection"
-        # Only a served report can export, and only when a `report-export` generator is wired.
-        export = report_export and is_report
+        # Both reports (csv|json|xml) and projections (csv) export when `report-export` is wired.
+        export = report_export
         pk = _pk_py_type(entity) if item_route else None
         pk_type = pk.expr if pk is not None else ""
         repo_class = f"{short_name}Repository"
@@ -2646,11 +2818,22 @@ class RouterGenerator:
         for name in ("coerce_decimal_predicates", "WireOutput", "render_wire"):
             w.use(name, _runtime_module("decimal_wire", scope))
         if export:
-            for name in (
-                "EXPORT_CONTENT_TYPES", "EXPORT_FORMATS", "content_disposition",
-                "export_too_large_envelope", "export_with_count_envelope",
-                "invalid_format_envelope", "is_truthy_flag", "requested_format",
-            ):
+            export_names = (
+                (
+                    "EXPORT_CONTENT_TYPES", "EXPORT_FORMATS", "content_disposition",
+                    "export_paging_refusal", "export_too_large_envelope",
+                    "export_with_count_envelope", "invalid_format_envelope",
+                    "is_truthy_flag", "requested_format",
+                )
+                if is_report
+                else (
+                    "ENTITY_EXPORT_FORMATS", "EXPORT_CONTENT_TYPES", "content_disposition",
+                    "export_paging_refusal", "export_too_large_envelope",
+                    "export_with_count_envelope", "invalid_format_envelope",
+                    "is_truthy_flag", "requested_format",
+                )
+            )
+            for name in export_names:
                 w.use(name, _runtime_module(EXPORT_RUNTIME_MODULE, scope))
         w.use("FilterPredicate", _runtime_module("filter_parser", scope))
         _use_list_imports(w, scope, pk_type)
@@ -2658,7 +2841,10 @@ class RouterGenerator:
             _use_guard_imports(w, scope, policy_class)
         use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), ops_const))
         if export:
-            use_import(w, import_line(scope.sibling(scope.pkg, f"{snake}_export"), "export_csv", "export_xml"))
+            if is_report:
+                use_import(w, import_line(scope.sibling(scope.pkg, f"{snake}_export"), "export_csv", "export_xml"))
+            else:
+                use_import(w, import_line(scope.sibling(scope.pkg, f"{snake}_export"), "export_csv"))
             use_import(w, import_line(scope.root(EXPORT_WRITER_MODULE), "EXPORT_MAX_ROWS"))
         w.line(f'router = APIRouter(prefix="{api_prefix}/{plural}", tags=["{plural}"])')
         _write_sort_clause_type(w)
@@ -2667,7 +2853,10 @@ class RouterGenerator:
         _write_duration_fields(w, [entity], wire, scope)
         refuse_sent_secrets(f'"{short_name}"', [entity])
         _write_wire(w, [entity], wire, scope)
-        _write_list_support(w, [entity], ops_const, self._sorted_by(entity, sort_field_nodes))
+        _write_list_support(
+            w, [entity], ops_const, self._sorted_by(entity, sort_field_nodes),
+            _identity_fields(entity, writable=False),
+        )
         w.gap()
         w.open(f"class {repo_class}(Protocol):")
         w.doc(
@@ -2777,12 +2966,13 @@ def render_router(
     api_prefix: str = DEFAULT_API_PREFIX,
     *,
     sort: str = SORT_ALL_SCALARS,
+    report_export: bool = False,
 ) -> str | None:
     """Module-level back-compat wrapper. Delegates to a default
     :class:`RouterGenerator` instance so existing callers (and tests) are
     unaffected. Subclass :class:`RouterGenerator` to customize."""
     return RouterGenerator(sort=sort).render_router(
-        entity, object_index, column_naming, api_prefix=api_prefix
+        entity, object_index, column_naming, report_export=report_export, api_prefix=api_prefix
     )
 
 

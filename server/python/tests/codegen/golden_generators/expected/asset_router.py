@@ -44,8 +44,11 @@ from metaobjects.codegen.runtime.list_query import (
     ListQueryRefusal,
     ListRules,
     SortRule,
+    encode_marker,
     filter_rules,
     is_uuid_text,
+    list_page_body,
+    no_identity_refusal,
     parse_list_query,
     repository_count,
     repository_rows,
@@ -136,6 +139,7 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({
 })
 
 
+_IDENTITY: tuple[str, ...] = ("id",)
 _LIST_RULES = ListRules(
     filters=filter_rules(
         ASSET_FILTER_OPS_BY_FIELD,
@@ -221,6 +225,9 @@ def list_assets(
     sort: str | None = Query(None),
     search: str | None = Query(None),
     with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
     try:
         query = parse_list_query(request.url.query, _LIST_RULES)
@@ -232,11 +239,30 @@ def list_assets(
         )
     actual_limit = query.limit if query.limit is not None else 50
     actual_offset = query.offset or 0
-    rows = repository_rows(repo, query, actual_limit, actual_offset, _legacy_args)
-    if with_count == "1":
-        total = repository_count(repo, query, _legacy_args)
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
+    if (query.with_next or query.after is not None) and not _IDENTITY:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
+    needs_peek = query.with_more or query.with_next or query.after is not None
+    fetch_limit = actual_limit + 1 if needs_peek else actual_limit
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    has_more = len(rows) > actual_limit if needs_peek else False
+    if needs_peek:
+        rows = rows[:actual_limit]
+    has_next = query.with_next or query.after is not None
+    next_marker = encode_marker(rows[-1], query.sort, _IDENTITY) if has_next and has_more and rows else None
+    total = repository_count(repo, query, _legacy_args) if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+        has_next=has_next,
+        next_marker=next_marker,
+    )
 
 
 @router.get("/{asset_id}")

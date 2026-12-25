@@ -122,11 +122,10 @@ def test_per_entity_list_rules_emitted() -> None:
 
 
 def test_with_count_returns_envelope_bare_list_otherwise() -> None:
-    out = _require(_author())
-    # withCount=1 → {"rows": ..., "total": N}
-    assert 'return {"rows": render_wire(rows, _WIRE), "total": total}' in out
-    # default → bare list
-    assert "return render_wire(rows, _WIRE)" in out
+    out = one_line(_require(_author()))
+    # withCount=1 / withMore=1 / withNext=1 / after → list_page_body returns envelope or bare list
+    assert "total = repository_count(repo, query, _legacy_args) if with_count == \"1\" else None" in out
+    assert "return list_page_body(" in out
     assert '"error": "not_found"' in out
     # Every list refusal is the parser's own envelope.
     assert "return JSONResponse(status_code=400, content=exc.body)" in out
@@ -229,7 +228,7 @@ def test_router_list_handler_calls_parse_list_query() -> None:
     assert "return JSONResponse(status_code=400, content=exc.body)" in out
     # Decimal operands of the old list() call are still parsed exactly (W2).
     assert "coerce_decimal_predicates(predicates, _DECIMAL_FIELDS" in out
-    assert "repository_rows(repo, query, actual_limit, actual_offset, _legacy_args)" in out
+    assert "repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)" in out
     assert "repository_count(repo, query, _legacy_args)" in out
     # Repository protocol gains the filters parameter on list + count.
     assert "filters: _list[FilterPredicate]" in out

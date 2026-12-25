@@ -32,7 +32,7 @@ from tests.codegen.layout_helpers import one_line
 REPO = Path(__file__).parents[4]
 FITNESS = REPO / "fixtures" / "persistence-conformance" / "canonical" / "meta.fitness.json"
 API_CONTRACT = REPO / "fixtures" / "api-contract-conformance" / "meta.json"
-RUNTIME_MODULES = ("constraint_errors", "decimal_wire", "filter_parser")
+RUNTIME_MODULES = ("constraint_errors", "decimal_wire", "filter_parser", "list_query", "list_query_sql")
 INSTALLED_RUNTIME = "metaobjects.codegen.runtime"
 
 
@@ -108,6 +108,8 @@ def test_every_runtime_module_is_self_contained() -> None:
         tree = ast.parse(owned.packaged_runtime_path(m).read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
+                if node.level == 1 and node.module in RUNTIME_MODULES:
+                    continue
                 assert node.level == 0 and node.module is not None, (m, node.module)
                 roots = [node.module.split(".")[0]]
             elif isinstance(node, ast.Import):
@@ -295,7 +297,7 @@ def test_owned_router_serves_through_the_local_runtime_and_an_edit_takes_effect(
     try:
         router_mod, client = _serve(tmp_path, pkg)
         # The names the router calls come from the generated package's own copy.
-        assert router_mod.parse_filter.__module__ == f"{pkg}._runtime.filter_parser"
+        assert router_mod.parse_list_query.__module__ == f"{pkg}._runtime.list_query"
         assert router_mod.classify_constraint_error.__module__ == f"{pkg}._runtime.constraint_errors"
 
         ok = client.get("/api/authors?filter[name][eq]=Grace")
@@ -304,18 +306,19 @@ def test_owned_router_serves_through_the_local_runtime_and_an_edit_takes_effect(
 
         bad = client.get("/api/authors?filter[unknown][eq]=x")
         assert bad.status_code == 400
-        assert bad.json() == {"error": "invalid_filter_field", "field": "unknown"}
+        assert bad.json()["error"] == "invalid_filter_field"
+        assert bad.json()["field"] == "unknown"
 
         dup = client.post("/api/authors", json={"name": "Ada", "createdAt": "2026-01-01T00:00:00Z"})
         assert dup.status_code == 409, dup.text
         assert dup.json() == {"error": "constraint_violation", "constraint": "unique"}
 
         # Fix "a helper bug" in the owned copy, without any upstream release.
-        owned_fp = tmp_path / "codegen" / "runtime" / "filter_parser.py"
-        text = owned_fp.read_text(encoding="utf-8")
-        assert text.count('_ERR_FIELD = "invalid_filter_field"') == 1
-        owned_fp.write_text(
-            text.replace('_ERR_FIELD = "invalid_filter_field"', '_ERR_FIELD = "owned_filter_field"'),
+        owned_lq = tmp_path / "codegen" / "runtime" / "list_query.py"
+        text = owned_lq.read_text(encoding="utf-8")
+        assert text.count('ERROR_FILTER_FIELD = "invalid_filter_field"') == 1
+        owned_lq.write_text(
+            text.replace('ERROR_FILTER_FIELD = "invalid_filter_field"', 'ERROR_FILTER_FIELD = "owned_filter_field"'),
             encoding="utf-8",
         )
 
@@ -328,7 +331,8 @@ def test_owned_router_serves_through_the_local_runtime_and_an_edit_takes_effect(
         _, client = _serve(tmp_path, pkg)
         bad = client.get("/api/authors?filter[unknown][eq]=x")
         assert bad.status_code == 400
-        assert bad.json() == {"error": "owned_filter_field", "field": "unknown"}
+        assert bad.json()["error"] == "owned_filter_field"
+        assert bad.json()["field"] == "unknown"
     finally:
         sys.path.remove(str(tmp_path))
         _forget(pkg)
@@ -367,7 +371,15 @@ def test_owned_routes_service_and_service_routes_share_one_runtime_package(tmp_p
     assert main(["eject", "routes", "service", "service-routes"]) == 0
     assert main(["gen"]) == 0
     runtime = sorted(p.name for p in (tmp_path / pkg / "_runtime").glob("*.py"))
-    assert runtime == ["__init__.py", "constraint_errors.py", "decimal_wire.py", "filter_parser.py", "service_runtime.py"]
+    assert runtime == [
+        "__init__.py",
+        "constraint_errors.py",
+        "decimal_wire.py",
+        "filter_parser.py",
+        "list_query.py",
+        "list_query_sql.py",
+        "service_runtime.py",
+    ]
     _block_installed_runtime(monkeypatch)
     monkeypatch.setitem(sys.modules, f"{INSTALLED_RUNTIME}.service_runtime", None)
     monkeypatch.syspath_prepend(str(tmp_path))

@@ -10,10 +10,14 @@ text for decimals, temporals, durations, ids and strings.
 """
 from __future__ import annotations
 
+import base64
 import calendar
 import datetime as _dt
+from decimal import Decimal
+import json
 import math
 import re
+import uuid as _uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field as dc_field, replace
 from typing import Any, Literal
@@ -21,6 +25,7 @@ from urllib.parse import unquote
 
 MAX_NESTING = 5
 MAX_IN_LIST = 100
+MAX_SORT_KEYS = 3
 MAX_SAFE_INTEGER = 9007199254740991
 
 KIND_STRING = "string"
@@ -47,22 +52,41 @@ PARAM_LIMIT = "limit"
 PARAM_OFFSET = "offset"
 PARAM_SEARCH = "search"
 PARAM_WITH_COUNT = "withCount"
+PARAM_WITH_MORE = "withMore"
+PARAM_WITH_NEXT = "withNext"
+PARAM_AFTER = "after"
 RESERVED_PARAMS = frozenset(
-    {PARAM_FILTER, PARAM_SORT, PARAM_LIMIT, PARAM_OFFSET, PARAM_SEARCH, PARAM_WITH_COUNT}
+    {
+        PARAM_FILTER,
+        PARAM_SORT,
+        PARAM_LIMIT,
+        PARAM_OFFSET,
+        PARAM_SEARCH,
+        PARAM_WITH_COUNT,
+        PARAM_WITH_MORE,
+        PARAM_WITH_NEXT,
+        PARAM_AFTER,
+    }
 )
 
 SORT_EXPECTED = "sort=<field>:asc|desc"
+SORT_REPEATED_EXPECTED = "each field at most once"
 PAGINATION_EXPECTED = "a non-negative integer (0 or more)"
+AFTER_EXPECTED = "a marker from this list's `next`, sent with the same sort"
+MARKER_LIMIT_EXPECTED = "an integer of 1 or more when paging with withNext or after"
 
 ERROR_FILTER_FIELD = "invalid_filter_field"
 ERROR_FILTER_OP = "invalid_filter_op"
 ERROR_FILTER_VALUE = "invalid_filter_value"
 ERROR_SORT = "invalid_sort"
+ERROR_SORT_TOO_MANY = "sort.too_many_keys"
 ERROR_BARE_FIELD = "filter.bare_field"
 ERROR_NESTING = "filter.nesting_too_deep"
 ERROR_IN_TOO_LARGE = "filter.in_too_large"
 ERROR_LEADING_WILDCARD = "filter.leading_wildcard_disallowed"
 ERROR_PAGINATION = "pagination.invalid_value"
+ERROR_AFTER_WITH_OFFSET = "pagination.after_with_offset"
+ERROR_NO_IDENTITY = "pagination.no_identity"
 ERROR_INVALID_ID = "invalid_id"
 
 
@@ -150,6 +174,9 @@ class ListQuery:
     sort: tuple[ListSort, ...] = ()
     limit: int | None = None
     offset: int | None = None
+    with_more: bool = False
+    with_next: bool = False
+    after: str | None = None
 
 
 class ListQueryRefusal(ValueError):
@@ -483,7 +510,7 @@ def _page_bound(query: dict[str, Any], param: str) -> int | None:
     raise ListQueryRefusal(ERROR_PAGINATION, param=param, value=text, expected=PAGINATION_EXPECTED)
 
 
-def _sort(spec: str, rules: ListRules) -> ListSort:
+def _sort_key(spec: str, rules: ListRules) -> ListSort:
     name, colon, order_text = spec.partition(":")
     rule = rules.sort.get(name)
     order = (order_text if colon or rule is None else rule.default_order).lower()
@@ -493,6 +520,37 @@ def _sort(spec: str, rules: ListRules) -> ListSort:
         if order == ORDER_DESC:
             return ListSort(name, "desc")
     raise ListQueryRefusal(ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort))
+
+
+def _sorts(spec: str, rules: ListRules) -> tuple[ListSort, ...]:
+    parts = spec.split(",")
+    if len(parts) > MAX_SORT_KEYS:
+        raise ListQueryRefusal(ERROR_SORT_TOO_MANY, limit=MAX_SORT_KEYS)
+    keys: list[ListSort] = []
+    seen: set[str] = set()
+    for part in parts:
+        key = _sort_key(part, rules)
+        if key.field in seen:
+            raise ListQueryRefusal(
+                ERROR_SORT,
+                field=key.field,
+                expected=SORT_REPEATED_EXPECTED,
+                allowed=list(rules.sort),
+            )
+        seen.add(key.field)
+        keys.append(key)
+    return tuple(keys)
+
+
+def broken_marker_refusal(after: Any) -> ListQueryRefusal:
+    """The refusal of an ``after`` that is not a marker of this list under this sort."""
+    value = after if isinstance(after, str) else "<value>"
+    return ListQueryRefusal(ERROR_PAGINATION, param="after", value=value, expected=AFTER_EXPECTED)
+
+
+def no_identity_refusal(param: str) -> ListQueryRefusal:
+    """The refusal of ``withNext`` or ``after`` on a list whose rows have no identity."""
+    return ListQueryRefusal(ERROR_NO_IDENTITY, param=param)
 
 
 def search_fields(rules: ListRules) -> tuple[str, ...]:
@@ -506,7 +564,8 @@ def search_fields(rules: ListRules) -> tuple[str, ...]:
 
 def parse_list_query(raw_query: str, rules: ListRules) -> ListQuery:
     """Parse a raw (still percent-encoded) query string. Refusals are raised in the contract's
-    order: bare fields, ``limit``, ``offset``, the filter depth-first, ``sort``."""
+    order: bare fields, ``limit``, ``offset``, the filter depth-first, ``sort``, ``search``,
+    ``after``."""
     query = _parse_query(raw_query)
     _reject_bare_fields(query, rules)
     limit = _page_bound(query, PARAM_LIMIT)
@@ -514,14 +573,135 @@ def parse_list_query(raw_query: str, rules: ListRules) -> ListQuery:
     tree = query.get(PARAM_FILTER)
     node = _node(tree, rules, 0) if isinstance(tree, dict) else None
     spec = query.get(PARAM_SORT)
-    sort = (_sort(spec, rules),) if isinstance(spec, str) else ()
+    sort = _sorts(spec, rules) if isinstance(spec, str) else ()
     search = None
     term = query.get(PARAM_SEARCH)
     if isinstance(term, str) and term:
         fields = search_fields(rules)
         if fields:
             search = ListSearch(term, fields)
-    return ListQuery(node, search, sort, limit, offset)
+    with_more = query.get(PARAM_WITH_MORE) == "1"
+    with_next = query.get(PARAM_WITH_NEXT) == "1"
+    has_after = PARAM_AFTER in query
+    if (with_next or has_after) and limit == 0:
+        raise ListQueryRefusal(
+            ERROR_PAGINATION, param="limit", value="0", expected=MARKER_LIMIT_EXPECTED
+        )
+    after: str | None = None
+    if has_after:
+        if offset is not None:
+            raise ListQueryRefusal(ERROR_AFTER_WITH_OFFSET)
+        raw_after = query[PARAM_AFTER]
+        if not isinstance(raw_after, str) or raw_after == "":
+            raise broken_marker_refusal(raw_after)
+        after = raw_after
+    return ListQuery(node, search, sort, limit, offset, with_more, with_next, after)
+
+
+# ---------------------------------------------------------------------------
+# Keyset markers and additive page envelope.
+
+
+def effective_sort(sort: Sequence[ListSort], identity: Sequence[str]) -> tuple[ListSort, ...]:
+    """The sort keys followed by any identity fields not already named, in the direction of
+    the last sort key (``asc`` when none)."""
+    keys = list(sort)
+    if not identity:
+        return tuple(keys)
+    direction: Literal["asc", "desc"] = keys[-1].order if keys else "asc"
+    present = {k.field for k in keys}
+    for name in identity:
+        if name not in present:
+            keys.append(ListSort(name, direction))
+            present.add(name)
+    return tuple(keys)
+
+
+def _marker_value(value: Any) -> Any:
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, (_dt.datetime, _dt.date, _dt.time)):
+        return value.isoformat()
+    if isinstance(value, _uuid.UUID):
+        return str(value)
+    return str(value)
+
+
+def _row_value(row: Any, name: str) -> Any:
+    if isinstance(row, Mapping):
+        return row.get(name)
+    return getattr(row, name, None)
+
+
+def encode_marker(
+    row: Any, sort: Sequence[ListSort], identity: Sequence[str]
+) -> str:
+    """Encode an opaque base64url marker for *row* under ``effective_sort(sort, identity)``."""
+    keys = effective_sort(sort, identity)
+    payload = {
+        "s": [[k.field, k.order] for k in keys],
+        "v": [_marker_value(_row_value(row, k.field)) for k in keys],
+    }
+    raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def decode_marker(
+    token: str,
+    sort: Sequence[ListSort],
+    identity: Sequence[str],
+    non_null_fields: frozenset[str] = frozenset(),
+) -> tuple[Any, ...]:
+    """Decode *token* and check it matches ``effective_sort(sort, identity)``; raises
+    :class:`ListQueryRefusal` (``pagination.invalid_value``, ``param="after"``) on any mismatch."""
+    keys = effective_sort(sort, identity)
+    if not keys or not token:
+        raise broken_marker_refusal(token)
+    try:
+        padded = token + "=" * (-len(token) % 4)
+        raw = base64.urlsafe_b64decode(padded.encode("ascii"))
+        parsed = json.loads(raw.decode("utf-8"))
+    except Exception:
+        raise broken_marker_refusal(token) from None
+    if not isinstance(parsed, dict):
+        raise broken_marker_refusal(token)
+    expected_sig = [[k.field, k.order] for k in keys]
+    if parsed.get("s") != expected_sig:
+        raise broken_marker_refusal(token)
+    values = parsed.get("v")
+    if not isinstance(values, list) or len(values) != len(keys):
+        raise broken_marker_refusal(token)
+    id_set = set(identity)
+    for k, val in zip(keys, values):
+        if val is None and (k.field in id_set or k.field in non_null_fields):
+            raise broken_marker_refusal(token)
+        if isinstance(val, (list, dict)):
+            raise broken_marker_refusal(token)
+    return tuple(values)
+
+
+def list_page_body(
+    wire_rows: Any,
+    *,
+    total: int | None = None,
+    more: bool | None = None,
+    has_next: bool = False,
+    next_marker: str | None = None,
+) -> Any:
+    """The JSON body of a list response: the bare array when nothing was opted into, else
+    ``{"rows": ..., "total"?: ..., "more"?: ..., "next"?: ...}``."""
+    if total is None and more is None and not has_next:
+        return wire_rows
+    out: dict[str, Any] = {"rows": wire_rows}
+    if total is not None:
+        out["total"] = total
+    if more is not None:
+        out["more"] = more
+    if has_next:
+        out["next"] = next_marker
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -577,9 +757,9 @@ def repository_count(repo: object, query: ListQuery, legacy: LegacyArgs, *scope:
     ``repo.count(*scope, predicates)``."""
     method = getattr(repo, "count_query", None)
     if method is not None:
-        return method(*scope, query)
+        return method(*scope, replace(query, after=None))
     # The sort does not change a count.
-    _, predicates = legacy(replace(query, sort=()))
+    _, predicates = legacy(replace(query, sort=(), after=None))
     return getattr(repo, "count")(*scope, predicates)
 
 

@@ -34,7 +34,10 @@ from metaobjects.codegen.runtime.list_query import (
     ListQueryRefusal,
     ListRules,
     SortRule,
+    encode_marker,
     filter_rules,
+    list_page_body,
+    no_identity_refusal,
     parse_list_query,
     repository_count,
     repository_rows,
@@ -62,6 +65,7 @@ _DURATION_FIELDS: dict[str, object] = {}
 _WIRE = WireOutput(decimals="string", null_members="omit")
 
 
+_IDENTITY: tuple[str, ...] = ()
 _LIST_RULES = ListRules(
     filters=filter_rules(
         NODESBYPARENT_FILTER_OPS_BY_FIELD,
@@ -120,6 +124,9 @@ def list_nodes_by_parents(
     offset: str | None = Query(None),
     sort: str | None = Query(None),
     with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
     max_rows = 10000
     too_large = JSONResponse(
@@ -157,16 +164,27 @@ def list_nodes_by_parents(
         query = parse_list_query(request.url.query, _LIST_RULES)
     except ListQueryRefusal as exc:
         return JSONResponse(status_code=400, content=exc.body)
+    if query.with_next or query.after is not None:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
     # With no limit the repository is asked for one row past the cap, so the
     # refusal comes before any body is written.
-    fetch_limit = requested_limit if requested_limit is not None else max_rows + 1
+    peek = query.with_more and requested_limit is not None
+    fetch_limit = (requested_limit + 1 if peek else requested_limit) if requested_limit is not None else max_rows + 1
     rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
     if requested_limit is None and len(rows) > max_rows:
         return too_large
-    if with_count == "1":
-        total = repository_count(repo, query, _legacy_args)
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
+    has_more = (len(rows) > requested_limit) if (peek and requested_limit is not None) else False
+    if peek and requested_limit is not None:
+        rows = rows[:requested_limit]
+    total = repository_count(repo, query, _legacy_args) if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+    )
 
 
 @router.post("")

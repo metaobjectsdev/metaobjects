@@ -22,6 +22,9 @@ from typing import Any
 #: reserved for a later generator and is refused today like any unknown value.
 EXPORT_FORMATS: tuple[str, ...] = ("csv", "json", "xml")
 
+#: The formats an entity or projection list wires.
+ENTITY_EXPORT_FORMATS: tuple[str, ...] = ("csv",)
+
 #: The ``Content-Type`` of each wired format. ``json`` is the list route's own.
 EXPORT_CONTENT_TYPES: Mapping[str, str] = {
     "csv": "text/csv; charset=utf-8",
@@ -57,6 +60,26 @@ def export_with_count_envelope() -> dict[str, Any]:
         "error": "export_with_count",
         "message": "withCount cannot be combined with format=csv or format=xml: only JSON carries the { rows, total } envelope.",
     }
+
+
+def export_with_paging_envelope(param: str) -> dict[str, Any]:
+    """``400 {"error": "export_with_paging", "param": param}``: an export answers the rows alone,
+    never a ``more`` / ``next`` / ``after`` page."""
+    return {
+        "error": "export_with_paging",
+        "param": param,
+        "message": "An export answers the rows alone; page it with limit and offset, or read the list without format to use withMore, withNext or after.",
+    }
+
+
+def export_paging_refusal(query_params: Mapping[str, str]) -> dict[str, Any] | None:
+    """Return ``export_with_paging`` if ``withMore``, ``withNext``, or ``after`` is set, else ``None``."""
+    for param in ("withMore", "withNext"):
+        if query_params.get(param) == "1":
+            return export_with_paging_envelope(param)
+    if "after" in query_params:
+        return export_with_paging_envelope("after")
+    return None
 
 
 def export_too_large_envelope(max_rows: int) -> dict[str, Any]:

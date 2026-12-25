@@ -40,12 +40,19 @@ def _form(query: ListQuery) -> dict[str, Any]:
     if query.search is not None:
         out["search"] = {"term": query.search.term, "fields": list(query.search.fields)}
     if query.sort:
-        assert len(query.sort) == 1
         out["sort"] = {"field": query.sort[0].field, "order": query.sort[0].order}
+        if len(query.sort) > 1:
+            out["thenBy"] = [{"field": s.field, "order": s.order} for s in query.sort[1:]]
     if query.limit is not None:
         out["limit"] = query.limit
     if query.offset is not None:
         out["offset"] = query.offset
+    if query.with_more:
+        out["withMore"] = True
+    if query.with_next:
+        out["withNext"] = True
+    if query.after is not None:
+        out["after"] = query.after
     return out
 
 
