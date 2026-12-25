@@ -245,7 +245,7 @@ test("Back and reload work before and after Start", async ({ page }) => {
 
 ## See also
 
-- [`docs/features/ui-catalog.md`](../features/ui-catalog.md) — UI catalog v0, component
-  maps, and the generated record-admin screen
+- [`docs/features/ui-catalog.md`](../features/ui-catalog.md) — UI catalog (v0 and v1),
+  component maps, and the generated record-admin screen
 - [`docs/ports/typescript-client.md`](../ports/typescript-client.md) — generated React forms,
   TanStack Query hooks, and grids

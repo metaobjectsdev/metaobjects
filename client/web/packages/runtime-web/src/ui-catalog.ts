@@ -25,10 +25,10 @@
 import type { GridConfig } from "./fetcher.js";
 
 /** The catalog version this module describes. A name added or a prop changed is a new version. */
-export const UI_CATALOG_VERSION = "0" as const;
+export const UI_CATALOG_VERSION = "1" as const;
 
-/** Every component name in catalog v0, in a stable order. */
-export const UI_CATALOG_COMPONENTS = [
+/** Component names present since catalog v0 (required on every component map). */
+export const UI_CATALOG_V0_COMPONENTS = [
   "Form",
   "FormActions",
   "Field",
@@ -45,7 +45,29 @@ export const UI_CATALOG_COMPONENTS = [
   "Panel",
 ] as const;
 
-/** A component name in catalog v0. */
+/** Screen parts added in catalog v1 (frame, record, related list, action, choice picker, notice). */
+export const UI_CATALOG_V1_COMPONENTS = [
+  "Frame",
+  "Record",
+  "RelatedList",
+  "Action",
+  "ChoicePicker",
+  "Notice",
+] as const;
+
+/** Every component name in the UI catalog, in a stable order. */
+export const UI_CATALOG_COMPONENTS = [
+  ...UI_CATALOG_V0_COMPONENTS,
+  ...UI_CATALOG_V1_COMPONENTS,
+] as const;
+
+/** A component name from catalog v0. */
+export type UiCatalogV0Name = (typeof UI_CATALOG_V0_COMPONENTS)[number];
+
+/** A component name added in catalog v1. */
+export type UiCatalogV1Name = (typeof UI_CATALOG_V1_COMPONENTS)[number];
+
+/** Any component name in the UI catalog. */
 export type UiCatalogName = (typeof UI_CATALOG_COMPONENTS)[number];
 
 // ---------------------------------------------------------------------------
@@ -211,7 +233,11 @@ export interface UiDataGridProps<Row = object, C = unknown, N = unknown> {
   onSearchChange?(value: string): unknown;
   isLoading?: boolean | undefined;
   error?: Error | null | undefined;
+  /** Rendered when not loading and `data` is empty. */
+  emptyState?: N | undefined;
   onRowClick?(row: Row): unknown;
+  /** Per-row action controls appended as a trailing column. */
+  actions?(row: Row): N;
 }
 
 // ---------------------------------------------------------------------------
@@ -235,6 +261,140 @@ export interface UiPanelProps<N = unknown> {
 }
 
 // ---------------------------------------------------------------------------
+// Screen parts (catalog v1: frame, record, related list, action, choice picker, notice)
+// ---------------------------------------------------------------------------
+
+/** One entry in the application menu, derived from the frame's `opens` (§6.2). */
+export interface UiMenuItem<P extends string = string> {
+  readonly place: P;
+  readonly label: string;
+  readonly href?: string | undefined;
+  readonly active?: boolean | undefined;
+  /** Child entries when this item is a menu section (a place that only opens others). */
+  readonly children?: readonly UiMenuItem<P>[] | undefined;
+}
+
+/** One breadcrumb step above the current screen. */
+export interface UiBreadcrumbItem<P extends string = string> {
+  readonly place: P;
+  readonly label: string;
+  readonly href?: string | undefined;
+  readonly onSelect?: (() => unknown) | undefined;
+}
+
+/** Application shell: receives the menu as typed data, plus optional breadcrumbs, back and notices. */
+export interface UiFrameProps<N = unknown, P extends string = string> {
+  title?: string | undefined;
+  menu: readonly UiMenuItem<P>[];
+  currentPlace?: P | undefined;
+  onNavigate?: ((place: P) => unknown) | undefined;
+  breadcrumbs?: readonly UiBreadcrumbItem<P>[] | undefined;
+  onBack?: (() => unknown) | undefined;
+  notices?: N;
+  headerActions?: N;
+  children?: N;
+}
+
+/** One read-only field entry inside a record view or section. */
+export interface UiRecordField<N = unknown> {
+  readonly key: string;
+  readonly label: string;
+  readonly value: N;
+}
+
+/** One titled section of fields or custom content inside a record view. */
+export interface UiRecordSection<N = unknown> {
+  readonly key: string;
+  readonly title?: string | undefined;
+  readonly fields?: readonly UiRecordField<N>[] | undefined;
+  readonly content?: N;
+}
+
+/** A single-record view screen (`view` group): title, fields, sections, actions. */
+export interface UiRecordProps<N = unknown> {
+  entity: string;
+  title?: string | undefined;
+  fields?: readonly UiRecordField<N>[] | undefined;
+  sections?: readonly UiRecordSection<N>[] | undefined;
+  actions?: N;
+  children?: N;
+}
+
+/** A related list under a record: target rows, optional count, "See all" link, and "New" button. */
+export interface UiRelatedListProps<N = unknown> {
+  title: string;
+  count?: number | undefined;
+  seeAllHref?: string | undefined;
+  onSeeAll?: (() => unknown) | undefined;
+  seeAllLabel?: string | undefined;
+  onCreate?: (() => unknown) | undefined;
+  createLabel?: string | undefined;
+  actions?: N;
+  emptyState?: N;
+  isEmpty?: boolean | undefined;
+  children?: N;
+}
+
+/** A declared action or state transition: trigger, optional confirm/input, refusal, and result. */
+export interface UiActionProps<N = unknown> {
+  name: string;
+  label: string;
+  variant?: "primary" | "secondary" | "danger" | undefined;
+  disabled?: boolean | undefined;
+  pending?: boolean | undefined;
+  pendingLabel?: string | undefined;
+  confirm?: string | undefined;
+  open?: boolean | undefined;
+  confirmLabel?: string | undefined;
+  cancelLabel?: string | undefined;
+  onRun(): unknown;
+  onCancel?: (() => unknown) | undefined;
+  input?: N;
+  refusal?: string | undefined;
+  result?: N;
+  onDismissResult?: (() => unknown) | undefined;
+}
+
+/** One selectable related record in a {@link UiChoicePickerProps}. */
+export interface UiChoiceOption {
+  readonly value: string;
+  readonly label: string;
+  readonly detail?: string | undefined;
+}
+
+/** Searchable picker over a related entity's `choice` group (`search=<typed>&limit=20`). */
+export interface UiChoicePickerProps<E = unknown, R = unknown> {
+  name: string;
+  value?: string | undefined;
+  selectedLabel?: string | undefined;
+  search?: string | undefined;
+  onSearchChange?(query: string): unknown;
+  options: readonly UiChoiceOption[];
+  onSelect(value: string | undefined): unknown;
+  onBlur?(event: E): unknown;
+  ref?: R;
+  placeholder?: string | undefined;
+  disabled?: boolean | undefined;
+  isLoading?: boolean | undefined;
+  clearable?: boolean | undefined;
+  "aria-label"?: string | undefined;
+}
+
+/** Semantic severity of a {@link UiNoticeProps} banner or toast. */
+export type UiNoticeTone = "info" | "success" | "warning" | "error";
+
+/** A status banner, toast, or state message (saved, gone, refused, failed). */
+export interface UiNoticeProps<N = unknown> {
+  tone: UiNoticeTone;
+  title?: string | undefined;
+  message?: string | undefined;
+  action?: N;
+  onDismiss?: (() => unknown) | undefined;
+  dismissLabel?: string | undefined;
+  children?: N;
+}
+
+// ---------------------------------------------------------------------------
 // The whole catalog
 // ---------------------------------------------------------------------------
 
@@ -254,4 +414,10 @@ export interface UiCatalogProps<N = unknown, E = unknown, R = unknown, C = unkno
   DataGrid: UiDataGridProps<object, C, N>;
   Page: UiPageProps<N>;
   Panel: UiPanelProps<N>;
+  Frame: UiFrameProps<N>;
+  Record: UiRecordProps<N>;
+  RelatedList: UiRelatedListProps<N>;
+  Action: UiActionProps<N>;
+  ChoicePicker: UiChoicePickerProps<E, R>;
+  Notice: UiNoticeProps<N>;
 }

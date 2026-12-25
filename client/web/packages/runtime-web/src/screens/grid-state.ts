@@ -1,0 +1,403 @@
+// Grid state and its two storage adapters: address (URL query) and local storage.
+//
+// One typed value covers sort keys, filters, search, page or cursor marker, page size,
+// hidden columns, column order, and selection. Older stored snapshots always read cleanly
+// with defaults, and future additions (saved views, pinned and resized columns) fit as
+// optional properties without breaking stored data.
+
+import qs from "qs";
+import { buildFilterQs } from "../filter-qs.js";
+import { browserAddress, type AddressAdapter, type RecordKey } from "./place.js";
+
+/** Current serialized schema version of {@link GridState}. */
+export const GRID_STATE_VERSION = 1 as const;
+
+/** One sort key in priority order (`sort=a:asc,b:desc`). */
+export interface GridSortKey {
+  readonly field: string;
+  readonly order: "asc" | "desc";
+}
+
+/** Active filter map in the list request's own shape (accepted by {@link buildFilterQs}). */
+export type GridFilterMap = Readonly<Record<string, unknown>>;
+
+/**
+ * The complete state of a screen grid.
+ *
+ * Future optional extensions (§12: saved views, pinned columns, column widths) are added
+ * as optional fields without breaking older callers or older persisted snapshots.
+ */
+export interface GridState {
+  readonly version?: number | undefined;
+  readonly sort: readonly GridSortKey[];
+  readonly filters: GridFilterMap;
+  readonly search?: string | undefined;
+  /** 1-based page number (used with count/more paging; mutually exclusive with `cursor`). */
+  readonly page?: number | undefined;
+  /** Opaque cursor marker (`after=<cursor>`; mutually exclusive with `page`). */
+  readonly cursor?: string | undefined;
+  /** Rows per page (`limit=<n>`). */
+  readonly pageSize?: number | undefined;
+  /** Column entry keys currently hidden. */
+  readonly hiddenColumns: readonly string[];
+  /** Explicit column entry order; empty means the group's declared order. */
+  readonly columnOrder: readonly string[];
+  /** Selected row keys (single primitive or composite). */
+  readonly selection: readonly RecordKey[];
+}
+
+/** Create a normalized {@link GridState} with defaults for omitted fields. */
+export function createGridState(partial: Partial<GridState> = {}): GridState {
+  return {
+    version: partial.version ?? GRID_STATE_VERSION,
+    sort: partial.sort ? partial.sort.slice() : [],
+    filters: partial.filters ? { ...partial.filters } : {},
+    ...(partial.search !== undefined && partial.search !== "" ? { search: partial.search } : {}),
+    ...(partial.cursor !== undefined && partial.cursor !== ""
+      ? { cursor: partial.cursor }
+      : partial.page !== undefined && Number.isInteger(partial.page) && partial.page >= 1
+        ? { page: partial.page }
+        : {}),
+    ...(partial.pageSize !== undefined && Number.isInteger(partial.pageSize) && partial.pageSize >= 1
+      ? { pageSize: partial.pageSize }
+      : {}),
+    hiddenColumns: partial.hiddenColumns ? partial.hiddenColumns.slice() : [],
+    columnOrder: partial.columnOrder ? partial.columnOrder.slice() : [],
+    selection: partial.selection ? partial.selection.slice() : [],
+  };
+}
+
+function isStringArray(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((x) => typeof x === "string");
+}
+
+function isRecordKey(v: unknown): v is RecordKey {
+  if (typeof v === "string" || typeof v === "number") return true;
+  if (typeof v === "object" && v !== null && !Array.isArray(v)) {
+    const entries = Object.entries(v);
+    return entries.length > 0 && entries.every(([, val]) => typeof val === "string" || typeof val === "number");
+  }
+  return false;
+}
+
+/**
+ * Read any previously stored or partial grid state into a valid {@link GridState}.
+ *
+ * Tolerates:
+ * - missing `version` or older versions;
+ * - missing fields (filled with safe defaults);
+ * - legacy v0 `UiGridState` fields (`sorting: [{ id, desc }]`, `pagination: { pageIndex, pageSize }`, `columnFilters: [{ id, value }]`);
+ * - unknown future optional fields (e.g. `pinnedColumns`, `columnWidths`, `viewName`).
+ */
+export function normalizeGridState(raw: unknown): GridState | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+
+  const sort: GridSortKey[] = [];
+  if (Array.isArray(obj.sort)) {
+    for (const item of obj.sort) {
+      if (typeof item === "object" && item !== null) {
+        const rec = item as Record<string, unknown>;
+        if (typeof rec.field === "string" && rec.field !== "") {
+          sort.push({ field: rec.field, order: rec.order === "desc" ? "desc" : "asc" });
+        }
+      }
+    }
+  } else if (Array.isArray(obj.sorting)) {
+    // Legacy v0 UiGridState shape: `{ id, desc }[]`.
+    for (const item of obj.sorting) {
+      if (typeof item === "object" && item !== null) {
+        const rec = item as Record<string, unknown>;
+        if (typeof rec.id === "string" && rec.id !== "") {
+          sort.push({ field: rec.id, order: rec.desc === true ? "desc" : "asc" });
+        }
+      }
+    }
+  }
+
+  let filters: Record<string, unknown> = {};
+  if (typeof obj.filters === "object" && obj.filters !== null && !Array.isArray(obj.filters)) {
+    filters = { ...(obj.filters as Record<string, unknown>) };
+  } else if (Array.isArray(obj.columnFilters)) {
+    // Legacy v0 UiGridState shape: `{ id, value }[]`.
+    for (const item of obj.columnFilters) {
+      if (typeof item === "object" && item !== null) {
+        const rec = item as Record<string, unknown>;
+        if (typeof rec.id === "string" && rec.id !== "" && rec.value !== undefined) {
+          filters[rec.id] = rec.value;
+        }
+      }
+    }
+  }
+
+  const search = typeof obj.search === "string" && obj.search !== "" ? obj.search : undefined;
+  const cursor = typeof obj.cursor === "string" && obj.cursor !== "" ? obj.cursor : undefined;
+
+  let page =
+    typeof obj.page === "number" && Number.isInteger(obj.page) && obj.page >= 1 ? obj.page : undefined;
+  let pageSize =
+    typeof obj.pageSize === "number" && Number.isInteger(obj.pageSize) && obj.pageSize >= 1
+      ? obj.pageSize
+      : undefined;
+
+  if (typeof obj.pagination === "object" && obj.pagination !== null && !Array.isArray(obj.pagination)) {
+    const pag = obj.pagination as Record<string, unknown>;
+    if (page === undefined && typeof pag.pageIndex === "number" && Number.isInteger(pag.pageIndex) && pag.pageIndex >= 0) {
+      page = pag.pageIndex + 1;
+    }
+    if (pageSize === undefined && typeof pag.pageSize === "number" && Number.isInteger(pag.pageSize) && pag.pageSize >= 1) {
+      pageSize = pag.pageSize;
+    }
+  }
+
+  const hiddenColumns = isStringArray(obj.hiddenColumns) ? obj.hiddenColumns : [];
+  const columnOrder = isStringArray(obj.columnOrder) ? obj.columnOrder : [];
+  const selection = Array.isArray(obj.selection) ? obj.selection.filter(isRecordKey) : [];
+
+  return createGridState({
+    version: GRID_STATE_VERSION,
+    sort,
+    filters,
+    ...(search !== undefined ? { search } : {}),
+    ...(cursor !== undefined ? { cursor } : page !== undefined ? { page } : {}),
+    ...(pageSize !== undefined ? { pageSize } : {}),
+    hiddenColumns,
+    columnOrder,
+    selection,
+  });
+}
+
+/**
+ * Convert a {@link GridState} into the list API request's own query object
+ * (`filter[...]`, `sort=a:asc,b:desc`, `search`, `limit`, `offset` or `after`).
+ */
+export function gridStateToListQuery(state: GridState): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...state.filters };
+  if (state.sort.length > 0) {
+    out.sort = state.sort.map((s) => `${s.field}:${s.order}`).join(",");
+  }
+  if (state.search !== undefined && state.search !== "") {
+    out.search = state.search;
+  }
+  if (state.pageSize !== undefined) {
+    out.limit = state.pageSize;
+  }
+  if (state.cursor !== undefined && state.cursor !== "") {
+    out.after = state.cursor;
+  } else if (state.page !== undefined && state.page > 1 && state.pageSize !== undefined) {
+    out.offset = (state.page - 1) * state.pageSize;
+  }
+  return out;
+}
+
+const GRID_QUERY_KEYS = new Set(["filter", "sort", "search", "limit", "page", "after", "offset", "hide", "cols"]);
+
+/** Serialize a {@link GridState} into a URL query string in the list request's own form. */
+export function serializeGridStateQuery(state: GridState): string {
+  const parts: string[] = [];
+  const listParams: Record<string, unknown> = { ...state.filters };
+  if (state.sort.length > 0) {
+    listParams.sort = state.sort.map((s) => `${s.field}:${s.order}`).join(",");
+  }
+  if (state.search !== undefined && state.search !== "") listParams.search = state.search;
+  if (state.pageSize !== undefined) listParams.limit = state.pageSize;
+
+  const baseQs = buildFilterQs(listParams);
+  if (baseQs) parts.push(baseQs);
+
+  const extra: Record<string, string> = {};
+  if (state.cursor !== undefined && state.cursor !== "") {
+    extra.after = state.cursor;
+  } else if (state.page !== undefined && state.page > 1) {
+    extra.page = String(state.page);
+  }
+  if (state.hiddenColumns.length > 0) extra.hide = state.hiddenColumns.join(",");
+  if (state.columnOrder.length > 0) extra.cols = state.columnOrder.join(",");
+
+  const extraQs = qs.stringify(extra);
+  if (extraQs) parts.push(extraQs);
+  return parts.join("&");
+}
+
+function parseSortParam(raw: unknown): GridSortKey[] {
+  if (typeof raw !== "string" || raw.trim() === "") return [];
+  const out: GridSortKey[] = [];
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const colon = trimmed.indexOf(":");
+    if (colon === -1) {
+      out.push({ field: trimmed, order: "asc" });
+    } else {
+      const field = trimmed.slice(0, colon).trim();
+      const dir = trimmed.slice(colon + 1).trim().toLowerCase();
+      if (field) out.push({ field, order: dir === "desc" ? "desc" : "asc" });
+    }
+  }
+  return out;
+}
+
+function parsePositiveInt(raw: unknown): number | undefined {
+  if (typeof raw !== "string" || !/^\d+$/.test(raw)) return undefined;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n >= 1 ? n : undefined;
+}
+
+/** Parse a URL query string (with or without leading `?`) into a {@link GridState}. */
+export function parseGridStateQuery(search: string): GridState | undefined {
+  const clean = search.startsWith("?") ? search.slice(1) : search;
+  if (!clean) return undefined;
+  const parsed = qs.parse(clean, { depth: 10 }) as Record<string, unknown>;
+  const hasAny = Object.keys(parsed).some((k) => GRID_QUERY_KEYS.has(k));
+  if (!hasAny) return undefined;
+
+  const sort = parseSortParam(parsed.sort);
+  const rawFilter = parsed.filter;
+  const filters =
+    rawFilter && typeof rawFilter === "object" && !Array.isArray(rawFilter)
+      ? { ...(rawFilter as Record<string, unknown>) }
+      : {};
+  const term = typeof parsed.search === "string" && parsed.search !== "" ? parsed.search : undefined;
+  const pageSize = parsePositiveInt(parsed.limit);
+  const cursor = typeof parsed.after === "string" && parsed.after !== "" ? parsed.after : undefined;
+  let page = parsePositiveInt(parsed.page);
+  if (page === undefined && cursor === undefined && typeof parsed.offset === "string" && /^\d+$/.test(parsed.offset) && pageSize !== undefined) {
+    page = Math.floor(Number(parsed.offset) / pageSize) + 1;
+  }
+  const hiddenColumns =
+    typeof parsed.hide === "string" && parsed.hide !== "" ? parsed.hide.split(",").filter(Boolean) : [];
+  const columnOrder =
+    typeof parsed.cols === "string" && parsed.cols !== "" ? parsed.cols.split(",").filter(Boolean) : [];
+
+  return createGridState({
+    sort,
+    filters,
+    ...(term !== undefined ? { search: term } : {}),
+    ...(cursor !== undefined ? { cursor } : page !== undefined ? { page } : {}),
+    ...(pageSize !== undefined ? { pageSize } : {}),
+    hiddenColumns,
+    columnOrder,
+  });
+}
+
+/** Persistence adapter for a grid's {@link GridState}. */
+export interface GridStateAdapter {
+  read(gridKey: string): GridState | undefined;
+  write(gridKey: string, state: GridState): void;
+  clear?(gridKey: string): void;
+}
+
+/** Minimal `Storage` subset accepted by {@link localStorageState} (matches `window.localStorage`). */
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export interface AddressStateOptions {
+  /** Router-free address adapter. Defaults to `browserAddress()`. */
+  readonly address?: AddressAdapter | undefined;
+  /** Whether writing state replaces or pushes history entries. Default `"replace"`. */
+  readonly mode?: "replace" | "push" | undefined;
+}
+
+/**
+ * Grid state adapter backed by the URL query string.
+ *
+ * Filters, sort, search, limit, and cursor travel in the list API request's own query form.
+ * Unrelated query parameters on the current address are preserved.
+ */
+export function addressState(options: AddressStateOptions = {}): GridStateAdapter {
+  const address = options.address ?? browserAddress();
+  const mode = options.mode ?? "replace";
+
+  const split = (addr: string): { pathname: string; search: string } => {
+    const q = addr.indexOf("?");
+    return q === -1 ? { pathname: addr || "/", search: "" } : { pathname: addr.slice(0, q) || "/", search: addr.slice(q + 1) };
+  };
+
+  const writeQuery = (gridQs: string): void => {
+    const { pathname, search } = split(address.current());
+    const existing = search ? (qs.parse(search, { depth: 10 }) as Record<string, unknown>) : {};
+    const preserved: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(existing)) {
+      if (!GRID_QUERY_KEYS.has(k)) preserved[k] = v;
+    }
+    const preservedQs = Object.keys(preserved).length > 0 ? qs.stringify(preserved) : "";
+    const combined = [preservedQs, gridQs].filter(Boolean).join("&");
+    const next = combined ? `${pathname}?${combined}` : pathname;
+    if (mode === "push") address.push(next);
+    else address.replace(next);
+  };
+
+  return {
+    read(_gridKey: string): GridState | undefined {
+      const { search } = split(address.current());
+      return parseGridStateQuery(search);
+    },
+    write(_gridKey: string, state: GridState): void {
+      writeQuery(serializeGridStateQuery(state));
+    },
+    clear(_gridKey: string): void {
+      writeQuery("");
+    },
+  };
+}
+
+export interface LocalStorageStateOptions {
+  /** Backing storage. Defaults to `globalThis.localStorage` when available. */
+  readonly storage?: StorageLike | undefined;
+  /** Key prefix. Default `"metaobjects.grid."`. */
+  readonly prefix?: string | undefined;
+}
+
+function defaultLocalStorage(): StorageLike | undefined {
+  try {
+    return typeof globalThis !== "undefined" && "localStorage" in globalThis
+      ? (globalThis.localStorage as StorageLike)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Grid state adapter backed by `localStorage` (or an injected {@link StorageLike}).
+ * Older or partial stored states always read cleanly via {@link normalizeGridState}.
+ */
+export function localStorageState(options: LocalStorageStateOptions = {}): GridStateAdapter {
+  const prefix = options.prefix ?? "metaobjects.grid.";
+  const getStorage = (): StorageLike | undefined => options.storage ?? defaultLocalStorage();
+
+  return {
+    read(gridKey: string): GridState | undefined {
+      const store = getStorage();
+      if (!store) return undefined;
+      try {
+        const raw = store.getItem(`${prefix}${gridKey}`);
+        if (raw === null) return undefined;
+        return normalizeGridState(JSON.parse(raw));
+      } catch {
+        return undefined;
+      }
+    },
+    write(gridKey: string, state: GridState): void {
+      const store = getStorage();
+      if (!store) return;
+      try {
+        store.setItem(`${prefix}${gridKey}`, JSON.stringify(createGridState(state)));
+      } catch {
+        // Ignore storage quota / private-mode write errors.
+      }
+    },
+    clear(gridKey: string): void {
+      const store = getStorage();
+      if (!store) return;
+      try {
+        store.removeItem(`${prefix}${gridKey}`);
+      } catch {
+        // Ignore storage errors.
+      }
+    },
+  };
+}

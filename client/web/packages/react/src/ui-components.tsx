@@ -16,9 +16,11 @@
 // element. These defaults use `forwardRef`, which works on React 18 and 19; a React 19
 // component may take `ref` as an ordinary prop instead.
 
-import { forwardRef, type ComponentType, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from "react";
+import { forwardRef, useState, type ComponentType, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from "react";
 import type {
   UiOption,
+  UiCatalogV0Name,
+  UiCatalogV1Name,
   UiCatalogName,
   UiCatalogProps,
   UiFormProps,
@@ -34,6 +36,15 @@ import type {
   UiButtonProps,
   UiPageProps,
   UiPanelProps,
+  UiMenuItem,
+  UiFrameProps,
+  UiRecordField,
+  UiRecordProps,
+  UiRelatedListProps,
+  UiActionProps,
+  UiChoiceOption,
+  UiChoicePickerProps,
+  UiNoticeProps,
 } from "@metaobjectsdev/runtime-web";
 
 /** The ref a bound control receives. `never` because the element type is the control's own choice. */
@@ -42,8 +53,25 @@ export type UiControlRef = Ref<never>;
 /** The catalog's props for React: children are `ReactNode`, handlers take a synthetic event. */
 export type ReactUiCatalogProps = UiCatalogProps<ReactNode, SyntheticEvent, UiControlRef>;
 
-/** One React component per catalog name: what a component map module exports as `components`. */
-export type UiComponentMap = { readonly [K in UiCatalogName]: ComponentType<ReactUiCatalogProps[K]> };
+/**
+ * One React component per catalog name: what a component map module exports as `components`.
+ *
+ * Catalog v0 names remain required; v1 screen parts (`Frame`, `Record`, `RelatedList`,
+ * `Action`, `ChoicePicker`, `Notice`) are optional so an app using a hand-written v0 map
+ * continues to compile unchanged, while `{ ...defaultComponents, DataGrid: defaultDataGrid }`
+ * supplies all 20 parts.
+ */
+export type UiComponentMap =
+  & { readonly [K in UiCatalogV0Name]: ComponentType<ReactUiCatalogProps[K]> }
+  & { readonly [K in UiCatalogV1Name]?: ComponentType<ReactUiCatalogProps[K]> | undefined };
+
+/** A component map with every catalog component (v0 and v1) present. */
+export type FullUiComponentMap = { readonly [K in UiCatalogName]: ComponentType<ReactUiCatalogProps[K]> };
+
+/** All non-DataGrid components shipped in {@link defaultComponents}. */
+export type DefaultUiComponents = {
+  readonly [K in Exclude<UiCatalogName, "DataGrid">]: ComponentType<ReactUiCatalogProps[K]>;
+};
 
 type Native<P> = Omit<P, "ref">;
 
@@ -184,12 +212,317 @@ function Panel(props: UiPanelProps<ReactNode>): ReactElement {
   );
 }
 
+function renderMenuItems(
+  items: readonly UiMenuItem[],
+  currentPlace: string | undefined,
+  onNavigate: ((place: string) => unknown) | undefined,
+): ReactElement {
+  return (
+    <ul className="metaobjects-menu-list">
+      {items.map((item) => {
+        const active = item.active ?? (currentPlace !== undefined && item.place === currentPlace);
+        const hasChildren = item.children !== undefined && item.children.length > 0;
+        return (
+          <li key={item.place} className={hasChildren ? "metaobjects-menu-section" : "metaobjects-menu-item"}>
+            {hasChildren && item.href === undefined ? (
+              <span className="metaobjects-menu-section-label">{item.label}</span>
+            ) : (
+              <a
+                className={active ? "metaobjects-menu-link metaobjects-menu-link-active" : "metaobjects-menu-link"}
+                href={item.href ?? "#"}
+                aria-current={active ? "page" : undefined}
+                onClick={onNavigate !== undefined ? (e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onNavigate(item.place);
+                } : undefined}
+              >
+                {item.label}
+              </a>
+            )}
+            {hasChildren && renderMenuItems(item.children!, currentPlace, onNavigate)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Frame(props: UiFrameProps<ReactNode>): ReactElement {
+  return (
+    <div className="metaobjects-frame">
+      {(props.title !== undefined || props.headerActions !== undefined) && (
+        <header className="metaobjects-frame-header">
+          {props.title !== undefined && <span className="metaobjects-frame-title">{props.title}</span>}
+          {props.headerActions !== undefined && (
+            <div className="metaobjects-frame-header-actions">{props.headerActions}</div>
+          )}
+        </header>
+      )}
+      <nav className="metaobjects-menu" aria-label="Navigation">
+        {renderMenuItems(props.menu, props.currentPlace, props.onNavigate)}
+      </nav>
+      <main className="metaobjects-frame-main">
+        {props.onBack !== undefined && (
+          <button type="button" className="metaobjects-frame-back" onClick={() => props.onBack?.()}>
+            Back
+          </button>
+        )}
+        {props.breadcrumbs !== undefined && props.breadcrumbs.length > 0 && (
+          <nav className="metaobjects-breadcrumbs" aria-label="Breadcrumb">
+            <ol className="metaobjects-breadcrumb-list">
+              {props.breadcrumbs.map((crumb, idx) => {
+                const isLast = idx === props.breadcrumbs!.length - 1;
+                return (
+                  <li key={crumb.place} className="metaobjects-breadcrumb-item">
+                    {isLast || (crumb.href === undefined && crumb.onSelect === undefined) ? (
+                      <span aria-current={isLast ? "page" : undefined}>{crumb.label}</span>
+                    ) : (
+                      <a
+                        href={crumb.href ?? "#"}
+                        onClick={crumb.onSelect !== undefined ? (e) => {
+                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                          e.preventDefault();
+                          crumb.onSelect?.();
+                        } : undefined}
+                      >
+                        {crumb.label}
+                      </a>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+        )}
+        {props.notices !== undefined && <div className="metaobjects-frame-notices">{props.notices}</div>}
+        {props.children}
+      </main>
+    </div>
+  );
+}
+
+function renderRecordFields(fields: readonly UiRecordField<ReactNode>[]): ReactElement {
+  return (
+    <dl className="metaobjects-record-fields">
+      {fields.map((f) => (
+        <div key={f.key} className="metaobjects-record-field" data-field={f.key}>
+          <dt className="metaobjects-record-label">{f.label}</dt>
+          <dd className="metaobjects-record-value">{f.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Record(props: UiRecordProps<ReactNode>): ReactElement {
+  return (
+    <article className="metaobjects-record" data-entity={props.entity}>
+      {(props.title !== undefined || props.actions !== undefined) && (
+        <header className="metaobjects-record-header">
+          {props.title !== undefined && <h2 className="metaobjects-record-title">{props.title}</h2>}
+          {props.actions !== undefined && <div className="metaobjects-record-actions">{props.actions}</div>}
+        </header>
+      )}
+      {props.fields !== undefined && props.fields.length > 0 && renderRecordFields(props.fields)}
+      {props.sections?.map((sec) => (
+        <section key={sec.key} className="metaobjects-record-section" data-section={sec.key}>
+          {sec.title !== undefined && <h3 className="metaobjects-record-section-title">{sec.title}</h3>}
+          {sec.fields !== undefined && sec.fields.length > 0 && renderRecordFields(sec.fields)}
+          {sec.content}
+        </section>
+      ))}
+      {props.children}
+    </article>
+  );
+}
+
+function RelatedList(props: UiRelatedListProps<ReactNode>): ReactElement {
+  return (
+    <section className="metaobjects-related-list">
+      <header className="metaobjects-related-list-header">
+        <h3 className="metaobjects-related-list-title">
+          {props.title}
+          {props.count !== undefined && <span className="metaobjects-related-list-count"> ({props.count})</span>}
+        </h3>
+        <div className="metaobjects-related-list-actions">
+          {(props.seeAllHref !== undefined || props.onSeeAll !== undefined) && (
+            <a
+              className="metaobjects-related-list-see-all"
+              href={props.seeAllHref ?? "#"}
+              onClick={props.onSeeAll !== undefined ? (e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                props.onSeeAll?.();
+              } : undefined}
+            >
+              {props.seeAllLabel ?? "See all"}
+            </a>
+          )}
+          {props.onCreate !== undefined && (
+            <button type="button" className="metaobjects-related-list-create" onClick={() => props.onCreate?.()}>
+              {props.createLabel ?? "New"}
+            </button>
+          )}
+          {props.actions}
+        </div>
+      </header>
+      {props.isEmpty && props.emptyState !== undefined ? props.emptyState : props.children}
+    </section>
+  );
+}
+
+function Action(props: UiActionProps<ReactNode>): ReactElement {
+  const needsDialog = props.confirm !== undefined || props.input !== undefined;
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = props.open ?? internalOpen;
+
+  const trigger = (): void => {
+    if (needsDialog) {
+      setInternalOpen(true);
+    } else {
+      props.onRun();
+    }
+  };
+
+  const confirmRun = (): void => {
+    setInternalOpen(false);
+    props.onRun();
+  };
+
+  const cancel = (): void => {
+    setInternalOpen(false);
+    props.onCancel?.();
+  };
+
+  const variant = props.variant ?? "secondary";
+  return (
+    <div className="metaobjects-action" data-action={props.name}>
+      <button
+        type="button"
+        className={`metaobjects-button metaobjects-button-${variant} metaobjects-action-trigger`}
+        disabled={props.disabled || props.pending}
+        onClick={trigger}
+      >
+        {props.pending ? (props.pendingLabel ?? props.label) : props.label}
+      </button>
+      {needsDialog && isOpen && (
+        <div className="metaobjects-action-dialog" role="dialog" aria-label={props.label}>
+          {props.confirm !== undefined && <p className="metaobjects-action-confirm">{props.confirm}</p>}
+          {props.input !== undefined && <div className="metaobjects-action-input">{props.input}</div>}
+          <div className="metaobjects-action-dialog-buttons">
+            <button
+              type="button"
+              className={`metaobjects-button metaobjects-button-${variant}`}
+              disabled={props.pending}
+              onClick={confirmRun}
+            >
+              {props.confirmLabel ?? props.label}
+            </button>
+            <button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={cancel}>
+              {props.cancelLabel ?? "Cancel"}
+            </button>
+          </div>
+        </div>
+      )}
+      {props.refusal !== undefined && (
+        <p className="metaobjects-action-refusal" role="alert">{props.refusal}</p>
+      )}
+      {props.result !== undefined && (
+        <div className="metaobjects-action-result" role="status">
+          {props.result}
+          {props.onDismissResult !== undefined && (
+            <button
+              type="button"
+              className="metaobjects-action-result-dismiss"
+              onClick={() => props.onDismissResult?.()}
+            >
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const ChoicePicker = forwardRef<HTMLSelectElement, Native<UiChoicePickerProps<SyntheticEvent, UiControlRef>>>(
+  function ChoicePicker(
+    { name, value, selectedLabel, search, onSearchChange, options, onSelect, onBlur, placeholder, disabled, isLoading, clearable, "aria-label": ariaLabel },
+    ref,
+  ) {
+    const hasSelectedInOptions = value === undefined || options.some((o: UiChoiceOption) => o.value === value);
+    return (
+      <div className="metaobjects-choice-picker" data-loading={isLoading ? "true" : undefined}>
+        {onSearchChange !== undefined && (
+          <input
+            type="search"
+            className="metaobjects-choice-picker-search"
+            value={search ?? ""}
+            disabled={disabled}
+            placeholder={placeholder ?? "Search…"}
+            aria-label={ariaLabel !== undefined ? `${ariaLabel} search` : `Search ${name}`}
+            onChange={(e) => onSearchChange(e.target.value)}
+          />
+        )}
+        <select
+          ref={ref}
+          name={name}
+          className="metaobjects-field-input metaobjects-choice-picker-select"
+          value={value ?? ""}
+          disabled={disabled}
+          aria-label={ariaLabel}
+          onBlur={onBlur}
+          onChange={(e) => {
+            const next = e.target.value;
+            onSelect(next === "" ? undefined : next);
+          }}
+        >
+          {(placeholder !== undefined || clearable || value === undefined) && (
+            <option value="">{placeholder ?? ""}</option>
+          )}
+          {!hasSelectedInOptions && value !== undefined && (
+            <option value={value}>{selectedLabel ?? value}</option>
+          )}
+          {options.map((o: UiChoiceOption) => (
+            <option key={o.value} value={o.value}>
+              {o.detail !== undefined ? `${o.label} — ${o.detail}` : o.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  },
+);
+
+function Notice(props: UiNoticeProps<ReactNode>): ReactElement {
+  const role = props.tone === "error" || props.tone === "warning" ? "alert" : "status";
+  return (
+    <div className={`metaobjects-notice metaobjects-notice-${props.tone}`} role={role}>
+      {props.title !== undefined && <strong className="metaobjects-notice-title">{props.title}</strong>}
+      {props.message !== undefined && <p className="metaobjects-notice-message">{props.message}</p>}
+      {props.children}
+      {props.action !== undefined && <div className="metaobjects-notice-action">{props.action}</div>}
+      {props.onDismiss !== undefined && (
+        <button
+          type="button"
+          className="metaobjects-notice-dismiss"
+          aria-label={props.dismissLabel ?? "Dismiss"}
+          onClick={() => props.onDismiss?.()}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  );
+}
+
 /**
  * The default component map for every catalog name React can render without a table
  * library: plain markup with the `metaobjects-*` classes. `DataGrid` comes from
  * `@metaobjectsdev/tanstack` (`defaultDataGrid`).
  */
-export const defaultComponents: Omit<UiComponentMap, "DataGrid"> = {
+export const defaultComponents: DefaultUiComponents = {
   Form,
   FormActions,
   Field,
@@ -203,4 +536,10 @@ export const defaultComponents: Omit<UiComponentMap, "DataGrid"> = {
   Button,
   Page,
   Panel,
+  Frame,
+  Record,
+  RelatedList,
+  Action,
+  ChoicePicker,
+  Notice,
 };
