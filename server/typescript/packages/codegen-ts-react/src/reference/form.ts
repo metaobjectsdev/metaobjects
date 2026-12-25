@@ -27,6 +27,11 @@ import {
   hasGeneratedForm,
   withClientDirective,
   effectivePackage,
+  flatSurfaceFields,
+  viewForContext,
+  VIEW_CONTEXT_FORM,
+  isAppOwnedView,
+  warnMissingAppOwnedViewDrawings,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { renderFormFile } from "../templates/form-file.js";
 
@@ -39,6 +44,12 @@ export interface FormFileOpts {
    * form is plain markup. A relative specifier is relative to the output root.
    */
   componentMap?: string;
+  /**
+   * The app's shared screens module (`defineScreens({ draw, ... })`, exporting `screens`),
+   * or `true` to read `draw` from `<ScreensProvider>` / the `draw` prop without importing a
+   * module. A relative specifier is relative to the output root.
+   */
+  screens?: string | boolean;
 }
 
 /**
@@ -51,6 +62,25 @@ export interface FormFileOpts {
  */
 export const formFile = function formFile(opts?: FormFileOpts): Generator {
   const userFilter = opts?.filter ?? (() => true);
+  const emit = perEntity((entity, ctx) => {
+    if (!ctx.renderContext) {
+      throw new Error("form-file: renderContext is required (provided by runGen)");
+    }
+    // The framework-coupled seam. `withClientDirective` applies the project-level
+    // `clientDirective` config knob (FR-040 §6.4); for a directive your framework
+    // needs that MetaObjects does not model, prepend it right here.
+    const body = withClientDirective(
+      renderFormFile(entity, ctx.renderContext, {
+        componentMap: opts?.componentMap,
+        screens: opts?.screens,
+      }),
+      ctx.renderContext.clientDirective,
+    );
+    return {
+      path: entityOutputPath(ctx.config.outputLayout ?? DEFAULT_OUTPUT_LAYOUT, effectivePackage(entity), `${entity.name}.form.tsx`),
+      content: body,
+    };
+  });
   const generator: Generator = {
     name: "form-file",
     // Marks this generator as part of the CLIENT UI tier — the runner aggregates it
@@ -72,22 +102,18 @@ export const formFile = function formFile(opts?: FormFileOpts): Generator {
       // `servesWriteApi` there instead announced a form for every discriminator base.
       return userFilter(e) && hasGeneratedForm(e);
     },
-    generate: perEntity((entity, ctx) => {
-      if (!ctx.renderContext) {
-        throw new Error("form-file: renderContext is required (provided by runGen)");
+    generate: async (ctx) => {
+      const appViews = new Set<string>();
+      for (const entity of ctx.entities) {
+        if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;
+        for (const field of flatSurfaceFields(entity)) {
+          const view = viewForContext(field, VIEW_CONTEXT_FORM);
+          if (view !== undefined && isAppOwnedView(view.subType)) appViews.add(view.subType);
+        }
       }
-      // The framework-coupled seam. `withClientDirective` applies the project-level
-      // `clientDirective` config knob (FR-040 §6.4); for a directive your framework
-      // needs that MetaObjects does not model, prepend it right here.
-      const body = withClientDirective(
-        renderFormFile(entity, ctx.renderContext, { componentMap: opts?.componentMap }),
-        ctx.renderContext.clientDirective,
-      );
-      return {
-        path: entityOutputPath(ctx.config.outputLayout ?? DEFAULT_OUTPUT_LAYOUT, effectivePackage(entity), `${entity.name}.form.tsx`),
-        content: body,
-      };
-    }),
+      warnMissingAppOwnedViewDrawings(ctx, appViews, VIEW_CONTEXT_FORM, opts?.screens);
+      return emit(ctx);
+    },
   };
   if (opts?.target) {
     generator.target = opts.target;

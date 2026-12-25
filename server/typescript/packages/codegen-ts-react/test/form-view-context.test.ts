@@ -72,10 +72,19 @@ describe("#356 the form selects the view named 'form'", () => {
     expect(control).toContain("<textarea");
   });
 
-  test("several views and none named 'form' fails the build", async () => {
-    await expect(render([
+  test("several explicitly named views (none named 'form') use the first declared view as default", async () => {
+    const control = outcomeControl(await render([
       { "view.text": { name: "compact" } },
       { "view.textarea": { name: "detail" } },
+    ]));
+    expect(control).toContain("<input");
+    expect(control).not.toContain("<textarea");
+  });
+
+  test("several views with an unnamed view and none named 'form' fails the build", async () => {
+    await expect(render([
+      { "view.text": { name: "compact" } },
+      { "view.textarea": {} },
     ])).rejects.toThrow(/none is named "form"/);
   });
 });

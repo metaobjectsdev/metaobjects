@@ -69,6 +69,13 @@ export interface DrawContext {
   readonly field?: string | undefined;
   readonly view?: string | undefined;
   readonly record?: Readonly<Record<string, unknown>> | undefined;
+  readonly name?: string | undefined;
+  readonly label?: string | undefined;
+  readonly readOnly?: boolean | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly error?: string | undefined;
+  readonly onChange?: ((value: unknown) => void) | undefined;
+  readonly onBlur?: (() => void) | undefined;
 }
 
 /** A function that draws one value. */
@@ -269,4 +276,48 @@ export function defineScreens<M extends ScreenModelSpec = ScreenModelSpec>(
   config: ScreensConfig<M>,
 ): ScreensConfig<M> {
   return config;
+}
+
+/**
+ * Look up a value renderer in `draw` for `key` on `surface`.
+ *
+ * - A single function binding applies to every surface (`grid`, `cell`, `form`, `record`).
+ * - A per-surface object selects the surface's entry, with `grid` falling back to `cell`
+ *   and `cell` falling back to `grid` so `{ cell: Badge }` works on generated grids.
+ * - Returns `undefined` when no drawing is registered for that key and surface.
+ */
+export function resolveDraw<R = DrawRenderer>(
+  draw: ScreenDraw<string, R> | undefined,
+  key: string | undefined,
+  surface: DrawSurface,
+): R | undefined {
+  if (draw === undefined || key === undefined || key.length === 0) return undefined;
+  const binding = draw[key];
+  if (binding === undefined) return undefined;
+  if (typeof binding === "function") return binding as R;
+  if (typeof binding !== "object" || binding === null) return undefined;
+  const surfaces = binding as DrawSurfaces<R>;
+  if (surface === "grid") return surfaces.grid ?? surfaces.cell;
+  if (surface === "cell") return surfaces.cell ?? surfaces.grid;
+  if (surface === "form") return surfaces.form;
+  if (surface === "record") return surfaces.record;
+  return undefined;
+}
+
+const SHARED_SCREENS_CONTEXT_KEY = Symbol.for("@metaobjectsdev/screens-context");
+
+/**
+ * Return the process-shared screens context slot, initializing it with `create` once.
+ *
+ * Keeps `@metaobjectsdev/runtime-web` free of React imports while allowing sibling
+ * packages (`@metaobjectsdev/react` and `@metaobjectsdev/tanstack`) to read the same
+ * React context provided by `<ScreensProvider>` without adding a dependency edge between
+ * them (which would pull react-hook-form peers into grid-only installs).
+ */
+export function sharedScreensContext<C>(create: () => C): C {
+  const store = globalThis as Record<symbol, unknown>;
+  if (store[SHARED_SCREENS_CONTEXT_KEY] === undefined) {
+    store[SHARED_SCREENS_CONTEXT_KEY] = create();
+  }
+  return store[SHARED_SCREENS_CONTEXT_KEY] as C;
 }

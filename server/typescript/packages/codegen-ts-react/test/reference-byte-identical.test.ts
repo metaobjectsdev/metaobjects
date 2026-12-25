@@ -32,9 +32,16 @@ import { join, resolve } from "node:path";
 import { runGen, defineConfig } from "@metaobjectsdev/codegen-ts";
 import type { Generator } from "@metaobjectsdev/codegen-ts";
 import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
-import { formFile as builtinForm, REFERENCE_GENERATOR_NAMES } from "../src/index.js";
+import {
+  formFile as builtinForm,
+  recordFile as builtinRecord,
+  screensModelFile as builtinScreensModel,
+  REFERENCE_GENERATOR_NAMES,
+} from "../src/index.js";
 import type { ReferenceGeneratorName } from "../src/index.js";
 import { formFile as refForm } from "../src/reference/form.js";
+import { recordFile as refRecord } from "../src/reference/record.js";
+import { screensModelFile as refScreensModel } from "../src/reference/screens-model.js";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
 
@@ -94,6 +101,8 @@ async function gen(generators: Generator[], root: Parameters<typeof runGen>[0]["
 // the point is the SECOND one, which is where the old form would have gone wrong.
 const PAIRS: Record<ReferenceGeneratorName, { builtin: () => Generator; ref: () => Generator }> = {
   form: { builtin: builtinForm, ref: refForm },
+  record: { builtin: builtinRecord, ref: refRecord },
+  "screens-model": { builtin: builtinScreensModel, ref: refScreensModel },
 };
 
 describe("ADR-0034 — the react reference template is byte-identical to the built-in", () => {

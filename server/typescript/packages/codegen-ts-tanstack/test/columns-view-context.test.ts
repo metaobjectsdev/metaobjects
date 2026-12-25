@@ -68,10 +68,18 @@ describe("#356 grid columns select the view named 'grid'", () => {
     expect(out).toContain('meta: { view: "dropdown"');
   });
 
-  test("several views and none named 'grid' fails the build", async () => {
-    await expect(render([
+  test("several explicitly named views (none named 'grid') use the first declared view as default", async () => {
+    const out = await render([
       { "view.text": { name: "compact" } },
       { "view.textarea": { name: "detail" } },
+    ]);
+    expect(out).toContain('meta: { view: "text"');
+  });
+
+  test("several views with an unnamed view and none named 'grid' fails the build", async () => {
+    await expect(render([
+      { "view.text": { name: "compact" } },
+      { "view.textarea": {} },
     ])).rejects.toThrow(/none is named "grid"/);
   });
 });

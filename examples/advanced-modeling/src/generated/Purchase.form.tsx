@@ -2,10 +2,12 @@
 // Source metadata: Purchase (Purchase)
 // Extend in your own module (e.g. Purchase.extra.tsx) — nothing imports it for you.
 
-import { CurrencyInput, useEntityForm } from "@metaobjectsdev/react";
-import type { ReactElement } from "react";
+import { CurrencyInput, useEntityForm, useOptionalScreens } from "@metaobjectsdev/react";
+import { type DrawRenderer, type ScreenDraw, resolveDraw } from "@metaobjectsdev/runtime-web";
+import type { ReactElement, ReactNode } from "react";
 import { Controller, type SubmitHandler } from "react-hook-form";
 import { z } from "zod";
+import { screens as appScreens } from "../screens";
 import { Purchase, PurchaseInsertSchema, type Purchase as PurchaseRow, PurchaseUpdateSchema } from "./Purchase";
 
 const BLANK_OPTIONAL_FIELDS = ["amountCents", "status", "purchasedAt"] as const;
@@ -35,6 +37,7 @@ export interface PurchaseFormProps {
   defaultValues?: Partial<PurchaseRow>;
   submitLabel?: string;
   className?: string;
+  draw?: ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
 }
 
 /**
@@ -48,6 +51,8 @@ export interface PurchaseFormProps {
  * Purchase constants directly.
  */
 export function PurchaseForm(props: PurchaseFormProps): ReactElement {
+  const screens = useOptionalScreens();
+  const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined) ?? (appScreens.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
   const form = useEntityForm(
     Purchase,
     z.preprocess(
@@ -67,9 +72,45 @@ export function PurchaseForm(props: PurchaseFormProps): ReactElement {
         )) as never,
       )}
     >
+      {props.defaultValues !== undefined && (
+        <div className="metaobjects-field" key="createdAt">
+          <span className="metaobjects-field-label">{Purchase.createdAt.label}</span>
+          {(() => {
+            const customDraw = resolveDraw(draw, "date", "form");
+            if (customDraw !== undefined) {
+              return customDraw(props.defaultValues.createdAt, { surface: "form", field: "createdAt", view: "date", label: Purchase.createdAt.label, readOnly: true, record: props.defaultValues as Readonly<Record<string, unknown>> });
+            }
+            return <span className="metaobjects-field-value">{props.defaultValues.createdAt == null ? "" : String(props.defaultValues.createdAt)}</span>;
+          })()}
+        </div>
+      )}
+      {props.defaultValues !== undefined && (
+        <div className="metaobjects-field" key="updatedAt">
+          <span className="metaobjects-field-label">{Purchase.updatedAt.label}</span>
+          {(() => {
+            const customDraw = resolveDraw(draw, "date", "form");
+            if (customDraw !== undefined) {
+              return customDraw(props.defaultValues.updatedAt, { surface: "form", field: "updatedAt", view: "date", label: Purchase.updatedAt.label, readOnly: true, record: props.defaultValues as Readonly<Record<string, unknown>> });
+            }
+            return <span className="metaobjects-field-value">{props.defaultValues.updatedAt == null ? "" : String(props.defaultValues.updatedAt)}</span>;
+          })()}
+        </div>
+      )}
       <div className="metaobjects-field" key="programId">
         <label className="metaobjects-field-label" htmlFor={Purchase.programId.name}>{Purchase.programId.label}</label>
-        <input className="metaobjects-field-input" {...form.input.programId} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "text", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="programId" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "programId", view: "text", name: f.name, label: Purchase.programId.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <input className="metaobjects-field-input" {...form.input.programId} />
+          );
+        })()}
         {form.formState.errors.programId !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.programId?.message ?? "")}
@@ -78,18 +119,30 @@ export function PurchaseForm(props: PurchaseFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="amountCents">
         <label className="metaobjects-field-label" htmlFor={Purchase.amountCents.name}>{Purchase.amountCents.label}</label>
-        <Controller name="amountCents" control={form.control} render={({ field: f }) => (
-          <CurrencyInput
-            id={f.name}
-            name={f.name}
-            value={f.value as number | null | undefined}
-            onChange={f.onChange}
-            onClear={() => f.onChange(props.defaultValues !== undefined ? null : undefined)}
-            currency="USD"
-            locale="en-US"
-            className="metaobjects-field-input"
-          />
-        )} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "currency", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="amountCents" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "amountCents", view: "currency", name: f.name, label: Purchase.amountCents.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <Controller name="amountCents" control={form.control} render={({ field: f }) => (
+              <CurrencyInput
+                id={f.name}
+                name={f.name}
+                value={f.value as number | null | undefined}
+                onChange={f.onChange}
+                onClear={() => f.onChange(props.defaultValues !== undefined ? null : undefined)}
+                currency="USD"
+                locale="en-US"
+                className="metaobjects-field-input"
+              />
+            )} />
+          );
+        })()}
         {form.formState.errors.amountCents !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.amountCents?.message ?? "")}
@@ -98,12 +151,19 @@ export function PurchaseForm(props: PurchaseFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="status">
         <label className="metaobjects-field-label" htmlFor={Purchase.status.name}>{Purchase.status.label}</label>
-        <select aria-label={Purchase.status.label} className="metaobjects-field-input" {...form.register("status")}>
-          <option value="">Select…</option>
-          <option value="pending">pending</option>
-          <option value="completed">completed</option>
-          <option value="refunded">refunded</option>
-        </select>
+        {(() => {
+          const customDraw = resolveDraw(draw, "badge", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="status" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "status", view: "badge", name: f.name, label: Purchase.status.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <input className="metaobjects-field-input" {...form.input.status} />
+          );
+        })()}
         {form.formState.errors.status !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.status?.message ?? "")}
@@ -112,7 +172,19 @@ export function PurchaseForm(props: PurchaseFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="purchasedAt">
         <label className="metaobjects-field-label" htmlFor={Purchase.purchasedAt.name}>{Purchase.purchasedAt.label}</label>
-        <input className="metaobjects-field-input" {...form.input.purchasedAt} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "date", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="purchasedAt" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "purchasedAt", view: "date", name: f.name, label: Purchase.purchasedAt.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <input className="metaobjects-field-input" {...form.input.purchasedAt} />
+          );
+        })()}
         {form.formState.errors.purchasedAt !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.purchasedAt?.message ?? "")}

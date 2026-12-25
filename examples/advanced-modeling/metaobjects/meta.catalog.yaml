@@ -111,14 +111,15 @@ metadata:
               storage: jsonb
           - identity.primary: { name: id, fields: id, generation: uuid }
 
-    # -- Purchase — a transactional record referencing Program. Independent
-    #    lifecycle (restrict, not cascade) — a purchase must outlive an
-    #    accidental program delete. --
+    # -- Purchase — a transactional record referencing Program, extending the
+    #    abstract Tracked base (meta.screens.yaml) for its id (plain + link views)
+    #    and createdAt/updatedAt stamps. Independent lifecycle (restrict, not
+    #    cascade) — a purchase must outlive an accidental program delete. --
     - object.entity:
         name: Purchase
+        extends: Tracked
         children:
           - source.rdb: { table: purchases }
-          - field.uuid: { name: id }
           - field.uuid: { name: programId, required: true }
           - field.currency:
               name: amountCents
@@ -137,7 +138,6 @@ metadata:
               name: refProgram
               fields: programId
               references: Program
-          - identity.primary: { name: id, fields: id, generation: uuid }
 
     # -- ProgramSummary — PATTERN 1 (projections). A read-only view over
     #    Program demonstrating every origin.* kind the series teaches:

@@ -162,7 +162,18 @@ export { insertSchemaFields, updateSchemaFields } from "./templates/zod-validato
 // #356 — every emitter selects a field's view by the SURFACE it renders, never by
 // declaration position. An owned generator (FR-040) composing the render layer must
 // use this too, or it reinstates the order-dependence in its own copy.
-export { viewForContext, VIEW_CONTEXT_FORM, VIEW_CONTEXT_GRID } from "./view-context.js";
+export {
+  viewForContext,
+  VIEW_CONTEXT_FORM,
+  VIEW_CONTEXT_GRID,
+  VIEW_CONTEXT_RECORD,
+  isAppOwnedView,
+  entityAppOwnedViews,
+  modelAppOwnedViews,
+  inspectScreensDrawCoverage,
+  warnMissingAppOwnedViewDrawings,
+  type ScreenSurface,
+} from "./view-context.js";
 // The shared per-field UI derivation. `valueObjectFor` is the predicate the React form
 // generator and the `agent/ui.md` docs page must both ask — it decides whether a field is
 // rendered as an input at all — and `humanize` is the one body behind every generated

@@ -2,11 +2,13 @@
 // Source metadata: Program (Program)
 // Extend in your own module (e.g. Program.extra.tsx) — nothing imports it for you.
 
-import { CurrencyInput, numberValueAs, useEntityForm } from "@metaobjectsdev/react";
+import { CurrencyInput, numberValueAs, useEntityForm, useOptionalScreens } from "@metaobjectsdev/react";
 import { ImageUpload } from "@metaobjectsdev/react/image-upload";
-import type { ReactElement } from "react";
+import { type DrawRenderer, type ScreenDraw, resolveDraw } from "@metaobjectsdev/runtime-web";
+import type { ReactElement, ReactNode } from "react";
 import { Controller, type SubmitHandler, useFieldArray } from "react-hook-form";
 import { z } from "zod";
+import { screens as appScreens } from "../screens";
 import { Program, ProgramInsertSchema, type Program as ProgramRow, ProgramUpdateSchema } from "./Program";
 
 const BLANK_OPTIONAL_FIELDS = ["status", "summary", "priceCents"] as const;
@@ -36,6 +38,7 @@ export interface ProgramFormProps {
   defaultValues?: Partial<ProgramRow>;
   submitLabel?: string;
   className?: string;
+  draw?: ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
 }
 
 /**
@@ -49,6 +52,8 @@ export interface ProgramFormProps {
  * Program constants directly.
  */
 export function ProgramForm(props: ProgramFormProps): ReactElement {
+  const screens = useOptionalScreens();
+  const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined) ?? (appScreens.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
   const form = useEntityForm(
     Program,
     z.preprocess(
@@ -71,7 +76,19 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
     >
       <div className="metaobjects-field" key="title">
         <label className="metaobjects-field-label" htmlFor={Program.title.name}>{Program.title.label}</label>
-        <input className="metaobjects-field-input" {...form.input.title} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "text", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="title" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "title", view: "text", name: f.name, label: Program.title.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <input className="metaobjects-field-input" {...form.input.title} />
+          );
+        })()}
         {form.formState.errors.title !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.title?.message ?? "")}
@@ -80,12 +97,24 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="status">
         <label className="metaobjects-field-label" htmlFor={Program.status.name}>{Program.status.label}</label>
-        <select aria-label={Program.status.label} className="metaobjects-field-input" {...form.register("status")}>
-          <option value="">Select…</option>
-          <option value="draft">draft</option>
-          <option value="published">published</option>
-          <option value="archived">archived</option>
-        </select>
+        {(() => {
+          const customDraw = resolveDraw(draw, "dropdown", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="status" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "status", view: "dropdown", name: f.name, label: Program.status.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <select aria-label={Program.status.label} className="metaobjects-field-input" {...form.register("status")}>
+              <option value="">Select…</option>
+              <option value="draft">draft</option>
+              <option value="published">published</option>
+              <option value="archived">archived</option>
+            </select>
+          );
+        })()}
         {form.formState.errors.status !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.status?.message ?? "")}
@@ -94,7 +123,19 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="summary">
         <label className="metaobjects-field-label" htmlFor={Program.summary.name}>{Program.summary.label}</label>
-        <textarea aria-label={Program.summary.label} className="metaobjects-field-input" rows={6} {...form.register("summary")} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "textarea", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="summary" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "summary", view: "textarea", name: f.name, label: Program.summary.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <textarea aria-label={Program.summary.label} className="metaobjects-field-input" rows={6} {...form.register("summary")} />
+          );
+        })()}
         {form.formState.errors.summary !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.summary?.message ?? "")}
@@ -103,18 +144,30 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="priceCents">
         <label className="metaobjects-field-label" htmlFor={Program.priceCents.name}>{Program.priceCents.label}</label>
-        <Controller name="priceCents" control={form.control} render={({ field: f }) => (
-          <CurrencyInput
-            id={f.name}
-            name={f.name}
-            value={f.value as number | null | undefined}
-            onChange={f.onChange}
-            onClear={() => f.onChange(props.defaultValues !== undefined ? null : undefined)}
-            currency="USD"
-            locale="en-US"
-            className="metaobjects-field-input"
-          />
-        )} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "currency", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="priceCents" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "priceCents", view: "currency", name: f.name, label: Program.priceCents.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <Controller name="priceCents" control={form.control} render={({ field: f }) => (
+              <CurrencyInput
+                id={f.name}
+                name={f.name}
+                value={f.value as number | null | undefined}
+                onChange={f.onChange}
+                onClear={() => f.onChange(props.defaultValues !== undefined ? null : undefined)}
+                currency="USD"
+                locale="en-US"
+                className="metaobjects-field-input"
+              />
+            )} />
+          );
+        })()}
         {form.formState.errors.priceCents !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.priceCents?.message ?? "")}
@@ -123,15 +176,27 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="coverKey">
         <label className="metaobjects-field-label" htmlFor={Program.coverKey.name}>{Program.coverKey.label}</label>
-        <Controller name="coverKey" control={form.control} render={({ field: f }) => (
-          <ImageUpload value={f.value as string | null} onChange={f.onChange} meta={{
-            aspectRatio: 1.777,
-            maxEdge: 2000,
-            store: "covers",
-            accept: ["image/jpeg", "image/png"],
-            maxBytes: 10485760,
-          }} />
-        )} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "image", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="coverKey" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "coverKey", view: "image", name: f.name, label: Program.coverKey.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <Controller name="coverKey" control={form.control} render={({ field: f }) => (
+              <ImageUpload value={f.value as string | null} onChange={f.onChange} meta={{
+                aspectRatio: 1.777,
+                maxEdge: 2000,
+                store: "covers",
+                accept: ["image/jpeg", "image/png"],
+                maxBytes: 10485760,
+              }} />
+            )} />
+          );
+        })()}
         {form.formState.errors.coverKey !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.coverKey?.message ?? "")}
@@ -140,7 +205,19 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="authorId">
         <label className="metaobjects-field-label" htmlFor={Program.authorId.name}>{Program.authorId.label}</label>
-        <input className="metaobjects-field-input" {...form.input.authorId} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "text", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="authorId" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "authorId", view: "text", name: f.name, label: Program.authorId.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <input className="metaobjects-field-input" {...form.input.authorId} />
+          );
+        })()}
         {form.formState.errors.authorId !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.authorId?.message ?? "")}

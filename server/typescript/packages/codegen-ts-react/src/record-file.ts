@@ -1,0 +1,84 @@
+import type { MetaObject } from "@metaobjectsdev/metadata";
+import {
+  perEntity,
+  type Generator,
+  type GeneratorFactory,
+  DEFAULT_OUTPUT_LAYOUT,
+  entityOutputPath,
+  servesClientTier,
+  withClientDirective,
+  effectivePackage,
+  flatSurfaceFields,
+  isCredentialField,
+  viewForContext,
+  VIEW_CONTEXT_RECORD,
+  isAppOwnedView,
+  warnMissingAppOwnedViewDrawings,
+} from "@metaobjectsdev/codegen-ts";
+import { renderRecordFile } from "./templates/record-file.js";
+
+export interface RecordFileOpts {
+  filter?: (entity: MetaObject) => boolean;
+  target?: string;
+  /**
+   * The app's component map module (UI catalog v0/v1, exporting `components`). Absent:
+   * renders through `defaultComponents.Record`. A relative specifier is relative to the
+   * output root.
+   */
+  componentMap?: string;
+  /**
+   * The app's shared screens module (`defineScreens({ draw, ... })`, exporting `screens`),
+   * or `true` to read `draw` from `<ScreensProvider>` / the `draw` prop without importing a
+   * module. A relative specifier is relative to the output root.
+   */
+  screens?: string | boolean;
+}
+
+/**
+ * Per-entity read-only record component, `<Entity>.record.tsx`.
+ *
+ * Opt-in: add `recordFile()` to `config.generators`. Emits for concrete entities and
+ * projections that serve the client tier (skips abstract types and sourceless value
+ * objects). Each field looks up its drawing in `defineScreens({ draw })` on the
+ * `"record"` surface.
+ */
+export const recordFile = function recordFile(opts?: RecordFileOpts): Generator {
+  const userFilter = opts?.filter ?? (() => true);
+  const emit = perEntity((entity, ctx) => {
+    if (!ctx.renderContext) {
+      throw new Error("record-file: renderContext is required (provided by runGen)");
+    }
+    return {
+      path: entityOutputPath(ctx.config.outputLayout ?? DEFAULT_OUTPUT_LAYOUT, effectivePackage(entity), `${entity.name}.record.tsx`),
+      content: withClientDirective(
+        renderRecordFile(entity, ctx.renderContext, {
+          componentMap: opts?.componentMap,
+          screens: opts?.screens,
+        }),
+        ctx.renderContext.clientDirective,
+      ),
+    };
+  });
+  const generator: Generator = {
+    name: "record-file",
+    provides: { uiTier: true },
+    filter: (e: MetaObject) => userFilter(e) && servesClientTier(e),
+    generate: async (ctx) => {
+      const appViews = new Set<string>();
+      for (const entity of ctx.entities) {
+        if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;
+        for (const field of flatSurfaceFields(entity)) {
+          if (isCredentialField(field)) continue;
+          const view = viewForContext(field, VIEW_CONTEXT_RECORD);
+          if (view !== undefined && isAppOwnedView(view.subType)) appViews.add(view.subType);
+        }
+      }
+      warnMissingAppOwnedViewDrawings(ctx, appViews, VIEW_CONTEXT_RECORD, opts?.screens);
+      return emit(ctx);
+    },
+  };
+  if (opts?.target) {
+    generator.target = opts.target;
+  }
+  return generator;
+} as GeneratorFactory<RecordFileOpts>;
