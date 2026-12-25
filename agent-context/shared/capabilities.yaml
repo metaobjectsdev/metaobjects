@@ -1463,4 +1463,5 @@ uncoveredRequirements:
   browserBundleBudget: "A build property of the web client packages, not a capability an adopter uses."
   actionableLoaderErrors: "Every loader error's shape; not a capability an audit hunts for."
   groupViews: "Loads and checks in all six ports; the generators, forms, grids and routes that read a group land in follow-up builds (see `noCapability`)."
+  placePage: "Loads and checks in all six ports; the menus, routes, navigation helpers and diagrams that read a place land in follow-up builds (see `noCapability`)."
   agentContextAccuracy: "What this check itself enforces on the skills; not a capability they describe."
