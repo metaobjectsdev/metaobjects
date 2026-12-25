@@ -78,6 +78,14 @@ pub const ERR_RUNSAS_OTHER_SYSTEM: &str = "ERR_RUNSAS_OTHER_SYSTEM";
 pub const ERR_CREDENTIAL_OTHER_SYSTEM: &str = "ERR_CREDENTIAL_OTHER_SYSTEM";
 /// ADR-0070: a `grant.api @operations` entry is not an operation of the API in `@api`.
 pub const ERR_GRANT_OPERATION_UNKNOWN: &str = "ERR_GRANT_OPERATION_UNKNOWN";
+/// ADR-0075: a `group.members` names a `member.field` that is not an effective field of its owning object.
+pub const ERR_GROUP_MEMBER_UNRESOLVED: &str = "ERR_GROUP_MEMBER_UNRESOLVED";
+/// ADR-0075: a `group.members` extends a node that is not a group.
+pub const ERR_GROUP_EXTENDS_NOT_GROUP: &str = "ERR_GROUP_EXTENDS_NOT_GROUP";
+/// ADR-0075: a `group.members` has an extends cycle.
+pub const ERR_GROUP_EXTENDS_CYCLE: &str = "ERR_GROUP_EXTENDS_CYCLE";
+/// ADR-0075: a `create` or `update` group names a field carrying `@formExclude: true`.
+pub const ERR_GROUP_MEMBER_FORM_EXCLUDED: &str = "ERR_GROUP_MEMBER_FORM_EXCLUDED";
 
 /// The code reported for a failure that carries none (a programming error in a
 /// provider definition, say).
@@ -129,6 +137,10 @@ pub const ALL_CODES: &[&str] = &[
     ERR_RUNSAS_OTHER_SYSTEM,
     ERR_CREDENTIAL_OTHER_SYSTEM,
     ERR_GRANT_OPERATION_UNKNOWN,
+    ERR_GROUP_MEMBER_UNRESOLVED,
+    ERR_GROUP_EXTENDS_NOT_GROUP,
+    ERR_GROUP_EXTENDS_CYCLE,
+    ERR_GROUP_MEMBER_FORM_EXCLUDED,
     ERR_UNKNOWN,
 ];
 

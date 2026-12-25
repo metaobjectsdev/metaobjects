@@ -77,6 +77,12 @@
         "metadata.root"
       ]
     },
+    "metaobjects-screens": {
+      "declaresTypes": true,
+      "projectsOnto": [
+        "object.*"
+      ]
+    },
     "metaobjects-systems-core": {
       "declaresTypes": true,
       "projectsOnto": [

@@ -1,0 +1,15 @@
+{
+  "errors": [
+    {
+      "code": "ERR_GROUP_EXTENDS_CYCLE",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[1]['group.members']"
+      }
+    }
+  ],
+  "warnings": []
+}

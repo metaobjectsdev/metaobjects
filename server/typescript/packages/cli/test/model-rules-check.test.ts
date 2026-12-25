@@ -6,6 +6,7 @@ import {
   MetaDataLoader,
   InMemoryStringSource,
   SYSTEMS_CORE_PROVIDER_ID,
+  SCREENS_PROVIDER_ID,
   composeRegistry,
   coreProviders,
   type ModelRule,
@@ -26,7 +27,10 @@ async function run(rules: ModelRule[], providerId?: string) {
   // Core's own bundled rules (core-types + systems) are set aside, as the corpus does: these cases
   // are about the runner, over the rules each one registers.
   result.root.modelRules = result.root.modelRules.filter(
-    (r) => r.providerId !== "metaobjects-core-types" && r.providerId !== SYSTEMS_CORE_PROVIDER_ID,
+    (r) =>
+      r.providerId !== "metaobjects-core-types" &&
+      r.providerId !== SYSTEMS_CORE_PROVIDER_ID &&
+      r.providerId !== SCREENS_PROVIDER_ID,
   );
   return checkModelRules(result.root);
 }
@@ -68,6 +72,6 @@ describe("checkModelRules", () => {
 
   test("the core providers' own rules run on every load: a clean model finds nothing", async () => {
     const result = await new MetaDataLoader({ registry: composeRegistry(coreProviders) }).load([new InMemoryStringSource(MODEL)]);
-    expect(checkModelRules(result.root)).toEqual({ diagnostics: [], summary: { rules: 5, providers: 2 } });
+    expect(checkModelRules(result.root)).toEqual({ diagnostics: [], summary: { rules: 6, providers: 3 } });
   });
 });

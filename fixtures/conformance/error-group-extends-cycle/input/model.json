@@ -1,0 +1,27 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Client",
+          "children": [
+            { "field.string": { "name": "name" } },
+            {
+              "group.members": {
+                "name": "a",
+                "extends": "Client.b"
+              }
+            },
+            {
+              "group.members": {
+                "name": "b",
+                "extends": "Client.a"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

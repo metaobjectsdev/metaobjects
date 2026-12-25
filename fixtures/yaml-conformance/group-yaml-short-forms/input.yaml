@@ -1,0 +1,14 @@
+metadata.root:
+  package: demo
+  children:
+    - object.entity:
+        name: Client
+        children:
+          - source.rdb: { table: client }
+          - field.uuid: id
+          - field.string: name
+          - field.string: site
+          - identity.primary: { name: pk, fields: [id], generation: uuid }
+          - group: { name: create, children: [member: name, member: site] }
+          - group: { name: update, extends: Client.create }
+          - group: { name: list, children: [member: id, member: name] }

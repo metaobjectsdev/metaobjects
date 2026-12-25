@@ -67,6 +67,8 @@ const DEFAULT_PROVIDERS = [
 	"metaobjects-requirements",
 	// The systems vocabulary (ADR-0070) is in the default bundle from 1.4.0.
 	"metaobjects-systems-core",
+	// The screens vocabulary (ADR-0075): field groups (group.members / member.field).
+	"metaobjects-screens",
 ];
 
 export interface Fixture {

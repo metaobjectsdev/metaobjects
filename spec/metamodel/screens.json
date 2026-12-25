@@ -1,0 +1,32 @@
+{
+  "provider": "metaobjects-screens",
+  "types": [
+    {
+      "type": "group",
+      "subType": "members",
+      "description": "A named, ordered set of an object's members for one use: the fields a form collects, the fields a record shows, or the columns of a list.",
+      "whenToUse": "When a form, a record or a list should show a chosen subset of an object's fields, or show them in a chosen order, instead of taking every field by default. Five names have generator defaults: create, update, view, list and choice; any other name is the application's own.",
+      "rules": "Lives under any object.* (entity, value, projection, report). Written as `group` via the default subtype. Extends another group by dotted name (`Base.list`, `Client.create`); extending a non-group is ERR_GROUP_EXTENDS_NOT_GROUP and an extends cycle is ERR_GROUP_EXTENDS_CYCLE. A member naming no effective field of the owning object is ERR_GROUP_MEMBER_UNRESOLVED. A `create` or `update` group naming a field with effective `@formExclude: true` is ERR_GROUP_MEMBER_FORM_EXCLUDED.",
+      "children": [
+        { "type": "member", "subType": "*", "name": "*", "min": 0, "max": null, "description": "The members of this group, in display order." }
+      ]
+    },
+    {
+      "type": "member",
+      "subType": "field",
+      "description": "One entry of a group, naming a field of the owning object by its name.",
+      "whenToUse": "One line per field in a group, written as `member: <fieldName>` via the default subtype, so `extends` can add to a group or replace a member in place.",
+      "rules": "Lives only under `group.members`. Its name must match an effective field of the owning object (ERR_GROUP_MEMBER_UNRESOLVED).",
+      "parents": ["group.members"]
+    }
+  ],
+  "extends": [
+    {
+      "type": "object",
+      "subType": "*",
+      "children": [
+        { "type": "group", "subType": "*", "name": "*", "min": 0, "max": null, "description": "Named, ordered sets of this object's members for forms, records, lists or application-defined uses." }
+      ]
+    }
+  ]
+}

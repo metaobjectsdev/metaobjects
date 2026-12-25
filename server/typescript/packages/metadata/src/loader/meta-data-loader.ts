@@ -38,6 +38,7 @@ import { validateSourceParameterRef } from "../persistence/source/validate-sourc
 import { validateFieldMutability } from "../core/field/validate-field-mutability.js";
 import { validateEnumNormalizeAmbiguity, validateEnumNormalizeCollision } from "../core/field/validate-enum-normalize-ambiguity.js";
 import { validateDiscriminator } from "../core/object/validate-discriminator.js";
+import { validateGroups } from "../presentation/screens/validate-groups.js";
 import { resolveDeferredSupers, EXTENDS_TARGET_MISMATCH_RULE } from "../super-resolve.js";
 import { resolveReferences } from "./resolve-references.js";
 import { validateSubtypeRules } from "../subtype-rules.js";
@@ -792,6 +793,10 @@ export class MetaDataLoader {
       // FR-014 — TPH discriminator (@discriminator / @discriminatorValue)
       // cross-attribute validation.
       errors.push(...validateDiscriminator(root));
+
+      // ADR-0075 — field groups (`group.members` / `member.field`): extends target,
+      // extends cycle, unresolved members, and @formExclude in create/update.
+      errors.push(...validateGroups(root));
 
       // Eleventh pass: per-type @default coercibility — a field's @default value
       // must coerce to the field's type (int/long → integer, double/float/decimal →

@@ -546,6 +546,9 @@ public class MetaDataLoader
             // Pass 7e (ADR-0070 Amendment 3): a credential has one issuer; its @maxAge is a duration.
             errors.AddRange(ValidationPasses.ValidateCredentials(root));
 
+            // Pass 7f (ADR-0075): field groups (`group.members` / `member.field`).
+            errors.AddRange(ValidationPasses.ValidateGroups(root));
+
             // Pass 8: @storage cross-attribute validation on field.object
             errors.AddRange(ValidationPasses.ValidateFieldObjectStorage(root));
 

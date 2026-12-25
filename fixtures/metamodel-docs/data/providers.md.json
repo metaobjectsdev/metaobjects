@@ -515,6 +515,16 @@
       ]
     },
     {
+      "id": "metaobjects-screens",
+      "hasDescription": true,
+      "description": "Screens (ADR-0075): named, ordered field groups (`group.members`) and their field entries (`member.field`) on any `object.*`.",
+      "hasOwns": true,
+      "owns": "`group.members`, `member.field`",
+      "hasUniversal": false,
+      "hasContributes": false,
+      "contributes": []
+    },
+    {
       "id": "metaobjects-systems-core",
       "hasDescription": true,
       "description": "Systems (ADR-0070, experimental): organization, system.software, app (service, client, job), build.image, resource, role, grant and credential, and the resource reference on source.rdb, source.document and source.search.",

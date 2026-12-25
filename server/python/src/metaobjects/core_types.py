@@ -1036,6 +1036,7 @@ from .meta.persistence.view_expressions.view_expressions_provider import (  # no
 from .meta.core.reporting.reporting_provider import reporting_provider  # noqa: E402
 from .meta.core.requirement.requirements_provider import requirements_provider  # noqa: E402
 from .meta.core.systems.systems_provider import systems_provider  # noqa: E402
+from .meta.presentation.screens.screens_provider import screens_provider  # noqa: E402
 
 core_providers: list[Provider] = [
     core_provider,
@@ -1053,8 +1054,10 @@ core_providers: list[Provider] = [
     # Reporting (FR-044) and requirements are their own packs too, in the default bundle.
     reporting_provider,
     requirements_provider,
-    # Systems (ADR-0070): organization, system, app, build, resource, role, grant, credential -- appended last.
+    # Systems (ADR-0070): organization, system, app, build, resource, role, grant, credential.
     systems_provider,
+    # Screens (ADR-0075): field groups (`group.members`) and field entries (`member.field`).
+    screens_provider,
 ]
 
 # #265 — the ids of the LIBRARY providers above, as a frozen set. Consulted by

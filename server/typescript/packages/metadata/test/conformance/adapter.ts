@@ -4,6 +4,8 @@
 // ConformanceAdapter interface from @metaobjectsdev/conformance.
 
 import { systemsCoreProvider } from "../../src/core/systems/systems-provider.js";
+import { screensProvider } from "../../src/presentation/screens/screens-provider.js";
+import { MetaData as MetaDataBase } from "../../src/shared/meta-data.js";
 import type {
   ConformanceAdapter,
   ErrorEnvelopeRecord,
@@ -32,7 +34,7 @@ import { canonicalSerialize, canonicalSerializeEffective } from "../../src/seria
 import { ParseError } from "../../src/errors.js";
 import { TypeId } from "../../src/registry.js";
 import { MetaTemplate } from "../../src/template/meta-template.js";
-import { TYPE_TEMPLATE, TYPE_ATTR, TYPE_FIELD, TYPE_LAYOUT } from "../../src/shared/base-types.js";
+import { TYPE_TEMPLATE, TYPE_ATTR, TYPE_FIELD, TYPE_LAYOUT, TYPE_OBJECT, TYPE_GROUP } from "../../src/shared/base-types.js";
 import { CHILD_RULE_WILDCARD } from "../../src/shared/structural.js";
 import { ATTR_SUBTYPE_BOOLEAN, ATTR_SUBTYPE_STRING } from "../../src/core/attr/attr-constants.js";
 import { MetaLayout } from "../../src/presentation/layout/meta-layout.js";
@@ -115,6 +117,51 @@ const exampleCustomVocabularyProvider: MetaDataTypeProvider = {
   },
 };
 
+/**
+ * Downstream project vocabulary case (ADR-0075 / group-beside-app-own-words):
+ * registers `group.fields` (with `@fields` string array) and `action.delete`
+ * (with `@confirm` string) on `object.*`, proving core's `group.members` /
+ * `member.field` coexist cleanly beside an application's own `group.fields` and `action.*`.
+ */
+const exampleAppOwnGroupsProvider: MetaDataTypeProvider = {
+  id: "example-app-own-groups",
+  dependencies: ["metaobjects-core-types"],
+  description: "Test-only — a downstream project's own group.fields and action.delete.",
+  registerTypes(registry) {
+    registry.register({
+      typeId: new TypeId(TYPE_GROUP, "fields"),
+      description: "Application-owned field list group — test-only.",
+      factory: (typeId, name) => new MetaDataBase(typeId, name),
+      childRules: [
+        { childType: TYPE_ATTR, childSubType: CHILD_RULE_WILDCARD, childName: CHILD_RULE_WILDCARD },
+      ],
+      attributes: [
+        { name: "fields", valueType: ATTR_SUBTYPE_STRING, isArray: true, required: false, description: "Field names." },
+      ],
+    });
+    registry.register({
+      typeId: new TypeId("action", "delete"),
+      description: "Application-owned delete action — test-only.",
+      factory: (typeId, name) => new MetaDataBase(typeId, name),
+      childRules: [
+        { childType: TYPE_ATTR, childSubType: CHILD_RULE_WILDCARD, childName: CHILD_RULE_WILDCARD },
+      ],
+      attributes: [
+        { name: "confirm", valueType: ATTR_SUBTYPE_STRING, required: false, description: "Confirmation prompt." },
+      ],
+    });
+    for (const def of registry.allTypes()) {
+      if (def.type !== TYPE_OBJECT) continue;
+      registry.extend(def.type, def.subType, {
+        childRules: [
+          { childType: TYPE_GROUP, childSubType: CHILD_RULE_WILDCARD, childName: CHILD_RULE_WILDCARD, min: 0, max: null },
+          { childType: "action", childSubType: CHILD_RULE_WILDCARD, childName: CHILD_RULE_WILDCARD, min: 0, max: null },
+        ],
+      });
+    }
+  },
+};
+
 /** Two providers that name each other as a dependency — surfaces ERR_PROVIDER_DEPENDENCY_CYCLE. */
 const cycleAProvider: MetaDataTypeProvider = {
   id: "cycle-a",
@@ -169,9 +216,11 @@ export const PROVIDERS: Readonly<Record<string, MetaDataTypeProvider>> = {
   [reportingProvider.id]: reportingProvider, // "metaobjects-reporting" (object.report, dimension/measure/segment)
   [requirementsProvider.id]: requirementsProvider, // "metaobjects-requirements" (requirement.*)
   [systemsCoreProvider.id]: systemsCoreProvider, // "metaobjects-systems-core" (organization/system/app/build/resource/role)
+  [screensProvider.id]: screensProvider, // "metaobjects-screens" (group.members / member.field)
   // Test-only — provider-extension-* fixtures.
   "example-template-briefing": exampleTemplateBriefingProvider,
   "example-custom-vocabulary": exampleCustomVocabularyProvider,
+  "example-app-own-groups": exampleAppOwnGroupsProvider,
   "cycle-a": cycleAProvider,
   "cycle-b": cycleBProvider,
   "depends-on-missing": dependsOnMissingProvider,

@@ -1,0 +1,70 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Client",
+          "children": [
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
+            {
+              "field.string": {
+                "name": "site"
+              }
+            },
+            {
+              "field.string": {
+                "name": "notes"
+              }
+            },
+            {
+              "group.members": {
+                "name": "create",
+                "children": [
+                  {
+                    "member.field": {
+                      "name": "name"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "site"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "group.members": {
+                "name": "view",
+                "extends": "demo::Client.create",
+                "children": [
+                  {
+                    "member.field": {
+                      "name": "name"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "site"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "notes"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+

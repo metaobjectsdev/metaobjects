@@ -45,6 +45,7 @@ from .meta_endpoint import (
     meta_json,
 )
 from .naming import resolve_column_name
+from .meta.presentation.screens.group_members import group_members
 from .serializer_json import canonical_serialize_effective
 
 # Module-level shortcuts: the 99% case for callers who don't need a
@@ -70,6 +71,7 @@ __all__ = [
     "load_uris",
     "load_string",
     "resolve_column_name",
+    "group_members",
     # UI-1 — the metadata API contract (GET /_meta)
     "META_ROUTE_PATH",
     "meta_json",

@@ -3962,6 +3962,23 @@
       "children": []
     },
     {
+      "type": "group",
+      "subType": "members",
+      "description": "A named, ordered set of an object's members for one use: the fields a form collects, the fields a record shows, or the columns of a list.",
+      "rules": "Lives under any object.* (entity, value, projection, report). Written as `group` via the default subtype. Extends another group by dotted name (`Base.list`, `Client.create`); extending a non-group is ERR_GROUP_EXTENDS_NOT_GROUP and an extends cycle is ERR_GROUP_EXTENDS_CYCLE. A member naming no effective field of the owning object is ERR_GROUP_MEMBER_UNRESOLVED. A `create` or `update` group naming a field with effective `@formExclude: true` is ERR_GROUP_MEMBER_FORM_EXCLUDED.",
+      "whenToUse": "When a form, a record or a list should show a chosen subset of an object's fields, or show them in a chosen order, instead of taking every field by default. Five names have generator defaults: create, update, view, list and choice; any other name is the application's own.",
+      "attrs": [],
+      "children": [
+        {
+          "childType": "member",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
       "type": "identity",
       "subType": "primary",
       "description": "The primary key — one per entity; @fields names its column(s), @generation the value strategy.",
@@ -4335,6 +4352,18 @@
       "children": []
     },
     {
+      "type": "member",
+      "subType": "field",
+      "description": "One entry of a group, naming a field of the owning object by its name.",
+      "rules": "Lives only under `group.members`. Its name must match an effective field of the owning object (ERR_GROUP_MEMBER_UNRESOLVED).",
+      "whenToUse": "One line per field in a group, written as `member: <fieldName>` via the default subtype, so `extends` can add to a group or replace a member in place.",
+      "attrs": [],
+      "children": [],
+      "parents": [
+        "group.members"
+      ]
+    },
+    {
       "type": "metadata",
       "subType": "root",
       "description": "Root metadata document",
@@ -4421,6 +4450,13 @@
       "children": [
         {
           "childType": "field",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "group",
           "childSubType": "*",
           "childName": "*",
           "min": 0,
@@ -4524,6 +4560,13 @@
         },
         {
           "childType": "field",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "group",
           "childSubType": "*",
           "childName": "*",
           "min": 0,
@@ -4695,6 +4738,13 @@
           "max": null
         },
         {
+          "childType": "group",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
           "childType": "identity",
           "childSubType": "*",
           "childName": "*",
@@ -4818,6 +4868,13 @@
           "max": null
         },
         {
+          "childType": "group",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
           "childType": "identity",
           "childSubType": "*",
           "childName": "*",
@@ -4899,6 +4956,13 @@
       "children": [
         {
           "childType": "field",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "group",
           "childSubType": "*",
           "childName": "*",
           "min": 0,
@@ -7652,6 +7716,8 @@
     }
   ],
   "defaultSubTypes": {
+    "group": "members",
+    "member": "field",
     "metadata": "root",
     "object": "entity"
   }

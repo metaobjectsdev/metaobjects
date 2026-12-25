@@ -1,0 +1,84 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Client",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "client"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
+            {
+              "field.string": {
+                "name": "site"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
+              "group.members": {
+                "name": "create",
+                "children": [
+                  {
+                    "member.field": {
+                      "name": "name"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "site"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "group.members": {
+                "name": "update",
+                "extends": "demo::Client.create"
+              }
+            },
+            {
+              "group.members": {
+                "name": "list",
+                "children": [
+                  {
+                    "member.field": {
+                      "name": "id"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "name"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+

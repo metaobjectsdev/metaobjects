@@ -1,0 +1,33 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Tracked",
+          "abstract": true,
+          "children": [
+            { "field.uuid": { "name": "id" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Client",
+          "children": [
+            { "field.string": { "name": "name" } },
+            {
+              "group.members": {
+                "name": "create",
+                "extends": "Tracked",
+                "children": [
+                  { "member.field": { "name": "name" } }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

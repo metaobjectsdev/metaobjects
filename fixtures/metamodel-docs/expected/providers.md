@@ -175,6 +175,12 @@ Business rules (ADR-0066, experimental): the declared API surface (api / operati
 - `transition.action`: `@condition`, `@from`, `@to`
 - `transition.base`: `@permission`, `@public`
 
+## metaobjects-screens
+
+Screens (ADR-0075): named, ordered field groups (`group.members`) and their field entries (`member.field`) on any `object.*`.
+
+**Owns (registers):** `group.members`, `member.field`
+
 ## metaobjects-systems-core
 
 Systems (ADR-0070, experimental): organization, system.software, app (service, client, job), build.image, resource, role, grant and credential, and the resource reference on source.rdb, source.document and source.search.

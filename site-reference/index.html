@@ -346,6 +346,11 @@ children and the cardinality of that subtype. Documentation attributes
 <td><a href="types/grant.html#grantstream">types/grant.md#grantstream</a></td>
 </tr>
 <tr>
+<td><code>group.members</code></td>
+<td>A named, ordered set of an object&#39;s members for one use: the fields a form collects, the fields a record shows, or the columns of a list.</td>
+<td><a href="types/group.html#groupmembers">types/group.md#groupmembers</a></td>
+</tr>
+<tr>
 <td><code>identity.primary</code></td>
 <td>The primary key — one per entity; @fields names its column(s), @generation the value strategy.</td>
 <td><a href="types/identity.html#identityprimary">types/identity.md#identityprimary</a></td>
@@ -389,6 +394,11 @@ children and the cardinality of that subtype. Documentation attributes
 <td><code>measure.ratio</code></td>
 <td>A named quotient of two numeric measure.aggregate siblings (FR-044), lowered as numerator / NULLIF(denominator, 0) and typed decimal. A zero denominator yields null.</td>
 <td><a href="types/measure.html#measureratio">types/measure.md#measureratio</a></td>
+</tr>
+<tr>
+<td><code>member.field</code></td>
+<td>One entry of a group, naming a field of the owning object by its name.</td>
+<td><a href="types/member.html#memberfield">types/member.md#memberfield</a></td>
 </tr>
 <tr>
 <td><code>metadata.root</code></td>

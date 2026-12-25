@@ -10,14 +10,16 @@ import { MetaDataLoader } from "../src/loader/meta-data-loader.js";
 import { InMemoryStringSource } from "../src/loader/meta-data-source.js";
 import { modelRulesOf, type ModelRule, type RegisteredModelRule } from "../src/model-rules.js";
 import { SYSTEMS_CORE_PROVIDER_ID } from "../src/core/systems/systems-provider.js";
+import { SCREENS_PROVIDER_ID } from "../src/presentation/screens/screens-provider.js";
 
-/** The bundled providers' own rules (`credential-by-view` in core + `apis`/`extracts`/`schedules` in systems). */
+/** The bundled providers' own rules (`credential-by-view` in core + `apis`/`extracts`/`schedules`/`security` in systems + `groups` in screens). */
 const CORE_RULES = [
   ["credential-by-view", "metaobjects-core-types"],
   ["apis", SYSTEMS_CORE_PROVIDER_ID],
   ["extracts", SYSTEMS_CORE_PROVIDER_ID],
   ["schedules", SYSTEMS_CORE_PROVIDER_ID],
   ["security", SYSTEMS_CORE_PROVIDER_ID],
+  ["groups", SCREENS_PROVIDER_ID],
 ];
 
 const ids = (rules: readonly RegisteredModelRule[]) => rules.map((r) => [r.rule.id, r.providerId]);

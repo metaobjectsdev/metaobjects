@@ -87,6 +87,7 @@ public static class CoreTypes
         MetaObjects.Core.Reporting.ReportingMetaDataProvider.Instance,
         MetaObjects.Core.Requirement.RequirementsMetaDataProvider.Instance,
         MetaObjects.Core.Systems.SystemsMetaDataProvider.Instance,
+        MetaObjects.Presentation.Screens.ScreensMetaDataProvider.Instance,
     ];
 
     /// <summary>

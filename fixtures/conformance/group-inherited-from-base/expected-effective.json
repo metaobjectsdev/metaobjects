@@ -1,0 +1,103 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Tracked",
+          "abstract": true,
+          "children": [
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "createdAt"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "updatedAt"
+              }
+            },
+            {
+              "group.members": {
+                "name": "stamps",
+                "children": [
+                  {
+                    "member.field": {
+                      "name": "id"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "createdAt"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "updatedAt"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Client",
+          "extends": "demo::Tracked",
+          "children": [
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "createdAt"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "updatedAt"
+              }
+            },
+            {
+              "group.members": {
+                "name": "stamps",
+                "children": [
+                  {
+                    "member.field": {
+                      "name": "id"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "createdAt"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+

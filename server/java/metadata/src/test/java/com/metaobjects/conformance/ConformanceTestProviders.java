@@ -104,6 +104,51 @@ final class ConformanceTestProviders {
         @Override public String getDescription() { return "Test-only: a project's own layout.picker + field.string attrs."; }
     };
 
+    /** Test-only node class for a downstream project's custom group.fields and action.delete. */
+    public static final class AppOwnNode extends com.metaobjects.MetaData {
+        public AppOwnNode(String type, String subType, String name) {
+            super(type, subType, name);
+        }
+    }
+
+    /**
+     * A downstream project's own group.fields + action.delete beside metaobjects-screens
+     * (ADR-0075 / group-beside-app-own-words).
+     */
+    public static final MetaDataTypeProvider EXAMPLE_APP_OWN_GROUPS = new MetaDataTypeProvider() {
+        @Override public String getProviderId() { return "example-app-own-groups"; }
+        @Override public String[] getDependencies() { return new String[]{"core-types", "object-types"}; }
+        @Override public void registerTypes(MetaDataRegistry registry) {
+            registry.registerType(AppOwnNode.class, def -> {
+                def.type("group").subType("fields")
+                   .description("Application-owned field list group — test-only.");
+                def.optionalAttributeWithConstraints("fields")
+                   .ofType(StringAttribute.SUBTYPE_STRING).asArray();
+            });
+            registry.registerType(AppOwnNode.class, def -> {
+                def.type("action").subType("delete")
+                   .description("Application-owned delete action — test-only.");
+                def.optionalAttributeWithConstraints("confirm")
+                   .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
+            });
+            for (var tid : new java.util.ArrayList<>(registry.getRegisteredTypes())) {
+                if (!"object".equals(tid.type())) continue;
+                var existing = registry.getTypeDefinition(tid.type(), tid.subType());
+                if (existing == null) continue;
+                registry.registerType(existing.getImplementationClass(), def -> {
+                    def.type(tid.type()).subType(tid.subType())
+                       .description(existing.getDescription());
+                    for (var cr : existing.getChildRequirements()) {
+                        def.optionalChild(cr.getExpectedType(), cr.getExpectedSubType(), cr.getName());
+                    }
+                    def.optionalChild("group", "*", "*");
+                    def.optionalChild("action", "*", "*");
+                });
+            }
+        }
+        @Override public String getDescription() { return "Test-only: downstream group.fields and action.delete."; }
+    };
+
     public static final MetaDataTypeProvider CYCLE_A = noop("cycle-a", "cycle-b");
     public static final MetaDataTypeProvider CYCLE_B = noop("cycle-b", "cycle-a");
     public static final MetaDataTypeProvider DEPENDS_ON_MISSING = noop("depends-on-missing", "does-not-exist");
@@ -121,6 +166,7 @@ final class ConformanceTestProviders {
     public static final Map<String, MetaDataTypeProvider> TEST_PROVIDERS = Map.of(
         "example-template-briefing", EXAMPLE_TEMPLATE_BRIEFING,
         "example-custom-vocabulary", EXAMPLE_CUSTOM_VOCABULARY,
+        "example-app-own-groups", EXAMPLE_APP_OWN_GROUPS,
         "cycle-a", CYCLE_A,
         "cycle-b", CYCLE_B,
         "depends-on-missing", DEPENDS_ON_MISSING,

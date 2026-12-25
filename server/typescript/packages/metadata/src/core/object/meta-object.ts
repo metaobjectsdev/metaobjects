@@ -11,6 +11,7 @@ import {
   TYPE_RELATIONSHIP,
   TYPE_VALIDATOR,
   TYPE_LAYOUT,
+  TYPE_GROUP,
 } from "../../shared/base-types.js";
 import {
   SOURCE_ROLE_PRIMARY,
@@ -36,6 +37,8 @@ import type { MetaField } from "../field/meta-field.js";
 import type { MetaIdentity, MetaReferenceIdentity } from "../identity/meta-identity.js";
 import type { MetaIndex } from "../index/meta-index.js";
 import type { MetaLayout } from "../../presentation/layout/meta-layout.js";
+import type { MetaGroup } from "../../presentation/screens/meta-group.js";
+import { GROUP_SUBTYPE_MEMBERS } from "../../presentation/screens/screens-constants.js";
 import type { MetaRelationship } from "../relationship/meta-relationship.js";
 import type { MetaValidator } from "../validator/meta-validator.js";
 
@@ -188,6 +191,20 @@ export class MetaObject extends MetaData {
       // ADR-0039: own-accessor definition — the deliberate own-only API twin of layouts().
       this.ownChildren().filter((c): c is MetaLayout => c.type === TYPE_LAYOUT),
     );
+  }
+
+  /** All effective `group.members` groups (own + inherited via extends). ADR-0039: resolving. */
+  groups(): MetaGroup[] {
+    return this.cached("groups", () =>
+      this.children().filter(
+        (c): c is MetaGroup => c.type === TYPE_GROUP && c.subType === GROUP_SUBTYPE_MEMBERS,
+      ),
+    );
+  }
+
+  /** Find an effective `group.members` group by name (own + inherited via extends). ADR-0039: resolving. */
+  group(name: string): MetaGroup | undefined {
+    return this.cached(`group:${name}`, () => this.groups().find((g) => g.name === name));
   }
 
   findField(name: string): MetaField | undefined {

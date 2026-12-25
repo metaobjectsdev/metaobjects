@@ -162,6 +162,10 @@ public class ConformanceTest {
             java.util.Map.entry("metaobjects-systems-core", List.of(
                 "systems-types"
             )),
+            // The screens vocabulary (ADR-0075: group.members / member.field).
+            java.util.Map.entry("metaobjects-screens", List.of(
+                "screens-types"
+            )),
             // ADR-0066 business-rules pack (api / operation / binding / transition) and the
             // rc.21 view-expressions pack (origin.function, @union / @grain on a projection):
             // their own providers, in the default bundle, left out of a fixture that does not
@@ -388,8 +392,15 @@ public class ConformanceTest {
         LoaderOptions opts = LoaderOptions.create(false, false, true);
         // A fixture naming the project-vocabulary provider loads through the SANCTIONED path:
         // LoaderOptions.setProviders -> RegistryManifest.composeLoaderRegistry (sealed, strict).
+        List<com.metaobjects.registry.MetaDataTypeProvider> extraTestProviders = new ArrayList<>();
         if (fix.hasProvidersJson && fix.requiredProviders.contains("example-custom-vocabulary")) {
-            opts.setProviders(List.of(ConformanceTestProviders.EXAMPLE_CUSTOM_VOCABULARY));
+            extraTestProviders.add(ConformanceTestProviders.EXAMPLE_CUSTOM_VOCABULARY);
+        }
+        if (fix.hasProvidersJson && fix.requiredProviders.contains("example-app-own-groups")) {
+            extraTestProviders.add(ConformanceTestProviders.EXAMPLE_APP_OWN_GROUPS);
+        }
+        if (!extraTestProviders.isEmpty()) {
+            opts.setProviders(extraTestProviders);
         }
         MetaDataLoader loader = new MetaDataLoader(opts, MetaDataLoader.SUBTYPE_MANUAL, loaderName);
         // The rules and view-expressions packs are in the default bundle; a fixture that
@@ -411,11 +422,13 @@ public class ConformanceTest {
             if (!fix.requiredProviders.contains("metaobjects-systems-core")) {
                 packsLeftOut.add("systems-types");
             }
+            if (!fix.requiredProviders.contains("metaobjects-screens")) {
+                packsLeftOut.add("screens-types");
+            }
         }
         if (!packsLeftOut.isEmpty() && !handledByCompose) {
             loader.setTypeRegistry(com.metaobjects.registry.RegistryManifest.composeLoaderRegistry(
-                fix.requiredProviders.contains("example-custom-vocabulary")
-                    ? List.of(ConformanceTestProviders.EXAMPLE_CUSTOM_VOCABULARY) : List.of(),
+                extraTestProviders,
                 packsLeftOut));
         }
         // A fixture that requires the test-only example-template-briefing provider

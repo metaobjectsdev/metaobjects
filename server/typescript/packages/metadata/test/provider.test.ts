@@ -11,6 +11,7 @@ import { viewExpressionsProvider } from "../src/persistence/view-expressions/vie
 import { reportingProvider } from "../src/core/reporting/reporting-provider.js";
 import { requirementsProvider } from "../src/core/requirement/requirements-provider.js";
 import { systemsCoreProvider } from "../src/core/systems/systems-provider.js";
+import { screensProvider } from "../src/presentation/screens/screens-provider.js";
 import { TypeRegistry, TypeId } from "../src/registry.js";
 import { MetaField } from "../src/core/field/meta-field.js";
 import {
@@ -102,7 +103,7 @@ describe("coreTypesProvider", () => {
     expect(registry.defaultSubTypeOf(TYPE_METADATA)).toBe(SUBTYPE_ROOT);
   });
 
-  it("coreProviders is an eleven-provider bundle: coreTypesProvider + dbProvider + docProvider + promptProvider + uiProvider + uiWebProvider + rulesProvider + viewExpressionsProvider + reportingProvider + requirementsProvider + systemsCoreProvider", () => {
+  it("coreProviders is a twelve-provider bundle: coreTypesProvider + dbProvider + docProvider + promptProvider + uiProvider + uiWebProvider + rulesProvider + viewExpressionsProvider + reportingProvider + requirementsProvider + systemsCoreProvider + screensProvider", () => {
     // FR-033 S1-field-A re-homed the field's filter/sort/teaching/extract/storage
     // attrs out of core into the concern providers. promptProvider (renamed from
     // templateProvider; id metaobjects-prompt) carries @xmlText/@example/@instruction
@@ -118,8 +119,9 @@ describe("coreTypesProvider", () => {
     // the default bundle so no model changes, and each can be composed out. So are
     // reportingProvider (metaobjects-reporting) and requirementsProvider
     // (metaobjects-requirements), split out the same way. systemsCoreProvider
-    // (metaobjects-systems-core, ADR-0070) is new in 1.4.0, its own provider from the start.
-    expect(coreProviders).toHaveLength(11);
+    // (metaobjects-systems-core, ADR-0070) and screensProvider (metaobjects-screens, ADR-0075)
+    // are new in 1.4.0, each its own provider from the start.
+    expect(coreProviders).toHaveLength(12);
     expect(coreProviders[0]).toBe(coreTypesProvider);
     expect(coreProviders[1]).toBe(dbProvider);
     expect(coreProviders[2]).toBe(docProvider);
@@ -131,6 +133,7 @@ describe("coreTypesProvider", () => {
     expect(coreProviders[8]).toBe(reportingProvider);
     expect(coreProviders[9]).toBe(requirementsProvider);
     expect(coreProviders[10]).toBe(systemsCoreProvider);
+    expect(coreProviders[11]).toBe(screensProvider);
   });
 
   it("registerCoreTypes registers the structural types but not the DB-domain attrs", () => {
@@ -147,6 +150,7 @@ describe("coreTypesProvider", () => {
     const packTypes = [
       "api", "operation", "binding", "transition", "dimension", "measure", "segment", "requirement",
       "organization", "system", "app", "build", "resource", "role", "grant", "credential",
+      "group", "member",
     ];
     const coreOnly = viaProviders.allTypes().filter(
       (t) =>

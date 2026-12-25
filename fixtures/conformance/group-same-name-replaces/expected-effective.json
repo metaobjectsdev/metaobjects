@@ -1,0 +1,73 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Base",
+          "abstract": true,
+          "children": [
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "group.members": {
+                "name": "list",
+                "children": [
+                  {
+                    "member.field": {
+                      "name": "id"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Client",
+          "extends": "demo::Base",
+          "children": [
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "group.members": {
+                "name": "list",
+                "children": [
+                  {
+                    "member.field": {
+                      "name": "name"
+                    }
+                  },
+                  {
+                    "member.field": {
+                      "name": "site"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
+            {
+              "field.string": {
+                "name": "site"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+

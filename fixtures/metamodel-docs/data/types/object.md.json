@@ -35,6 +35,7 @@
       "hasChildren": true,
       "children": [
         "`field.*` — 0..*",
+        "`group.*` — 0..*",
         "`identity.*` — 0..*",
         "`index.*` — 0..*",
         "`layout.*` — 0..*",
@@ -107,6 +108,7 @@
       "children": [
         "`dimension.*` — 0..*",
         "`field.*` — 0..*",
+        "`group.*` — 0..*",
         "`identity.*` — 0..*",
         "`index.*` — 0..*",
         "`layout.*` — 0..*",
@@ -209,6 +211,7 @@
       "hasChildren": true,
       "children": [
         "`field.*` — 0..*",
+        "`group.*` — 0..*",
         "`identity.*` — 0..*",
         "`index.*` — 0..*",
         "`layout.*` — 0..*",
@@ -315,6 +318,7 @@
       "hasChildren": true,
       "children": [
         "`field.*` — 0..*",
+        "`group.*` — 0..*",
         "`identity.*` — 0..*",
         "`index.*` — 0..*",
         "`layout.*` — 0..*",
@@ -368,6 +372,7 @@
       "hasChildren": true,
       "children": [
         "`field.*` — 0..*",
+        "`group.*` — 0..*",
         "`identity.*` — 0..*",
         "`index.*` — 0..*",
         "`layout.*` — 0..*",

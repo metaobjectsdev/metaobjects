@@ -1,0 +1,34 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Client",
+          "children": [
+            { "field.string": { "name": "name" } },
+            { "field.string": { "name": "internalNote", "@formExclude": true } },
+            {
+              "group.members": {
+                "name": "create",
+                "children": [
+                  { "member.field": { "name": "name" } },
+                  { "member.field": { "name": "internalNote" } }
+                ]
+              }
+            },
+            {
+              "group.members": {
+                "name": "view",
+                "children": [
+                  { "member.field": { "name": "name" } },
+                  { "member.field": { "name": "internalNote" } }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
