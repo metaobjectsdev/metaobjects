@@ -579,6 +579,7 @@ FLAGS:
                         stored data are withheld; every check's result is kept.
   --repository <name>   What you call the repository, such as acme/shop. A name and never an
                         address: '://', '@' or a token is refused. Never read from git.
+                        Needs the top of the repository: see --repository-root.
   --repository-root <dir>
                         The top of the repository. Default: the nearest folder above the
                         project that holds .git. Give it where there is none.

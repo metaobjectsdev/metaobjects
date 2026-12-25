@@ -320,6 +320,17 @@ describe("the repository's name and top", () => {
     ]) expect(() => assertRepositoryName(name)).not.toThrow();
   });
 
+  test("--repository without a known top is refused, until --repository-root gives it", async () => {
+    const top = tempDir();
+    const dir = project(join(top, "apps", "billing"));
+    const r = await snapshot(dir, ...NAMES, "--repository", "acme/shop");
+    expect(r.exit).toBe(2);
+    expect(r.err).toContain("--repository-root");
+
+    const { sources } = await written(dir, "--repository", "acme/shop", "--repository-root", "../..");
+    expect(sources).toMatchObject({ repository: "acme/shop", project: "apps/billing" });
+  }, TIMEOUT_MS);
+
   test("--repository-root must be a folder that holds the project", async () => {
     const dir = project(tempDir());
     for (const [root, says] of [["missing", "not a folder"], ["metaobjects", "holds this project"], ["/", "holds this project"]] as const) {

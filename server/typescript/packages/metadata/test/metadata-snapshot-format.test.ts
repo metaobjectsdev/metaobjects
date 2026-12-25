@@ -122,7 +122,8 @@ describe("metadata snapshot format, version 1", () => {
     ["a source file above the folder it starts from", sources({ path: "../shared/meta.a.json" })],
     ["a source file from a fourth place", sources({ from: "home" })],
     ["a source file with no hash", sources({ hash: undefined })],
-    ["a repository that is an address", sources({}, { repository: "https://git.example.com/acme/shop" })],
+    ["a repository that is an address", sources({}, { project: ".", repository: "https://git.example.com/acme/shop" })],
+    ["a repository with no project folder", sources({}, { repository: "acme/shop" })],
     ["a published package with no integrity", sources({}, { publishes: { "acme-common": { version: "1.1.0" } } })],
   ])("%s is refused", (_name, change) => {
     expect(errorsOf(sample(change))).not.toBe("");

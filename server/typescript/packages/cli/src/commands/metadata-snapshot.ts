@@ -16,7 +16,7 @@ import { loadWholeModel, type WholeModel } from "../lib/load-whole-model.js";
 import { log } from "../lib/log.js";
 import { readSnapshotChecks, type SnapshotChecks } from "../lib/snapshot-checks.js";
 import { declaredEnvironments, environmentNamed, type SnapshotEnvironment } from "../lib/snapshot-environments.js";
-import { pathBases, type PathBases } from "../lib/snapshot-paths.js";
+import { assertRepositoryTop, pathBases, type PathBases } from "../lib/snapshot-paths.js";
 import { snapshotDependencies, snapshotSources } from "../lib/snapshot-sources.js";
 import { cliVersion } from "../lib/version.js";
 import { writeArtifact } from "../lib/write-artifact.js";
@@ -37,7 +37,8 @@ interface FactBlock {
  *
  * Exit codes: 0 written; 1 the model, the config, the lock file or a published package has an
  * error; 2 a bad flag, a bad `--checks` file, a name neither the model nor the command line gives,
- * or an `--environment` that is not one of those the project declares.
+ * an `--environment` that is not one of those the project declares, or a `--repository` when the
+ * top of the repository is not known.
  */
 export async function metadataSnapshotCommand(args: string[], cwd: string): Promise<number> {
   let flags: MetadataSnapshotFlags;
@@ -65,6 +66,7 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
       loaded.collection.configDir,
       flags.repositoryRoot === undefined ? undefined : resolve(cwd, flags.repositoryRoot),
     );
+    if (flags.repository !== undefined) assertRepositoryTop(bases);
   } catch (err) {
     log.error(describeError(err));
     return 2;

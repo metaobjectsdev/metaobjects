@@ -102,6 +102,18 @@ export function pathBases(projectDir: string, repositoryRoot: string | undefined
   );
 }
 
+/**
+ * Refuse a `--repository` when its top is not known. Every path would then start at the project,
+ * and two projects of one repository would seem to share each file whose path is the same.
+ */
+export function assertRepositoryTop(bases: PathBases): void {
+  if (bases.repository !== undefined) return;
+  throw new Error(
+    "--repository needs the top of the repository, and none was found from .git; " +
+      "name that folder with --repository-root <dir>",
+  );
+}
+
 /** Names joined by `/`, as in `acme/shop` or `git.example.com/acme/shop`. */
 const REPOSITORY_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;
 /** Prefixes only a token has: GitHub, GitLab, Slack, AWS, Google, and a JSON web token. */

@@ -124,13 +124,13 @@ The `sources` block lets a tool that reads the snapshots of many applications te
 
 | Key | Meaning |
 |---|---|
-| `repository` | What the sender calls its repository, from `--repository`. Absent without the flag: the command does not read git's settings |
+| `repository` | What the sender calls its repository, from `--repository`. Absent without the flag: the command does not read git's settings. Never without `project` |
 | `project` | The project's folder, from the top of the repository; `.` when it is the top. Absent when the top is not known |
 | `files` | Every metadata file of the project, sorted by path. A file of a [metadata dependency](metadata-dependencies.md) is not listed, because the `dependencies` block names it, and nor is a file of a [library](libraries.md) |
 | `path`, `from` | Where the file is, always with `/`. The table below says how |
 | `hash` | `sha256-` and the hex SHA-256 of the file's bytes, with each CRLF line end read as LF, because git may check a file out with either |
 | `names` | The full names of the top-level nodes the file declares or changes, sorted. An overlay's file has the name of what it changes. Empty when the file declares nothing |
-| `publishes` | The metadata packages the project publishes, by name, with the fields a lock file entry has except `resolvedFrom`: what `meta gen` would write now for each `sharedModelFile()` in `metaobjects.config.ts`. Absent when there are none |
+| `publishes` | The metadata packages the project publishes, by name, with the fields a lock file entry has except `resolvedFrom`: what `meta gen` would write now for each `sharedModelFile()` in `metaobjects.config.ts`. Absent when the command found none |
 
 | `from` | The file is | `path` |
 |---|---|---|
@@ -142,6 +142,24 @@ A link is followed first, so a linked folder counts as the place it leads to. Th
 repository is the nearest folder above the project that holds `.git`, or the one
 `--repository-root` names. Without either, a file outside the project is `outside`. The same project
 checked out in two places gives the same block.
+
+**Reading the block:**
+
+- **A top-level node that no file and no dependency names came from a library.** `files` is
+  complete: a file that declares nothing is listed too.
+- **A block without `publishes` does not prove that the project publishes nothing.** It says only
+  that the command found nothing.
+
+**Writing the block with another tool.** These rules make its block equal to the command's:
+
+- **The project's folder** is the one that holds `.metaobjects/config.json`.
+- **`names` counts a change to any part of a node**, such as one attribute of one field. A file that
+  repeats a declaration word for word has its name too. A part inherited through `extends` does not
+  count: it belongs to the node that declares it.
+- **A top that holds home folders is not used** for a project or a file inside one of them, because
+  the path would show the user's name. The root of the file system is never a top.
+- **The order of `files` has no meaning.** Sort by `path`; two files outside the project can have the
+  same one, and a reader must not depend on which comes first.
 
 **A path outside the project shows the names of other folders.** With `repository`, a reader sees
 the names of the folders between the top of your repository and the file, and `project` shows those
@@ -207,11 +225,15 @@ file goes to standard output. It sends nothing.
 | `--application <name>` | `header.application`. Default: the name of the one system the project itself declares |
 | `--organization <name>` | `header.organization`. Default: the organization that owns that system. An owner nested in an organization gives the outermost one |
 | `--environment <name>` | `header.environment` and the `runtime` block. See [below](#naming-the-environment) |
-| `--repository <name>` | `repository` in the `sources` block. A name such as `acme/shop`: an address, or a value that looks like a token, is refused |
+| `--repository <name>` | `repository` in the `sources` block. A name such as `acme/shop`: an address, or a value that looks like a token, is refused. So is any name when the top of the repository is not known: add `--repository-root` |
 | `--repository-root <dir>` | The top of the repository, where there is no `.git` to find it by |
 | `--build <id>` | `header.build` |
 | `--commit <sha>`, `--build-version <v>`, `--built-at <time>` | `commit`, `version` and `builtAt` in the `build` block |
 | `--checks <file>` | The `checks` block, from a saved result of `meta verify --format json` |
+
+**A project with a `metaobjects.config.ts` must be able to load it where the snapshot is written**,
+even when it publishes nothing: install its packages first. The command exits 1 when the file does not
+load, or when a package it publishes cannot be made.
 
 For the application and the organization the command line wins over the model. When the model does not give a name, or gives
 more than one, the command fails and names the flag to pass.

@@ -222,9 +222,10 @@
             "description": "Which file each declaration of the model came from, and the metadata packages this project publishes.",
             "type": "object",
             "required": ["files"],
+            "dependentRequired": { "repository": ["project"] },
             "properties": {
               "repository": {
-                "description": "What the sender calls its repository, such as acme/shop. A name, never an address. Absent when the sender did not say.",
+                "description": "What the sender calls its repository, such as acme/shop. A name, never an address. Only together with project. Absent when the sender did not say.",
                 "type": "string",
                 "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*$"
               },
@@ -238,7 +239,7 @@
                 "items": { "$ref": "#/$defs/sourceFile" }
               },
               "publishes": {
-                "description": "The metadata packages this project publishes, by package name, each with the fields of an entry of .metaobjects/deps.lock.json except resolvedFrom. Absent when there are none.",
+                "description": "The metadata packages this project publishes, by package name, each with the fields of an entry of .metaobjects/deps.lock.json except resolvedFrom. Absent when the sender found none, which does not prove that there are none.",
                 "type": "object",
                 "additionalProperties": { "$ref": "#/$defs/publishedPackage" }
               }
