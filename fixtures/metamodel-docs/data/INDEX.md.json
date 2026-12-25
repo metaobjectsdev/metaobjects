@@ -286,6 +286,11 @@
       "page": "types/grant.md#grantstream"
     },
     {
+      "typeSubType": "group.views",
+      "description": "A named, ordered list of views for one use of an object: the columns of a list, the entries of a record, the inputs of a form, or the summary of a picker.",
+      "page": "types/group.md#groupviews"
+    },
+    {
       "typeSubType": "identity.primary",
       "description": "The primary key — one per entity; @fields names its column(s), @generation the value strategy.",
       "page": "types/identity.md#identityprimary"

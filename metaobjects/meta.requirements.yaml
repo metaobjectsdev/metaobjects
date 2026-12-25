@@ -2192,6 +2192,33 @@ metadata.root:
                                   facing table the day it was added to the
                                   model.
                       - requirement.functional:
+                          name: groupViews
+                          title: View group
+                          level: 4
+                          status: live
+                          statement: >-
+                            A group names, once and in order, the views of an
+                            object's fields that a list, a record, a form or a
+                            picker shows, and an entry that matches nothing on
+                            the object is refused when the model loads.
+                          counterexample: >-
+                            A renamed field that leaves a list with one column
+                            fewer and no error anywhere.
+                          children:
+                            - requirement.functional:
+                                name: views
+                                title: Ordered view entries
+                                level: 5
+                                status: live
+                                statement: >-
+                                  The entries name views and not fields, so one
+                                  field can appear twice in one group under two
+                                  of its views, and an extending group takes the
+                                  whole list or replaces the whole list.
+                                counterexample: >-
+                                  An order number that can be shown as text or
+                                  as a link, but never as both in one table.
+                      - requirement.functional:
                           name: viewCurrency
                           title: Money display
                           level: 4

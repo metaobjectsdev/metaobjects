@@ -452,6 +452,14 @@ Every validator that becomes a CHECK takes an optional `@constraintName`.
 
 These are children of `object.entity`, alongside its fields and identities.
 
+## View groups (`group`) and view validators
+
+Declare ordered views on any `object.*` with `group` (`group.views`, ADR-0075):
+`- group: { name: list, views: [id, id.link, orderNumber] }`. Each `@views` entry names a field
+(first declared view, else type default) or `<field>.<view>` (allowing one field twice).
+`extends` inherits or replaces `@views` whole; reserved defaults are `list`, `view`, `create`,
+`update`, `choice`. Any `view.*` accepts `validator.*` children (loaded/exported today; form and route enforcement lands later).
+
 ## Discriminator inheritance (TPH)
 
 Several variants of one thing sharing **one table**: the base `object.entity` declares

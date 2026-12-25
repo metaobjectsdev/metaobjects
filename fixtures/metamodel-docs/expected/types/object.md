@@ -26,6 +26,7 @@ Abstract object base — the shared root subtype that concrete object subtypes (
 **Allowed children**
 
 - `field.*` — 0..*
+- `group.*` — 0..*
 - `identity.*` — 0..*
 - `index.*` — 0..*
 - `layout.*` — 0..*
@@ -56,6 +57,7 @@ An object that owns its data: own identity, writable sources, and lifecycle. The
 
 - `dimension.*` — 0..*
 - `field.*` — 0..*
+- `group.*` — 0..*
 - `identity.*` — 0..*
 - `index.*` — 0..*
 - `layout.*` — 0..*
@@ -92,6 +94,7 @@ A derived read-only representation of entities. Its fields are extends-bound / o
 **Allowed children**
 
 - `field.*` — 0..*
+- `group.*` — 0..*
 - `identity.*` — 0..*
 - `index.*` — 0..*
 - `layout.*` — 0..*
@@ -123,6 +126,7 @@ A declared report (FR-044): a fixed combination of dimensions and measures of ON
 **Allowed children**
 
 - `field.*` — 0..*
+- `group.*` — 0..*
 - `identity.*` — 0..*
 - `index.*` — 0..*
 - `layout.*` — 0..*
@@ -150,6 +154,7 @@ A value object — pure shape with NO identity and NO source, ever. Constructed 
 **Allowed children**
 
 - `field.*` — 0..*
+- `group.*` — 0..*
 - `identity.*` — 0..*
 - `index.*` — 0..*
 - `layout.*` — 0..*

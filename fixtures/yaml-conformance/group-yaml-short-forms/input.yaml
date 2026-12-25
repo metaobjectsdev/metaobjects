@@ -1,0 +1,24 @@
+metadata.root:
+  package: shop
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - source.rdb: { table: orders }
+          - field.long:
+              name: id
+              children:
+                - view.text: { name: plain }
+                - view.hotlink: { name: link }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - field.string: name
+          - field.string:
+              name: email
+              children:
+                - view.text:
+                    name: entry
+                    children:
+                      - validator.regex: { name: looksLikeEmail, pattern: "^[^@ ]+@[^@ ]+$" }
+          - group: { name: list, title: Orders, views: [id, id.link, name, email] }
+          - group: { name: create, views: [name, email.entry] }
+          - group: { name: update, extends: Order.create }

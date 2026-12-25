@@ -89,14 +89,95 @@ export function renderD1(
     if (vn !== undefined && handledViews.has(vn)) return false;
     return true;
   });
-  const rest = renderSqlite(nonAffected, expectedSchema, actualMeta, actualSchema);
 
-  const up = [cascadeUp, rest.up].filter((s) => s.length > 0).join("\n\n");
-  const down = [rest.down, downWarning].filter((s) => s.length > 0).join("\n\n");
+  // Any non-affected table that an affected table transitively references in the
+  // expected schema must receive its new table/columns/unique indexes BEFORE the
+  // cascade copies rows into `__f_<table>`, or SQLite raises `foreign key mismatch`
+  // / `no such table` during `INSERT INTO __f_<table>`.
+  const parentsOfAffected = ancestorTables(affected, buildFkEdges(expectedSchema!));
+  const preCreatedTables = new Set(
+    nonAffected
+      .filter((c): c is Extract<Change, { kind: "create-table" }> =>
+        c.kind === "create-table" && parentsOfAffected.has(c.table.name))
+      .map((c) => c.table.name),
+  );
+  const indexesAddedBeforeRest = changes.filter(
+    (c): c is Extract<Change, { kind: "add-index" }> =>
+      c.kind === "add-index" && (affected.has(c.table) || parentsOfAffected.has(c.table)),
+  );
+  const freesIndexName = (c: Change): boolean =>
+    c.kind === "drop-index"
+    && indexesAddedBeforeRest.some((a) =>
+      a.index.name === c.index && (a.table !== c.table || !affected.has(c.table)));
+  const preChanges: Change[] = changes.filter(freesIndexName);
+  const postChanges: Change[] = [];
+  for (const c of nonAffected) {
+    if (freesIndexName(c)) continue;
+    if (isPreCascadeParentChange(c, parentsOfAffected, preCreatedTables)) {
+      preChanges.push(c);
+    } else {
+      postChanges.push(c);
+    }
+  }
+
+  const preRest = preChanges.length > 0
+    ? renderSqlite(preChanges, expectedSchema, actualMeta, actualSchema)
+    : undefined;
+  const postRest = renderSqlite(postChanges, expectedSchema, actualMeta, actualSchema);
+
+  const up = [preRest?.up ?? "", cascadeUp, postRest.up].filter((s) => s.length > 0).join("\n\n");
+  const down = [postRest.down, downWarning, preRest?.down ?? ""].filter((s) => s.length > 0).join("\n\n");
 
   return {
     up: applyD1SafetyPass(up),
     down: applyD1SafetyPass(down),
-    recreatedTables: new Set([...affected, ...rest.recreatedTables]),
+    recreatedTables: new Set([
+      ...affected,
+      ...(preRest?.recreatedTables ?? []),
+      ...postRest.recreatedTables,
+    ]),
   };
+}
+
+/** Non-affected tables transitively referenced by `affected` along `edges` (child → parent). */
+function ancestorTables(
+  affected: ReadonlySet<string>,
+  edges: ReadonlyMap<string, ReadonlySet<string>>,
+): Set<string> {
+  const ancestors = new Set<string>();
+  const queue = [...affected];
+  const visited = new Set<string>(affected);
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const parent of edges.get(cur) ?? []) {
+      if (visited.has(parent)) continue;
+      visited.add(parent);
+      if (!affected.has(parent)) ancestors.add(parent);
+      queue.push(parent);
+    }
+  }
+  return ancestors;
+}
+
+/** True for a native change on a non-affected parent that the cascade needs in place first. */
+function isPreCascadeParentChange(
+  c: Change,
+  parentsOfAffected: ReadonlySet<string>,
+  preCreatedTables: ReadonlySet<string>,
+): boolean {
+  switch (c.kind) {
+    case "create-table":
+      return parentsOfAffected.has(c.table.name);
+    case "rename-table":
+      return parentsOfAffected.has(c.to);
+    case "add-column":
+    case "rename-column":
+    case "add-index":
+      return parentsOfAffected.has(c.table);
+    case "add-fk":
+    case "drop-fk":
+      return preCreatedTables.has(c.table);
+    default:
+      return false;
+  }
 }

@@ -4095,6 +4095,23 @@
       "children": []
     },
     {
+      "type": "group",
+      "subType": "views",
+      "description": "A named, ordered list of views for one use of an object: the columns of a list, the entries of a record, the inputs of a form, or the summary of a picker.",
+      "rules": "Lives under any object.* (entity, value, projection, report). Written as `group` via the default subtype. `@views` lists entries in display order: in this build each entry names `field` (that field with its first declared view, else derived from its type) or `field.view` (that named view on that field); relationship, nested group, action and place entries are added in follow-up builds and are refused as ERR_GROUP_VIEW_UNRESOLVED until then. An entry matching more than one target on the object is ERR_GROUP_VIEW_AMBIGUOUS. Extends another group by dotted name (`Base.list`, `Order.create`): `@views` is inherited whole or replaced whole, with no merge of entries. Extending a non-group is ERR_GROUP_EXTENDS_NOT_GROUP and an extends cycle is ERR_GROUP_EXTENDS_CYCLE.",
+      "whenToUse": "When a list, record, form or picker should show a chosen set of views in a chosen order — including the same field twice under different views (for example, `id` as text and `id.link` as a link) — instead of taking the object's default fields. Five names are reserved with defaults: list, view, create, update and choice; any other name is a section or an application-defined group.",
+      "attrs": [
+        {
+          "name": "views",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "description": "Ordered list of view entries for this group (each entry names `field` or `field.view` in this build; inherited whole or replaced whole on `extends`)."
+        }
+      ],
+      "children": []
+    },
+    {
       "type": "identity",
       "subType": "primary",
       "description": "The primary key — one per entity; @fields names its column(s), @generation the value strategy.",
@@ -4560,6 +4577,13 @@
           "max": null
         },
         {
+          "childType": "group",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
           "childType": "identity",
           "childSubType": "*",
           "childName": "*",
@@ -4657,6 +4681,13 @@
         },
         {
           "childType": "field",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "group",
           "childSubType": "*",
           "childName": "*",
           "min": 0,
@@ -4828,6 +4859,13 @@
           "max": null
         },
         {
+          "childType": "group",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
           "childType": "identity",
           "childSubType": "*",
           "childName": "*",
@@ -4951,6 +4989,13 @@
           "max": null
         },
         {
+          "childType": "group",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
           "childType": "identity",
           "childSubType": "*",
           "childName": "*",
@@ -5032,6 +5077,13 @@
       "children": [
         {
           "childType": "field",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "group",
           "childSubType": "*",
           "childName": "*",
           "min": 0,
@@ -7534,7 +7586,15 @@
       "subType": "base",
       "description": "Abstract view base — the shared root subtype for field-level UI/render hints. A view declares how a field's value is rendered or edited; the base carries no attrs of its own. Not authored directly: a `view.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED) — this subtype is a registry anchor concrete subtypes inherit from, never a node in a document.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7544,7 +7604,15 @@
       ],
       "description": "Checkbox selection control.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7559,7 +7627,15 @@
           "description": "BCP 47 locale code controlling currency display formatting. Defaults to 'en-US' when omitted."
         }
       ],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7569,7 +7645,15 @@
       ],
       "description": "Date picker / date display.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7579,7 +7663,15 @@
       ],
       "description": "Single-select dropdown control.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7589,7 +7681,15 @@
       ],
       "description": "Not rendered; carried but not shown.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7599,7 +7699,15 @@
       ],
       "description": "Renders the value as a clickable link.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7645,7 +7753,15 @@
           "description": "Opaque storage-namespace hint passed to the upload adapter (not infrastructure)."
         }
       ],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7655,7 +7771,15 @@
       ],
       "description": "Month picker / month display.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7665,7 +7789,15 @@
       ],
       "description": "Numeric input control.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7675,7 +7807,15 @@
       ],
       "description": "Masked input for sensitive values.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7685,7 +7825,15 @@
       ],
       "description": "Radio-button selection control.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7695,7 +7843,15 @@
       ],
       "description": "Single-line text input/display.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7713,7 +7869,15 @@
           "description": "Visible row count for the generated <textarea>; the form generator defaults to 4 when absent."
         }
       ],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7723,7 +7887,15 @@
       ],
       "description": "Abstract base for web-rendered views.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     }
   ],
   "commonAttrs": [
@@ -7785,6 +7957,7 @@
     }
   ],
   "defaultSubTypes": {
+    "group": "views",
     "metadata": "root",
     "object": "entity"
   }

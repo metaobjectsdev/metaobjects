@@ -49,6 +49,8 @@ export const TYPE_RESOURCE = "resource";
 export const TYPE_ROLE = "role";
 export const TYPE_GRANT = "grant";
 export const TYPE_CREDENTIAL = "credential";
+/** ADR-0075 — screens view groups (`group.views`). */
+export const TYPE_GROUP = "group";
 
 export const BASE_TYPES = [
   TYPE_METADATA,
@@ -80,6 +82,7 @@ export const BASE_TYPES = [
   TYPE_ROLE,
   TYPE_GRANT,
   TYPE_CREDENTIAL,
+  TYPE_GROUP,
 ] as const;
 export type BaseType = (typeof BASE_TYPES)[number];
 

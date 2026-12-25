@@ -1,0 +1,74 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Client",
+          "children": [
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
+            {
+              "field.string": {
+                "name": "site"
+              }
+            },
+            {
+              "group.views": {
+                "name": "create",
+                "@views": [
+                  "name",
+                  "site"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ClientInput",
+          "children": [
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
+            {
+              "group.fields": {
+                "name": "form",
+                "@fields": [
+                  "name"
+                ]
+              }
+            },
+            {
+              "action.delete": {
+                "name": "remove",
+                "@confirm": "Delete this record?"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+

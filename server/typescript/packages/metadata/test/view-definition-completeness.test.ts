@@ -118,13 +118,15 @@ describe("view provider externalization — completeness", () => {
       expect(ownAttrs.map((a) => a.name)).toEqual([]);
     });
 
-    test(`view.${subType} — childRules == [] (no any-attr wildcard)`, () => {
-      // FR-033 S1-simple: view is an ATTR-ONLY type. The "any attr"
-      // wildcard child rule is DROPPED — childRules are EMPTY (named attrs only,
-      // no structural children, no catch-all). A misplaced structural child is
-      // now ERR_CHILD_NOT_ALLOWED (see child-placement-enforcement.test.ts).
+    test(`view.${subType} — core childRules == [] and screens adds validator.* (no any-attr wildcard)`, () => {
+      // FR-033 S1-simple: core view has no structural children and no any-attr wildcard.
+      // ADR-0075 (metaobjects-screens): extends view.* to admit validator.* children.
+      const coreDef = coreOnlyRegistry.find(TYPE_VIEW, subType)!;
+      expect(coreDef.childRules).toEqual([]);
       const def = registry.find(TYPE_VIEW, subType)!;
-      expect(def.childRules).toEqual([]);
+      expect(def.childRules.map((r) => `${r.childType}.${r.childSubType}:${r.childName}`)).toEqual([
+        "validator.*:*",
+      ]);
     });
   }
 

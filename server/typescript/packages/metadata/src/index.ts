@@ -615,5 +615,30 @@ export { valueObjectParts } from "./credential-rewrite.js";
 export type { DeclaredNode, RewriteNotice } from "./credential-rewrite.js";
 export type { RewriteResult, RewriteChange, RewriteRefusal, RewriteOpts } from "./vocabulary-rewrite.js";
 
+// Screens vocabulary (ADR-0075): view groups (`group.views`) and validators under `view.*`.
+export { TYPE_GROUP } from "./shared/base-types.js";
+export {
+  SCREENS_PROVIDER_ID,
+  GROUP_SUBTYPE_VIEWS,
+  GROUP_ATTR_VIEWS,
+  GROUP_NAME_LIST,
+  GROUP_NAME_VIEW,
+  GROUP_NAME_CREATE,
+  GROUP_NAME_UPDATE,
+  GROUP_NAME_CHOICE,
+  STANDARD_GROUP_NAMES,
+} from "./presentation/screens/screens-constants.js";
+export { MetaGroup } from "./presentation/screens/meta-group.js";
+export { groupViews, type GroupViewEntry } from "./presentation/screens/group-views.js";
+export { validateGroups } from "./presentation/screens/validate-groups.js";
+export {
+  WARN_GROUP_REPLACES_BASE,
+  WARN_GROUP_EMPTY,
+  GROUPS_RULE_ID,
+  groupsFindings,
+  groupsRule,
+} from "./presentation/screens/screens-rules.js";
+export { screensProvider } from "./presentation/screens/screens-provider.js";
+
 // The docs view: the port-neutral facts every documentation page reads (docs/features/docs-view.md).
 export * from "./docs-view/index.js";
