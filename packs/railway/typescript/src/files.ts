@@ -583,7 +583,7 @@ esac
 exit "$code"`.replaceAll("~{", "${");
 
 function controlSh(project: Project, dir: string): string {
-  const s: Script = { project, file: FILE_CONTROL, dir, args: "<environment> start|stop|restart|status|logs [<service>] [--follow]" };
+  const s: Script = { project, file: FILE_CONTROL, dir, args: "<environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]" };
   return text([
     ...head(
       s,
@@ -600,6 +600,10 @@ function controlSh(project: Project, dir: string): string {
     '[ "$#" -gt 0 ] || usage',
     "shift",
     ...CONTROL_ARGS_SH,
+    'case "$verb" in pause | resume)',
+    `  echo "control: Railway cannot hold a pause: a push or a deploy starts the service again, and a schedule cannot be switched off. Nothing was changed." >&2`,
+    "  exit 2 ;;",
+    "esac",
     "",
     ...LINK,
     "NAMES=() KINDS=() LIMITS=() PAGES=()",
@@ -679,7 +683,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
       : [
           "## Start, stop and look",
           "",
-          `\`${script(FILE_CONTROL)} <environment> start|stop|restart|status|logs [<service>] [--follow]\`. \`status\` and \`logs\``,
+          `\`${script(FILE_CONTROL)} <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]\`. \`status\` and \`logs\``,
           "only read. It exits 0 when the services run and are healthy or the word worked, 1 when not, 2 for wrong use.",
           "Its commands follow Railway's documentation and have not been tried on Railway: after `stop` and `start`,",
           "look at `status`. A push to a connected branch deploys a stopped service again.",

@@ -8,17 +8,17 @@
 #
 # Needs: railway (logged in), jq, curl.
 #
-#   bash deploy/railway/tolls/control.sh <environment> start|stop|restart|status|logs [<service>] [--follow]
+#   bash deploy/railway/tolls/control.sh <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]
 set -uo pipefail
 cd "$(dirname "$0")" || exit 2
 
 PROJECT=tolls
 ENVIRONMENT="${1:-}"
-usage() { echo 'usage: bash deploy/railway/tolls/control.sh <environment> start|stop|restart|status|logs [<service>] [--follow]' >&2; exit 2; }
+usage() { echo 'usage: bash deploy/railway/tolls/control.sh <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]' >&2; exit 2; }
 [ "$#" -gt 0 ] || usage
 shift
 verb="${1:-}" process="" follow=""
-case "$verb" in start|stop|restart|status|logs) shift ;; *) usage ;; esac
+case "$verb" in start|stop|restart|pause|resume|status|logs) shift ;; *) usage ;; esac
 while [ $# -gt 0 ]; do
   case "$1" in
     --follow) [ "$verb" = logs ] || usage; follow=1 ;;
@@ -27,6 +27,12 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# A pause holds every process the model marks @pausable: it takes no name.
+case "$verb" in pause | resume) [ -z "$process" ] || usage ;; esac
+case "$verb" in pause | resume)
+  echo "control: Railway cannot hold a pause: a push or a deploy starts the service again, and a schedule cannot be switched off. Nothing was changed." >&2
+  exit 2 ;;
+esac
 
 # link <environment>: points this directory at the Railway project and environment
 link() { railway link --project "$PROJECT" --environment "$1" >/dev/null; }
@@ -39,7 +45,7 @@ case "$ENVIRONMENT" in
     has tolls-kiosk service 60 https://kiosk.tollbridge.example/ready
     has tolls-ledger service 300 ''
     ;;
-  *) echo 'usage: bash deploy/railway/tolls/control.sh <environment> start|stop|restart|status|logs [<service>] [--follow] (environments: production)' >&2; exit 2 ;;
+  *) echo 'usage: bash deploy/railway/tolls/control.sh <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow] (environments: production)' >&2; exit 2 ;;
 esac
 row() { # <process> <state> <detail>
   printf '  %-*s  %-9s  %s\n' "$width" "$1" "$2" "$3" | sed 's/ *$//'

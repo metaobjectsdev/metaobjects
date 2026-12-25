@@ -4,6 +4,10 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **New: `@pausable` on `runtime.process`.** It marks a part, such as a worker or a nightly job, that can wait
+  while the rest of the app runs. The deploy packs give their `control.sh` the words `pause` and `resume` for it. A
+  host that cannot hold a pause says so and does not exit 0.
+
 - **New: the record of what is deployed.** `stampFiles(modelHash)` returns `deploy/stamp.sh` and
   `deploy/stamp.model`, which the compose, systemd, railway and cloudflare packs write. The script reads the
   release (commit, version, commit time, repository, model hash) from git, writes `build-info.json`, finds the

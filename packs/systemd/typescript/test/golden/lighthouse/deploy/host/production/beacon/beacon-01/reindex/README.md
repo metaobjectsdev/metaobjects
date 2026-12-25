@@ -32,12 +32,15 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 ```bash
 bash control.sh status             # each process, its health and the release
 bash control.sh stop               # start and restart too; add a process name for one
+bash control.sh pause              # hold what is marked @pausable, until resume
 bash control.sh logs [--follow]
 ```
 
 The processes are `run`. It needs only bash and ssh here, and nothing on the host that deploy.sh did not. `status` and `logs` only read. It exits 0 when the app runs and is healthy or the word worked, 1 when not, 2 for wrong use.
 
 Nothing schedules this job, so `start` and `restart` are refused; `stop` ends a run in hand. Run it with `systemctl start beacon-production-reindex.service` on the host.
+
+The job is marked `@pausable` and has no schedule, so `pause` has nothing to hold and exits 2.
 
 ## What is running
 

@@ -150,6 +150,14 @@ export type Binding = BindingBase &
   | { readonly kind: "queue"; readonly queue: string; readonly consumes: boolean; readonly publishes: boolean }
   );
 
+/** What control.sh pause can hold of an environment, and what the model marks @pausable that it cannot. */
+export interface Pause {
+  /** The queues whose delivery is paused. */
+  readonly queues: string[];
+  /** One sentence each. */
+  readonly notHeld: string[];
+}
+
 export interface Cron {
   readonly schedule: string;
   readonly from: string;
@@ -178,6 +186,7 @@ export interface SiteEnvironment {
   readonly healthPath: string;
   readonly crons: Cron[];
   readonly bindings: Binding[];
+  readonly pause: Pause;
   /** Plain values: a Worker's `vars`, a Pages build's environment. */
   readonly vars: Variable[];
   readonly secrets: Variable[];
@@ -225,6 +234,12 @@ export function local(node: MetaData): string {
   for (let n: MetaData | undefined = node; n?.parent !== undefined; n = n.parent) names.unshift(n.name);
   return names.join(".");
 }
+
+/** Whether an app has a process the model marks @pausable. */
+const marked = (app: MetaData): boolean => readProcesses(app).some((x) => x.pausable === true);
+
+/** The queue grants an app's role effectively holds: ADR-0039, resolving. */
+const queueGrants = (app: MetaData): MetaData[] => (roleOf(app)?.children() ?? []).filter((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_QUEUE && grantResource(g) !== undefined);
 
 const what = (node: MetaData): string => `${node.type}.${node.subType} ${local(node)}`;
 
@@ -487,7 +502,7 @@ class Planner {
 
   // ── a Pages project ────────────────────────────────────────────────────────────────────────
 
-  private common(p: Placed, used: string[]): Omit<SiteEnvironment, "main" | "compatibilityDate" | "compatibilityFlags" | "assets" | "crons" | "bindings" | "branch" | "pagesEnvironment" | "workersDev"> | undefined {
+  private common(p: Placed, used: string[]): Omit<SiteEnvironment, "main" | "compatibilityDate" | "compatibilityFlags" | "assets" | "crons" | "bindings" | "pause" | "branch" | "pagesEnvironment" | "workersDev"> | undefined {
     const account = this.account(p.target);
     if (account === undefined) return undefined;
     const build = readBuild(p.app);
@@ -530,10 +545,11 @@ class Planner {
       this.problem(ERR_CLOUDFLARE_SETTING, `${what(p.app)}: a Pages project uploads a directory of files, so the app needs a build.static with @directory`);
       return undefined;
     }
-    const e: SiteEnvironment = { ...base, compatibilityFlags: [], crons: [], bindings: [], ...(branch !== undefined ? { branch } : {}), pagesEnvironment };
+    const e: SiteEnvironment = { ...base, compatibilityFlags: [], crons: [], bindings: [], pause: { queues: [], notHeld: [] }, ...(branch !== undefined ? { branch } : {}), pagesEnvironment };
     e.facts.push(`${what(p.app)} deploys to the ${pagesEnvironment} environment of Pages project \`${p.cfName}\`${branch === undefined ? "" : `, branch \`${branch}\``}, from deploy.sh: a push to the branch deploys nothing unless the project is connected to git, which is set in Cloudflare by hand.`);
     if (base.hosts.length > 0) e.facts.push(pagesDomain(p, base.hosts, pagesEnvironment, branch));
     for (const proc of readProcesses(p.app)) e.facts.push(`${what(p.app)} declares process ${proc.name}: a Pages project serves files, so it is not run. Make it a Worker with ${at}.${SETTING_PRODUCT} "${PRODUCT_WORKERS}".`);
+    if (marked(p.app)) e.pause.notHeld.push(`${what(p.app)} is not held: a Pages project serves files, and Cloudflare has no switch for that.`);
     this.variables(e, p, []);
     this.unused(e, what(p.app), p.values, used);
     this.release(e, p);
@@ -588,6 +604,7 @@ class Planner {
         : {}),
       crons: [],
       bindings: [],
+      pause: { queues: [], notHeld: [] },
     };
     if (e.hosts.length > 0) {
       e.facts.push(`${what(head.app)} answers at ${e.hosts.join(", ")}: each is a custom domain route, whose DNS record and certificate Cloudflare makes on deploy. The domain's zone must be on the same account.`);
@@ -606,6 +623,7 @@ class Planner {
       if (m !== head) this.unused(e, what(m.app), m.values, [SETTING_PRODUCT, SETTING_NAME]);
     }
     this.bind(e, members);
+    this.pause(e, members);
     this.variables(e, head, members.filter((m) => m !== head));
     this.unused(e, what(head.app), v, used);
     this.release(e, head);
@@ -643,6 +661,33 @@ class Planner {
     e.facts.push(
       `${what(job.app)} runs on "${schedule}" in UTC as a Cron Trigger of Worker \`${e.cfName}\`${into === undefined ? "" : `, whose scheduled handler is ${what(into.app)}'s code`}: Cloudflare may start a run late and does not wait for the last one to end.`,
     );
+  }
+
+  /** Splits what the model marks @pausable into the queues whose delivery Cloudflare can pause and the rest. */
+  private pause(e: SiteEnvironment, members: readonly Placed[]): void {
+    const reading = new Set<Placed>();
+    for (const b of e.bindings) {
+      if (b.kind !== "queue" || !b.consumes) continue;
+      const readers = members.filter((m) => queueGrants(m.app).some((g) => nodeAddress(grantResource(g)!) === b.of && g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME));
+      const free = readers.filter((m) => !marked(m.app));
+      if (free.length === readers.length) continue;
+      for (const m of readers) reading.add(m);
+      if (free.length === 0) e.pause.queues.push(b.queue);
+      else e.pause.notHeld.push(`queue ${b.queue} is not held: ${free.map((m) => what(m.app)).join(" and ")} reads it too and is not marked.`);
+    }
+    for (const { app } of members.filter((m) => marked(m.app))) {
+      if (app.subType === APP_SUBTYPE_JOB && stringAttr(app, APP_ATTR_SCHEDULE) !== undefined) {
+        e.pause.notHeld.push(`${what(app)} is not held: Cloudflare cannot switch a Cron Trigger off without a deploy that removes it.`);
+      } else if (![...reading].some((m) => m.app === app)) {
+        e.pause.notHeld.push(`${what(app)} is not held: it reads no queue here, and a queue's delivery is all that Cloudflare can pause.`);
+      }
+    }
+    if (e.pause.queues.length > 0) {
+      e.facts.push(
+        `${e.pause.queues.map((q) => `Queue \`${q}\``).join(", ")} is read only by what is @pausable: \`control.sh pause\` pauses its delivery, and \`resume\` starts it again. Messages wait in it no longer than its retention time, and wrangler has no command that shows a pause: the dashboard does.`,
+      );
+    }
+    for (const line of e.pause.notHeld) e.facts.push(`\`control.sh pause\`: ${line}`);
   }
 
   /** The resources the Worker's apps use through their roles' grants, bound where the settings keep them in a Cloudflare product. */
@@ -685,10 +730,8 @@ class Planner {
           e.bindings.push({ kind: "r2", binding, from, of, bucket: text(SETTING_BUCKET, "the R2 bucket's name") ?? names?.bucket ?? kebab(resource.name) });
           used = [...used, SETTING_BUCKET];
         } else if (kind === RESOURCE_SUBTYPE_QUEUE && product === PRODUCT_QUEUES) {
-          // ADR-0039: resolving, the grants the roles effectively hold: every app of the Worker's, a job's included.
-          const grants = members
-            .flatMap((x) => roleOf(x.app)?.children() ?? [])
-            .filter((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_QUEUE && grantResource(g) === resource);
+          // Every app of the Worker's, a job's included.
+          const grants = members.flatMap((x) => queueGrants(x.app)).filter((g) => grantResource(g) === resource);
           const consumes = grants.some((g) => g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME);
           e.bindings.push({ kind: "queue", binding, from, of, queue: text(SETTING_QUEUE, "the queue's name") ?? names?.queue ?? kebab(resource.name), consumes, publishes: grants.some((g) => g.attr(GRANT_ATTR_ACCESS) !== GRANT_ACCESS_CONSUME) });
           used = [...used, SETTING_QUEUE];

@@ -18,6 +18,27 @@ eval "$stamp"
 RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"
 export RELEASE_VERSION RELEASE_COMMIT RELEASE_REPOSITORY RELEASE_DEPLOY_COMMIT
 
+name="${COMPOSE_PROJECT_NAME:-wayfinder-staging-lab-rotterdam}"
+# The processes the model marks @pausable.
+marked=''
+# A pause is an empty volume on the Docker host. Its labels say since when, by whom, and which services were marked then.
+# It holds those and the ones this release marks. A Docker that does not answer ends the script: it is not "not paused".
+pause_volume="$name-paused" paused="" held=""
+read_pause() {
+  local all
+  paused="" held=""
+  all="$(docker volume ls --quiet --filter "name=$pause_volume")" || { echo "$name: Docker does not say whether this project is paused" >&2; exit 1; }
+  grep -Fxq -- "$pause_volume" <<<"$all" || return 0
+  paused="$(docker volume inspect --format '{{index .Labels "dev.metaobjects.paused"}}' "$pause_volume")"
+  held="$marked $(docker volume inspect --format '{{index .Labels "dev.metaobjects.held"}}' "$pause_volume")"
+}
+is_held() { case " $held " in *" $1 "*) return 0 ;; esac; return 1; }
+since() { # <the record's time and name>: how a person reads them
+  local at="${1%% *}"
+  echo "since ${at:0:10} ${at:11:5} UTC by ${1#* }"
+}
+read_pause
+
 # The images: what each tag names now, held by its digest for the rest of this script.
 WAYFINDER_NIGHTLY_SOLVE_IMAGE=$(sh ../../../../stamp.sh pin --check staging "registry.corvid.example/wayfinder/solver:${WAYFINDER_NIGHTLY_SOLVE_TAG:?}")
 export WAYFINDER_NIGHTLY_SOLVE_IMAGE
@@ -25,6 +46,25 @@ WAYFINDER_PLANNER_IMAGE=$(sh ../../../../stamp.sh pin --check staging "registry.
 export WAYFINDER_PLANNER_IMAGE
 
 bash provision.sh
-docker compose up -d
+if [ -z "$paused" ]; then
+  docker compose up -d
+else
+  going=() left=()
+  all=(cache db planner)
+  for service in "${all[@]}"; do
+    if is_held "$service"; then left+=("$service"); else going+=("$service"); fi
+  done
+  # A held service gets this release's container, which control.sh resume starts.
+  if [ "${#left[@]}" -gt 0 ]; then
+    docker compose up --no-start --no-deps "${left[@]}"
+    docker compose stop "${left[@]}"
+  fi
+  [ "${#going[@]}" -eq 0 ] || docker compose up -d "${going[@]}"
+  echo "$name: paused $(since "$paused"): ${left[*]:-nothing in this release} left stopped. To continue: bash control.sh resume"
+fi
 # Only the services that keep running are waited for: one that finishes by itself is no failure.
-docker compose up -d --no-deps --wait cache db planner
+waited=()
+is_held cache || waited+=(cache)
+is_held db || waited+=(db)
+is_held planner || waited+=(planner)
+[ "${#waited[@]}" -eq 0 ] || docker compose up -d --no-deps --wait "${waited[@]}"

@@ -18,7 +18,7 @@ eval "$stamp"
 RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"
 export RELEASE_VERSION RELEASE_COMMIT RELEASE_REPOSITORY RELEASE_DEPLOY_COMMIT
 
-name=pilot-production-pilot-01
+name="${COMPOSE_PROJECT_NAME:-pilot-production-pilot-01}"
 compose() { docker compose "$@"; }
 
 # A health page is asked on the machine Docker runs on, where its port is open on 127.0.0.1: this one, or the one
@@ -92,6 +92,26 @@ healthy() { # <service> <copies> <seconds it may take> <port or -> <path>
   done
 }
 
+# The processes the model marks @pausable.
+marked=board-worker
+# A pause is an empty volume on the Docker host. Its labels say since when, by whom, and which services were marked then.
+# It holds those and the ones this release marks. A Docker that does not answer ends the script: it is not "not paused".
+pause_volume="$name-paused" paused="" held=""
+read_pause() {
+  local all
+  paused="" held=""
+  all="$(docker volume ls --quiet --filter "name=$pause_volume")" || { echo "$name: Docker does not say whether this project is paused" >&2; exit 1; }
+  grep -Fxq -- "$pause_volume" <<<"$all" || return 0
+  paused="$(docker volume inspect --format '{{index .Labels "dev.metaobjects.paused"}}' "$pause_volume")"
+  held="$marked $(docker volume inspect --format '{{index .Labels "dev.metaobjects.held"}}' "$pause_volume")"
+}
+is_held() { case " $held " in *" $1 "*) return 0 ;; esac; return 1; }
+since() { # <the record's time and name>: how a person reads them
+  local at="${1%% *}"
+  echo "since ${at:0:10} ${at:11:5} UTC by ${1#* }"
+}
+read_pause
+
 # The images: what each tag names now, held by its digest for the rest of this script.
 PILOT_BOARD_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pilotage.example/pilot/board:3.0.0")
 export PILOT_BOARD_IMAGE
@@ -100,9 +120,24 @@ export PILOT_GAUGE_IMAGE
 PILOT_LOG_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pilotage.example/pilot/log:3.0.0")
 export PILOT_LOG_IMAGE
 
-docker compose up -d
+if [ -z "$paused" ]; then
+  docker compose up -d
+else
+  going=() left=()
+  all=(board board-worker gauge)
+  for service in "${all[@]}"; do
+    if is_held "$service"; then left+=("$service"); else going+=("$service"); fi
+  done
+  # A held service gets this release's container, which control.sh resume starts.
+  if [ "${#left[@]}" -gt 0 ]; then
+    docker compose up --no-start --no-deps "${left[@]}"
+    docker compose stop "${left[@]}"
+  fi
+  [ "${#going[@]}" -eq 0 ] || docker compose up -d "${going[@]}"
+  echo "$name: paused $(since "$paused"): ${left[*]:-nothing in this release} left stopped. To continue: bash control.sh resume"
+fi
 # control.sh stop turns these restart rules off, and Compose does not put one back on a container it keeps.
-docker compose ps --all --quiet board-worker | while read -r id; do docker update --restart on-failure "$id"; done >/dev/null
-healthy board 1 10 8080 /health
-healthy board-worker 1 60 -
-healthy gauge 1 60 -
+is_held board-worker || docker compose ps --all --quiet board-worker | while read -r id; do docker update --restart on-failure "$id"; done >/dev/null
+is_held board || healthy board 1 10 8080 /health
+is_held board-worker || healthy board-worker 1 60 -
+is_held gauge || healthy gauge 1 60 -

@@ -76,6 +76,8 @@ import {
   MIGRATE_ENV_FILE,
   MIGRATE_NAMES_FILE,
   MIN_KEEP_RELEASES,
+  PAUSABLE_FILE,
+  PAUSED_FILE,
   PROCESSES_FILE,
   RELEASE_DIR,
   RELEASE_FILE,
@@ -344,6 +346,7 @@ function apps(
         }
       }
     } else if (schedule === undefined) fact(`has no schedule, so nothing starts it. Run it by hand: systemctl ${host.scope === "user" ? "--user " : ""}start ${name}.service.`);
+    if (job && schedule === undefined && runnable[0]!.pausable === true) fact("is marked @pausable and has no schedule, so control.sh pause has nothing to hold: hold it by not starting it.");
     const replicas = setting(APP_SETTING_REPLICAS);
     if (!job && typeof replicas === "number" && replicas > 1) fact(`has ${replicas} replicas in the settings: one unit runs one copy on the host's port. Run more on other targets.`);
     if (!image && setting(APP_SETTING_TAG) !== undefined) fact(`has a ${APP_SETTING_TAG} in the settings, which names an image's tag: its release takes its version from git instead.`);
@@ -618,6 +621,27 @@ function processesFile(a: App): string {
   return `${[...header(a, PROCESSES_FILE), "# <service, timer or job> <unit, without its ending> <seconds it is given to finish, or -> <process>", ...rows].join("\n")}\n`;
 }
 
+/** The unit that starts a process, now and at a boot: a job's is its timer, and one with no schedule has none. */
+const starterUnit = (a: App, unit: string): string | undefined => (a.node.subType !== APP_SUBTYPE_JOB ? `${unit}.service` : a.calendar !== undefined ? `${unit}.timer` : undefined);
+
+/** The units a pause holds, for a release with a process marked `@pausable`. */
+function pausableFile(a: App): string {
+  const units = a.units.flatMap((u) => (u.process.pausable === true ? (starterUnit(a, u.name) ?? []) : []));
+  return `${[...header(a, PAUSABLE_FILE), units.length > 0 ? "# The units control.sh pause holds until control.sh resume, one a line." : "# This job has no schedule, so there is nothing for control.sh pause to hold.", ...units].join("\n")}\n`;
+}
+
+/** What a pause of this app does, for its README. */
+function pauseText(a: App, dir: string): string {
+  if (a.node.subType === APP_SUBTYPE_JOB && a.calendar === undefined) return "The job is marked `@pausable` and has no schedule, so `pause` has nothing to hold and exits 2.";
+  const kept = `The pause is the file \`${dir}/${PAUSED_FILE}\` on the host, so a deploy, a rollback and a reboot all keep it. \`start\` and \`restart\` leave what is held alone, and \`status\` shows it as \`paused\` and still exits 0.`;
+  if (a.calendar !== undefined) return `\`pause\` switches the schedule off and leaves a run in hand to finish. ${kept} \`resume\` switches it on again; a run missed during the pause is not made up, and \`resume\` prints the command that runs it once.`;
+  const held = a.units.filter((u) => u.process.pausable === true).map((u) => `\`${processName(a, u.process)}\``);
+  const rest = a.units.filter((u) => u.process.pausable !== true).map((u) => `\`${processName(a, u.process)}\``);
+  return `\`pause\` stops ${held.join(", ")} as \`stop\` does${rest.length > 0 ? ` and leaves ${rest.join(", ")} running` : ""}. ${kept} No health check asks a held process. \`resume\` starts it on the release that is current then, and exits 1 when it is not healthy. A queue is left alone: messages wait in it until its reader is back.`;
+}
+
+const pausable = (a: App): boolean => a.units.some((u) => u.process.pausable === true);
+
 /** What control.sh calls a process: its name, or the app's when the image declares none. */
 const processName = (a: App, p: Process): string => (p.name === "" ? kebab(a.node.name) : p.name);
 
@@ -625,7 +649,7 @@ function controlSh(a: App): string {
   return [
     "#!/usr/bin/env bash",
     ...header(a, FILE_CONTROL),
-    "# Runs what deploy.sh deployed: start, stop, restart, status, logs. `status` and `logs` only read.",
+    "# Runs what deploy.sh deployed: start, stop, restart, pause, resume, status, logs. `status` and `logs` only read.",
     "# Exit 0: running and healthy, or the word worked. 1: not. 2: wrong use, or this host cannot do it.",
     "set -euo pipefail",
     `NAME=${shell(a.name)}`,
@@ -765,6 +789,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     "```bash",
     "bash control.sh status             # each process, its health and the release",
     "bash control.sh stop               # start and restart too; add a process name for one",
+    ...(pausable(a) ? ["bash control.sh pause              # hold what is marked @pausable, until resume"] : []),
     "bash control.sh logs [--follow]",
     "```",
     "",
@@ -775,6 +800,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
       : a.calendar !== undefined
         ? [`\`stop\` stops the schedule and a run in hand, which gets ${a.units[0]!.process.drainSeconds === undefined ? "systemd's own 90 seconds" : "its `@drainSeconds`"} to finish. No run starts until \`start\` or the next deploy, also after a reboot. \`restart\` restarts the schedule and leaves a run in hand alone.`]
         : [`Nothing schedules this job, so \`start\` and \`restart\` are refused; \`stop\` ends a run in hand. Run it with \`${ctl}start ${a.name}.service\` on the host.`]),
+    ...(pausable(a) ? ["", pauseText(a, dir)] : []),
     "",
     "## What is running",
     "",
@@ -839,6 +865,7 @@ export function systemdTree(root: MetaRoot, settings: Settings, modelHash: strin
     put("host.sh", hostSh(a));
     put("release/health", healthFile(a));
     put(`release/${PROCESSES_FILE}`, processesFile(a));
+    if (pausable(a)) put(`release/${PAUSABLE_FILE}`, pausableFile(a));
     for (const u of a.units) put(`release/units/${u.name}.service`, serviceUnit(a, u.name, u.process));
     if (a.calendar !== undefined) put(`release/units/${a.name}.timer`, timerUnit(a));
     if (a.migrate !== undefined) put(`release/units/${a.name}-migrate@.service`, migrateUnit(a));

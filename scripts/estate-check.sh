@@ -39,6 +39,11 @@ clean_up() {
     echo "estate: removing $p, which the tests left" >&2
     docker compose --project-name "$p" down --volumes --remove-orphans >&2
   done
+  # The record of a pause is a volume of its own, which compose down does not know.
+  for p in $(docker volume ls --quiet --filter "name=^$MO_COMPOSE_LIVE_PROJECT-" 2>/dev/null); do
+    echo "estate: removing volume $p, which the tests left" >&2
+    docker volume rm --force "$p" >&2
+  done
   for p in $(docker ps --all --format '{{.Names}}' --filter "name=^$MO_SYSTEMD_LIVE_PREFIX-" 2>/dev/null); do
     echo "estate: removing $p, which the tests left" >&2
     docker rm --force --volumes "$p" >&2
@@ -59,7 +64,7 @@ run_tests() {
   wait "$tests_pid" || rc=1
   tests_pid=""
 }
-run_tests compose ./test/tools.test.ts ./test/live.test.ts ./test/test-stack.live.test.ts
-run_tests systemd ./test/tools.test.ts ./test/live.test.ts ./test/control-live.test.ts
+run_tests compose ./test/tools.test.ts ./test/live.test.ts ./test/pause.live.test.ts ./test/test-stack.live.test.ts
+run_tests systemd ./test/tools.test.ts ./test/live.test.ts ./test/control-live.test.ts ./test/pause-live.test.ts
 run_tests railway ./test/tools.test.ts ./test/scripts.test.ts
 exit "$rc"

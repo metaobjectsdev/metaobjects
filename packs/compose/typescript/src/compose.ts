@@ -40,6 +40,7 @@ import {
   BUILD_SUBTYPE_DOCKERFILE,
   CONTROL_NAME,
   FILE_CONTROL,
+  NOTHING_PAUSABLE,
   STAYS_STOPPED,
   controlUsage,
   ENVIRONMENT_ATTR_LIFESPAN,
@@ -120,6 +121,7 @@ import {
 } from "./constants.js";
 import { controlBody, type ControlledService } from "./control.js";
 import { DOCKER_HOST_SH, HEALTHY_SH } from "./health.js";
+import { PAUSE_SH } from "./pause.js";
 import { composeLiteral, required, yamlKey, yamlString } from "./yaml.js";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 
@@ -892,6 +894,7 @@ function controlled(p: Project): ControlledService[] {
           kind: isJob(a) ? ("job" as const) : ("service" as const),
           service: u.service,
           copies: isJob(a) ? 1 : copiesOf(a),
+          pausable: u.process?.pausable === true,
           restart: !isJob(a) && forgetsAStop(u) ? "on-failure" : "-",
           ...(u.process?.drainSeconds !== undefined ? { limit: u.process.drainSeconds } : {}),
           seconds: secondsFor(u.process ?? { name: "" }),
@@ -907,7 +910,7 @@ function controlSh(p: Project): string {
   return `${[
     "#!/usr/bin/env bash",
     ...header(p, FILE_CONTROL, "#"),
-    "# Runs what deploy.sh deployed: start, stop, restart, status, logs. `status` and `logs` only read.",
+    "# Runs what deploy.sh deployed: start, stop, restart, pause, resume, status, logs. `status` and `logs` only read.",
     "# It acts on the apps' containers and never on a database or a cache, and needs none of the variables README.md lists.",
     "# Exit 0: running and healthy, or the word worked. 1: not. 2: wrong use, or this host cannot do it.",
     `# Needs: docker${pages ? ", and curl on the machine Docker runs on" : ""}. A project started under another name: COMPOSE_PROJECT_NAME=<name>.`,
@@ -920,6 +923,29 @@ function controlSh(p: Project): string {
   ].join("\n").trimEnd()}\n`;
 }
 
+/** Starts the project, except what a pause holds: that gets its new container and stays stopped. */
+function upUnlessHeld(p: Project, running: readonly ControlledService[]): string[] {
+  const all = [...p.resources.filter(started), ...running].map((x) => shellWord(x.service)).sort(cmp);
+  return [
+    'if [ -z "$paused" ]; then',
+    "  docker compose up -d",
+    "else",
+    "  going=() left=()",
+    `  all=(${all.join(" ")})`,
+    '  for service in "${all[@]}"; do',
+    '    if is_held "$service"; then left+=("$service"); else going+=("$service"); fi',
+    "  done",
+    "  # A held service gets this release's container, which control.sh resume starts.",
+    '  if [ "${#left[@]}" -gt 0 ]; then',
+    '    docker compose up --no-start --no-deps "${left[@]}"',
+    '    docker compose stop "${left[@]}"',
+    "  fi",
+    '  [ "${#going[@]}" -eq 0 ] || docker compose up -d "${going[@]}"',
+    '  echo "$name: paused $(since "$paused"): ${left[*]:-nothing in this release} left stopped. To continue: bash control.sh resume"',
+    "fi",
+  ];
+}
+
 function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefined, project: string): string {
   // Compose reports a failure when it is asked to start nothing, and when a container it waits for
   // finishes, even with 0: so everything is started first, and only these are waited for.
@@ -927,6 +953,7 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
   const checks = healthChecks(p);
   const pages = checks.some((c) => c.page !== undefined);
   const resumed = servicesOf(p).flatMap((a) => (copiesOf(a) < 1 ? [] : a.units.filter(forgetsAStop).map((u) => u.service)));
+  const running = controlled(p).filter((s) => s.kind === "service");
   const starts = services.length > 0 || servicesOf(p).length > 0;
   const images = pinImages(p);
   const steps = [
@@ -959,22 +986,31 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
     `export ${CHECKOUT_VARIABLES.join(" ")}`,
     "",
     ...(send === undefined ? [] : [...send.definition, ""]),
-    ...(checks.length === 0 ? [] : [`name=${shellWord(p.name)}`, 'compose() { docker compose "$@"; }', "", ...(pages ? [...DOCKER_HOST_SH, ""] : []), ...HEALTHY_SH, ""]),
+    ...(running.length === 0 ? [] : [`name="\${COMPOSE_PROJECT_NAME:-${p.name}}"`]),
+    ...(checks.length === 0 ? [] : [ 'compose() { docker compose "$@"; }', "", ...(pages ? [...DOCKER_HOST_SH, ""] : []), ...HEALTHY_SH, ""]),
+    ...(running.length === 0 ? [] : ["# The processes the model marks @pausable.", `marked=${shellWord(running.filter((s) => s.pausable).map((s) => s.service).join(" "))}`, ...PAUSE_SH, "read_pause", ""]),
     ...(images.length === 0 ? [] : ["# The images: what each tag names now, held by its digest for the rest of this script.", ...images, ""]),
     ...(hasProvision ? ["bash provision.sh"] : []),
     ...(starts
       ? [
-          "docker compose up -d",
+          ...(running.length === 0 ? ["docker compose up -d"] : upUnlessHeld(p, running)),
           ...(services.length === 0
             ? []
-            : ["# Only the services that keep running are waited for: one that finishes by itself is no failure.", `docker compose up -d --no-deps --wait ${services.map(shellWord).join(" ")}`]),
+            : running.some((s) => services.includes(s.service))
+              ? [
+                  "# Only the services that keep running are waited for: one that finishes by itself is no failure.",
+                  "waited=()",
+                  ...services.map((x) => `is_held ${shellWord(x)} || waited+=(${shellWord(x)})`),
+                  '[ "${#waited[@]}" -eq 0 ] || docker compose up -d --no-deps --wait "${waited[@]}"',
+                ]
+              : ["# Only the services that keep running are waited for: one that finishes by itself is no failure.", `docker compose up -d --no-deps --wait ${services.map(shellWord).join(" ")}`]),
           ...(resumed.length === 0
             ? []
             : [
                 "# control.sh stop turns these restart rules off, and Compose does not put one back on a container it keeps.",
-                `docker compose ps --all --quiet ${resumed.map(shellWord).join(" ")} | while read -r id; do docker update --restart on-failure "$id"; done >/dev/null`,
+                ...resumed.map((x) => `is_held ${shellWord(x)} || docker compose ps --all --quiet ${shellWord(x)} | while read -r id; do docker update --restart on-failure "$id"; done >/dev/null`),
               ]),
-          ...checks.map((c) => `healthy ${shellWord(c.service)} ${c.copies} ${c.seconds} ${c.page === undefined ? "-" : `${c.page.port} ${shellWord(c.page.path)}`}`),
+          ...checks.map((c) => `is_held ${shellWord(c.service)} || healthy ${shellWord(c.service)} ${c.copies} ${c.seconds} ${c.page === undefined ? "-" : `${c.page.port} ${shellWord(c.page.path)}`}`),
         ]
       : [`echo ${shellWord(`${p.name}: no service to start`)}`]),
     ...(send?.calls({
@@ -1212,6 +1248,23 @@ function recordReadme(p: Project): string[] {
   ];
 }
 
+function pauseReadme(p: Project, services: readonly ControlledService[]): string[] {
+  const names = (kind: ControlledService["kind"], pausable: boolean): string => services.filter((s) => s.kind === kind && s.pausable === pausable).map((s) => `\`${s.service}\``).join(", ");
+  const [held, on, jobs] = [names("service", true), names("service", false), names("job", true)];
+  if (held === "" && jobs === "") return ["", NOTHING_PAUSABLE];
+  return [
+    ...(held === ""
+      ? []
+      : [
+          "",
+          `\`pause\` stops ${held} as \`stop\` does${on === "" ? "" : ` and leaves ${on} running`}. The pause is the empty volume \`${p.name}-paused\` on the Docker host, so \`deploy.sh\` from any checkout and a reboot keep it: a deploy gives a held process its new container and leaves it stopped, and no health check asks it. \`start\` and \`restart\` leave what is held alone, and \`status\` shows it as \`paused\` and still exits 0. \`resume\` starts it on the release that is current then, and exits 1 when it is not healthy. A queue is left alone: messages wait in it until its reader is back.`,
+          "",
+          "Two things get past it: `docker compose up` by hand starts what is held, which `status` then reports with exit 1, and `docker volume prune --all` removes the pause itself, after which the next deploy starts everything.",
+        ]),
+    ...(jobs === "" ? [] : ["", `${jobs} is marked too, and \`pause\` cannot hold it: nothing here starts it on its schedule. \`pause\` says so and exits ${held === "" ? 2 : 1}. Stop whatever starts it by hand.`]),
+  ];
+}
+
 function controlReadme(p: Project): string[] {
   const services = controlled(p);
   const jobs = services.filter((s) => s.kind === "job");
@@ -1223,6 +1276,7 @@ function controlReadme(p: Project): string[] {
     "```bash",
     "bash control.sh status             # each process, its health and the release",
     "bash control.sh stop               # start and restart too; add a process name for one",
+    "bash control.sh pause              # hold what is marked @pausable, until resume",
     "bash control.sh logs [--follow]",
     "```",
     "",
@@ -1238,6 +1292,7 @@ function controlReadme(p: Project): string[] {
             service === undefined ? "stop that timer too." : `let it run \`bash control.sh status ${service.service} && docker compose run --rm ${jobs[0]!.service}\`, and it starts nothing while the app is stopped.`
           }`,
         ]),
+    ...pauseReadme(p, services),
   ];
 }
 
@@ -1278,6 +1333,9 @@ function processFacts(p: Project, a: App): void {
     if (dropped.length > 0) p.facts.push(`${app} has ${dropped.join(", ")} on its process: a job is not running when it is deployed, so its port is not published and nothing checks its health.`);
     if (first?.restart !== undefined && first.restart !== RESTART_NEVER) {
       p.facts.push(`${app} has @restart ${first.restart} on its process: \`docker compose run\` runs a job once and Compose starts it no second time. Whatever starts it has to start it again.`);
+    }
+    if (first?.pausable === true) {
+      p.facts.push(`${app} is @pausable: \`control.sh pause\` cannot hold it, since this Compose project does not start it on its schedule, and says so. Stop whatever starts it by hand.`);
     }
     return;
   }

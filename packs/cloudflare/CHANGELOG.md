@@ -4,6 +4,11 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **New: `control.sh pause` and `resume`.** They hold and free the delivery of a queue that only `@pausable`
+  parts read. A marked part that Cloudflare cannot hold, such as a Cron Trigger, is named, and `pause` does not
+  exit 0. Tested with a stand-in `wrangler`; Cloudflare itself was not contacted.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 - **A Worker is told its whole release.** `deploy.sh` also passes the commit time and the model hash, and gives
   the version as the deployment's `--tag`, which the Worker reads from its new `CF_VERSION_METADATA` binding. For
   production it refuses a checkout with uncommitted changes, and with `requireReleaseTag` a commit no tag names, so it

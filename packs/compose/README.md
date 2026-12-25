@@ -228,6 +228,7 @@ only bash, `docker` and, for a health page, `curl` where you run it, and needs n
 bash control.sh status                # each process, its health and the release
 bash control.sh stop [<process>]      # start and restart too; every process when none is named
 bash control.sh logs [<process>] [--follow]
+bash control.sh pause                 # hold what the model marks @pausable; resume ends it
 ```
 
 | Exit | Means |
@@ -244,6 +245,12 @@ has the name of its Compose service.
   A stopped app stays stopped after a reboot, until `start` or the next deploy.
 - **`start`** and **`restart`** wait for the health check `deploy.sh` uses, and exit 1 when it does not pass.
   They act on the containers `deploy.sh` made, so the same image runs, whatever its tag names by now.
+- **`pause`** stops the processes marked [`@pausable`](../delivery/README.md), and nothing else. A deploy, a
+  rollback and a reboot keep the pause, until `resume` starts them on the current release. The pause is an empty
+  volume, `<project>-paused`, whose labels say since when and what: `docker volume prune --all` removes it. A
+  queue is left alone. `start` and `restart` leave what is held alone. It exits 1 when a part cannot be held and 2
+  when nothing can. A marked job is not held, because its schedule is one you keep. `docker compose up` by hand, and a
+  `deploy.sh` from before the mark, start what is held.
 - **A job**: `stop` ends a run in hand. Nothing here starts a job, so `start` and `restart` of one exit 2. A
   schedule you keep on the host yourself is not known to `control.sh`: stop that one too.
 - **The project's databases and caches** are left alone by every word.
@@ -310,7 +317,8 @@ container that finishes by itself both count as deployed, and one that fails to 
 It runs the pilot project's `deploy.sh` too, on an image with no `curl` or `wget`: both processes start and pass
 their checks, each comes back after a crash, the worker is stopped and finishes work that takes longer than
 Docker's own 10 seconds, and a health page that answers 503 fails the script, which names the service. Then it runs
-every word of `control.sh` on that project. The reboot is not in the suite: it needs a Docker of its own to restart.
+every word of `control.sh` on that project, and `pause` over a deploy and a rollback. The web part is asked
+without a break during `pause` and `resume`; a deploy replaces its container, paused or not. The reboot is not in the suite: it needs a Docker of its own to restart.
 It also starts every golden `compose.test.yaml` unedited, waits until each service is healthy, checks
 its tmpfs, ports and durability settings, and then whether the stack behaves as the model says:
 

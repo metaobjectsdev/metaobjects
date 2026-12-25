@@ -120,7 +120,7 @@ export function checkProcesses(): void {
     expect(control("logs", "gauge").stdout).not.toContain("started with");
     expect(everything()).toBe(before);
 
-    for (const args of [[], ["pause"], ["stop", "board", "gauge"], ["status", "--follow"], ["stop", "nobody"], ["stop", `$(touch ${dir}/x)`], ["stop", `board; touch ${dir}/x`], ["start", "log"]]) {
+    for (const args of [[], ["pause", "board-worker"], ["stop", "board", "gauge"], ["status", "--follow"], ["stop", "nobody"], ["stop", `$(touch ${dir}/x)`], ["stop", `board; touch ${dir}/x`], ["start", "log"]]) {
       expect({ args, status: control(...args).status }).toEqual({ args, status: 2 });
     }
     expect(existsSync(join(dir, "x"))).toBe(false);
@@ -140,7 +140,7 @@ export function checkProcesses(): void {
 
     const unwell = run("bash", ["deploy.sh"], { COMPOSE_FILE: "compose.yaml:test-override.yaml:unwell.yaml" });
     expect(unwell.status).toBe(1);
-    expect(unwell.stderr).toContain("pilot-production-pilot-01: service board was not healthy within 10 seconds (GET /health on port 8080: 503)");
+    expect(unwell.stderr).toContain(`${liveProject("pilot")}: service board was not healthy within 10 seconds (GET /health on port 8080: 503)`);
   } finally {
     run("docker", ["compose", "down", "--volumes", "--remove-orphans", "--timeout", "1"]);
     rmSync(root, { recursive: true, force: true });
