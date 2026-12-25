@@ -19,6 +19,8 @@ object ApiContractScenarios {
         val expectBody: Map<String, Any?>? = null,
         /** Request headers to send; empty when none. */
         val headers: Map<String, String> = emptyMap(),
+        /** `rawBody`: text sent byte for byte as the request body, in place of [body]. */
+        val rawBody: String? = null,
         /** `expect.headers`: lower-cased name to its exact value, `null` = the header is absent. */
         val expectHeaders: Map<String, Any?> = emptyMap(),
     )
