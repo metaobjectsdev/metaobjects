@@ -2026,7 +2026,9 @@
         "form",
         "hooks",
         "grid",
-        "grid-hook"
+        "grid-hook",
+        "record",
+        "screens-model"
       ],
       "whenMissing": "The web client generators run from the Node `meta` CLI for a project on any backend.",
       "notAGap": false,

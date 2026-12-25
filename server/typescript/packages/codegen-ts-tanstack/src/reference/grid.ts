@@ -22,7 +22,7 @@
 //                hooks.ts (the query hook a grid usually pairs with),
 //                grid-hook.ts (pass it the SAME `tphSubtypeGrids` predicate).
 
-import { type MetaObject } from "@metaobjectsdev/metadata";
+import type { MetaObject } from "@metaobjectsdev/metadata";
 import {
   perEntity,
   type Generator,
