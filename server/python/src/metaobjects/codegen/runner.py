@@ -9,10 +9,25 @@ from typing import Callable
 
 from metaobjects.meta.meta_root import MetaRoot
 from metaobjects.meta.meta_data import MetaData
+from metaobjects.meta.core.field.field_constants import (
+    FIELD_ATTR_OBJECT_REF,
+    FIELD_SUBTYPE_MAP,
+    FIELD_SUBTYPE_OBJECT,
+)
 from metaobjects.meta.core.object.meta_object import MetaObject
-from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_REPORT
+from metaobjects.meta.core.object.object_constants import (
+    OBJECT_SUBTYPE_REPORT,
+    OBJECT_SUBTYPE_VALUE,
+)
 from metaobjects.meta.core.reporting.report_read_model import report_read_model
-from metaobjects.shared.base_types import TYPE_OBJECT
+from metaobjects.meta.persistence.source.meta_source import MetaSource
+from metaobjects.meta.persistence.source.source_constants import SOURCE_ATTR_PARAMETER_REF
+from metaobjects.meta.template.template_constants import (
+    TEMPLATE_ATTR_PAYLOAD_REF,
+    TEMPLATE_ATTR_RESPONSE_REF,
+)
+from metaobjects.naming_refs import ref_target
+from metaobjects.shared.base_types import TYPE_OBJECT, TYPE_TEMPLATE
 from .collection_name_collision import assert_no_collection_name_collisions
 from .config import GenConfig, PlanRecord
 from .constants import generated_package_init
@@ -21,7 +36,7 @@ from .import_path import OUTPUT_LAYOUT_PACKAGE
 from .name_claims import NameClaims, assert_importable_package_tree
 from .orphan_sweep import in_sweep_scope
 from .tenancy import refuse_data_access
-from .instance_artifacts import is_served_report
+from .instance_artifacts import is_abstract, is_served_report
 from .overwrite_policy import (
     STATUS_OVERWROTE_EDIT,
     HashManifest,
@@ -198,6 +213,7 @@ def run_gen(
     entity_filter: list[str] | None = None,
     select: Callable[[str], bool] | None = None,
     imported: Callable[[str], bool] | None = None,
+    excluded_by_scope: Callable[[str], bool] | None = None,
     merge_strategy: str = "overwrite",
     in_ledger: Callable[[str], bool] | None = None,
     entity_scope: list[str] | None = None,
@@ -307,8 +323,77 @@ def run_gen(
         )
         return result
 
+    base_objs = _generatable(whole) if narrowed else selected_objs
+    reached_keys: set[str] = set()
+    reached_imported: list[MetaObject] = []
+    if imported is not None or excluded_by_scope is not None:
+        base_keys = {o.resolution_key() for o in base_objs}
+        visited: set[str] = set(base_keys)
+        queue: list[MetaObject] = list(base_objs)
+
+        def _reach(via: str, target: MetaData | None) -> None:
+            if not isinstance(target, MetaObject):
+                return
+            if target.sub_type != OBJECT_SUBTYPE_VALUE:
+                return
+            if any(isinstance(c, MetaSource) and c.is_rdb() for c in target.children()):
+                return
+            fqn = target.resolution_key()
+            if fqn in reference_nodes:
+                return
+            if (
+                imported is not None
+                and imported(fqn)
+                and excluded_by_scope is not None
+                and excluded_by_scope(fqn)
+            ):
+                raise ValueError(
+                    f'field "{via}" reaches value object "{fqn}", which is ruled out by '
+                    f'scope.exclude — remove "{fqn}" from scope.exclude in '
+                    ".metaobjects/config.json so the generated code can compile."
+                )
+            if fqn not in base_keys and imported is not None and imported(fqn) and not is_abstract(target):
+                if fqn not in reached_keys:
+                    reached_keys.add(fqn)
+                    reached_imported.append(target)
+                if fqn not in visited:
+                    visited.add(fqn)
+                    queue.append(target)
+            elif fqn not in visited and (select is None or select(fqn)):
+                visited.add(fqn)
+                queue.append(target)
+
+        for child in metadata.own_children():
+            if child.type != TYPE_TEMPLATE:
+                continue
+            if select is not None and not select(child.resolution_key()):
+                continue
+            for attr in (TEMPLATE_ATTR_PAYLOAD_REF, TEMPLATE_ATTR_RESPONSE_REF):
+                _reach(f"{child.resolution_key()}.{attr}", ref_target(child, attr))
+
+        idx = 0
+        while idx < len(queue):
+            curr = queue[idx]
+            idx += 1
+            for fld in curr.fields():
+                if fld.sub_type not in (FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_MAP):
+                    continue
+                _reach(f"{curr.resolution_key()}.{fld.name}", ref_target(fld, FIELD_ATTR_OBJECT_REF))
+            for src in curr.children():
+                if not isinstance(src, MetaSource):
+                    continue
+                if src.get_meta_attr(SOURCE_ATTR_PARAMETER_REF) is None:
+                    continue
+                _reach(f"{curr.resolution_key()}.{src.name}", ref_target(src, SOURCE_ATTR_PARAMETER_REF))
+
+    effective_select = (
+        select
+        if not reached_keys
+        else (lambda fqn: fqn in reached_keys or (select is None or select(fqn)))
+    )
+
     safe: list[MetaObject] = []
-    for o in _generatable(whole) if narrowed else selected_objs:
+    for o in [*base_objs, *reached_imported]:
         if not _VALID_NAME.match(o.name):
             if is_selected(o):
                 result.warnings.append(
@@ -340,7 +425,7 @@ def run_gen(
             warn=_warn_collector(gen.name, result.warnings),
             generators=tuple(g.name for g in generators),
             in_ledger=in_ledger,
-            in_scope=select,
+            in_scope=effective_select,
             claims=claims,
             selected=is_selected if narrowed else None,
             run_provenance=(

@@ -46,8 +46,7 @@ public abstract class MultiFileDirectGeneratorBase<M extends MetaData> extends D
             // Create output file
             outDir = getOutputDir();
 
-            Collection<M> metadata = GeneratorUtil.getFilteredMetaData(
-                    loader, getFilterClass(), getMetaDataFilters() );
+            Collection<M> metadata = selectMetaData(loader);
 
             // Write each File
             for( M md : metadata ) {
@@ -148,6 +147,10 @@ public abstract class MultiFileDirectGeneratorBase<M extends MetaData> extends D
 
     protected File getFinalOutputDir() {
         return getAndCreateDir( ARG_FINALOUTPUTDIR, getArg(ARG_FINALOUTPUTDIR, true ));
+    }
+
+    protected Collection<M> selectMetaData(MetaDataLoader loader) {
+        return GeneratorUtil.getFilteredMetaData(loader, getFilterClass(), getMetaDataFilters());
     }
 
     protected abstract Class<M> getFilterClass();

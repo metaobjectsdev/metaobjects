@@ -17,7 +17,8 @@
 // metadata directory a C# command is handed, because this port has no native config surface of its
 // own: `.metaobjects/config.json` is where a dependency is declared. `scope.include` is read only
 // for the explicit-include rule (a dependency's package is generated and migrated only when the
-// project NAMES it); `scope.exclude` is not read, because this port has never scoped its own output.
+// project NAMES it); `scope.exclude` is read only to stop codegen when it rules out a dependency's
+// value object that generated code reaches (this port has never scoped its own output).
 //
 // `libraries` (FR-043) is read here — not just by TypeScript — because this port has
 // no rung-2 native config surface (unlike Java/Kotlin's pom or Python's
@@ -74,6 +75,10 @@ public sealed class NeutralConfig
 
     /// <summary>FR-023 — <c>scope.include</c>, read only for the explicit-include rule. Empty when absent.</summary>
     public IReadOnlyList<string> ScopeInclude { get; }
+
+    /// <summary>FR-023 — <c>scope.exclude</c>, read only to stop codegen when it rules out a dependency's
+    /// value object that generated code reaches. Empty when absent.</summary>
+    public IReadOnlyList<string> ScopeExclude { get; private init; } = [];
 
     /// <summary>FR-023 — <c>migrate.scope</c>, or null when the project declares none.</summary>
     public IReadOnlyList<string>? MigrateScope { get; }
@@ -372,6 +377,7 @@ public sealed class NeutralConfig
 
             var dependencies = ReadDependencies(root, path);
             var scopeInclude = ReadPatterns(root, path, "scope", "include") ?? [];
+            var scopeExclude = ReadPatterns(root, path, "scope", "exclude") ?? [];
             var migrateScope = ReadPatterns(root, path, "migrate", "scope");
 
             var columns = ColumnNamingStrategy.SnakeCase;
@@ -451,6 +457,7 @@ public sealed class NeutralConfig
                 ReadCSharp(root, path, configDir), dependencies, scopeInclude, migrateScope,
                 Path.GetFullPath(configDir))
             {
+                ScopeExclude = scopeExclude,
                 Enums = ReadEnums(root, path),
                 Rules = ReadRules(root, path),
                 Api = ReadApi(root, path),

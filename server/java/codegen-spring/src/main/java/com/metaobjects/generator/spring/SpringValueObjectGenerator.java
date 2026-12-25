@@ -114,11 +114,12 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
         Path outRoot = Paths.get(outDir.getAbsolutePath());
         fr019Config = Fr019SharedEnum.ProvidedEnumConfig.of(
             getArg("providedEnumNamespace"), getArg("providedEnumPackages"));
+        List<MetaObject> shapes = valueShapes(loader);
         if (Boolean.parseBoolean(getArg(Fr019SharedEnum.ARG_EMIT_SHARED_ENUMS, "false"))) {
             Fr019SharedEnum.emitMaterialized(loader, outRoot);
         }
         requestBodies = RestSurfaceGate.requestBodyShapes(loader);
-        for (MetaObject vo : valueShapes(loader)) {
+        for (MetaObject vo : shapes) {
             if (!isSelected(vo)) continue;
             emit(vo, outRoot);
         }
@@ -139,6 +140,7 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
             // @payloadRef resolution applies.
             if (SpringNaming.isLegalPayloadTarget(obj)) out.add(obj);
         }
+        out.addAll(GeneratorUtil.reachedImportedValueObjects(loader));
         out.sort(java.util.Comparator.comparing(MetaObject::getName));
         return out;
     }

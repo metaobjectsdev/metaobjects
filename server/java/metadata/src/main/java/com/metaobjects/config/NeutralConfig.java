@@ -53,7 +53,8 @@ import java.util.Optional;
  * {@code migrate} and {@code scope}); those are IGNORED rather than modeled, so a new TS-only
  * key never becomes a five-port change. Like Python, this port never applies {@code scope} to
  * its OWN generated output — {@code scope.include} is read for the explicit-include rule alone
- * ({@link Dependencies#explicitlyIncludes}).
+ * ({@link Dependencies#explicitlyIncludes}), and {@code scope.exclude} is read only to stop
+ * codegen when it rules out a dependency's value object that generated code reaches.
  */
 public final class NeutralConfig {
 
@@ -74,6 +75,7 @@ public final class NeutralConfig {
     private final List<Map<String, String>> sources;
     private final List<Map<String, String>> dependencies;
     private final List<String> scopeInclude;
+    private List<String> scopeExclude = List.of();
     private final List<String> migrateScope;
     private final PhysicalNaming physicalNaming;
     private final WireFormat wireFormat;
@@ -124,6 +126,14 @@ public final class NeutralConfig {
      */
     public List<String> getScopeInclude() {
         return scopeInclude;
+    }
+
+    /**
+     * FR-023 — the declared {@code scope.exclude} patterns, read only to stop codegen when
+     * they rule out a dependency's value object that generated code reaches. Empty when absent.
+     */
+    public List<String> getScopeExclude() {
+        return scopeExclude;
     }
 
     /**
@@ -364,7 +374,8 @@ public final class NeutralConfig {
         }
 
         List<Map<String, String>> dependencies = parseDependencies(root.get("dependencies"), origin);
-        List<String> scopeInclude = parseScopeInclude(root.get("scope"), origin);
+        List<String> scopeInclude = parseScopeList(root.get("scope"), "include", origin);
+        List<String> scopeExclude = parseScopeList(root.get("scope"), "exclude", origin);
         List<String> migrateScope = parseMigrateScope(root.get("migrate"), origin);
 
         // ADR-0058 — the project's physical-naming rules. An unknown key, an unknown value,
@@ -428,6 +439,7 @@ public final class NeutralConfig {
         // are IGNORED by design — see the class javadoc.
         NeutralConfig cfg = new NeutralConfig(specs, dependencies, scopeInclude, migrateScope, physicalNaming,
                 wireFormat);
+        cfg.scopeExclude = List.copyOf(scopeExclude);
         cfg.enumDefaults = parseEnums(root.get("enums"), origin);
         cfg.apiSettings = parseApi(root.get("api"), origin);
         cfg.tenancySet = root.has("tenancy");
@@ -637,13 +649,13 @@ public final class NeutralConfig {
         return out;
     }
 
-    /** {@code scope.include}; every other key inside {@code scope} is ignored. */
-    private static List<String> parseScopeInclude(JsonElement scope, String origin) {
+    /** {@code scope.include} or {@code scope.exclude}; every other key inside {@code scope} is ignored. */
+    private static List<String> parseScopeList(JsonElement scope, String key, String origin) {
         if (scope == null || scope.isJsonNull()) return List.of();
         if (!scope.isJsonObject()) throw bad(origin + ": \"scope\" must be an object");
-        JsonElement include = scope.getAsJsonObject().get("include");
-        if (include == null || include.isJsonNull()) return List.of();
-        return stringArray(include, "scope.include", origin);
+        JsonElement list = scope.getAsJsonObject().get(key);
+        if (list == null || list.isJsonNull()) return List.of();
+        return stringArray(list, "scope." + key, origin);
     }
 
     /** ADR-0066 — one nested settings object, or {@code null} when absent; refused unless an object with only {@code allowed} keys. */

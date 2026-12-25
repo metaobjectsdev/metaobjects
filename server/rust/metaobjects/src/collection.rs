@@ -90,6 +90,9 @@ pub struct Collection {
     pub requirements_inherit: Option<Vec<String>>,
     /// `migrate.scope`, compiled.
     compiled_migrate_scope: Option<CompiledScope>,
+    /// `scope.exclude`, compiled (read only to stop codegen when it rules out a reached
+    /// dependency value object).
+    compiled_scope_exclude: Option<CompiledScope>,
     /// The whole parsed config; the default config when none was found.
     pub config: Config,
     /// Warnings reading the config produced (unknown top-level keys).
@@ -126,6 +129,13 @@ impl Collection {
     pub fn imported(&self, fqn: &str) -> bool {
         self.imported_packages
             .contains(package_of_resolution_key(fqn))
+    }
+
+    /// Does `scope.exclude` match `fqn`?
+    pub fn excludes(&self, fqn: &str) -> bool {
+        self.compiled_scope_exclude
+            .as_ref()
+            .is_some_and(|s| !matches_scope(fqn, s))
     }
 
     /// The codegen selection: an imported node is not this project's to generate unless
@@ -374,6 +384,13 @@ pub fn resolve_collection(
         .as_deref()
         .map(|p| compile_scope(Some(p), None))
         .transpose()?;
+    let compiled_scope_exclude = config
+        .scope
+        .as_ref()
+        .and_then(|s| s.exclude.as_deref())
+        .filter(|e| !e.is_empty())
+        .map(|e| compile_scope(None, Some(e)))
+        .transpose()?;
 
     let reference_ids: BTreeSet<String> = own_sources
         .iter()
@@ -395,6 +412,7 @@ pub fn resolve_collection(
         imported_packages,
         imported_nodes,
         compiled_migrate_scope,
+        compiled_scope_exclude,
         libraries: config.libraries.clone(),
         physical_naming: config.physical_naming(),
         wire_format: config.wire_format(),
