@@ -219,6 +219,8 @@ export const ERR_SECRET_VALUE_IN_SETTINGS = "ERR_SECRET_VALUE_IN_SETTINGS";
 export const WARN_TARGET_NO_ZONES = "WARN_TARGET_NO_ZONES";
 /** Advisory: a resource's product gives something up to offer what it offers. */
 export const WARN_PRODUCT_LIMITATION = "WARN_PRODUCT_LIMITATION";
+/** A production app runs an image by a tag, which can be moved to another image, and not by its digest. */
+export const WARN_IMAGE_NOT_PINNED = "WARN_IMAGE_NOT_PINNED";
 
 // Provisioning SQL (provisioning.ts; round 2 design slice 6, part 1).
 

@@ -48,6 +48,14 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 `~/apps/beacon-development-api/current/.release/release.env` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (`RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT`, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT`).
 
+`~/apps/beacon-development-api/current/.release/build-info.json` is the record of what it was built from: the system and app, the repository, commit, version and commit time, and the hash of the model. To see it:
+
+```bash
+sh ../../../../../stamp.sh show file ~/apps/beacon-development-api/current/.release
+```
+
+The state and the log:
+
 ```bash
 systemctl --user status beacon-development-api.service
 journalctl --user --unit beacon-development-api.service

@@ -37,7 +37,8 @@ export default defineConfig({ providers: [deliveryProvider, systemdProvider], ge
 | app `migrate` | The command that migrates the schema, run in the new release before the swap. None: nothing is migrated, and an app that uses a database is listed as unexpressed |
 | app `user` | The account a system unit runs as. None: `DynamicUser=`, an unprivileged account systemd makes. Not used for a `build.image`: its units only run the docker client, and the image sets the account |
 | app `keepReleases` | How many releases the host keeps: 5 unless set, 2 at least |
-| app `tag` | The image's tag, for a `build.image` |
+| app `tag`, `digest` | The image's tag, or its exact digest (`sha256:…`), for a `build.image`. The digest wins |
+| app `requireReleaseTag`, `requireImageDigest` | Stricter rules for production: [what production refuses](../delivery/README.md#what-production-refuses) |
 
 `host`, `scope` and `installRoot` have no default: a target without one is refused
 (`ERR_SYSTEMD_SETTING`).
@@ -68,7 +69,7 @@ A resource is kept on a target when an app deployed there uses it (a `grant.*`),
 | The schedule | `app.job @schedule` |
 | The store each key is read from | the settings' secret stores, and a declared credential's own (`credentials`) |
 | A database's roles, schemas and grants | the delivery pack's provisioning script (`provisioningSql`), copied byte for byte |
-| Version, commit and repository of a release | git; for an image, its tag and its `org.opencontainers.image.revision` and `.source` labels |
+| Version, commit, commit time and repository of a release | git, read by `deploy/stamp.sh`; for an image, its `org.opencontainers.image.version` (else its tag), `.revision`, `.created` and `.source` labels |
 
 ## What is written
 
@@ -90,6 +91,7 @@ deploy/<platform>/
     ├── README.md                                the steps, each login and where its password comes from, how to restore
     ├── <database>.sql                           for postgres: the delivery pack's provisioning script
     └── units/                                   for a file or a volume: <system>-<environment>-<resource>-backup.service and .timer
+deploy/stamp.sh, deploy/stamp.model              say which release it is, for every platform's scripts
 ```
 
 On the host:
@@ -100,7 +102,7 @@ On the host:
 ├── migrate.env                                  what only the migration reads; a build.image that migrates needs it, even empty
 ├── current -> releases/<commit>
 ├── previous -> releases/<commit>                the release the running one replaced
-└── releases/<commit>/                           the built files, and .release/release.env
+└── releases/<commit>/                           the built files, .release/release.env and .release/build-info.json
 <install root>/<system>-<environment>-<resource>/
 ├── backup.sh
 ├── backups/                                     mode 700: the newest keepBackups backups
@@ -120,7 +122,12 @@ systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.
   generated README say so. Write migrations the previous release can run on.
 - **Every release says what it is.** `release.env` holds the project, app, environment, version, git
   commit and repository, and each process has them in its environment. An image with no revision
-  label is refused.
+  label is refused. `build-info.json` beside it is [the record](../delivery/README.md#the-record-of-what-is-deployed):
+  the system, app and owner, the repository, commit, version, commit time and model hash. Each app's README has the
+  command that shows it for the running release, which copies nothing to the host:
+  `ssh <host> sh -s -- show file <install root>/<app>/current/.release < deploy/stamp.sh`.
+- **A production release has no uncommitted changes.** `deploy.sh` builds a commit, never the working tree, and
+  refuses an image whose version ends in `-dirty`. With `requireReleaseTag` it refuses a commit no tag names.
 - **Schedules are exact or refused.** A five-field cron expression in UTC becomes `OnCalendar=`
   values that elapse at the same minutes; when both day fields are restricted cron runs on either, so
   there are two. What has no one meaning in cron (`5/15`, `22-2`, `0 0 */2 * 1`) is refused

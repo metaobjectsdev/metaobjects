@@ -5,10 +5,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { keyVariable } from "@metaobjectsdev/pack-delivery";
-import { ComposeError, ERR_COMPOSE_SERVICE_CLASH, composeTree } from "../src/index.js";
+import { ComposeError, ERR_COMPOSE_SERVICE_CLASH } from "../src/index.js";
 import { loadSettingsFile } from "@metaobjectsdev/sdk";
 import { GOLDEN, walk } from "./golden.js";
-import { HARBOUR, PILOT, harbour, harbourSettings, harbourTrial, pilot } from "./harbour.js";
+import { HARBOUR, PILOT, composeTree, harbour, harbourSettings, harbourTrial, pilot } from "./harbour.js";
 
 const YAML = readFileSync(join(HARBOUR, "meta.harbour.yaml"), "utf8");
 
@@ -243,4 +243,43 @@ test("an app spelled like another app's process is refused (ERR_COMPOSE_SERVICE_
   const root = await pilotWith(["              name: gauge\n", "              name: boardWorker\n"]);
   const settings = await pilotSettings();
   expect(() => composeTree(root, settings)).toThrow('would both be service "board-worker"');
+});
+
+/** The harbour project's files with these values for its web app. */
+async function withWeb(web: Record<string, string | boolean>, yaml?: string): Promise<(suffix: string) => string> {
+  const settings = await harbourSettings();
+  const files = composeTree(await harbour(yaml), {
+    ...settings,
+    data: { ...settings.data, environments: { ...settings.data.environments, Production: { ...settings.data.environments?.Production, apps: { "harbour::Tides.web": web } } } },
+  });
+  return (suffix) => file(files, suffix);
+}
+
+test("a digest in the settings is the image everywhere, whatever the tag says, and deploy.sh still checks it", async () => {
+  const digest = `sha256:${"0a".repeat(32)}`;
+  const at = await withWeb({ tag: "2.1.0", digest });
+  expect(at("compose.yaml")).toContain(`\n    image: "registry.harbour.example/tides/web@${digest}"\n`);
+  expect(at("deploy.sh")).toContain(`\nsh ../../../../stamp.sh pin --check production "registry.harbour.example/tides/web@${digest}" >/dev/null\n`);
+  expect(at("deploy.sh")).not.toContain("TIDES_WEB_IMAGE");
+});
+
+test("an image Docker would not accept is refused by name, so nothing in it reaches a script", async () => {
+  await expect(withWeb({ tag: "1.0$(touch x)" })).rejects.toThrow("harbour::Tides.web: the tag setting is");
+  await expect(withWeb({ digest: "1.0" })).rejects.toThrow("harbour::Tides.web: the digest setting is");
+  await expect(withWeb({ tag: "1.0" }, YAML.replace("repository: registry.harbour.example/tides/web", 'repository: "x}`touch y`"'))).rejects.toThrow("is not an image repository");
+  await expect(withWeb({ digest: `sha256:${"0a".repeat(32)}` }, YAML.replace("build.image:\n                    repository: registry.harbour.example/tides/web", "build.command:\n                    command: make"))).rejects.toThrow("no build.image says whose");
+});
+
+test("requireReleaseTag asks the checkout and the image for a tag", async () => {
+  const at = await withWeb({ requireReleaseTag: true });
+  expect(at("deploy.sh")).toContain("stamp.sh --check production --require-tag)");
+  expect(at("deploy.sh")).toContain('stamp.sh pin --check production --require-tag "registry.harbour.example/tides/web:${TIDES_WEB_TAG:?}")');
+  expect(at("build.sh")).toContain("stamp.sh\" --check production --require-tag -C");
+});
+
+test("a Dockerfile the model names is built from the project's root with no argument", async () => {
+  const at = await withWeb({}, YAML.replace("- build.image:\n                    repository: registry.harbour.example/tides/web", "- build.dockerfile:\n                    path: \"docker/it's.Dockerfile\"\n                    context: web app"));
+  expect(at("build.sh")).toContain("      set -- --file 'docker/it'\\''s.Dockerfile' -- 'web app'\n");
+  expect(at("build.sh")).toContain("    image=${TIDES_WEB_IMAGE:?the image to build, with its tag}\n");
+  expect(at("deploy.sh")).toContain('pin --check production "${TIDES_WEB_IMAGE:?}")');
 });

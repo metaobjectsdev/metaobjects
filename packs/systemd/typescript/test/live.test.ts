@@ -68,6 +68,13 @@ function deploy(app: string, ref = "HEAD"): Result {
   return run("bash", [join(repo, `${SERVER}/${app}/deploy.sh`), ref], { env: viaSsh() });
 }
 
+/** The command a production app's README gives to show the running release's record. */
+function showCommand(app: string): string {
+  const line = readFileSync(join(repo, `${SERVER}/${app}/README.md`), "utf8").split("\n").find((l) => l.includes("stamp.sh") && l.includes("show file"));
+  if (line === undefined) throw new Error(`${app}'s README has no command that shows the record`);
+  return `cd ${repo}/${SERVER}/${app} && ${line.trim()}`;
+}
+
 /** Runs a production resource's provision.sh here, its ssh replaced. */
 function provision(resource: string): Result {
   return run("bash", [join(repo, `${SERVER}/${resource}/provision.sh`)], { env: viaSsh() });
@@ -230,17 +237,31 @@ live("a server: deploys, swaps, rolls back on a failing health check, and prunes
   // The database was dumped before the migration.
   expect(first).toContain("backing up database beacon-production-db before the migration");
   expect(ok(inHost(`ls /opt/apps/beacon-production-db/backups`))).toMatch(new RegExp(`^beacon_db-\\d{8}T\\d{6}Z-before-${one}\\.dump$`));
-  expect(answer()).toMatchObject({ RELEASE_PROJECT: "lighthouse::Beacon", RELEASE_VERSION: "v1.0.0", RELEASE_COMMIT: one, DB_NAME: "beacon_db", DB_PASSWORD: 'p $w"d' });
+  expect(answer()).toMatchObject({ RELEASE_PROJECT: "lighthouse::Beacon", RELEASE_VERSION: "1.0.0", RELEASE_COMMIT: one, DB_NAME: "beacon_db", DB_PASSWORD: 'p $w"d' });
   expect(answer()["uid"]).toBe(Number(ok(inHost("id -u beacon"))));
   expect(ok(inHost(`cat ${API}/current/.release/release.env`)).split("\n")).toEqual([
     "RELEASE_PROJECT=lighthouse::Beacon",
     "RELEASE_APP=lighthouse::Beacon.api",
     "RELEASE_ENVIRONMENT=Production",
-    "RELEASE_VERSION=v1.0.0",
+    "RELEASE_VERSION=1.0.0",
     `RELEASE_COMMIT=${one}`,
     "RELEASE_REPOSITORY=https://git.lighthouse.example/beacon.git",
     `RELEASE_DEPLOY_COMMIT=${one}`,
   ]);
+  // The record of what runs, read on the host by the one command the README gives.
+  const record = JSON.parse(ok(run("bash", ["-c", showCommand("api")], { env: viaSsh() }))) as Record<string, string>;
+  expect(record).toEqual({
+    system: "lighthouse::Beacon",
+    app: "lighthouse::Beacon.api",
+    owner: "Lighthouse",
+    source: "https://git.lighthouse.example/beacon.git",
+    revision: one,
+    version: "1.0.0",
+    created: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/),
+    model: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+    metamodelVersion: expect.any(String),
+    managedBy: "metaobjects",
+  });
   expect(ok(inHost("systemctl is-enabled beacon-production-api.service beacon-production-api-worker.service"))).toBe("enabled\nenabled");
   expect(ok(inHost("tr '\\0' '\\n' < /proc/$(systemctl show --property=MainPID --value beacon-production-api-worker.service)/cmdline")).split("\n").slice(-2)).toEqual(["100%", "beacon_api"]);
 
@@ -326,7 +347,7 @@ live("a server: a scheduled job's timer waits, and its service runs the release"
   expect(ok(inHost("systemctl is-active beacon-production-tidy.timer"))).toBe("active");
   expect(inHost("systemctl is-active beacon-production-tidy.service").out.trim()).toBe("inactive");
   ok(inHost("systemctl start beacon-production-tidy.service"));
-  expect(ok(inHost("journalctl --no-pager --output=cat --unit beacon-production-tidy.service"))).toContain("tidied v1.0.0-");
+  expect(ok(inHost("journalctl --no-pager --output=cat --unit beacon-production-tidy.service"))).toContain("tidied 1.0.0-");
 }, 120_000);
 
 // No Docker runs in the container, so a script stands in for it there: what is checked is what
@@ -336,6 +357,9 @@ case "$1 $2 $4" in
   *RepoDigests*) echo registry.lighthouse.example/beacon/tiles@sha256:abc ;;
   *image.revision*) cat /tmp/image-revision 2>/dev/null || echo ;;
   *image.source*) echo https://git.lighthouse.example/tiles.git ;;
+  *image.version*) cat /tmp/image-version 2>/dev/null || echo ;;
+  *image.created*) echo 2026-01-31T09:30:00Z ;;
+  *metaobjects.model*) echo sha256:feed ;;
   "run "*) case "$*" in *-migrate-*) echo "$@" > /tmp/docker-migrate; exit 0 ;; esac; echo "$@" > /tmp/docker-run; mkdir -p /tmp/tiles; : > /tmp/tiles/ready; exec python3 -m http.server 8090 --directory /tmp/tiles ;;
 esac
 `;
@@ -351,10 +375,17 @@ live("a server: an image runs by its digest, and its release names the commit it
   const unlabelled = deploy("tiles");
   expect(unlabelled.status).toBe(1);
   expect(unlabelled.out).toContain("does not say which commit it was built from");
-  ok(inHost("echo 0123abc > /tmp/image-revision"));
+  const built = "0123abcd".repeat(5);
+  ok(inHost(`echo ${built} > /tmp/image-revision; echo 1.4.0-dirty > /tmp/image-version`));
+  const dirty = deploy("tiles");
+  expect(dirty.status).toBe(1);
+  expect(dirty.out).toContain("has uncommitted changes (version 1.4.0-dirty): that never goes to production");
+  expect(inHost(`test -e ${dir}/current`).status).not.toBe(0);
+  ok(inHost("echo 1.4.0 > /tmp/image-version"));
   ok(deploy("tiles"));
   const record = ok(inHost("cat /opt/apps/beacon-production-tiles/current/.release/release.env"));
-  expect(record).toContain("RELEASE_VERSION=1.4.0\nRELEASE_COMMIT=0123abc\nRELEASE_REPOSITORY=https://git.lighthouse.example/tiles.git\n");
+  expect(record).toContain(`RELEASE_VERSION=1.4.0\nRELEASE_COMMIT=${built}\nRELEASE_REPOSITORY=https://git.lighthouse.example/tiles.git\n`);
+  expect(JSON.parse(ok(run("bash", ["-c", showCommand("tiles")], { env: viaSsh() })))).toMatchObject({ app: "lighthouse::Beacon.tiles", revision: built, version: "1.4.0", created: "2026-01-31T09:30:00Z", model: "sha256:feed" });
   expect(record).toContain("RELEASE_IMAGE=registry.lighthouse.example/beacon/tiles@sha256:abc");
   expect(ok(inHost("cat /tmp/docker-run"))).toEndWith("--env RELEASE_VERSION registry.lighthouse.example/beacon/tiles@sha256:abc");
   expect(ok(inHost("cat /tmp/docker-migrate"))).toContain(`--name beacon-production-tiles-migrate-${git("rev-parse", "HEAD")} `);

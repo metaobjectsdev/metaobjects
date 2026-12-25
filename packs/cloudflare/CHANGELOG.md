@@ -4,6 +4,13 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **A Worker is told its whole release.** `deploy.sh` also passes the commit time and the model hash, and gives
+  the version as the deployment's `--tag`, which the Worker reads from its new `CF_VERSION_METADATA` binding. For
+  production it refuses a checkout with uncommitted changes, and with `requireReleaseTag` a commit no tag names, so it
+  now needs a git checkout or the `RELEASE_*` variables. `RELEASE_VERSION` no longer starts with a tag's `v`. Tested
+  as text and with a stand-in `wrangler`; Cloudflare itself was not contacted.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 - **`deploy.sh` can send the metadata snapshot.** When the settings have a `snapshotServer`, the last step
   sends the [metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
   to it once the deployment has succeeded. Whatever goes wrong there is a warning, and the script still

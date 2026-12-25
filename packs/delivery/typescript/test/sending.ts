@@ -230,7 +230,7 @@ export function checkPlacement(p: Placement): void {
       ]);
       const [meta, at, key, curl] = r.calls.slice(-4);
       expect(meta).toStartWith(`meta metadata-snapshot --application ${p.names.system} --environment ${p.names.environment} --out `);
-      expect(meta!.trimEnd()).toEndWith(` --organization ${p.names.organization} --commit ${repo.commit} --build-version v1.2.3`);
+      expect(meta!.trimEnd()).toEndWith(` --organization ${p.names.organization} --commit ${repo.commit} --build-version 1.2.3`);
       expect(at).toBe(`in ${repo.project}`);
       expect(key).toStartWith(`keys-axi run --project release-tools --env prod --only ${TOKEN_KEY} -- bash -c`);
       expect(curl).toStartWith("curl -q --config - ");

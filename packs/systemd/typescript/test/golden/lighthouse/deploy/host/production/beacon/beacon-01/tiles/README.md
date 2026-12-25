@@ -14,7 +14,7 @@ bash deploy.sh <commit>   # another commit, tag or branch
 
 The commit has to hold this directory's `release/`, so commit what `meta gen` writes first. It connects with `ssh`, without a password prompt. Every step on the host runs as root: the account connects as root, or may run `sudo` without a password.
 
-1. Pulls `registry.lighthouse.example/beacon/tiles:1.4.0` on the host and pins its digest. The image has to say which commit it was built from (label `org.opencontainers.image.revision`).
+1. Pulls `registry.lighthouse.example/beacon/tiles:1.4.0` on the host and pins its digest. The image has to say which commit it was built from (label `org.opencontainers.image.revision`), and one built from uncommitted changes is refused.
 2. Copies the units and the release record to `/opt/apps/beacon-production-tiles/releases/<commit>`, a new directory. Nothing is ever copied into the running one.
 3. Migrates: first dumps database `beacon_db` (`/opt/apps/beacon-production-db/backup.sh`), then runs `migrate-tiles` in the new release. If it fails, the deployment stops and the running release is not touched.
 4. Points `/opt/apps/beacon-production-tiles/current` at the new release and restarts the service. The old process stops before the new one starts, so the port is closed in between.
@@ -46,6 +46,14 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 ## What is running
 
 `/opt/apps/beacon-production-tiles/current/.release/release.env` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (`RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT`, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT`).
+
+`/opt/apps/beacon-production-tiles/current/.release/build-info.json` is the record of what it was built from: the system and app, the repository, commit, version and commit time, and the hash of the model. To see it:
+
+```bash
+ssh deploy@beacon-01.lighthouse.example sh -s -- show file /opt/apps/beacon-production-tiles/current/.release < ../../../../../stamp.sh
+```
+
+The state and the log:
 
 ```bash
 systemctl status beacon-production-tiles.service

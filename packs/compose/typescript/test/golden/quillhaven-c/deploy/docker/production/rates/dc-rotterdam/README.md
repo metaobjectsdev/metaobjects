@@ -15,7 +15,20 @@ Or each step by hand:
 - `bash provision.sh`: starts the databases and caches and sets up their roles, users and passwords.
 - `docker compose up -d`: starts the apps.
 
-By hand, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT` are empty unless you set them.
+By hand, each app runs the image its tag names at that moment, and `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT` are empty unless you set them.
+
+## What runs, and from which commit
+
+- `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image and labels it with its commit, version, commit time and model.
+- `deploy.sh` reads which image each app's tag names, and runs that image by its digest: a tag moved later changes nothing until the next deployment.
+  A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
+- `deploy.sh` and `build.sh` refuse a checkout with uncommitted changes, and `deploy.sh` an image built from one. No setting allows it.
+
+To see the record of each running container:
+
+```bash
+sh ../../../../stamp.sh show compose rates-production-dc-rotterdam
+```
 
 ## Variables
 

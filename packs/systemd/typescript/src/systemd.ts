@@ -30,13 +30,19 @@ import {
   appVariables,
   envRef,
   estateTargets,
+  imageDigest,
+  imageName,
   namesContract,
   type EstateTargets,
   type NamesContract,
   nodeAddress,
+  ownerOf,
   readBuild,
   readProcesses,
   snapshotStep,
+  stampChecks,
+  stampFiles,
+  stampFrom,
   stringAttr,
   type Lifespan,
   type NameVariable,
@@ -59,6 +65,7 @@ import {
   ERR_SYSTEMD_UNIT_CLASH,
   HOST_LOCAL,
   BACKUP_SCRIPT,
+  BUILD_INFO_FILE,
   LOOPBACK,
   MIGRATE_ENV_FILE,
   MIGRATE_NAMES_FILE,
@@ -149,7 +156,10 @@ interface App {
   /** The directory of its system's files, and of its own inside that. */
   readonly group: string;
   readonly dir: string;
+  /** An image is named by its tag or its digest; `tag` is the setting, empty when only a digest is given. */
   readonly build: { readonly command: string } | { readonly image: string; readonly tag: string };
+  /** stamp.sh's options for the environment, each with a space before it. */
+  readonly checks: string;
   readonly units: readonly { readonly name: string; readonly process: Process }[];
   readonly calendar?: readonly string[];
   readonly migrate?: string;
@@ -197,12 +207,15 @@ function hosts(settings: Settings, problems: SystemdProblem[]): Map<string, Host
 }
 
 /** How the app is built for a host, or why these files do not deploy it. */
-function buildOf(node: MetaData, tag: unknown): App["build"] | string {
+function buildOf(node: MetaData, values: ReadonlyMap<string, { readonly value: unknown }>): App["build"] | string {
   const build = readBuild(node);
   if (build?.kind === BUILD_SUBTYPE_COMMAND && build.command !== undefined) return { command: build.command };
   if (build?.kind === BUILD_SUBTYPE_IMAGE && build.repository !== undefined) {
+    const digest = imageDigest(values, node);
+    const tag = values.get(APP_SETTING_TAG)?.value;
+    if (digest !== undefined) return { image: `${imageName(node, build.repository)}@${digest}`, tag: tag === undefined ? "" : String(tag) };
     if (tag === undefined) return `the settings give its image no ${APP_SETTING_TAG}. Set environments.<environment>.apps.${nodeAddress(node)}.${APP_SETTING_TAG}`;
-    return { image: build.repository, tag: String(tag) };
+    return { image: imageName(node, build.repository, String(tag)), tag: String(tag) };
   }
   if (build === undefined) return "it declares no build. Give it a build.command or a build.image";
   return `this pack deploys build.command and build.image, and it declares build.${build.kind}. Build and install it by hand, or declare the command that builds it`;
@@ -255,7 +268,7 @@ function apps(
       continue;
     }
 
-    const build = buildOf(node, setting(APP_SETTING_TAG));
+    const build = buildOf(node, values);
     if (typeof build === "string") {
       fact(`is not deployed: ${build}.`);
       continue;
@@ -336,6 +349,7 @@ function apps(
       group,
       dir: `${group}/${kebab(node.name)}`,
       build,
+      checks: stampChecks(environment, [values]),
       units: runnable.map((p, i) => ({ name: i === 0 ? name : `${name}-${kebab(p.name)}`, process: p })),
       ...(calendar !== undefined ? { calendar: calendar.onCalendar } : {}),
       ...(migrate !== undefined ? { migrate } : {}),
@@ -530,6 +544,7 @@ function healthFile(a: App): string {
 
 function deploySh(a: App, send: SnapshotStep | undefined, project: string): string {
   const image = "image" in a.build ? a.build : undefined;
+  const owner = ownerOf(a.node.parent!);
   return [
     "#!/usr/bin/env bash",
     ...header(a, "deploy.sh"),
@@ -543,10 +558,13 @@ function deploySh(a: App, send: SnapshotStep | undefined, project: string): stri
     `PROJECT=${shell(a.node.parent!.resolutionKey())}`,
     `APP=${shell(nodeAddress(a.node))}`,
     `ENVIRONMENT=${shell(a.environment.name)}`,
+    `STAMP=${stampFrom(a.dir)}`,
+    `CHECKS=(${a.checks.trim()})`,
+    `IDENTITY=(--system "$PROJECT" --app "$APP"${owner === undefined ? "" : ` --owner ${shell(owner.name)}`})`,
     // Both kinds of build are assigned, so the body reads no unset variable; only one is non-empty.
     "# shellcheck disable=SC2034 # an app has a build command or an image, and the other is empty",
     `BUILD_COMMAND=${shell("command" in a.build ? a.build.command : "")}`,
-    `IMAGE=${shell(image === undefined ? "" : `${image.image}:${image.tag}`)} IMAGE_TAG=${shell(image?.tag ?? "")}`,
+    `IMAGE=${shell(image?.image ?? "")} IMAGE_TAG=${shell(image?.tag ?? "")}`,
   ].join("\n") + `\n${send === undefined ? DEPLOY_SH : sending(a, send, project)}`;
 }
 
@@ -557,7 +575,7 @@ function sending(a: App, send: SnapshotStep, project: string): string {
     deployed: [a.node],
     environment: a.environment,
     commit: '"$commit"',
-    version: '"${IMAGE_TAG:-$version}"',
+    version: '"$version"',
     refusal: '"$why_not"',
   });
   const last = [
@@ -610,7 +628,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
   const steps = [
     image === undefined
       ? `Builds: exports the commit to an empty directory and runs \`${("command" in a.build ? a.build.command : "").replace(/\s*\n\s*/g, "; ")}\` there. Uncommitted changes are not in it.`
-      : `Pulls \`${image.image}:${image.tag}\` on the host and pins its digest. The image has to say which commit it was built from (label \`org.opencontainers.image.revision\`).`,
+      : `Pulls \`${image.image}\` on the host and pins its digest. The image has to say which commit it was built from (label \`org.opencontainers.image.revision\`)${a.checks.includes(" production") ? ", and one built from uncommitted changes is refused" : ""}.`,
     `Copies ${image === undefined ? "the built directory" : "the units and the release record"} to \`${dir}/releases/<commit>\`, a new directory. Nothing is ever copied into the running one.`,
     a.migrate === undefined
       ? `Migrates nothing: the settings give no \`${APP_SETTING_MIGRATE}\` command for this app.`
@@ -698,6 +716,14 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     "",
     `\`${dir}/current/${RELEASE_DIR}/${RELEASE_FILE}\` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (${RELEASE_VARIABLES.map((v) => `\`${v}\``).join(", ")}).`,
     "",
+    `\`${dir}/current/${RELEASE_DIR}/${BUILD_INFO_FILE}\` is the record of what it was built from: the system and app, the repository, commit, version and commit time, and the hash of the model. To see it:`,
+    "",
+    "```bash",
+    host === HOST_LOCAL ? `sh ${stampFrom(a.dir)} show file ${dir}/current/${RELEASE_DIR}` : `ssh ${host} sh -s -- show file ${dir}/current/${RELEASE_DIR} < ${stampFrom(a.dir)}`,
+    "```",
+    "",
+    "The state and the log:",
+    "",
     "```bash",
     `${ctl}status ${a.name}.${a.calendar === undefined ? "service" : "timer"}`,
     `journalctl ${user ? "--user " : ""}--unit ${a.name}.service`,
@@ -723,11 +749,11 @@ function unexpressedMd(platform: string, facts: Facts): string {
 /**
  * Every file of the systemd tree for `root` under `settings`: per app `deploy.sh`, `host.sh`,
  * `README.md` and `release/` (its units and health checks, which deploy.sh puts in each release);
- * per platform `unexpressed.md`. Empty when no target's platform names the systemd emitter.
+ * per platform `unexpressed.md`; and the two stamp files. Empty when no target's platform names the systemd emitter.
  * Throws one {@link SystemdError} listing every problem: a target without its host, scope or
  * install root, a schedule systemd cannot run exactly, two apps that would share a unit.
  */
-export function systemdTree(root: MetaRoot, settings: Settings, project = "."): HostFile[] {
+export function systemdTree(root: MetaRoot, settings: Settings, modelHash: string, project = "."): HostFile[] {
   const problems: SystemdProblem[] = [];
   const facts: Facts = new Map();
   const on = hosts(settings, problems);
@@ -747,7 +773,7 @@ export function systemdTree(root: MetaRoot, settings: Settings, project = "."): 
   if (first !== undefined) throw new SystemdError([first, ...rest]);
 
   const send = all.length === 0 ? undefined : snapshotStep(settings);
-  const files: HostFile[] = [];
+  const files: HostFile[] = all.length === 0 ? [] : stampFiles(modelHash);
   for (const a of all) {
     const put = (path: string, content: string): void => void files.push({ path: `${a.dir}/${path}`, content });
     put("README.md", readme(a, settings, send));

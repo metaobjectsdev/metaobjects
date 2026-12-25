@@ -4,6 +4,16 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **New: the record of what is deployed.** `stampFiles(modelHash)` returns `deploy/stamp.sh` and
+  `deploy/stamp.model`, which the compose, systemd, railway and cloudflare packs write. The script reads the
+  release (commit, version, commit time, repository, model hash) from git, writes `build-info.json`, finds the
+  digest a tag names, and shows the record of what runs. For production it refuses uncommitted changes, with no
+  setting to allow them, and with `requireReleaseTag` a commit no tag names. New app settings: `digest`,
+  `requireReleaseTag`, `requireImageDigest`. See [the README](README.md#the-record-of-what-is-deployed).
+
+- **New advice: `WARN_IMAGE_NOT_PINNED`.** An app in production that names its image by a `tag` and gives no
+  `digest`; an error where `requireImageDigest` is set.
+
 - **New: the step that sends the metadata snapshot.** `snapshotStep(settings)` returns the last step of a
   generated deploy script, or nothing when the settings have no `snapshotServer`; `projectDirFrom` says how
   a script reaches the project's directory. The compose, systemd, railway and cloudflare packs place it.

@@ -4,16 +4,19 @@
 // does not answer. The project has a name of its own and free ports, and is removed when it ends.
 import { expect } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dockerEnv, GOLDEN, liveProject } from "./golden.js";
+import { dockerEnv, liveProject, stageProject } from "./golden.js";
 
 const IMAGE = "python:3.12-slim";
 const FIXTURE_APP = join(import.meta.dir, "../../fixtures/pilot/app");
 
+const PROJECT = "deploy/docker/production/pilot/pilot-01";
+
 export function checkProcesses(): void {
-  const dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-pilot-"));
+  const root = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-pilot-"));
+  const dir = join(root, PROJECT);
   const run = (cmd: string, args: string[], extra: Record<string, string> = {}) => {
     const r = spawnSync(cmd, args, {
       cwd: dir,
@@ -29,9 +32,9 @@ export function checkProcesses(): void {
   };
   const state = (service: string, format: string): string => run("docker", ["inspect", "--format", format, compose("ps", "--all", "--quiet", service)]).stdout.trim();
   try {
-    cpSync(join(GOLDEN, "pilot/deploy/docker/production/pilot/pilot-01"), dir, { recursive: true });
+    stageProject(root, "pilot", PROJECT, { "registry.pilotage.example/pilot/board:3.0.0": IMAGE, "registry.pilotage.example/pilot/gauge:3.0.0": IMAGE });
     // Only what a shared machine needs: a public image with the fixture's scripts in it, and free ports.
-    const app = `image: ${IMAGE}\n    volumes: ["${FIXTURE_APP}:/app:ro"]`;
+    const app = `volumes: ["${FIXTURE_APP}:/app:ro"]`;
     writeFileSync(
       join(dir, "test-override.yaml"),
       `services:
@@ -47,7 +50,7 @@ export function checkProcesses(): void {
 `,
     );
     writeFileSync(join(dir, "unwell.yaml"), `services:\n  board:\n    environment: { BOARD_UNWELL: "1" }\n`);
-    const git = (...args: string[]) => spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args]);
+    const git = (...args: string[]) => spawnSync("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args]);
     git("init", "-q");
     git("add", "-A");
     git("commit", "-qm", "the release");
@@ -77,6 +80,6 @@ export function checkProcesses(): void {
     expect(unwell.stderr).toContain("pilot-production-pilot-01: service board was not healthy within 10 seconds (GET /health on port 8080: 503)");
   } finally {
     run("docker", ["compose", "down", "--volumes", "--remove-orphans", "--timeout", "1"]);
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 }

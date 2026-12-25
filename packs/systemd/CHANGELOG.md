@@ -4,6 +4,13 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **A running app shows its record.** Each release has a `.release/build-info.json` with its system, app,
+  repository, commit, version, commit time and model hash, and the app's README has the one command that shows it.
+  An image may be named by `digest`. For production `deploy.sh` refuses an image built from uncommitted changes, and
+  with `requireReleaseTag` a commit no tag names. `RELEASE_VERSION` no longer starts with a tag's `v`, and an
+  image's is its version label when it has one.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 - **`deploy.sh` can send the metadata snapshot.** When the settings have a `snapshotServer`, the last step
   sends the [metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
   to it once the deployment has succeeded. Whatever goes wrong there is a warning, and the script still

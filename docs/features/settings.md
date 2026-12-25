@@ -139,11 +139,20 @@ The resolver is told the target by name. Which target a location means is decide
 `placement` rules; the delivery pack's settings rules check that every location has exactly one
 (see "Checked against the model" below).
 
+## What production accepts
+
+An app may set `digest`, the exact image it runs (`sha256:…`), beside or instead of `tag`. Two rules for
+production are off until set: `requireReleaseTag` refuses a build or deployment of a commit no tag names, and
+`requireImageDigest` makes an image named by a tag alone an error instead of advice. Set them for every app under
+`purposes.production`, or for one under `environments.<environment>.apps.<app>`. A build with uncommitted
+changes never goes to production, and there is no setting for that. See
+[the record of what is deployed](../../packs/delivery/README.md#the-record-of-what-is-deployed).
+
 ## Railway
 
 A target whose platform's `emitter` is `railway-ts` names its Railway `project`, and may name a
 `region` and a `partial`. An app there may set `service`, `source` (`repo` or `upload`), `githubRepo`,
-`branch`, `checkSuites`, `tag` and `replicas`. See [packs/railway/README.md](../../packs/railway/README.md#settings).
+`branch`, `checkSuites`, `tag`, `digest` and `replicas`. See [packs/railway/README.md](../../packs/railway/README.md#settings).
 
 ## Secret stores and the config pack
 

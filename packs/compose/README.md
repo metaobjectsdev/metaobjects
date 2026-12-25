@@ -47,9 +47,11 @@ deploy/<platform>/
     ├── compose.yaml                             project <system>-<environment>-<target>
     ├── compose.test.yaml                        for a throwaway test environment only
     ├── deploy.sh                                deploys the checkout: provision.sh, then the apps
+    ├── build.sh                                 builds an app's image and labels it with its commit and version
     ├── provision.sh                             when the project starts a database or cache
     ├── provision/<database>.sql                 the delivery pack's script for each database
     └── README.md                                how to run it, and every variable with its store
+deploy/stamp.sh, deploy/stamp.model              say which release it is, for every platform's scripts
 ```
 
 - **`resource.rdb` on `postgres` 15 or later**: a `postgres:<version>` service with a named data
@@ -65,7 +67,7 @@ deploy/<platform>/
 - **`resource.volume`**: a named volume. No service mounts it: the model does not say which app
   uses a volume.
 - **`app.service` and `app.job`**: the image is `build.image`'s repository with the settings'
-  `tag`, or a required `<SYSTEM>_<APP>_IMAGE` variable; the environment is the names contract's
+  `digest` or `tag`, or a required `<SYSTEM>_<APP>_IMAGE` variable; the environment is the names contract's
   variables, with each host and port pointing at the project's own service, each fixed value
   written, each secret a required variable named after its key, the app's own `variables` from the settings, and every other value (an output
   of a resource this pack does not start, an API address the settings do not give) a required
@@ -87,7 +89,8 @@ is read from the environment and passed into the container by name, or on valkey
 never as an argument. Running it again changes nothing. Run it before `docker compose up -d`, and
 again after any command that recreates a database or cache.
 
-`deploy.sh` deploys the project from a git checkout: it sets the release variables below, runs
+`deploy.sh` deploys the project from a git checkout: it sets the release variables below, finds the exact
+image of each app, runs
 `provision.sh` when there is one, then `docker compose up -d`, and waits until each service that keeps
 running runs, and is healthy where it has a health check. Then it checks each process the model declares,
 [as below](#when-a-process-is-healthy). A step that fails ends the script with that
@@ -159,13 +162,51 @@ Each app's environment says which release it is, under the names the other deplo
 |---|---|
 | `RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT` | written in the file: the system, the app and the environment |
 | `RELEASE_COMMIT`, `RELEASE_DEPLOY_COMMIT` | the commit of the checkout `deploy.sh` ran from |
-| `RELEASE_VERSION` | `git describe --tags --always --dirty` of that checkout |
+| `RELEASE_VERSION` | the version of that checkout, [as `stamp.sh` reads it](../delivery/README.md#the-record-of-what-is-deployed) |
 | `RELEASE_REPOSITORY` | its `origin` remote, any login dropped |
 
-The last four say what was deployed from, not how the image was built: Compose runs an image built
-elsewhere, and its tag is in the settings. `docker compose up -d` or `docker compose run` by hand
+The last four say what was deployed from. How the image was built is in its labels. `docker compose up -d` or `docker compose run` by hand
 leaves them empty unless you set them, and since they are part of an app's environment, a new value
 makes Compose recreate the app's container.
+
+**The record is in labels.** Every service says what it is (`dev.metaobjects.system`, `.app`, `.environment`,
+`.deployment`, `.managed-by`), written in the file. The image says what it was built from: `build.sh` gives it
+the standard `org.opencontainers.image.source`, `.revision`, `.version` and `.created`, and
+`dev.metaobjects.model`. To see both for each running container:
+
+```
+$ sh deploy/stamp.sh show compose tides-production-harbour-01
+tides-production-harbour-01-web-1
+  system        harbour::Tides
+  app           harbour::Tides.web
+  environment   harbour::Production
+  deployment    harbour::tides-production
+  source        https://git.harbour.example/tides.git
+  revision      2414721…
+  version       1.4.0
+  created       2026-01-31T09:30:00Z
+  model         sha256:…
+  image         registry.harbour.example/tides/web@sha256:…
+  image-id      sha256:…
+  deployed-from 2414721…
+  started       2026-02-01T08:00:00Z
+```
+
+**Building.** `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image from the
+checkout it is run in. An app whose model has a `build.dockerfile` needs no arguments. A Dockerfile that has the
+line `COPY --from=metaobjects build-info.json ./` keeps the record inside the image too. That copy needs
+Docker's `buildx` plugin; without it the image gets the labels only, and `build.sh` says so. An image built some
+other way still runs, and its record says which parts are missing.
+
+**What runs is the image, not the tag.** `deploy.sh` pulls each app's image and gives Compose its digest, or its
+id when it was built on that Docker host and never pushed. A tag moved later changes nothing until the next
+deployment. A `digest` in the settings pins it in `compose.yaml` itself, so commands run by hand use it too. A
+job is not started by `deploy.sh`, so it runs what its tag names; the project's README has the command that
+pins it. The databases and caches run by the version in the settings.
+
+**Production.** `build.sh` and `deploy.sh` refuse a checkout with uncommitted changes, and `deploy.sh` an image
+whose version says it was built from one; no setting allows it. `requireReleaseTag` also refuses a commit no
+tag names.
 
 ### What a cache grant limits
 
@@ -226,7 +267,7 @@ a volume, images with a repository, a job, PostgreSQL 16), also with a throwaway
 environment (`meta.trial.yaml`), and `fixtures/pilot/` (a service with a web part and a worker, one with a
 port and no health page, and a job, each with a process); each provisioning script equal to the
 delivery pack's; `docker compose config` on every `compose.yaml` and `compose.test.yaml`, with its variables set and with
-one missing; ShellCheck on every `deploy.sh` and `provision.sh`; `deploy.sh` run with a stand-in
+one missing; ShellCheck on every `deploy.sh`, `build.sh` and `provision.sh`; `deploy.sh` run with a stand-in
 `docker`, also with a snapshot server that answers and one that is down; its health checks run with stand-ins for
 `docker`, `curl` and `ssh`. `MO_COMPOSE_LIVE=1` also runs the harbour project
 on Docker (the database on tmpfs, removed afterwards): `provision.sh` twice, then each login and

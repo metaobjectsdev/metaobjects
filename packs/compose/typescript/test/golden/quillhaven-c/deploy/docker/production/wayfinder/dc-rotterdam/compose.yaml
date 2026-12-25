@@ -9,6 +9,10 @@ services:
   # provision.sh creates a user per role granted on it; the administrator is the default user.
   cache:
     image: "valkey/valkey:9"
+    labels:
+      dev.metaobjects.system: "corvid::wayfinder::Wayfinder"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.managed-by: "metaobjects"
     command:
       - sh
       - -c
@@ -33,6 +37,10 @@ services:
   # provision.sh creates its roles, database, schemas and grants from the model, and sets each login's password.
   db:
     image: "postgres:18"
+    labels:
+      dev.metaobjects.system: "corvid::wayfinder::Wayfinder"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.managed-by: "metaobjects"
     environment:
       POSTGRES_PASSWORD_FILE: "/run/secrets/db-admin"
     secrets:
@@ -49,7 +57,13 @@ services:
   # app.job Wayfinder.nightlySolve, runs as role.service solver, schedule "30 1 * * *".
   # A job: `docker compose run --rm nightly-solve` starts it; nothing here starts it on its schedule.
   nightly-solve:
-    image: "registry.corvid.example/wayfinder/solver:4.2.0"
+    image: "${WAYFINDER_NIGHTLY_SOLVE_IMAGE:-registry.corvid.example/wayfinder/solver:4.2.0}"
+    labels:
+      dev.metaobjects.system: "corvid::wayfinder::Wayfinder"
+      dev.metaobjects.app: "corvid::wayfinder::Wayfinder.nightlySolve"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.deployment: "quillhaven::estate::wayfinder-production-eu"
+      dev.metaobjects.managed-by: "metaobjects"
     profiles:
       - jobs
     environment:
@@ -71,7 +85,13 @@ services:
 
   # app.service Wayfinder.planner, runs as role.service planner.
   planner:
-    image: "registry.corvid.example/wayfinder/planner:4.2.0"
+    image: "${WAYFINDER_PLANNER_IMAGE:-registry.corvid.example/wayfinder/planner:4.2.0}"
+    labels:
+      dev.metaobjects.system: "corvid::wayfinder::Wayfinder"
+      dev.metaobjects.app: "corvid::wayfinder::Wayfinder.planner"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.deployment: "quillhaven::estate::wayfinder-production-eu"
+      dev.metaobjects.managed-by: "metaobjects"
     environment:
       CACHE_HOST: "cache"
       CACHE_PASSWORD: "${WAYFINDER_PLANNER_CACHE_PASSWORD:?}"

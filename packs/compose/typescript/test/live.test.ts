@@ -7,14 +7,15 @@
 // when the test ends, pass or fail.
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dockerEnv, GOLDEN, LIVE, liveProject } from "./golden.js";
+import { dockerEnv, LIVE, liveProject, stageProject } from "./golden.js";
 import { checkProcesses } from "./processes-live.js";
 
 const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-"));
-const dir = join(scratch, "project");
+const PROJECT = "deploy/docker/production/tides/harbour-01";
+const dir = join(scratch, PROJECT);
 const project = liveProject("harbour");
 const cacheData = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-valkey-"));
 const uploads = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-uploads-"));
@@ -41,7 +42,6 @@ const OVERRIDE = `services:
     volumes: !override
       - "${cacheData}:/data"
   web:
-    image: valkey/valkey:9
     user: "${USER}"
     tmpfs: ["/data:size=16m"]
     volumes: ["tides-uploads:/mnt/uploads"]
@@ -80,7 +80,7 @@ test.skipIf(!LIVE)("provision.sh sets up every login and cache user, twice, and 
 test.skipIf(!LIVE)("each process starts, passes its health check, finishes its work when stopped and is restarted after a crash", checkProcesses, 240_000);
 
 function check(): void {
-  cpSync(join(GOLDEN, "harbour/deploy/docker/production/tides/harbour-01"), dir, { recursive: true });
+  stageProject(scratch, "harbour", PROJECT, { "registry.harbour.example/tides/web:2.1.0": "valkey/valkey:9" });
   writeFileSync(join(dir, "test-override.yaml"), OVERRIDE);
   for (const attempt of [1, 2]) {
     const r = run("bash", ["provision.sh"]);
@@ -124,8 +124,9 @@ function check(): void {
 /** deploy.sh as written. The web app has no health check. */
 function deploys(compose: (...args: string[]) => string): void {
   const git = (...args: string[]): string =>
-    spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).stdout.trim();
+    spawnSync("git", ["-C", scratch, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).stdout.trim();
   git("init", "-q");
+  appendFileSync(join(scratch, ".git/info/exclude"), "deploy-override.yaml\n");
   git("add", "-A");
   git("commit", "-qm", "the release");
   const deploy = (override: string) => {
@@ -137,6 +138,20 @@ function deploys(compose: (...args: string[]) => string): void {
   const env = compose("exec", "-T", "web", "env");
   expect(env).toContain(`RELEASE_COMMIT=${git("rev-parse", "HEAD")}`);
   expect(env).toContain("RELEASE_APP=harbour::Tides.web");
+  // What runs was started by its digest, and the record of it is one command away.
+  const record = run("sh", ["../../../../stamp.sh", "show", "compose", project]);
+  expect(record.status).toBe(0);
+  expect(record.stdout).toMatch(/^ {2}app +harbour::Tides\.web\n {2}environment +harbour::Production$/m);
+  expect(record.stdout).toMatch(/^ {2}image +valkey\/valkey@sha256:[0-9a-f]{64}$/m);
+  expect(record.stdout).toContain(`deployed-from ${git("rev-parse", "HEAD")}`);
+  // A new file in the checkout is an uncommitted change: production gets nothing.
+  const started = compose("ps", "--quiet", "web");
+  writeFileSync(join(scratch, "notes.txt"), "not committed");
+  const dirty = deploy("services: {}\n");
+  expect(dirty.status).not.toBe(0);
+  expect(dirty.stderr).toContain("that never goes to production");
+  expect(compose("ps", "--quiet", "web")).toBe(started);
+  rmSync(join(scratch, "notes.txt"));
   const bad = deploy(`services:\n  web:\n    command: ["sh", "-c", "exit 3"]\n    restart: "no"\n`);
   expect(bad.status).not.toBe(0);
   expect(bad.stderr).toContain("exited (3)");

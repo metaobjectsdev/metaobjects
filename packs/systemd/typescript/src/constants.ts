@@ -53,6 +53,8 @@ export const MIGRATE_ENV_FILE = "migrate.env";
 /** In each release: what was deployed, its units and its health checks. */
 export const RELEASE_DIR = ".release";
 export const RELEASE_FILE = "release.env";
+/** Beside it: which source, version and model the release was built from. `stamp.sh show file` prints it. */
+export const BUILD_INFO_FILE = "build-info.json";
 /** What deploy.sh writes into release.env that each process of the app has in its environment. */
 export { RELEASE_VARIABLES } from "@metaobjectsdev/pack-delivery";
 /** In each release of an image that migrates: the names Docker fills from the unit's environment. */

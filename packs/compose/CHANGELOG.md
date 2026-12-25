@@ -4,6 +4,14 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **A running app shows its record.** Every service has labels that say what it is (system, app, environment,
+  deployment), and the new `build.sh` labels an app's image with its repository, commit, version, commit time
+  and model hash. `sh deploy/stamp.sh show compose <project>` prints both for each running container.
+  `deploy.sh` runs each image by its digest, so a tag moved later changes nothing until the next deployment, and
+  the new `digest` setting pins it in `compose.yaml`. For production, `build.sh` and `deploy.sh` refuse uncommitted
+  changes and `deploy.sh` refuses an image built from them. `RELEASE_VERSION` no longer starts with a tag's `v`.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 - **The processes of an app.** Each `runtime.process` of an app is a service of its own, from the app's one
   image, with its start command, its port on 127.0.0.1, its stop time (`stop_grace_period`) and its
   restart rule; before, all of them were dropped without a word. `deploy.sh` waits for each one's health page, which it

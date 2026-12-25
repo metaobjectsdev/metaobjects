@@ -138,6 +138,26 @@ export {
   type SnapshotCall,
   type SnapshotStep,
 } from "./snapshot-step.js";
+export {
+  BUILD_INFO_FILE,
+  LABEL_APP,
+  LABEL_MODEL,
+  LABEL_SYSTEM,
+  SETTING_DIGEST,
+  SETTING_REQUIRE_IMAGE_DIGEST,
+  SETTING_REQUIRE_RELEASE_TAG,
+  STAMP_FILE,
+  STAMP_MODEL_FILE,
+  StampError,
+  identityLabels,
+  imageDigest,
+  imageName,
+  ownerOf,
+  stampChecks,
+  stampFiles,
+  stampFrom,
+  type StampFile,
+} from "./stamp.js";
 export { PRODUCTS, productFacts, type ProductCapability, type ProductFacts } from "./products.js";
 
 export { DELIVERY_DEFINITION };

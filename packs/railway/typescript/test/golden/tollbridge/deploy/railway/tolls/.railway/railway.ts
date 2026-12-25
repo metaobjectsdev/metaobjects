@@ -98,6 +98,11 @@ export default defineRailway((ctx) => {
             RELEASE_PROJECT: "tollbridge::Tolls", // the system
             RELEASE_APP: "tollbridge::Tolls.kiosk", // the app
             RELEASE_ENVIRONMENT: "Production", // the environment
+            RELEASE_COMMIT: preserve(), // set by deploy.sh from the checkout it uploads
+            RELEASE_VERSION: preserve(), // set by deploy.sh from the checkout it uploads
+            RELEASE_CREATED: preserve(), // set by deploy.sh from the checkout it uploads
+            RELEASE_REPOSITORY: preserve(), // set by deploy.sh from the checkout it uploads
+            RELEASE_MODEL: preserve(), // set by deploy.sh from the checkout it uploads
           },
         }),
         // app.service Tolls.ledger

@@ -10,8 +10,8 @@
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import { type MetaRoot } from "@metaobjectsdev/metadata";
-import { snapshotStep, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
-import type { Settings } from "@metaobjectsdev/sdk";
+import { envRef, nodeAddress, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
+import { resolveApp, type Settings } from "@metaobjectsdev/sdk";
 import {
   FILE_DEPLOY,
   FILE_DOCTOR,
@@ -23,7 +23,7 @@ import {
   RAILWAY_SDK_VERSION,
   SETTINGS_INPUT,
 } from "./constants.js";
-import { cmp, local, railwayProjects, shellWord as sh, skillName, type Project, type RailwayEnvironment, type Service } from "./plan.js";
+import { cmp, local, railwayProjects, RELEASE_VARIABLES, shellWord as sh, skillName, type Project, type RailwayEnvironment, type Service } from "./plan.js";
 import { renderRailwayTs } from "./railway-ts.js";
 
 /** One file, its path relative to the generator's output directory. */
@@ -40,6 +40,8 @@ const copies = (p: Project): boolean => services(p).some((s) => s.variables.some
 const readsVault = (p: Project): boolean => copies(p) || logins(p).some((l) => l.password.kind === "copy");
 const provisions = (p: Project): boolean => p.environments.some((e) => e.databases.some((d) => d.script !== undefined));
 const uploaded = (s: Service): s is Service & { readonly source: { readonly upload: string } } => s.source !== undefined && "upload" in s.source;
+/** The one script that says which release this is, from a project's directory (`deploy/<platform>/<slug>`). */
+const STAMP = `../../${posix.basename(STAMP_FILE)}`;
 const uploads = (p: Project): boolean => services(p).some(uploaded);
 /** The directory deploy.sh uploads for `s`, from the script's own directory `dir` (relative to the output directory, the repository's root). */
 const uploadPath = (dir: string, s: Service & { readonly source: { readonly upload: string } }): string =>
@@ -260,7 +262,7 @@ function syncSecretsSh(project: Project, dir: string): string {
 function doctorSh(project: Project, dir: string): string {
   const s: Script = { project, file: FILE_DOCTOR, dir, args: "<environment>" };
   const vault = readsVault(project);
-  const kept = (x: Service): string[] => x.variables.filter((v) => v.value === undefined).map((v) => v.name);
+  const kept = (x: Service): string[] => x.variables.filter((v) => v.value === undefined && v.release !== true).map((v) => v.name);
   const anyKept = services(project).some((x) => kept(x).length > 0);
   const fix = [...(copies(project) ? [FILE_SYNC_SECRETS] : []), ...(logins(project).length > 0 ? [`${FILE_PROVISION} --passwords`] : []), `../${FILE_UNEXPRESSED}`];
   return text([
@@ -355,16 +357,21 @@ function doctorSh(project: Project, dir: string): string {
 /** Railway's own default wait for a health check, when the process declares none. */
 const HEALTH_SECONDS = 300;
 
-function deploySh(project: Project, dir: string, send: SnapshotStep | undefined, projectDir: string): string {
+function deploySh(project: Project, dir: string, send: SnapshotStep | undefined, projectDir: string, settings: Settings): string {
   const s: Script = { project, file: FILE_DEPLOY, dir, args: "<environment> [--first] [--yes] [--redeploy]" };
   const sync = copies(project);
   const vault = readsVault(project);
   const provision = provisions(project);
   const upload = uploads(project);
+  const checks = (env: RailwayEnvironment): string => {
+    const ref = envRef(env.node);
+    return stampChecks(env.node, env.services.map((x) => resolveApp(settings, { app: nodeAddress(x.node), ...(ref !== undefined ? { environment: ref } : {}) })));
+  };
   const steps = [
+    `reads the release from the checkout (${STAMP_FILE}), which refuses production a checkout with uncommitted changes,`,
     ...(sync ? [`copies the keys from their store (${FILE_SYNC_SECRETS}),`] : []),
     `plans and applies \`${FILE_RAILWAY_TS}\` (\`railway config plan\`, then \`apply\`),`,
-    ...(upload ? ["uploads each service whose source is an upload (`railway up`), and waits for its health path,"] : []),
+    ...(upload ? ["tells each service whose source is an upload its release, uploads it (`railway up`), and waits for its health path,"] : []),
     `with --redeploy, deploys each ${upload ? "other " : ""}service again and waits for its health path,`,
     `runs ${FILE_DOCTOR}${send === undefined ? "." : ","}`,
     ...(send === undefined ? [] : [`${send.summary}.`]),
@@ -383,7 +390,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
         "prompt (never a destructive change: Railway refuses one without --confirm-destructive).",
         ...(upload ? ["A service whose source is an upload is deployed by this script alone, at every run."] : []),
         "",
-        `Needs: railway (logged in), ${vault ? "keys-axi, " : ""}${upload ? "git, " : ""}jq, npm, curl${send === undefined ? "" : `; ${send.needs}`}.`,
+        `Needs: railway (logged in), ${vault ? "keys-axi, " : ""}git, jq, npm, curl${send === undefined ? "" : `; ${send.needs}`}.`,
       ],
       "set -euo pipefail",
     ),
@@ -410,9 +417,12 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
           "",
           "# upload <service> <environment> <directory>: sends the directory to Railway, which builds and deploys it",
           "upload() {",
-          "  local commit",
-          '  commit=$(git -C "$3" describe --always --dirty 2>/dev/null || echo "no git commit")',
-          '  railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$commit"',
+          "  local pair",
+          `  for pair in ${RELEASE_VARIABLES.map((v) => `"${v}=$${v}"`).join(" ")}; do`,
+          "    # A checkout with no origin has no repository to tell",
+          '    [ -z "${pair#*=}" ] || railway variable set "$pair" --service "$1" --environment "$2" --skip-deploys >/dev/null',
+          "  done",
+          '  railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$RELEASE_VERSION, commit $RELEASE_COMMIT"',
           "}",
         ]
       : []),
@@ -429,7 +439,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
     ...(send === undefined ? [] : [...send.definition, ""]),
     ...perEnvironment(s, (env) => {
       const at = sh(env.name);
-      const body = [...(sync ? [`[ "$FIRST" = 1 ] || bash ${FILE_SYNC_SECRETS} ${at}`] : []), `settle ${at}`];
+      const body = [`stamp=$(sh ${STAMP}${checks(env)})`, 'eval "$stamp"', ...(sync ? [`[ "$FIRST" = 1 ] || bash ${FILE_SYNC_SECRETS} ${at}`] : []), `settle ${at}`];
       if (provision || sync) {
         body.push('if [ "$FIRST" = 1 ]; then', ...(provision ? [`  bash ${FILE_PROVISION} ${at} --passwords`] : []), ...(sync ? [`  bash ${FILE_SYNC_SECRETS} ${at}`] : []), "fi");
       }
@@ -454,8 +464,8 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
           root: sh(posix.join(posix.relative(dir, "."), projectDir)),
           deployed: [...env.services, ...env.databases].map((x) => x.node),
           environment: env.node,
-          commit: '"$(git rev-parse HEAD 2>/dev/null || true)"',
-          version: '"$(git describe --tags --always --dirty 2>/dev/null || true)"',
+          commit: '"$RELEASE_COMMIT"',
+          version: '"$RELEASE_VERSION"',
         }) ?? []),
       );
       return body;
@@ -494,7 +504,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     "| Environment | Service | Runs | Domains | Variables Railway holds |",
     "|---|---|---|---|---|",
     ...project.environments.flatMap((e) =>
-      e.services.map((s) => `| ${md(e.name)} | ${md(s.name)} | ${sourceText(s)} | ${s.hosts.length === 0 ? "none" : s.hosts.map(md).join(", ")} | ${s.variables.filter((v) => v.value === undefined).map((v) => md(v.name)).join(", ") || "none"} |`),
+      e.services.map((s) => `| ${md(e.name)} | ${md(s.name)} | ${sourceText(s)} | ${s.hosts.length === 0 ? "none" : s.hosts.map(md).join(", ")} | ${s.variables.filter((v) => v.value === undefined && v.release !== true).map((v) => md(v.name)).join(", ") || "none"} |`),
     ),
     "",
     "## Before the first deploy",
@@ -555,15 +565,15 @@ function unexpressedMd(platform: string, projects: readonly Project[]): string {
  * schedule and name Railway would refuse, and whatever the names contract and the provisioning
  * scripts throw.
  */
-export function railwayTree(root: MetaRoot, settings: Settings, prefix = "", project = "."): RailwayFile[] {
+export function railwayTree(root: MetaRoot, settings: Settings, modelHash: string, prefix = "", project = "."): RailwayFile[] {
   const projects = railwayProjects(root, settings);
   const send = projects.length === 0 ? undefined : snapshotStep(settings);
-  const files: RailwayFile[] = [];
+  const files: RailwayFile[] = projects.length === 0 ? [] : stampFiles(modelHash).map((f) => ({ ...f, path: `${prefix}${f.path}` }));
   for (const p of projects) {
     const dir = `${prefix}deploy/${p.platform}/${p.slug}`;
     const add = (file: string, content: string): void => void files.push({ path: `${dir}/${file}`, content });
     add(FILE_RAILWAY_TS, renderRailwayTs(p, header(p, FILE_RAILWAY_TS, "//")));
-    add(FILE_DEPLOY, deploySh(p, dir, send, project));
+    add(FILE_DEPLOY, deploySh(p, dir, send, project, settings));
     add(FILE_DOCTOR, doctorSh(p, dir));
     if (copies(p)) add(FILE_SYNC_SECRETS, syncSecretsSh(p, dir));
     if (provisions(p)) {

@@ -60,7 +60,8 @@ there. `railwayFiles({ dir })` puts the tree in a subdirectory.
 | app `service` | The Railway service's name. Absent: `<system>-<app>`. Also under `resources.<resource>`, for a database |
 | app `githubRepo`, `branch`, `checkSuites` | The GitHub repository (`owner/name`) Railway builds the app from, the branch whose pushes deploy it, and whether a deploy waits for GitHub's check suites |
 | app `source` | How Railway gets the app's code: `repo` (from `githubRepo`, built on a push) or `upload` (sent by `deploy.sh` with [`railway up`](https://docs.railway.com/cli/up) at every run). Absent: `repo` when `githubRepo` is set. An image is its own source, and an upload names no repository |
-| app `tag` | The tag of a `build.image` |
+| app `tag`, `digest` | The tag of a `build.image`, or its exact digest (`sha256:…`), which wins |
+| app `requireReleaseTag`, `requireImageDigest` | Stricter rules for production: [what production refuses](../delivery/README.md#what-production-refuses) |
 | app `replicas` | How many copies run. 1 unless set |
 
 The rest is the shared settings format ([docs/features/settings.md](../../docs/features/settings.md)):
@@ -105,7 +106,7 @@ services again; an upload has just been deployed.
 | Model or settings | `.railway/railway.ts` |
 |---|---|
 | `githubRepo`, `branch`, `checkSuites`, the build's `@context` | `source: github(repo, { branch, rootDirectory, checkSuites })` |
-| `build.image` and `tag` | `source: image("<repository>:<tag>")` |
+| `build.image` and `tag` or `digest` | `source: image("<repository>:<tag>")` or `image("<repository>@<digest>")` |
 | `build.* @watchInclude` / `@watchExclude` | `build.watchPatterns`, each exclusion with `!` |
 | two services of one environment on one repository, and no watch declared | `build.watchPatterns`: a service with a root directory watches `/<dir>/**`; one built from the root watches `**` but the others' root directories ([watch paths](https://docs.railway.com/builds/build-configuration), [monorepos](https://docs.railway.com/guides/monorepo)) |
 | `source: "upload"` | the service with no source, as Railway records an uploaded one; `deploy.sh` runs `railway up <build directory> --path-as-root --service <service> --ci` after each apply |
@@ -141,7 +142,18 @@ as Railway knows them:
 |---|---|---|---|
 | GitHub | the commit | Railway's `RAILWAY_GIT_COMMIT_SHA`, empty unless a push started the deployment | yes |
 | image | the tag | listed: read the image's labels | listed |
-| upload (`railway up`) | listed | listed | listed |
+| upload (`railway up`) | set by `deploy.sh` | set by `deploy.sh` | set by `deploy.sh` |
+
+Before each upload `deploy.sh` sets `RELEASE_COMMIT`, `RELEASE_VERSION`, `RELEASE_CREATED`,
+`RELEASE_REPOSITORY` and `RELEASE_MODEL` on the service, as
+[`deploy/stamp.sh`](../delivery/README.md#the-record-of-what-is-deployed) reads them from the checkout, and
+names the version and commit in the deployment's message; `railway.ts` names those variables with
+`preserve()`, so an apply keeps them. For production it refuses a checkout with uncommitted changes, and with
+`requireReleaseTag` a commit no tag names. Railway pulls an image itself, so `deploy.sh` cannot see how that
+image was built, and `unexpressed.md` says so: pin its `digest`.
+
+The record has not been tried on Railway: the tests read the generated files as text and run `deploy.sh` with a
+stand-in `railway`, and contact no host.
 
 `RELEASE_DEPLOY_COMMIT` is always listed: naming the deploying repository's commit in the file would
 change the file at every commit.

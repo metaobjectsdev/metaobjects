@@ -3,20 +3,24 @@
 # System harbour::Tides, environment Trial, target harbour-01 (platform docker), from the model and .metaobjects/settings.json.
 #
 # Deploys the project, with the release variables of compose.yaml set from the checkout it is run in:
-#   1. provision.sh: starts the databases and caches and sets them up from the model's grants,
-#   2. docker compose up: starts the apps, waits until each service runs, and stops with its exit status when one does not.
+#   1. finds the exact image of each app, by its digest, and checks what its labels say it was built from,
+#   2. provision.sh: starts the databases and caches and sets them up from the model's grants,
+#   3. docker compose up: starts the apps, waits until each service runs, and stops with its exit status when one does not.
 # Every variable README.md lists must be set. Each step also runs by hand.
 #
 # Needs: docker and git.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# The release: the checkout's commit, and its remote with any login dropped.
-RELEASE_COMMIT=$(git rev-parse HEAD)
+# The release: the checkout's commit, its version and its remote with any login dropped. Uncommitted changes never go to production.
+stamp=$(sh ../../../../stamp.sh --check test)
+eval "$stamp"
 RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"
-RELEASE_VERSION=$(git describe --tags --always --dirty)
-RELEASE_REPOSITORY=$(git remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\1#' || true)
 export RELEASE_VERSION RELEASE_COMMIT RELEASE_REPOSITORY RELEASE_DEPLOY_COMMIT
+
+# The images: what each tag names now, held by its digest for the rest of this script.
+TIDES_WEB_IMAGE=$(sh ../../../../stamp.sh pin --check test "registry.harbour.example/tides/web:${TIDES_WEB_TAG:?}")
+export TIDES_WEB_IMAGE
 
 bash provision.sh
 docker compose up -d

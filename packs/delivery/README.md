@@ -188,6 +188,7 @@ an error unless marked advisory:
 | The product speaks the protocol a `binding.messaging` of an API the resource carries pins | `ERR_PRODUCT_PROTOCOL_MISMATCH` |
 | What the product gives up to offer what it offers (advisory) | `WARN_PRODUCT_LIMITATION` |
 | No plain value in `environments.<Env>.variables.<app>` for a secret variable (a secret output derived from the app's grants, or a `@secret` field of an `object.settings`) | `ERR_SECRET_VALUE_IN_SETTINGS` |
+| An app in a `production` environment runs its image by a `tag` and gives no `digest`: a tag can be moved to another image (advice; an error where `requireImageDigest` is set). Only which key is given counts, never what the tag looks like | `WARN_IMAGE_NOT_PINNED` |
 | Every target in use has a store for generated credentials; a model that presents a declared credential (`@credential` on a role or grant) names a store for it: its own (the `store` in its `credentials` setting entry) or the one for adopted keys | `ERR_SECRET_STORE_UNSET` |
 
 Placement rules are compared on what they name: an environment beats a system, which beats a
@@ -351,6 +352,77 @@ not list it, since no app reads it. `keyVariable(key)` is the environment variab
 key is read from: the key, with each character outside `[A-Za-z0-9_]` made `_`, in upper case, and
 a `_` in front when it starts with a digit. The compose pack reads all of these.
 
+## The record of what is deployed
+
+Every deploy pack records what it deployed, when, and from which version, so that a running application
+shows its own record. The record has two halves, kept apart:
+
+- **What it is**: the system's full name, the app, the environment, the deployment. It is the same at every
+  generation, so it is written into the generated files (`identityLabels`) and checked for drift like the rest.
+- **Which release it is**: the repository, commit, version, the commit's time and the hash of the model. It is
+  read from git when something is built or deployed, and is never in a committed file.
+
+Each pack writes the same two files, whatever its platform:
+
+| File | Holds |
+|---|---|
+| `deploy/stamp.sh` | the one script that says which release a checkout is. POSIX shell; it needs git, and docker for the two verbs about containers |
+| `deploy/stamp.model` | the hash of the model the deploy files were generated from (the generator fingerprint's, `modelHashTree`) and the metamodel's version |
+
+```
+sh deploy/stamp.sh                            the release, as shell assignments
+sh deploy/stamp.sh build-info --system S      build-info.json, for the artifact being built
+sh deploy/stamp.sh pin IMAGE                  the exact image a tag names now, by its digest
+sh deploy/stamp.sh show compose PROJECT       the record of each running container of a Compose project
+sh deploy/stamp.sh show file PATH             the build-info.json in an artifact
+```
+
+| Release value | From |
+|---|---|
+| `RELEASE_COMMIT` | the checkout's commit |
+| `RELEASE_VERSION` | `git describe --tags`, without the `v` a release tag starts with: `1.4.0` on the tag, `1.4.0-14-g2414721` past it, the commit when there is no tag; `-dirty` at the end when there are uncommitted changes, untracked files included |
+| `RELEASE_CREATED` | the commit's time, not the clock's, so building a commit twice gives one value |
+| `RELEASE_REPOSITORY` | the `origin` remote, any user name, password or token dropped |
+| `RELEASE_MODEL` | `deploy/stamp.model` |
+
+Where there is no git checkout (an image build in another system), the same names are read from the
+environment. When commit, version or commit time is missing the script stops: it never writes `unknown`.
+
+`build-info.json` goes into the built artifact: `system`, `app`, `owner`, `source`, `revision`, `version`,
+`created`, `model`, `metamodelVersion` and `managedBy`. It names no environment, since one artifact may be
+deployed to several.
+
+### What production refuses
+
+"Production" is an `environment.stage` whose `@purpose` is `production`, whatever it is called.
+
+| Rule | In production | Setting |
+|---|---|---|
+| A build or a deployment with uncommitted changes | refused | none: nothing allows it |
+| A commit no tag names | allowed | `requireReleaseTag` refuses it |
+| An image named by a tag alone | `meta verify` advises (`WARN_IMAGE_NOT_PINNED`) | `requireImageDigest` makes it an error |
+
+The settings are plain values of an app, for a purpose or for one environment, and so is `digest`, the exact
+image of a `build.image`:
+
+```json
+"purposes": { "production": { "requireReleaseTag": true, "requireImageDigest": true } },
+"environments": { "Production": { "apps": {
+  "shop::Shop.api": { "digest": "sha256:<64 hexadecimal digits>" }
+} } }
+```
+
+Any value but `false` switches a rule on, so a misspelt `true` does not switch it off. When one app of a
+deploy script requires a release tag, the whole script does.
+
+How each platform carries the record:
+[Compose](../compose/README.md#which-release-is-running) in labels,
+[systemd](../systemd/README.md#what-is-written) in a file of each release,
+[Railway](../railway/README.md#which-release-is-running) in variables, and
+[Cloudflare](../cloudflare/README.md#which-release-is-running) in variables and the version's own tag.
+The record is not signed: it says what the build script was given, and whoever can push an image can label it
+as they like.
+
 ## Sending the metadata snapshot
 
 `snapshotStep(settings)` is the last step of a generated deploy script: the shell text that sends the
@@ -374,5 +446,7 @@ scripts/ci-local.sh --only packs
 ```
 
 `typescript/test/snapshot-step.test.ts` runs the sending step's real text against a server on the
-machine, a closed port, and stand-ins for `meta` and `keys-axi`. `test/sending.ts` holds the checks each
+machine, a closed port, and stand-ins for `meta` and `keys-axi`. `typescript/test/stamp.test.ts` runs
+`stamp.sh` in real git repositories, with branches, tags and names that hold quotes and commands, and runs
+ShellCheck on it. The script's source is `stamp/stamp.sh`; `bun run embed` copies it into the package. `test/sending.ts` holds the checks each
 of the four packs runs on its own `deploy.sh`.

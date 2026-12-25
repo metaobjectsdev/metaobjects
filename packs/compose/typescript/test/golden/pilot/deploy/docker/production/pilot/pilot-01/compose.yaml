@@ -8,7 +8,13 @@ services:
   # app.service Pilot.board.
   # Healthy when GET /health on port 8080 answers 2xx, within 10 seconds: deploy.sh asks it.
   board:
-    image: "registry.pilotage.example/pilot/board:3.0.0"
+    image: "${PILOT_BOARD_IMAGE:-registry.pilotage.example/pilot/board:3.0.0}"
+    labels:
+      dev.metaobjects.system: "pilot::Pilot"
+      dev.metaobjects.app: "pilot::Pilot.board"
+      dev.metaobjects.environment: "pilot::Production"
+      dev.metaobjects.deployment: "pilot::pilot-production"
+      dev.metaobjects.managed-by: "metaobjects"
     entrypoint: ["/bin/sh", "-c"]
     command: ["exec python3 -u /app/server.py 8080"]
     ports:
@@ -26,7 +32,13 @@ services:
 
   # app.service Pilot.board, process worker.
   board-worker:
-    image: "registry.pilotage.example/pilot/board:3.0.0"
+    image: "${PILOT_BOARD_IMAGE:-registry.pilotage.example/pilot/board:3.0.0}"
+    labels:
+      dev.metaobjects.system: "pilot::Pilot"
+      dev.metaobjects.app: "pilot::Pilot.board"
+      dev.metaobjects.environment: "pilot::Production"
+      dev.metaobjects.deployment: "pilot::pilot-production"
+      dev.metaobjects.managed-by: "metaobjects"
     entrypoint: ["/bin/sh", "-c"]
     command: ["exec python3 -u /app/worker.py \"100%\" \"$$RELEASE_APP\""]
     stop_grace_period: 20s
@@ -42,7 +54,13 @@ services:
 
   # app.service Pilot.gauge.
   gauge:
-    image: "registry.pilotage.example/pilot/gauge:3.0.0"
+    image: "${PILOT_GAUGE_IMAGE:-registry.pilotage.example/pilot/gauge:3.0.0}"
+    labels:
+      dev.metaobjects.system: "pilot::Pilot"
+      dev.metaobjects.app: "pilot::Pilot.gauge"
+      dev.metaobjects.environment: "pilot::Production"
+      dev.metaobjects.deployment: "pilot::pilot-production"
+      dev.metaobjects.managed-by: "metaobjects"
     ports:
       - "127.0.0.1:8081:8081"
     environment:
@@ -58,7 +76,13 @@ services:
   # app.job Pilot.log, schedule "0 4 * * *".
   # A job: `docker compose run --rm log` starts it; nothing here starts it on its schedule.
   log:
-    image: "registry.pilotage.example/pilot/log:3.0.0"
+    image: "${PILOT_LOG_IMAGE:-registry.pilotage.example/pilot/log:3.0.0}"
+    labels:
+      dev.metaobjects.system: "pilot::Pilot"
+      dev.metaobjects.app: "pilot::Pilot.log"
+      dev.metaobjects.environment: "pilot::Production"
+      dev.metaobjects.deployment: "pilot::pilot-production"
+      dev.metaobjects.managed-by: "metaobjects"
     profiles:
       - jobs
     entrypoint: ["/bin/sh", "-c"]

@@ -12,7 +12,7 @@ System `pilot::Pilot` in environment Production, on target `pilot-01`, host `pil
 
 Or by hand: `docker compose up -d`.
 
-By hand, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT` are empty unless you set them.
+By hand, each app runs the image its tag names at that moment, and `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT` are empty unless you set them.
 
 Run a job with `docker compose run --rm <job>`.
 
@@ -26,6 +26,20 @@ Run a job with `docker compose run --rm <job>`.
 
 `deploy.sh` checks each once, after the start, with `curl` on the machine Docker runs on (over ssh when `DOCKER_HOST` or the Docker context is `ssh://`); the image needs no program for it.
 When one fails, the script names the service, shows the end of its log and stops. What it started stays, and nothing is rolled back.
+
+## What runs, and from which commit
+
+- `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image and labels it with its commit, version, commit time and model.
+- `deploy.sh` reads which image each app's tag names, and runs that image by its digest: a tag moved later changes nothing until the next deployment.
+  A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
+- `deploy.sh` and `build.sh` refuse a checkout with uncommitted changes, and `deploy.sh` an image built from one. No setting allows it.
+- `deploy.sh` starts no job, so a job runs what its tag names. For the exact image: `PILOT_LOG_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pilotage.example/pilot/log:3.0.0") docker compose run --rm log`.
+
+To see the record of each running container:
+
+```bash
+sh ../../../../stamp.sh show compose pilot-production-pilot-01
+```
 
 ## Variables
 
