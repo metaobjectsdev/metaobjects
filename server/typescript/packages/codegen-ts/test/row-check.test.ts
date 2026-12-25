@@ -196,6 +196,191 @@ describe("the generated security tests with api.rowCheck on", () => {
     const off = (await generate(await load(), entityFile(), serviceFile(), securityTests({ framework: "bun" })))[file]!;
     expect(off).not.toMatch(/rowCheck|the policy refuses/);
   });
+
+  test("declared GET operations allow non-401/403 non-5xx on the allowed row while derived GET keeps 200", async () => {
+    const root = await load({
+      rowCheck: "on",
+      children: [
+        NOTE,
+        {
+          "object.value": {
+            name: "PeekInput",
+            children: [{ "field.long": { name: "noteId", extends: "Note.id" } }],
+          },
+        },
+        {
+          "api.operational": {
+            name: "Notes",
+            children: [{ "operation.query": { name: "peekNote", "@inputRef": "PeekInput", "@outputRef": "Note" } }],
+          },
+        },
+      ],
+    });
+    const out = (await generate(root, entityFile(), serviceFile(), securityTests({ framework: "bun" })))["security.test"]!;
+    expect(out).toContain("function assertRowAllowed(route: string, status: number): void");
+    expect(out).toContain('assertRowAllowed("GET /notes/{id}/peekNote", own.status);');
+    // Derived CRUD GET still expects 200 on the allowed row.
+    const crudGetStart = out.indexOf('test("GET /notes/{id} — a row the policy refuses -> 403"');
+    const crudGetEnd = out.indexOf("\n  });", crudGetStart);
+    expect(out.slice(crudGetStart, crudGetEnd)).toContain("expect(own.status).toBe(200);");
+  });
+
+  test("synthesizes valid sample input from length, range, pattern, enum, and validator.required; marks unsatisfiable operations skipped", async () => {
+    const root = await load({
+      rowCheck: "on",
+      children: [
+        NOTE,
+        {
+          "object.value": {
+            name: "ValidInput",
+            children: [
+              { "field.long": { name: "noteId", extends: "Note.id" } },
+              {
+                "field.string": {
+                  name: "label",
+                  "@required": true,
+                  children: [{ "validator.length": { name: "len", "@min": 5, "@max": 10 } }],
+                },
+              },
+              {
+                "field.int": {
+                  name: "score",
+                  "@required": true,
+                  children: [{ "validator.numeric": { name: "rng", "@min": 10, "@max": 20 } }],
+                },
+              },
+              {
+                "field.string": {
+                  name: "code",
+                  "@required": true,
+                  children: [
+                    { "validator.length": { name: "codeLen", "@min": 4 } },
+                    { "validator.regex": { name: "pat", "@pattern": "^[0-9]{4}$" } },
+                  ],
+                },
+              },
+              {
+                "field.enum": {
+                  name: "kind",
+                  "@values": ["urgent", "normal"],
+                  children: [{ "validator.required": { name: "req" } }],
+                },
+              },
+              {
+                "field.string": {
+                  name: "tags",
+                  "@required": true,
+                  isArray: true,
+                  children: [{ "validator.array": { name: "arr", "@min": 2, "@max": 4 } }],
+                },
+              },
+            ],
+          },
+        },
+        {
+          "object.value": {
+            name: "UnsatisfiablePatternInput",
+            children: [
+              { "field.long": { name: "noteId", extends: "Note.id" } },
+              {
+                "field.string": {
+                  name: "ticket",
+                  "@required": true,
+                  children: [{ "validator.regex": { name: "pw", "@pattern": "^[A-Z]{3}-[0-9]{3}$" } }],
+                },
+              },
+            ],
+          },
+        },
+        {
+          "object.value": {
+            name: "UnsatisfiableComparisonInput",
+            children: [
+              { "field.long": { name: "noteId", extends: "Note.id" } },
+              { "field.int": { name: "low", "@required": true } },
+              { "field.int": { name: "high", "@required": true } },
+              { "validator.comparison": { name: "ordered", "@left": "low", "@op": "lt", "@right": "high" } },
+            ],
+          },
+        },
+        {
+          "api.operational": {
+            name: "Notes",
+            children: [
+              { "operation.command": { name: "tagNote", "@inputRef": "ValidInput", "@outputRef": "Note" } },
+              { "operation.command": { name: "unlockNote", "@inputRef": "UnsatisfiablePatternInput", "@outputRef": "Note" } },
+              { "operation.command": { name: "rangeNote", "@inputRef": "UnsatisfiableComparisonInput", "@outputRef": "Note" } },
+            ],
+          },
+        },
+      ],
+    });
+
+    const plan = securityTestPlan(root, { surface: "service" });
+    const tagRoute = plan.routes.find((r) => r.operationName === "tagNote")!;
+    expect(tagRoute.rowCheckNotCoveredReason).toBeUndefined();
+    expect(tagRoute.sampleBody).toEqual({
+      label: "aaaaa",
+      score: 10,
+      code: "0000",
+      kind: "urgent",
+      tags: ["a", "a"],
+    });
+
+    const unlockRoute = plan.routes.find((r) => r.operationName === "unlockNote")!;
+    expect(unlockRoute.rowCheckNotCoveredReason).toContain("ticket");
+
+    const rangeRoute = plan.routes.find((r) => r.operationName === "rangeNote")!;
+    expect(rangeRoute.rowCheckNotCoveredReason).toContain("comparison");
+
+    const out = (await generate(root, entityFile(), serviceFile(), securityTests({ framework: "bun" })))["security.test"]!;
+    expect(out).toContain('test("POST /notes/{id}/tagNote — a row the policy refuses -> 403"');
+    expect(out).toContain('test.skip("POST /notes/{id}/unlockNote (unlockNote) — a row the policy refuses -> 403 (not covered:');
+    expect(out).toContain('test.skip("POST /notes/{id}/rangeNote (rangeNote) — a row the policy refuses -> 403 (not covered:');
+  });
+
+  test("judges a sample's cross-field validators by value, not by its written form", async () => {
+    const cases = {
+      decimalAbove: { "validator.comparison": { name: "v", "@left": "amount", "@op": "gt", "@right": "floor" } },
+      decimalSame: { "validator.comparison": { name: "v", "@left": "amount", "@op": "eq", "@right": "floor" } },
+      decimalGate: { "validator.requiredWhen": { name: "v", "@field": "memo", "@when": "amount", "@equals": "1" } },
+      booleanGate: { "validator.requiredWhen": { name: "v", "@field": "memo", "@when": "flag", "@equals": "1" } },
+    };
+    const root = await load({
+      rowCheck: "on",
+      children: [
+        NOTE,
+        ...Object.entries(cases).map(([name, validator]) => ({
+          "object.value": {
+            name: `${name}Input`,
+            children: [
+              { "field.long": { name: "noteId", extends: "Note.id" } },
+              { "field.decimal": { name: "amount", "@precision": 5, "@scale": 2, "@required": true } },
+              { "field.int": { name: "floor", "@required": true } },
+              { "field.boolean": { name: "flag", "@required": true } },
+              { "field.string": { name: "memo" } },
+              validator,
+            ],
+          },
+        })),
+        {
+          "api.operational": {
+            name: "Notes",
+            children: Object.keys(cases).map((name) => ({
+              "operation.command": { name, "@inputRef": `${name}Input`, "@outputRef": "Note" },
+            })),
+          },
+        },
+      ],
+    });
+
+    const routes = securityTestPlan(root, { surface: "service" }).routes;
+    const reason = (name: string) => routes.find((r) => r.operationName === name)!.rowCheckNotCoveredReason;
+    expect(reason("decimalAbove")).toContain("comparison");
+    expect(reason("decimalSame")).toBeUndefined();
+    expect(reason("decimalGate")).toContain("requiredWhen");
+    expect(reason("booleanGate")).toContain("requiredWhen");
+  });
 });
 
 describe("the generated iam policy with api.rowCheck on", () => {

@@ -19,14 +19,15 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { relPosix } from "./rel-posix.js";
 import { looksBundled } from "./authored-source.js";
+import type { EnumLiteralField } from "./enum-literal-advisory.js";
 
 export interface AntiPatternFinding {
   file: string; // path relative to the scan root (posix-ish, sep-normalized)
   line: number; // 1-based
-  rule: "hand-rolled-aggregate" | "money-float" | "enum-check";
-  construct: string; // the MetaObjects construct that replaces it
+  rule: "hand-rolled-aggregate" | "money-float" | "enum-check" | "enum-literal";
+  construct: string; // the MetaObjects construct, or the generated constant, that replaces it
   snippet: string; // the trimmed source line that matched
-  message: string; // full teaching line (contains `meta types <construct>`)
+  message: string; // full teaching line (contains `meta types <construct>`, or the constant to import)
 }
 
 // Directory segments and file patterns that are never authored app source.
@@ -165,6 +166,11 @@ export interface AntiPatternScanOptions {
    * ```
    */
   readonly ignore?: readonly string[];
+  /**
+   * The model's enum fields (`enumLiteralFields`): a line that types one of their members as a
+   * string on that field is reported with the constant to import. Default: the rule is off.
+   */
+  readonly enums?: readonly EnumLiteralField[];
 }
 
 /**
@@ -259,8 +265,11 @@ function moneyMath(line: string): boolean {
   return false;
 }
 
+/** The rules whose construct the model could declare; `enum-literal` is about one it already does. */
+type ModelledRule = Exclude<AntiPatternFinding["rule"], "enum-literal">;
+
 function matchLine(line: string, isSql: boolean, isUi: boolean):
-  | { rule: AntiPatternFinding["rule"]; construct: string }
+  | { rule: ModelledRule; construct: string }
   | null {
   if ((isSql ? SQL_COMMENT_LINE : TS_COMMENT_LINE).test(line)) return null;
 
@@ -285,7 +294,30 @@ function matchLine(line: string, isSql: boolean, isUi: boolean):
   return null;
 }
 
-const ADVICE: Record<AntiPatternFinding["rule"], string> = {
+// `status: "paid"`, `.status === "paid"`, `.status = "paid"`: the member as a string on a property
+// or a member access. A bare `status === "paid"` is left alone: a local is as often something else.
+// So is a union type (`status: "paid" | "open"`), which is not a value.
+const FIELD_LITERAL =
+  /(?:\.([\w$]+)\s*(?:[=!]==?|=)|(?<![.\w$?])["']?([\w$]+)["']?\s*:)\s*(["'`])([\w$]+)\3(?!\s*\|(?!\|))/g;
+
+/**
+ * The constants whose member a line retypes. Keyed on the declared field name AND a declared
+ * member AND a mention of the owning object in the file, because `status: "error"` alone belongs
+ * to half the code ever written. Whether the compiler checks the position is not visible here, so
+ * the message says what to do when it does.
+ */
+function enumLiteral(line: string, enums: readonly EnumLiteralField[]): string | undefined {
+  if (TS_COMMENT_LINE.test(line)) return undefined;
+  for (const m of line.matchAll(FIELD_LITERAL)) {
+    const field = m[1] ?? m[2];
+    const member = m[4]!;
+    const owners = enums.filter((e) => e.field === field && e.members.has(member));
+    if (owners.length > 0) return [...new Set(owners.map((e) => `${e.constant}.enum.${member}`))].join(" or ");
+  }
+  return undefined;
+}
+
+const ADVICE: Record<ModelledRule, string> = {
   "hand-rolled-aggregate":
     "you're computing an aggregate by hand — MetaObjects derives it: for grouped, " +
     "served or reported figures declare an object.report (dimensions + measures, a " +
@@ -299,17 +331,31 @@ const ADVICE: Record<AntiPatternFinding["rule"], string> = {
     "the type union + validation + the CHECK for you)",
 };
 
-function findingFor(file: string, lineNo: number, raw: string, isSql: boolean): AntiPatternFinding | null {
+function findingFor(
+  file: string, lineNo: number, raw: string, isSql: boolean, enums: readonly EnumLiteralField[],
+): AntiPatternFinding | null {
   const hit = matchLine(raw, isSql, UI_FILE.test(file));
-  if (!hit) return null;
   const snippet = raw.trim();
+  if (!hit) {
+    const constant = isSql ? undefined : enumLiteral(raw, enums);
+    if (constant === undefined) return null;
+    return {
+      file, line: lineNo, rule: "enum-literal", construct: constant, snippet,
+      message:
+        `${file}:${lineNo} — a declared enum member typed as a string. Use ${constant}, which the entity ` +
+        "generator exports, so a renamed member breaks the build here; keep the string only where the " +
+        "compiler already checks it against the generated type.",
+    };
+  }
   return {
     file, line: lineNo, rule: hit.rule, construct: hit.construct, snippet,
     message: `${file}:${lineNo} — ${ADVICE[hit.rule]}. Run \`meta types ${hit.construct}\`.`,
   };
 }
 
-function walk(dir: string, root: string, ignore: readonly RegExp[], acc: AntiPatternFinding[]): void {
+function walk(
+  dir: string, root: string, ignore: readonly RegExp[], enums: readonly EnumLiteralField[], acc: AntiPatternFinding[],
+): void {
   let entries;
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -323,7 +369,7 @@ function walk(dir: string, root: string, ignore: readonly RegExp[], acc: AntiPat
       if (IMMUTABLE_MIGRATION_DIR.test(e.name)) continue;
       const dirRel = relPosix(root, join(dir, e.name));
       if (ignore.some((re) => re.test(dirRel))) continue;
-      walk(join(dir, e.name), root, ignore, acc);
+      walk(join(dir, e.name), root, ignore, enums, acc);
       continue;
     }
     if (!e.isFile()) continue;
@@ -352,9 +398,10 @@ function walk(dir: string, root: string, ignore: readonly RegExp[], acc: AntiPat
     // the base-URL advisory applies, from the same module. See lib/authored-source.ts.
     if (looksBundled(text)) continue;
     const isSql = e.name.endsWith(".sql");
+    const mentioned = isSql ? [] : enums.filter((en) => en.mentionedIn(text));
     const lines = text.split("\n");
     for (let i = 0; i < lines.length; i++) {
-      const f = findingFor(rel, i + 1, lines[i] ?? "", isSql);
+      const f = findingFor(rel, i + 1, lines[i] ?? "", isSql, mentioned);
       if (f) acc.push(f);
     }
   }
@@ -372,7 +419,7 @@ export function scanSourceForAntiPatterns(
 ): AntiPatternFinding[] {
   const acc: AntiPatternFinding[] = [];
   const ignore = (options?.ignore ?? []).map(globToRegExp);
-  walk(cwd, cwd, ignore, acc);
+  walk(cwd, cwd, ignore, options?.enums ?? [], acc);
   acc.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   return acc;
 }

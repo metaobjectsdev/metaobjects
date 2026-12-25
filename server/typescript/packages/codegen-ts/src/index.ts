@@ -122,6 +122,7 @@ export { pluralize, columnNameFromField, tableNameFromEntity, viewNameFromProjec
 // Gated by test/model-walk-exports.test.ts.
 export { toCamelCase, toPascalCase, toSnakeCase } from "./naming.js";
 export { enumValues } from "./enum-meta.js";
+export { enumConstantNames } from "./enum-constant-names.js";
 export { objectRefTarget } from "./model-walk.js";
 export { servedPath } from "./api-surface.js";
 export { entityTypeNames, type EntityTypeNames, type EntityTypeNamesOpts } from "./entity-type-names.js";

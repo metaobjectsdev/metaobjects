@@ -30,6 +30,7 @@ import {
   tenancyRows,
   starViewRows,
   advisoryHelpLines,
+  RULE_ENUM_LITERAL,
 } from "../lib/advisory.js";
 import { scanForUnprovenancedLibraryPrefix } from "../lib/library-prefix-advisory.js";
 import { scanForUnindexedForeignKeys, summarizeUnindexedFks, type UnindexedFkFinding } from "../lib/fk-index-advisory.js";
@@ -43,6 +44,8 @@ import { warnIfAgentContextMissesRequirements, warnIfAgentContextStale } from ".
 import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
 import { scanSourceForAntiPatterns } from "../lib/anti-patterns.js";
 import { scanForMissingBaseUrl, type BaseUrlFinding } from "../lib/base-url-advisory.js";
+import { enumLiteralFields } from "../lib/enum-literal-advisory.js";
+import { scanShipScripts } from "../lib/ship-script-advisory.js";
 import { scanForRemovedProps, type RemovedPropFinding } from "../lib/removed-prop-advisory.js";
 import { replayRemedy } from "../lib/replay-remedy.js";
 import { FileProvider, templateReferenceLine } from "../lib/file-provider.js";
@@ -1210,7 +1213,13 @@ export async function verifyCommand(
     for (const line of ignoreList.refused) log.warn(`meta verify — ${line}`);
     let findings;
     try {
-      findings = scanSourceForAntiPatterns(projectRoot, { ignore: ignoreList.globs });
+      findings = scanSourceForAntiPatterns(projectRoot, {
+        ignore: ignoreList.globs,
+        // The constants are TypeScript output, so the rule needs a loaded TypeScript config.
+        ...(forgeConfig !== undefined && {
+          enums: enumLiteralFields(root, declaredGeneratorNames(forgeConfig, composeCatalog()), collection.imported),
+        }),
+      });
     } catch (err) {
       // Never let an advisory scan break verify — and never report it as clean.
       antiPatternSection = skippedSection(`the scan failed: ${describeError(err)}`);
@@ -1389,6 +1398,15 @@ export async function verifyCommand(
       }
     }
 
+    // Deploy, release and publish scripts that skip this command, and chains that regenerate
+    // before it. Reads the project's own package.json; it never judges what it cannot follow.
+    let shipScripts: AdvisoryFindingRow[] = [];
+    try {
+      shipScripts = scanShipScripts(genConfigDir, relPosix(projectRoot, join(genConfigDir, "package.json")));
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
     // One list per kind, printed under its own header; the structured payload carries them as
     // one row list keyed by `rule`. Declines and the baseline judge `rows`; `summarize` folds
     // what is left into the rows that are reported.
@@ -1398,7 +1416,15 @@ export async function verifyCommand(
       suffix?: string;
       summarize?: (rows: readonly AdvisoryFindingRow[]) => AdvisoryFindingRow[];
     }[] = [
-      { rows: antiPatternRows(findings), header: (n) => `${n} place(s) hand-roll what MetaObjects can model` },
+      {
+        rows: antiPatternRows(findings.filter((f) => f.rule !== RULE_ENUM_LITERAL)),
+        header: (n) => `${n} place(s) hand-roll what MetaObjects can model`,
+      },
+      {
+        rows: antiPatternRows(findings.filter((f) => f.rule === RULE_ENUM_LITERAL)),
+        header: (n) => `${n} enum member(s) typed as a string beside the generated constant`,
+      },
+      { rows: shipScripts, header: (n) => `${n} package.json script problem(s) with where meta verify runs` },
       {
         rows: missingBaseUrlRows(baseUrl),
         header: (n) => `${n} entity-fetcher provider(s) mounted with no baseUrl while apiPrefix is "${forgeConfig?.apiPrefix ?? ""}"`,

@@ -604,6 +604,16 @@ describe("agent/schema.md — the claims it makes about the model", () => {
     expect(page).not.toContain("acme::fleet::Party.kind");
   });
 
+  test("the Enums section names the constant to import, on both the physical and the model-only page", async () => {
+    const root = await load(SHAPES);
+    for (const opts of [{ schema: fleetSchema() }, undefined]) {
+      const page = (await emit(root, opts)).get("agent/schema.md") ?? "";
+      expect(page).toContain("| Field | Members | Storage | Constant |\n|---|---|---|---|\n");
+      expect(page).toContain("| `acme::fleet::Owner.tier` | `standard`, `fleet` | string-backed | `OwnerTierEnum` |");
+      expect(page).toContain("`<Constant>.enum.<member>`");
+    }
+  });
+
   test("the Enums section does not promise a CHECK the database may not carry", async () => {
     const page = (await emit(await load(SHAPES), { schema: fleetSchema() })).get("agent/schema.md") ?? "";
     // The old copy said flatly "The column carries a `CHECK`, so a value outside the set

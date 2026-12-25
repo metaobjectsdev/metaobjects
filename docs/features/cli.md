@@ -765,16 +765,22 @@ be acted on. Flyway **repeatable** (`R__`) scripts are deliberately *not* in tha
 set: Flyway re-applies one when its checksum changes, so editing it is the
 sanctioned workflow and a finding on it is actionable.
 
-### Self-cleanup findings (`meta verify`)
+### Advisory findings (`meta verify`)
 
-`meta verify` adds three rules that ask a project to clean up after itself. Each finding
-names the exact change, and none fails the build:
+`meta verify` adds these advisory rules. Each finding names the exact change, and none fails
+the build. The first two flag generated or copied code the project can remove. The next two
+ask for the generated constant in place of a string literal. The last two check `package.json`
+scripts for a deploy, release or publish that ships unverified, or a regenerate that runs
+before the verify:
 
 | Rule | What it finds | The change it names |
 |---|---|---|
 | `unconsumed-generator` | A generator category (every file one generator wrote) that nothing outside generated code and tests imports. Judged a whole category at a time, never file by file; documentation generators are not judged | `generatorsOff: ["<name>"]` in `metaobjects.config.ts` |
 | `stock-generator-copy` | An owned copy in `codegen/generators/` identical to the shipped generator | the package import line, and `meta eject --undo` |
 | `retyped-generated-name` | A string literal equal to a name a generated names module exports (`<Entity>.names.ts`, `rules.names.ts`), in a file that does not import it | import the constant |
+| `enum-literal` | A declared enum member typed as a string, assigned or compared to that enum's field in a file that mentions the entity, where the entity generator exports the constant. A bare local, a union type and a generated file are left alone. `meta gen` prints it too | `<Entity><Field>Enum.enum.<member>` |
+| `ship-without-verify` | A deploy, release or publish script in `package.json` that never reaches `meta verify`, through its own `pre` script or a script it calls | run `meta verify` first and stop on failure |
+| `gen-before-verify` | A `package.json` script that runs `meta gen` and then `meta verify`, so the drift is regenerated away before it is measured | verify first, and regenerate in a separate script |
 
 `unconsumed-generator` advises a category off only when it proved nothing uses it, because
 the next `meta gen` deletes the files. Anything that may be a use counts as one: a path or a

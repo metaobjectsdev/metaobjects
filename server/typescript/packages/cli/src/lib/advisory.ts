@@ -125,6 +125,10 @@ export const RULE_VIEW_SELECTS_STAR = "view-selects-star";
 export const RULE_UNCONSUMED_GENERATOR = "unconsumed-generator";
 export const RULE_STOCK_GENERATOR_COPY = "stock-generator-copy";
 export const RULE_RETYPED_GENERATED_NAME = "retyped-generated-name";
+export const RULE_ENUM_LITERAL = "enum-literal";
+// The package.json script rows (ship-script-advisory.ts).
+export const RULE_SHIP_WITHOUT_VERIFY = "ship-without-verify";
+export const RULE_GEN_BEFORE_VERIFY = "gen-before-verify";
 
 /** The next-step line for `n` rows of one advisory kind, each naming what the rows are. */
 const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (n: number) => string }> = [
@@ -187,6 +191,21 @@ const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (
     matches: (r) => r === RULE_RETYPED_GENERATED_NAME,
     line: (n) =>
       `${n} string literal(s) retype a generated name — see antiPatterns.rows[] (rule "${RULE_RETYPED_GENERATED_NAME}"); import the constant each row names`,
+  },
+  {
+    matches: (r) => r === RULE_ENUM_LITERAL,
+    line: (n) =>
+      `${n} enum member(s) typed as a string — see antiPatterns.rows[] (rule "${RULE_ENUM_LITERAL}"); import the constant each row names`,
+  },
+  {
+    matches: (r) => r === RULE_SHIP_WITHOUT_VERIFY,
+    line: (n) =>
+      `${n} deploy, release or publish script(s) that never run meta verify — see antiPatterns.rows[] (rule "${RULE_SHIP_WITHOUT_VERIFY}")`,
+  },
+  {
+    matches: (r) => r === RULE_GEN_BEFORE_VERIFY,
+    line: (n) =>
+      `${n} script(s) that run meta gen before meta verify, which then always passes — see antiPatterns.rows[] (rule "${RULE_GEN_BEFORE_VERIFY}")`,
   },
   {
     matches: (r) => r === RULE_LIBRARY_PREFIX,

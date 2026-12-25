@@ -58,7 +58,7 @@ fails that cost test is acceptable, not a defect.
 - Count metadata source lines and every `@generated` / `DO NOT EDIT` file in the repo.
 - Run the owned-generators check and the version check below.
 - On TypeScript, run `npx meta verify --format json` and read its `antiPatterns` rows first:
-  three of them are this audit's findings already measured (below).
+  six of its rules are this audit's findings already measured (below).
 - Classify the project **Greenfield** (none or minimal), **Partial** or **Deep**, and take
   the matching path.
 
@@ -72,9 +72,12 @@ category at a time, and each row names the change that clears it.
 | `unconsumed-generator` | Generated output with no consumer: a whole category (one generator) that nothing outside generated code and tests imports | Add the name to `generatorsOff` in `metaobjects.config.ts`; remove it again when code needs the category (`metaobjects-codegen`, "Turning a whole category off") |
 | `stock-generator-copy` | An owned copy identical to the reference: upstream already ships the capability unchanged | Import the packaged generator (the row names the import line) and `meta eject --undo` the copy |
 | `retyped-generated-name` | A string literal equal to a name a generated names module exports, in a file that does not import it | Import the constant |
+| `enum-literal` | A declared enum member typed as a string where the generated enum constant exists (drift signature 13) | Use the constant |
+| `ship-without-verify` | A deploy, release or publish script in `package.json` that never runs `meta verify` | Run `meta verify` first and stop on failure |
+| `gen-before-verify` | A script that runs `meta gen` before `meta verify`, so the drift is regenerated away | Verify first; regenerate as a separate step |
 
 Report them as findings in the audit (`generated-output-unconsumed`,
-`owned-generator-stock-copies`, and drift signature 11 in `references/drift-signatures.md`),
+`owned-generator-stock-copies`, and drift signatures 11 and 13 in `references/drift-signatures.md`),
 with the tool's count, not a new hunt. A finding the project has declined carries a one-line reason in
 `verify.antiPatternIgnore`; read the reason before raising it again.
 

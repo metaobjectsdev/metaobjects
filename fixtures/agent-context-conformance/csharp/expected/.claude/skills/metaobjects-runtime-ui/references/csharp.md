@@ -15,6 +15,7 @@ reference helper (ADR-0015); EF Core is pure data-access at runtime.
 - Serving the REST contract
 - Guarding generated routes and declaring access rules
 - Physical names below LINQ
+- Enum members and guarded status writes
 
 ## The generated persistence layer
 
@@ -142,3 +143,19 @@ procedure `SourcePrimaryProc`), `AuthorNames.<Field>Column` the column,
 `Author`, not `authors` — so it is the one member that compiles while meaning something
 else than it did before 0.25.0. Never a literal — and never
 `nameof(Author.Name)`, which is the CLR property, not the column.
+
+## Enum members and guarded status writes
+
+An enum declared on a field is nested in the entity (`Order.OrderStatus`); a shared one is a
+top-level type in `Enums.g.cs`. No generated C# service enforces a lifecycle yet, so a status
+change is an `ExecuteUpdateAsync` whose `Where` names the state it moves from:
+
+```csharp
+var moved = await db.Orders
+    .Where(o => o.Id == id && o.Status == Order.OrderStatus.PENDING)
+    .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, Order.OrderStatus.PAID));
+if (moved == 0) { /* it was not PENDING: refuse or skip, never ignore */ }
+```
+
+Loading the entity, setting `Status` and calling `SaveChangesAsync` updates by key alone, so it
+is not a guard.
