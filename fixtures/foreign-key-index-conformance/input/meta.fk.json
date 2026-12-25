@@ -51,7 +51,7 @@
         { "identity.primary": { "name": "pk", "@fields": "id" } },
         { "identity.reference": { "name": "order", "@fields": ["orderId"], "@references": "Order" } },
         { "identity.reference": { "name": "carrier", "@fields": ["carrierId"], "@references": "Customer" } },
-        { "identity.reference": { "name": "carrierAgain", "@fields": ["carrierId"], "@references": "Customer" } },
+        { "identity.reference": { "name": "carrierAgain", "@fields": ["carrierId"], "@references": "Customer", "@constraintName": "shipments_carrier_again_fk" } },
         { "identity.reference": { "name": "returnCarrier", "@fields": ["returnCarrierId"], "@references": "Customer" } },
         { "identity.reference": { "name": "countryOnly", "@fields": ["country"], "@references": "Customer.code" } },
         { "identity.reference": { "name": "region", "@fields": ["country", "regionCode"], "@references": "Region.country,code", "@constraintName": "shipments_region_fk" } },

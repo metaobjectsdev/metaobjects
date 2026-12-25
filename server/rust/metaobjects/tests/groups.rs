@@ -105,7 +105,9 @@ metadata.root:
     let order = find_obj(&res, "Order");
 
     let list_entries = group_views(tree, order, "list");
-    let list_summary: Vec<(&str, Option<&str>, Option<&str>, Option<&str>)> = list_entries
+    // Entry text, field name, view name, view subtype.
+    type Row<'a> = (&'a str, Option<&'a str>, Option<&'a str>, Option<&'a str>);
+    let list_summary: Vec<Row> = list_entries
         .iter()
         .map(|e| {
             (

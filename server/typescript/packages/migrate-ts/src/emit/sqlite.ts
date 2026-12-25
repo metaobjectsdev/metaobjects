@@ -5,6 +5,7 @@ import type {
 import type { SqlType } from "../sql-type.js";
 import { isParenthesizedSql } from "@metaobjectsdev/metadata";
 import { SQLITE_NUMERIC_LITERAL } from "../introspect/sqlite-shared.js";
+import { buildFkEdges, topoOrder } from "./fk-graph.js";
 
 export interface CarryColumns { insertCols: string[]; selectCols: string[]; }
 
@@ -113,24 +114,86 @@ export function renderSqlite(
     throw new Error("expectedSchema required for SQLite recreate-and-copy (pass via emit() options)");
   }
 
+  // Tables gaining columns or indexes in this migration: a recreated child referencing
+  // any of them must rebuild AFTER stage 4 (add-index) so parent unique indexes exist
+  // before the child's INSERT...SELECT and PRAGMA foreign_key_check run.
+  const tablesWithNewIndexOrCol = new Set<string>();
+  for (const c of sorted) {
+    if (c.kind === "create-table" || c.kind === "add-column" || c.kind === "rename-column" || c.kind === "add-index") {
+      const tbl = changeTable(c);
+      if (tbl !== undefined) tablesWithNewIndexOrCol.add(tbl);
+    }
+  }
+
+  // Partition recreated tables into early (stage 1, only for a drop-fk with no add-fk and
+  // no dependency on a parent's new column/index — preserves #255 drop-fk before
+  // drop-column) vs late (stage 5, AFTER stage 4 add-index, ordered parents-first).
+  const earlyRecreateTables = new Set<string>();
+  const lateRecreateTables = new Set<string>();
+  for (const t of recreateTables) {
+    const tChanges = sorted.filter((x) => changeTable(x) === t);
+    const hasAddFk = tChanges.some((x) => x.kind === "add-fk");
+    const hasDropFk = tChanges.some((x) => x.kind === "drop-fk");
+    const desc = expectedSchema!.tables.find((tt) => tt.name === t);
+    const refsChangedParent =
+      desc?.foreignKeys.some((fk) => fk.refTable !== t && tablesWithNewIndexOrCol.has(fk.refTable)) === true;
+    if (hasDropFk && !hasAddFk && !refsChangedParent) {
+      earlyRecreateTables.add(t);
+    } else {
+      lateRecreateTables.add(t);
+    }
+  }
+
+  // Order late recreated tables parents-first when multiple tables rebuild together.
+  const lateTopo = lateRecreateTables.size > 1
+    ? topoOrder(lateRecreateTables, buildFkEdges(expectedSchema!))
+    : { order: [...lateRecreateTables], cycle: null };
+  const orderedLateRecreates = lateTopo.cycle === null ? lateTopo.order : [...lateRecreateTables];
+
+  const emitRecreate = (t: string): { up: string; down: string } => {
+    const tableChanges = sorted.filter((x) => changeTable(x) === t);
+    const newTable = expectedSchema!.tables.find((tt) => tt.name === t);
+    if (!newTable) throw new Error(`expectedSchema missing table "${t}" needed for recreate`);
+    const oldTable = previousTableShape(t, sorted, actualSchema);
+    return renderRecreate(t, tableChanges, newTable, oldTable);
+  };
+
   // For each recreate table, gather every change targeting it; render the recipe once.
-  // Other changes pass through native rendering.
+  // Early recreates emit at their first change (stage 1); late recreates emit at stage 5
+  // (after all stage-4 add-index statements, before stage-6 drop-table).
   const upStmts: string[] = [];
   const downStmts: string[] = [];
   const handledRecreate = new Set<string>();
+  let emittedLateRecreates = false;
 
-  for (const c of sorted) {
-    const t = changeTable(c);
-    if (t && recreateTables.has(t)) {
-      if (handledRecreate.has(t)) continue;        // already bundled at first triggering change
-      const tableChanges = sorted.filter((x) => changeTable(x) === t);
-      const newTable = expectedSchema!.tables.find((tt) => tt.name === t);
-      if (!newTable) throw new Error(`expectedSchema missing table "${t}" needed for recreate`);
-      const oldTable = previousTableShape(t, sorted, actualSchema);
-      const { up, down } = renderRecreate(t, tableChanges, newTable, oldTable);
+  const flushLateRecreates = (): void => {
+    if (emittedLateRecreates) return;
+    emittedLateRecreates = true;
+    for (const t of orderedLateRecreates) {
+      if (handledRecreate.has(t)) continue;
+      const { up, down } = emitRecreate(t);
       upStmts.push(up);
       downStmts.push(down);
       handledRecreate.add(t);
+    }
+  };
+
+  const movesIndexName = (c: Change): boolean =>
+    c.kind === "drop-index"
+    && sorted.some((a) => a.kind === "add-index" && a.index.name === c.index && a.table !== c.table);
+
+  for (const c of sorted) {
+    if (!emittedLateRecreates && STAGE_ORDER[c.kind] >= 5) {
+      flushLateRecreates();
+    }
+    const t = changeTable(c);
+    if (t && recreateTables.has(t) && !movesIndexName(c)) {
+      if (earlyRecreateTables.has(t) && !handledRecreate.has(t)) {
+        const { up, down } = emitRecreate(t);
+        upStmts.push(up);
+        downStmts.push(down);
+        handledRecreate.add(t);
+      }
       continue;
     }
     // add-fk / drop-fk targeting a newly-created table: FK is already in CREATE TABLE DDL — skip.
@@ -140,6 +203,7 @@ export function renderSqlite(
     upStmts.push(renderUpNative(c));
     downStmts.push(renderDownNative(c));
   }
+  flushLateRecreates();
 
   return {
     up: upStmts.join("\n\n"),
