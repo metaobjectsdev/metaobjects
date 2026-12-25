@@ -24,7 +24,7 @@ By hand, each app runs the image its tag names at that moment, and `RELEASE_VERS
   A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
 - `deploy.sh` and `build.sh` refuse a checkout with uncommitted changes, and `deploy.sh` an image built from one. No setting allows it.
 
-To see the record of each running container:
+To see the record of each container, running or stopped:
 
 ```bash
 sh ../../../../stamp.sh show compose rates-production-dc-ashburn

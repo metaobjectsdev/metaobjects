@@ -26,7 +26,7 @@ Run a job with `docker compose run --rm <job>`.
   A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
 - `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `LEDGER_SETTLEMENT_EXPORT_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${LEDGER_SETTLEMENT_EXPORT_IMAGE:?}") docker compose run --rm settlement-export`.
 
-To see the record of each running container:
+To see the record of each container, running or stopped:
 
 ```bash
 sh ../../../../stamp.sh show compose ledger-staging-lab-rotterdam

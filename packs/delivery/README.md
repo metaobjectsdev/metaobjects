@@ -373,7 +373,7 @@ Each pack writes the same two files, whatever its platform:
 sh deploy/stamp.sh                            the release, as shell assignments
 sh deploy/stamp.sh build-info --system S      build-info.json, for the artifact being built
 sh deploy/stamp.sh pin IMAGE                  the exact image a tag names now, by its digest
-sh deploy/stamp.sh show compose PROJECT       the record of each running container of a Compose project
+sh deploy/stamp.sh show compose PROJECT       the record of each container of a Compose project
 sh deploy/stamp.sh show file PATH             the build-info.json in an artifact
 ```
 

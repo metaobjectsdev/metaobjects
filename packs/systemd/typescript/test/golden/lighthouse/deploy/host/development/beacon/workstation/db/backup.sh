@@ -7,8 +7,8 @@ NAME=beacon-development-db
 SCOPE=user
 KIND=postgres
 KEEP=7
-# shellcheck disable=SC2034 # a database reads these, and a SQLite file FILE and OWNER
-PORT=5432 ADMIN=postgres DATABASE=beacon_db FILE='' OWNER=''
+# shellcheck disable=SC2034 # a database reads these, and a SQLite file FILE
+PORT=5432 ADMIN=postgres DATABASE=beacon_db FILE=''
 
 set -euo pipefail
 
@@ -39,10 +39,16 @@ case "$KIND" in
       exit 0
     fi
     out="$here/backups/$FILE-$stamp-$label"
-    if [ "$SCOPE" = system ] && [ -n "$OWNER" ]; then
+    uid=0
+    [ "$SCOPE" != system ] || uid="$(stat -L -c %u "$here/data/$FILE")"
+    if [ "$uid" != 0 ]; then
+      if ! owner="$(id -nu "$uid" 2>/dev/null)"; then
+        printf '%s: %s belongs to user id %s, which has no name on this host\n' "$NAME" "$here/data/$FILE" "$uid" >&2
+        exit 1
+      fi
       stage="$(mktemp -d "$here/.backup.XXXXXX")"
-      chown "$OWNER:" "$stage"
-      runuser -u "$OWNER" -- sqlite3 "$here/data/$FILE" ".backup '$stage/backup'"
+      chown "$owner:" "$stage"
+      runuser -u "$owner" -- sqlite3 "$here/data/$FILE" ".backup '$stage/backup'"
       chown 0:0 "$stage"
       if [ -L "$stage/backup" ] || [ ! -f "$stage/backup" ]; then
         printf '%s: backup did not write a regular file\n' "$NAME" >&2

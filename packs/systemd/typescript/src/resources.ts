@@ -320,8 +320,8 @@ function backupSh(r: HostResource): string {
     `SCOPE=${r.on.scope}`,
     `KIND=${r.kind}`,
     `KEEP=${r.keep}`,
-    "# shellcheck disable=SC2034 # a database reads these, and a SQLite file FILE and OWNER",
-    `PORT=${r.port ?? "''"} ADMIN=${r.admin ?? "''"} DATABASE=${r.script?.database ?? "''"} FILE=${r.file ?? "''"} OWNER=${r.owner ?? "''"}`,
+    "# shellcheck disable=SC2034 # a database reads these, and a SQLite file FILE",
+    `PORT=${r.port ?? "''"} ADMIN=${r.admin ?? "''"} DATABASE=${r.script?.database ?? "''"} FILE=${r.file ?? "''"}`,
   ].join("\n") + `\n${BACKUP_SH}`;
 }
 

@@ -144,6 +144,12 @@ function deploys(compose: (...args: string[]) => string): void {
   expect(record.stdout).toMatch(/^ {2}app +harbour::Tides\.web\n {2}environment +harbour::Production$/m);
   expect(record.stdout).toMatch(/^ {2}image +valkey\/valkey@sha256:[0-9a-f]{64}$/m);
   expect(record.stdout).toContain(`deployed-from ${git("rev-parse", "HEAD")}`);
+  // A one-off container left stopped is not a stopped service.
+  compose("run", "--no-deps", "-T", "web", "true");
+  const afterOneOff = run("sh", ["../../../../stamp.sh", "show", "compose", project]);
+  expect(afterOneOff.status).toBe(0);
+  expect(afterOneOff.stdout).toMatch(new RegExp(`^${project}-web-1$`, "m"));
+  expect(afterOneOff.stdout).not.toContain(`${project}-web-run-`);
   // A new file in the checkout is an uncommitted change: production gets nothing.
   const started = compose("ps", "--quiet", "web");
   writeFileSync(join(scratch, "notes.txt"), "not committed");

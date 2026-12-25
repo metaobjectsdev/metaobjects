@@ -200,10 +200,8 @@ row() {
   printf '  %-13s %s\n' "$1" "${2:-$3}"
 }
 
-show_compose() {
-  containers=$(docker ps --all --no-trunc --filter "label=com.docker.compose.project=$1" --format '{{.Names}} {{.ID}}' | sort)
-  [ -n "$containers" ] || fail "no container of Compose project $1 on this Docker host"
-  printf '%s\n' "$containers" | while read -r name id; do
+compose_records() {
+  docker ps --all --no-trunc --filter "label=com.docker.compose.project=$1" --format '{{.Names}} {{.ID}}' | sort | while read -r name id; do
     # Quoted by docker, so each fact is one line whatever it holds; of the environment only two names are kept.
     facts=$(docker inspect --format '{{range $k, $v := .Config.Labels}}{{printf "label:%s=%q\n" $k $v}}{{end}}state={{printf "%q" .State.Status}}
 image={{printf "%q" .Config.Image}}
@@ -218,7 +216,10 @@ started={{printf "%q" .State.StartedAt}}
     state=$(fact state)
     case $state in
       '' | running) printf '%s\n' "$name" ;;
-      exited | created | dead) printf '%s (stopped)\n' "$name" ;;
+      exited | created | dead)
+        [ "$(fact label:com.docker.compose.oneoff)" != True ] || continue
+        printf '%s (stopped)\n' "$name"
+        ;;
       *) printf '%s (%s)\n' "$name" "$state" ;;
     esac
     row system "$(fact label:dev.metaobjects.system)"
@@ -240,6 +241,12 @@ started={{printf "%q" .State.StartedAt}}
     [ "$started" != '0001-01-01T00:00:00Z' ] || started=''
     row started "$started"
   done
+}
+
+show_compose() {
+  records=$(compose_records "$1")
+  [ -n "$records" ] || fail "no container of Compose project $1 on this Docker host"
+  printf '%s\n' "$records"
 }
 
 show() {

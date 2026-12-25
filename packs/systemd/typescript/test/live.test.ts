@@ -169,15 +169,31 @@ live("a server: a SQLite file and a volume get a directory and a backup timer, t
   ok(provision("media"));
   expect(files(...kept)).toBe(before);
 
-  // The timer's service backs up what the app wrote, in write-ahead mode, as the app's user.
+  // With no `user` setting the directory is root's, and an operator hands it to the app's account.
+  const hostScript = join(repo, `${SERVER}/ledger/host.sh`);
+  const withUser = readFileSync(hostScript, "utf8");
+  expect(withUser).toContain(" OWNER=beacon");
+  writeFileSync(hostScript, withUser.replace(" OWNER=beacon", " OWNER=''"));
+  ok(inHost("rm -rf /opt/apps/beacon-production-ledger/data"));
+  ok(provision("ledger"));
+  expect(ok(inHost("stat -c %U /opt/apps/beacon-production-ledger/data"))).toBe("root");
+  ok(inHost("chown beacon: /opt/apps/beacon-production-ledger/data"));
+
+  // The timer's service backs up what the app wrote, in write-ahead mode, as the database file's owner.
   expect(ok(inHost("runuser -u beacon -- sqlite3 /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3 'PRAGMA journal_mode=WAL; CREATE TABLE entries (n int); INSERT INTO entries VALUES (42);'"))).toBe("wal");
   ok(inHost("echo a-photo > /opt/apps/beacon-production-media/data/photo.jpg"));
   try {
-    ok(inHost("install -o beacon -m 600 /dev/null /tmp/sqlite3-user && printf '#!/bin/sh\\nid -un > /tmp/sqlite3-user\\nexec /usr/bin/sqlite3 \"$@\"\\n' > /usr/local/bin/sqlite3 && chmod 755 /usr/local/bin/sqlite3"));
+    ok(inHost("install -o beacon -m 600 /dev/null /run/sqlite3-user && printf '#!/bin/sh\\nid -un > /run/sqlite3-user\\nexec /usr/bin/sqlite3 \"$@\"\\n' > /usr/local/bin/sqlite3 && chmod 755 /usr/local/bin/sqlite3"));
     ok(inHost("systemctl start beacon-production-ledger-backup.service beacon-production-media-backup.service"));
-    expect(ok(inHost("cat /tmp/sqlite3-user"))).toBe("beacon");
+    expect(ok(inHost("cat /run/sqlite3-user"))).toBe("beacon");
+    ok(inHost("chown root /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3 && bash /opt/apps/beacon-production-ledger/backup.sh rootowned"));
+    expect(ok(inHost("cat /run/sqlite3-user"))).toBe("root");
+    const nameless = inHost("chown 54321 /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3 && bash /opt/apps/beacon-production-ledger/backup.sh nameless");
+    expect(nameless.status).toBe(1);
+    expect(nameless.out).toContain("belongs to user id 54321, which has no name on this host");
+    ok(inHost("chown beacon /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3"));
   } finally {
-    inHost("rm -f /usr/local/bin/sqlite3 /tmp/sqlite3-user");
+    inHost("rm -f /usr/local/bin/sqlite3 /run/sqlite3-user");
   }
   expect(ok(inHost("sqlite3 /opt/apps/beacon-production-ledger/backups/beacon_ledger.sqlite3-*-scheduled 'SELECT n FROM entries'"))).toBe("42");
   expect(ok(inHost("stat -c '%U %a' /opt/apps/beacon-production-ledger/backups/beacon_ledger.sqlite3-*-scheduled"))).toBe("root 600");
