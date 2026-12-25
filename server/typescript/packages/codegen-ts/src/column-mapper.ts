@@ -200,10 +200,10 @@ const NOW_SUBTYPES: ReadonlySet<string> = new Set([FIELD_SUBTYPE_TIMESTAMP, FIEL
 /**
  * A database default as the body of a sql`...` tag. Keywords are emitted upper-case; anything
  * else is the author's text, escaped for the template literal. SQLite and MySQL take an
- * expression default only in parentheses.
+ * expression default only in parentheses. SQLite has no `now()`.
  */
 function sqlDefaultText(expression: string, dialect: Dialect): string {
-  const upper = expression.toUpperCase();
+  const upper = dialect === "sqlite" && isCurrentTimestampExpression(expression) ? "CURRENT_TIMESTAMP" : expression.toUpperCase();
   if (upper === "CURRENT_DATE" || upper === "CURRENT_TIME" || upper === "CURRENT_TIMESTAMP") {
     return dialect === "mysql" && upper !== "CURRENT_TIMESTAMP" ? `(${upper})` : upper;
   }

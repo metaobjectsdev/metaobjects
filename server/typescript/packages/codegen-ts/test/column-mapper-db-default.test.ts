@@ -31,6 +31,13 @@ describe("column defaults", () => {
     }
   });
 
+  test("now() on a column with no time type is SQLite's CURRENT_TIMESTAMP, which has no now()", () => {
+    for (const attr of ["default", "dbDefault"] as const) {
+      expect(defaultOf(FIELD_SUBTYPE_STRING, attr, "now()", "sqlite")).toEqual({ kind: "sqlExpr", raw: "CURRENT_TIMESTAMP" });
+      expect(defaultOf(FIELD_SUBTYPE_STRING, attr, "now()", "postgres")).toEqual({ kind: "sqlExpr", raw: "now()" });
+    }
+  });
+
   test("an expression is written as given, in parentheses where the engine needs them", () => {
     const of = (d: Dialect, sql = "'a' || 'b'") => defaultOf(FIELD_SUBTYPE_STRING, "dbDefault", sql, d);
     expect(of("postgres")).toEqual({ kind: "sqlExpr", raw: "'a' || 'b'" });

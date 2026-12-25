@@ -2,6 +2,7 @@
 // share. A field that a value object carries is reported, never rewritten: a value object is sent
 // whole, so `@secret` there stops the generated routes that send it.
 
+import { FIELD_ATTR_DEFAULT } from "./core/field/field-constants.js";
 import { OBJECT_SUBTYPE_VALUE } from "./core/object/object-constants.js";
 import { VIEW_SUBTYPE_PASSWORD } from "./presentation/view/view-constants.js";
 import { TYPE_FIELD, TYPE_OBJECT, TYPE_VIEW } from "./shared/base-types.js";
@@ -21,11 +22,16 @@ export interface RewriteNotice {
   readonly line: number;
 }
 
-/** One declared object or field: its name (`Account`, `Account.apiKey`), what it extends, and whether it is a value object. */
+/** One declared object or field: its name (`Account`, `Account.apiKey`), what it extends, and what it sets. */
 export interface DeclaredNode {
   readonly name: string;
   readonly extends?: string;
   readonly isValueObject: boolean;
+  readonly isField: boolean;
+  /** The `@default` this declaration writes, if it writes one. */
+  readonly default?: unknown;
+  /** The file holding the declaration, when the caller read more than one. */
+  readonly file?: string;
 }
 
 /** The object a field is declared in, as a rewriter reads it off the page. */
@@ -59,7 +65,14 @@ export function declaredNodes(tree: unknown): DeclaredNode[] {
       }
       const full = isObject || owner === undefined ? name : `${owner}.${name}`;
       const ref = body[RESERVED_KEY_EXTENDS];
-      out.push({ name: full, isValueObject: key === VALUE_OBJECT_KEY, ...(typeof ref === "string" ? { extends: withoutPackage(ref) } : {}) });
+      const written = body[`@${FIELD_ATTR_DEFAULT}`] ?? body[FIELD_ATTR_DEFAULT];
+      out.push({
+        name: full,
+        isValueObject: key === VALUE_OBJECT_KEY,
+        isField: !isObject,
+        ...(typeof ref === "string" ? { extends: withoutPackage(ref) } : {}),
+        ...(!isObject && written !== undefined && written !== null ? { default: written } : {}),
+      });
       visit(body[RESERVED_KEY_CHILDREN], isObject ? name : owner);
     }
   };

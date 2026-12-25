@@ -29,6 +29,7 @@ import {
   IDENTITY_ATTR_CONSTRAINT_NAME,
   FIELD_ATTR_DEFAULT,
   databaseDefaultExpression,
+  isParenthesizedSql,
   FIELD_ATTR_AUTO_SET,
   AUTO_SET_ON_CREATE,
   AUTO_SET_ON_UPDATE,
@@ -567,6 +568,12 @@ export function buildExpectedSchemaWithProvenance(
       for (const col of table.columns) {
         const kindBefore = col.sqlType.kind;
         col.sqlType = normalizeForSqlite(col.sqlType);
+        // SQLite reads an expression default back without its outer parentheses.
+        if (col.default?.kind === "expr") {
+          let bare = col.default.value.trim();
+          while (isParenthesizedSql(bare)) bare = bare.slice(1, -1).trim();
+          if (bare !== col.default.value) col.default = databaseDefault(bare);
+        }
         // The default VALUE must be normalized alongside the TYPE, or the three layers
         // disagree. A boolean column becomes an integer column here, so its canonical
         // "true"/"false" literal must become "1"/"0" too:

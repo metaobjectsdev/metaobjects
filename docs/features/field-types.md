@@ -158,7 +158,8 @@ still read as SQL there, in every language: `now`, `now()`, `current_timestamp`,
 `field.enum` is left out, because a member may be called `now`. `meta verify` advises on each one
 (`WARN_DEFAULT_IS_EXPRESSION`), and `meta upgrade --apply` rewrites it as `@dbDefault`. Any other
 `@default` is a plain value, so an expression such as `uuid_generate_v4()` must be written as
-`@dbDefault`.
+`@dbDefault`. `meta upgrade` leaves a spelling as written, and reports it, when the same field also
+sets a plain `@default` through `extends` or in another file.
 
 ## Column naming — `@column` and the `naming` setting
 

@@ -605,7 +605,7 @@ export {
   contradictionHint,
 } from "./attr-contradictions.js";
 export type { AttrContradiction } from "./attr-contradictions.js";
-export { jsonDeclaredNodes, rewriteDocument } from "./vocabulary-rewrite.js";
+export { databaseDefaultClashes, jsonDeclaredNodes, rewriteDocument } from "./vocabulary-rewrite.js";
 export { valueObjectParts } from "./credential-rewrite.js";
 export type { DeclaredNode, RewriteNotice } from "./credential-rewrite.js";
 export type { RewriteResult, RewriteChange, RewriteRefusal, RewriteOpts } from "./vocabulary-rewrite.js";

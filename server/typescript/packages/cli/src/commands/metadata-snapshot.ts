@@ -138,8 +138,18 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
   return 0;
 }
 
-/** A `@dbDefault` that is only a SQL literal (`'open'`, `42`): it holds a value, as a plain `@default` does. */
-const SQL_LITERAL = /^\s*(?:'(?:[^']|'')*'|-?\d+(?:\.\d+)?)\s*$/;
+/** A SQL string or number, with a cast after it: the parts of an expression that carry a value. */
+const SQL_VALUE_PARTS =
+  /::\s*(?:"[^"]*"|[\w.]+)(?:\s+(?:varying|precision|with(?:out)?\s+time\s+zone))?(?:\s*\([\d,\s]*\))?(?:\s*\[\])*|\bE'(?:[^'\\]|\\.|'')*'|(?:\b[NBX])?'(?:[^']|'')*'|"(?:[^"]|"")*"|\$(\w*)\$[\s\S]*?\$\1\$|\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b/gi;
+
+/**
+ * True when a `@dbDefault` is made only of literals and operators (`'open'`, `('a')::text`, `'a' || 'b'`):
+ * it holds a value, as a plain `@default` does. A function call or a keyword makes it an expression.
+ */
+function holdsLiteralValue(expression: string): boolean {
+  const rest = expression.replace(SQL_VALUE_PARTS, "");
+  return rest !== expression && /^[\s()+\-*/%|&^~<>=!,.]*$/.test(rest);
+}
 
 /** Every declared field whose effective `@secret` and literal default would put a secret in the file. */
 function secretsWithDefault(node: MetaData, path = ""): string[] {
@@ -150,7 +160,7 @@ function secretsWithDefault(node: MetaData, path = ""): string[] {
     // Resolving: either attribute may be inherited via extends.
     if (child.type !== TYPE_FIELD || child.attr(FIELD_ATTR_SECRET) !== true) return nested;
     const expression = databaseDefaultExpression(child);
-    const holdsValue = expression === undefined ? plainDefault(child) !== undefined : SQL_LITERAL.test(expression);
+    const holdsValue = expression === undefined ? plainDefault(child) !== undefined : holdsLiteralValue(expression);
     return holdsValue ? [here, ...nested] : nested;
   });
 }

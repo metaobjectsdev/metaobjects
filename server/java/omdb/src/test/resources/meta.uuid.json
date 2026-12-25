@@ -17,7 +17,8 @@
               "field.string": {
                 "name": "id",
                 "@column": "id",
-                "@maxLength": 36
+                "@maxLength": 36,
+                "@dbDefault": "gen_random_uuid()"
               }
             },
             {

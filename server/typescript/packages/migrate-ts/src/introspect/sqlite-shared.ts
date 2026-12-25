@@ -15,6 +15,8 @@ export const SQLITE_EXPR_DEFAULT_PATTERNS = [
   /\(.*\)/,
 ] as const;
 
+const SQLITE_UNQUOTED_LITERAL = /^(?:-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|[A-Za-z_]\w*|"[^"]*")$/i;
+
 export function parseSqliteDefault(raw: string | null): ColumnDefault | undefined {
   if (raw === null || raw === undefined || raw === "") return undefined;
 
@@ -52,9 +54,9 @@ export function parseSqliteDefault(raw: string | null): ColumnDefault | undefine
   if (bool === "true" || bool === "false") return { kind: "literal", value: bool === "true" ? "1" : "0" };
 
   const isExpr = SQLITE_EXPR_DEFAULT_PATTERNS.some((re) => re.test(raw));
-  // A quoted literal was read above, so a value that still starts with a quote or holds a
-  // space is an operator expression (`'a' || 'b'`).
-  if (isExpr || /^'|\s/.test(raw.trim())) return { kind: "expr", value: raw };
+  // A quoted literal was read above. What is left is a literal only when it is a number, a bare
+  // word or a double-quoted string; anything else is an operator expression (`2+3`, `'a'||'b'`).
+  if (isExpr || !SQLITE_UNQUOTED_LITERAL.test(raw.trim())) return { kind: "expr", value: raw };
   return { kind: "literal", value: raw };
 }
 

@@ -149,6 +149,10 @@ describe("a secret written as a default", () => {
       { "@secret": true, "@default": "hunter2-token()" },
       { "@secret": true, "@default": "hunter2()" },
       { "@secret": true, "@dbDefault": "'hunter2'" },
+      { "@secret": true, "@dbDefault": "'hunter2'::text" },
+      { "@secret": true, "@dbDefault": "('hunter2')::character varying(20)" },
+      { "@secret": true, "@dbDefault": "E'hunter2\\'s'" },
+      { "@secret": true, "@dbDefault": "'hunter2' || ''" },
     ]) {
       const r = await snapshot(project(model(pin)), ...flags);
       expect(r.exit).toBe(1);
@@ -161,6 +165,7 @@ describe("a secret written as a default", () => {
   test("a computed default, and a default on an ordinary field, are written", async () => {
     await written(project(model({ "@secret": true, "@default": "gen_random_uuid()" })), ...flags);
     await written(project(model({ "@secret": true, "@dbDefault": "encode(gen_random_bytes(32), 'hex')" })), ...flags);
+    await written(project(model({ "@secret": true, "@dbDefault": "current_setting('app.pin')::text" })), ...flags);
     await written(project(model({ "@default": "x" })), ...flags);
   }, TIMEOUT_MS);
 });

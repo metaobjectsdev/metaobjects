@@ -56,6 +56,11 @@ const META = JSON.stringify({
             { "field.string": { name: "joined", "@dbDefault": "'a' || 'b'" } },
             { "field.string": { name: "stamp", "@dbDefault": "strftime('%Y', 'now')" } },
             { "field.string": { name: "heading", "@default": "Untitled()" } },
+            // SQLite reads each of these back in a shorter or unspaced form.
+            { "field.int": { name: "total", "@dbDefault": "(2 + 3)" } },
+            { "field.int": { name: "sum", "@dbDefault": "2+3" } },
+            { "field.int": { name: "wrapped", "@dbDefault": "((42))" } },
+            { "field.string": { name: "quoted", "@dbDefault": "('open')" } },
             { "identity.primary": { name: "id", "@fields": ["id"], "@generation": "increment" } },
           ],
         },
@@ -145,6 +150,13 @@ describe("SQLite defaults — real-engine value semantics + idempotence", () => 
     expect(row["joined"]).toBe("ab");
     expect(row["stamp"]).toMatch(/^\d{4}$/);
     expect(row["heading"]).toBe("Untitled()");
+  });
+
+  test("a parenthesised or unspaced @dbDefault is worked out by the engine", async () => {
+    await migrateFromEmpty();
+    await sql.raw(`INSERT INTO "photos" ("id") VALUES (4)`).execute(k);
+    const row = (await sql.raw(`SELECT "total", "sum", "wrapped", "quoted" FROM "photos"`).execute(k)).rows[0] as Record<string, unknown>;
+    expect([Number(row["total"]), Number(row["sum"]), Number(row["wrapped"]), row["quoted"]]).toEqual([5, 5, 42, "open"]);
   });
 
   test("a text @default still round-trips and is stored as text", async () => {
