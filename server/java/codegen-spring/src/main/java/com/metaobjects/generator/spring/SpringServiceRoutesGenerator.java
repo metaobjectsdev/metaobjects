@@ -3,6 +3,8 @@ package com.metaobjects.generator.spring;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.generator.FileEmittingGenerator;
 import com.metaobjects.generator.spring.SpringJavaWriter;
+import com.metaobjects.generator.spring.SpringGeneratorSupport;
+import com.metaobjects.generator.spring.SpringRedaction;
 import com.metaobjects.generator.spring.SpringNaming;
 import com.metaobjects.generator.spring.SpringTypeMapper;
 import com.metaobjects.generator.util.OperationWalk;
@@ -10,6 +12,7 @@ import com.metaobjects.generator.util.OperationWalk.Operation;
 import com.metaobjects.generator.util.TenancyRefusal;
 import com.metaobjects.generator.writer.CodeWriter;
 import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.object.MetaObject;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -110,6 +113,9 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
         if (params) w.use("org.springframework.web.bind.annotation.RequestParam");
         if (bodies) w.use("org.springframework.web.bind.annotation.RequestBody");
 
+        boolean redacts = pkg.operations().stream().anyMatch(op -> !hiddenOf(op).isEmpty());
+        if (redacts) w.use("java.util.List");
+
         String label = pkg.pkg().isEmpty() ? "the model's root package" : "package " + pkg.pkg();
         w.doc("GENERATED — the REST routes of " + label + "'s declared operations (ADR-0067 layer 5). Do not",
             "hand-edit; regenerated from metadata. Each route reads and validates the input, resolves the actor",
@@ -148,6 +154,7 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
                 writeRoute(w, op);
             }
             w.blank();
+            if (redacts) SpringRedaction.writeHelpers(w);
             writeHelpers(w);
         }
         return w.toString();
@@ -220,9 +227,26 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
                 w.line(call + ";");
                 w.line("return ResponseEntity.noContent().build();");
             } else {
-                w.line("return ResponseEntity.ok(" + call + ");");
+                List<String> hidden = hiddenOf(op);
+                refuseSentSecrets(op, hidden);
+                w.line("return ResponseEntity.ok("
+                    + (op.many() ? SpringRedaction.all(call, hidden) : SpringRedaction.one(call, hidden)) + ");");
             }
         }
+    }
+
+    /**
+     * The credentials an operation's answer leaves out: the ones its output's own CRUD routes leave
+     * out. None of a value object's, which is sent whole.
+     */
+    protected static List<String> hiddenOf(Operation op) {
+        if (op.answersNothing() || MetaObject.SUBTYPE_VALUE.equals(op.output().getSubType())) return List.of();
+        return SpringGeneratorSupport.hierarchyCredentialNames(op.output());
+    }
+
+    /** Refuse an operation whose answer would carry a {@code @secret} member it cannot leave out. */
+    protected static void refuseSentSecrets(Operation op, List<String> hidden) {
+        SpringGeneratorSupport.refuseSentSecrets("operation \"" + op.name() + "\"", op.output(), hidden);
     }
 
     /** The Java parameter a path variable binds to. */

@@ -67,7 +67,10 @@ public final class CredentialByViewRule implements ModelRule {
                 checkField(top, out);
             } else if (MetaObject.TYPE_OBJECT.equals(top.getType())) {
                 for (MetaData child : top.getChildren(MetaData.class, false)) {
-                    if (MetaField.TYPE_FIELD.equals(child.getType())) {
+                    if (!MetaField.TYPE_FIELD.equals(child.getType())) continue;
+                    if (MetaObject.SUBTYPE_VALUE.equals(top.getSubType())) {
+                        checkValueMember(top, child, out);
+                    } else {
                         checkField(child, out);
                     }
                 }
@@ -87,13 +90,27 @@ public final class CredentialByViewRule implements ModelRule {
         return false;
     }
 
+    /**
+     * A value object's member is a different finding: no generated route strips it, so its value is
+     * sent, and marking it {@code @secret} in place would refuse the routes that send it.
+     */
+    private static void checkValueMember(MetaData owner, MetaData field, List<ModelRuleFinding> out) {
+        // ADR-0039: resolving — the member is sent whichever declaration put the view on it.
+        boolean passwordView = field.getChildren(MetaView.class, true).stream()
+                .anyMatch(view -> PresentationView.SUBTYPE_PASSWORD.equals(view.getSubType()));
+        if (!passwordView || CredentialFields.isSecret(field)) return;
+        out.add(ModelRuleFinding.at(
+                ModelRuleFinding.WARN,
+                WARN_CREDENTIAL_BY_VIEW,
+                field,
+                "field \"" + field.getShortName() + "\" of value object \"" + owner.getShortName()
+                        + "\" uses view.password, but its value IS sent: a value object goes into an answer whole, "
+                        + "and view.password only masks the form input. Move the secret to the entity, as a field of "
+                        + "its own, and mark it @secret: true."));
+    }
+
     private static void checkField(MetaData field, List<ModelRuleFinding> out) {
-        if (!ownsPasswordView(field)) return;
-        // ADR-0039: resolving — @secret: true inherited via extends satisfies the check.
-        if (field.hasMetaAttr(MetaField.ATTR_SECRET, true)
-                && "true".equalsIgnoreCase(field.getMetaAttr(MetaField.ATTR_SECRET, true).getValueAsString())) {
-            return;
-        }
+        if (!ownsPasswordView(field) || CredentialFields.isSecret(field)) return;
         out.add(ModelRuleFinding.at(
                 ModelRuleFinding.WARN,
                 WARN_CREDENTIAL_BY_VIEW,

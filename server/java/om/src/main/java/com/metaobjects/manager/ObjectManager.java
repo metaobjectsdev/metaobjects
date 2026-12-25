@@ -169,7 +169,9 @@ public abstract class ObjectManager
 				return result;
 			} catch (java.sql.SQLException e) {
 				safeRollback(c, e);
-				throw new MetaDataException("Transaction failed: " + e.getMessage(), e);
+				// The driver's own text may quote the row it refused, so only the kind of error is named.
+				throw new MetaDataException("Transaction failed: " + e.getClass().getSimpleName()
+						+ ", SQLState " + e.getSQLState() + ", vendor code " + e.getErrorCode(), e);
 			} catch (RuntimeException e) {
 				safeRollback(c, e);
 				throw e;

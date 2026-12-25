@@ -854,9 +854,7 @@ public object KotlinGenUtil {
      * route and never written by a generated write route.
      */
     fun isCredentialField(field: MetaField<*>): Boolean =
-        resolvedBooleanAttr(field, MetaField.ATTR_SECRET) ||
-            field.getChildren(com.metaobjects.view.MetaView::class.java, true)
-                .any { it.subType == com.metaobjects.view.PresentationView.SUBTYPE_PASSWORD }
+        com.metaobjects.field.CredentialFields.isCredential(field)
 
     /**
      * #484 — the field names of a served report that are credentials. A report column is DERIVED from its

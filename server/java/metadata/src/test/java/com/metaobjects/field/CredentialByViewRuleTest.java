@@ -76,6 +76,28 @@ public class CredentialByViewRuleTest {
         assertTrue(d.message().contains("meta upgrade --apply"));
     }
 
+    /** A value object is sent whole, so its member's value IS sent: a different finding, with a different fix. */
+    @Test
+    public void saysAValueObjectsMemberIsSent() throws Exception {
+        ModelRulesCheck.Result result = run("""
+            {
+              "metadata.root": { "package": "acme::auth", "children": [
+                { "object.value": { "name": "Login", "children": [
+                  { "field.string": { "name": "password", "children": [ { "view.password": {} } ] } },
+                  { "field.string": { "name": "token", "@secret": true, "children": [ { "view.password": {} } ] } }
+                ] } }
+              ] }
+            }
+            """);
+        assertEquals(1, result.diagnostics().size());
+        Diagnostic d = result.diagnostics().get(0);
+        assertEquals("warn", d.severity().name().toLowerCase(Locale.ROOT));
+        assertEquals(CredentialByViewRule.WARN_CREDENTIAL_BY_VIEW, d.code());
+        assertEquals("field \"password\" of value object \"Login\" uses view.password, but its value IS sent: a value "
+            + "object goes into an answer whole, and view.password only masks the form input. Move the secret to the "
+            + "entity, as a field of its own, and mark it @secret: true.", d.message());
+    }
+
     @Test
     public void silentWhenFieldCarriesSecretTrue() throws Exception {
         ModelRulesCheck.Result result = run("""

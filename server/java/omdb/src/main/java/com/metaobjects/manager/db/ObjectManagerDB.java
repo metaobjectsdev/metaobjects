@@ -459,7 +459,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         checkTransaction(conn, false);
 
         if (log.isDebugEnabled()) {
-            log.debug("Loading object [" + mc + "] with reference [" + ref + "]");
+            log.debug("Loading object [" + mc + "] by reference");
         }
 
         try {
@@ -489,7 +489,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
             }
         } catch (SQLException e) {
             //log.error( "Unable to load object [" + mc + "] with reference [" + ref + "]: " + e.getMessage(), e );
-            throw new PersistenceException("Unable to load object [" + mc + "] with reference [" + ref + "]: " + e.getMessage(), e);
+            throw new PersistenceException("Unable to load object [" + mc + "] by reference: " + kindOf(e), e);
         }
     }
 
@@ -552,7 +552,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
                 throw new ObjectNotFoundException(obj); // cross-subtype (or absent) — refuse the write
             }
         } catch (SQLException e) {
-            throw new PersistenceException("Unable to verify subtype scope for [" + obj + "]: " + e.getMessage(), e);
+            throw new PersistenceException("Unable to verify subtype scope for an object of class [" + mc + "]: " + kindOf(e), e);
         }
     }
 
@@ -579,7 +579,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         checkTransaction(conn, true);
 
         if (log.isDebugEnabled()) {
-            log.debug("Deleting Objects of Class [" + mc + "] where [" + exp + "]");
+            log.debug("Deleting Objects of Class [" + mc + "]" + (exp == null ? "" : " by expression"));
         }
 
         //int failures = 0;
@@ -590,7 +590,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         } catch (SQLException e) {
             //log.error( "Unable to delete objects of class [" + mc.getName() + "] with expression [" + exp + "]: " + e.getMessage() );
             //if ( ++failures > 5 )
-            throw new PersistenceException("Unable to delete objects of class [" + mc.getName() + "] with expression [" + exp + "]: " + e.getMessage(), e);
+            throw new PersistenceException("Unable to delete objects of class [" + mc.getName() + "]: " + kindOf(e), e);
         }
 
         // Sleep on a delete failure
@@ -623,7 +623,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
             // Read the objects
             return getTypedDatabaseDriver().getCount(conn, mc, mapping, exp);
         } catch (SQLException e) {
-            throw new PersistenceException("Unable to get objects count of class [" + mc.getName() + "] with expression [" + exp + "]: " + e.getMessage(), e);
+            throw new PersistenceException("Unable to get objects count of class [" + mc.getName() + "]: " + kindOf(e), e);
         }
     }
 
@@ -666,7 +666,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
             //log.error( "Unable to load objects of class [" + mc.getName() + "]: " + e.getMessage() );
 
             //if ( ++failures > 5 )
-            throw new PersistenceException("Unable to get objects of class [" + mc.getName() + "] with options [" + options + "]: " + e.getMessage(), e);
+            throw new PersistenceException("Unable to get objects of class [" + mc.getName() + "]: " + kindOf(e), e);
         }
 
         // Sleep on a read failure
@@ -702,7 +702,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         checkTransaction(conn, false);
 
         if (log.isDebugEnabled()) {
-            log.debug("Loading object [" + o + "] of class [" + mc + "]");
+            log.debug("Loading object of class [" + mc + "]");
         }
 
         // Create the Expression for the Primary Keys (FR-017 TPH: AND the discriminator so a
@@ -723,7 +723,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
             resetObject(mc, o);
         } catch (SQLException e) {
             //log.error( "Unable to load object [" + o + "]: " + e.getMessage(), e );
-            throw new PersistenceException("Unable to load object [" + o + "]: " + e.getMessage(), e);
+            throw new PersistenceException("Unable to load object of class [" + mc + "]: " + kindOf(e), e);
         }
     }
 
@@ -757,18 +757,18 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         prePersistence(c, mc, obj, CREATE);
 
         if (log.isDebugEnabled()) {
-            log.debug("Adding object [" + obj + "] of class [" + mc + "]");
+            log.debug("Adding object of class [" + mc + "]");
         }
 
         try {
             if (!getTypedDatabaseDriver().create(conn, mc, mapping, obj)) {
-                throw new PersistenceException("Now rows created for object [" + obj + "] of class [" + mc + "]");
+                throw new PersistenceException("No rows created for object of class [" + mc + "]");
             }
 
             postPersistence(c, mc, obj, CREATE);
         } catch (SQLException e) {
             //log.error( "Unable to add object of class [" + mc + "]: " + e.getMessage() );
-            throw new PersistenceException("Unable to add object of class [" + mc + "]:" + e.getMessage(), e);
+            throw new PersistenceException("Unable to add object of class [" + mc + "]: " + kindOf(e), e);
         }
     }
 
@@ -811,7 +811,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         }
 
         if (log.isDebugEnabled()) {
-            log.debug("Updating object [" + obj + "] of class [" + mc + "]");
+            log.debug("Updating object of class [" + mc + "]");
         }
 
         // Run the pre-peristence methods
@@ -855,7 +855,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
             postPersistence(c, mc, obj, UPDATE);
         } catch (SQLException e) {
             //log.error( "Unable to update object of class [" + mc + "]: " + e.getMessage() );
-            throw new PersistenceException("Unable to update object [" + obj + "] of class [" + mc + "]: " + e.getMessage(), e);
+            throw new PersistenceException("Unable to update object of class [" + mc + "]: " + kindOf(e), e);
         }
     }
 
@@ -873,7 +873,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         requireNotReport(mc, "deleteObject");
 
         if (!isDeleteableClass(mc)) {
-            throw new PersistenceException("Object [" + obj + "] of class [" + mc + "] is not deleteable");
+            throw new PersistenceException("Object of class [" + mc + "] is not deleteable");
         }
 
         //verifyObjectManager( obj );
@@ -900,7 +900,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         prePersistence(c, mc, obj, DELETE);
 
         if (log.isDebugEnabled()) {
-            log.debug("Deleting object [" + obj + "] of class [" + mc + "]");
+            log.debug("Deleting object of class [" + mc + "]");
         }
 
         try {
@@ -926,7 +926,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
             postPersistence(c, mc, obj, DELETE);
         } catch (SQLException e) {
             //log.error( "Unable to delete object of class [" + mc + "]: " + e.getMessage() );
-            throw new PersistenceException("Unable to delete object [" + obj + "] of class [" + mc + "]: " + e.getMessage(), e);
+            throw new PersistenceException("Unable to delete object of class [" + mc + "]: " + kindOf(e), e);
         }
     }
 
@@ -1031,6 +1031,19 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         return s;
     }
 
+    /**
+     * What a log line or an exception message says of a failed statement: the kind of error, never the
+     * driver's own text. A database quotes the row it refused ({@code Key (email)=(a@b.c) already
+     * exists}), and a row may hold a credential. The driver's exception stays the cause.
+     */
+    static String kindOf(SQLException e) {
+        return e.getClass().getSimpleName() + ", SQLState " + e.getSQLState() + ", vendor code " + e.getErrorCode();
+    }
+
+    private static int countOf(Collection<?> arguments) {
+        return arguments == null ? 0 : arguments.size();
+    }
+
     @Override
     public int execute(ObjectConnection c, String query, Collection<?> arguments) throws MetaDataException {
         Connection conn = (Connection) c.getDatastoreConnection();
@@ -1043,7 +1056,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
 
             try {
                 if (log.isDebugEnabled()) {
-                    log.debug("SQL (" + conn.hashCode() + ") - execute: [" + query + " " + arguments + "]");
+                    log.debug("SQL (" + conn.hashCode() + ") - execute: [" + query + "] with " + countOf(arguments) + " argument(s)");
                 }
 
                 return s.executeUpdate();
@@ -1051,7 +1064,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
                 s.close();
             }
         } catch (SQLException e) {
-            log.error("Unable to execute object query [" + query + "]: " + e.getMessage());
+            log.error("Unable to execute object query [" + query + "]: " + kindOf(e));
             throw new MetaDataException("Unable to execute object query [" + query + "]", e);
         }
     }
@@ -1127,7 +1140,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
 
             try {
                 if (log.isDebugEnabled()) {
-                    log.debug("SQL (" + conn.hashCode() + ") - executeQuery: [" + query + " " + arguments + "]");
+                    log.debug("SQL (" + conn.hashCode() + ") - executeQuery: [" + query + "] with " + countOf(arguments) + " argument(s)");
                 }
 
                 ResultSet rs = s.executeQuery();
@@ -1165,8 +1178,8 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
                 s.close();
             }
         } catch (SQLException e) {
-            log.error("Unable to execute object query [" + query + " (" + arguments + ")]: " + e.getMessage());
-            throw new MetaDataException("Unable to execute object query [" + query + " (" + arguments + ")]: " + e.getMessage(), e);
+            log.error("Unable to execute object query [" + query + "]: " + kindOf(e));
+            throw new MetaDataException("Unable to execute object query [" + query + "]: " + kindOf(e), e);
         }
     }
 
@@ -1201,7 +1214,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
                 createObjectsBatchFallback(c, mc, mapping, objects);
             }
         } catch (SQLException e) {
-            throw new PersistenceException("Unable to bulk create objects of class [" + mc + "]: " + e.getMessage(), e);
+            throw new PersistenceException("Unable to bulk create objects of class [" + mc + "]: " + kindOf(e), e);
         }
     }
     
@@ -1235,7 +1248,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
                 }
             }
         } catch (SQLException e) {
-            throw new PersistenceException("Unable to bulk update objects of class [" + mc + "]: " + e.getMessage(), e);
+            throw new PersistenceException("Unable to bulk update objects of class [" + mc + "]: " + kindOf(e), e);
         }
     }
     
@@ -1274,7 +1287,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
                 prePersistence(c, mc, obj, CREATE);
 
                 if (!getTypedDatabaseDriver().create(conn, mc, mapping, obj)) {
-                    throw new PersistenceException("No rows created for object [" + obj + "] of class [" + mc + "]");
+                    throw new PersistenceException("No rows created for object of class [" + mc + "]");
                 }
 
                 postPersistence(c, mc, obj, CREATE);
