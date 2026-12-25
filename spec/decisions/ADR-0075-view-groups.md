@@ -8,7 +8,8 @@ Rust) under metamodel `1.4` (`metamodelVersion` stays `"1.4"`, already claimed o
 This record covers the vocabulary (`group.views` with `@views`, and `validator.*` admitted under
 `view.*`), the load checks, the two authoring advisories, the default-resolution helper
 `groupViews(object, name)`, and the names kept free for applications. Generator, form, grid,
-record, route enforcement and further entry kinds land in follow-up changes.
+record, and route enforcement land in follow-up changes. Entry kinds (relationships, sections,
+actions and places) and `@confirm` / `@opens` are in this record's scope.
 
 ## Context
 
