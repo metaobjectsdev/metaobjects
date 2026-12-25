@@ -1,0 +1,43 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "group.views": { "name": "selfLoop", "@views": ["id", "selfLoop"] } },
+            { "group.views": { "name": "ringA", "@views": ["ringB"] } },
+            { "group.views": { "name": "ringB", "@views": ["ringA"] } },
+            { "group.views": { "name": "entry", "@views": ["cycleX"] } },
+            { "group.views": { "name": "cycleX", "@views": ["cycleY"] } },
+            { "group.views": { "name": "cycleY", "@views": ["cycleX"] } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Base",
+          "abstract": true,
+          "children": [
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "group.views": { "name": "g1", "@views": ["g2"] } },
+            { "group.views": { "name": "g2", "@views": ["id"] } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Child",
+          "extends": "Base",
+          "children": [
+            { "group.views": { "name": "g2", "@views": ["g1"] } }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "family": "place",
+  "sections": [
+    {
+      "typeSubType": "place.page",
+      "description": "A hand-written screen (a place a person can be) or a step, tab or pop-up inside another place.",
+      "hasOwner": true,
+      "owner": "metaobjects-screens",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": true,
+      "rules": "Lives at the document root or nested inside another `place.page` (a step). Written as `place` via the default subtype. `@title` (from `metaobjects-documentation`) is its label. `@opens` lists the places this place leads to (each a written place name or a derived place `<Object>.<group>`). Every entry in `@opens` must resolve to a written place or a derived place of a drawn (concrete, stored) object, else ERR_PLACE_UNRESOLVED. A nested `place` is a step of its parent; the parent opens its first step for free. Core keeps `page.*` free for applications.",
+      "hasWhenToUse": true,
+      "whenToUse": "To put a hand-written page, board or guided step onto the application's map of screens and state which places it opens, without describing what the page draws inside.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "opens",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-screens",
+          "description": "Ordered list of places this place leads to (each a written place name or a derived place `<Object>.<group>`)."
+        }
+      ],
+      "hasChildren": true,
+      "children": [
+        "`place.*` — 0..*"
+      ],
+      "hasParents": false
+    }
+  ]
+}

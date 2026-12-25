@@ -92,9 +92,7 @@
                 "name": "list",
                 "@views": [
                   "missingField",
-                  "status.noSuchView",
-                  "customer",
-                  "stamps"
+                  "status.noSuchView"
                 ]
               }
             }

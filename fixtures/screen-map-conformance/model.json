@@ -1,0 +1,243 @@
+{
+  "metadata.root": {
+    "package": "shop",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Tracked",
+          "abstract": true,
+          "children": [
+            {
+              "field.long": {
+                "name": "id",
+                "children": [
+                  { "view.text": { "name": "plain" } },
+                  { "view.hotlink": { "name": "link" } }
+                ]
+              }
+            },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Note",
+          "children": [
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.string": { "name": "body" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Customer",
+          "extends": "Tracked",
+          "children": [
+            { "source.rdb": { "@table": "customers" } },
+            { "field.string": { "name": "name", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Order",
+          "extends": "Tracked",
+          "children": [
+            { "source.rdb": { "@table": "orders" } },
+            {
+              "field.long": {
+                "name": "customerId",
+                "children": [
+                  { "view.hotlink": { "name": "customerLink" } }
+                ]
+              }
+            },
+            { "identity.reference": { "name": "fkCustomer", "@fields": ["customerId"], "@references": "Customer" } },
+            { "relationship.association": { "name": "customer", "@objectRef": "Customer", "@cardinality": "one" } },
+            {
+              "field.string": {
+                "name": "orderNumber",
+                "@required": true,
+                "children": [
+                  { "view.hotlink": { "name": "open", "@opens": "view" } }
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "email",
+                "children": [
+                  { "view.hotlink": { "name": "customer", "@opens": "customer" } }
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "externalUrl",
+                "children": [
+                  { "view.hotlink": { "name": "ext" } }
+                ]
+              }
+            },
+            {
+              "field.enum": {
+                "name": "status",
+                "@values": ["draft", "cancelled"],
+                "@default": "draft",
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "cancel",
+                      "@from": ["draft"],
+                      "@to": "cancelled",
+                      "@opens": "Order.list"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "stamps",
+                "@views": ["id"]
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@title": "Orders",
+                "@views": ["id", "id.link", "orderNumber.open", "customerId", "email.customer", "externalUrl", "importOrders"]
+              }
+            },
+            {
+              "group.views": {
+                "name": "brief",
+                "extends": "Order.list",
+                "@title": "Brief orders",
+                "@views": ["id", "orderNumber.open", "extras"]
+              }
+            },
+            {
+              "group.views": {
+                "name": "extras",
+                "@views": ["customer", "importOrders", "refund"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ArchiveOrderInput",
+          "children": [
+            { "field.long": { "name": "id", "extends": "Order.id" } }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "OrderSummary",
+          "children": [
+            { "source.rdb": { "@kind": "view", "@view": "v_order_summary" } },
+            { "field.long": { "name": "id", "extends": "Order.id" } },
+            { "identity.primary": { "name": "pk", "extends": "Order.pk" } },
+            {
+              "field.string": {
+                "name": "customerName",
+                "children": [
+                  { "origin.passthrough": { "@from": "Customer.name", "@via": "Order.customer" } },
+                  { "view.hotlink": { "name": "link" } }
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": ["id", "customerName", "create"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "ShopApi",
+          "children": [
+            {
+              "operation.command": {
+                "name": "archiveOrder",
+                "@inputRef": "ArchiveOrderInput",
+                "@opens": "today"
+              }
+            },
+            {
+              "operation.command": {
+                "name": "syncOrders",
+                "@objectRef": "Order",
+                "@opens": "today"
+              }
+            },
+            {
+              "operation.command": {
+                "name": "refund",
+                "@inputRef": "ArchiveOrderInput",
+                "@opens": "customer"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "place.page": {
+          "name": "create",
+          "@title": "Create"
+        }
+      },
+      {
+        "place.page": {
+          "name": "today",
+          "@title": "Today",
+          "@opens": ["Order.list", "Order.brief", "OrderSummary.list", "importOrders"]
+        }
+      },
+      {
+        "place.page": {
+          "name": "customer",
+          "@title": "Customer",
+          "@opens": ["Order.list"]
+        }
+      },
+      {
+        "place.page": {
+          "name": "importOrders",
+          "@title": "Import orders",
+          "children": [
+            {
+              "place.page": {
+                "name": "importUpload",
+                "@title": "Choose a file",
+                "@opens": ["importCheck"]
+              }
+            },
+            {
+              "place.page": {
+                "name": "importCheck",
+                "@title": "Check the rows",
+                "@opens": ["importUpload", "importDone"]
+              }
+            },
+            {
+              "place.page": {
+                "name": "importDone",
+                "@title": "Done",
+                "@opens": ["Order.list"]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

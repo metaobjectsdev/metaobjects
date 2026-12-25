@@ -1,0 +1,45 @@
+{
+  "errors": [
+    {
+      "code": "ERR_GROUP_NESTING_CYCLE",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[2]['group.views']"
+      }
+    },
+    {
+      "code": "ERR_GROUP_NESTING_CYCLE",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[3]['group.views']"
+      }
+    },
+    {
+      "code": "ERR_GROUP_NESTING_CYCLE",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[6]['group.views']"
+      }
+    },
+    {
+      "code": "ERR_GROUP_NESTING_CYCLE",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[2]['object.entity']"
+      }
+    }
+  ],
+  "warnings": []
+}
