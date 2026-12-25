@@ -275,11 +275,10 @@ export interface ColumnsFileRenderOpts {
   componentMap?: string | undefined;
   /**
    * The application's shared screens module (`defineScreens({ draw, ... })`, exporting
-   * `screens`), or `true` to rely on `<ScreensProvider>` / `draw` prop without importing a
-   * module. When a module specifier is given, each grid gets a `<Entity><Grid>DataGrid`
+   * `screens`). When a module specifier is given, each grid gets a `<Entity><Grid>DataGrid`
    * component that forwards `screens.draw`.
    */
-  screens?: string | boolean | undefined;
+  screens?: string | undefined;
 }
 
 /** The grid columns module for `entity`, as a file. */
@@ -323,7 +322,7 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
   const ui = opts.componentMap === undefined
     ? undefined
     : w.use("components", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.componentMap, ctx.extStyle), "ui");
-  const appScreens = typeof opts.screens === "string"
+  const appScreens = opts.screens !== undefined
     ? w.use("screens", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.screens, ctx.extStyle), "appScreens")
     : undefined;
 

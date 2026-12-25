@@ -224,47 +224,149 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
           </span>
         )}
       </div>
-      <div className="metaobjects-field-array" key="syllabus">
-        <span className="metaobjects-field-array-label">Syllabus</span>
-        {syllabusArray.fields.map((item, index) => (
-          <fieldset className="metaobjects-fieldset" key={item.id}>
-            <legend className="metaobjects-fieldset-legend">Syllabus Section {index + 1}</legend>
-            <div className="metaobjects-field" key="syllabus.${index}.heading">
-              <label className="metaobjects-field-label">Heading</label>
-              <input className="metaobjects-field-input" {...form.register(`syllabus.${index}.heading`)} />
+      {(() => {
+        const customDraw = resolveDraw(draw, "object", "form");
+        if (customDraw !== undefined) {
+          return (
+            <div className="metaobjects-field" key="syllabus">
+              <label className="metaobjects-field-label">Syllabus</label>
+              <Controller name={"syllabus" as never} control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "syllabus", view: "object", name: f.name, label: "Syllabus", readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
             </div>
-            <div className="metaobjects-field" key="syllabus.${index}.summary">
-              <label className="metaobjects-field-label">Summary</label>
-              <input className="metaobjects-field-input" {...form.register(`syllabus.${index}.summary`)} />
-            </div>
-            <div className="metaobjects-field" key="syllabus.${index}.orderIndex">
-              <label className="metaobjects-field-label">Order Index</label>
-              <input className="metaobjects-field-input" type="number" {...form.register(`syllabus.${index}.orderIndex`, { setValueAs: numberValueAs(false) })} />
-            </div>
-            <button type="button" className="metaobjects-field-array-remove" onClick={() => syllabusArray.remove(index)}>
-              Remove
+          );
+        }
+        return (
+          <div className="metaobjects-field-array" key="syllabus">
+            <span className="metaobjects-field-array-label">Syllabus</span>
+            {syllabusArray.fields.map((item, index) => (
+              <fieldset className="metaobjects-fieldset" key={item.id}>
+                <legend className="metaobjects-fieldset-legend">Syllabus Section {index + 1}</legend>
+                <div className="metaobjects-field" key="syllabus.${index}.heading">
+                  <label className="metaobjects-field-label">Heading</label>
+                  {(() => {
+                    const customDraw = resolveDraw(draw, "text", "form");
+                    if (customDraw !== undefined) {
+                      return (
+                        <Controller name={`syllabus.${index}.heading` as never} control={form.control} render={({ field: f }) => (
+                          <>{customDraw(f.value, { surface: "form", field: `syllabus.${index}.heading`, view: "text", name: f.name, label: "Heading", readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+                        )} />
+                      );
+                    }
+                    return (
+                      <input className="metaobjects-field-input" {...form.register(`syllabus.${index}.heading`)} />
+                    );
+                  })()}
+                </div>
+                <div className="metaobjects-field" key="syllabus.${index}.summary">
+                  <label className="metaobjects-field-label">Summary</label>
+                  {(() => {
+                    const customDraw = resolveDraw(draw, "text", "form");
+                    if (customDraw !== undefined) {
+                      return (
+                        <Controller name={`syllabus.${index}.summary` as never} control={form.control} render={({ field: f }) => (
+                          <>{customDraw(f.value, { surface: "form", field: `syllabus.${index}.summary`, view: "text", name: f.name, label: "Summary", readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+                        )} />
+                      );
+                    }
+                    return (
+                      <input className="metaobjects-field-input" {...form.register(`syllabus.${index}.summary`)} />
+                    );
+                  })()}
+                </div>
+                <div className="metaobjects-field" key="syllabus.${index}.orderIndex">
+                  <label className="metaobjects-field-label">Order Index</label>
+                  {(() => {
+                    const customDraw = resolveDraw(draw, "number", "form");
+                    if (customDraw !== undefined) {
+                      return (
+                        <Controller name={`syllabus.${index}.orderIndex` as never} control={form.control} render={({ field: f }) => (
+                          <>{customDraw(f.value, { surface: "form", field: `syllabus.${index}.orderIndex`, view: "number", name: f.name, label: "Order Index", readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+                        )} />
+                      );
+                    }
+                    return (
+                      <input className="metaobjects-field-input" type="number" {...form.register(`syllabus.${index}.orderIndex`, { setValueAs: numberValueAs(false) })} />
+                    );
+                  })()}
+                </div>
+                <button type="button" className="metaobjects-field-array-remove" onClick={() => syllabusArray.remove(index)}>
+                  Remove
+                </button>
+              </fieldset>
+            ))}
+            <button type="button" className="metaobjects-field-array-add" onClick={() => syllabusArray.append({} as never)}>
+              Add Syllabus Section
             </button>
+          </div>
+        );
+      })()}
+      {(() => {
+        const customDraw = resolveDraw(draw, "object", "form");
+        if (customDraw !== undefined) {
+          return (
+            <div className="metaobjects-field" key="instructorProfile">
+              <label className="metaobjects-field-label">Instructor Profile</label>
+              <Controller name={"instructorProfile" as never} control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "instructorProfile", view: "object", name: f.name, label: "Instructor Profile", readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            </div>
+          );
+        }
+        return (
+          <fieldset className="metaobjects-fieldset" key="instructorProfile">
+            <legend className="metaobjects-fieldset-legend">Instructor Profile</legend>
+            <div className="metaobjects-field" key="instructorProfile.displayName">
+              <label className="metaobjects-field-label">Display Name</label>
+              {(() => {
+                const customDraw = resolveDraw(draw, "text", "form");
+                if (customDraw !== undefined) {
+                  return (
+                    <Controller name={"instructorProfile.displayName" as never} control={form.control} render={({ field: f }) => (
+                      <>{customDraw(f.value, { surface: "form", field: "instructorProfile.displayName", view: "text", name: f.name, label: "Display Name", readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+                    )} />
+                  );
+                }
+                return (
+                  <input className="metaobjects-field-input" {...form.register("instructorProfile.displayName")} />
+                );
+              })()}
+            </div>
+            <div className="metaobjects-field" key="instructorProfile.bio">
+              <label className="metaobjects-field-label">Bio</label>
+              {(() => {
+                const customDraw = resolveDraw(draw, "text", "form");
+                if (customDraw !== undefined) {
+                  return (
+                    <Controller name={"instructorProfile.bio" as never} control={form.control} render={({ field: f }) => (
+                      <>{customDraw(f.value, { surface: "form", field: "instructorProfile.bio", view: "text", name: f.name, label: "Bio", readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+                    )} />
+                  );
+                }
+                return (
+                  <input className="metaobjects-field-input" {...form.register("instructorProfile.bio")} />
+                );
+              })()}
+            </div>
+            <div className="metaobjects-field" key="instructorProfile.credentialsSummary">
+              <label className="metaobjects-field-label">Credentials Summary</label>
+              {(() => {
+                const customDraw = resolveDraw(draw, "text", "form");
+                if (customDraw !== undefined) {
+                  return (
+                    <Controller name={"instructorProfile.credentialsSummary" as never} control={form.control} render={({ field: f }) => (
+                      <>{customDraw(f.value, { surface: "form", field: "instructorProfile.credentialsSummary", view: "text", name: f.name, label: "Credentials Summary", readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+                    )} />
+                  );
+                }
+                return (
+                  <input className="metaobjects-field-input" {...form.register("instructorProfile.credentialsSummary")} />
+                );
+              })()}
+            </div>
           </fieldset>
-        ))}
-        <button type="button" className="metaobjects-field-array-add" onClick={() => syllabusArray.append({} as never)}>
-          Add Syllabus Section
-        </button>
-      </div>
-      <fieldset className="metaobjects-fieldset" key="instructorProfile">
-        <legend className="metaobjects-fieldset-legend">Instructor Profile</legend>
-        <div className="metaobjects-field" key="instructorProfile.displayName">
-          <label className="metaobjects-field-label">Display Name</label>
-          <input className="metaobjects-field-input" {...form.register("instructorProfile.displayName")} />
-        </div>
-        <div className="metaobjects-field" key="instructorProfile.bio">
-          <label className="metaobjects-field-label">Bio</label>
-          <input className="metaobjects-field-input" {...form.register("instructorProfile.bio")} />
-        </div>
-        <div className="metaobjects-field" key="instructorProfile.credentialsSummary">
-          <label className="metaobjects-field-label">Credentials Summary</label>
-          <input className="metaobjects-field-input" {...form.register("instructorProfile.credentialsSummary")} />
-        </div>
-      </fieldset>
+        );
+      })()}
       <div className="metaobjects-form-actions">
         <button className="metaobjects-form-submit" type="submit" disabled={form.formState.isSubmitting}>
           {props.submitLabel ?? "Submit"}

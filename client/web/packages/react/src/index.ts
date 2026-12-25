@@ -2,6 +2,8 @@
 export {
   useEntityForm,
   numberValueAs,
+  booleanValueAs,
+  arrayValueAs,
   type EntityFieldMeta,
   type EntityMeta,
   type BoundInputProps,

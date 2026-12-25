@@ -15,12 +15,6 @@ export interface RecordAdminOpts {
    * the output root. Give `formFile()` and `tanstackGrid()` the same map.
    */
   componentMap?: string;
-  /**
-   * The app's shared screens module (`defineScreens({ draw, ... })`, exporting `screens`).
-   * Set, forwards `screens.draw` to the grid and form. Give `formFile()` and `tanstackGrid()`
-   * the same `screens` option.
-   */
-  screens?: string | boolean;
 }
 
 /**
@@ -45,10 +39,7 @@ export const recordAdmin = function recordAdmin(opts?: RecordAdminOpts): Generat
       return {
         path: entityOutputPath(ctx.renderContext.outputLayout, effectivePackage(entity), `${entity.name}.admin.tsx`),
         content: withClientDirective(
-          renderAdminScreenFile(entity, ctx.renderContext, {
-            componentMap: opts?.componentMap,
-            screens: opts?.screens,
-          }),
+        renderAdminScreenFile(entity, ctx.renderContext, { componentMap: opts?.componentMap }),
           ctx.renderContext.clientDirective,
         ),
       };

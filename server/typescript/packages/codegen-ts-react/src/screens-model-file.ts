@@ -5,8 +5,6 @@ import { renderScreensModelFile } from "./templates/screens-model-file.js";
 export interface ScreensModelFileOpts {
   filter?: (entity: MetaObject) => boolean;
   target?: string;
-  /** Output file path relative to the target outDir. Default: `"screens-model.ts"`. */
-  filename?: string;
 }
 
 /**
@@ -18,7 +16,6 @@ export interface ScreensModelFileOpts {
  */
 export const screensModelFile = function screensModelFile(opts?: ScreensModelFileOpts): Generator {
   const userFilter = opts?.filter ?? (() => true);
-  const filename = opts?.filename ?? "screens-model.ts";
   const generator: Generator = {
     name: "screens-model",
     provides: { uiTier: true },
@@ -27,8 +24,8 @@ export const screensModelFile = function screensModelFile(opts?: ScreensModelFil
       const matched = ctx.entities.filter((e) => ctx.matches(e));
       return [
         {
-          path: filename,
-          content: renderScreensModelFile(matched),
+          path: "screens-model.ts",
+          content: renderScreensModelFile(matched, ctx.loadedRoot),
         },
       ];
     },

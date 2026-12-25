@@ -78,7 +78,7 @@ export const tanstackGeneratorRegistry: Record<string, GeneratorRegistryEntry> =
     tier: "native",
     factory: () => recordAdmin(),
     factoryExport: "recordAdmin",
-    options: "filter?, target?, componentMap?, screens?",
+    options: "filter?, target?, componentMap?",
     framework: "tanstack",
     // The screen imports the four sibling files these generators emit.
     requires: ["entity", "form", "grid", "grid-hook", "hooks"],

@@ -31,7 +31,7 @@
 // the plain markup.
 
 import { arr, call, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
-import { MetaField, MetaObject, MetaView } from "@metaobjectsdev/metadata";
+import { MetaField, MetaObject, MetaRoot, MetaView } from "@metaobjectsdev/metadata";
 import {
   IDENTITY_SUBTYPE_PRIMARY,
   IDENTITY_ATTR_FIELDS,
@@ -187,6 +187,23 @@ function numberOptions(w: TsWriter, isEdit: string): string {
   return `{ setValueAs: ${w.use("numberValueAs", "@metaobjectsdev/react")}(${isEdit}) }`;
 }
 
+/** The `register` options for a text fallback of an undrawn app-owned view on a boolean or scalar array. */
+function appViewTextFallbackOptions(w: TsWriter, field: MetaField, isEdit: string): string | undefined {
+  if (submitsNumber(field)) return numberOptions(w, isEdit);
+  if (field.resolvedIsArray()) {
+    const elemType = numericInputControl(field.subType)?.htmlType === "number"
+      ? '"number"'
+      : field.subType === FIELD_SUBTYPE_BOOLEAN
+        ? '"boolean"'
+        : undefined;
+    return `{ setValueAs: ${w.use("arrayValueAs", "@metaobjectsdev/react")}(${isEdit}${elemType ? `, ${elemType}` : ""}) }`;
+  }
+  if (field.subType === FIELD_SUBTYPE_BOOLEAN) {
+    return `{ setValueAs: ${w.use("booleanValueAs", "@metaobjectsdev/react")}(${isEdit}) }`;
+  }
+  return undefined;
+}
+
 /** A stable, identifier-safe useFieldArray hook variable for a static path. */
 function arrayHookVar(path: string): string {
   return `${path.replace(/[^A-Za-z0-9]+/g, "_")}Array`;
@@ -221,14 +238,61 @@ function pathAttr(path: string, dynamic: boolean): string {
   return dynamic ? `{\`${path}\`}` : str(path);
 }
 
+/** Wrap a nested field control in a `resolveDraw(draw, drawKey, "form")` check when `useDraw` is active. */
+function writeNestedDrawBranch(
+  w: TsWriter,
+  field: MetaField,
+  path: string,
+  dynamic: boolean,
+  label: string,
+  editable: boolean,
+  wrapLabeled: boolean,
+  ui: string | undefined,
+  writeFallback: (w: TsWriter) => void,
+): void {
+  const resolveDraw = w.use("resolveDraw", "@metaobjectsdev/runtime-web");
+  const controller = w.use("Controller", "react-hook-form");
+  const drawKey =
+    viewForContext(field, VIEW_CONTEXT_FORM)?.subType ??
+    (field.subType === FIELD_SUBTYPE_OBJECT ? FIELD_SUBTYPE_OBJECT : inferViewKind(field, VIEW_CONTEXT_FORM));
+  const pathExpr = registerArg(path, dynamic);
+  const recordExpr = editable ? "props.defaultValues as Readonly<Record<string, unknown>> | undefined" : "undefined";
+  const writeController = () => {
+    w.block(`<${controller} name={${pathExpr} as never} control={form.control} render={({ field: f }) => (`, () => {
+      w.line(`<>{customDraw(f.value, { surface: "form", field: ${pathExpr}, view: ${str(drawKey)}, name: f.name, label: ${str(label)}, readOnly: false, record: ${recordExpr}, onChange: f.onChange, onBlur: f.onBlur })}</>`);
+    }, ")} />");
+  };
+  w.block("{(() => {", () => {
+    w.line(`const customDraw = ${resolveDraw}(draw, ${str(drawKey)}, "form");`);
+    w.block("if (customDraw !== undefined) {", () => {
+      w.block("return (", () => {
+        if (!wrapLabeled) {
+          writeController();
+        } else if (ui !== undefined) {
+          w.block(`<${ui}.Field key=${str(path)} name=${pathAttr(path, dynamic)} label=${str(label)}>`, writeController, `</${ui}.Field>`);
+        } else {
+          w.block(`<div className="metaobjects-field" key=${str(path)}>`, () => {
+            w.line(`<label className="metaobjects-field-label">${label}</label>`);
+            writeController();
+          }, "</div>");
+        }
+      }, ");");
+    }, "}");
+    w.block("return (", () => {
+      writeFallback(w);
+    }, ");");
+  }, "})()}");
+}
+
 /**
  * Render one NESTED field inside a value-object sub-form. Dispatches on subtype:
  *  - a resolvable `field.object` (single) → a nested <fieldset> recursing into
- *    the value object's fields;
+ *    the value object's fields (or a custom `draw` Controller when drawn);
  *  - a resolvable `field.object` array → a useFieldArray repeatable group (when
  *    the path is static) or a degraded element-shape fieldset + TODO (when the
- *    path is already inside an array element, i.e. dynamic);
- *  - anything else → a single <input> bound via a nested react-hook-form path.
+ *    path is already inside an array element, i.e. dynamic), consulting `draw` first;
+ *  - anything else → a single <input> bound via a nested react-hook-form path (consulting
+ *    `draw` first when `useDraw` is active).
  */
 function renderNestedField(
   field: MetaField,
@@ -238,28 +302,50 @@ function renderNestedField(
   visited: Set<string>,
   depth: number,
   ui: string | undefined,
+  editable: boolean,
+  useDraw: boolean,
 ): FieldRender {
   const vo = resolveValueObject(field, ctx);
   const label = humanize(field.name);
   if (vo === undefined) {
     // Scalar / enum / unresolved object → a single bound input.
+    const view = viewForContext(field, VIEW_CONTEXT_FORM);
+    const appOwned = view !== undefined && isAppOwnedView(view.subType);
     const numeric = numericInputControl(field.subType);
-    const htmlType = numeric?.htmlType ?? htmlTypeForSubType(field.subType);
-    const typeAttr =
-      (htmlType !== undefined ? ` type=${str(htmlType)}` : "") +
-      (numeric?.step !== undefined ? ` step=${str(numeric.step)}` : "") +
-      (numeric?.inputMode !== undefined ? ` inputMode=${str(numeric.inputMode)}` : "");
+    const htmlType = appOwned ? undefined : (numeric?.htmlType ?? htmlTypeForSubType(field.subType));
+    const typeAttr = appOwned
+      ? ""
+      : (htmlType !== undefined ? ` type=${str(htmlType)}` : "") +
+        (numeric?.step !== undefined ? ` step=${str(numeric.step)}` : "") +
+        (numeric?.inputMode !== undefined ? ` inputMode=${str(numeric.inputMode)}` : "");
     // A nested blank is dropped from the object: the blank normalizer reads top-level keys only.
-    const registerOpts = (w: TsWriter): string => submitsNumber(field) ? `, ${numberOptions(w, "false")}` : "";
+    const registerOpts = (w: TsWriter): string => {
+      if (appOwned) {
+        const opts = appViewTextFallbackOptions(w, field, "false");
+        return opts !== undefined ? `, ${opts}` : "";
+      }
+      return submitsNumber(field) ? `, ${numberOptions(w, "false")}` : "";
+    };
+    const writeDefaultInput = (w: TsWriter): void => {
+      if (ui !== undefined) {
+        if (!appOwned && field.subType === FIELD_SUBTYPE_BOOLEAN) {
+          w.line(`<${ui}.Checkbox {...form.register(${registerArg(path, dynamic)})} aria-label=${str(label)} />`);
+          return;
+        }
+        w.line(`<${ui}.TextInput {...form.register(${registerArg(path, dynamic)}${registerOpts(w)})} aria-label=${str(label)}${typeAttr} />`);
+        return;
+      }
+      w.line(`<input className="metaobjects-field-input"${typeAttr} {...form.register(${registerArg(path, dynamic)}${registerOpts(w)})} />`);
+    };
     if (ui !== undefined) {
       return {
         write: (w) =>
           w.block(`<${ui}.Field key=${str(path)} name=${pathAttr(path, dynamic)} label=${str(label)}>`, () => {
-            if (field.subType === FIELD_SUBTYPE_BOOLEAN) {
-              w.line(`<${ui}.Checkbox {...form.register(${registerArg(path, dynamic)})} aria-label=${str(label)} />`);
+            if (!useDraw) {
+              writeDefaultInput(w);
               return;
             }
-            w.line(`<${ui}.TextInput {...form.register(${registerArg(path, dynamic)}${registerOpts(w)})} aria-label=${str(label)}${typeAttr} />`);
+            writeNestedDrawBranch(w, field, path, dynamic, label, editable, false, ui, writeDefaultInput);
           }, `</${ui}.Field>`),
         hooks: [],
       };
@@ -268,7 +354,11 @@ function renderNestedField(
       write: (w) =>
         w.block(`<div className="metaobjects-field" key=${str(path)}>`, () => {
           w.line(`<label className="metaobjects-field-label">${label}</label>`);
-          w.line(`<input className="metaobjects-field-input"${typeAttr} {...form.register(${registerArg(path, dynamic)}${registerOpts(w)})} />`);
+          if (!useDraw) {
+            writeDefaultInput(w);
+            return;
+          }
+          writeNestedDrawBranch(w, field, path, dynamic, label, editable, false, ui, writeDefaultInput);
         }, "</div>"),
       hooks: [],
     };
@@ -276,12 +366,19 @@ function renderNestedField(
 
   const voKey = vo.fqn();
   if (visited.has(voKey) || depth >= MAX_VO_DEPTH) {
-    // Cycle or too deep — emit a labeled shell + TODO instead of a flat input.
+    // Cycle or too deep — emit a labeled shell + TODO instead of a flat input (still consulting `draw` when active).
+    const writeFallback = (w: TsWriter) =>
+      writeFieldset(w, path, label, () =>
+        w.line(`{/* TODO(#95): nested value object ${vo.name} not expanded (recursion guard). Author this sub-form by hand. */}`),
+      ui);
     return {
-      write: (w) =>
-        writeFieldset(w, path, label, () =>
-          w.line(`{/* TODO(#95): nested value object ${vo.name} not expanded (recursion guard). Author this sub-form by hand. */}`),
-        ui),
+      write: (w) => {
+        if (!useDraw) {
+          writeFallback(w);
+          return;
+        }
+        writeNestedDrawBranch(w, field, path, dynamic, label, editable, true, ui, writeFallback);
+      },
       hooks: [],
     };
   }
@@ -289,12 +386,22 @@ function renderNestedField(
   nextVisited.add(voKey);
 
   if (!field.resolvedIsArray()) {
-    // Single nested value object → a fieldset recursing into its fields.
-    const inner = vo.fields().map((sub) => renderNestedField(sub, `${path}.${sub.name}`, dynamic, ctx, nextVisited, depth + 1, ui));
-    return {
-      write: (w) => writeFieldset(w, path, label, () => {
+    // Single nested value object → a fieldset recursing into its fields (or a custom `draw` Controller when drawn).
+    const inner = vo.fields().map((sub) =>
+      renderNestedField(sub, `${path}.${sub.name}`, dynamic, ctx, nextVisited, depth + 1, ui, editable, useDraw),
+    );
+    const writeSubForm = (w: TsWriter) =>
+      writeFieldset(w, path, label, () => {
         for (const r of inner) r.write(w);
-      }, ui),
+      }, ui);
+    return {
+      write: (w) => {
+        if (!useDraw) {
+          writeSubForm(w);
+          return;
+        }
+        writeNestedDrawBranch(w, field, path, dynamic, label, editable, true, ui, writeSubForm);
+      },
       hooks: inner.flatMap((r) => r.hooks),
     };
   }
@@ -302,62 +409,76 @@ function renderNestedField(
   // Array of value objects.
   if (dynamic) {
     // Already inside an array element — a static useFieldArray name is impossible.
-    // Degrade to the element shape + a single clear TODO (never a flat input).
+    // Degrade to the element shape + a single clear TODO (never a flat input), consulting `draw` first.
+    const writeFallback = (w: TsWriter) =>
+      writeFieldset(w, path, label, () => {
+        w.line("{/* TODO(#95): arrays of value objects nested inside another array are not auto-wired");
+        w.line("(the react-hook-form path is dynamic). Render this repeatable group by hand. */}");
+      }, ui);
     return {
-      write: (w) =>
-        writeFieldset(w, path, label, () => {
-          w.line("{/* TODO(#95): arrays of value objects nested inside another array are not auto-wired");
-          w.line("(the react-hook-form path is dynamic). Render this repeatable group by hand. */}");
-        }, ui),
+      write: (w) => {
+        if (!useDraw) {
+          writeFallback(w);
+          return;
+        }
+        writeNestedDrawBranch(w, field, path, dynamic, label, editable, true, ui, writeFallback);
+      },
       hooks: [],
     };
   }
 
-  // Static path → a useFieldArray-based repeatable group.
+  // Static path → a useFieldArray-based repeatable group (or a custom `draw` Controller when drawn).
   const hookVar = arrayHookVar(path);
   const elementPath = `${path}.\${index}`;
-  const inner = vo.fields().map((sub) => renderNestedField(sub, `${elementPath}.${sub.name}`, true, ctx, nextVisited, depth + 1, ui));
+  const inner = vo.fields().map((sub) =>
+    renderNestedField(sub, `${elementPath}.${sub.name}`, true, ctx, nextVisited, depth + 1, ui, editable, useDraw),
+  );
   const itemLabel = humanize(vo.name);
-  if (ui !== undefined) {
-    return {
-      write: (w) =>
-        w.block(
-          `<${ui}.FieldArray key=${str(path)} label=${str(label)} addLabel=${str(`Add ${itemLabel}`)} onAdd={() => ${hookVar}.append({} as never)}>`,
-          () => {
-            w.block(`{${hookVar}.fields.map((item, index) => (`, () => {
-              w.block(
-                `<${ui}.FormSection key={item.id} legend={\`${itemLabel} \${index + 1}\`} onRemove={() => ${hookVar}.remove(index)} removeLabel="Remove">`,
-                () => { for (const r of inner) r.write(w); },
-                `</${ui}.FormSection>`,
-              );
-            }, "))}");
-          },
-          `</${ui}.FieldArray>`,
-        ),
-      hooks: [{ hookVar, path }, ...inner.flatMap((r) => r.hooks)],
-    };
-  }
-  return {
-    write: (w) =>
-      w.block(`<div className="metaobjects-field-array" key=${str(path)}>`, () => {
-        w.line(`<span className="metaobjects-field-array-label">${label}</span>`);
-        w.block(`{${hookVar}.fields.map((item, index) => (`, () => {
-          w.block(`<fieldset className="metaobjects-fieldset" key={item.id}>`, () => {
-            w.line(`<legend className="metaobjects-fieldset-legend">${itemLabel} {index + 1}</legend>`);
-            for (const r of inner) r.write(w);
+  const writeRepeatable = (w: TsWriter): void => {
+    if (ui !== undefined) {
+      w.block(
+        `<${ui}.FieldArray key=${str(path)} label=${str(label)} addLabel=${str(`Add ${itemLabel}`)} onAdd={() => ${hookVar}.append({} as never)}>`,
+        () => {
+          w.block(`{${hookVar}.fields.map((item, index) => (`, () => {
             w.block(
-              `<button type="button" className="metaobjects-field-array-remove" onClick={() => ${hookVar}.remove(index)}>`,
-              () => w.line("Remove"),
-              "</button>",
+              `<${ui}.FormSection key={item.id} legend={\`${itemLabel} \${index + 1}\`} onRemove={() => ${hookVar}.remove(index)} removeLabel="Remove">`,
+              () => { for (const r of inner) r.write(w); },
+              `</${ui}.FormSection>`,
             );
-          }, "</fieldset>");
-        }, "))}");
-        w.block(
-          `<button type="button" className="metaobjects-field-array-add" onClick={() => ${hookVar}.append({} as never)}>`,
-          () => w.line(`Add ${itemLabel}`),
-          "</button>",
-        );
-      }, "</div>"),
+          }, "))}");
+        },
+        `</${ui}.FieldArray>`,
+      );
+      return;
+    }
+    w.block(`<div className="metaobjects-field-array" key=${str(path)}>`, () => {
+      w.line(`<span className="metaobjects-field-array-label">${label}</span>`);
+      w.block(`{${hookVar}.fields.map((item, index) => (`, () => {
+        w.block(`<fieldset className="metaobjects-fieldset" key={item.id}>`, () => {
+          w.line(`<legend className="metaobjects-fieldset-legend">${itemLabel} {index + 1}</legend>`);
+          for (const r of inner) r.write(w);
+          w.block(
+            `<button type="button" className="metaobjects-field-array-remove" onClick={() => ${hookVar}.remove(index)}>`,
+            () => w.line("Remove"),
+            "</button>",
+          );
+        }, "</fieldset>");
+      }, "))}");
+      w.block(
+        `<button type="button" className="metaobjects-field-array-add" onClick={() => ${hookVar}.append({} as never)}>`,
+        () => w.line(`Add ${itemLabel}`),
+        "</button>",
+      );
+    }, "</div>");
+  };
+  return {
+    write: (w) => {
+      if (!useDraw) {
+        writeRepeatable(w);
+        return;
+      }
+      writeNestedDrawBranch(w, field, path, dynamic, label, editable, true, ui, writeRepeatable);
+    },
     hooks: [{ hookVar, path }, ...inner.flatMap((r) => r.hooks)],
   };
 }
@@ -432,12 +553,76 @@ export interface FormFileRenderOpts {
   screens?: string | boolean | undefined;
 }
 
-/** The view subtypes the form of `entity` renders, one per field it shows. */
-export function formViewSubTypes(entity: MetaObject): string[] {
+export type FormAppOwnedViewFallback = "text" | "sub-form" | "both";
+
+function mergeFallback(
+  map: Map<string, FormAppOwnedViewFallback>,
+  subType: string,
+  kind: "text" | "sub-form",
+): void {
+  const prev = map.get(subType);
+  if (prev === undefined) map.set(subType, kind);
+  else if (prev !== kind) map.set(subType, "both");
+}
+
+function collectNestedFormViews(
+  vo: MetaObject,
+  loadedRoot: MetaRoot,
+  out: Map<string, FormAppOwnedViewFallback>,
+  visited: Set<string>,
+  depth: number,
+  dynamic: boolean,
+): void {
+  const key = vo.fqn();
+  if (visited.has(key) || depth >= MAX_VO_DEPTH) return;
+  const nextVisited = new Set(visited);
+  nextVisited.add(key);
+  for (const sub of vo.fields()) {
+    const subVo = valueObjectFor(sub, loadedRoot);
+    const subView = viewForContext(sub, VIEW_CONTEXT_FORM)?.subType;
+    if (subView !== undefined && isAppOwnedView(subView)) {
+      mergeFallback(out, subView, subVo !== undefined ? "sub-form" : "text");
+    }
+    if (subVo !== undefined) {
+      if (sub.resolvedIsArray() && dynamic) continue;
+      collectNestedFormViews(subVo, loadedRoot, out, nextVisited, depth + 1, dynamic || sub.resolvedIsArray());
+    }
+  }
+}
+
+/**
+ * App-owned view subtypes the form of `entity` renders (including views on `field.object`
+ * fields and members inside nested or repeated value objects), mapped to what the form
+ * actually falls back to when no `draw` entry exists for that view.
+ */
+export function formAppOwnedViewFallbacks(
+  entity: MetaObject,
+  loadedRoot?: MetaRoot,
+): Map<string, FormAppOwnedViewFallback> {
+  const out = new Map<string, FormAppOwnedViewFallback>();
   const editable = !isAppendOnlyObject(entity);
-  return visibleFields(entity, tphDiscriminatorPin(entity)?.fieldName)
-    .filter((f) => editable || takesInput(f, "create", entity))
-    .flatMap((f) => viewForContext(f, VIEW_CONTEXT_FORM)?.subType ?? []);
+  for (const f of visibleFields(entity, tphDiscriminatorPin(entity)?.fieldName)) {
+    const onCreate = takesInput(f, "create", entity);
+    const onUpdate = editable && takesInput(f, "update", entity);
+    if (!onCreate && !onUpdate && !editable) continue;
+    const vo = loadedRoot !== undefined ? valueObjectFor(f, loadedRoot) : undefined;
+    const isSubForm = vo !== undefined && (onCreate || onUpdate);
+    const subType = viewForContext(f, VIEW_CONTEXT_FORM)?.subType;
+    if (subType !== undefined && isAppOwnedView(subType)) {
+      mergeFallback(out, subType, isSubForm ? "sub-form" : "text");
+    }
+    if (isSubForm && loadedRoot !== undefined) {
+      collectNestedFormViews(vo, loadedRoot, out, new Set<string>([entity.fqn()]), 0, f.resolvedIsArray());
+    }
+  }
+  return out;
+}
+
+/** Human-readable fallback clause for an undrawn app-owned view on the form surface. */
+export function formAppOwnedViewFallbackNote(kind: FormAppOwnedViewFallback | undefined): string {
+  if (kind === "sub-form") return "keeping the nested sub-form";
+  if (kind === "both") return "falling back to the value as text (and keeping the nested sub-form for value objects)";
+  return "falling back to the value as text";
 }
 
 /** The React form for `entity`, as a file. */
@@ -554,9 +739,10 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const ui = opts.componentMap === undefined
     ? undefined
     : w.use("components", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.componentMap, ctx.extStyle), "ui");
-  // Activate `draw` lookup only when the app opted in via `screens` or the entity uses an
-  // app-owned `view.<name>` — every other model stays byte-for-byte identical.
-  const useDraw = Boolean(opts.screens) || entityAppOwnedViews(entity).length > 0;
+  // Activate `draw` lookup only when the app opted in via `screens` or the entity (or a
+  // referenced value object) uses an app-owned `view.<name>` — every other model stays
+  // byte-for-byte identical.
+  const useDraw = Boolean(opts.screens) || entityAppOwnedViews(entity, ctx.loadedRoot).length > 0;
   const appScreens = typeof opts.screens === "string"
     ? w.use("screens", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.screens, ctx.extStyle), "appScreens")
     : undefined;
@@ -577,7 +763,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     }
     const inputRender: FieldRender = resolveValueObject(f, ctx) === undefined
       ? { write: (fw: TsWriter) => writeFieldControl(fw, f, entityRef, ui, editable, useDraw), hooks: [] }
-      : renderNestedField(f, f.name, false, ctx, new Set<string>(), 0, ui);
+      : renderNestedField(f, f.name, false, ctx, new Set<string>(), 0, ui, editable, useDraw);
     if (onCreate && editable && !onUpdate) {
       renders.push({
         write: (fw: TsWriter) => {
@@ -780,7 +966,9 @@ function writeReadOnlyField(w: TsWriter, field: MetaField, entityRef: string, ui
       return;
     }
     const resolveDraw = w.use("resolveDraw", "@metaobjectsdev/runtime-web");
-    const drawKey = inferViewKind(field, VIEW_CONTEXT_FORM);
+    const drawKey =
+      viewForContext(field, VIEW_CONTEXT_FORM)?.subType ??
+      (field.subType === FIELD_SUBTYPE_OBJECT ? FIELD_SUBTYPE_OBJECT : inferViewKind(field, VIEW_CONTEXT_FORM));
     w.block("{(() => {", () => {
       w.line(`const customDraw = ${resolveDraw}(draw, ${str(drawKey)}, "form");`);
       w.block("if (customDraw !== undefined) {", () => {
@@ -825,12 +1013,17 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
   const bound = kind === null || kind === VIEW_SUBTYPE_NUMBER || kind === VIEW_SUBTYPE_CURRENCY || !submitsNumber(field);
   const rebind = () => bound ? "" : ` ${registerCall()}`;
   const writeDefaultControl = (): void => {
-    // An app-owned view with no `draw` entry on the form surface falls back to text.
+    // An app-owned view with no `draw` entry on the form surface falls back to text,
+    // converting booleans, numbers, and scalar arrays on submit so validation still passes.
     if (view !== undefined && isAppOwnedView(view.subType)) {
+      const fallbackOpts = appViewTextFallbackOptions(w, field, isEdit);
+      const appRebind = fallbackOpts !== undefined
+        ? ` {...form.register(${str(name)}, ${fallbackOpts})}`
+        : "";
       if (ui !== undefined) {
-        w.line(`<${ui}.TextInput {...form.input.${name}}${rebind()} />`);
+        w.line(`<${ui}.TextInput {...form.input.${name}}${appRebind} />`);
       } else {
-        w.line(`<input className="metaobjects-field-input" {...form.input.${name}}${rebind()} />`);
+        w.line(`<input className="metaobjects-field-input" {...form.input.${name}}${appRebind} />`);
       }
       return;
     }
@@ -888,7 +1081,9 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
     }
     const resolveDraw = w.use("resolveDraw", "@metaobjectsdev/runtime-web");
     const controller = w.use("Controller", "react-hook-form");
-    const drawKey = view?.subType ?? inferViewKind(field, VIEW_CONTEXT_FORM);
+    const drawKey =
+      view?.subType ??
+      (field.subType === FIELD_SUBTYPE_OBJECT ? FIELD_SUBTYPE_OBJECT : inferViewKind(field, VIEW_CONTEXT_FORM));
     const recordExpr = editable ? "props.defaultValues as Readonly<Record<string, unknown>> | undefined" : "undefined";
     w.block("{(() => {", () => {
       w.line(`const customDraw = ${resolveDraw}(draw, ${str(drawKey)}, "form");`);

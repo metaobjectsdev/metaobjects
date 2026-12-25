@@ -170,7 +170,6 @@ export {
   isAppOwnedView,
   entityAppOwnedViews,
   modelAppOwnedViews,
-  inspectScreensDrawCoverage,
   warnMissingAppOwnedViewDrawings,
   type ScreenSurface,
 } from "./view-context.js";

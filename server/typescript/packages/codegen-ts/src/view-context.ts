@@ -16,9 +16,18 @@
 //        screens design §3.1/§3.2), the first declared view is the field's default view.
 //      - If ANY view is unnamed, the declaration is ambiguous and throws `CodegenError`.
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { VIEW_SUBTYPES, type MetaField, type MetaObject, type MetaView } from "@metaobjectsdev/metadata";
+import {
+  FIELD_ATTR_OBJECT_REF,
+  FIELD_SUBTYPE_OBJECT,
+  VIEW_SUBTYPES,
+  stripPackage,
+  type MetaField,
+  type MetaObject,
+  type MetaRoot,
+  type MetaView,
+} from "@metaobjectsdev/metadata";
 import { CodegenError } from "./errors.js";
 import { flatSurfaceFields } from "./flattened.js";
 import type { GenContext } from "./generator.js";
@@ -34,27 +43,65 @@ export type ScreenSurface = typeof VIEW_CONTEXT_FORM | typeof VIEW_CONTEXT_GRID 
 
 const BUILTIN_VIEW_SUBTYPES: ReadonlySet<string> = new Set<string>(VIEW_SUBTYPES);
 
+/** Max recursion depth when walking nested value objects for app-owned views. */
+const MAX_VO_WALK_DEPTH = 5;
+
+/**
+ * Resolve a `field.object`'s `@objectRef` to the referenced value object in `root`.
+ * Matches by unqualified name (same rule used by forms and `agent/ui.md`).
+ */
+export function valueObjectFor(field: MetaField, root: MetaRoot): MetaObject | undefined {
+  if (field.subType !== FIELD_SUBTYPE_OBJECT) return undefined;
+  // ADR-0039: resolving — @objectRef may be inherited via extends.
+  const ref = field.attr(FIELD_ATTR_OBJECT_REF);
+  if (typeof ref !== "string" || ref.length === 0) return undefined;
+  const base = stripPackage(ref);
+  return root.objects().find((o) => o.name === base);
+}
+
 /** True when `subType` is an application-owned `view.<name>` (not a core built-in subtype). */
 export function isAppOwnedView(subType: string): boolean {
   return subType.length > 0 && !BUILTIN_VIEW_SUBTYPES.has(subType);
 }
 
-/** Sorted, deduplicated app-owned `view.<name>` subtypes declared on any field of `entity`. */
-export function entityAppOwnedViews(entity: MetaObject): string[] {
-  const names = new Set<string>();
-  for (const field of flatSurfaceFields(entity)) {
+function collectObjectAppOwnedViews(
+  entity: MetaObject,
+  loadedRoot: MetaRoot | undefined,
+  names: Set<string>,
+  visited: Set<string>,
+  depth: number,
+): void {
+  const fields = depth === 0 ? flatSurfaceFields(entity) : entity.fields();
+  for (const field of fields) {
     for (const view of field.views()) {
       if (isAppOwnedView(view.subType)) names.add(view.subType);
     }
+    if (loadedRoot === undefined || depth >= MAX_VO_WALK_DEPTH) continue;
+    const vo = valueObjectFor(field, loadedRoot);
+    if (vo === undefined) continue;
+    const key = vo.fqn();
+    if (visited.has(key)) continue;
+    const nextVisited = new Set(visited);
+    nextVisited.add(key);
+    collectObjectAppOwnedViews(vo, loadedRoot, names, nextVisited, depth + 1);
   }
+}
+
+/**
+ * Sorted, deduplicated app-owned `view.<name>` subtypes declared on any field of `entity`
+ * (and, when `loadedRoot` is given, on members inside referenced value objects).
+ */
+export function entityAppOwnedViews(entity: MetaObject, loadedRoot?: MetaRoot): string[] {
+  const names = new Set<string>();
+  collectObjectAppOwnedViews(entity, loadedRoot, names, new Set<string>([entity.fqn()]), 0);
   return [...names].sort();
 }
 
 /** Sorted, deduplicated app-owned `view.<name>` subtypes declared on any field across `entities`. */
-export function modelAppOwnedViews(entities: readonly MetaObject[]): string[] {
+export function modelAppOwnedViews(entities: readonly MetaObject[], loadedRoot?: MetaRoot): string[] {
   const names = new Set<string>();
   for (const entity of entities) {
-    for (const name of entityAppOwnedViews(entity)) names.add(name);
+    for (const name of entityAppOwnedViews(entity, loadedRoot)) names.add(name);
   }
   return [...names].sort();
 }
@@ -121,6 +168,14 @@ const ALL_SURFACES: ReadonlySet<ScreenSurface> = new Set([
   VIEW_CONTEXT_RECORD,
 ]);
 
+function isRegularFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
 function resolveScreensFile(
   ctx: Pick<GenContext, "config" | "projectRoot" | "inputRoot" | "renderContext">,
   spec: string,
@@ -130,10 +185,32 @@ function resolveScreensFile(
   const root = ctx.inputRoot ?? ctx.projectRoot;
   const absOutDir = root !== undefined ? resolve(root, rawOutDir) : resolve(rawOutDir);
   const base = resolve(absOutDir, spec);
-  const candidates = /\.[jt]sx?$/.test(base)
-    ? [base]
-    : [`${base}.tsx`, `${base}.ts`, `${base}.jsx`, `${base}.js`, base];
-  return candidates.find((p) => existsSync(p));
+  let candidates: string[];
+  if (/\.[mc]?tsx?$/.test(base)) {
+    candidates = [base];
+  } else if (/\.jsx?$/.test(base)) {
+    const stem = base.replace(/\.jsx?$/, "");
+    candidates = [base, `${stem}.tsx`, `${stem}.ts`, `${stem}.jsx`, `${stem}.js`];
+  } else if (/\.mjs$/.test(base)) {
+    const stem = base.replace(/\.mjs$/, "");
+    candidates = [base, `${stem}.mts`, `${stem}.tsx`, `${stem}.ts`];
+  } else if (/\.cjs$/.test(base)) {
+    const stem = base.replace(/\.cjs$/, "");
+    candidates = [base, `${stem}.cts`, `${stem}.tsx`, `${stem}.ts`];
+  } else {
+    candidates = [
+      `${base}.tsx`,
+      `${base}.ts`,
+      `${base}.jsx`,
+      `${base}.js`,
+      `${base}/index.tsx`,
+      `${base}/index.ts`,
+      `${base}/index.jsx`,
+      `${base}/index.js`,
+      base,
+    ];
+  }
+  return candidates.find(isRegularFile);
 }
 
 interface Token {
@@ -191,6 +268,27 @@ function tokenizeSource(src: string): Token[] {
   return out;
 }
 
+/**
+ * Verify that braces, parentheses, and brackets balance across `tokens`.
+ * A mismatch (for example an apostrophe in JSX text pairing with a later quote on the
+ * same line and swallowing a `{`) means the lightweight tokenizer cannot trust its parse.
+ */
+function hasBalancedDelimiters(tokens: readonly Token[]): boolean {
+  let curly = 0;
+  let paren = 0;
+  let bracket = 0;
+  for (const t of tokens) {
+    if (t.kind !== "punct") continue;
+    if (t.value === "{") curly += 1;
+    else if (t.value === "}") { curly -= 1; if (curly < 0) return false; }
+    else if (t.value === "(") paren += 1;
+    else if (t.value === ")") { paren -= 1; if (paren < 0) return false; }
+    else if (t.value === "[") bracket += 1;
+    else if (t.value === "]") { bracket -= 1; if (bracket < 0) return false; }
+  }
+  return curly === 0 && paren === 0 && bracket === 0;
+}
+
 /** Find matching closing brace index for `tokens[openIdx]` (`{`), or `-1`. */
 function matchingClose(tokens: readonly Token[], openIdx: number, open = "{", close = "}"): number {
   let depth = 0;
@@ -207,8 +305,8 @@ function matchingClose(tokens: readonly Token[], openIdx: number, open = "{", cl
 
 /**
  * Parse top-level `key: value` ranges inside `{ ... }` (indices between open and close).
- * `undefined` when a member cannot be read (a spread, a computed key, a method): the object
- * may then hold any key.
+ * `undefined` when a member cannot be read (a spread, a computed key, a method, or an
+ * unbalanced expression): the object may then hold any key.
  */
 function parseObjectEntries(
   tokens: readonly Token[],
@@ -229,6 +327,7 @@ function parseObjectEntries(
     if (next !== undefined && next.kind === "punct" && next.value === ":") {
       const valueStart = i + 2;
       const valueEnd = skipToTopLevelComma(tokens, valueStart, closeIdx);
+      if (valueEnd === -1) return undefined;
       entries.push({ key, valueStart, valueEnd });
       i = valueEnd + 1;
     } else if (next !== undefined && next.kind === "punct" && (next.value === "," || next.value === "}")) {
@@ -250,19 +349,20 @@ function skipToTopLevelComma(tokens: readonly Token[], start: number, limit: num
     const t = tokens[i]!;
     if (t.kind !== "punct") continue;
     if (t.value === "{") curly += 1;
-    else if (t.value === "}") curly -= 1;
+    else if (t.value === "}") { curly -= 1; if (curly < 0) return -1; }
     else if (t.value === "(") paren += 1;
-    else if (t.value === ")") paren -= 1;
+    else if (t.value === ")") { paren -= 1; if (paren < 0) return -1; }
     else if (t.value === "[") bracket += 1;
-    else if (t.value === "]") bracket -= 1;
+    else if (t.value === "]") { bracket -= 1; if (bracket < 0) return -1; }
     else if (t.value === "," && curly === 0 && paren === 0 && bracket === 0) return i;
   }
-  return limit;
+  return curly === 0 && paren === 0 && bracket === 0 ? limit : -1;
 }
 
 /** Inspect `draw: { ... }` inside a local `screens.ts` / `screens.tsx` source file. */
 export function inspectScreensDrawCoverage(source: string): DrawCoverage {
   const tokens = tokenizeSource(source);
+  if (!hasBalancedDelimiters(tokens)) return { kind: "dynamic" };
   for (let i = 0; i < tokens.length; i += 1) {
     const t = tokens[i]!;
     if (t.kind !== "ident" || t.value !== "defineScreens") continue;
@@ -292,6 +392,10 @@ export function inspectScreensDrawCoverage(source: string): DrawCoverage {
     }
     const configClose = matchingClose(tokens, argStart);
     if (configClose === -1) return { kind: "dynamic" };
+    const afterConfig = tokens[configClose + 1];
+    if (afterConfig === undefined || afterConfig.kind !== "punct" || (afterConfig.value !== ")" && afterConfig.value !== ",")) {
+      return { kind: "dynamic" };
+    }
     const configEntries = parseObjectEntries(tokens, argStart, configClose);
     if (configEntries === undefined) return { kind: "dynamic" };
     const drawEntry = configEntries.find((e) => e.key === "draw");
@@ -339,26 +443,32 @@ export function inspectScreensDrawCoverage(source: string): DrawCoverage {
  *
  * - Deduplicated across the whole generator run (`views` is a set of view subtypes used on
  *   `surface`), so a view referenced on ten fields emits one diagnostic naming it.
- * - When `screensOpt` points at a local `screens.ts` / `screens.tsx` file on disk, reads its
- *   `defineScreens({ draw: { ... } })` literal so a view that already has a drawing for
- *   `surface` stays silent, while a view missing from `draw` (or missing that surface key)
+ * - When `screensOpt` points at a readable local `screens.ts` / `screens.tsx` file on disk,
+ *   reads its `defineScreens({ draw: { ... } })` literal so a view that already has a drawing
+ *   for `surface` stays silent, while a view missing from `draw` (or missing that surface key)
  *   gets its single warning.
+ * - When `screensOpt` is `true` or an unreadable specifier (such as a path alias `"@/screens"`),
+ *   coverage is treated as dynamic so the generator does not emit false missing-drawing warnings;
+ *   when `screensOpt` is unset (`undefined` or `false`), every app-owned view warns once.
  */
 export function warnMissingAppOwnedViewDrawings(
   ctx: Pick<GenContext, "warn" | "config" | "projectRoot" | "inputRoot" | "renderContext">,
   views: Iterable<string>,
   surface: ScreenSurface,
   screensOpt?: string | boolean | undefined,
+  fallbackNote?: (viewName: string) => string,
 ): void {
   const unique = [...new Set(views)].filter(isAppOwnedView).sort();
   if (unique.length === 0) return;
 
   let coverage: DrawCoverage = { kind: "missing" };
-  if (typeof screensOpt === "string") {
+  if (screensOpt === true) {
+    coverage = { kind: "dynamic" };
+  } else if (typeof screensOpt === "string") {
     const file = resolveScreensFile(ctx, screensOpt);
-    if (file !== undefined) {
-      coverage = inspectScreensDrawCoverage(readFileSync(file, "utf8"));
-    }
+    coverage = file !== undefined
+      ? inspectScreensDrawCoverage(readFileSync(file, "utf8"))
+      : { kind: "dynamic" };
   }
   if (coverage.kind === "dynamic") return;
 
@@ -366,9 +476,10 @@ export function warnMissingAppOwnedViewDrawings(
     if (coverage.kind === "literal" && coverage.surfacesByKey.get(name)?.has(surface)) {
       continue;
     }
+    const fallback = fallbackNote?.(name) ?? "falling back to the value as text";
     ctx.warn(
       `${surface}: app-owned view "view.${name}" has no drawing for the ${surface} surface — ` +
-        `falling back to the value as text. Add \`${name}\` to \`defineScreens({ draw })\` to draw it.`,
+        `${fallback}. Add \`${name}\` to \`defineScreens({ draw })\` to draw it.`,
     );
   }
 }

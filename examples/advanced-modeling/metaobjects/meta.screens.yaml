@@ -1,10 +1,9 @@
-# acme::learn — screens: abstract Tracked base with id (views `plain` and `link`)
-# and timestamps, plus Purchase's app-owned `view.badge` and grid layout.
+# acme::learn — screens: abstract Tracked base with id (views `plain` and `link`),
+# timestamps and its `stamps` view group, plus Purchase's app-owned `view.badge`,
+# `list` view group, and default data grid layout.
 #
-# Note on view groups: `group` and `@views` are not on the default branch yet, so this
-# file does not use them. Once view groups land, Purchase will name both inherited views
-# of `id` in its list group — `group: { name: list, views: [id, id.link, amountCents, status, purchasedAt] }`
-# — and Tracked will declare `group: { name: stamps, views: [createdAt, updatedAt] }`.
+# Today's generated screens draw the first declared view (`plain`) for `id` on every
+# surface; choosing `id.link` for a list comes with screens generated from view groups.
 metadata:
   package: acme::learn
   children:
@@ -20,10 +19,12 @@ metadata:
           - field.timestamp: { name: createdAt, autoSet: onCreate }
           - field.timestamp: { name: updatedAt, autoSet: onUpdate }
           - identity.primary: { name: id, fields: id, generation: uuid }
+          - group: { name: stamps, views: [createdAt, updatedAt] }
 
     # Overlay on Purchase (declared in meta.catalog.yaml, extending Tracked):
     # attaches the app-owned `view.badge` (registered by src/views-provider.ts) to `status`
-    # and declares the default data grid so list, form and record all draw `status` via `draw.badge`.
+    # and declares the `list` view group and default data grid so list, form and record
+    # all draw `status` via `draw.badge`.
     - object.entity:
         name: Purchase
         overlay: true
@@ -33,6 +34,7 @@ metadata:
               values: [pending, completed, refunded]
               children:
                 - view.badge: {}
+          - group: { name: list, views: [id, id.link, amountCents, status, purchasedAt] }
           - layout.dataGrid:
               name: default
               columns: [id, amountCents, status, purchasedAt]

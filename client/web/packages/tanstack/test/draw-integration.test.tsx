@@ -135,4 +135,46 @@ describe("EntityGrid reads defineScreens({ draw })", () => {
     );
     expect(container.querySelector('[data-chk="custom"]')?.textContent).toBe("ON");
   });
+
+  test("app-owned view on a value object renders via draw when supplied and falls back to JSON text otherwise", () => {
+    type LocRow = { id: number; location: { lat: number; lng: number } };
+    const locCols: ColumnDef<LocRow>[] = [
+      { id: "location", accessorKey: "location", header: "Location", meta: { view: "mapPin" } },
+    ];
+    const row: LocRow = { id: 1, location: { lat: 42.36, lng: -71.06 } };
+
+    // Without draw.mapPin: renders JSON text instead of crashing React with a plain object child.
+    const { container, rerender } = render(
+      <EntityGrid
+        columns={locCols}
+        grid={grid}
+        data={[row]}
+        rowCount={1}
+        state={state}
+        onSortingChange={noop}
+        onPaginationChange={noop}
+        onColumnFiltersChange={noop}
+      />,
+    );
+    expect(container.querySelector("tbody td")?.textContent).toBe('{"lat":42.36,"lng":-71.06}');
+
+    // With draw.mapPin: renders the custom pin drawing.
+    const draw: ScreenDraw<string, DrawRenderer<any, ReactNode>> = {
+      mapPin: (v: { lat: number; lng: number }) => <span data-pin="yes">{`${v.lat},${v.lng}`}</span>,
+    };
+    rerender(
+      <EntityGrid
+        columns={locCols}
+        grid={grid}
+        data={[row]}
+        rowCount={1}
+        state={state}
+        onSortingChange={noop}
+        onPaginationChange={noop}
+        onColumnFiltersChange={noop}
+        draw={draw}
+      />,
+    );
+    expect(container.querySelector('[data-pin="yes"]')?.textContent).toBe("42.36,-71.06");
+  });
 });

@@ -66,10 +66,11 @@ export interface TanstackGridOpts {
    */
   componentMap?: string;
   /**
-   * The app's shared screens module (`defineScreens({ draw, ... })`, exporting `screens`),
-   * or `true` to rely on `<ScreensProvider>` / `draw` prop without importing a module.
+   * The app's shared screens module (`defineScreens({ draw, ... })`, exporting `screens`).
+   * Set, the columns module also exports one `<Entity><Grid>DataGrid` component per grid
+   * that forwards `screens.draw`. A relative specifier is relative to the output root.
    */
-  screens?: string | boolean;
+  screens?: string;
 }
 
 /**

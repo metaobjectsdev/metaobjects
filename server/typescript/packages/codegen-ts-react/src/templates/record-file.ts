@@ -5,12 +5,16 @@
 // and draws its value through `renderRecordFieldValue` from `@metaobjectsdev/react`, which
 // checks `defineScreens({ draw })` first (via `props.draw`, `<ScreensProvider>`, or the
 // configured `screens` module) and falls back to the built-in record drawing or plain text.
+// Nested and repeated value objects (`field.object` with `@objectRef`) check `draw` for the
+// object field first, and otherwise render each member through `draw` / built-in formatting.
 
 import { arr, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
 import {
+  FIELD_SUBTYPE_OBJECT,
   VIEW_SUBTYPE_HIDDEN,
   type MetaField,
   type MetaObject,
+  type MetaRoot,
 } from "@metaobjectsdev/metadata";
 import {
   type RenderContext,
@@ -22,14 +26,20 @@ import {
   isCredentialField,
   flatSurfaceFields,
   relativeModuleSpecifier,
+  viewForContext,
+  isAppOwnedView,
   VIEW_CONTEXT_RECORD,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   inferViewKind,
   labelFor,
   currencyMetaFor,
+  valueObjectFor,
 } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import { isTphDiscriminatorBase } from "@metaobjectsdev/codegen-ts/templates/tph-discriminator";
+
+/** Max recursion depth when expanding nested value objects on a record view. */
+const MAX_RECORD_VO_DEPTH = 5;
 
 /** Options of the record template. */
 export interface RecordFileRenderOpts {
@@ -40,21 +50,166 @@ export interface RecordFileRenderOpts {
   componentMap?: string | undefined;
   /**
    * The application's shared screens module (`defineScreens({ draw, ... })`, exporting
-   * `screens`), or `true` to read `draw` from `<ScreensProvider>` / the `draw` prop without
-   * importing a module.
+   * `screens`). Absent: reads `draw` from `<ScreensProvider>` or `props.draw`.
    */
-  screens?: string | boolean | undefined;
+  screens?: string | undefined;
 }
 
 function visibleRecordFields(entity: MetaObject): MetaField[] {
   const out: MetaField[] = [];
   for (const field of flatSurfaceFields(entity)) {
     if (isCredentialField(field)) continue;
-    const viewKind = inferViewKind(field, VIEW_CONTEXT_RECORD);
+    const viewKind =
+    viewForContext(field, VIEW_CONTEXT_RECORD)?.subType ??
+    (field.subType === FIELD_SUBTYPE_OBJECT ? FIELD_SUBTYPE_OBJECT : inferViewKind(field, VIEW_CONTEXT_RECORD));
     if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
     out.push(field);
   }
   return out;
+}
+
+export type RecordAppOwnedViewFallback = "text" | "nested" | "both";
+
+function mergeRecordFallback(
+  map: Map<string, RecordAppOwnedViewFallback>,
+  subType: string,
+  kind: "text" | "nested",
+): void {
+  const prev = map.get(subType);
+  if (prev === undefined) map.set(subType, kind);
+  else if (prev !== kind) map.set(subType, "both");
+}
+
+function collectNestedRecordViews(
+  vo: MetaObject,
+  loadedRoot: MetaRoot,
+  out: Map<string, RecordAppOwnedViewFallback>,
+  visited: Set<string>,
+  depth: number,
+): void {
+  const key = vo.fqn();
+  if (visited.has(key) || depth >= MAX_RECORD_VO_DEPTH) return;
+  const nextVisited = new Set(visited);
+  nextVisited.add(key);
+  for (const sub of vo.fields()) {
+    if (isCredentialField(sub)) continue;
+    const view = viewForContext(sub, VIEW_CONTEXT_RECORD);
+    if (view?.subType === VIEW_SUBTYPE_HIDDEN) continue;
+    const subVo = valueObjectFor(sub, loadedRoot);
+    if (view !== undefined && isAppOwnedView(view.subType)) {
+      mergeRecordFallback(out, view.subType, subVo !== undefined ? "nested" : "text");
+    }
+    if (subVo !== undefined) {
+      collectNestedRecordViews(subVo, loadedRoot, out, nextVisited, depth + 1);
+    }
+  }
+}
+
+/**
+ * App-owned view subtypes the record screen of `entity` renders (including views on
+ * `field.object` fields and members inside nested or repeated value objects), mapped
+ * to what the record falls back to when no `draw` entry exists for that view.
+ */
+export function recordAppOwnedViewFallbacks(
+  entity: MetaObject,
+  loadedRoot?: MetaRoot,
+): Map<string, RecordAppOwnedViewFallback> {
+  const out = new Map<string, RecordAppOwnedViewFallback>();
+  for (const field of visibleRecordFields(entity)) {
+    const vo = loadedRoot !== undefined ? valueObjectFor(field, loadedRoot) : undefined;
+    const view = viewForContext(field, VIEW_CONTEXT_RECORD);
+    if (view !== undefined && isAppOwnedView(view.subType)) {
+      mergeRecordFallback(out, view.subType, vo !== undefined ? "nested" : "text");
+    }
+    if (vo !== undefined && loadedRoot !== undefined) {
+      collectNestedRecordViews(vo, loadedRoot, out, new Set<string>([entity.fqn()]), 0);
+    }
+  }
+  return out;
+}
+
+/** Human-readable fallback clause for an undrawn app-owned view on the record surface. */
+export function recordAppOwnedViewFallbackNote(kind: RecordAppOwnedViewFallback | undefined): string {
+  if (kind === "nested") return "rendering the nested record fields";
+  if (kind === "both") return "falling back to the value as text (and rendering nested record fields for value objects)";
+  return "falling back to the value as text";
+}
+
+/** Build the JSX expression rendering a field value (scalar, single VO, or repeated VO). */
+function recordValueExpr(
+  w: TsWriter,
+  field: MetaField,
+  valueExpr: string,
+  fieldPathExpr: string,
+  ctx: RenderContext,
+  renderRecordFieldValue: string,
+  visited: Set<string>,
+  depth: number,
+): string {
+  const viewKind =
+    viewForContext(field, VIEW_CONTEXT_RECORD)?.subType ??
+    (field.subType === FIELD_SUBTYPE_OBJECT ? FIELD_SUBTYPE_OBJECT : inferViewKind(field, VIEW_CONTEXT_RECORD));
+  const currency = currencyMetaFor(field, VIEW_CONTEXT_RECORD);
+  const currencyArg = currency !== null
+    ? `, { currency: ${str(currency.currency)}, locale: ${str(currency.locale)} }`
+    : "";
+  const scalarCall =
+    `${renderRecordFieldValue}(draw, ${str(viewKind)}, ${valueExpr}, ` +
+    `{ field: ${fieldPathExpr}, record: recordObj }${currencyArg})`;
+
+  const vo = valueObjectFor(field, ctx.loadedRoot);
+  if (vo === undefined) return scalarCall;
+
+  const voKey = vo.fqn();
+  if (visited.has(voKey) || depth >= MAX_RECORD_VO_DEPTH) return scalarCall;
+
+  const nextVisited = new Set(visited);
+  nextVisited.add(voKey);
+  const resolveDraw = w.use("resolveDraw", "@metaobjectsdev/runtime-web");
+  const voFields = vo.fields().filter(
+    (sub) => !isCredentialField(sub) && inferViewKind(sub, VIEW_CONTEXT_RECORD) !== VIEW_SUBTYPE_HIDDEN,
+  );
+  if (voFields.length === 0) return scalarCall;
+
+  const renderObjectBody = (objVar: string, pathPrefixExpr: string): string => {
+    const items = voFields.map((sub) => {
+      const subLabel = labelFor(sub, VIEW_CONTEXT_RECORD);
+      const subVal = `(${objVar} as Record<string, unknown>)[${str(sub.name)}]`;
+      const subPath = `${pathPrefixExpr} + ${str(`.${sub.name}`)}`;
+      const rendered = recordValueExpr(w, sub, subVal, subPath, ctx, renderRecordFieldValue, nextVisited, depth + 1);
+      return `<div key=${str(sub.name)} data-field=${str(sub.name)}><dt>{${str(subLabel)}}</dt><dd>{${rendered}}</dd></div>`;
+    });
+    return `<dl className="metaobjects-record-nested">${items.join("")}</dl>`;
+  };
+
+  if (!field.resolvedIsArray()) {
+    const vVar = `v${depth}`;
+    return (
+      `(() => { ` +
+      `const ${vVar} = ${valueExpr}; ` +
+      `const customDraw = ${resolveDraw}(draw, ${str(viewKind)}, "record"); ` +
+      `if (customDraw !== undefined) return customDraw(${vVar}, { surface: "record", field: ${fieldPathExpr}, view: ${str(viewKind)}, record: recordObj }); ` +
+      `if (${vVar} == null || typeof ${vVar} !== "object") return ""; ` +
+      `return (${renderObjectBody(vVar, fieldPathExpr)}); ` +
+      `})()`
+    );
+  }
+
+  const listVar = `list${depth}`;
+  const itemVar = `item${depth}`;
+  const idxVar = `idx${depth}`;
+  return (
+    `(() => { ` +
+    `const ${listVar} = ${valueExpr}; ` +
+    `const customDraw = ${resolveDraw}(draw, ${str(viewKind)}, "record"); ` +
+    `if (customDraw !== undefined) return customDraw(${listVar}, { surface: "record", field: ${fieldPathExpr}, view: ${str(viewKind)}, record: recordObj }); ` +
+    `if (!Array.isArray(${listVar})) return ""; ` +
+    `return (<div className="metaobjects-record-nested-list">{${listVar}.map((${itemVar}, ${idxVar}) => (` +
+    `<div key={${idxVar}} className="metaobjects-record-nested-item">` +
+    `${renderObjectBody(itemVar, `${fieldPathExpr} + "." + ${idxVar}`)}` +
+    `</div>))}</div>); ` +
+    `})()`
+  );
 }
 
 /** The React record view for `entity`, as a file. */
@@ -97,7 +252,7 @@ export function writeRecordFile(
   const ui = opts.componentMap === undefined
     ? undefined
     : w.use("components", relativeModuleSpecifier(ctx.outputLayout, pkg, opts.componentMap, ctx.extStyle), "ui");
-  const appScreens = typeof opts.screens === "string"
+  const appScreens = opts.screens !== undefined
     ? w.use("screens", relativeModuleSpecifier(ctx.outputLayout, pkg, opts.screens, ctx.extStyle), "appScreens")
     : undefined;
 
@@ -137,15 +292,17 @@ export function writeRecordFile(
     );
     w.line("const recordObj = props.record as unknown as Readonly<Record<string, unknown>>;");
     const fieldSpecs: Props[] = fields.map((f) => {
-      const viewKind = inferViewKind(f, VIEW_CONTEXT_RECORD);
       const label = labelFor(f, VIEW_CONTEXT_RECORD);
-      const currency = currencyMetaFor(f, VIEW_CONTEXT_RECORD);
-      const currencyArg = currency !== null
-        ? `, { currency: ${str(currency.currency)}, locale: ${str(currency.locale)} }`
-        : "";
-      const valueCall =
-        `${renderRecordFieldValue}(draw, ${str(viewKind)}, props.record.${f.name}, ` +
-        `{ field: ${str(f.name)}, record: recordObj }${currencyArg})`;
+      const valueCall = recordValueExpr(
+        w,
+        f,
+        `props.record.${f.name}`,
+        str(f.name),
+        ctx,
+        renderRecordFieldValue,
+        new Set<string>([entity.fqn()]),
+        0,
+      );
       return props()
         .set("key", str(f.name))
         .set("label", str(label))

@@ -108,6 +108,63 @@ export function numberValueAs(isEdit: boolean): (value: unknown) => unknown {
   };
 }
 
+/**
+ * The `setValueAs` a text fallback for a boolean field with an undrawn app-owned view
+ * registers with. Converts `"true"` / `"false"` back to booleans while keeping the input
+ * editable as text; blank follows the FR-035 PATCH tristate (`null` on edit, `undefined`
+ * on create); any other string stays as typed for the schema to refuse.
+ */
+export function booleanValueAs(isEdit: boolean): (value: unknown) => unknown {
+  return (value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    if (trimmed === "") return isEdit ? null : undefined;
+    const lower = trimmed.toLowerCase();
+    if (lower === "true") return true;
+    if (lower === "false") return false;
+    return value;
+  };
+}
+
+/**
+ * The `setValueAs` a text fallback for a scalar array field with an undrawn app-owned view
+ * registers with. Accepts either a JSON array literal (`["a","b"]`) or comma-separated
+ * values (`a, b`), converting numeric or boolean elements when requested; blank follows
+ * the FR-035 PATCH tristate.
+ */
+export function arrayValueAs(
+  isEdit: boolean,
+  elementType?: "number" | "boolean",
+): (value: unknown) => unknown {
+  return (value) => {
+    if (Array.isArray(value)) return value;
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    if (trimmed === "") return isEdit ? null : undefined;
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        // Fall through to comma-separated parsing so malformed JSON is handled predictably.
+      }
+    }
+    return trimmed.split(",").map((part) => {
+      const item = part.trim();
+      if (elementType === "number") {
+        const n = Number(item);
+        return item !== "" && !Number.isNaN(n) ? n : item;
+      }
+      if (elementType === "boolean") {
+        const lower = item.toLowerCase();
+        if (lower === "true") return true;
+        if (lower === "false") return false;
+      }
+      return item;
+    });
+  };
+}
+
 // ---------------------------------------------------------------------------
 // useEntityForm
 // ---------------------------------------------------------------------------

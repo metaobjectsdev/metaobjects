@@ -30,7 +30,12 @@ import {
   VIEW_CONTEXT_FORM,
   warnMissingAppOwnedViewDrawings,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { formViewSubTypes, renderFormFile } from "../templates/form-file.js";
+import {
+  formAppOwnedViewFallbackNote,
+  formAppOwnedViewFallbacks,
+  renderFormFile,
+  type FormAppOwnedViewFallback,
+} from "../templates/form-file.js";
 
 export interface FormFileOpts {
   filter?: (entity: MetaObject) => boolean;
@@ -100,12 +105,22 @@ export const formFile = function formFile(opts?: FormFileOpts): Generator {
       return userFilter(e) && hasGeneratedForm(e);
     },
     generate: async (ctx) => {
-      const appViews = new Set<string>();
+      const fallbacks = new Map<string, FormAppOwnedViewFallback>();
       for (const entity of ctx.entities) {
         if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;
-        for (const subType of formViewSubTypes(entity)) appViews.add(subType);
+        for (const [subType, kind] of formAppOwnedViewFallbacks(entity, ctx.loadedRoot)) {
+          const prev = fallbacks.get(subType);
+          if (prev === undefined) fallbacks.set(subType, kind);
+          else if (prev !== kind) fallbacks.set(subType, "both");
+        }
       }
-      warnMissingAppOwnedViewDrawings(ctx, appViews, VIEW_CONTEXT_FORM, opts?.screens);
+      warnMissingAppOwnedViewDrawings(
+        ctx,
+        fallbacks.keys(),
+        VIEW_CONTEXT_FORM,
+        opts?.screens,
+        (name) => formAppOwnedViewFallbackNote(fallbacks.get(name)),
+      );
       return emit(ctx);
     },
   };

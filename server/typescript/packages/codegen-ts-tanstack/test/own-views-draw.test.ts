@@ -47,8 +47,8 @@ const { formFile, recordFile, screensModelFile } = (await import(
   join(PACKAGES, "codegen-ts-react", "src", "index.ts"),
 )) as {
   formFile: (opts?: { filter?: (e: any) => boolean; componentMap?: string; screens?: string | boolean }) => Generator;
-  recordFile: (opts?: { filter?: (e: any) => boolean; componentMap?: string; screens?: string | boolean }) => Generator;
-  screensModelFile: (opts?: { filter?: (e: any) => boolean; filename?: string }) => Generator;
+  recordFile: (opts?: { filter?: (e: any) => boolean; componentMap?: string; screens?: string }) => Generator;
+  screensModelFile: (opts?: { filter?: (e: any) => boolean }) => Generator;
 };
 
 // `examples/advanced-modeling` carries no node_modules (it is outside the workspace), so
@@ -80,7 +80,7 @@ const reactRuntime = await import(join(REACT_PKG, "src/index.ts"));
 const tanstackRuntime = await import(join(TANSTACK_PKG, "src/index.ts"));
 const runtimeWeb = await import(join(CLIENT, "runtime-web", "src", "index.ts"));
 const React = fromReact("react");
-const { cleanup, render } = fromReact("@testing-library/react");
+const { cleanup, fireEvent, render, waitFor } = fromReact("@testing-library/react");
 
 const g = globalThis as Record<string, unknown>;
 const win = g.window as Record<string, unknown> | undefined;
@@ -202,6 +202,14 @@ describe("worked example (examples/advanced-modeling) — Tracked + app-owned vi
     expect(purchase.fields().map((f) => f.name)).toContain("updatedAt");
     const status = purchase.fields().find((f) => f.name === "status")!;
     expect(status.views().map((v) => v.subType)).toEqual(["badge"]);
+
+    // View groups are now declared on Tracked (`stamps`) and Purchase (`list`).
+    const trackedStamps = tracked!.children().find((c) => c.type === "group" && c.name === "stamps");
+    expect(trackedStamps).toBeDefined();
+    expect(trackedStamps!.attr("views")).toEqual(["createdAt", "updatedAt"]);
+    const purchaseList = purchase.children().find((c) => c.type === "group" && c.name === "list");
+    expect(purchaseList).toBeDefined();
+    expect(purchaseList!.attr("views")).toEqual(["id", "id.link", "amountCents", "status", "purchasedAt"]);
   });
 
   test("generated screens-model, form, columns, record and screens.tsx typecheck clean, and an unknown draw key fails to compile", async () => {
@@ -580,6 +588,429 @@ export const screens = defineScreens<ScreensModel>({
         res.warnings.flatMap((w) => new RegExp(`^.*${surface}: app-owned view "view\\.(\\w+)"`).exec(w)?.[1] ?? []);
       expect(warned("form")).toEqual(["severityChip"]);
       expect(warned("grid")).toEqual(["severityChip"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("worked example StatusBadge renders an editable select on PurchaseForm and a span on list and record", async () => {
+    const dir = scratchDir("own-views-example-badge-");
+    try {
+      const genDir = join(dir, "generated");
+      mkdirSync(genDir, { recursive: true });
+      const root = await loadAdvancedModeling();
+      await runGen({
+        projectRoot: dir,
+        config: defineConfig({
+          outDir: "generated",
+          extStyle: "none",
+          dbImport: "../db",
+          outputLayout: "flat",
+          dialect: "postgres",
+          generators: [
+            entityFile({ allowlists: false }),
+            screensModelFile(),
+            formFile({ filter: (e) => e.name === "Purchase", screens: "../screens" }),
+            tanstackGrid({ filter: (e) => e.name === "Purchase", screens: "../screens" }),
+            recordFile({ filter: (e) => e.name === "Purchase", screens: "../screens" }),
+          ],
+        }),
+        metadata: root,
+      });
+
+      const screensSrc = readFileSync(join(ADVANCED_EXAMPLE, "src", "screens.tsx"), "utf8");
+      const screensJs = ts.transpileModule(screensSrc, {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2022,
+          jsx: ts.JsxEmit.ReactJSX,
+        },
+      }).outputText;
+      const screensExports: Record<string, unknown> = {};
+      new Function("exports", "require", screensJs)(screensExports, (spec: string) => {
+        if (spec === "@metaobjectsdev/runtime-web") return runtimeWeb;
+        return fromReact(spec);
+      });
+
+      const load = makeModuleEvaluator(genDir, screensExports);
+      const { PurchaseDefaultDataGrid } = load("Purchase.columns") as { PurchaseDefaultDataGrid: any };
+      const { PurchaseForm } = load("Purchase.form") as { PurchaseForm: any };
+      const { PurchaseRecord } = load("Purchase.record") as { PurchaseRecord: any };
+      const sampleRow = {
+        id: "11111111-1111-1111-1111-111111111111",
+        programId: "22222222-2222-2222-2222-222222222222",
+        amountCents: 4900,
+        status: "completed" as const,
+        purchasedAt: "2026-12-25T10:00:00Z",
+        createdAt: "2026-12-25T10:00:00Z",
+        updatedAt: "2026-12-25T10:00:00Z",
+      };
+      const gridState = { sorting: [], pagination: { pageIndex: 0, pageSize: 25 }, columnFilters: [] };
+      const noop = () => {};
+
+      const { container } = render(
+        React.createElement(
+          "div",
+          null,
+          React.createElement(
+            "section",
+            { "data-surface": "list" },
+            React.createElement(PurchaseDefaultDataGrid, {
+              data: [sampleRow],
+              rowCount: 1,
+              state: gridState,
+              onSortingChange: noop,
+              onPaginationChange: noop,
+              onColumnFiltersChange: noop,
+            }),
+          ),
+          React.createElement(
+            "section",
+            { "data-surface": "form" },
+            React.createElement(PurchaseForm, { defaultValues: sampleRow, onSubmit: noop }),
+          ),
+          React.createElement(
+            "section",
+            { "data-surface": "record" },
+            React.createElement(PurchaseRecord, { record: sampleRow }),
+          ),
+        ),
+      );
+      expect(container.querySelector('[data-surface="list"] span[data-badge="completed"]')?.textContent).toBe("completed");
+      expect(container.querySelector('[data-surface="record"] span[data-badge="completed"]')?.textContent).toBe("completed");
+      const select = container.querySelector('[data-surface="form"] select[data-badge="completed"]') as HTMLSelectElement | null;
+      expect(select).not.toBeNull();
+      expect(select!.value).toBe("completed");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("value objects and nested/repeated value-object members consult draw across form, grid, and record, and keep sub-forms with accurate warnings when undrawn", async () => {
+    const dir = scratchDir("own-views-vo-");
+    try {
+      const genDir = join(dir, "generated");
+      mkdirSync(genDir, { recursive: true });
+      writeFileSync(join(dir, "db.ts"), "export const db: unknown = undefined;\n");
+
+      const provider: MetaDataTypeProvider = {
+        id: "test-vo-views",
+        dependencies: ["metaobjects-core-types"],
+        registerTypes(registry) {
+          for (const name of ["mapPin", "badge", "routeMap"]) {
+            registry.register({
+              typeId: new TypeId(TYPE_VIEW, name),
+              description: name,
+              factory: (t, n) => new MetaView(t, n),
+              childRules: [],
+              attributes: [],
+            });
+          }
+        },
+      };
+
+      const modelJson = JSON.stringify({
+        "metadata.root": {
+          package: "acme",
+          children: [
+            {
+              "object.value": {
+                name: "GeoPoint",
+                children: [
+                  { "field.double": { name: "lat" } },
+                  { "field.double": { name: "lng" } },
+                  { "field.string": { name: "tag", children: [{ "view.badge": {} }] } },
+                ],
+              },
+            },
+            {
+              "object.entity": {
+                name: "Store",
+                children: [
+                  { "source.rdb": { "@table": "stores" } },
+                  { "field.long": { name: "id" } },
+                  { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                  { "field.string": { name: "name" } },
+                  {
+                    "field.object": {
+                      name: "location",
+                      "@objectRef": "GeoPoint",
+                      "@storage": "jsonb",
+                      children: [{ "view.mapPin": {} }],
+                    },
+                  },
+                  {
+                    "field.object": {
+                      name: "headquarters",
+                      "@objectRef": "GeoPoint",
+                      "@storage": "jsonb",
+                    },
+                  },
+                  {
+                    "field.object": {
+                      name: "stops",
+                      "@objectRef": "GeoPoint",
+                      "isArray": true,
+                      "@storage": "jsonb",
+                      children: [{ "view.routeMap": {} }],
+                    },
+                  },
+                  { "layout.dataGrid": { name: "default", "@columns": ["name", "location"] } },
+                ],
+              },
+            },
+          ],
+        },
+      });
+
+      const { root, errors } = await new MetaDataLoader({
+        strict: true,
+        registry: composeRegistry([...coreProviders, provider], { validate: true }),
+      }).load([new InMemoryStringSource(modelJson, { id: "store.json" })]);
+      expect(errors).toEqual([]);
+
+      // First run with NO screens file -> verify warnings describe what each surface really does.
+      const warnRes = await runGen({
+        projectRoot: dir,
+        config: defineConfig({
+          outDir: "generated",
+          extStyle: "none",
+          dbImport: "../db",
+          outputLayout: "flat",
+          dialect: "postgres",
+          generators: [
+            entityFile({ allowlists: false }),
+            screensModelFile(),
+            formFile({ filter: (e) => e.name === "Store" }),
+            tanstackGrid({ filter: (e) => e.name === "Store" }),
+            recordFile({ filter: (e) => e.name === "Store" }),
+          ],
+        }),
+        metadata: root,
+      });
+
+      // Form warns accurately: mapPin & routeMap keep the nested sub-form; badge (nested scalar member) falls back to text.
+      const formMapPinWarn = warnRes.warnings.find((w) => w.includes("form:") && w.includes("view.mapPin"));
+      const formRouteWarn = warnRes.warnings.find((w) => w.includes("form:") && w.includes("view.routeMap"));
+      const formBadgeWarn = warnRes.warnings.find((w) => w.includes("form:") && w.includes("view.badge"));
+      expect(formMapPinWarn).toContain("keeping the nested sub-form");
+      expect(formRouteWarn).toContain("keeping the nested sub-form");
+      expect(formBadgeWarn).toContain("falling back to the value as text");
+
+      // Record warns accurately: mapPin & routeMap render nested record fields; badge falls back to text.
+      const recMapPinWarn = warnRes.warnings.find((w) => w.includes("record:") && w.includes("view.mapPin"));
+      const recBadgeWarn = warnRes.warnings.find((w) => w.includes("record:") && w.includes("view.badge"));
+      expect(recMapPinWarn).toContain("rendering the nested record fields");
+      expect(recBadgeWarn).toContain("falling back to the value as text");
+
+      // screens-model.ts includes all three app-owned views (including nested VO member `badge`).
+      const screensModel = readFileSync(join(genDir, "screens-model.ts"), "utf8");
+      expect(screensModel).toContain('"badge"');
+      expect(screensModel).toContain('"mapPin"');
+      expect(screensModel).toContain('"routeMap"');
+
+      // Generated files compile cleanly under strict TypeScript.
+      const diags = compile(dir, [
+        "generated/screens-model.ts",
+        "generated/GeoPoint.ts",
+        "generated/Store.ts",
+        "generated/Store.form.tsx",
+        "generated/Store.columns.tsx",
+        "generated/Store.record.tsx",
+      ]);
+      expect(diags).toEqual([]);
+
+      const load = makeModuleEvaluator(genDir);
+      const { StoreForm } = load("Store.form") as { StoreForm: any };
+      const { storeDefaultColumns, storeDefaultGrid } = load("Store.columns") as {
+        storeDefaultColumns: any;
+        storeDefaultGrid: any;
+      };
+      const { StoreRecord } = load("Store.record") as { StoreRecord: any };
+      const { ScreensProvider } = reactRuntime;
+      const { EntityGrid } = tanstackRuntime;
+      const { defineScreens } = runtimeWeb;
+
+      const sampleStore = {
+        id: 1,
+        name: "Boston HQ",
+        location: { lat: 42.36, lng: -71.06, tag: "primary" },
+        headquarters: { lat: 40.71, lng: -74.0, tag: "hq" },
+        stops: [{ lat: 41.82, lng: -71.41, tag: "stop-1" }],
+      };
+      const gridState = { sorting: [], pagination: { pageIndex: 0, pageSize: 25 }, columnFilters: [] };
+      const noop = () => {};
+      const fetcher = async <T,>() => ({} as T);
+
+      const renderScreens = (screens?: any) => {
+        const content = React.createElement(
+          "div",
+          null,
+          React.createElement(
+            "section",
+            { "data-surface": "grid" },
+            React.createElement(EntityGrid, {
+              columns: storeDefaultColumns,
+              grid: storeDefaultGrid,
+              data: [sampleStore],
+              rowCount: 1,
+              state: gridState,
+              onSortingChange: noop,
+              onPaginationChange: noop,
+              onColumnFiltersChange: noop,
+            }),
+          ),
+          React.createElement(
+            "section",
+            { "data-surface": "form" },
+            React.createElement(StoreForm, { defaultValues: sampleStore, onSubmit: noop }),
+          ),
+          React.createElement(
+            "section",
+            { "data-surface": "record" },
+            React.createElement(StoreRecord, { record: sampleStore }),
+          ),
+        );
+        return screens === undefined ? content : React.createElement(ScreensProvider, { screens }, content);
+      };
+
+      // Case 1: With draw.mapPin, draw.badge, and draw.routeMap -> all three surfaces draw VOs & nested VO members!
+      const fullScreens = defineScreens({
+        fetcher,
+        draw: {
+          mapPin: (v: { lat: number; lng: number }) =>
+            React.createElement("span", { "data-pin": "v1" }, `PIN:${v.lat},${v.lng}`),
+          badge: (v: unknown) =>
+            React.createElement("span", { "data-nested-badge": String(v) }, `NB:${String(v)}`),
+          routeMap: (v: Array<{ lat: number; lng: number }>) =>
+            React.createElement("span", { "data-route": "v1" }, `ROUTE:${v.length}`),
+        },
+      });
+      const { container, rerender } = render(renderScreens(fullScreens));
+      // `location` (field.object with view.mapPin) drawn on grid, form, and record — no nested inputs on form!
+      expect(container.querySelector('[data-surface="grid"] [data-pin="v1"]')?.textContent).toBe("PIN:42.36,-71.06");
+      expect(container.querySelector('[data-surface="form"] [data-pin="v1"]')?.textContent).toBe("PIN:42.36,-71.06");
+      expect(container.querySelector('[data-surface="form"] input[name="location.lat"]')).toBeNull();
+      expect(container.querySelector('[data-surface="record"] [data-pin="v1"]')?.textContent).toBe("PIN:42.36,-71.06");
+      // `headquarters.tag` (member inside single nested VO) drawn on form AND record!
+      expect(container.querySelector('[data-surface="form"] [data-nested-badge="hq"]')?.textContent).toBe("NB:hq");
+      expect(container.querySelector('[data-surface="record"] [data-nested-badge="hq"]')?.textContent).toBe("NB:hq");
+      // `stops` (repeated field.object @isArray with view.routeMap) drawn on form AND record!
+      expect(container.querySelector('[data-surface="form"] [data-route="v1"]')?.textContent).toBe("ROUTE:1");
+      expect(container.querySelector('[data-surface="record"] [data-route="v1"]')?.textContent).toBe("ROUTE:1");
+
+      // Case 2: Without draw.mapPin or draw.routeMap, only draw.badge provided:
+      // - `location` keeps its nested sub-form on form, renders nested record fields (with draw.badge on `tag`) on record,
+      //   and falls back to JSON text on grid (never crashing React!).
+      // - `stops` keeps its useFieldArray repeatable sub-form on form, and `stops.0.tag` STILL uses draw.badge on both form and record!
+      const badgeOnlyScreens = defineScreens({
+        fetcher,
+        draw: {
+          text: (v: unknown) => React.createElement("span", { "data-custom-text": "yes" }, `T:${String(v)}`),
+          badge: (v: unknown) =>
+            React.createElement("span", { "data-nested-badge": String(v) }, `NB:${String(v)}`),
+        },
+      });
+      rerender(renderScreens(badgeOnlyScreens));
+      // `draw.text` must NOT hijack `headquarters` (a `field.object` with no explicit view) into a text input.
+      expect(container.querySelector('[data-surface="form"] input[name="headquarters.lat"]')).not.toBeNull();
+      expect(container.querySelector('[data-surface="form"] input[name="location.lat"]')).not.toBeNull();
+      expect(container.querySelector('[data-surface="form"] [data-nested-badge="primary"]')?.textContent).toBe("NB:primary");
+      expect(container.querySelector('[data-surface="form"] [data-nested-badge="stop-1"]')?.textContent).toBe("NB:stop-1");
+      expect(container.querySelector('[data-surface="record"] [data-nested-badge="primary"]')?.textContent).toBe("NB:primary");
+      expect(container.querySelector('[data-surface="record"] [data-nested-badge="stop-1"]')?.textContent).toBe("NB:stop-1");
+      expect(container.querySelector('[data-surface="grid"] tbody td:nth-child(2)')?.textContent).toContain('"lat":42.36');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("undrawn app-owned view text fallback on form converts boolean and scalar-array fields cleanly on submit", async () => {
+    const dir = scratchDir("own-views-fallback-submit-");
+    try {
+      const genDir = join(dir, "generated");
+      mkdirSync(genDir, { recursive: true });
+      writeFileSync(join(dir, "db.ts"), "export const db: unknown = undefined;\n");
+
+      const provider: MetaDataTypeProvider = {
+        id: "test-fallback-views",
+        dependencies: ["metaobjects-core-types"],
+        registerTypes(registry) {
+          for (const name of ["toggle", "tagList"]) {
+            registry.register({
+              typeId: new TypeId(TYPE_VIEW, name),
+              description: name,
+              factory: (t, n) => new MetaView(t, n),
+              childRules: [],
+              attributes: [],
+            });
+          }
+        },
+      };
+
+      const modelJson = JSON.stringify({
+        "metadata.root": {
+          package: "acme",
+          children: [
+            {
+              "object.entity": {
+                name: "Setting",
+                children: [
+                  { "source.rdb": { "@table": "settings" } },
+                  { "field.long": { name: "id" } },
+                  { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                  { "field.boolean": { name: "enabled", "@required": true, children: [{ "view.toggle": {} }] } },
+                  { "field.string": { name: "tags", "isArray": true, "@required": true, children: [{ "view.tagList": {} }] } },
+                ],
+              },
+            },
+          ],
+        },
+      });
+
+      const { root, errors } = await new MetaDataLoader({
+        strict: true,
+        registry: composeRegistry([...coreProviders, provider], { validate: true }),
+      }).load([new InMemoryStringSource(modelJson, { id: "setting.json" })]);
+      expect(errors).toEqual([]);
+
+      await runGen({
+        projectRoot: dir,
+        config: defineConfig({
+          outDir: "generated",
+          extStyle: "none",
+          dbImport: "../db",
+          outputLayout: "flat",
+          dialect: "postgres",
+          generators: [
+            entityFile({ allowlists: false }),
+            formFile({ filter: (e) => e.name === "Setting" }),
+          ],
+        }),
+        metadata: root,
+      });
+
+      const load = makeModuleEvaluator(genDir);
+      const { SettingForm } = load("Setting.form") as { SettingForm: any };
+
+      let submitted: Record<string, unknown> | undefined;
+      const { container } = render(
+        React.createElement(SettingForm, {
+          defaultValues: { enabled: true, tags: ["alpha", "beta"] },
+          onSubmit: (values: Record<string, unknown>) => { submitted = values; },
+        }),
+      );
+
+      const enabledInput = container.querySelector('input[name="enabled"]') as HTMLInputElement;
+      const tagsInput = container.querySelector('input[name="tags"]') as HTMLInputElement;
+      expect(enabledInput.value).toBe("true");
+      fireEvent.change(enabledInput, { target: { value: "false" } });
+      fireEvent.change(tagsInput, { target: { value: "one, two" } });
+      fireEvent.submit(container.querySelector("form")!);
+
+      await waitFor(() => expect(submitted).toBeDefined());
+      expect(submitted!.enabled).toBe(false);
+      expect(submitted!.tags).toEqual(["one", "two"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

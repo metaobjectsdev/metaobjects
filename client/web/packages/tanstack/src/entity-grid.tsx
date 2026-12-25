@@ -10,6 +10,7 @@ import {
   type OnChangeFn,
 } from "@tanstack/react-table";
 import {
+  formatFieldValue,
   resolveDraw,
   sharedScreensContext,
   type DrawRenderer,
@@ -107,7 +108,18 @@ export function EntityGrid<T extends object>(
         } as ColumnDef<T>;
       }
       const renderer = viewKey ? renderers[viewKey] : undefined;
-      if (!renderer) return col;
+      if (!renderer) {
+        if (!viewKey) return col;
+        // App-owned view with no `draw` entry and no custom cell renderer: fall back to
+        // the value as text (JSON-serialized for value objects/arrays so React never throws).
+        return {
+          ...col,
+          cell: (ctx) => {
+            const formatted = formatFieldValue(viewKey, ctx.getValue());
+            return formatted.text;
+          },
+        } as ColumnDef<T>;
+      }
       return { ...col, cell: renderer } as ColumnDef<T>;
     });
     if (props.actions) {

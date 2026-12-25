@@ -43,11 +43,6 @@ export interface AdminScreenFileRenderOpts {
    * default map (`@metaobjectsdev/react` + `@metaobjectsdev/tanstack`).
    */
   componentMap?: string | undefined;
-  /**
-   * The application's shared screens module (`defineScreens({ draw, ... })`, exporting
-   * `screens`). Set, forwards `screens.draw` to the grid and form.
-   */
-  screens?: string | boolean | undefined;
 }
 
 /**
@@ -122,16 +117,6 @@ export function writeAdminScreenFile(
     w.blank();
     w.line(`const ${ui} = { ...${defaults}, DataGrid: ${dataGrid} };`);
   }
-  const appScreens = typeof opts.screens === "string"
-    ? w.use("screens", relativeModuleSpecifier(ctx.outputLayout, pkg, opts.screens, ctx.extStyle), "appScreens")
-    : undefined;
-  const drawType = appScreens === undefined
-    ? undefined
-    : `${w.useType("ScreenDraw", "@metaobjectsdev/runtime-web")}<string, ${w.useType("DrawRenderer", "@metaobjectsdev/runtime-web")}<any, ${w.useType("ReactNode", "react")}>> | undefined`;
-  const useOptionalScreens = appScreens === undefined
-    ? undefined
-    : w.use("useOptionalScreens", "@metaobjectsdev/tanstack");
-  const drawAttr = appScreens === undefined ? "" : " draw={draw}";
 
   w.blank();
   w.block(`export interface ${entityName}AdminProps {`, () => {
@@ -145,10 +130,6 @@ export function writeAdminScreenFile(
     "clicked row. Every piece of chrome comes from the component map.",
   );
   w.block(`export function ${entityName}Admin(props: ${entityName}AdminProps): ${reactElement} {`, () => {
-    if (useOptionalScreens !== undefined && drawType !== undefined) {
-      w.line(`const screens = ${useOptionalScreens}();`);
-      w.line(`const draw = (screens?.draw as ${drawType}) ?? (${appScreens}.draw as ${drawType});`);
-    }
     w.line(`const grid = ${useGrid}();`);
     w.line(`const create = ${useCreate}();`);
     w.line(`const update = ${useUpdate}();`);
@@ -180,10 +161,10 @@ export function writeAdminScreenFile(
       w.line(`title={props.title ?? ${str(plural)}}`);
       w.line(`actions={<${ui}.Button type="button" variant="primary" onClick={startCreate}>New ${lcSingular}</${ui}.Button>}`);
       w.reopen(">");
-      w.line(`<${ui}.DataGrid {...grid} columns={${columns}} grid={${gridConfig}} onRowClick={startEdit}${drawAttr} />`);
+      w.line(`<${ui}.DataGrid {...grid} columns={${columns}} grid={${gridConfig}} onRowClick={startEdit} />`);
       w.block("{creating && (", () => {
         w.block(`<${ui}.Panel title=${str(`New ${lcSingular}`)} onClose={close} error={create.error?.message}>`, () => {
-          w.line(`<${form} key={panelKey} submitLabel="Create"${drawAttr} onSubmit={(values) => create.mutateAsync(values as ${insert}).then(closeIfStillOpen(panelId.current), () => undefined)} />`);
+          w.line(`<${form} key={panelKey} submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as ${insert}).then(closeIfStillOpen(panelId.current), () => undefined)} />`);
         }, `</${ui}.Panel>`);
       }, ")}");
       w.block("{editing !== null && (", () => {
@@ -192,7 +173,6 @@ export function writeAdminScreenFile(
           w.line("key={panelKey}");
           w.line("defaultValues={editing}");
           w.line(`submitLabel="Save"`);
-          if (drawAttr !== "") w.line(drawAttr.trim());
           w.line(`onSubmit={(values) => update.mutateAsync({ id: editing.${pk}, input: values as ${update} }).then(closeIfStillOpen(panelId.current), () => undefined)}`);
           w.close("/>");
         }, `</${ui}.Panel>`);

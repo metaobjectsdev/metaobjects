@@ -72,8 +72,6 @@ export interface DrawContext {
   readonly name?: string | undefined;
   readonly label?: string | undefined;
   readonly readOnly?: boolean | undefined;
-  readonly disabled?: boolean | undefined;
-  readonly error?: string | undefined;
   readonly onChange?: ((value: unknown) => void) | undefined;
   readonly onBlur?: (() => void) | undefined;
 }

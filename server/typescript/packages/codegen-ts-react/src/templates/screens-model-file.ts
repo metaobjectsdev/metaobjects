@@ -4,7 +4,7 @@
 // in the model, and fails to compile on any view key the model does not have.
 
 import { str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
-import type { MetaObject } from "@metaobjectsdev/metadata";
+import type { MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
 import {
   GENERATED_HEADER,
   GENERATED_EDIT_NOTE,
@@ -12,15 +12,15 @@ import {
 } from "@metaobjectsdev/codegen-ts/engine";
 
 /** The typed screens model file for `entities`. */
-export function renderScreensModelFile(entities: readonly MetaObject[]): string {
+export function renderScreensModelFile(entities: readonly MetaObject[], loadedRoot?: MetaRoot): string {
   const w = new TsWriter();
-  writeScreensModelFile(w, entities);
+  writeScreensModelFile(w, entities, loadedRoot);
   return w.toString();
 }
 
 /** Write the typed screens model declarations into `w`. */
-export function writeScreensModelFile(w: TsWriter, entities: readonly MetaObject[]): void {
-  const appViews = modelAppOwnedViews(entities);
+export function writeScreensModelFile(w: TsWriter, entities: readonly MetaObject[], loadedRoot?: MetaRoot): void {
+  const appViews = modelAppOwnedViews(entities, loadedRoot);
 
   const componentType = w.useType("ComponentType", "react");
   const reactNode = w.useType("ReactNode", "react");

@@ -45,7 +45,7 @@
     "sourceNode": "acme::learn::Lesson"
   },
   "src/generated/Program.form.tsx": {
-    "hash": "f3507c8cd6442274dccf739d559018b3beb3c965c5787139657e16fe1399635e",
+    "hash": "39c6affff30e98f2fa6a99c506019e3f7824953d855296757d680dd7867f42a7",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::Program"
   },

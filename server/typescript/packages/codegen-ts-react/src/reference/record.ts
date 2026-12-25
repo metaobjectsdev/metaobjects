@@ -24,14 +24,15 @@ import {
   servesClientTier,
   withClientDirective,
   effectivePackage,
-  flatSurfaceFields,
-  isCredentialField,
-  viewForContext,
   VIEW_CONTEXT_RECORD,
-  isAppOwnedView,
   warnMissingAppOwnedViewDrawings,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { renderRecordFile } from "../templates/record-file.js";
+import {
+  recordAppOwnedViewFallbackNote,
+  recordAppOwnedViewFallbacks,
+  renderRecordFile,
+  type RecordAppOwnedViewFallback,
+} from "../templates/record-file.js";
 
 export interface RecordFileOpts {
   filter?: (entity: MetaObject) => boolean;
@@ -43,11 +44,11 @@ export interface RecordFileOpts {
    */
   componentMap?: string;
   /**
-   * The app's shared screens module (`defineScreens({ draw, ... })`, exporting `screens`),
-   * or `true` to read `draw` from `<ScreensProvider>` / the `draw` prop without importing a
-   * module. A relative specifier is relative to the output root.
+   * The app's shared screens module (`defineScreens({ draw, ... })`, exporting `screens`).
+   * Absent: reads `draw` from `<ScreensProvider>` or `props.draw`. A relative specifier is
+   * relative to the output root.
    */
-  screens?: string | boolean;
+  screens?: string;
 }
 
 /**
@@ -76,16 +77,22 @@ export const recordFile = function recordFile(opts?: RecordFileOpts): Generator 
     provides: { uiTier: true },
     filter: (e: MetaObject) => userFilter(e) && servesClientTier(e),
     generate: async (ctx) => {
-      const appViews = new Set<string>();
+      const fallbacks = new Map<string, RecordAppOwnedViewFallback>();
       for (const entity of ctx.entities) {
         if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;
-        for (const field of flatSurfaceFields(entity)) {
-          if (isCredentialField(field)) continue;
-          const view = viewForContext(field, VIEW_CONTEXT_RECORD);
-          if (view !== undefined && isAppOwnedView(view.subType)) appViews.add(view.subType);
+        for (const [subType, kind] of recordAppOwnedViewFallbacks(entity, ctx.loadedRoot)) {
+          const prev = fallbacks.get(subType);
+          if (prev === undefined) fallbacks.set(subType, kind);
+          else if (prev !== kind) fallbacks.set(subType, "both");
         }
       }
-      warnMissingAppOwnedViewDrawings(ctx, appViews, VIEW_CONTEXT_RECORD, opts?.screens);
+      warnMissingAppOwnedViewDrawings(
+        ctx,
+        fallbacks.keys(),
+        VIEW_CONTEXT_RECORD,
+        opts?.screens,
+        (name) => recordAppOwnedViewFallbackNote(fallbacks.get(name)),
+      );
       return emit(ctx);
     },
   };

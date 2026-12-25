@@ -5,8 +5,10 @@
 // (`Purchase.form.tsx`) and records (`Purchase.record.tsx`) all read `screens.draw`.
 
 import type { ReactNode } from "react";
-import { defineScreens, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+import { defineScreens, type DrawContext, type EntityFetcher } from "@metaobjectsdev/runtime-web";
 import type { ScreensModel } from "./generated/screens-model";
+
+const PURCHASE_STATUSES = ["pending", "completed", "refunded"] as const;
 
 const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(path, init);
@@ -15,8 +17,27 @@ const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Pro
 };
 
 /** One app-wide drawing for `view.badge`, used on list, form and record screens. */
-export function StatusBadge(value: unknown): ReactNode {
+export function StatusBadge(value: unknown, context?: DrawContext): ReactNode {
   const text = value == null ? "" : String(value);
+  if (context?.onChange !== undefined && !context.readOnly) {
+    return (
+      <select
+        className={`catalog-badge catalog-badge-${text}`}
+        data-badge={text}
+        aria-label={context.label ?? "Status"}
+        name={context.name}
+        value={text}
+        onChange={(e) => context.onChange!(e.target.value)}
+        onBlur={context.onBlur}
+      >
+        {PURCHASE_STATUSES.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    );
+  }
   return (
     <span className={`catalog-badge catalog-badge-${text}`} data-badge={text}>
       {text}

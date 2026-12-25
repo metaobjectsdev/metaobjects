@@ -7,6 +7,9 @@
 // way this fix could have broken every existing model.
 
 import { describe, test, expect } from "bun:test";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { MetaField } from "@metaobjectsdev/metadata";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import {
@@ -165,6 +168,89 @@ describe("app-owned view classification and draw coverage warnings", () => {
     }
     const cov = inspectScreensDrawCoverage("defineScreens({ draw: { badge: { ...all } } });");
     expect(cov.kind === "literal" && cov.surfacesByKey.get("badge")?.size).toBe(3);
+  });
+
+  test("inspectScreensDrawCoverage returns dynamic when an apostrophe pairs with a later quote on the same line", () => {
+    const cov = inspectScreensDrawCoverage(`
+      export const screens = defineScreens({
+        draw: {
+          badge: (v) => <span>It's {v === 'x' ? 1 : 2}</span>,
+          mapPin: PinDrawing,
+        },
+      });
+    `);
+    expect(cov.kind).toBe("dynamic");
+  });
+
+  test("warnMissingAppOwnedViewDrawings resolves directory index, NodeNext .js specifiers, and treats unreadable aliases or screens:true as dynamic", () => {
+    const dir = mkdtempSync(join(tmpdir(), "view-ctx-screens-"));
+    try {
+      const genDir = join(dir, "generated");
+      mkdirSync(genDir, { recursive: true });
+      mkdirSync(join(dir, "screens"), { recursive: true });
+      writeFileSync(
+        join(dir, "screens", "index.tsx"),
+        `export const screens = defineScreens({ draw: { badge: Badge } });\n`,
+      );
+      writeFileSync(
+        join(dir, "alt-screens.tsx"),
+        `export const screens = defineScreens({ draw: { badge: Badge } });\n`,
+      );
+
+      // Directory `../screens` backed by `screens/index.tsx` — must not throw EISDIR and must read `badge`.
+      const wDir: string[] = [];
+      warnMissingAppOwnedViewDrawings(
+        { warn: (m) => wDir.push(m), config: { outDir: "generated" } as never, projectRoot: dir },
+        ["badge", "mapPin"],
+        VIEW_CONTEXT_FORM,
+        "../screens",
+      );
+      expect(wDir.length).toBe(1);
+      expect(wDir[0]).toContain("view.mapPin");
+
+      // NodeNext `../alt-screens.js` backed by `alt-screens.tsx` — finds source file and silences covered `badge`.
+      const wNodeNext: string[] = [];
+      warnMissingAppOwnedViewDrawings(
+        { warn: (m) => wNodeNext.push(m), config: { outDir: "generated" } as never, projectRoot: dir },
+        ["badge", "mapPin"],
+        VIEW_CONTEXT_FORM,
+        "../alt-screens.js",
+      );
+      expect(wNodeNext.length).toBe(1);
+      expect(wNodeNext[0]).toContain("view.mapPin");
+
+      // Path alias `@/screens` and `screens: true` — unreadable on disk, treated as dynamic (no false warnings).
+      const wAlias: string[] = [];
+      warnMissingAppOwnedViewDrawings(
+        { warn: (m) => wAlias.push(m), config: { outDir: "generated" } as never, projectRoot: dir },
+        ["badge"],
+        VIEW_CONTEXT_FORM,
+        "@/screens",
+      );
+      expect(wAlias).toEqual([]);
+
+      const wBoolTrue: string[] = [];
+      warnMissingAppOwnedViewDrawings(
+        { warn: (m) => wBoolTrue.push(m), config: { outDir: "generated" } as never, projectRoot: dir },
+        ["badge"],
+        VIEW_CONTEXT_FORM,
+        true,
+      );
+      expect(wBoolTrue).toEqual([]);
+
+      // `screens: false` — still warns once per app-owned view.
+      const wBoolFalse: string[] = [];
+      warnMissingAppOwnedViewDrawings(
+        { warn: (m) => wBoolFalse.push(m), config: { outDir: "generated" } as never, projectRoot: dir },
+        ["badge"],
+        VIEW_CONTEXT_FORM,
+        false,
+      );
+      expect(wBoolFalse.length).toBe(1);
+      expect(wBoolFalse[0]).toContain("view.badge");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("warnMissingAppOwnedViewDrawings warns once per app-owned view name", () => {

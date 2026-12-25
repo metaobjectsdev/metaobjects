@@ -62,7 +62,7 @@ export const reactGeneratorRegistry: Record<string, GeneratorRegistryEntry> = {
     tier: "native",
     factory: () => screensModelFile(),
     factoryExport: "screensModelFile",
-    options: "filter?, target?, filename?",
+    options: "filter?, target?",
     framework: "react",
     requires: [],
     runtimePackages: ["@metaobjectsdev/react", "@metaobjectsdev/runtime-web"],
