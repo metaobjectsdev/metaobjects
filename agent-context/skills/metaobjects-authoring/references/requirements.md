@@ -11,6 +11,7 @@ describe. Read the existing requirement nodes before designing anything.
 - When you add an entity, claim it
 - A feature commit updates the ledger in the same commit
 - Every requirement states its counterexample
+- The statement carries the whole rule; the counterexample only tests it
 - Four prose slots, and `statement` is the one that means "description"
 - `title` is a LABEL and is chartered here; `summary` is not
 - Never put a catalogue or ticket id in `title`
@@ -188,6 +189,17 @@ The rule is "The ledger moves with the code" above; nothing in `verify` enforces
 key. *"Things are persisted"* is not, and is a description rather than a requirement. Same
 rule kills *"the system is reliable"*. If you cannot say what breaking it looks like,
 delete it.
+
+**The statement carries the whole rule; the counterexample only tests it.** After writing the
+counterexample, read the pair as someone who has only the statement: the counterexample must
+break the statement exactly as written. If it only breaks a rule you had in mind, the statement
+is incomplete. Put the missing rule into the statement and keep the counterexample as its test.
+Choose a case that is plainly in violation, never one sitting on a limit. Where a limit
+matters, the statement says which side the limit itself falls on ("expires once more than 7
+days have passed; at exactly 7 days it is still open") and the counterexample stands clear of
+it ("approved 8 days after submission", not "on day 8"). Agents read a counterexample as part
+of the rule, so one that says more than its statement, or disagrees with it at the edge, is a
+second definition.
 
 **Four prose slots, and `statement` is the one that means "description".** A requirement can
 also carry the common `description` and `notes`, and they overlap badly unless you decide the

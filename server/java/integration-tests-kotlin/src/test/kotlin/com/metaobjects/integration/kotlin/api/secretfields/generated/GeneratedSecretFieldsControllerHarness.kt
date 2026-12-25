@@ -147,6 +147,24 @@ class GeneratedSecretFieldsControllerHarness(
         host = TomcatHost.start(mapper, controller, viewController)
     }
 
+    /** Every later update fails with [message], in which `{row}` stands for the stored row: what Postgres's detail line does. */
+    fun failUpdatesWith(message: String) {
+        FailingUpdate.message = message
+        transaction(db ?: error("reset() must be called before failUpdatesWith()")) {
+            exec("CREATE TRIGGER fail_update BEFORE UPDATE ON accounts FOR EACH ROW CALL '${FailingUpdate::class.java.name}'")
+        }
+    }
+
+    class FailingUpdate : org.h2.api.Trigger {
+        override fun fire(conn: java.sql.Connection, oldRow: Array<out Any?>?, newRow: Array<out Any?>?) {
+            throw java.sql.SQLException(message.replace("{row}", oldRow.orEmpty().joinToString(", ", "(", ")")))
+        }
+
+        companion object {
+            @Volatile var message: String = ""
+        }
+    }
+
     /** The stored rows as the repository sees them (raw SQL, so the generated HTTP boundary is bypassed). */
     fun storedRows(): List<Map<String, Any?>> {
         val database = db ?: error("reset() must be called before storedRows()")

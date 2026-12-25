@@ -19,6 +19,7 @@ import { compareCodeUnits } from "../code-unit-order.js";
 import { GENERATED_HEADER } from "../constants.js";
 import type { Provider } from "@metaobjectsdev/render";
 import type { AgentSchemaInput } from "./agent-schema-input.js";
+import { enumConstantCell } from "./agent-schema-page.js";
 import { requirementLedgerKey } from "../requirement-walk.js";
 import { frameworkTemplatesProvider } from "../render-engine/framework-provider.js";
 import { renderDocPage } from "../render-engine/doc-page.js";
@@ -159,7 +160,9 @@ export interface AgentSchemaViewPageData {
   hasRelationships: boolean;
   relationships: string[];
   hasEnums: boolean;
-  enums: { field: string; members: string; storage: string }[];
+  /** On the TypeScript page only: the enum rows name their generated constant. */
+  hasEnumConstants?: boolean;
+  enums: { field: string; members: string; storage: string; constant?: string }[];
 }
 
 const TYPE_OBJECT = "object";
@@ -239,12 +242,14 @@ function cardinalityPhrase(cardinality: unknown, through: string | undefined): s
  * alone. `hasMigrate`: the project chose a `meta migrate` dialect (`migrate.dialect` in
  * `.metaobjects/config.json`). Undefined when the model declares no table and no view: no page.
  * `inScope` keeps only the project's own objects (the run's `ctx.select`; undefined keeps every
- * object): a dependency's object is not the project's schema.
+ * object): a dependency's object is not the project's schema. `enumConstants` adds the enum
+ * table's constant column, which only the TypeScript page carries.
  */
 export function agentSchemaPageDataFromView(
   view: DocsView,
   hasMigrate: boolean,
   inScope?: (fqn: string) => boolean,
+  enumConstants?: ReadonlyMap<string, string>,
 ): AgentSchemaViewPageData | undefined {
   const scoped = (id: string): boolean => inScope === undefined || inScope(id);
   const tables = view.storage.tables.filter((t) => scoped(t.declaredBy.id));
@@ -325,7 +330,13 @@ export function agentSchemaPageDataFromView(
         typeof intMap === "object" && intMap !== null && !Array.isArray(intMap)
           ? `int-backed (${list.map((m) => `${m}=${String((intMap as Record<string, unknown>)[m])}`).join(", ")})`
           : "string-backed";
-      enums.push({ field: `${n.id}.${f.name}`, members: list.map((m) => `\`${m}\``).join(", "), storage });
+      const field = `${n.id}.${f.name}`;
+      enums.push({
+        field,
+        members: list.map((m) => `\`${m}\``).join(", "),
+        storage,
+        ...enumConstantCell(enumConstants, field),
+      });
     }
   }
 
@@ -344,6 +355,7 @@ export function agentSchemaPageDataFromView(
     hasRelationships: relationships.length > 0,
     relationships,
     hasEnums: enums.length > 0,
+    ...(enumConstants !== undefined && { hasEnumConstants: true }),
     enums,
   };
 }
@@ -355,8 +367,9 @@ export function renderAgentSchemaPageFromView(
   hasMigrate: boolean,
   provider?: Provider,
   inScope?: (fqn: string) => boolean,
+  enumConstants?: ReadonlyMap<string, string>,
 ): string {
-  const data = agentSchemaPageDataFromView(view, hasMigrate, inScope);
+  const data = agentSchemaPageDataFromView(view, hasMigrate, inScope, enumConstants);
   if (data === undefined) return "";
   const page = renderDocPage("agent/schema.md", data, provider ?? frameworkTemplatesProvider, "agent/schema.md");
   // Keep one of the page's own trailing breaks (the template ends with one).

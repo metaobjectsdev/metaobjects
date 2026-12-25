@@ -1,6 +1,7 @@
 package com.metaobjects.object.managed;
 
 import com.metaobjects.MetaDataException;
+import com.metaobjects.field.CredentialFields;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.util.MetaDataUtil;
@@ -453,6 +454,7 @@ public class ManagedObject implements Map<String, Object>, Serializable, MetaObj
             boolean first = true;
             b.append('{');
             for (MetaField f : mc.getMetaFields()) {
+                if (CredentialFields.isCredential(f)) continue;
                 if (first) {
                     first = false;
                 } else {

@@ -63,7 +63,7 @@ describe("api-client — the walk", () => {
     expect(rest).toEqual([]);
     expect(notes!.name).toBe("Notes");
     expect(notes!.package).toBe("acme::notes");
-    expect(notes!.operations.map((o) => o.name)).toEqual(["noteCount", "searchNotes", "postMessage", "clearDrafts", "renameNote", "noteDigest"]);
+    expect(notes!.operations.map((o) => o.name)).toEqual(["noteCount", "searchNotes", "postMessage", "clearDrafts", "renameNote", "noteDigest", "noteRecord", "noteRecords"]);
     // The same records the routes are mounted from: the method, path and key agree by construction.
     const served = serviceModelOf(root)[0]!.operations;
     for (const op of notes!.operations) expect(served).toContainEqual(op);

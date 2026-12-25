@@ -1,6 +1,6 @@
 ---
 name: metaobjects-authoring
-description: Use when authoring or modifying MetaObjects metadata — fields, entities, relationships, sources, enums, abstracts/inheritance — in YAML or canonical JSON; includes designing, registering or changing custom vocabulary (your own types, subtypes or attributes via a provider), and putting a domain, a config file or infrastructure into the metadata.
+description: Use when authoring or modifying MetaObjects metadata — fields, entities, relationships, sources, enums, abstracts/inheritance — in YAML or canonical JSON; includes designing, registering or changing custom vocabulary (your own types, subtypes or attributes via a provider), and putting a domain, a config file or infrastructure into the metadata; also when a field repeats one another object already declares, or when declaring the shape of a prompt payload, a model reply or a public response.
 ---
 
 # Authoring MetaObjects metadata
@@ -255,7 +255,10 @@ unique members, each matching `^[A-Za-z_][A-Za-z0-9_]*$`. Missing `@values` →
     "@values": ["DRAFT", "PUBLISHED", "ARCHIVED"] } }
 ```
 
-Reuse a constraint set across entities with an abstract `field.enum` + `extends`.
+Each port generates the members as a constant, and application code uses that constant, never
+the literal (the `metaobjects-runtime-ui` skill lists each port's form). Declare an enum used by
+more than one field, or written or compared in Python code, once as a package-level abstract
+`field.enum` and reach it with `extends`: on Python only a shared enum generates a class.
 
 ### Embedded value objects — `field.object` + `@storage`
 
@@ -334,6 +337,35 @@ keys, bare attributes. Two house-style rules:
 
 The `[]` key-suffix declares an array field: `field.long[]: weekIds` lowers to
 `{ "field.long": { "name": "weekIds", "isArray": true } }`.
+
+## A field another object owns is linked, never re-declared
+
+When a field carries a value another object already declares, link it:
+
+```json
+{ "field.string": { "name": "customerEmail", "extends": "Customer.email" } }
+```
+
+The link inherits the subtype, `@maxLength`, validators and enum members. Retype
+`Customer.email` and this field follows; rename it and the load fails until the link is fixed. A
+second free-standing declaration drifts from the first with no gate to notice. Link:
+
+- a foreign-key field, to the key it references;
+- a prompt payload field filled from an entity, to that entity field;
+- a response or DTO field that is stored into a column, whichever way the value flows;
+- one business value declared on several objects (a `question`, a `slug`): declare it once, on
+  the object that owns it or as an abstract field, and link the rest.
+
+Leave a field unlinked only when no object owns the value: the caller computes it, or the user
+types it. Before adding a field, search the model for one with the same name.
+
+## A response served outside the app is a declared shape
+
+A body returned to an unauthenticated or external caller is an `object.projection` (over a
+view) or an `object.value` whose fields `extends` the entity fields they expose. The declared
+field set is the exposure: a column added to the entity is not published until someone adds it to
+the shape. Returning entity rows publishes every future column on the day it is added. See
+`references/read-views-and-projections.md`.
 
 ## Relationships
 

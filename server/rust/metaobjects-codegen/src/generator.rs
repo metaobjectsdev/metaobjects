@@ -108,6 +108,8 @@ pub const ERR_CRATE_CYCLE: &str = "ERR_CRATE_CYCLE";
 pub const ERR_OUT_DIR: &str = "ERR_OUT_DIR_OUTSIDE_PROJECT";
 /// A project gave a generator an option it does not take.
 pub const ERR_UNKNOWN_OPTION: &str = "ERR_UNKNOWN_GENERATOR_OPTION";
+/// An answer would carry a `@secret` member of an object that is sent whole.
+pub const ERR_SECRET_SENT: &str = "ERR_SECRET_SENT";
 /// The project sets `tenancy`, and this port cannot scope what the generator would emit.
 pub const ERR_TENANCY_UNSUPPORTED: &str = "ERR_TENANCY_UNSUPPORTED";
 /// The project lists `appendOnly` objects, and this port cannot leave their update and delete out.

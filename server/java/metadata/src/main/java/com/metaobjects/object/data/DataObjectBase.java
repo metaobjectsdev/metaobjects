@@ -19,6 +19,7 @@ import com.metaobjects.DataTypes;
 import com.metaobjects.InvalidValueException;
 import com.metaobjects.MetaDataException;
 import com.metaobjects.MetaDataNotFoundException;
+import com.metaobjects.field.CredentialFields;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.util.MetaDataUtil;
@@ -657,6 +658,8 @@ public abstract class DataObjectBase implements Serializable, MetaObjectAware, V
             boolean first = true;
             b.append('{');
             for (String name : _getObjectFieldNames() ) {
+                if (hasMetaDataAttached() && getMetaData().hasMetaField(name)
+                        && CredentialFields.isCredential(getMetaData().getMetaField(name))) continue;
                 if (first) {
                     first = false;
                 } else {

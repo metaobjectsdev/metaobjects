@@ -356,6 +356,11 @@ wire the `names` generator, since no port generates it by default. Reference its
 from raw SQL, migration scripts and external mappings; prefer the ORM's typed column handle
 where one exists. Details: `references/physical-names.md`.
 
+The same holds for enum members: the entity generator emits a constant for them (on Python, for a
+shared enum), so a member is imported, never typed. A generator you own that makes an LLM or HTTP
+call reads its settings (`@model`, `@maxTokens`, a tool's `@toolName`) from the template node it
+is generating for; a literal in the generator body is the same drift one level up.
+
 ## The JSON your API writes is a project setting
 
 Each port writes what its language's standard serializer writes: a C# decimal is a JSON

@@ -33,9 +33,11 @@ from metaobjects.codegen.operation_walk import (
     path_variables,
     service_stem,
 )
+from metaobjects.codegen.sent_secrets import output_hidden_names, refuse_sent_secrets, sent_objects
 from metaobjects.codegen.type_map import py_type_for
 from metaobjects.codegen.value_objects import local_name
 from metaobjects.codegen.writer import CodeWriter, PyWriter, group
+from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.wire import WireFormat, wire_of
 
 #: Where the emitted routes import their helper runtime from. ``False``, the packaged
@@ -108,6 +110,11 @@ def _literal_first(op: Operation) -> tuple[int, ...]:
 def known_constant(op: Operation) -> str:
     """The constant holding an operation's input members: ``_SEARCH_NOTES_INPUT``."""
     return f"_{snake_case(op.name).upper()}_INPUT"
+
+
+def wire_constant(op: Operation) -> str:
+    """The constant an answer that leaves fields out is written through: ``_FIND_ACCOUNT_WIRE``."""
+    return f"_{snake_case(op.name).upper()}_WIRE"
 
 
 def path_param(variable: str) -> str:
@@ -216,7 +223,22 @@ class ServiceRoutesGenerator:
             w.gap()
             w.line(f"{known_constant(op)}: frozenset[str] = frozenset({{{names}}})")
         w.gap()
-        w.line(f'_WIRE = WireOutput(decimals="{wire.decimals}", null_members="{wire.null_members}")')
+        settings = f'decimals="{wire.decimals}", null_members="{wire.null_members}"'
+        w.line(f"_WIRE = WireOutput({settings})")
+        for op in pkg.operations:
+            if hidden := self.hidden_fields(op):
+                w.gap()
+                names = "".join(f'"{n}", ' for n in hidden).rstrip()
+                w.line(f"{wire_constant(op)} = WireOutput({settings}, hidden=({names}))")
+
+    def hidden_fields(self, op: Operation) -> list[str]:
+        """The credential fields left out of *op*'s answer, as its entity's own routes leave them
+        out. Refuses an answer that would carry a ``@secret`` it cannot leave out."""
+        if op.output is None:
+            return []
+        index = {o.resolution_key(): o for o in op.output.root().children() if isinstance(o, MetaObject)}
+        refuse_sent_secrets(f'operation "{op.name}"', sent_objects(op.output, index))
+        return output_hidden_names(op.output, index)
 
     def write_helpers(self, w: PyWriter, scope: ModuleScope, pkg: OperationPackage) -> None:
         errors = _runtime_module("constraint_errors", scope)
@@ -327,7 +349,7 @@ class ServiceRoutesGenerator:
             w.line("return Response(status_code=204)")
         else:
             w.use("render_wire", _runtime_module("decimal_wire", scope))
-            w.line(f"return render_wire({call}, _WIRE)")
+            w.line(f"return render_wire({call}, {wire_constant(op) if self.hidden_fields(op) else '_WIRE'})")
         w.dedent()
         w.open(f"except {refusal} as exc:")
         w.line("return JSONResponse(status_code=exc.status, content=exc.body)")

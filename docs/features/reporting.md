@@ -311,8 +311,8 @@ A derived column carries the type-shaping attributes of its `@of` field where th
 (`@currency`, `@values`, `@intValueMap`, `@maxLength`, `@precision`, `@scale`, `@localTime`,
 `@objectRef`, `@storage`, `@dbColumnType`, `isArray`) and nothing else: no `@column`, no
 `@required` beyond the rules above, no `@default` (a measure's `@default` is applied in the
-view, not carried), no validators. The one view it does carry is a credential: a column whose
-`@of` field declares or inherits `view.password` is itself a credential, so the served list route
+view, not carried), no validators. The one credential mark it does carry is `@secret`: a column whose
+`@of` field declares or inherits `@secret: true` (or deprecated `view.password`) is itself a credential, so the served list route
 omits it, an export has no column for it, and it is not filterable or sortable (#484).
 
 ### Measures

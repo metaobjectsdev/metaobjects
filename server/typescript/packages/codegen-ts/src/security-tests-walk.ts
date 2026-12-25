@@ -21,8 +21,9 @@
 
 import {
   API_GUARD_REQUIRED,
+  DB_COLUMN_TYPE_JSONB,
   DEFAULT_MAX_PAGE_LIMIT,
-  FIELD_ATTR_REQUIRED,
+  FIELD_ATTR_DB_COLUMN_TYPE, FIELD_ATTR_DEFAULT, FIELD_ATTR_OBJECT_REF, FIELD_ATTR_PRECISION, FIELD_ATTR_SCALE,
   FIELD_ATTR_STRING_FORMAT,
   FIELD_SUBTYPE_BOOLEAN,
   FIELD_SUBTYPE_CURRENCY,
@@ -44,10 +45,13 @@ import {
   FIELD_SUBTYPE_UUID,
   STRING_FORMAT_EMAIL,
   STRING_FORMAT_HOSTNAME,
+  VALIDATOR_ATTR_EQUALS, VALIDATOR_ATTR_FIELD, VALIDATOR_ATTR_FIELDS, VALIDATOR_ATTR_LEFT, VALIDATOR_ATTR_OP, VALIDATOR_ATTR_RIGHT, VALIDATOR_ATTR_WHEN,
+  VALIDATOR_SUBTYPE_AT_LEAST_ONE, VALIDATOR_SUBTYPE_COMPARISON, VALIDATOR_SUBTYPE_EXACTLY_ONE, VALIDATOR_SUBTYPE_PRESENT_IFF, VALIDATOR_SUBTYPE_REQUIRED_WHEN,
   apiGuardOf,
   apiPaginationOf,
   crudPermission,
   isMetaObject,
+  refTarget,
   type MetaField,
   type MetaObject,
   type MetaRoot,
@@ -64,6 +68,7 @@ import { rowCheckOn, tenantScopedClassOf } from "./service-tenancy.js";
 import { generatableObjects, isReport } from "./source-detect.js";
 import { pkInfoOf } from "./pk-resolver.js";
 import { tphPlan } from "./templates/tph-discriminator.js";
+import { compareKind, crossFieldLiteral, fieldBounds } from "./templates/zod-validators.js";
 import { isTphSubtype } from "./tph.js";
 
 export type SecurityHttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -107,6 +112,16 @@ export interface SecurityTestRouteEntry {
   readonly crossTenant?: true;
   /** True on a route that asks the policy again with the stored row (ADR-0073). */
   readonly rowChecked?: true;
+  /** True on a declared `operation.command` or `operation.query` (renderer hint). */
+  readonly declaredOperation?: true;
+  /** Declared operation name, when `declaredOperation` is true (renderer hint). */
+  readonly operationName?: string;
+  /**
+   * When present on a row-checked operation, sample input synthesis could not satisfy the
+   * operation's metadata validation rules, so the refused-row test is emitted as skipped
+   * ("not covered") naming the operation and this reason instead of passing or failing with 400.
+   */
+  readonly rowCheckNotCoveredReason?: string;
   /** The path parameter that carries the row's key, when it is not `id`. */
   readonly keyParam?: string;
   /** Owning entity/object name for `harness.sampleId(entity, param)` lookups (renderer hint). */
@@ -210,14 +225,74 @@ function keySubtypeOf(obj: MetaObject | undefined, fieldName?: string): string |
   return obj.fields().find((f) => f.name === targetName)?.subType;
 }
 
-function sampleScalarForField(field: MetaField): unknown {
-  switch (field.subType) {
-    case FIELD_SUBTYPE_STRING: {
-      const fmt = field.attr(FIELD_ATTR_STRING_FORMAT);
-      if (fmt === STRING_FORMAT_EMAIL) return "a@example.com";
-      if (fmt === STRING_FORMAT_HOSTNAME) return "example.com";
-      return "a";
+const INTEGER_SUBTYPES: ReadonlySet<string> = new Set([FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_CURRENCY]);
+
+function sampleStringForField(field: MetaField, note: (reason: string) => void): string {
+  if (field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB) return "a";
+  const { minLen, maxLen, pattern } = fieldBounds(field);
+  if (minLen !== undefined && maxLen !== undefined && minLen > maxLen) {
+    note(`field "${field.name}" has minLength ${minLen} > maxLength ${maxLen}`);
+    return "a";
+  }
+  const fits = (s: string): boolean => {
+    if ((minLen !== undefined && s.length < minLen) || (maxLen !== undefined && s.length > maxLen)) return false;
+    if (pattern === undefined) return true;
+    try { return new RegExp(pattern).test(s); } catch { return false; }
+  };
+  const fmt = field.attr(FIELD_ATTR_STRING_FORMAT);
+  if (fmt === STRING_FORMAT_EMAIL || fmt === STRING_FORMAT_HOSTNAME) {
+    const candidates = fmt === STRING_FORMAT_EMAIL
+      ? ["a@example.com", "a@b.co", ...(minLen !== undefined && minLen > 13 && minLen - 12 <= 64 ? [`${"a".repeat(minLen - 12)}@example.com`] : [])]
+      : ["example.com", "a.co", ...(minLen !== undefined && minLen > 11 && minLen - 4 <= 63 ? [`${"a".repeat(minLen - 4)}.com`] : [])];
+    for (const c of candidates) if (fits(c)) return c;
+    note(`field "${field.name}" ${fmt} format constraints could not be met`);
+    return candidates[0]!;
+  }
+  const len = maxLen === 0 ? 0 : Math.max(1, minLen ?? 1);
+  const plain = "a".repeat(len);
+  if (pattern === undefined) return plain;
+  for (const c of len === 0 ? [""] : [plain, "A".repeat(len), "0".repeat(len)]) if (fits(c)) return c;
+  const raw = pattern.startsWith("^(?:") && pattern.endsWith(")$") ? pattern.slice(4, -2) : pattern;
+  note(`field "${field.name}" pattern ${JSON.stringify(raw)} did not match a plain sample`);
+  return plain;
+}
+
+function sampleNumberForField(field: MetaField, note: (reason: string) => void): number {
+  const { numMin, numMax } = fieldBounds(field);
+  if (numMin !== undefined && numMax !== undefined && numMin > numMax) {
+    note(`field "${field.name}" has min ${numMin} > max ${numMax}`);
+    return 1;
+  }
+  if ((numMin === undefined || 1 >= numMin) && (numMax === undefined || 1 <= numMax)) return 1;
+  if (INTEGER_SUBTYPES.has(field.subType)) {
+    const lo = numMin !== undefined ? Math.ceil(numMin) : undefined;
+    const hi = numMax !== undefined ? Math.floor(numMax) : undefined;
+    if (lo !== undefined && hi !== undefined && lo > hi) {
+      note(`field "${field.name}" has no integer in [${numMin}, ${numMax}]`);
+      return 1;
     }
+    return lo ?? hi ?? 1;
+  }
+  return numMin ?? numMax ?? 1;
+}
+
+function sampleDecimalForField(field: MetaField, note: (reason: string) => void): string {
+  const precision = typeof field.attr(FIELD_ATTR_PRECISION) === "number" ? (field.attr(FIELD_ATTR_PRECISION) as number) : undefined;
+  const scale = typeof field.attr(FIELD_ATTR_SCALE) === "number" ? (field.attr(FIELD_ATTR_SCALE) as number) : undefined;
+  if (precision !== undefined && scale !== undefined && scale > precision) {
+    note(`field "${field.name}" has scale ${scale} > precision ${precision}`);
+    return "1.00";
+  }
+  if ((scale === undefined || scale >= 2) && (precision === undefined || (precision >= 3 && (scale === undefined || precision - scale >= 1)))) return "1.00";
+  if (scale === 0) return precision === 0 ? "0" : "1";
+  if (scale !== undefined && scale > 0) return (precision !== undefined ? precision - scale : 1) >= 1 ? `1.${"0".repeat(scale)}` : `0.${"0".repeat(scale - 1)}1`;
+  return "1";
+}
+
+function sampleScalarForField(field: MetaField, note: (reason: string) => void, seen: ReadonlySet<string>): unknown {
+  switch (field.subType) {
+    case FIELD_SUBTYPE_STRING:
+      return sampleStringForField(field, note);
     case FIELD_SUBTYPE_URI:
       return "https://example.com";
     case FIELD_SUBTYPE_INET:
@@ -227,13 +302,14 @@ function sampleScalarForField(field: MetaField): unknown {
     case FIELD_SUBTYPE_DOUBLE:
     case FIELD_SUBTYPE_FLOAT:
     case FIELD_SUBTYPE_CURRENCY:
-      return 1;
+      return sampleNumberForField(field, note);
     case FIELD_SUBTYPE_DECIMAL:
-      return "1.00";
+      return sampleDecimalForField(field, note);
     case FIELD_SUBTYPE_BOOLEAN:
       return true;
     case FIELD_SUBTYPE_ENUM: {
       const vals = enumValues(field);
+      if (vals !== undefined && vals.length === 0) note(`enum field "${field.name}" declares no values`);
       return vals?.[0] ?? "a";
     }
     case FIELD_SUBTYPE_DATE:
@@ -246,7 +322,17 @@ function sampleScalarForField(field: MetaField): unknown {
       return "00000000-0000-0000-0000-000000000000";
     case FIELD_SUBTYPE_DURATION:
       return "PT1S";
-    case FIELD_SUBTYPE_OBJECT:
+    case FIELD_SUBTYPE_OBJECT: {
+      const target = refTarget(field, FIELD_ATTR_OBJECT_REF);
+      if (target !== undefined && isMetaObject(target)) {
+        const key = target.resolutionKey();
+        if (seen.has(key)) { note(`field "${field.name}" has recursive object reference "${target.name}"`); return {}; }
+        const nested = synthesizeSamplePayload(target, undefined, new Set([...seen, key]));
+        if (nested.unsatisfiableReason !== undefined) note(nested.unsatisfiableReason);
+        return nested.payload;
+      }
+      return {};
+    }
     case FIELD_SUBTYPE_MAP:
       return {};
     default:
@@ -254,33 +340,86 @@ function sampleScalarForField(field: MetaField): unknown {
   }
 }
 
-/** Synthesize a minimal valid sample payload for an operation's `@inputRef` value object. */
-export function samplePayloadForInput(
-  input: MetaObject,
-  excludeKeyField?: string,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const f of input.fields()) {
-    if (f.name === excludeKeyField) continue;
-    if (f.attr(FIELD_ATTR_REQUIRED) !== true) continue;
-    const scalar = sampleScalarForField(f);
-    out[f.name] = f.resolvedIsArray() && f.subType !== FIELD_SUBTYPE_MAP ? [scalar] : scalar;
+function checkCrossFieldValidators(input: MetaObject, out: Readonly<Record<string, unknown>>, excludeKeyField?: string): string | undefined {
+  const present = (name: string): boolean => Object.hasOwn(out, name) || name === excludeKeyField;
+  const list = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : typeof raw === "string" ? [raw] : []);
+  for (const v of input.validators()) {
+    if (v.subType === VALIDATOR_SUBTYPE_AT_LEAST_ONE) {
+      const names = list(v.attr(VALIDATOR_ATTR_FIELDS));
+      if (names.length > 0 && !names.some(present)) return `validator.atLeastOne on [${names.join(", ")}] is not met by the plain sample`;
+    } else if (v.subType === VALIDATOR_SUBTYPE_EXACTLY_ONE) {
+      const names = list(v.attr(VALIDATOR_ATTR_FIELDS));
+      if (names.length > 0 && names.filter(present).length !== 1) return `validator.exactlyOne on [${names.join(", ")}] is not met by the plain sample`;
+    } else if (v.subType === VALIDATOR_SUBTYPE_REQUIRED_WHEN || v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF) {
+      const target = v.attr(VALIDATOR_ATTR_FIELD), when = v.attr(VALIDATOR_ATTR_WHEN), equals = v.attr(VALIDATOR_ATTR_EQUALS);
+      if (typeof target !== "string" || typeof when !== "string") continue;
+      if (when === excludeKeyField && (v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF || !present(target))) return `validator.${v.subType} on "${target}" depends on runtime key "${when}"`;
+      const whenField = input.fields().find((f) => f.name === when);
+      let open = false;
+      if (whenField !== undefined && Object.hasOwn(out, when)) {
+        const { lit, numeric } = crossFieldLiteral(equals, whenField);
+        open = numeric ? Number(out[when]) === Number(lit) : out[when] === JSON.parse(lit);
+      }
+      if ((open && !present(target)) || (v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF && !open && present(target))) return `validator.${v.subType} on "${target}" is not met by the plain sample`;
+    } else if (v.subType === VALIDATOR_SUBTYPE_COMPARISON) {
+      const left = v.attr(VALIDATOR_ATTR_LEFT), right = v.attr(VALIDATOR_ATTR_RIGHT), op = v.attr(VALIDATOR_ATTR_OP);
+      if (typeof left !== "string" || typeof right !== "string" || typeof op !== "string" || !present(left) || !present(right)) continue;
+      const d = compareKind(input.fields().find((f) => f.name === left)) === "number" ? Number(out[left]) - Number(out[right]) : String(out[left]) < String(out[right]) ? -1 : String(out[left]) > String(out[right]) ? 1 : 0;
+      const ok = op === "lt" ? d < 0 : op === "lte" ? d <= 0 : op === "gt" ? d > 0 : op === "gte" ? d >= 0 : op === "eq" ? d === 0 : op === "ne" ? d !== 0 : false;
+      if (left === excludeKeyField || right === excludeKeyField || !ok) return `validator.comparison (${left} ${op} ${right}) is not met by the plain sample`;
+    }
   }
-  return out;
+  return undefined;
 }
 
-function sampleQueryForInput(
+function synthesizeSamplePayload(
   input: MetaObject,
   excludeKeyField?: string,
-): Record<string, string> | undefined {
-  const payload = samplePayloadForInput(input, excludeKeyField);
+  seen: ReadonlySet<string> = new Set([input.resolutionKey()]),
+): { readonly payload: Record<string, unknown>; readonly unsatisfiableReason?: string } {
+  const out: Record<string, unknown> = {};
+  let unsatisfiableReason: string | undefined;
+  const note = (reason: string) => { unsatisfiableReason ??= reason; };
+  for (const f of input.fields()) {
+    if (f.name === excludeKeyField) continue;
+    const b = fieldBounds(f);
+    if (!b.isRequired || f.attr(FIELD_ATTR_DEFAULT) !== undefined) continue;
+    if (f.resolvedIsArray() && f.subType !== FIELD_SUBTYPE_MAP) {
+      if (b.arrMin !== undefined && b.arrMax !== undefined && b.arrMin > b.arrMax) { note(`field "${f.name}" has array min ${b.arrMin} > max ${b.arrMax}`); out[f.name] = []; continue; }
+      if (b.arrMax === 0) { out[f.name] = []; continue; }
+      const elem = sampleScalarForField(f, note, seen);
+      out[f.name] = Array.from({ length: Math.max(1, b.arrMin ?? 1) }, () => elem);
+    } else {
+      out[f.name] = sampleScalarForField(f, note, seen);
+    }
+  }
+  unsatisfiableReason ??= checkCrossFieldValidators(input, out, excludeKeyField);
+  return unsatisfiableReason === undefined ? { payload: out } : { payload: out, unsatisfiableReason };
+}
+
+/** Synthesize a minimal valid sample payload for an operation's `@inputRef` value object. */
+export function samplePayloadForInput(input: MetaObject, excludeKeyField?: string): Record<string, unknown> {
+  return synthesizeSamplePayload(input, excludeKeyField).payload;
+}
+
+function synthesizeSampleQuery(
+  input: MetaObject,
+  excludeKeyField?: string,
+): { readonly query: Record<string, string> | undefined; readonly unsatisfiableReason?: string } {
+  const { payload, unsatisfiableReason: initialReason } = synthesizeSamplePayload(input, excludeKeyField);
+  let unsatisfiableReason = initialReason;
   const entries = Object.entries(payload);
-  if (entries.length === 0) return undefined;
+  if (entries.length === 0) return unsatisfiableReason === undefined ? { query: undefined } : { query: undefined, unsatisfiableReason };
   const out: Record<string, string> = {};
   for (const [k, v] of entries) {
-    out[k] = typeof v === "object" && v !== null ? JSON.stringify(v) : String(v);
+    if (Array.isArray(v)) {
+      if (v.length === 1) out[k] = typeof v[0] === "object" && v[0] !== null ? JSON.stringify(v[0]) : String(v[0]);
+      else { out[k] = JSON.stringify(v); unsatisfiableReason ??= `query field "${k}" requires an array of length ${v.length}`; }
+    } else {
+      out[k] = typeof v === "object" && v !== null ? JSON.stringify(v) : String(v);
+    }
   }
-  return out;
+  return unsatisfiableReason === undefined ? { query: out } : { query: out, unsatisfiableReason };
 }
 
 function verbsOf(
@@ -474,25 +613,35 @@ function addDeclaredOperationRoute(
       params[name] = sampleIdForSubtype(keySubtypeOf(targetObj, name));
     }
   }
-  const sampleBody =
-    !fromQuery
-      ? (op.input !== undefined ? samplePayloadForInput(op.input, op.inputKeyField) : {})
+  const bodySynth =
+    !fromQuery && op.input !== undefined
+      ? synthesizeSamplePayload(op.input, op.inputKeyField)
       : undefined;
-  const sampleQuery =
+  const querySynth =
     fromQuery && op.input !== undefined
-      ? sampleQueryForInput(op.input, op.inputKeyField)
+      ? synthesizeSampleQuery(op.input, op.inputKeyField)
       : undefined;
+  const sampleBody = !fromQuery ? (bodySynth !== undefined ? bodySynth.payload : {}) : undefined;
+  const sampleQuery = querySynth?.query;
+  const unsatisfiableReason = bodySynth?.unsatisfiableReason ?? querySynth?.unsatisfiableReason;
+  const isRowChecked = rowCheck && op.keyed && op.permission !== undefined;
 
   out.push({
     method: op.method,
     path,
     permission: op.permission ?? null,
     paginated: false,
+    declaredOperation: true,
+    operationName: op.name,
     ...(targetObj !== undefined && { entityName: targetObj.name }),
     ...(Object.keys(params).length > 0 && { sampleParams: params }),
     ...(sampleBody !== undefined && { sampleBody }),
     ...(sampleQuery !== undefined && { sampleQuery }),
-    ...(rowCheck && op.keyed && op.permission !== undefined && { rowChecked: true as const, keyParam: op.target!.keyField }),
+    ...(isRowChecked && {
+      rowChecked: true as const,
+      keyParam: op.target!.keyField,
+      ...(unsatisfiableReason !== undefined && { rowCheckNotCoveredReason: unsatisfiableReason }),
+    }),
   });
 }
 

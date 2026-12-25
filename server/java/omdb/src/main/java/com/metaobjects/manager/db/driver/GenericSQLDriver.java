@@ -125,7 +125,7 @@ public class GenericSQLDriver implements DatabaseDriver {
         try {
             return buildGson(f.getLoader()).toJson(value);
         } catch (Exception e) {
-            throw new IllegalStateException("jsonb serialize failed for field [" + f + "]: " + e, e);
+            throw new IllegalStateException("jsonb serialize failed for field [" + f + "]: " + e.getClass().getSimpleName(), e);
         }
     }
 
@@ -217,7 +217,7 @@ public class GenericSQLDriver implements DatabaseDriver {
                             .create());
             return fallbackGson.fromJson(json, jsonbTargetType(refClass, isArray, isMap));
         } catch (Exception e) {
-            throw new IllegalStateException("jsonb deserialize failed for field [" + f + "]: " + e, e);
+            throw new IllegalStateException("jsonb deserialize failed for field [" + f + "]: " + e.getClass().getSimpleName(), e);
         }
     }
 
@@ -1245,9 +1245,9 @@ public class GenericSQLDriver implements DatabaseDriver {
 
         int index = 1;
 
-        StringBuilder valStr = null;
+        StringBuilder bound = null;
         if (log.isDebugEnabled()) {
-            valStr = new StringBuilder(" ");
+            bound = new StringBuilder(" ");
         }
 
         if (where != null) {
@@ -1257,13 +1257,13 @@ public class GenericSQLDriver implements DatabaseDriver {
                 Object value = arg.getValue();
 
                 if (log.isDebugEnabled() && index > 1) {
-                    valStr.append(", ");
+                    bound.append(", ");
                 }
 
                 setStatementValue(s, f, index++, value);
 
                 if (log.isDebugEnabled()) {
-                    valStr.append("(" + value + ")");
+                    bound.append(f.getName());
                 }
             }
         }
@@ -1271,11 +1271,8 @@ public class GenericSQLDriver implements DatabaseDriver {
         if (log.isDebugEnabled()) {
             log.debug("SQL (" + c.hashCode()
                     + ") - getCountStatementWhere: [ " + query.toString()
-                    + valStr.toString() + " ]");
+                    + bound.toString() + " ]");
         }
-
-        // ystem.out.println( ">>> QUERY: " + query.toString() + " " +
-        // valStr.toString() );
 
         return s;
     }
@@ -1355,9 +1352,9 @@ public class GenericSQLDriver implements DatabaseDriver {
 
         int index = 1;
 
-        StringBuilder valStr = null;
+        StringBuilder bound = null;
         if (log.isDebugEnabled()) {
-            valStr = new StringBuilder(" ");
+            bound = new StringBuilder(" ");
         }
 
         if (where != null) {
@@ -1367,13 +1364,13 @@ public class GenericSQLDriver implements DatabaseDriver {
                 Object value = arg.getValue();
 
                 if (log.isDebugEnabled() && index > 1) {
-                    valStr.append(", ");
+                    bound.append(", ");
                 }
 
                 setStatementValue(s, f, index++, value);
 
                 if (log.isDebugEnabled()) {
-                    valStr.append("(" + value + ")");
+                    bound.append(f.getName());
                 }
             }
         }
@@ -1381,11 +1378,8 @@ public class GenericSQLDriver implements DatabaseDriver {
         if (log.isDebugEnabled()) {
             log.debug("SQL (" + c.hashCode()
                     + ") - getSelectStatementWhere: [ " + query.toString()
-                    + valStr.toString() + " ]");
+                    + bound.toString() + " ]");
         }
-
-        // ystem.out.println( ">>> QUERY: " + query.toString() + " " +
-        // valStr.toString() );
 
         return s;
     }
@@ -1415,7 +1409,7 @@ public class GenericSQLDriver implements DatabaseDriver {
 
         int index = 1;
 
-        StringBuilder valStr = log.isDebugEnabled() ? new StringBuilder(" ") : null;
+        StringBuilder bound = log.isDebugEnabled() ? new StringBuilder(" ") : null;
 
         if (where != null) {
             for (SQLArg arg : args) {
@@ -1423,26 +1417,23 @@ public class GenericSQLDriver implements DatabaseDriver {
                 MetaField f = arg.getMetaField();
                 Object value = arg.getValue();
 
-                if (valStr != null && index > 1) {
-                    valStr.append(", ");
+                if (bound != null && index > 1) {
+                    bound.append(", ");
                 }
 
                 setStatementValue(s, f, index++, value);
 
-                if (valStr != null) {
-                    valStr.append("(").append(value).append(")");
+                if (bound != null) {
+                    bound.append(f.getName());
                 }
             }
         }
 
-        if (valStr != null) {
+        if (bound != null) {
             log.debug("SQL (" + c.hashCode()
                     + ") - getDeleteStatementWhere: [ " + query.toString()
-                    + valStr.toString() + " ]");
+                    + bound.toString() + " ]");
         }
-
-        // ystem.out.println( ">>> QUERY: " + query.toString() + " " +
-        // valStr.toString() );
 
         return s;
     }
@@ -1555,7 +1546,7 @@ public class GenericSQLDriver implements DatabaseDriver {
         s = c.prepareStatement(query);
         // }
 
-        StringBuilder valStr = new StringBuilder(" ");
+        StringBuilder bound = new StringBuilder(" ");
 
         try {
             int j = 1;
@@ -1589,18 +1580,15 @@ public class GenericSQLDriver implements DatabaseDriver {
 
                 setStatementValue(s, f, j, f.getObject(o));
 
-                valStr.append("(" + f.getString(o) + ")");
+                bound.append(bound.length() > 1 ? ", " : "").append(f.getName());
 
                 j++;
             }
 
             if (log.isDebugEnabled()) {
                 log.debug("SQL (" + c.hashCode() + ") - getInsertStatement: ["
-                        + query + valStr.toString() + "]");
+                        + query + bound.toString() + "]");
             }
-
-            // ystem.out.println( ">>> QUERY: [" + query + "] [" +
-            // valStr.toString() + "]" );
 
             // Return the prepared statement
             return s;
@@ -1646,7 +1634,7 @@ public class GenericSQLDriver implements DatabaseDriver {
 
         // ystem.out.println( ">>> QUERY: " + query );
 
-        StringBuilder valStr = log.isDebugEnabled() ? new StringBuilder(" ") : null;
+        StringBuilder bound = log.isDebugEnabled() ? new StringBuilder(" ") : null;
 
         try {
             // Set the update values
@@ -1667,8 +1655,8 @@ public class GenericSQLDriver implements DatabaseDriver {
 
                 setStatementValue(s, f, j++, f.getObject(o));
 
-                if (valStr != null) {
-                    valStr.append("(").append(f.getString(o)).append(")");
+                if (bound != null) {
+                    bound.append(j > 2 ? ", " : "").append(f.getName());
                 }
             }
 
@@ -1678,38 +1666,30 @@ public class GenericSQLDriver implements DatabaseDriver {
                 MetaField f = arg.getMetaField();
                 Object value = arg.getValue();
 
-                if (valStr != null && j > 1) {
-                    valStr.append(", ");
+                if (bound != null && j > 1) {
+                    bound.append(", ");
                 }
 
                 setStatementValue(s, f, j++, value);
 
-                // If we're logging, then get the values to log
-                if (valStr != null) {
-
-                    String v = null;
-                    if (value != null && value instanceof Date) {
-                        v = "" + ((Date) value).getTime();
-                    } else {
-                        v = "" + value;
-                    }
-                    valStr.append("(").append(v).append(")");
+                // The log names the bound fields, never their values.
+                if (bound != null) {
+                    bound.append(f.getName());
                 }
             }
 
             // Set the key values - replaced by WHERE clause
             //for (MetaField f : keys) {
             //	setStatementValue(s, f, j++, f.getObject(o));
-            //	valStr.append("{" + f.getString(o) + "}");
             //}
 
             // Used to prevent dirty writes
             //if (dirtyField != null)
             //	setStatementValue(s, dirtyField, j, dirtyFieldValue);
 
-            if (valStr != null) {
+            if (bound != null) {
                 log.debug("SQL (" + c.hashCode() + ") - getUpdateStatement: ["
-                        + query + valStr + "]");
+                        + query + bound + "]");
             }
 
             // Return the prepared statement

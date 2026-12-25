@@ -849,13 +849,12 @@ public object KotlinGenUtil {
         !isRequiredField(field) && !originGuaranteedNonNull(field) && !isAssignedPrimaryKeyField(field)
 
     /**
-     * #484 — a credential: the field declares (or inherits, ADR-0039: resolving read) a child
-     * `view.password`. A credential is never returned by a generated read route and never
-     * written by a generated write route.
+     * #484 — a credential: the field carries `@secret: true` or declares (or inherits, ADR-0039:
+     * resolving read) a child `view.password`. A credential is never returned by a generated read
+     * route and never written by a generated write route.
      */
     fun isCredentialField(field: MetaField<*>): Boolean =
-        field.getChildren(com.metaobjects.view.MetaView::class.java, true)
-            .any { it.subType == com.metaobjects.view.PresentationView.SUBTYPE_PASSWORD }
+        com.metaobjects.field.CredentialFields.isCredential(field)
 
     /**
      * #484 — the field names of a served report that are credentials. A report column is DERIVED from its

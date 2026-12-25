@@ -102,8 +102,6 @@ class GeneratedOperationsHarness(
 
                 data class Actor(val name: String, val grants: Set<String>)
 
-                data class Note(val id: Long, val title: String, val pinned: Boolean)
-
                 private val notes = LinkedHashMap<Long, Note>()
 
                 override fun allows(request: PermissionRequest<Actor?>): Boolean =
@@ -139,6 +137,10 @@ class GeneratedOperationsHarness(
                     return digest(note)
                 }
 
+                override fun noteRecord(input: NoteRef, ctx: BodyContext<Actor?>): Note = notes[input.noteId] ?: ctx.notFound()
+
+                override fun noteRecords(query: Map<String, String>, ctx: BodyContext<Actor?>): List<Note> = notes.values.toList()
+
                 companion object {
                     private fun digest(note: Note) = NoteDigest(id = note.id, title = note.title, length = note.title.length.toLong())
 
@@ -147,7 +149,7 @@ class GeneratedOperationsHarness(
                         val hand = HandNotes()
                         for (row in seed) {
                             val id = (row["id"] as Number).toLong()
-                            hand.notes[id] = Note(id, row["title"] as String, row["pinned"] as Boolean)
+                            hand.notes[id] = Note(id, row["title"] as String, row["pinned"] as Boolean, row["editKey"] as String)
                         }
                         val actors = Actors<Actor?> { request ->
                             val name = request.getHeader("x-actor")

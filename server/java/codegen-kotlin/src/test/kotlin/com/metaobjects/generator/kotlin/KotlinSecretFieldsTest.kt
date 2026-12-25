@@ -3,6 +3,7 @@ package com.metaobjects.generator.kotlin
 import com.metaobjects.metadata.ktx.loadString
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -188,6 +189,68 @@ class KotlinSecretFieldsTest {
             } finally {
                 out.toFile().deleteRecursively()
             }
+        }
+    }
+
+    @Test
+    fun `a field with secret true and no view password is hidden stripped and excluded from allowlists`() {
+        val out = Files.createTempDirectory("ksecret-attr-")
+        try {
+            val source = """{
+              "metadata.root": { "package": "acme::secrets", "children": [
+                { "object.entity": { "name": "Account", "children": [
+                    { "source.rdb":   { "@table": "accounts" } },
+                    { "field.long":   { "name": "id" } },
+                    { "field.string": { "name": "name", "@required": true, "@maxLength": 100, "@filterable": true, "@sortable": true } },
+                    { "field.string": { "name": "apiKey", "@maxLength": 100, "@secret": true, "@filterable": true, "@sortable": true } },
+                    { "identity.primary": { "@fields": "id", "@generation": "increment" } }
+                ] } }
+              ] }
+            }""".trimIndent()
+            val loader = loadString("secret-attr-only", source)
+            KotlinEntityGenerator().apply { setArgs(mapOf("outputDir" to out.toString())) }.execute(loader)
+            KotlinSpringControllerGenerator().apply { setArgs(mapOf("outputDir" to out.toString())) }.execute(loader)
+            KotlinFilterAllowlistGenerator().apply { setArgs(mapOf("outputDir" to out.toString())) }.execute(loader)
+            val dir = out.resolve("acme/secrets")
+
+            val controller = Files.readString(dir.resolve("AccountController.kt"))
+            assertTrue("stripCredentials(mapper, row, \"apiKey\")" in controller, controller)
+            assertFalse("it[AccountTable.apiKey] = dto.apiKey" in controller, controller)
+            assertFalse("body.has(\"apiKey\")" in controller, controller)
+            val sort = controller.substringAfter("AccountSortAllowlist = setOf(").substringBefore("\n)")
+            assertTrue("\"name\"" in sort, sort)
+            assertFalse("apiKey" in sort, sort)
+
+            val filter = Files.readString(dir.resolve("AccountFilterAllowlist.kt"))
+            assertTrue("\"name\"" in filter, filter)
+            assertFalse("apiKey" in filter, filter)
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
+
+    /** A driver's text can carry the row, and Exposed logs a failed attempt itself: every write is wrapped inside its transaction. */
+    @Test
+    fun `every write drops the driver's text when the table holds a credential`() {
+        val wrapped = Regex("transaction \\{\\s+valueFree \\{")
+        val (marked, _) = controllerAndEntity(marked = true)
+        assertEquals(3, wrapped.findAll(marked).count(), marked)
+        assertTrue("else -> throw valueFreeError(e)" in marked, marked)
+        assertTrue("\"Account database call failed: \" + kinds" in marked, marked)
+
+        val (plain, _) = controllerAndEntity(marked = false)
+        assertTrue("else -> throw e\n" in plain, plain)
+        assertFalse("valueFree" in plain, plain)
+
+        val out = Files.createTempDirectory("ksecret-tph-rethrow-")
+        try {
+            val loader = loadString("secret-fields-tph-rethrow", tphSharedColumn)
+            KotlinSpringControllerGenerator().apply { setArgs(mapOf("outputDir" to out.toString())) }.execute(loader)
+            val tph = Files.readString(out.resolve("acme/secrets/ThingController.kt"))
+            assertEquals(6, wrapped.findAll(tph).count(), tph)
+            assertTrue("\"Thing database call failed: \" + kinds" in tph, tph)
+        } finally {
+            out.toFile().deleteRecursively()
         }
     }
 }

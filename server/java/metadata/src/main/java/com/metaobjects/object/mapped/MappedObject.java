@@ -1,6 +1,7 @@
 package com.metaobjects.object.mapped;
 
 import com.metaobjects.ValueException;
+import com.metaobjects.field.CredentialFields;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.object.MetaObject;
@@ -59,9 +60,13 @@ public class MappedObject extends HashMap<String,Object> implements MetaObjectAw
 
     @Override
     public String toString() {
+        Map<String, Object> shown = new HashMap<>(this);
+        for (MetaField<?> f : metaObject.getMetaFields()) {
+            if (CredentialFields.isCredential(f)) shown.remove(f.getName());
+        }
         return "MappedObject{" +
                 "metaObject=" + metaObject +
-                "map=" + super.toString() +
+                "map=" + shown +
                 '}';
     }
 }

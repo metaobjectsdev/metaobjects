@@ -39,7 +39,7 @@ export default defineConfig({
   outDir: "src/generated",
   generators: [
     entityFile(), queriesFile(), barrel(),
-    promptRender(),    // render<Name>() per template.prompt (the send side)
+    promptRender(),    // render<Name>() + <Name>Settings per template.prompt (the send side)
     outputParser(),    // parse*/safeParse* per responding template.prompt (the receive side)
   ],
 });

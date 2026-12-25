@@ -61,6 +61,18 @@ import {
   type RetiredEntry,
   type RetirementNote,
 } from "./retired-vocabulary.js";
+import { FIELD_ATTR_SECRET } from "./core/field/field-constants.js";
+import { TYPE_FIELD, TYPE_OBJECT } from "./shared/base-types.js";
+import { RESERVED_KEY_CHILDREN, RESERVED_KEY_NAME } from "./shared/structural.js";
+import {
+  VIEW_PASSWORD_KEY,
+  VIEW_PASSWORD_SECRET_SINCE,
+  declaredNodes,
+  secretNotice,
+  type DeclaredNode,
+  type EnclosingObject,
+  type RewriteNotice,
+} from "./credential-rewrite.js";
 
 export interface RewriteChange {
   /** Attribute name, without the sigil. */
@@ -121,6 +133,8 @@ export interface RewriteResult {
   readonly text: string;
   readonly changes: readonly RewriteChange[];
   readonly refusals: readonly RewriteRefusal[];
+  /** Left untouched and worth acting on; unlike a refusal, the model loads as it stands. */
+  readonly notices: readonly RewriteNotice[];
 }
 
 export interface RewriteOpts {
@@ -137,6 +151,12 @@ export interface RewriteOpts {
    * say. `meta upgrade` supplies the core set.
    */
   readonly abstractAnchorTypes?: readonly string[];
+  /**
+   * What the project's value objects are made of (`valueObjectParts`), so a shared field in one
+   * file is known to reach a value object in another. Omitted ⇒ only a value object's own members
+   * are recognized.
+   */
+  readonly valueObjectParts?: ReadonlySet<string>;
 }
 
 /** `0.24.0` → `[0,24,0]`, for an ordered comparison rather than a string one. */
@@ -400,6 +420,29 @@ function dropSpan(source: string, keyStart: number, valueEnd: number): { start: 
   return { start, end };
 }
 
+/** The node's own `name`, or "" when it declares none. */
+function ownName(source: string, ranges: readonly ScopeRange[], range: ScopeRange): string {
+  const site = ownKeys(source, ranges, range, RESERVED_KEY_NAME)[0];
+  const raw = site === undefined ? undefined : valueSpan(source, site.afterKey)?.raw;
+  return raw === undefined ? "" : raw.replace(/^"|"$/g, "");
+}
+
+/** The object a field is declared in; undefined for a top-level field. */
+function enclosingObject(source: string, ranges: readonly ScopeRange[], field: ScopeRange): EnclosingObject | undefined {
+  const outer = scopeRangeAt(ranges, field.keyIndex);
+  if (outer === undefined || !outer.typeKey.startsWith(`${TYPE_OBJECT}.`)) return undefined;
+  return { typeKey: outer.typeKey, name: ownName(source, ranges, outer) };
+}
+
+/** What one raw canonical-JSON document declares; nothing when it does not parse. */
+export function jsonDeclaredNodes(original: string): DeclaredNode[] {
+  try {
+    return declaredNodes(JSON.parse(maskComments(original)));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Rewrite retired vocabulary in one raw canonical-JSON metadata document.
  *
@@ -411,6 +454,7 @@ export function rewriteDocument(original: string, opts: RewriteOpts = {}): Rewri
   const source = maskComments(original);
   const changes: RewriteChange[] = [];
   const refusals: RewriteRefusal[] = [];
+  const notices: RewriteNotice[] = [];
 
   // Edits are collected as spans against the ORIGINAL text and applied in one pass at the
   // end, right-to-left. Rewriting incrementally would invalidate every later offset.
@@ -481,6 +525,49 @@ export function rewriteDocument(original: string, opts: RewriteOpts = {}): Rewri
           line: lineAt(source, site.keyStart),
         });
       }
+    }
+  }
+
+  // ── Credential marker migration (1.4.0): add `@secret: true` beside `view.password` ──
+  //
+  // `view.password` keeps its masked UI input, so it is NOT removed — `@secret: true` is
+  // added on the enclosing `field.*` node when absent. Idempotent: a field already declaring
+  // `@secret` (or `secret`) is left untouched.
+  if (opts.maxVersion === undefined || atOrBefore(VIEW_PASSWORD_SECRET_SINCE, opts.maxVersion)) {
+    const upgradedFields = new Set<number>();
+    for (const r of ranges) {
+      if (r.typeKey !== VIEW_PASSWORD_KEY) continue;
+      const fieldRange = scopeRangeAt(ranges, r.keyIndex);
+      if (fieldRange === undefined || !fieldRange.typeKey.startsWith(`${TYPE_FIELD}.`)) continue;
+      if (upgradedFields.has(fieldRange.bodyStart)) continue;
+      if (ownKeys(source, ranges, fieldRange, FIELD_ATTR_SECRET).length > 0) continue;
+      const childrenKey = ownKeys(source, ranges, fieldRange, RESERVED_KEY_CHILDREN)[0];
+      if (childrenKey === undefined) continue;
+      upgradedFields.add(fieldRange.bodyStart);
+      const notice = secretNotice(
+        ownName(source, ranges, fieldRange),
+        enclosingObject(source, ranges, fieldRange),
+        opts.valueObjectParts,
+      );
+      if (notice !== undefined) {
+        notices.push({ ...notice, line: lineAt(source, r.keyIndex) });
+        continue;
+      }
+      let lineStart = childrenKey.keyStart;
+      while (lineStart > 0 && (source[lineStart - 1] === " " || source[lineStart - 1] === "\t")) {
+        lineStart--;
+      }
+      const onOwnLine = lineStart === 0 || source[lineStart - 1] === "\n";
+      const insertText = onOwnLine
+        ? `"@${FIELD_ATTR_SECRET}": true,\n${original.slice(lineStart, childrenKey.keyStart)}`
+        : `"@${FIELD_ATTR_SECRET}": true, `;
+      edits.push({ start: childrenKey.keyStart, end: childrenKey.keyStart, text: insertText });
+      changes.push({
+        attr: FIELD_ATTR_SECRET,
+        from: VIEW_PASSWORD_KEY,
+        to: `@${FIELD_ATTR_SECRET}: true`,
+        line: lineAt(source, r.keyIndex),
+      });
     }
   }
 
@@ -559,5 +646,5 @@ export function rewriteDocument(original: string, opts: RewriteOpts = {}): Rewri
   let text = original;
   for (const e of edits) text = text.slice(0, e.start) + e.text + text.slice(e.end);
 
-  return { text, changes, refusals };
+  return { text, changes, refusals, notices };
 }

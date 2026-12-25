@@ -2,6 +2,7 @@ package com.metaobjects.integration.api.generated;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.generator.FileEmittingGenerator;
+import com.metaobjects.generator.spring.SpringDtoGenerator;
 import com.metaobjects.generator.spring.SpringServiceGenerator;
 import com.metaobjects.generator.spring.SpringServiceRoutesGenerator;
 import com.metaobjects.generator.spring.SpringValueObjectGenerator;
@@ -65,6 +66,9 @@ public final class GeneratedOperationsHarness implements AutoCloseable {
         SpringValueObjectGenerator vo = new SpringValueObjectGenerator();
         vo.setArgs(args);
         vo.execute(loader);
+        SpringDtoGenerator dto = new SpringDtoGenerator();
+        dto.setArgs(args);
+        dto.execute(loader);
         for (FileEmittingGenerator g : List.of(new SpringServiceGenerator(), new SpringServiceRoutesGenerator())) {
             g.setArgs(args);
             g.execute(loader);
@@ -120,7 +124,11 @@ public final class GeneratedOperationsHarness implements AutoCloseable {
 
             public record Actor(String name, Set<String> grants) {}
 
-            record Note(long id, String title, boolean pinned) {}
+            record Note(long id, String title, boolean pinned, String editKey) {
+                NoteDto dto() {
+                    return new NoteDto(id, title, pinned, editKey);
+                }
+            }
 
             private final Map<Long, Note> notes = new LinkedHashMap<>();
 
@@ -128,7 +136,7 @@ public final class GeneratedOperationsHarness implements AutoCloseable {
                 HandNotes hand = new HandNotes();
                 for (Map<String, Object> row : seed) {
                     long id = ((Number) row.get("id")).longValue();
-                    hand.notes.put(id, new Note(id, (String) row.get("title"), (Boolean) row.get("pinned")));
+                    hand.notes.put(id, new Note(id, (String) row.get("title"), (Boolean) row.get("pinned"), (String) row.get("editKey")));
                 }
                 NotesService<Actor> service = new NotesService<>(hand, hand);
                 Actors<Actor> actors = request -> {
@@ -173,7 +181,7 @@ public final class GeneratedOperationsHarness implements AutoCloseable {
                 Note note = notes.get(key);
                 if (note == null) return ctx.notFound();
                 if (note.title().equals(input.title())) return ctx.refuse("title_unchanged");
-                Note renamed = new Note(note.id(), input.title(), note.pinned());
+                Note renamed = new Note(note.id(), input.title(), note.pinned(), note.editKey());
                 notes.put(key, renamed);
                 return digest(renamed);
             }
@@ -183,6 +191,18 @@ public final class GeneratedOperationsHarness implements AutoCloseable {
                 Note note = notes.get(input.noteId());
                 if (note == null) return ctx.notFound();
                 return digest(note);
+            }
+
+            @Override
+            public NoteDto noteRecord(NoteRef input, BodyContext<Actor> ctx) {
+                Note note = notes.get(input.noteId());
+                if (note == null) return ctx.notFound();
+                return note.dto();
+            }
+
+            @Override
+            public List<NoteDto> noteRecords(Map<String, String> query, BodyContext<Actor> ctx) {
+                return notes.values().stream().map(Note::dto).toList();
             }
 
             private static NoteDigest digest(Note note) {

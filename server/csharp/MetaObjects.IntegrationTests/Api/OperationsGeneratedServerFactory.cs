@@ -85,13 +85,13 @@ internal sealed class OperationsGeneratedServerFactory : IAsyncDisposable
 
         public sealed class Store
         {
-            public readonly Dictionary<long, (string Title, bool Pinned)> Rows = new();
+            public readonly SortedDictionary<long, (string Title, bool Pinned, string EditKey)> Rows = new();
 
             public Store(string seedJson)
             {
                 using var doc = JsonDocument.Parse(seedJson);
                 foreach (var row in doc.RootElement.GetProperty("notes").EnumerateArray())
-                    Rows[row.GetProperty("id").GetInt64()] = (row.GetProperty("title").GetString()!, row.GetProperty("pinned").GetBoolean());
+                    Rows[row.GetProperty("id").GetInt64()] = (row.GetProperty("title").GetString()!, row.GetProperty("pinned").GetBoolean(), row.GetProperty("editKey").GetString()!);
             }
         }
 
@@ -124,7 +124,7 @@ internal sealed class OperationsGeneratedServerFactory : IAsyncDisposable
             {
                 if (!store.Rows.TryGetValue(key, out var row)) throw ctx.NotFound();
                 if (row.Title == input.Title) throw ctx.Refuse("title_unchanged");
-                store.Rows[key] = (input.Title, row.Pinned);
+                store.Rows[key] = (input.Title, row.Pinned, row.EditKey);
                 return Task.FromResult(Digest(key));
             }
 
@@ -132,6 +132,21 @@ internal sealed class OperationsGeneratedServerFactory : IAsyncDisposable
             {
                 if (!store.Rows.ContainsKey(key)) throw ctx.NotFound();
                 return Task.FromResult(Digest(key));
+            }
+
+            public Task<Note> NoteRecordAsync(long key, NoteRef input, BodyContext<Actor> ctx)
+            {
+                if (!store.Rows.ContainsKey(key)) throw ctx.NotFound();
+                return Task.FromResult(Record(key));
+            }
+
+            public Task<IReadOnlyList<Note>> NoteRecordsAsync(IReadOnlyDictionary<string, string> query, BodyContext<Actor> ctx) =>
+                Task.FromResult<IReadOnlyList<Note>>(store.Rows.Keys.Select(Record).ToList());
+
+            private Note Record(long id)
+            {
+                var row = store.Rows[id];
+                return new Note { Id = id, Title = row.Title, Pinned = row.Pinned, EditKey = row.EditKey };
             }
 
             private NoteDigest Digest(long id)

@@ -32,9 +32,9 @@ command surface splits in two:
 | **Schema drift** (`verify --db`) | **Node `meta`** | `meta verify --db` | **any backend** — live-DB drift, run by the Node CLI whichever tool built the schema (ADR-0015 Amendment 2) |
 | **Codegen drift** (`verify --codegen`) | **Node `meta`** | `meta verify --codegen` | TS reference (ADR-0021 D2) — regen-to-temp + diff committed output |
 | **Template/prompt drift** (`verify --templates`) | **Node `meta`** | `meta verify --templates` | TS reference (ADR-0021 D2) — `{{field}}`↔payload; part of the bare-`verify` default |
-| **Vocabulary upgrade** (`upgrade`) | **Node `meta`** | `meta upgrade [--to <version>] [--apply]` | **any backend** — rewrites RETIRED metadata vocabulary (`@violation` → `@counterexample`, `@readOnly` → `@mutability`, dropping `@verifiedBy`) and resolves ATTRIBUTE CONTRADICTIONS (`@fields` beside `@expr` on an index key). Node-only because it edits the metadata documents themselves, which every port shares; a non-TS project runs `npx meta upgrade` against its own `metaobjects/`. **Canonical JSON and YAML alike.** Previews by default. Retirements needing a human decision are refused and the run exits non-zero, so CI cannot record a partial migration as finished |
+| **Vocabulary upgrade** (`upgrade`) | **Node `meta`** | `meta upgrade [--to <version>] [--apply]` | **any backend** — rewrites RETIRED metadata vocabulary (`@violation` → `@counterexample`, `@readOnly` → `@mutability`, dropping `@verifiedBy`), adds `@secret: true` / `secret: true` beside deprecated credential-by-view `view.password`, and resolves ATTRIBUTE CONTRADICTIONS (`@fields` beside `@expr` on an index key). Node-only because it edits the metadata documents themselves, which every port shares; a non-TS project runs `npx meta upgrade` against its own `metaobjects/`. **Canonical JSON and YAML alike.** Previews by default. Retirements needing a human decision are refused and the run exits non-zero, so CI cannot record a partial migration as finished |
 | **Model export** (`export`) | **Node `meta`** | `meta export [--effective] [--out <file>]` | the loaded model, overlays merged, as one canonical JSON document. `--effective` also writes every inherited field, child and attribute onto the node that inherits it. The docs view does not read it (see [explorer-data.md](explorer-data.md)). The output is for reading: loading an effective document back would declare each inherited member twice |
-| **Metadata snapshot** (`metadata-snapshot`) | **Node `meta`** | `meta metadata-snapshot [--application <name>] [--organization <name>] [--environment <name>] [--repository <name>] [--repository-root <dir>] [--checks <file>] [--out <file>]` | **any backend** whose model loads in the Node tool — the model, the definition of every type the build knows and the build's facts, in one JSON file for a server that reads snapshots. It sends nothing ([how to send it](metadata-snapshot-format.md#sending-a-snapshot)). Exits 0 written, 1 when the model has errors, 2 on a bad flag, a missing name, or an `--environment` that matches none of the environments the project declares (a project that declares none accepts any name). Every flag: [metadata-snapshot-format.md](metadata-snapshot-format.md#writing-a-snapshot) |
+| **Metadata snapshot** (`metadata-snapshot`) | **Node `meta`** | `meta metadata-snapshot [--application <name>] [--organization <name>] [--environment <name>] [--repository <name>] [--repository-root <dir>] [--checks <file>] [--out <file>]` | **any backend** whose model loads in the Node tool — the model, the definition of every type the build knows and the build's facts, in one JSON file for a server that reads snapshots. It sends nothing ([how to send it](metadata-snapshot-format.md#sending-a-snapshot)). Exits 0 written, 1 when the model has errors or a `@secret` field has a literal `@default`, 2 on a bad flag, a missing name, or an `--environment` that matches none of the environments the project declares (a project that declares none accepts any name). Every flag: [metadata-snapshot-format.md](metadata-snapshot-format.md#writing-a-snapshot) |
 | **JSON document check** (`validate`, preview) | Node `meta` only | `meta validate <Object> [file] [--jsonl]` | checks a JSON document, from a file or stdin (`--jsonl`: one per line), against the rules the model declares for one object. It checks the TypeScript wire form, so for JSON another port writes use JSON Schema. Exits 0 valid, 1 invalid, 2 when nothing was checked. An empty `--jsonl` input is valid and exits 0. See [business-rules.md](business-rules.md#the-same-rules-from-a-shell-script) |
 | **Vocabulary search** (`types`) | **Node `meta`** | `meta types [query]` | **any backend** — apropos/`kubectl explain` over the live metamodel registry (names + descriptions + when-to-use); the vocabulary is cross-port identical (registry-conformance) |
 | **Dependency sync** (`deps`) | **Node `meta`** | `meta deps sync \| check \| list` | **any backend** — resolves a declared metadata dependency (`path`, an installed `npm` / `python` package, or a `maven` jar / `nuget` package already in the local Maven repository / NuGet cache; it never downloads) into a committed snapshot + lock (FR-023), so `sync`/`check`/`list` themselves stay Node-only regardless of your server language. TypeScript, Python and Java then LOAD that snapshot at every rung of their own source ladder (Kotlin loads through Java's loader and Maven plugin); C# loads the snapshot through `dotnet meta` (Phase 2 S6). On a project whose own metadata Node `meta` cannot read (a Maven `src/main/resources/metadata` directory, a C# metadata directory, or another port's vocabulary), `sync` and `check` prove the locked dependencies load together and say that the port's own `verify` is the full check. See [`metadata-dependencies.md`](metadata-dependencies.md) |
@@ -214,14 +214,17 @@ Rules of the contract:
   `dotnet meta verify`, Python's `metaobjects verify` and a bare `cargo meta verify` print the
   same summary line and findings on stderr, and `metaobjects:verify` logs them and fails the build on an `error` finding. It is gated by
   [`fixtures/model-rules-conformance/`](../../fixtures/model-rules-conformance/README.md). Since
-  1.4.0 core registers four rules over the systems vocabulary (`apis`, `extracts`, `schedules`,
+  1.4.0 core registers five rules across two providers: `credential-by-view` on
+  `metaobjects-core-types`, and four over the systems vocabulary (`apis`, `extracts`, `schedules`,
   `security`;
   [ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules),
-  and the `security` rule in [ADR-0070 Amendment 8](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-8-2026-12-23-the-security-rules)),
-  so every project gets the gate row; a model that declares no system finds nothing:
+  and the `security` rule in [ADR-0070 Amendment 8](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-8-2026-12-23-the-security-rules)) on
+  `metaobjects-systems-core`. So every project gets the gate row; a model that declares no system and
+  no `view.password` without `@secret` finds nothing:
 
   | Rule | Code |
   |---|---|
+  | A field that carries `view.password` without effective `@secret: true` (advisory; marking a credential through a UI view is deprecated — add `@secret: true` or run `meta upgrade --apply`. On a value object's member the message says that the value **is sent**, and to move the secret to the entity) | `WARN_CREDENTIAL_BY_VIEW` |
   | An API declared in the project's own sources (not a dependency's) is named in the `@provides` of exactly one app. Runs only when the own sources declare a `system.software` | `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS` |
   | An `api.eventing` or `api.batch` an app provides is in the `@carries` of exactly one resource of the app's system. A system that declares no resource is known only by its contract, and is not judged | `ERR_API_NOT_CARRIED` |
   | A job with `@extracts` runs as a role that holds a grant on the resource (and schema) the extracted object's source names, directly or through a role group it is a `@memberOf` (transitively) | `ERR_EXTRACT_NOT_GRANTED` |
@@ -762,16 +765,22 @@ be acted on. Flyway **repeatable** (`R__`) scripts are deliberately *not* in tha
 set: Flyway re-applies one when its checksum changes, so editing it is the
 sanctioned workflow and a finding on it is actionable.
 
-### Self-cleanup findings (`meta verify`)
+### Advisory findings (`meta verify`)
 
-`meta verify` adds three rules that ask a project to clean up after itself. Each finding
-names the exact change, and none fails the build:
+`meta verify` adds these advisory rules. Each finding names the exact change, and none fails
+the build. The first two flag generated or copied code the project can remove. The next two
+ask for the generated constant in place of a string literal. The last two check `package.json`
+scripts for a deploy, release or publish that ships unverified, or a regenerate that runs
+before the verify:
 
 | Rule | What it finds | The change it names |
 |---|---|---|
 | `unconsumed-generator` | A generator category (every file one generator wrote) that nothing outside generated code and tests imports. Judged a whole category at a time, never file by file; documentation generators are not judged | `generatorsOff: ["<name>"]` in `metaobjects.config.ts` |
 | `stock-generator-copy` | An owned copy in `codegen/generators/` identical to the shipped generator | the package import line, and `meta eject --undo` |
 | `retyped-generated-name` | A string literal equal to a name a generated names module exports (`<Entity>.names.ts`, `rules.names.ts`), in a file that does not import it | import the constant |
+| `enum-literal` | A declared enum member typed as a string, assigned or compared to that enum's field in a file that mentions the entity, where the entity generator exports the constant. A bare local, a union type and a generated file are left alone. `meta gen` prints it too | `<Entity><Field>Enum.enum.<member>` |
+| `ship-without-verify` | A deploy, release or publish script in `package.json` that never reaches `meta verify`, through its own `pre` script or a script it calls | run `meta verify` first and stop on failure |
+| `gen-before-verify` | A `package.json` script that runs `meta gen` and then `meta verify`, so the drift is regenerated away before it is measured | verify first, and regenerate in a separate script |
 
 `unconsumed-generator` advises a category off only when it proved nothing uses it, because
 the next `meta gen` deletes the files. Anything that may be a use counts as one: a path or a
@@ -889,13 +898,19 @@ Four properties worth knowing before you wire it into CI:
   reprints your file. A YAML document that does not **parse** is named as NOT CHECKED and
   gets its own exit code (3), because a fixer reporting a file it could not open as clean is
   worse than one that fails.
-- **It fixes contradictions, not only retirements.** Some metadata stops loading because two
+- **It fixes contradictions and deprecated markers, not only retirements.** Some metadata stops loading because two
   *live* attributes may no longer sit together. `@fields` beside `@expr` on an
   `index.lookup` or an `identity.secondary` is the case that exists today
   ([#342](https://github.com/metaobjectsdev/metaobjects/issues/342)): an index keys off
   plain columns or a key expression, never both. `upgrade` drops `@fields`, and that is not
   a coin toss — the pair used to load with `@fields` **silently discarded**, so the index in
   your database is already the expression one and dropping it changes no emitted DDL.
+  Similarly, for any field carrying `view.password` without `@secret` (advised by
+  `WARN_CREDENTIAL_BY_VIEW`), `upgrade --apply` adds `@secret: true` (JSON) or `secret: true`
+  (YAML) beside `view.password`, leaving `view.password` in place so UI forms keep masking the
+  input. A value object's member is reported and left as it is: with `@secret` there, the
+  generated routes that send the object
+  [would refuse to generate](api-contract.md#a-secret-inside-a-value-object).
 
 ## `meta fmt` — canonical formatting (#304)
 

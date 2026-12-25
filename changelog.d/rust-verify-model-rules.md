@@ -15,6 +15,6 @@
   `fixtures/model-rules-conformance/` and the rules arm and `"verify"` cases of
   `fixtures/systems-conformance/`, so every port now runs these rules.
   - **What you will see.** Every bare `cargo meta verify` now prints the model-rules summary line
-    (`4 rule(s) from 1 provider(s)`); a model with no system finds nothing and passes as before.
+    (`5 rule(s) from 2 provider(s)`); a model with no system finds nothing and passes as before.
     `verify --codegen` and `verify --templates` do not run it. `WARN_ADOPTED_KEY_UNNAMED` stays in
     the TypeScript delivery pack. No vocabulary changes; `metamodelVersion` is unchanged.

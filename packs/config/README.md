@@ -22,13 +22,14 @@ deployments, platforms), which refer to this pack's nodes by name.
 | Node | What it is |
 |---|---|
 | `object.settings` | A settings group. Each field is one setting: its type, `@required`, `@default`, `@description` and validators work as on any field. Scalar field subtypes only (an environment variable holds one value). It has no source, so it generates no table, query or route. |
-| `@secret` (field, boolean) | The value is a secret: it lives in a secret store, never in the model or in generated output. A secret setting may not declare `@default`. |
+| `@secret` (core field attribute, boolean) | Promoted to `metaobjects-core-types` in 1.4.0. On a setting, the value lives in a secret store, never in the model or in generated output, and a secret setting may not declare `@default`. |
 | `@envName` (field, string) | The environment variable name, when the derived one is wrong. Derived: `<GROUP>_<FIELD>` in upper snake case, so `Database.url` is `DATABASE_URL` and `Database.poolSize` is `DATABASE_POOL_SIZE`. |
 | `@phase` (field, `runtime` \| `build`) | When the setting is read. Absent means `runtime`; `build` is a build-time variable, such as a Docker build argument. |
 
-The three field attributes are registered on every field subtype (a pack may add optional
+`@envName` and `@phase` are registered on every field subtype by this pack (a pack may add optional
 attributes to a type it does not own, ADR-0050); the generators read them on settings only,
-and the first of them to run warns, naming the field, when a model puts one anywhere else. An
+and the first of them to run warns, naming the field, when a model puts one anywhere else. `@secret`
+is registered by core and is meaningful on entity, projection, report and settings fields alike. An
 abstract settings group is a base: its settings appear under each group that extends it, not
 under its own name.
 A secret is never referenced by value or by a separate node: it is read under its

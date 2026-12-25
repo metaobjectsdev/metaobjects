@@ -151,6 +151,10 @@ public class MetaField(TypeId typeId, string name) : MetaData(typeId, name), IDa
     /// ADR-0039: resolving — inheritable via extends.</summary>
     public bool Unique => Attr(FIELD_ATTR_UNIQUE) is true;
 
+    /// <summary>True if <c>@secret: true</c> is the effective value on the field (credential / secret).
+    /// ADR-0039: resolving — inheritable via extends.</summary>
+    public bool Secret => Attr(FIELD_ATTR_SECRET) is true;
+
     /// <summary>
     /// FR-037 R1 — the effective <c>@mutability</c> mode: who may write this field, and
     /// when. Absent =&gt; <c>readWrite</c>. ADR-0039: resolving — a concrete field may

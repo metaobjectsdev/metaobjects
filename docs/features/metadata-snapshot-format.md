@@ -201,13 +201,15 @@ of one build or one deployment, it is a fact.
 - **Secret values.** The model may name a setting or a secret. The value is never in the file.
 - **Code.** Not the application's source, not generated files (their paths may be listed) and not
   the code of a provider.
-
 - **Where the files are on your machine.** [A path](#where-each-declaration-came-from) starts at the
   project or its repository, never at a root or a home folder.
 
-The schema cannot check this for you in two places. Text you write in metadata, such as a
-`@default` or a description, is part of the model and travels with it, so never write a secret
-there. And a block of your own holds whatever you put in it: the same rules apply.
+`meta metadata-snapshot` refuses to write the file when a `@secret` field has a literal `@default`,
+and names the field. A default the database computes, such as `now()`, is accepted.
+
+The schema cannot check this for you in two places. Other text you write in metadata, such as the
+`@default` of a field not marked `@secret` or a description, is part of the model and travels with
+it, so never write a secret there. And a block of your own holds whatever you put in it: the same rules apply.
 
 ## Writing a snapshot
 

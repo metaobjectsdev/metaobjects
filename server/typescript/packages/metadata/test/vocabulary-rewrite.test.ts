@@ -276,3 +276,55 @@ describe("JSONC comments (audit finding 11)", () => {
     expect(r.text).toBe(src);
   });
 });
+
+describe("view.password -> @secret: true migration", () => {
+  test("adds @secret: true beside view.password in multi-line JSON and preserves indentation and view.password", () => {
+    const src = `{
+  "metadata.root": {
+    "package": "acme::auth",
+    "children": [
+      { "object.entity": {
+        "name": "Account",
+        "children": [
+          { "field.string": {
+            "name": "passwordHash",
+            "@maxLength": 100,
+            "children": [{ "view.password": {} }]
+          }}
+        ]
+      }}
+    ]
+  }
+}`;
+    const r = rewriteDocument(src);
+    expect(r.refusals).toEqual([]);
+    expect(r.changes).toHaveLength(1);
+    expect(r.changes[0]).toMatchObject({ attr: "secret", from: "view.password", to: "@secret: true" });
+    expect(r.text).toContain('            "@secret": true,\n            "children": [{ "view.password": {} }]');
+    expect(() => JSON.parse(r.text)).not.toThrow();
+    // Idempotent: a second pass makes zero changes and returns byte-identical text.
+    const second = rewriteDocument(r.text);
+    expect(second.changes).toEqual([]);
+    expect(second.text).toBe(r.text);
+  });
+
+  test("adds @secret: true beside view.password in single-line JSON", () => {
+    const src = `{ "field.string": { "name": "pinHash", "@maxLength": 100, "children": [{ "view.password": {} }] } }`;
+    const r = rewriteDocument(src);
+    expect(r.changes).toHaveLength(1);
+    expect(r.text).toBe(
+      `{ "field.string": { "name": "pinHash", "@maxLength": 100, "@secret": true, "children": [{ "view.password": {} }] } }`,
+    );
+    expect(() => JSON.parse(r.text)).not.toThrow();
+  });
+
+  test("skips a field that already declares @secret and respects maxVersion", () => {
+    const already = `{ "field.string": { "name": "pinHash", "@secret": true, "children": [{ "view.password": {} }] } }`;
+    expect(rewriteDocument(already).changes).toEqual([]);
+    expect(rewriteDocument(already).text).toBe(already);
+
+    const legacy = `{ "field.string": { "name": "pinHash", "children": [{ "view.password": {} }] } }`;
+    expect(rewriteDocument(legacy, { maxVersion: "1.3.4" }).changes).toEqual([]);
+    expect(rewriteDocument(legacy, { maxVersion: "1.4.0" }).changes).toHaveLength(1);
+  });
+});

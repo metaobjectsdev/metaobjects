@@ -765,6 +765,7 @@ fn register_core(registry: &mut TypeRegistry) -> Result<(), MetaError> {
     // (spec/metamodel-definitions.md, "Existing references keep their codes").
     registry.set_default_sub_type("metadata", "root")?;
     registry.set_default_sub_type("object", "entity")?;
+    registry.register_model_rule(crate::credential_rules::credential_by_view_rule())?;
     Ok(())
 }
 

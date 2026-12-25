@@ -5,6 +5,7 @@ package com.metaobjects.generator.spring;
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
 import com.metaobjects.generator.spring.SpringGeneratorSupport;
+import com.metaobjects.generator.spring.SpringRedaction;
 import com.metaobjects.generator.spring.SpringNaming;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.SpringEnumWriter;
@@ -215,11 +216,14 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
             }
         });
         // A value object is constructed by its caller, so it carries the Java builder (#365).
-        if (!hasEnumDecls(vo, fields) && !SpringRecordBuilder.applies(recordName, components)) {
+        Set<String> credentials = SpringGeneratorSupport.credentialComponents(vo);
+        if (!hasEnumDecls(vo, fields) && !SpringRecordBuilder.applies(recordName, components)
+                && !SpringRedaction.hides(components, credentials)) {
             w.line(") {}");
         } else {
             try (CodeWriter.Block body = w.block(") {")) {
                 writeEnumDecls(w, vo, fields);
+                SpringRedaction.writeToString(w, recordName, components, credentials);
                 SpringRecordBuilder.writeMembers(w, recordName, components, emitToBuilder);
             }
         }

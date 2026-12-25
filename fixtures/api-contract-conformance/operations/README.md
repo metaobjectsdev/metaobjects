@@ -13,8 +13,8 @@ operations. A hand-rolled reference server would answer every scenario by constr
 
 `meta.json`, package `acme::notes`:
 
-- `Note` (table `notes`): `id` (increment key), `title` (`@required`, `@maxLength` 80) and
-  `pinned` (`@required`).
+- `Note` (table `notes`): `id` (increment key), `title` (`@required`, `@maxLength` 80),
+  `pinned` (`@required`) and `editKey` (`@secret: true`).
 - Value objects: `NoteCount` (`count`, `pinned`), `SearchInput` (`q`, `@required`, `@maxLength`
   40), `SearchHits` (`hits`), `PostMessageInput` (`to`, `@maxLength` 40, and `text`, `@maxLength`
   200, both `@required`), `MessageReceipt` (`to`, `length`), `RenameInput` (`noteId` extends
@@ -30,6 +30,8 @@ operations. A hand-rolled reference server would answer every scenario by constr
   | `clearDrafts` | command | `DELETE /drafts` | none | none (204) | `@public` | |
   | `renameNote` | command | `PUT /notes/{id}/title` (keyed: `noteId` borrows the key) | `RenameInput` | `NoteDigest` | `notes.write` | `title_unchanged` |
   | `noteDigest` | query | `GET /notes/{id}/noteDigest` (keyed, derived path) | `NoteRef` | `NoteDigest` | `notes.read` | |
+  | `noteRecord` | query | `GET /notes/{id}/noteRecord` (keyed, derived path) | `NoteRef` | `Note` | `notes.read` | |
+  | `noteRecords` | query | `GET /note-records` | none | many `Note` | `@public` | |
 
 Routes mount under `/api`. `seed.json` holds notes 1 to 3; note 1 is the only pinned one.
 
@@ -49,6 +51,9 @@ These are the app's code, not the generator's, and every port's lane writes the 
   title is the note's own; otherwise store the new title and answer the note's digest.
 - **`noteDigest`.** A key that names no note is `not_found`; otherwise the note's `id`, `title` and
   the title's length.
+- **`noteRecord`.** A key that names no note is `not_found`; otherwise the whole note, its `editKey`
+  included.
+- **`noteRecords`.** Every note, whole, by `id`.
 
 ## What is asserted
 
@@ -60,6 +65,8 @@ These are the app's code, not the generator's, and every port's lane writes the 
   and `403 {"error": "forbidden"}` when an actor lacks the permission; a `@public` operation needs
   no actor.
 - A declared error is `409 {"error": "<code>"}`; a command with no output answers `204`.
+- An operation that answers an entity leaves its credential out, alone or in a list: the bodies hand
+  back `editKey` and no answer carries the key.
 
 The corpus does not send a key that names no row to a caller without the permission. TypeScript
 loads the row first and answers 404; the JVM, Python and C# shells have no service layer yet, so the

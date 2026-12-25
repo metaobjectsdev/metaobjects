@@ -6,6 +6,7 @@ package com.metaobjects.generator.kotlin
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinNaming
+import com.metaobjects.generator.kotlin.KotlinRedaction
 import com.metaobjects.generator.kotlin.KotlinTypeMapper
 import com.metaobjects.generator.kotlin.PackageMapping
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
@@ -114,6 +115,12 @@ object KotlinExtractSchemaEmitter {
         )
         val properties = fields.map { "val ${it.name}: ${mirrorPropertyType(it)} = null" }
         w.block(listOf("data class $mirror", CodeWriter.list("(", properties, ")"), " {")) {
+            val names = fields.map { it.name }
+            val credentials = fields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }
+            if (KotlinRedaction.hides(names, credentials)) {
+                KotlinRedaction.writeToString(w, mirror, names, credentials)
+                w.blank()
+            }
             w.doc("The strict [$short]. Call only once the extract report shows no lost or malformed required field.")
             w.block("fun toStrict(): $short = $short(", ")") {
                 for (field in fields) {

@@ -122,6 +122,7 @@ export { pluralize, columnNameFromField, tableNameFromEntity, viewNameFromProjec
 // Gated by test/model-walk-exports.test.ts.
 export { toCamelCase, toPascalCase, toSnakeCase } from "./naming.js";
 export { enumValues } from "./enum-meta.js";
+export { enumConstantNames } from "./enum-constant-names.js";
 export { objectRefTarget } from "./model-walk.js";
 export { servedPath } from "./api-surface.js";
 export { entityTypeNames, type EntityTypeNames, type EntityTypeNamesOpts } from "./entity-type-names.js";
@@ -155,7 +156,7 @@ export { renderAgentApi, renderApiIndex, renderEntityApiPage } from "./generator
 export { isProjection, isWriteThrough } from "./projection/projection-detector.js";
 export { isAbstract, emitsInstanceArtifacts, emitsWriteArtifacts } from "./instance-artifacts.js";
 // The UI tier asks THESE — "is there an endpoint?" — never the storage predicates.
-export { hasGeneratedForm, hasItemRoute, decimalColumnsMembers, paginationMembers, knownFieldsMembers, knownFieldNames, readOnlyMountMembers, idColumnMembers, writeDeniedColumnsMembers, writeDeniedFieldNames, tphHierarchy, decimalColumnsLine, paginationLine, knownFieldsLine, writeDeniedColumnsLine, isCredentialField, decimalFieldNames, itemRouteField, restPath, servesClientHooks, servesClientTier, servesReadApi, servesWriteApi } from "./api-surface.js";
+export { hasGeneratedForm, hasItemRoute, decimalColumnsMembers, refuseSecretOutput, refuseSentSecrets, paginationMembers, knownFieldsMembers, knownFieldNames, readOnlyMountMembers, idColumnMembers, writeDeniedColumnsMembers, writeDeniedFieldNames, tphHierarchy, decimalColumnsLine, paginationLine, knownFieldsLine, writeDeniedColumnsLine, isCredentialField, decimalFieldNames, itemRouteField, restPath, servesClientHooks, servesClientTier, servesReadApi, servesWriteApi } from "./api-surface.js";
 export { flatSurfaceFields } from "./flattened.js";
 export { insertSchemaFields, updateSchemaFields } from "./templates/zod-validators.js";
 // #356 — every emitter selects a field's view by the SURFACE it renders, never by

@@ -156,4 +156,28 @@ public class ConstraintErrorsTests
         Assert.Equal(status, failure!.Status);
         Assert.Equal(constraint, failure.Constraint);
     }
+
+    [Fact]
+    public void A_database_error_without_values_keeps_the_kind_and_the_stack_and_drops_the_text()
+    {
+        Exception caught;
+        try { throw new InvalidOperationException("saving HUNTER2", new CodedDbException("Failing row contains (1, HUNTER2)", "22001")); }
+        catch (Exception e) { caught = e; }
+
+        var redacted = ConstraintErrors.WithoutValues("Accounts", caught);
+
+        Assert.NotNull(redacted);
+        var logged = redacted!.ToString();
+        Assert.DoesNotContain("HUNTER2", logged);
+        Assert.Contains("Accounts write failed: ", logged);
+        Assert.Contains("SQLSTATE 22001", logged);
+        Assert.Contains(nameof(A_database_error_without_values_keeps_the_kind_and_the_stack_and_drops_the_text), logged);
+        Assert.Null(redacted.InnerException);
+    }
+
+    [Fact]
+    public void An_application_exception_is_not_replaced()
+    {
+        Assert.Null(ConstraintErrors.WithoutValues("Accounts", new InvalidOperationException("the app's own words")));
+    }
 }

@@ -5,6 +5,7 @@ package com.metaobjects.generator.spring;
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
 import com.metaobjects.generator.spring.AutoSetSupport;
+import com.metaobjects.generator.spring.SpringRedaction;
 import com.metaobjects.generator.spring.SpringGeneratorSupport;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.SpringM2mSupport;
@@ -176,6 +177,12 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     protected MetaDataLoader loader;
 
+    /**
+     * The entity whose controller is being written, when its table holds a credential; {@code null}
+     * otherwise. Set with the controller's {@code hidden} list and read by {@link #writeConstraintCatch}.
+     */
+    protected String redactAs;
+
     @Override
     public void execute(MetaDataLoader loader) {
         TenancyRefusal.refuseDataAccess(this, loader);
@@ -187,6 +194,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         boolean guardRequired = loader.getRoot().getApiSettings().isGuardRequired();
         Set<String> guardedPackages = new LinkedHashSet<>();
         for (MetaObject declared : loader.getMetaObjects()) {
+            redactAs = null;
             if (!isSelected(declared)) continue;
             // FR-044: a served report is emitted from its read model; any other report
             // has no shape and emits nothing.
@@ -507,8 +515,10 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             writeKnownFields(w, api, new ArrayList<>(entity.getMetaFields()));
             // #484: the credential fields this entity's rows carry, hidden from every response body.
             List<String> hidden = SpringGeneratorSupport.credentialNames(entity);
+            redactAs = hidden.isEmpty() ? null : shortName;
             List<SpringM2mSupport.M2mNav> navs = SpringM2mSupport.resolve(entity, loader);
             boolean redacts = !hidden.isEmpty() || navs.stream().anyMatch(n -> !targetCredentials(entity, n).isEmpty());
+            SpringGeneratorSupport.refuseSentSecrets("\"" + shortName + "\"", entity, hidden);
 
             // Repository wiring — constructor injection (Spring's recommended idiom; avoids
             // field-injection magic, plays well with final fields + final test seams). The
@@ -765,6 +775,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String finder = SpringGeneratorSupport.m2mFinderName(nav.relationName());
         String navCall = "repository." + finder + "(id" + SpringGeneratorSupport.targetSubtypeCallArg(nav) + ", fetchLimit, actualOffset)";
         List<String> targetHidden = targetCredentials(source, nav);
+        refuseTargetSecrets(source, nav, targetHidden);
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@GetMapping(\"/{id}/" + nav.relationName() + "\")");
         try (CodeWriter.Block m = w.block("public ResponseEntity<?> "
@@ -986,6 +997,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             // #484: a projection field that inherits a credential (view.password) is hidden from its
             // rows. A served report is covered too: a derived column over a credential is a credential.
             List<String> hidden = SpringGeneratorSupport.credentialNames(entity);
+            if (!report) SpringGeneratorSupport.refuseSentSecrets("\"" + shortName + "\"", entity, hidden);
             writeReadOnlyConstructor(w, controllerName, repoName, !hidden.isEmpty(),
                 guarded ? policyTypeOf(entity) : null);
             if (guarded) writeGuardHelpers(w);
@@ -1545,6 +1557,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             List<MetaField> markFields = new ArrayList<>(unionFields);
             markFields.addAll(TphPlan.everySubtypeField(base, loader));
             List<String> hidden = SpringGeneratorSupport.credentialNames(markFields);
+            redactAs = hidden.isEmpty() ? null : shortName;
+            SpringGeneratorSupport.refuseSentSecrets("\"" + shortName + "\"", base, hidden);
             Set<String> writeDenied = SpringGeneratorSupport.hierarchyWriteDeniedNames(base);
             List<SpringM2mSupport.M2mNav> baseNavs = SpringM2mSupport.resolve(base, loader);
             boolean redacts = !hidden.isEmpty() || baseNavs.stream().anyMatch(n -> !targetCredentials(base, n).isEmpty())
@@ -1910,6 +1924,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         long maxLimit = page != null ? page.maxLimit() : ApiSettings.DEFAULT_MAX_PAGE_LIMIT;
         String subFinder = SpringGeneratorSupport.m2mFinderNameForSubtype(nav.relationName(), disc);
         List<String> targetHidden = targetCredentials(st.entity(), nav);
+        refuseTargetSecrets(st.entity(), nav, targetHidden);
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@GetMapping(\"/" + seg + "/{id}/" + nav.relationName() + "\")");
         try (CodeWriter.Block m = w.block("public ResponseEntity<?> " + subFinder
@@ -2063,7 +2078,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * that does not exist, or a value duplicating a unique one, both of which are CLIENT errors
      * the model already describes ({@code identity.reference}, {@code identity.secondary}).
      * Unrecognised throwables are RETHROWN, so the operator keeps the full diagnostic and the
-     * caller still gets a plain 500 carrying none of it.</p>
+     * caller still gets a plain 500 carrying none of it. When the table holds a credential
+     * ({@link #redactAs}), a database error is rethrown without the driver's text, because the
+     * framework logs it and that text can carry the row.</p>
      *
      * <p>{@code RuntimeException} rather than {@code Exception}: every Spring data-access failure
      * is unchecked, and widening it here would force a checked-exception signature onto handlers
@@ -2073,10 +2090,11 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * line, so this writes the body of that {@code catch}.</p>
      */
     protected void writeConstraintCatch(SpringJavaWriter w) {
+        String unrecognised = redactAs == null ? "e" : "ConstraintErrors.withoutValues(\"" + redactAs + "\", e)";
         try (CodeWriter.Block c = w.bodyBlock()) {
+            w.line("ConstraintErrors.Failure failure = ConstraintErrors.classify(e);");
+            w.line("if (failure == null) throw " + unrecognised + ";");
             w.text("""
-                ConstraintErrors.Failure failure = ConstraintErrors.classify(e);
-                if (failure == null) throw e;
                 return ResponseEntity.status(failure.status())
                         .body(Map.of("error", failure.error(), "constraint", failure.constraint()));
                 """);
@@ -2085,18 +2103,31 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     /** The credential wire names of the TARGET of {@code source}'s M:N relationship {@code nav} (#484). */
     protected static List<String> targetCredentials(MetaObject source, SpringM2mSupport.M2mNav nav) {
+        MetaObject target = targetOf(source, nav);
+        if (target == null) return List.of();
+        // A TPH base target's rows are shared-table rows of every subtype, so a credential
+        // declared on any subtype is hidden too.
+        List<MetaField> fields = new ArrayList<>(SpringGeneratorSupport.dtoComponentFields(target));
+        fields.addAll(TphPlan.everySubtypeField(target, source.getLoader()));
+        return SpringGeneratorSupport.credentialNames(fields);
+    }
+
+    /** Refuse a traversal whose target rows would carry a {@code @secret} member inside an object. */
+    protected static void refuseTargetSecrets(MetaObject source, SpringM2mSupport.M2mNav nav, List<String> hidden) {
+        MetaObject target = targetOf(source, nav);
+        if (target == null) return;
+        SpringGeneratorSupport.refuseSentSecrets(
+            "\"" + source.getShortName() + "." + nav.relationName() + "\"", target, hidden);
+    }
+
+    private static MetaObject targetOf(MetaObject source, SpringM2mSupport.M2mNav nav) {
         for (com.metaobjects.relationship.MetaRelationship rel : source.getRelationships()) {
-            if (!nav.relationName().equals(rel.getShortName())) continue;
-            MetaObject target = com.metaobjects.loader.References.refTarget(
-                rel, com.metaobjects.relationship.MetaRelationship.ATTR_OBJECT_REF);
-            if (target == null) return List.of();
-            // A TPH base target's rows are shared-table rows of every subtype, so a credential
-            // declared on any subtype is hidden too.
-            List<MetaField> fields = new ArrayList<>(SpringGeneratorSupport.dtoComponentFields(target));
-            fields.addAll(TphPlan.everySubtypeField(target, source.getLoader()));
-            return SpringGeneratorSupport.credentialNames(fields);
+            if (nav.relationName().equals(rel.getShortName())) {
+                return com.metaobjects.loader.References.refTarget(
+                    rel, com.metaobjects.relationship.MetaRelationship.ATTR_OBJECT_REF);
+            }
         }
-        return List.of();
+        return null;
     }
 
     /**
@@ -2316,20 +2347,17 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     /** Java source for a {@code String...} argument list naming {@code hidden}. */
     protected static String hiddenArgs(List<String> hidden) {
-        StringBuilder b = new StringBuilder();
-        // The record component's name, which is the member Jackson's contract knows it by.
-        for (String h : hidden) b.append(", \"").append(SpringNaming.recordComponentName(h)).append('"');
-        return b.toString();
+        return SpringRedaction.args(hidden);
     }
 
     /** Expression for one response row with {@code hidden} removed (the row itself when none). */
     protected static String redactOne(String expr, List<String> hidden) {
-        return hidden.isEmpty() ? expr : "redact(" + expr + hiddenArgs(hidden) + ")";
+        return SpringRedaction.one(expr, hidden);
     }
 
     /** Expression for a list of response rows with {@code hidden} removed from each. */
     protected static String redactAll(String expr, List<String> hidden) {
-        return hidden.isEmpty() ? expr : "redactAll(" + expr + hiddenArgs(hidden) + ")";
+        return SpringRedaction.all(expr, hidden);
     }
 
     /** The {@code Optional.map} argument that answers 200 with a row, minus {@code hidden}. */
@@ -2337,91 +2365,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         return hidden.isEmpty() ? "ResponseEntity::ok" : "r -> ResponseEntity.ok(" + redactOne("r", hidden) + ")";
     }
 
-    /**
-     * #484 — the helpers a controller uses to leave credential fields out of response bodies. The
-     * shared DTO keeps the member (the application's own code reads and writes it); only the
-     * generated HTTP boundary drops the key, so a credential is ABSENT, not null.
-     *
-     * <p>The DTO carries no wire annotation for the credential, so its key is whatever the host's
-     * {@code ObjectMapper} makes of the member: a property naming strategy ({@code SNAKE_CASE} writes
-     * {@code pinHash} as {@code pin_hash}), a mixin, a {@code @JsonProperty}. The key is therefore
-     * READ from that mapper's own serialization contract, never re-derived from the field name, and
-     * cached per row class. When the contract cannot be read (a custom serializer, a credential the
-     * class declares but the contract has no property for) the response is refused (500), never
-     * sent unstripped. As a second line of defence any key that spells a credential ignoring case,
-     * {@code _} and {@code -} is removed too.
-     */
+    /** #484 — the helpers a controller uses to leave credential fields out of response bodies. */
     protected void writeRedactHelpers(SpringJavaWriter w) {
-        w.text("""
-            /** #484: the wire keys of each row class's credentials, read once from objectMapper's contract. */
-            private final java.util.Map<List<Object>, java.util.Set<String>> credentialWireKeys = new java.util.concurrent.ConcurrentHashMap<>();
-
-            private Object redact(Object row, String... hidden) {
-                com.fasterxml.jackson.databind.node.ObjectNode node = objectMapper.valueToTree(row);
-                node.remove(credentialWireKeys.computeIfAbsent(
-                        List.of(row.getClass(), List.of(hidden)), k -> credentialKeysOf(row.getClass(), hidden)));
-                java.util.Set<String> spelled = new java.util.HashSet<>();
-                for (String h : hidden) spelled.add(normalizedKey(h));
-                List<String> stray = new java.util.ArrayList<>();
-                node.fieldNames().forEachRemaining(k -> { if (spelled.contains(normalizedKey(k))) stray.add(k); });
-                node.remove(stray);
-                return node;
-            }
-
-            private List<Object> redactAll(List<?> rows, String... hidden) {
-                List<Object> out = new java.util.ArrayList<>(rows.size());
-                for (Object row : rows) out.add(redact(row, hidden));
-                return out;
-            }
-
-            /**
-             * The JSON keys objectMapper writes the credential members {@code hidden} of {@code type} under,
-             * read from its serialization contract so a naming strategy, mixin or @JsonProperty is honoured.
-             * Throws (the response is refused, never sent unstripped) when the contract cannot be read.
-             */
-            private java.util.Set<String> credentialKeysOf(Class<?> type, String... hidden) {
-                com.fasterxml.jackson.databind.SerializationConfig config = objectMapper.getSerializationConfig();
-                com.fasterxml.jackson.databind.BeanDescription desc = config.introspect(objectMapper.constructType(type));
-                try {
-                    if (!(objectMapper.getSerializerProviderInstance().findValueSerializer(type)
-                            instanceof com.fasterxml.jackson.databind.ser.std.BeanSerializerBase)) {
-                        throw unstrippable(type, hidden, "its serializer is not a bean serializer (a custom serializer?)");
-                    }
-                } catch (com.fasterxml.jackson.databind.JsonMappingException e) {
-                    throw unstrippable(type, hidden, "the mapper has no serializer for it");
-                }
-                java.util.Set<String> keys = new java.util.HashSet<>();
-                for (String name : hidden) {
-                    boolean matched = false;
-                    for (com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition p : desc.findProperties()) {
-                        if (p.getInternalName().equals(name)) { keys.add(p.getName()); matched = true; }
-                    }
-                    if (!matched && declaresMember(type, name) && !desc.getIgnoredPropertyNames().contains(name)) {
-                        throw unstrippable(type, new String[] {name}, "the credential has no property in the mapper's contract");
-                    }
-                }
-                return keys;
-            }
-
-            private static boolean declaresMember(Class<?> type, String name) {
-                for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
-                    for (java.lang.reflect.Field f : c.getDeclaredFields()) if (f.getName().equals(name)) return true;
-                }
-                return false;
-            }
-
-            private static String normalizedKey(String key) {
-                return key.replace("_", "").replace("-", "").toLowerCase(java.util.Locale.ROOT);
-            }
-
-            private static IllegalStateException unstrippable(Class<?> type, String[] credentials, String why) {
-                return new IllegalStateException("cannot strip the credential " + type.getSimpleName() + "."
-                        + String.join(", " + type.getSimpleName() + ".", credentials) + " from a response: " + why
-                        + ". Credential stripping reads the ObjectMapper's serialization contract; the response is"
-                        + " refused rather than sent unstripped.");
-            }
-            """);
-        w.blank();
+        SpringRedaction.writeHelpers(w);
     }
 
     /** The {@code SERVER_OWNED_ON_CREATE} constant; nothing, and the create handler keeps its old shape, when none. */

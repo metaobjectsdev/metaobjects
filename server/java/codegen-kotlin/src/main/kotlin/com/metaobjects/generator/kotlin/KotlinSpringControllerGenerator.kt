@@ -13,6 +13,7 @@ import com.metaobjects.generator.kotlin.KotlinCrossFieldRules
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinM2mSupport
 import com.metaobjects.generator.kotlin.KotlinNaming
+import com.metaobjects.generator.kotlin.KotlinRedaction
 import com.metaobjects.generator.kotlin.KotlinTphPlan
 import com.metaobjects.generator.kotlin.KotlinTypeMapper
 import com.metaobjects.generator.kotlin.PackageMapping
@@ -56,6 +57,7 @@ import com.metaobjects.generator.util.CrudPermissions
 import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.util.OperationWalk
 import com.metaobjects.generator.util.RestSurfaceGate
+import com.metaobjects.generator.util.SentSecrets
 import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.GeneratedFileWriter
 
@@ -182,7 +184,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.commentLine(" * and delete this file if it is still on disk.")
     }
 
-    private fun openTransactionHandler(w: KotlinWriter, signature: String, permission: String?) {
+    /** [valueFree]: a write to a table that holds a credential, see [KotlinRedaction.writeValueFree]. */
+    private fun openTransactionHandler(w: KotlinWriter, signature: String, permission: String?, valueFree: Boolean = false) {
         if (permission == null) {
             w.open("$signature = transaction {")
         } else {
@@ -190,9 +193,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
             w.open("return transaction {")
         }
+        if (valueFree) w.open("valueFree {")
     }
 
-    private fun closeTransactionHandler(w: KotlinWriter, permission: String?) {
+    private fun closeTransactionHandler(w: KotlinWriter, permission: String?, valueFree: Boolean = false) {
+        if (valueFree) w.close("}")
         w.close("}")
         if (permission != null) w.close("}")
     }
@@ -213,11 +218,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (permission != null) w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
     }
 
-    private fun openTransactionBody(w: KotlinWriter) {
+    private fun openTransactionBody(w: KotlinWriter, valueFree: Boolean = false) {
         w.open("return transaction {")
+        if (valueFree) w.open("valueFree {")
     }
 
-    private fun closeCheckedHandler(w: KotlinWriter) {
+    private fun closeCheckedHandler(w: KotlinWriter, valueFree: Boolean = false) {
+        if (valueFree) w.close("}")
         w.close("}")
         w.close("}")
     }
@@ -459,7 +466,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * shared `stripCredentials` helper at all (its own [creds], or an M:N target's).
      */
     private fun appendRedactor(w: KotlinWriter, shortName: String, creds: Collection<String>, strips: Boolean) {
-        if (strips) appendStripCredentials(w)
+        if (strips) KotlinRedaction.writeStripCredentials(w)
         if (creds.isEmpty()) return
         w.line("/** GENERATED — the ${shortName} response value with its credential field(s) removed. */")
         w.line("private fun redact${shortName}(mapper: ObjectMapper, row: ${shortName}): Any =")
@@ -467,70 +474,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     }
 
     /**
-     * #484: the file-private helper every redaction goes through. The data class carries no wire annotation
-     * for a credential, so its JSON key is whatever the host's ObjectMapper makes of the property: a naming
-     * strategy (`SNAKE_CASE` writes `pinHash` as `pin_hash`), a mixin, a `@JsonProperty`. The key is READ from
-     * that mapper's serialization contract, never re-derived from the property name, and cached per row
-     * class. A contract that cannot be read (a custom serializer, a credential the class declares but the
-     * contract has no property for) refuses the response (throws, 500) instead of sending it unstripped.
-     * As a second line of defence any key spelling a credential ignoring case, `_` and `-` is removed too.
+     * Refuse a controller whose rows would carry a `@secret` member inside an object. A TPH base's union
+     * row and an M:N target's row carry no object and no map (their queries read scalar columns only), so
+     * neither asks.
      */
-    private fun appendStripCredentials(w: KotlinWriter) {
-        w.text(
-            """
-            /** GENERATED — #484: the wire keys of each row class's credentials, read once from the mapper's contract. */
-            private val credentialWireKeys = java.util.concurrent.ConcurrentHashMap<Triple<ObjectMapper, Class<*>, List<String>>, Set<String>>()
-
-            /**
-             * GENERATED — #484: [row] as a JSON tree with its credential properties [hidden] removed, under the keys
-             * [mapper] actually writes them with (a naming strategy, mixin or @JsonProperty is honoured), plus any key
-             * that spells one ignoring case, `_` and `-`. Throws rather than send a row it cannot strip.
-             */
-            private fun stripCredentials(mapper: ObjectMapper, row: Any, vararg hidden: String): com.fasterxml.jackson.databind.node.ObjectNode {
-                val node = mapper.valueToTree<com.fasterxml.jackson.databind.node.ObjectNode>(row)
-                node.remove(credentialWireKeys.computeIfAbsent(Triple(mapper, row.javaClass, hidden.toList())) { credentialKeysOf(mapper, row.javaClass, hidden) })
-                val spelled = hidden.map { normalizedKey(it) }.toSet()
-                node.remove(node.fieldNames().asSequence().filter { normalizedKey(it) in spelled }.toList())
-                return node
-            }
-
-            /** GENERATED — #484: the JSON keys [mapper] writes the credential properties [hidden] of [type] under. */
-            private fun credentialKeysOf(mapper: ObjectMapper, type: Class<*>, hidden: Array<out String>): Set<String> {
-                val desc: com.fasterxml.jackson.databind.BeanDescription = mapper.serializationConfig.introspect(mapper.constructType(type))
-                val serializer = try {
-                    mapper.serializerProviderInstance.findValueSerializer(type)
-                } catch (e: com.fasterxml.jackson.databind.JsonMappingException) {
-                    throw unstrippable(type, hidden.toList(), "the mapper has no serializer for it", e)
-                }
-                if (serializer !is com.fasterxml.jackson.databind.ser.std.BeanSerializerBase) {
-                    throw unstrippable(type, hidden.toList(), "its serializer is not a bean serializer (a custom serializer?)", null)
-                }
-                val keys = HashSet<String>()
-                for (name in hidden) {
-                    val matched = desc.findProperties().filter { it.internalName == name }.map { it.name }
-                    if (matched.isEmpty() && declaresMember(type, name) && name !in desc.ignoredPropertyNames) {
-                        throw unstrippable(type, listOf(name), "the credential has no property in the mapper's contract", null)
-                    }
-                    keys += matched
-                }
-                return keys
-            }
-
-            private fun declaresMember(type: Class<*>, name: String): Boolean =
-                generateSequence(type) { it.superclass }.takeWhile { it != Any::class.java }.any { c -> c.declaredFields.any { it.name == name } }
-
-            private fun normalizedKey(key: String): String = key.replace("_", "").replace("-", "").lowercase()
-
-            private fun unstrippable(type: Class<*>, credentials: List<String>, why: String, cause: Throwable?): IllegalStateException =
-                IllegalStateException(
-                    "cannot strip the credential " + credentials.joinToString(", ") { type.simpleName + "." + it } + " from a response: " + why +
-                        ". Credential stripping reads the ObjectMapper's serialization contract; the response is refused rather than sent unstripped.",
-                    cause,
-                )
-            """
-        )
-        w.blank()
-    }
+    private fun refuseSentSecrets(entity: MetaObject, hidden: Collection<String>) =
+        SentSecrets.refuse("\"${entity.shortName}\"", listOf(entity), hidden) { it !is ObjectField || isJsonbObjectColumn(it) }
 
     private fun credentialNames(fields: Collection<MetaField<*>>): List<String> =
         fields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.distinct()
@@ -600,6 +549,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val hasPatchFields = patchSettableFields.isNotEmpty()
         // #484: credential fields are removed from every response at the HTTP boundary.
         val creds = credentialNames(entity.metaFields)
+        refuseSentSecrets(entity, creds)
         val m2mNavsForMapper = KotlinM2mSupport.resolve(entity, loader, providedEnums)
         val strips = creds.isNotEmpty() || m2mNavsForMapper.any { it.targetCredentialFields.isNotEmpty() }
         val needsMapper = hasPatchFields || rejectUnknown || strips
@@ -872,7 +822,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         for (field in entity.metaFields) appendDecimalRangeCheck(w, field, "dto.${field.name}")
         // Every issue is listed (never just the first): collected above, answered once.
         w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
-        openTransactionBody(w)
+        openTransactionBody(w, valueFree = creds.isNotEmpty())
         // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
         for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
         appendInsertReturningSaved(w, tableObjectName, readObj, pkFieldName) {
@@ -921,7 +871,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             }
         }
         w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
-        closeCheckedHandler(w)
+        closeCheckedHandler(w, valueFree = creds.isNotEmpty())
         w.blank()
 
         // PATCH + PUT — single handler (per API contract; same body shape both verbs).
@@ -988,7 +938,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // Every issue found above is answered at once, before anything is written.
             w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
         }
-        openTransactionBody(w)
+        openTransactionBody(w, valueFree = creds.isNotEmpty())
         if (hasPatchFields) {
             val settableNamesList = patchSettableFields.joinToString(", ") { "\"${it.name}\"" }
             // #203/ADR-0045: with onUpdate @autoSet columns the update must run on EVERY patch
@@ -1029,7 +979,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("val row = ${readObj}.selectAll().where { ${readObj}.${pkFieldName} eq id }.singleOrNull()")
         w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
         w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-        closeCheckedHandler(w)
+        closeCheckedHandler(w, valueFree = creds.isNotEmpty())
         w.blank()
 
         // DELETE — Exposed's `deleteWhere` is an extension fn on Table; the import
@@ -1040,7 +990,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // "Unresolved reference: eq" compile error. (Surfaced by the SP-F
         // generated-controller HTTP lane; mirrors the hand-rolled reference server.)
         w.line("@DeleteMapping(\"/{id}\")")
-        openTransactionHandler(w, "fun delete(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", deletePerm)
+        openTransactionHandler(w, "fun delete(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", deletePerm, valueFree = creds.isNotEmpty())
         if (api == ExposedApi.V1) {
             // issue #390: `eq` is a plain top-level import under 1.x — deleteWhere's lambda
             // takes the table as an ordinary (unused) parameter, not an implicit receiver, so
@@ -1052,7 +1002,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.line("if (deleted == 0) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
         w.line("else ResponseEntity.noContent().build<Any>()")
-        closeTransactionHandler(w, deletePerm)
+        closeTransactionHandler(w, deletePerm, valueFree = creds.isNotEmpty())
 
         // FR-018 M:N traversal — GET /{id}/<relationName> exposes each
         // @cardinality:"many" + @through relationship as a sub-resource of the source,
@@ -1067,7 +1017,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             emitM2mEndpoint(w, pkg, shortName, nav, pkParamType)
         }
 
-        appendConstraintHandler(w)
+        appendConstraintHandler(w, shortName.takeIf { creds.isNotEmpty() })
         if (guardRequired) appendGuardHelpers(w)
         w.close("}")
         val source = w.toString()
@@ -1519,7 +1469,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 w.line("if (dto.$pkFieldName == null) issues.add(\"invalid_type\", listOf(\"$pkFieldName\"), \"must not be null\")")
             }
             w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
-            openTransactionBody(w)
+            openTransactionBody(w, valueFree = creds.isNotEmpty())
             // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
             for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
             appendInsertReturningSaved(w, table, table, pkFieldName) {
@@ -1549,7 +1499,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 }
             }
             w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
-            closeCheckedHandler(w)
+            closeCheckedHandler(w, valueFree = creds.isNotEmpty())
             w.blank()
 
             // per-subtype update — FR-035/FR-036 present-key PATCH tristate (mirrors the vanilla
@@ -1585,7 +1535,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 }
                 w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
             }
-            openTransactionBody(w)
+            openTransactionBody(w, valueFree = creds.isNotEmpty())
             if (stPatch.isNotEmpty()) {
                 val settableNamesList = stPatch.joinToString(", ") { "\"${it.name}\"" }
                 if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
@@ -1621,12 +1571,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("val row = $table.selectAll().where { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }.singleOrNull()")
             w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
             w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-            closeCheckedHandler(w)
+            closeCheckedHandler(w, valueFree = creds.isNotEmpty())
             w.blank()
 
             // per-subtype delete (404 cross-subtype)
             w.line("@DeleteMapping(\"/$seg/{id}\")")
-            openTransactionHandler(w, "fun delete$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stDeletePerm)
+            openTransactionHandler(w, "fun delete$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stDeletePerm, valueFree = creds.isNotEmpty())
             if (api == ExposedApi.V1) {
                 // issue #390 — see the vanilla controller's delete() for why V1 drops the
                 // `with(SqlExpressionBuilder)` wrapper (bare top-level eq/and resolve here).
@@ -1636,7 +1586,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             }
             w.line("if (deleted == 0) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
             w.line("else ResponseEntity.noContent().build<Any>()")
-            closeTransactionHandler(w, stDeletePerm)
+            closeTransactionHandler(w, stDeletePerm, valueFree = creds.isNotEmpty())
             w.blank()
 
             // M:N traversal scoped to THIS subtype — every relationship it resolves,
@@ -1648,7 +1598,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 )
             }
         }
-        appendConstraintHandler(w)
+        appendConstraintHandler(w, shortName.takeIf { creds.isNotEmpty() })
         if (guardRequired) appendGuardHelpers(w)
         w.close("}")
         val src = w.toString()
@@ -1680,9 +1630,10 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * emits its filter parser inline instead of calling a shared runtime one.
      *
      * An unrecognised throwable is RETHROWN, so the operator keeps the full diagnostic and the
-     * caller gets a plain 500 carrying none of it.
+     * caller gets a plain 500 carrying none of it. [redactAs] is the entity's name when its table
+     * holds a credential: a database error then carries no driver text (see [KotlinRedaction.writeValueFree]).
      */
-    private fun appendConstraintHandler(w: KotlinWriter) {
+    private fun appendConstraintHandler(w: KotlinWriter, redactAs: String?) {
         w.blank()
         // ADR-0019 Amendment 1 (W2): a create body Jackson cannot read (a decimal that is not in the
         // JSON-number grammar, a wrong-typed value, malformed JSON) is a 400 in the validation
@@ -1718,11 +1669,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("\"23505\" in text || \"UNIQUE CONSTRAINT\" in text || \"SQLITE_CONSTRAINT_UNIQUE\" in text -> \"unique\"")
         w.line("\"23514\" in text || \"CHECK CONSTRAINT\" in text || \"SQLITE_CONSTRAINT_CHECK\" in text -> \"check\"")
         w.line("\"23502\" in text || \"NOT NULL\" in text || \"SQLITE_CONSTRAINT_NOTNULL\" in text -> \"not_null\"")
-        w.line("else -> throw e")
+        w.line(if (redactAs == null) "else -> throw e" else "else -> throw valueFreeError(e)")
         w.close("}")
         w.line("val status = if (kind == \"foreign_key\" || kind == \"unique\") HttpStatus.CONFLICT else HttpStatus.BAD_REQUEST")
         w.line("return ResponseEntity.status(status).body(mapOf(\"error\" to \"constraint_violation\", \"constraint\" to kind) as Any)")
         w.close("}").blank()
+        if (redactAs != null) KotlinRedaction.writeValueFree(w, redactAs)
     }
 
     /**
@@ -2585,6 +2537,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // #484: a read-only row is redacted the same way. A report's credential columns are the ones derived
         // from a credential source field (the derived field itself carries no `view.password`).
         val creds = if (GeneratorUtil.isReport(entity)) KotlinGenUtil.reportCredentialNames(entity) else credentialNames(entity.metaFields)
+        if (!GeneratorUtil.isReport(entity)) refuseSentSecrets(entity, creds)
         val w = KotlinWriter().packageName(pkg)
         // The same import set the writable controller emits, MINUS everything only a
         // write path reaches (insert / update / deleteWhere, the Jackson patch bind, the

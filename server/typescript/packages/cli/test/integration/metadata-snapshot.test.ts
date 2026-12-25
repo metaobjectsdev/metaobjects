@@ -130,6 +130,38 @@ async function read(file: Snapshot) {
   ]);
 }
 
+describe("a secret written as a default", () => {
+  const flags = ["--application", "Desk", "--organization", "Acme"];
+  const model = (pin: Record<string, unknown>) => ({
+    "metadata.root": {
+      package: "acme",
+      children: [
+        { "field.string": { name: "code", "@default": "hunter2" } },
+        { "object.value": { name: "Contact", children: [{ "field.string": { name: "pin", ...pin } }] } },
+      ],
+    },
+  });
+
+  test("is refused by name, without the value, when the default is declared or inherited", async () => {
+    for (const pin of [
+      { "@secret": true, "@default": "hunter2" },
+      { "@secret": true, extends: "code" },
+      { "@secret": true, "@default": "hunter2-token()" },
+    ]) {
+      const r = await snapshot(project(model(pin)), ...flags);
+      expect(r.exit).toBe(1);
+      expect(r.out).toBe("");
+      expect(r.err).toContain("Contact.pin");
+      expect(r.err).not.toContain("hunter2");
+    }
+  }, TIMEOUT_MS);
+
+  test("a computed default, and a default on an ordinary field, are written", async () => {
+    await written(project(model({ "@secret": true, "@default": "gen_random_uuid()" })), ...flags);
+    await written(project(model({ "@default": "x" })), ...flags);
+  }, TIMEOUT_MS);
+});
+
 describe("the tenancy block", () => {
   test("carries the project's setting, and is absent without one", async () => {
     const flags = ["--application", "Desk", "--organization", "Acme"];

@@ -11,8 +11,9 @@ import { InMemoryStringSource } from "../src/loader/meta-data-source.js";
 import { modelRulesOf, type ModelRule, type RegisteredModelRule } from "../src/model-rules.js";
 import { SYSTEMS_CORE_PROVIDER_ID } from "../src/core/systems/systems-provider.js";
 
-/** The systems provider's own rules (systems-rules.ts), which every core registry carries. */
+/** The bundled providers' own rules (`credential-by-view` in core + `apis`/`extracts`/`schedules` in systems). */
 const CORE_RULES = [
+  ["credential-by-view", "metaobjects-core-types"],
   ["apis", SYSTEMS_CORE_PROVIDER_ID],
   ["extracts", SYSTEMS_CORE_PROVIDER_ID],
   ["schedules", SYSTEMS_CORE_PROVIDER_ID],
@@ -62,7 +63,7 @@ describe("TypeRegistry.registerModelRule", () => {
     expect(registry.modelRules()).toEqual([{ rule: expect.objectContaining({ id: "loose" }), providerId: undefined }]);
   });
 
-  test("of the bundled providers, only the systems provider registers rules: apis, extracts, schedules, security", () => {
+  test("the bundled providers register credential-by-view (core) and apis, extracts, schedules, security (systems)", () => {
     expect(ids(composeRegistry(coreProviders).modelRules())).toEqual(CORE_RULES);
   });
 

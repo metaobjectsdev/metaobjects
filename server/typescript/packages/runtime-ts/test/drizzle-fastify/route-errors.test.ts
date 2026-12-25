@@ -123,7 +123,7 @@ describe("drizzle-fastify — an unexpected error answers 500 { error: \"interna
         expect(r.body).not.toMatch(LEAK);
         // The operator keeps the detail: it is logged server-side, once.
         expect(logged.length).toBe(1);
-        expect(String((logged[0] as Error).message ?? logged[0])).toMatch(/display_name|tags/);
+        expect(JSON.stringify(logged[0])).toMatch(/display_name|tags/);
       } finally {
         releaseLogs();
       }
