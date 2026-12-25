@@ -150,7 +150,7 @@ say who may write the field: a value the caller sends is stored. To refuse one, 
 `@autoSet`.
 
 Both attributes on one field, whether declared there or inherited, is a load error
-(`ERR_BAD_ATTR_VALUE`), and so is a blank `@dbDefault`.
+(`ERR_DEFAULT_AND_DB_DEFAULT`), and so is a blank `@dbDefault` (`ERR_BAD_ATTR_VALUE`).
 
 **Older models.** Before `@dbDefault`, a SQL expression was written in `@default`. Six spellings are
 still read as SQL there, in every language: `now`, `now()`, `current_timestamp`, `current_date`,
