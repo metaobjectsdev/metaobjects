@@ -8,5 +8,7 @@
   registry manifest writes `ref` only on an attribute that has one. The two default codes are in
   `fixtures/conformance/ERROR-CODES.json` and in the TypeScript, Python, Java and C# error-code
   catalogs. A provider that sets `TypeDefinition.references` in code: the descriptor's
-  `targetSubType` is now `targetSubTypes` (a list), `dottedFieldPath` is now `fieldPath`, and
-  `errorCode` is optional.
+  `targetSubType` (one name) is now `targetSubTypes` (a list), and `dottedFieldPath` is now
+  `fieldPath` — the old names still work: the loader reads them as the new ones (typed
+  optional and deprecated), both spellings with the same meaning are fine, and conflicting
+  spellings error, naming the attribute and both settings. `errorCode` is optional.
