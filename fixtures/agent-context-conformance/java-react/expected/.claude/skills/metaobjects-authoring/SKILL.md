@@ -451,3 +451,8 @@ exists, what is known to be broken and what is still to be built, beside the ent
 They are available whether or not the project uses them yet. Read `references/requirements.md`
 before writing one. A commit that changes behaviour updates the ledger in the same commit:
 `verify` checks that links resolve, not that the ledger is current.
+
+## Before the pull request
+
+Run the `metaobjects-pr-check` skill on the branch. It lists new code typed by hand that this
+model could have generated; fix each flag, or answer it in one sentence in the pull request.

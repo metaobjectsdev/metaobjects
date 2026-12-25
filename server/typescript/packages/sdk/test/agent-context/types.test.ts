@@ -7,7 +7,7 @@ describe("agent-context types", () => {
     expect([...CLIENT_FRAMEWORKS]).toEqual(["react", "tanstack", "angular"]);
     expect(MIGRATION_TOKEN).toBe("migration");
   });
-  test("the six skills are named and ordered", () => {
+  test("the seven skills are named and ordered", () => {
     expect(SKILL_NAMES).toEqual([
       "metaobjects-authoring",
       "metaobjects-codegen",
@@ -15,6 +15,7 @@ describe("agent-context types", () => {
       "metaobjects-prompts",
       "metaobjects-verify",
       "metaobjects-audit",
+      "metaobjects-pr-check",
     ]);
   });
 });
