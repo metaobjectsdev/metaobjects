@@ -475,10 +475,17 @@ validators directly under any `view.*` (ADR-0075):
       - group: { name: brief, extends: Order.list, title: Compact orders }
 ```
 
-- Each entry in `@views` names `field` (its first declared `view.*`, else derived from its type)
-  or `field.view`, so the same field can appear twice under different views (`id`, `id.link`).
-  Other entry kinds (relationships, sections, actions, places) are added in follow-up builds and
-  are refused as `ERR_GROUP_VIEW_UNRESOLVED` until then.
+- Each entry in `@views` names `field` (its first declared `view.*`, else derived from its type),
+  `field.view`, a `relationship` of the object, `relationship.group` (a group of that
+  relationship's target), another `group` of the same object (a section opened in place by
+  `groupViews`), or an action (`transition.action` or `operation.command` of the object, or
+  `create`, `update`, `delete`). Place entries are added in a follow-up build.
+- `@confirm: true` on `operation.command` and `transition.action` marks actions that ask before
+  running (`delete` always asks and needs no attribute).
+- Load checks: `ERR_GROUP_VIEW_UNRESOLVED` (entry matches nothing), `ERR_GROUP_VIEW_AMBIGUOUS`
+  (entry matches two targets on the object), `ERR_GROUP_NESTING_CYCLE` (sections in a ring),
+  `ERR_GROUP_EXTENDS_NOT_GROUP`, and `ERR_GROUP_EXTENDS_CYCLE`. A to-many relationship entry in
+  `create` or `update` loads (any refusal is a generator's, not the loader's).
 - Inheritance is ordinary `extends`: an object inherits its base's groups, a same-named group
   replaces it (`meta verify` advises `WARN_GROUP_REPLACES_BASE`), and `extends: Base.<group>`
   inherits `@views` whole or replaces `@views` whole (no merge of entries).

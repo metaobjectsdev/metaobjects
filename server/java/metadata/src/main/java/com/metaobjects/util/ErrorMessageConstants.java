@@ -322,6 +322,9 @@ public final class ErrorMessageConstants {
     /** Cross-language contract: {@code ERR_GROUP_EXTENDS_CYCLE}. */
     public static final String ERR_GROUP_EXTENDS_CYCLE = "ERR_GROUP_EXTENDS_CYCLE";
 
+    /** Cross-language contract: {@code ERR_GROUP_NESTING_CYCLE}. */
+    public static final String ERR_GROUP_NESTING_CYCLE = "ERR_GROUP_NESTING_CYCLE";
+
     /**
      * Error code emitted when an {@code index.lookup}'s {@code @fields} is empty
      * (at least one field is required) or names a field that does not exist on the

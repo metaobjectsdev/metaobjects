@@ -1,0 +1,36 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            { "source.rdb": { "name": "tbl", "@table": "orders" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            {
+              "field.enum": {
+                "name": "status",
+                "@values": ["open", "closed"],
+                "@default": "open",
+                "children": [
+                  { "transition.action": { "name": "close", "@from": ["open"], "@to": "closed", "@confirm": "yes" } }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "shopApi",
+          "children": [
+            { "operation.command": { "name": "refund", "@objectRef": "Order", "@confirm": "yes" } },
+            { "operation.query": { "name": "listOrders", "@objectRef": "Order", "@many": true, "@confirm": true } }
+          ]
+        }
+      }
+    ]
+  }
+}

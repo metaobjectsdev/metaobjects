@@ -517,7 +517,7 @@
     {
       "id": "metaobjects-screens",
       "hasDescription": true,
-      "description": "Screens (ADR-0075): named, ordered view groups (`group.views`) on any `object.*`, and validators (`validator.*`) allowed under any `view.*`.",
+      "description": "Screens (ADR-0075): named, ordered view groups (`group.views`) on any `object.*`, validators (`validator.*`) allowed under any `view.*`, and `@confirm` on `operation.command` and `transition.action`.",
       "hasOwns": true,
       "owns": "`group.views`",
       "hasUniversal": false,
@@ -526,6 +526,14 @@
         {
           "typeSubType": "group.views",
           "attrs": "`@views`"
+        },
+        {
+          "typeSubType": "operation.command",
+          "attrs": "`@confirm`"
+        },
+        {
+          "typeSubType": "transition.action",
+          "attrs": "`@confirm`"
         }
       ]
     },

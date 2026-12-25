@@ -4,6 +4,7 @@ export const SCREENS_PROVIDER_ID = "metaobjects-screens";
 
 export const GROUP_SUBTYPE_VIEWS = "views";
 export const GROUP_ATTR_VIEWS = "views";
+export const ACTION_ATTR_CONFIRM = "confirm";
 
 /** Reserved group names with section 3.3 defaults. Any other name is a section or app-defined group. */
 export const GROUP_NAME_LIST = "list";
@@ -19,3 +20,7 @@ export const STANDARD_GROUP_NAMES = [
   GROUP_NAME_UPDATE,
   GROUP_NAME_CHOICE,
 ] as const;
+
+/** Built-in CRUD action names valid as entries in a group's `@views` on an `object.entity`. */
+export const BUILT_IN_GROUP_ACTIONS = ["create", "update", "delete"] as const;
+export type BuiltInGroupAction = (typeof BUILT_IN_GROUP_ACTIONS)[number];

@@ -18,7 +18,10 @@ from .screens_constants import (
 
 _SCREENS_FILE = "screens.json"
 
-screens_provider = Provider(SCREENS_PROVIDER_ID, dependencies=("metaobjects-core-types",))
+screens_provider = Provider(
+    SCREENS_PROVIDER_ID,
+    dependencies=("metaobjects-core-types", "metaobjects-rules"),
+)
 
 for _t in load_provider_types(_SCREENS_FILE):
     _child_rules = [ChildRule(TYPE_ATTR, "*")] + [

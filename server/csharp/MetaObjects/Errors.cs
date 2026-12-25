@@ -151,6 +151,7 @@ public enum ErrorCode
     ERR_GROUP_VIEW_AMBIGUOUS,
     ERR_GROUP_EXTENDS_NOT_GROUP,
     ERR_GROUP_EXTENDS_CYCLE,
+    ERR_GROUP_NESTING_CYCLE,
     ERR_SOURCE_NO_PRIMARY,
     ERR_SOURCE_MULTIPLE_PRIMARY,
     // Phase-1 metadata-source-resolution: a path source declared in .metaobjects/config.json does not exist on disk.

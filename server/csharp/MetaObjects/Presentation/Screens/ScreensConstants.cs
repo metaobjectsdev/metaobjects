@@ -8,6 +8,7 @@ public static class ScreensConstants
 
     public const string GROUP_SUBTYPE_VIEWS = "views";
     public const string GROUP_ATTR_VIEWS = "views";
+    public const string ACTION_ATTR_CONFIRM = "confirm";
 
     public const string GROUP_NAME_LIST = "list";
     public const string GROUP_NAME_VIEW = "view";
@@ -22,5 +23,12 @@ public static class ScreensConstants
         GROUP_NAME_CREATE,
         GROUP_NAME_UPDATE,
         GROUP_NAME_CHOICE,
+    ];
+
+    public static readonly string[] BUILT_IN_GROUP_ACTIONS =
+    [
+        GROUP_NAME_CREATE,
+        GROUP_NAME_UPDATE,
+        "delete",
     ];
 }

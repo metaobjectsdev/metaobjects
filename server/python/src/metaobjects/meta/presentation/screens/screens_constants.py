@@ -5,6 +5,7 @@ SCREENS_PROVIDER_ID = "metaobjects-screens"
 
 GROUP_SUBTYPE_VIEWS = "views"
 GROUP_ATTR_VIEWS = "views"
+ACTION_ATTR_CONFIRM = "confirm"
 
 GROUP_NAME_LIST = "list"
 GROUP_NAME_VIEW = "view"
@@ -18,4 +19,10 @@ STANDARD_GROUP_NAMES: tuple[str, ...] = (
     GROUP_NAME_CREATE,
     GROUP_NAME_UPDATE,
     GROUP_NAME_CHOICE,
+)
+
+BUILT_IN_GROUP_ACTIONS: tuple[str, ...] = (
+    GROUP_NAME_CREATE,
+    GROUP_NAME_UPDATE,
+    "delete",
 )

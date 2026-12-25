@@ -1,0 +1,74 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Owner",
+          "children": [
+            { "source.rdb": { "name": "tbl", "@table": "owners" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.string": { "name": "name" } },
+            { "group.views": { "name": "summary", "@views": ["name"] } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            { "source.rdb": { "name": "tbl", "@table": "orders" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.long": { "name": "ownerId" } },
+            { "identity.reference": { "name": "fkOwner", "@fields": ["ownerId"], "@references": "Owner" } },
+            { "field.string": { "name": "stamps" } },
+            {
+              "field.string": {
+                "name": "owner",
+                "children": [
+                  { "view.text": { "name": "summary" } }
+                ]
+              }
+            },
+            {
+              "field.enum": {
+                "name": "status",
+                "@values": ["open", "shipped", "archived"],
+                "@default": "open",
+                "children": [
+                  { "transition.action": { "name": "ship", "@from": ["open"], "@to": "shipped" } },
+                  { "transition.action": { "name": "archive", "@from": ["shipped"], "@to": "archived" } }
+                ]
+              }
+            },
+            { "relationship.association": { "name": "owner", "@objectRef": "Owner", "@cardinality": "one" } },
+            { "group.views": { "name": "stamps", "@views": ["id"] } },
+            { "group.views": { "name": "ship", "@views": ["id"] } },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": [
+                  "stamps",
+                  "owner",
+                  "owner.summary",
+                  "ship",
+                  "archive"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "shopApi",
+          "children": [
+            { "operation.command": { "name": "archive", "@objectRef": "Order" } }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -241,41 +241,29 @@ metadata.root:
     expect(groupViews(child, "replaced").map((e) => e.text)).toEqual(["b"]);
   });
 
-  test("ERR_GROUP_VIEW_UNRESOLVED for missing field, missing view, cross-object extends, and unsupported kinds", async () => {
+  test("ERR_GROUP_VIEW_UNRESOLVED for missing field and missing view", async () => {
     const res = await loadYaml(`
 metadata.root:
   package: demo
   children:
     - object.entity:
-        name: Customer
-        children:
-          - field.long: id
-          - identity.primary: { name: pk, fields: [id], generation: increment }
-          - field.string: name
-    - object.entity:
         name: Order
         children:
           - field.long: id
           - identity.primary: { name: pk, fields: [id], generation: increment }
-          - field.long: customerId
-          - identity.reference: { name: fkCustomer, fields: [customerId], references: Customer }
-          - relationship.association: { name: customer, objectRef: Customer, cardinality: one }
           - field.string:
               name: status
               children:
                 - view.text: { name: plain }
-          - group: { name: stamps, views: [id] }
-          - group: { name: list, views: [missingField, status.noSuchView, customer, stamps] }
+          - group: { name: list, views: [missingField, status.noSuchView] }
 `);
     expect(res.errors.map((e) => e.code)).toEqual([
       "ERR_GROUP_VIEW_UNRESOLVED",
       "ERR_GROUP_VIEW_UNRESOLVED",
-      "ERR_GROUP_VIEW_UNRESOLVED",
-      "ERR_GROUP_VIEW_UNRESOLVED",
     ]);
     for (const err of res.errors) {
-      expect(err.message).toContain('field of "Order"');
       expect(err.message).toContain('"<field>.<view>"');
+      expect(err.message).toContain('of "Order"');
     }
   });
 

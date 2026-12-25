@@ -58,11 +58,11 @@ public class ScreensTypesMetaDataProvider implements MetaDataTypeProvider {
 
     @Override
     public String[] getDependencies() {
-        return new String[]{"core-types", "object-types", "view-types"};
+        return new String[]{"core-types", "object-types", "view-types", "rules-types"};
     }
 
     @Override
     public String getDescription() {
-        return "Screens (ADR-0075): named, ordered view groups (group.views) on any object.*, and validators (validator.*) allowed under any view.*.";
+        return "Screens (ADR-0075): named, ordered view groups (group.views) on any object.*, validators (validator.*) allowed under any view.*, and @confirm on operation.command and transition.action.";
     }
 }

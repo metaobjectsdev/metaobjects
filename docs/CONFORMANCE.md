@@ -26,8 +26,8 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 660 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (660 / 660, empty ledger) |
-| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 20 | 20 / 20 | 20 / 20 | inherits via Java | 19 / 20 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 20 / 20 | 20 / 20 |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 665 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (665 / 665, empty ledger) |
+| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 21 | 21 / 21 | 21 / 21 | inherits via Java | 20 / 21 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 21 / 21 | 21 / 21 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
 | [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 26 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
@@ -458,7 +458,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (660)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (665)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -488,7 +488,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 | `provider-extension-*`, `provider-custom-vocabulary-*` | [features/extending-with-providers.md](features/extending-with-providers.md) (a project's own provider: a new subtype plus attributes on an existing type load with it and are refused without it, every port writing the provider in its own language) |
 | `error-packs-left-out-*` | [features/extending-with-providers.md](features/extending-with-providers.md) ([Where vocabulary lives](features/extending-with-providers.md#where-vocabulary-lives): a model that uses a left-out pack's type fails to load, naming the unknown type or subtype) |
 | `object-collection-name` | [features/migrations/physical-naming.md](features/migrations/physical-naming.md) (`@collectionName` and the `collections` pluralizer) |
-| `group-*`, `error-group-*`, `no-groups-unchanged` | [spec/decisions/ADR-0075-view-groups.md](../spec/decisions/ADR-0075-view-groups.md) (named view groups `group.views`, validators under `view.*`, inheritance via `extends`, the load checks, coexistence with custom app vocabulary, and 1.3.6 canonical byte-identity when no groups are declared) |
+| `group-*`, `error-group-*`, `error-action-confirm-*`, `no-groups-unchanged` | [spec/decisions/ADR-0075-view-groups.md](../spec/decisions/ADR-0075-view-groups.md) (named view groups `group.views`, field/view/relationship/section/action entries, `@confirm` on actions, validators under `view.*`, inheritance via `extends`, load checks including `ERR_GROUP_VIEW_AMBIGUOUS` and `ERR_GROUP_NESTING_CYCLE`, coexistence with custom app vocabulary, and 1.3.6 canonical byte-identity when no groups are declared) |
 | `smoke-empty-metadata` | [features/entities.md](features/entities.md) |
 
 ### `fixtures/yaml-conformance/` (20)
@@ -1088,7 +1088,7 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 660 + yaml 20 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 665 + yaml 21 + verify 45
 + render 26 + persistence 72 + api-contract 259 + source-resolution 30 + scope 10 +
 dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining

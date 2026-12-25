@@ -20,9 +20,9 @@ public sealed class ScreensMetaDataProvider : IMetaDataTypeProvider
     public string Id => ProviderId;
 
     public string? Description =>
-        "Screens (ADR-0075): named, ordered view groups (group.views) on any object.*, and validators (validator.*) allowed under any view.*.";
+        "Screens (ADR-0075): named, ordered view groups (group.views) on any object.*, validators (validator.*) allowed under any view.*, and @confirm on operation.command and transition.action.";
 
-    public IReadOnlyList<string> Dependencies => ["metaobjects-core-types"];
+    public IReadOnlyList<string> Dependencies => ["metaobjects-core-types", "metaobjects-rules"];
 
     public void RegisterTypes(TypeRegistry registry)
     {

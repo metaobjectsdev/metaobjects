@@ -899,12 +899,13 @@ pub fn ui_web_provider() -> Provider {
 }
 
 /// The screens pack (ADR-0075): `group.views` (default subtype `group`), admitting `group.*`
-/// on every `object.*`, and admitting `validator.*` under every `view.*`.
+/// on every `object.*`, `validator.*` under every `view.*`, and `@confirm` on
+/// `operation.command` and `transition.action`.
 pub fn screens_provider() -> Provider {
     Provider::new(
         SCREENS_ID,
-        &[CORE_TYPES_ID],
-        "Screens: named view groups (group.views) on objects and validators under views.",
+        &[CORE_TYPES_ID, RULES_ID],
+        "Screens: named view groups (group.views) on objects, validators under views, and @confirm on actions.",
         |r| {
             apply_definition(r, &definitions().screens)?;
             r.set_default_sub_type("group", "views")?;

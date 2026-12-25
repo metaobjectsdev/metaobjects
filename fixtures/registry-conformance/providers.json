@@ -81,6 +81,8 @@
       "declaresTypes": true,
       "projectsOnto": [
         "object.*",
+        "operation.command",
+        "transition.action",
         "view.*"
       ]
     },

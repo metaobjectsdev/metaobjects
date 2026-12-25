@@ -8,14 +8,17 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use crate::errors::{
-    ERR_GROUP_EXTENDS_CYCLE, ERR_GROUP_EXTENDS_NOT_GROUP, ERR_GROUP_VIEW_AMBIGUOUS,
-    ERR_GROUP_VIEW_UNRESOLVED, MetaError,
+    ERR_GROUP_EXTENDS_CYCLE, ERR_GROUP_EXTENDS_NOT_GROUP, ERR_GROUP_NESTING_CYCLE,
+    ERR_GROUP_VIEW_AMBIGUOUS, ERR_GROUP_VIEW_UNRESOLVED, MetaError,
+};
+use crate::group_entry_resolver::{
+    ObjectGroupEntryScope, build_scope, resolve_relation_section_action_candidates,
 };
 use crate::groups::{GROUP_ATTR_VIEWS, GROUP_SUBTYPE_VIEWS, TYPE_GROUP};
 use crate::node::{NodeId, Tree};
 use crate::report_shape::report_shape;
 use crate::validate::util::ObjectIndex;
-use crate::validate::{Ctx, Findings};
+use crate::validate::{Ctx, Env, Findings};
 
 const TYPE_FIELD: &str = "field";
 const TYPE_VIEW: &str = "view";
@@ -68,10 +71,12 @@ fn effective_field_map(
 }
 
 fn resolve_entry_candidates(
-    tree: &Tree,
+    env: &Env<'_>,
     field_map: &HashMap<String, Option<NodeId>>,
+    scope: &ObjectGroupEntryScope,
     entry: &str,
 ) -> Vec<String> {
+    let tree = env.tree;
     let mut candidates = Vec::new();
     if entry.is_empty() {
         return candidates;
@@ -95,7 +100,139 @@ fn resolve_entry_candidates(
     } else if field_map.contains_key(entry) {
         candidates.push(format!("field \"{entry}\""));
     }
+    candidates.extend(resolve_relation_section_action_candidates(env, scope, entry));
     candidates
+}
+
+fn validate_nesting_cycles(
+    env: &Env<'_>,
+    obj: NodeId,
+    field_map: &HashMap<String, Option<NodeId>>,
+    scope: &ObjectGroupEntryScope,
+    broken_group_ids: &HashSet<NodeId>,
+    findings: &mut Findings,
+) {
+    let tree = env.tree;
+    let effective_groups: Vec<NodeId> = tree
+        .children(obj)
+        .iter()
+        .copied()
+        .filter(|&c| is_views_group(tree, c) && !broken_group_ids.contains(&c))
+        .collect();
+    if effective_groups.is_empty() {
+        return;
+    }
+
+    struct NestState {
+        state: HashMap<NodeId, u8>,
+        path: Vec<NodeId>,
+        index_in_path: HashMap<NodeId, usize>,
+        reported_in_cycle: HashSet<NodeId>,
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn dfs(
+        env: &Env<'_>,
+        obj: NodeId,
+        group: NodeId,
+        field_map: &HashMap<String, Option<NodeId>>,
+        scope: &ObjectGroupEntryScope,
+        broken_group_ids: &HashSet<NodeId>,
+        st: &mut NestState,
+        findings: &mut Findings,
+    ) {
+        let tree = env.tree;
+        st.state.insert(group, 1);
+        st.index_in_path.insert(group, st.path.len());
+        st.path.push(group);
+
+        for entry in effective_views(tree, group) {
+            if entry.contains('.') {
+                continue;
+            }
+            if resolve_entry_candidates(env, field_map, scope, &entry).len() != 1 {
+                continue;
+            }
+            let Some(&target) = scope.section_groups.get(&entry) else {
+                continue;
+            };
+            if broken_group_ids.contains(&target) {
+                continue;
+            }
+            let target_state = st.state.get(&target).copied().unwrap_or(0);
+            if target_state == 1 {
+                let start_idx = st.index_in_path[&target];
+                let mut cycle = st.path[start_idx..].to_vec();
+                cycle.push(target);
+                let start = cycle[0];
+                if !st.reported_in_cycle.contains(&start) {
+                    for &node in &cycle {
+                        st.reported_in_cycle.insert(node);
+                    }
+                    let all_inherited = cycle[..cycle.len() - 1]
+                        .iter()
+                        .all(|&n| tree.node(n).parent != Some(obj));
+                    if !all_inherited {
+                        let obj_name = &tree.node(obj).name;
+                        let chain = cycle
+                            .iter()
+                            .map(|&n| format!("{obj_name}.{}", tree.node(n).name))
+                            .collect::<Vec<_>>()
+                            .join(" -> ");
+                        let err_source = if tree.node(start).parent == Some(obj) {
+                            tree.node(start).source.clone()
+                        } else {
+                            tree.node(obj).source.clone()
+                        };
+                        findings.errors.push(MetaError::at(
+                            ERR_GROUP_NESTING_CYCLE,
+                            format!(
+                                "group \"{}\" on \"{obj_name}\" has a nesting cycle: {chain}",
+                                tree.node(start).name
+                            ),
+                            err_source,
+                        ));
+                    }
+                }
+            } else if target_state == 0 {
+                dfs(
+                    env,
+                    obj,
+                    target,
+                    field_map,
+                    scope,
+                    broken_group_ids,
+                    st,
+                    findings,
+                );
+            }
+        }
+
+        st.path.pop();
+        st.index_in_path.remove(&group);
+        st.state.insert(group, 2);
+    }
+
+    let mut st = NestState {
+        state: HashMap::new(),
+        path: Vec::new(),
+        index_in_path: HashMap::new(),
+        reported_in_cycle: HashSet::new(),
+    };
+    for g in effective_groups {
+        if st.state.get(&g).copied().unwrap_or(0) == 0 {
+            dfs(
+                env,
+                obj,
+                g,
+                field_map,
+                scope,
+                broken_group_ids,
+                &mut st,
+                findings,
+            );
+        }
+    }
 }
 
 fn find_super_cycle(tree: &Tree, group: NodeId) -> (Vec<NodeId>, bool) {
@@ -121,6 +258,7 @@ fn find_super_cycle(tree: &Tree, group: NodeId) -> (Vec<NodeId>, bool) {
 
 pub fn validate_groups(ctx: &Ctx<'_>, findings: &mut Findings) {
     let tree = ctx.tree;
+    let env = ctx.env();
     let objects = ctx.objects.objects();
     let mut reported_cycle_ids: HashSet<NodeId> = HashSet::new();
     let mut broken_group_ids: HashSet<NodeId> = HashSet::new();
@@ -178,11 +316,12 @@ pub fn validate_groups(ctx: &Ctx<'_>, findings: &mut Findings) {
         }
     }
 
-    // Pass 2: Entry resolution on effective `group.views` and effective `@views` (ADR-0039).
+    // Pass 2 & Pass 3: Entry resolution and nesting-cycle checks on effective `group.views` (ADR-0039).
     for &obj in objects {
         let Some(field_map) = effective_field_map(tree, ctx.objects, obj) else {
             continue;
         };
+        let scope = build_scope(&env, ctx.root, obj);
         let obj_name = &tree.node(obj).name;
 
         for &group in tree.children(obj).iter() {
@@ -200,6 +339,11 @@ pub fn validate_groups(ctx: &Ctx<'_>, findings: &mut Findings) {
             } else {
                 None
             };
+            let base_scope = if is_inherited {
+                group_parent.map(|p| build_scope(&env, ctx.root, p))
+            } else {
+                None
+            };
             let err_source = if is_inherited {
                 tree.node(obj).source.clone()
             } else {
@@ -208,11 +352,11 @@ pub fn validate_groups(ctx: &Ctx<'_>, findings: &mut Findings) {
             let group_name = &tree.node(group).name;
 
             for entry in &entries {
-                let candidates = resolve_entry_candidates(tree, &field_map, entry);
+                let candidates = resolve_entry_candidates(&env, &field_map, &scope, entry);
                 if candidates.is_empty() {
                     if is_inherited
-                        && let Some(ref bfm) = base_field_map
-                        && resolve_entry_candidates(tree, bfm, entry).is_empty()
+                        && let (Some(bfm), Some(bs)) = (&base_field_map, &base_scope)
+                        && resolve_entry_candidates(&env, bfm, bs, entry).is_empty()
                     {
                         continue;
                     }
@@ -220,15 +364,15 @@ pub fn validate_groups(ctx: &Ctx<'_>, findings: &mut Findings) {
                         ERR_GROUP_VIEW_UNRESOLVED,
                         format!(
                             "group \"{group_name}\" on \"{obj_name}\" names view entry \"{entry}\", \
-                             which does not resolve — an entry must name a field of \"{obj_name}\" \
-                             or a \"<field>.<view>\" declared on one of its fields"
+                             which does not resolve — an entry must name a field, \"<field>.<view>\", \
+                             relationship, \"<relationship>.<group>\", group or action of \"{obj_name}\""
                         ),
                         err_source.clone(),
                     ));
                 } else if candidates.len() > 1 {
                     if is_inherited
-                        && let Some(ref bfm) = base_field_map
-                        && resolve_entry_candidates(tree, bfm, entry).len() > 1
+                        && let (Some(bfm), Some(bs)) = (&base_field_map, &base_scope)
+                        && resolve_entry_candidates(&env, bfm, bs, entry).len() > 1
                     {
                         continue;
                     }
@@ -244,5 +388,7 @@ pub fn validate_groups(ctx: &Ctx<'_>, findings: &mut Findings) {
                 }
             }
         }
+
+        validate_nesting_cycles(&env, obj, &field_map, &scope, &broken_group_ids, findings);
     }
 }

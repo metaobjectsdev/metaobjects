@@ -177,13 +177,15 @@ Business rules (ADR-0066, experimental): the declared API surface (api / operati
 
 ## metaobjects-screens
 
-Screens (ADR-0075): named, ordered view groups (`group.views`) on any `object.*`, and validators (`validator.*`) allowed under any `view.*`.
+Screens (ADR-0075): named, ordered view groups (`group.views`) on any `object.*`, validators (`validator.*`) allowed under any `view.*`, and `@confirm` on `operation.command` and `transition.action`.
 
 **Owns (registers):** `group.views`
 
 **Contributes attributes:**
 
 - `group.views`: `@views`
+- `operation.command`: `@confirm`
+- `transition.action`: `@confirm`
 
 ## metaobjects-systems-core
 

@@ -46,7 +46,15 @@ from .meta_endpoint import (
     meta_json,
 )
 from .naming import resolve_column_name
-from .meta.presentation.screens.group_views import GroupViewEntry, group_views
+from .meta.presentation.screens.group_entry_resolver import (
+    GroupViewActionKind,
+    GroupViewEntryKind,
+)
+from .meta.presentation.screens.group_views import (
+    GroupViewEntry,
+    group_settable_fields,
+    group_views,
+)
 from .serializer_json import canonical_serialize_effective
 
 # Module-level shortcuts: the 99% case for callers who don't need a
@@ -73,7 +81,10 @@ __all__ = [
     "load_string",
     "resolve_column_name",
     "GroupViewEntry",
+    "GroupViewEntryKind",
+    "GroupViewActionKind",
     "group_views",
+    "group_settable_fields",
     "InputMode",
     "takes_input",
     # UI-1 — the metadata API contract (GET /_meta)

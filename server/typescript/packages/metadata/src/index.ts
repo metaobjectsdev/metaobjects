@@ -620,15 +620,24 @@ export {
   SCREENS_PROVIDER_ID,
   GROUP_SUBTYPE_VIEWS,
   GROUP_ATTR_VIEWS,
+  ACTION_ATTR_CONFIRM,
   GROUP_NAME_LIST,
   GROUP_NAME_VIEW,
   GROUP_NAME_CREATE,
   GROUP_NAME_UPDATE,
   GROUP_NAME_CHOICE,
   STANDARD_GROUP_NAMES,
+  BUILT_IN_GROUP_ACTIONS,
+  type BuiltInGroupAction,
 } from "./presentation/screens/screens-constants.js";
 export { MetaGroup } from "./presentation/screens/meta-group.js";
-export { groupViews, type GroupViewEntry } from "./presentation/screens/group-views.js";
+export {
+  groupViews,
+  groupSettableFields,
+  type GroupViewEntry,
+  type GroupViewEntryKind,
+  type GroupViewActionKind,
+} from "./presentation/screens/group-views.js";
 export { validateGroups } from "./presentation/screens/validate-groups.js";
 export {
   WARN_GROUP_REPLACES_BASE,

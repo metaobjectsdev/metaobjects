@@ -20,9 +20,9 @@ export { SCREENS_PROVIDER_ID };
 
 export const screensProvider: MetaDataTypeProvider = {
   id: SCREENS_PROVIDER_ID,
-  dependencies: ["metaobjects-core-types"],
+  dependencies: ["metaobjects-core-types", "metaobjects-rules"],
   description:
-    "Screens (ADR-0075): named, ordered view groups (`group.views`) on any `object.*`, and validators (`validator.*`) allowed under any `view.*`.",
+    "Screens (ADR-0075): named, ordered view groups (`group.views`) on any `object.*`, validators (`validator.*`) allowed under any `view.*`, and `@confirm` on `operation.command` and `transition.action`.",
   registerTypes(registry: TypeRegistry): void {
     const factories: FactoryMap = {
       [`${TYPE_GROUP}.${GROUP_SUBTYPE_VIEWS}`]: (typeId: TypeId, name: string) =>

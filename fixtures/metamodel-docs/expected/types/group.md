@@ -16,7 +16,7 @@ A named, ordered list of views for one use of an object: the columns of a list, 
 
 **Owning provider:** metaobjects-screens
 
-**Rules:** Lives under any object.* (entity, value, projection, report). Written as `group` via the default subtype. `@views` lists entries in display order: in this build each entry names `field` (that field with its first declared view, else derived from its type) or `field.view` (that named view on that field); relationship, nested group, action and place entries are added in follow-up builds and are refused as ERR_GROUP_VIEW_UNRESOLVED until then. An entry matching more than one target on the object is ERR_GROUP_VIEW_AMBIGUOUS. Extends another group by dotted name (`Base.list`, `Order.create`): `@views` is inherited whole or replaced whole, with no merge of entries. Extending a non-group is ERR_GROUP_EXTENDS_NOT_GROUP and an extends cycle is ERR_GROUP_EXTENDS_CYCLE.
+**Rules:** Lives under any object.* (entity, value, projection, report). Written as `group` via the default subtype. `@views` lists entries in display order: each entry names a `field` (that field with its first declared view, else derived from its type), `field.view` (that named view on that field), a `relationship` of the object, `relationship.group` (a group of that relationship's target), another `group` of the same object (a section opened in place), or an action (`transition.action` or `operation.command` of the object, or `create`, `update`, `delete`); place entries are added in a follow-up build. An entry that resolves to nothing is ERR_GROUP_VIEW_UNRESOLVED; one matching more than one target on the object is ERR_GROUP_VIEW_AMBIGUOUS; sections nested in a cycle are ERR_GROUP_NESTING_CYCLE. Extends another group by dotted name (`Base.list`, `Order.create`): `@views` is inherited whole or replaced whole, with no merge of entries. Extending a non-group is ERR_GROUP_EXTENDS_NOT_GROUP and an extends cycle is ERR_GROUP_EXTENDS_CYCLE.
 
 **When to use:** When a list, record, form or picker should show a chosen set of views in a chosen order — including the same field twice under different views (for example, `id` as text and `id.link` as a link) — instead of taking the object's default fields. Five names are reserved with defaults: list, view, create, update and choice; any other name is a section or an application-defined group.
 
@@ -24,7 +24,7 @@ A named, ordered list of views for one use of an object: the columns of a list, 
 
 | Attribute | Type | Required | Default | Allowed values | Provider | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| `@views` | string[] | no |  |  | metaobjects-screens | Ordered list of view entries for this group (each entry names `field` or `field.view` in this build; inherited whole or replaced whole on `extends`). |
+| `@views` | string[] | no |  |  | metaobjects-screens | Ordered list of view entries for this group (`field`, `field.view`, `relationship`, `relationship.group`, nested section `group`, or action; inherited whole or replaced whole on `extends`). |
 
 **Allowed children**
 

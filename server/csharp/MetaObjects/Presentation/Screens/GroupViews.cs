@@ -1,13 +1,19 @@
 // GroupViews(object, name) — the single helper every generator and hand code calls to read
 // an object's effective view entries for a named group, with the section 3.3 defaults (ADR-0075).
 //
+// Sections (nested groups of the same object) are opened in place, returning a flat list
+// where each entry states its kind and what it resolved to.
+//
 // ADR-0039: resolving throughout — reads effective groups, effective `@views`, effective fields,
-// effective views on fields, effective identities and effective `layout.dataGrid @columns`.
+// effective views on fields, effective relationships, effective actions, effective identities
+// and effective `layout.dataGrid @columns`.
 
 using MetaObjects.Core.Field;
+using MetaObjects.Core.Reporting;
 using MetaObjects.Meta;
 using static MetaObjects.Core.Field.FieldConstants;
 using static MetaObjects.Core.Identity.IdentityConstants;
+using static MetaObjects.Core.Object.ObjectConstants;
 using static MetaObjects.Presentation.Layout.LayoutConstants;
 using static MetaObjects.Presentation.Screens.ScreensConstants;
 using static MetaObjects.Shared.BaseTypes;
@@ -15,7 +21,16 @@ using static MetaObjects.Shared.BaseTypes;
 namespace MetaObjects.Presentation.Screens;
 
 /// <summary>One resolved entry of a view group (<see cref="MetaGroups.GroupViews"/>).</summary>
-public sealed record GroupViewEntry(string Text, MetaData? Field, MetaData? View);
+public sealed record GroupViewEntry(
+    string Text,
+    MetaData? Field,
+    MetaData? View,
+    GroupViewEntryKind Kind = GroupViewEntryKind.Field,
+    MetaData? Relationship = null,
+    MetaData? TargetGroup = null,
+    MetaData? Action = null,
+    GroupViewActionKind? ActionKind = null,
+    MetaData? Section = null);
 
 public static class MetaGroups
 {
@@ -103,24 +118,99 @@ public static class MetaGroups
         field.Children().FirstOrDefault(c => c.Type == TYPE_VIEW);
 
     private static GroupViewEntry FieldDefaultEntry(MetaData field) =>
-        new(field.Name, field, DefaultViewForField(field));
+        new(field.Name, field, DefaultViewForField(field), GroupViewEntryKind.Field);
 
-    private static GroupViewEntry ResolveEntry(Dictionary<string, MetaData> fieldMap, string text)
+    private static HashSet<string>? ReportFieldNames(MetaData obj)
+    {
+        if (obj.SubType != OBJECT_SUBTYPE_REPORT || obj is not MetaObject reportObj) return null;
+        if (obj.Root() is not MetaRoot root) return null;
+        try
+        {
+            var shape = ReportShapes.Of(reportObj, root);
+            return shape.Fields.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static GroupViewEntry? ResolveFieldEntry(
+        Dictionary<string, MetaData> fieldMap,
+        HashSet<string>? reportFields,
+        string text,
+        MetaData? section)
     {
         int dotIdx = text.IndexOf('.');
         if (dotIdx == -1)
         {
-            fieldMap.TryGetValue(text, out MetaData? field);
-            return new GroupViewEntry(text, field, field is not null ? DefaultViewForField(field) : null);
+            if (fieldMap.TryGetValue(text, out MetaData? field))
+                return new GroupViewEntry(text, field, DefaultViewForField(field), GroupViewEntryKind.Field, Section: section);
+            if (reportFields is not null && reportFields.Contains(text))
+                return new GroupViewEntry(text, null, null, GroupViewEntryKind.Field, Section: section);
+            return null;
         }
         string fieldName = text[..dotIdx];
         string viewName = text[(dotIdx + 1)..];
         if (fieldName.Length == 0 || viewName.Length == 0 || viewName.Contains('.'))
-            return new GroupViewEntry(text, null, null);
+            return null;
         if (!fieldMap.TryGetValue(fieldName, out MetaData? resolvedField))
-            return new GroupViewEntry(text, null, null);
+            return null;
         MetaData? view = resolvedField.Children().FirstOrDefault(c => c.Type == TYPE_VIEW && c.Name == viewName);
-        return new GroupViewEntry(text, resolvedField, view);
+        if (view is null) return null;
+        return new GroupViewEntry(text, resolvedField, view, GroupViewEntryKind.Field, Section: section);
+    }
+
+    private static void ExpandGroupEntries(
+        MetaData group,
+        Dictionary<string, MetaData> fieldMap,
+        HashSet<string>? reportFields,
+        ObjectGroupEntryScope scope,
+        MetaData? section,
+        HashSet<MetaData> visiting,
+        List<GroupViewEntry> output)
+    {
+        foreach (var text in ReadStringListAttr(group, GROUP_ATTR_VIEWS))
+        {
+            var fieldEntry = ResolveFieldEntry(fieldMap, reportFields, text, section);
+            if (fieldEntry is not null)
+            {
+                output.Add(fieldEntry);
+                continue;
+            }
+            var extended = GroupEntryResolver.ResolveRelationSectionActionTarget(scope, text);
+            if (extended is not null)
+            {
+                if (extended.SectionGroup is not null)
+                {
+                    if (visiting.Add(extended.SectionGroup))
+                    {
+                        ExpandGroupEntries(
+                            extended.SectionGroup,
+                            fieldMap,
+                            reportFields,
+                            scope,
+                            extended.SectionGroup,
+                            visiting,
+                            output);
+                        visiting.Remove(extended.SectionGroup);
+                    }
+                    continue;
+                }
+                output.Add(new GroupViewEntry(
+                    Text: text,
+                    Field: null,
+                    View: null,
+                    Kind: extended.Kind,
+                    Relationship: extended.Relationship,
+                    TargetGroup: extended.TargetGroup,
+                    Action: extended.Action,
+                    ActionKind: extended.ActionKind,
+                    Section: section));
+                continue;
+            }
+            output.Add(new GroupViewEntry(text, null, null, GroupViewEntryKind.Unresolved, Section: section));
+        }
     }
 
     private static MetaData? EffectiveGroup(MetaData obj, string name) =>
@@ -143,26 +233,36 @@ public static class MetaGroups
     }
 
     /// <summary>
-    /// Return the ordered view entries of group <paramref name="name"/> on <paramref name="obj"/>,
-    /// applying the ADR-0075 section 3.3 defaults when the group is not explicitly declared.
+    /// Return the flat ordered view entries of group <paramref name="name"/> on <paramref name="obj"/>,
+    /// opening nested sections in place and applying the ADR-0075 section 3.3 defaults when the group
+    /// is not explicitly declared.
     /// </summary>
     public static IReadOnlyList<GroupViewEntry> GroupViews(MetaData obj, string name)
     {
         var fields = EffectiveFields(obj);
         var fieldMap = new Dictionary<string, MetaData>(StringComparer.Ordinal);
         foreach (var f in fields) fieldMap[f.Name] = f;
+        var reportFields = ReportFieldNames(obj);
 
         MetaData? group = EffectiveGroup(obj, name);
         if (group is not null)
         {
-            return ReadStringListAttr(group, GROUP_ATTR_VIEWS)
-                .Select(entry => ResolveEntry(fieldMap, entry))
-                .ToList();
+            var scope = GroupEntryResolver.BuildScope(obj);
+            var output = new List<GroupViewEntry>();
+            var visiting = new HashSet<MetaData>(ReferenceEqualityComparer.Instance) { group };
+            ExpandGroupEntries(group, fieldMap, reportFields, scope, section: null, visiting, output);
+            return output;
         }
         if (name == GROUP_NAME_LIST)
         {
             List<string>? cols = DataGridColumns(obj);
-            if (cols is not null) return cols.Select(col => ResolveEntry(fieldMap, col)).ToList();
+            if (cols is not null)
+            {
+                return cols
+                    .Select(col => ResolveFieldEntry(fieldMap, reportFields, col, null)
+                        ?? new GroupViewEntry(col, null, null, GroupViewEntryKind.Unresolved))
+                    .ToList();
+            }
             return fields.Select(FieldDefaultEntry).ToList();
         }
         if (name == GROUP_NAME_VIEW)
@@ -193,5 +293,29 @@ public static class MetaGroups
             return pkEntries;
         }
         return [];
+    }
+
+    /// <summary>
+    /// Return the distinct settable fields of <paramref name="obj"/>'s <c>create</c> or <c>update</c>
+    /// group, counting fields inside nested sections and excluding non-field and non-settable entries
+    /// (ADR-0075 §3.3).
+    /// </summary>
+    public static IReadOnlyList<MetaData> GroupSettableFields(MetaData obj, InputMode mode)
+    {
+        if (obj.SubType == OBJECT_SUBTYPE_PROJECTION || obj.SubType == OBJECT_SUBTYPE_REPORT)
+            return [];
+        bool isUpdate = mode == InputMode.Update;
+        string groupName = isUpdate ? GROUP_NAME_UPDATE : GROUP_NAME_CREATE;
+        var generatedPks = GeneratedPrimaryKeyFields(obj);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var output = new List<MetaData>();
+        foreach (var entry in GroupViews(obj, groupName))
+        {
+            if (entry.Kind != GroupViewEntryKind.Field || entry.Field is null) continue;
+            if (!seen.Add(entry.Field.Name)) continue;
+            if (!IsSettable(entry.Field, generatedPks, isUpdate)) continue;
+            output.Add(entry.Field);
+        }
+        return output;
     }
 }
