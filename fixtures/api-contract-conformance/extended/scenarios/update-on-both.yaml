@@ -1,0 +1,52 @@
+name: update-on-both
+description: >
+  An update through the extended object writes the base's table, and its answer is
+  re-read from the view: the customerName follows the new customerId. The base sees the
+  change. An update through the base is seen by the extended object the same way.
+requests:
+  - id: extended
+    method: PATCH
+    path: /api/order_listings/100
+    body:
+      customerId: 1
+    expect:
+      status: 200
+      body:
+        row:
+          id: 100
+          customerId: 1
+          note: "seeded"
+          customerName: "Acme"
+  - id: base-sees-it
+    method: GET
+    path: /api/orders/100
+    expect:
+      status: 200
+      body:
+        row:
+          customerId: 1
+        absent:
+          - customerName
+  - id: base
+    method: PATCH
+    path: /api/orders/100
+    body:
+      customerId: 2
+      note: "changed"
+    expect:
+      status: 200
+      body:
+        row:
+          customerId: 2
+          note: "changed"
+        absent:
+          - customerName
+  - id: extended-sees-it
+    method: GET
+    path: /api/order_listings/100
+    expect:
+      status: 200
+      body:
+        row:
+          note: "changed"
+          customerName: "Globex"

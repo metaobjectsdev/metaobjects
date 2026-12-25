@@ -572,6 +572,15 @@ export abstract class MetaData {
     return result;
   }
 
+  /**
+   * What two children must also share, beside `(type, name)`, for the own one to replace the
+   * inherited one. Only a source has one: its `@role`. A source is usually unnamed, so an
+   * extension's replica view would otherwise replace the base's primary table.
+   */
+  protected shadowRole(): string {
+    return "";
+  }
+
   private _effectiveChildren(visited: Set<MetaData>): MetaData[] {
     if (this._superData === undefined || visited.has(this._superData)) {
       return [...this._children];
@@ -603,7 +612,10 @@ export abstract class MetaData {
       let idx = -1;
       for (let i = 0; i < result.length; i++) {
         const sc = result[i] as MetaData;
-        if (claimed[i] === 0 && sc.type === ownChild.type && sc.name === ownChild.name) {
+        if (
+          claimed[i] === 0 && sc.type === ownChild.type && sc.name === ownChild.name &&
+          sc.shadowRole() === ownChild.shadowRole()
+        ) {
           idx = i;
           break;
         }

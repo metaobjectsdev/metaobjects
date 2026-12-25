@@ -71,7 +71,7 @@ import {
   STORAGE_FLATTENED,
   DOC_ATTR_DESCRIPTION,
   applyColumnNamingStrategy, physicalNamingOf,
-  resolveTableName, resolveColumnName, resolveFlattenedColumnName, resolveTableSchema, resolveIndexName,
+  sharedTableBase, resolveTableName, resolveColumnName, resolveFlattenedColumnName, resolveTableSchema, resolveIndexName,
   resolveFieldPathColumn,
   resolveEnumMaxLength,
   IDENTITY_ATTR_SEQUENCE_NAME,
@@ -239,7 +239,8 @@ interface TableOwner { entity: MetaObject; tableName: string }
  * Pass 1 of the schema build: which objects own a table, and the table every object's rows
  * live in. `entities` are the tables this build emits; `fkTargetOnly` are `@unmanaged` tables
  * (no descriptor, still a table in the database); `byKey` maps every object that has rows —
- * a table owner, or a TPH member folded into its base — to that table's name.
+ * a table owner, a TPH member folded into its base, or an entity that extends a table owner
+ * and shares its table — to that table's name.
  */
 function collectTableOwners(root: MetaData): {
   entities: TableOwner[];
@@ -266,6 +267,7 @@ function collectTableOwners(root: MetaData): {
   // them outright dropped every such FK from the expected schema, and `meta verify --db`
   // diffs against this builder, so the drop was silent.
   const tphMembers: { entity: MetaObject; base: MetaData }[] = [];
+  const sharedTables: { entity: MetaObject; base: MetaData }[] = [];
   // ADR-0039: effective children — resolve rather than rely on root being unextended.
   for (const child of root.children()) {
     if (child.type !== TYPE_OBJECT) continue;
@@ -289,6 +291,13 @@ function collectTableOwners(root: MetaData): {
     // and silently drop this entity's table from the expected schema.
     const hasWritableSource = child.children().some(isWritableSource);
     if (!hasWritableSource) continue;
+    // An entity on the table of the entity it extends emits no second table; like a TPH
+    // member it stays an FK target, on the base's table.
+    const tableOwner = sharedTableBase(child);
+    if (tableOwner !== undefined) {
+      sharedTables.push({ entity: child as MetaObject, base: tableOwner });
+      continue;
+    }
     const tableName = resolveTableName(child);
     // #208 §7 — an @unmanaged writable (table) source: emit no descriptor, but keep the
     // entity in entityToTable so an inbound FK resolves the physical name. OWN-source
@@ -308,7 +317,7 @@ function collectTableOwners(root: MetaData): {
   const byKey = new Map<string, string>();
   const tableOwners = [...entities, ...fkTargetOnly];
   const baseTables = new Map(tableOwners.map((e) => [e.entity.resolutionKey(), e.tableName]));
-  const subtypeTargets = tphMembers.flatMap(({ entity, base }) => {
+  const subtypeTargets = [...tphMembers, ...sharedTables].flatMap(({ entity, base }) => {
     // A base that emits no table (itself sourceless) gives its subtypes nothing to target.
     const tableName = baseTables.get(base.resolutionKey());
     return tableName === undefined ? [] : [{ entity, tableName }];

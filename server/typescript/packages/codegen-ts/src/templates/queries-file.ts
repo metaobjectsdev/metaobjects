@@ -28,6 +28,7 @@ import { getPkInfo, getPkFields } from "../pk-resolver.js";
 import { findByIdFnName, listFnName, createFnName, insertPreservingFnName, updateFnName, singleRowVarName } from "../naming.js";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "../constants.js";
 import { isTphDiscriminatorBase, tphConcreteSubtypes } from "./tph-discriminator.js";
+import { tphStorageObject } from "../tph.js";
 import { isProjection, isWriteThrough } from "../projection/projection-detector.js";
 import { isReport } from "../source-detect.js";
 import { hasItemRoute } from "../api-surface.js";
@@ -222,7 +223,8 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   writeDbType(w, ctx.dialect);
   const spec = entitySpecifier(obj, ctx);
   w.use(viewVar, spec);
-  w.use(tableVar, spec);
+  // An extended object writes the table of the entity it extends, from that entity's module.
+  w.use(tableVar, entitySpecifier(tphStorageObject(obj), ctx));
   w.useType(entityName, spec);
   if (changes) w.useType(`${entityName}Patch`, spec);
   const schemas = useCreateSchemas(w, obj, ctx);

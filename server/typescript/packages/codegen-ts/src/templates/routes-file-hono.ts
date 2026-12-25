@@ -41,6 +41,7 @@ import {
 } from "../api-surface.js";
 import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers } from "../routes-expose.js";
 import { effectivePackage } from "../docs-paths.js";
+import { tphStorageObject } from "../tph.js";
 import { httpRuntimeSpecifier } from "../owned-runtime.js";
 import { refuseFlatAppendOnly } from "../append-only.js";
 import { refuseFlatRoutes } from "../service-tenancy.js";
@@ -163,7 +164,11 @@ export function writeRoutesFileHono(
   // one — both ALLOWED by the generated allowlists — hit a column the table does not
   // have, producing a 500. Fastify has done this since #214; Hono was simply never
   // wired, exactly as it was never wired for #286's `.all()`/`.get()` fix.
-  const tableRef = fromEntity(ctx.collectionName(entityName));
+  // An extended object writes the table of the entity it extends, from that entity's module.
+  const storage = tphStorageObject(entity);
+  const tableRef = w.use(ctx.collectionName(entityName), entityModuleSpecifier(
+    ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(storage), storage.name, ctx.extStyle,
+  ));
   const insertRef = createBodySchema(entity, fromEntity, ctx.entityCreateBody);
   const updateRef = fromEntity(`${entityName}UpdateSchema`);
   const filterRef = fromEntity(`${entityName}FilterAllowlist`);

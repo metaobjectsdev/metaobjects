@@ -174,7 +174,11 @@ export function writeRoutesFile(
   // The entity file already exports `<camel>View` as an `.existing()` Drizzle view;
   // import it and pass it as `readView` to mountCrudRoutes. A vanilla entity omits both.
   const constRef = fromEntity(entityName);
-  const tableRef = fromEntity(ctx.collectionName(entityName));
+  // An extended object writes the table of the entity it extends, from that entity's module.
+  const storage = tphStorageObject(entity);
+  const tableRef = w.use(ctx.collectionName(entityName), entityModuleSpecifier(
+    ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(storage), storage.name, ctx.extStyle,
+  ));
   const readView = isWriteThrough(entity) ? [`readView: ${fromEntity(`${camelName}View`)},`] : [];
   const insertRef = createBodySchema(entity, fromEntity, ctx.entityCreateBody);
   const updateRef = fromEntity(`${entityName}UpdateSchema`);
@@ -393,7 +397,7 @@ function writeM2mMount(
   // A self-join's target table IS the source table, which this file already imports from
   // the entity module; a second import of the same binding is TS2300, and a SyntaxError
   // when Node loads the module.
-  const targetTable = target === source
+  const targetTable = target === tphStorageObject(source)
     ? ctx.collectionName(source.name)
     : w.use(
       ctx.collectionName(target.name),

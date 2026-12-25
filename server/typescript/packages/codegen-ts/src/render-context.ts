@@ -10,6 +10,7 @@ import type { RelationMap } from "./relation-resolver.js";
 import type { ColumnNamingStrategy } from "./metaobjects-config.js";
 import { DEFAULT_OUTPUT_LAYOUT, type OutputLayout, type ResolvedTarget } from "./import-path.js";
 import { toCamelCase, variableNameFromEntity } from "./naming.js";
+import { extendedTableOwner } from "./tph.js";
 
 /**
  * The local name a file uses for `obj` when it imports it: `obj.name`, or, when another
@@ -261,6 +262,12 @@ export function makeRenderContext(opts: RenderContextInput): RenderContext {
     pluralize: opts.pluralizeCollections ?? true,
     overrides: { ...modelCollections, ...(opts.collectionNameOverrides ?? {}) },
   };
+  // An extended object has no table variable of its own: its rows are in the base's table.
+  const tableOwners = new Map<string, string>();
+  for (const obj of opts.loadedRoot.objects()) {
+    const owner = extendedTableOwner(obj);
+    if (owner !== undefined) tableOwners.set(obj.name, owner.name);
+  }
   const resolveValueObject = (field: MetaData): MetaData | undefined => refTarget(field, FIELD_ATTR_OBJECT_REF);
   return {
     ...opts,
@@ -292,6 +299,6 @@ export function makeRenderContext(opts: RenderContextInput): RenderContext {
     },
     selfTarget: defaultTarget,
     entityModuleTarget: opts.entityModuleTarget ?? defaultTarget,
-    collectionName: (entityName: string) => variableNameFromEntity(entityName, collectionNameOpts),
+    collectionName: (entityName: string) => variableNameFromEntity(tableOwners.get(entityName) ?? entityName, collectionNameOpts),
   };
 }

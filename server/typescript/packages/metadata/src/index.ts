@@ -538,6 +538,7 @@ export {
   buildNameMap,
   stripPackage, packageOfResolutionKey,
 } from "./naming.js";
+export { sharedTableBase } from "./persistence/source/shared-table.js";
 export type {
   EntityNameMap, ColumnNamingStrategy, PhysicalNaming, TableNamingRule, NamingFunction,
   BuiltinColumnNamingStrategy, BuiltinTableNamingRule, NamingKind,

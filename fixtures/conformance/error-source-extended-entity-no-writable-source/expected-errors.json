@@ -1,0 +1,15 @@
+{
+  "errors": [
+    {
+      "code": "ERR_SOURCE_NO_PRIMARY",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.demo.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity']"
+      }
+    }
+  ],
+  "warnings": []
+}

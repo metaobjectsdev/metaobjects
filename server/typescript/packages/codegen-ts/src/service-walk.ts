@@ -312,7 +312,7 @@ function shapeOf(obj: MetaObject, root: MetaRoot): Pick<ServiceEntity, "kind" | 
     // The polymorphic base is read-only by construction: the union has no single writable shape.
     return { kind: "entity", verbs: ["list", "get"], storage: obj, readView: false, path, discriminator: undefined, hierarchy: [obj, ...plan.subtypes.map((st) => st.entity)] };
   }
-  return { kind: "entity", verbs: DERIVED_OPERATIONS, storage: obj, readView: isWriteThrough(obj), path, discriminator: undefined, hierarchy: [obj] };
+  return { kind: "entity", verbs: DERIVED_OPERATIONS, storage: tphStorageObject(obj), readView: isWriteThrough(obj), path, discriminator: undefined, hierarchy: [obj] };
 }
 
 /** The many-to-many traversals `obj` resolves (the relation map's rule, the flat routes' too). */

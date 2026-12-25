@@ -15,6 +15,7 @@ import {
 } from "../iam-policy-walk.js";
 import type { ResolvedTarget } from "../import-path.js";
 import type { RenderContext } from "../render-context.js";
+import { tphStorageObject } from "../tph.js";
 import type { RequirementTestFramework } from "../requirement-walk.js";
 import { rowCheckOn } from "../service-tenancy.js";
 import { TEST_RUNNER_MODULE } from "./security-tests.js";
@@ -28,7 +29,7 @@ function header(w: TsWriter, ...lines: string[]): void {
 function tablesOf(w: TsWriter, model: IamPolicyModel, path: string, self: ResolvedTarget, ctx: RenderContext) {
   return (name: IamPolicyObject): string => {
     const obj = model.objects[name];
-    return w.use(ctx.collectionName(obj.name), entityTargetSpecifier(path, entityModuleFile(obj, ctx), self, ctx));
+    return w.use(ctx.collectionName(obj.name), entityTargetSpecifier(path, entityModuleFile(tphStorageObject(obj), ctx), self, ctx));
   };
 }
 
