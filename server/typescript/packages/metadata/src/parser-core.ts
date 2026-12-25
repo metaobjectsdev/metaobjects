@@ -1039,6 +1039,7 @@ function parseNodeInto(
         code: "WARN_DUPLICATE_DECLARATION",
         message: `duplicate declaration of ${target.fqn()} with no semantic change`,
         source: warnSource,
+        node: { type: target.type, subtype: target.subType, name: target.name, fqn: target.resolutionKey() },
       });
     }
   }

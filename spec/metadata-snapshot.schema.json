@@ -102,6 +102,7 @@
         "build": { "$ref": "#/$defs/buildBlock" },
         "runtime": { "$ref": "#/$defs/runtimeBlock" },
         "environments": { "$ref": "#/$defs/environmentsBlock" },
+        "sources": { "$ref": "#/$defs/sourcesBlock" },
         "dependencies": { "$ref": "#/$defs/dependenciesBlock" },
         "checks": { "$ref": "#/$defs/checksBlock" },
         "tenancy": { "$ref": "#/$defs/tenancyBlock" },
@@ -211,6 +212,77 @@
       "description": "Who operates the environment: the full name of a node the model declares, such as an organization or a unit of one. Never a contact detail.",
       "$ref": "#/$defs/name"
     },
+    "sourcesBlock": {
+      "$ref": "#/$defs/block",
+      "if": { "$ref": "#/$defs/isVersion1" },
+      "then": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "Which file each declaration of the model came from, and the metadata packages this project publishes.",
+            "type": "object",
+            "required": ["files"],
+            "properties": {
+              "repository": {
+                "description": "What the sender calls its repository, such as acme/shop. A name, never an address. Absent when the sender did not say.",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*$"
+              },
+              "project": {
+                "description": "The project's folder, from the top of the repository; '.' when it is the top. Absent when the top is not known.",
+                "$ref": "#/$defs/relativePath"
+              },
+              "files": {
+                "description": "The project's own metadata files, in order of path. A file from a metadata dependency or a library is not listed.",
+                "type": "array",
+                "items": { "$ref": "#/$defs/sourceFile" }
+              },
+              "publishes": {
+                "description": "The metadata packages this project publishes, by package name, each with the fields of an entry of .metaobjects/deps.lock.json except resolvedFrom. Absent when there are none.",
+                "type": "object",
+                "additionalProperties": { "$ref": "#/$defs/publishedPackage" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sourceFile": {
+      "type": "object",
+      "required": ["path", "from", "hash", "names"],
+      "properties": {
+        "path": { "description": "Where the file is, from the folder 'from' names. For outside, the file's name only.", "$ref": "#/$defs/relativePath" },
+        "from": { "$ref": "#/$defs/pathOrigin" },
+        "hash": { "description": "The SHA-256 of the file's bytes, with each CRLF line end read as LF.", "$ref": "#/$defs/sha256" },
+        "names": {
+          "description": "The full names of the top-level nodes the file declares or changes, sorted.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/name" }
+        }
+      }
+    },
+    "publishedPackage": {
+      "type": "object",
+      "required": ["version", "metamodelVersion", "artifact", "integrity", "packages", "nodes"],
+      "properties": {
+        "version": { "$ref": "#/$defs/name" },
+        "metamodelVersion": { "$ref": "#/$defs/name" },
+        "artifact": { "description": "The file name of the package's model.", "$ref": "#/$defs/name" },
+        "integrity": { "description": "The hash a project that installs the package has in its lock file.", "$ref": "#/$defs/sha256" },
+        "packages": { "type": "array", "items": { "$ref": "#/$defs/name" } },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/name" } }
+      }
+    },
+    "pathOrigin": {
+      "description": "What a path starts from: project (the project's folder), repository (the top of its repository), or outside (neither, so the path is a last name only).",
+      "enum": ["project", "repository", "outside"]
+    },
+    "relativePath": {
+      "description": "A relative path with '/' between names. It never climbs with '..' and never starts at a root, a drive or a home folder.",
+      "type": "string",
+      "pattern": "^(?!/)(?!~/)(?![A-Za-z]:/)(?!(.*/)?\\.\\.(/|$)).+$"
+    },
+    "sha256": { "type": "string", "pattern": "^sha256-[0-9a-f]{64}$" },
     "dependenciesBlock": {
       "$ref": "#/$defs/block",
       "if": { "$ref": "#/$defs/isVersion1" },
@@ -218,7 +290,7 @@
         "type": "object",
         "properties": {
           "data": {
-            "description": "The project's metadata lock file, .metaobjects/deps.lock.json, as it stands.",
+            "description": "The project's metadata lock file, .metaobjects/deps.lock.json, except that the path of a dependency found by path is written as in the sources block, with a from key beside it. A file written before the sources block existed has that path as it was typed, and no from.",
             "type": "object",
             "required": ["dependencies"],
             "properties": { "dependencies": { "type": "object" } }

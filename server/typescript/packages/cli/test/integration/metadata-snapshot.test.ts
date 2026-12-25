@@ -5,7 +5,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import Ajv2020 from "ajv/dist/2020";
 import {
   InMemoryStringSource, MetaDataLoader, canonicalSerialize, composeRegistry, coreProviders, providerFromManifest,
@@ -149,12 +149,16 @@ describe("a Quillhaven system", () => {
     expect(file.header).toMatchObject({ formatVersion: 1, organization: "Quillhaven", application: "Parcels" });
     expect(file.header).not.toHaveProperty("environment");
     expect(file.header).not.toHaveProperty("build");
-    expect(file.facts["dependencies"]).toEqual({
-      version: 1,
-      data: JSON.parse(readFileSync(join(dir, ".metaobjects", "deps.lock.json"), "utf8")) as Record<string, unknown>,
-    });
+    // The lock file, except that a path from beside this project is only its last folder's name.
+    const lock = JSON.parse(readFileSync(join(dir, ".metaobjects", "deps.lock.json"), "utf8")) as {
+      dependencies: Record<string, { resolvedFrom: { path: string } }>;
+    };
+    for (const entry of Object.values(lock.dependencies)) {
+      Object.assign(entry.resolvedFrom, { path: basename(entry.resolvedFrom.path), from: "outside" });
+    }
+    expect(file.facts["dependencies"]).toEqual({ version: 1, data: lock as unknown as Record<string, unknown> });
     expect(file.facts["build"]).toEqual({ version: 1, data: { tools: { "@metaobjectsdev/cli": cliVersion() } } });
-    expect(Object.keys(file.facts).sort()).toEqual(["build", "dependencies"]);
+    expect(Object.keys(file.facts).sort()).toEqual(["build", "dependencies", "sources"]);
 
     const { root, errors } = await read(file);
     expect(errors).toEqual([]);

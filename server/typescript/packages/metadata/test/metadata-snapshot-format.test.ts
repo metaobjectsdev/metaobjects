@@ -48,6 +48,12 @@ function sample(change: (s: Snapshot) => void = () => {}): Snapshot {
 }
 /** The canonical form of a model part: two-space JSON and one final newline, as `meta export` writes it. */
 const canonicalText = (model: unknown): string => `${JSON.stringify(model, null, 2)}\n`;
+const HASH = `sha256-${"0".repeat(64)}`;
+/** Give the sample a `sources` block with one file, with `file` and `data` laid over it. */
+const sources = (file: Record<string, unknown> = {}, data: Record<string, unknown> = {}) => (s: Snapshot): void => {
+  const one = { path: "metaobjects/meta.a.json", from: "project", hash: HASH, names: ["acme::A"], ...file };
+  s.facts["sources"] = { version: 1, data: { files: [one], ...data } };
+};
 const errorsOf = (doc: unknown): string => (validate(doc) ? "" : JSON.stringify(validate.errors, null, 2));
 
 describe("metadata snapshot format, version 1", () => {
@@ -86,6 +92,16 @@ describe("metadata snapshot format, version 1", () => {
     expect(s.facts["acme.licences"]).toEqual({ version: 7, data: { seats: 12 } });
   });
 
+  test("a sources block is valid, and so is a file without one", () => {
+    expect(sample().facts).not.toHaveProperty("sources");
+    expect(errorsOf(sample(sources()))).toBe("");
+    expect(errorsOf(sample(sources({ path: "meta..a.json", from: "outside", names: [] }, {
+      repository: "acme/shop",
+      project: ".",
+      publishes: { "acme-common": { version: "1.1.0", metamodelVersion: "1.4", artifact: "a.json", integrity: HASH, packages: ["acme"], nodes: ["acme::A"] } },
+    })))).toBe("");
+  });
+
   test.each<[string, (s: Snapshot) => void]>([
     ["a missing part", (s) => { delete (s as Partial<Snapshot>).vocabulary; }],
     ["a fifth part", (s) => { (s as unknown as Record<string, unknown>)["rows"] = []; }],
@@ -99,6 +115,15 @@ describe("metadata snapshot format, version 1", () => {
     ["a listed environment whose owner is not a name", (s) => {
       s.facts["environments"] = { version: 1, data: { "acme::Live": { purpose: "production", owner: { email: "x" } } } };
     }],
+    ["a sources block with no files", (s) => { s.facts["sources"] = { version: 1, data: {} }; }],
+    ["a source file from a root", sources({ path: "/srv/app/meta.a.json" })],
+    ["a source file from a drive", sources({ path: "C:/app/meta.a.json" })],
+    ["a source file from a home folder", sources({ path: "~/app/meta.a.json" })],
+    ["a source file above the folder it starts from", sources({ path: "../shared/meta.a.json" })],
+    ["a source file from a fourth place", sources({ from: "home" })],
+    ["a source file with no hash", sources({ hash: undefined })],
+    ["a repository that is an address", sources({}, { repository: "https://git.example.com/acme/shop" })],
+    ["a published package with no integrity", sources({}, { publishes: { "acme-common": { version: "1.1.0" } } })],
   ])("%s is refused", (_name, change) => {
     expect(errorsOf(sample(change))).not.toBe("");
   });

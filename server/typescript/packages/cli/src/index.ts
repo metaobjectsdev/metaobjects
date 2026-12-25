@@ -577,6 +577,11 @@ FLAGS:
   --checks <file>       Add a saved result of \`meta verify --format json\`. This command does
                         not run verify. Texts in it that can quote a setting, a host name or
                         stored data are withheld; every check's result is kept.
+  --repository <name>   What you call the repository, such as acme/shop. A name and never an
+                        address: '://', '@' or a token is refused. Never read from git.
+  --repository-root <dir>
+                        The top of the repository. Default: the nearest folder above the
+                        project that holds .git. Give it where there is none.
   --build <id>          Your own identifier for the build (a version, a number or a commit)
   --commit <sha>        The commit the build was made from
   --build-version <v>   The application's version
@@ -585,6 +590,11 @@ FLAGS:
 
 The dependencies in .metaobjects/deps.lock.json are added when that file exists, and every
 environment the project declares is listed, with or without --environment.
+
+The sources block says which file each declaration came from, with a hash of the file, and
+which metadata packages the project publishes. A file of the project is named from the
+project's folder, one elsewhere in the repository from the repository's top, so its path
+shows the names of other folders there. For any other file only its own name is written.
 `,
   validate: `meta validate — check a JSON document against an object of the model (preview)
 

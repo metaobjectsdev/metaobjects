@@ -12,6 +12,7 @@ import { assertKnownStackValues, resolveStack } from "../lib/detect-stack.js";
 import { resolveMigrateDefaults } from "../lib/config.js";
 import { reportIgnoredScaffold } from "../lib/ignored-scaffold-check.js";
 import { parseInitArgs } from "../lib/args.js";
+import { findGitRoot } from "../lib/git-root.js";
 import { log } from "../lib/log.js";
 import { cliVersion, isPrereleaseVersion } from "../lib/version.js";
 import { currentContentHash } from "../lib/agent-context-staleness.js";
@@ -390,22 +391,6 @@ async function readManifest(cwd: string): Promise<Manifest | undefined> {
   const p = join(cwd, AGENT_CONTEXT_MANIFEST_PATH);
   if (!(await fileExists(p))) return undefined;
   try { return JSON.parse(await readFile(p, "utf8")) as Manifest; } catch { return undefined; }
-}
-
-/**
- * Walk up from `start` looking for a `.git` directory; return the repo root, or
- * undefined when `start` is not inside a git working tree. (`.git` can be a file
- * in worktrees/submodules — accept either a dir or a file.)
- */
-function findGitRoot(start: string): string | undefined {
-  let dir = start;
-  // eslint-disable-next-line no-constant-condition
-  while (true) {
-    if (existsSyncWrap(join(dir, ".git"))) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) return undefined; // reached filesystem root
-    dir = parent;
-  }
 }
 
 /**
