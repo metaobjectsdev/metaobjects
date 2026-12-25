@@ -136,6 +136,16 @@ test("a user unit's backup under ~ names the account's home by systemd's %h spec
   }
 });
 
+test("a SQLite backup runs sqlite3 as the resource's owner on system units, and unchanged on user units", async () => {
+  const system = (await tree(YAML, SETTINGS)).find((f) => f.path.endsWith("beacon-01/ledger/backup.sh"))!.content;
+  expect(system).toContain("SCOPE=system");
+  expect(system).toContain("OWNER=beacon");
+  expect(system).toContain('runuser -u "$OWNER" -- sqlite3');
+  const user = (await tree(YAML, edit(SETTINGS, '"scope": "system", "installRoot": "/opt/apps"', '"scope": "user", "installRoot": "~/apps"'))).find((f) => f.path.endsWith("beacon-01/ledger/backup.sh"))!.content;
+  expect(user).toContain("SCOPE=user");
+  expect(user).toContain("OWNER=''");
+});
+
 const script = (files: HostFile[], app: string): string => files.find((f) => f.path.endsWith(`/production/beacon/beacon-01/${app}/deploy.sh`))!.content;
 
 test("an image named by its digest is deployed as that digest, with no tag needed", async () => {

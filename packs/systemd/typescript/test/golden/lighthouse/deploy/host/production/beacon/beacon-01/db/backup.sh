@@ -7,8 +7,8 @@ NAME=beacon-production-db
 SCOPE=system
 KIND=postgres
 KEEP=7
-# shellcheck disable=SC2034 # a database reads these, and a SQLite file FILE
-PORT=5432 ADMIN=postgres DATABASE=beacon_db FILE=''
+# shellcheck disable=SC2034 # a database reads these, and a SQLite file FILE and OWNER
+PORT=5432 ADMIN=postgres DATABASE=beacon_db FILE='' OWNER=''
 
 set -euo pipefail
 
@@ -22,7 +22,8 @@ umask 077
 mkdir -p "$here/backups"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 out=""
-trap '[ -z "$out" ] || rm -f "$out.partial"' EXIT
+stage=""
+trap '[ -z "$out" ] || rm -f "$out.partial"; [ -z "$stage" ] || rm -rf "$stage"' EXIT
 case "$KIND" in
   postgres)
     out="$here/backups/$DATABASE-$stamp-$label.dump"
@@ -38,7 +39,21 @@ case "$KIND" in
       exit 0
     fi
     out="$here/backups/$FILE-$stamp-$label"
-    sqlite3 "$here/data/$FILE" ".backup '$out.partial'"
+    if [ "$SCOPE" = system ] && [ -n "$OWNER" ]; then
+      stage="$(mktemp -d "$here/.backup.XXXXXX")"
+      chown "$OWNER:" "$stage"
+      runuser -u "$OWNER" -- sqlite3 "$here/data/$FILE" ".backup '$stage/backup'"
+      chown 0:0 "$stage"
+      if [ -L "$stage/backup" ] || [ ! -f "$stage/backup" ]; then
+        printf '%s: backup did not write a regular file\n' "$NAME" >&2
+        exit 1
+      fi
+      cat "$stage/backup" > "$out.partial"
+      rm -rf "$stage"
+      stage=""
+    else
+      sqlite3 "$here/data/$FILE" ".backup '$out.partial'"
+    fi
     ;;
   volume)
     out="$here/backups/data-$stamp-$label.tar.gz"

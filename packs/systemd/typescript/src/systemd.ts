@@ -778,7 +778,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     "",
     "## What is running",
     "",
-    `\`${dir}/current/${RELEASE_DIR}/${RELEASE_FILE}\` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (${RELEASE_VARIABLES.map((v) => `\`${v}\``).join(", ")}). It also names the deployment (\`RELEASE_DEPLOYMENT\`) and when \`deploy.sh\` last started the release (\`RELEASE_DEPLOYED\`), which \`status\` prints.`,
+    `\`${dir}/current/${RELEASE_DIR}/${RELEASE_FILE}\` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (${RELEASE_VARIABLES.map((v) => `\`${v}\``).join(", ")}). It also names the deployment (\`RELEASE_DEPLOYMENT\`) and when \`deploy.sh\` last deployed this release (\`RELEASE_DEPLOYED\`), which \`status\` prints.`,
     "",
     `\`${dir}/current/${RELEASE_DIR}/${BUILD_INFO_FILE}\` is the record of what it was built from: the system, app and deployment, the repository, commit, version and the commit's time (\`created\`), and the hash of the model. To see it:`,
     "",

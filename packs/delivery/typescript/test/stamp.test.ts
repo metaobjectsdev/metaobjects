@@ -250,38 +250,52 @@ test("a model hash passed in is the release's own, over the file beside the scri
   expect(JSON.parse(record.out)).not.toHaveProperty("model");
 });
 
-/** docker with one running container, whose facts are printed as docker's own %q prints them. */
-function running(facts: string): Record<string, string> {
+/** docker with one container, whose facts are printed as docker's own %q prints them. */
+function container(facts: string): Record<string, string> {
   const bin = join(scratch, `show-${n++}`);
   mkdirSync(bin);
   writeFileSync(join(bin, "facts"), facts);
-  writeFileSync(join(bin, "docker"), `#!/bin/sh\ncase "$1 $*" in\n  ps*project=shop*) echo shop-api-1 c1 ;;\n  inspect*) cat "$(dirname "$0")/facts" ;;\nesac\n`);
+  writeFileSync(join(bin, "docker"), `#!/bin/sh\ncase "$1 $*" in\n  ps*--all*project=shop*) echo shop-api-1 c1 ;;\n  inspect*) cat "$(dirname "$0")/facts" ;;\nesac\n`);
   chmodSync(join(bin, "docker"), 0o755);
   return { PATH: `${bin}:${process.env["PATH"]}` };
 }
 
-test("show compose prints each container's record, one line a fact, and none of its other variables", () => {
+test("show compose prints each container's record, including stopped ones, and none of its other variables", () => {
   const c = checkout({ git: false });
   const label = (name: string, value: string): string => `label:${name}=${JSON.stringify(value)}`;
   const identity = [label("dev.metaobjects.system", "acme::Shop$(touch pwned)\n  version       9.9"), label("dev.metaobjects.app", "acme::Shop.api"), label("dev.metaobjects.environment", "Production")];
   const tail = ['image="shop@sha256:cd"', 'id="sha256:theid"', 'deployed="2026-01-31T12:00:00Z"', 'started="2026-02-01T00:00:00Z"', 'env:"DB_PASSWORD=hunter2"', 'env:"RELEASE_DEPLOY_COMMIT=abc"'];
-  const full = c.stamp(["show", "compose", "shop"], running([...identity, label("org.opencontainers.image.version", "1.4.0"), label("org.opencontainers.image.revision", "abc"), label("dev.metaobjects.model", "sha256:feed"), ...tail].join("\n")));
+  const oci = [label("org.opencontainers.image.version", "1.4.0"), label("org.opencontainers.image.revision", "abc"), label("dev.metaobjects.model", "sha256:feed")];
+  const full = c.stamp(["show", "compose", "shop"], container([...identity, ...oci, 'state="running"', ...tail].join("\n")));
   expect(full.err).toBe("");
   expect(full.out).toContain("shop-api-1\n");
+  expect(full.out).not.toContain("(stopped)");
   expect(full.out).toMatch(/^ {2}version +1\.4\.0$/m);
   expect(full.out).toMatch(/^ {2}model +sha256:feed$/m);
   expect(full.out).toMatch(/^ {2}deployed +2026-01-31T12:00:00Z$/m);
+  expect(full.out).toMatch(/^ {2}started +2026-02-01T00:00:00Z$/m);
   expect(full.out).toMatch(/^ {2}image +shop@sha256:cd$/m);
   expect(full.out.match(/^ {2}version /gm)).toHaveLength(1);
   expect(full.out).toMatch(/^ {2}source +\(not recorded/m);
   expect(full.out).not.toContain("hunter2");
   expect(existsSync(join(scratch, "pwned"))).toBe(false);
 
-  const foreign = c.stamp(["show", "compose", "shop"], running([...identity, ...tail].join("\n")));
+  const stopped = c.stamp(["show", "compose", "shop"], container([...identity, ...oci, 'state="exited"', ...tail].join("\n")));
+  expect(stopped.status).toBe(0);
+  expect(stopped.out).toContain("shop-api-1 (stopped)\n");
+  expect(stopped.out).toMatch(/^ {2}version +1\.4\.0$/m);
+  expect(stopped.out).toMatch(/^ {2}started +2026-02-01T00:00:00Z$/m);
+
+  const created = c.stamp(["show", "compose", "shop"], container([...identity, ...oci, 'state="created"', 'image="shop@sha256:cd"', 'id="sha256:theid"', 'deployed="2026-01-31T12:00:00Z"', 'started="0001-01-01T00:00:00Z"'].join("\n")));
+  expect(created.status).toBe(0);
+  expect(created.out).toContain("shop-api-1 (stopped)\n");
+  expect(created.out).not.toMatch(/^ {2}started /m);
+
+  const foreign = c.stamp(["show", "compose", "shop"], container([...identity, 'state="running"', ...tail].join("\n")));
   expect(foreign.out).toMatch(/^ {2}model +\(not recorded: build\.sh did not build this image/m);
 
-  const none = c.stamp(["show", "compose", "other"], running(""));
-  expect({ status: none.status, err: none.err }).toEqual({ status: 1, err: "stamp.sh: no container of Compose project other is running on this Docker host\n" });
+  const none = c.stamp(["show", "compose", "other"], container(""));
+  expect({ status: none.status, err: none.err }).toEqual({ status: 1, err: "stamp.sh: no container of Compose project other on this Docker host\n" });
 });
 
 test.skipIf(spawnSync("shellcheck", ["--version"]).status !== 0)("shellcheck reads the script as POSIX sh and finds nothing", () => {
