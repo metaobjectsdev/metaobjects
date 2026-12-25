@@ -1,6 +1,6 @@
 # MetaObjects Metamodel
 
-The MetaObjects metamodel is built from 12 base types:
+The MetaObjects metamodel is built from 13 base types:
 
 - `metadata` — root wrapper (subtype: `root`)
 - `object` — typed entity (subtypes: `base`, `entity`, `value`, `projection`)

@@ -18,6 +18,7 @@ import {
   TypeId,
   composeRegistry,
   coreProviders,
+  groupViews,
   screenMap,
   TYPE_METADATA,
   SUBTYPE_ROOT,
@@ -28,6 +29,12 @@ import {
 } from "../src/index.js";
 
 const REPO_ROOT = join(import.meta.dir, "../../../../..");
+
+function errorCodes(errors: readonly Error[]): (string | undefined)[] {
+  return errors.map((e) => (e as Error & { code?: string }).code);
+}
+
+class AppOwnPageNode extends MetaData {}
 
 async function loadYaml(yaml: string, extraProviders: readonly MetaDataTypeProvider[] = []) {
   const loader = new MetaDataLoader({
@@ -115,7 +122,7 @@ metadata.root:
         name: today
         opens: [nowhere, Base.list, NoStore.list, OrderSummary.create, OrderSummary.update, Order.stamps, Order.choice]
 `);
-    expect(res.errors.map((e) => e.code)).toEqual([
+    expect(errorCodes(res.errors)).toEqual([
       "ERR_PLACE_UNRESOLVED",
       "ERR_PLACE_UNRESOLVED",
       "ERR_PLACE_UNRESOLVED",
@@ -188,9 +195,9 @@ metadata.root:
       map.arrows.some((a) => a.from === "Order.list" && a.to === "importOrders" && a.kind === "written"),
     ).toBe(true);
 
-    // If a group names `customer` (relationship) or `stamps` (group) or `delete` (action),
-    // the place of the same name must NOT shadow them (so until relationship/group/action entries
-    // land, they stay ERR_GROUP_VIEW_UNRESOLVED rather than falsely binding to the place).
+    // If a group names `customer` (relationship), `stamps` (section group), or `delete` (action),
+    // the object's own member wins without ambiguity and the written places of the same names
+    // must NOT shadow them or produce written place-button arrows.
     const shadowed = await loadYaml(`
 metadata.root:
   package: demo
@@ -216,11 +223,19 @@ metadata.root:
     - place: { name: stamps, opens: [Order.list] }
     - place: { name: delete, opens: [Order.list] }
 `);
-    expect(shadowed.errors.map((e) => e.code)).toEqual([
-      "ERR_GROUP_VIEW_UNRESOLVED",
-      "ERR_GROUP_VIEW_UNRESOLVED",
-      "ERR_GROUP_VIEW_UNRESOLVED",
+    expect(shadowed.errors).toEqual([]);
+    const order = shadowed.root.children().find((c) => c.name === "Order")!;
+    expect(groupViews(order, "list").map((e) => `${e.text}:${e.kind}`)).toEqual([
+      "customer:relationship",
+      "id:field",
+      "delete:action",
     ]);
+    const shadowedMap = screenMap(shadowed.root);
+    for (const name of ["customer", "stamps", "delete"]) {
+      expect(
+        shadowedMap.arrows.some((a) => a.from === "Order.list" && a.to === name && a.kind === "written"),
+      ).toBe(false);
+    }
   });
 
   test("an application's own page.* vocabulary loads untouched beside place.page", async () => {
@@ -231,7 +246,7 @@ metadata.root:
         registry.register({
           typeId: new TypeId("page", "summary"),
           description: "App-owned board page.",
-          factory: (typeId, name) => new MetaData(typeId, name),
+          factory: (typeId, name) => new AppOwnPageNode(typeId, name),
           childRules: [
             { childType: TYPE_ATTR, childSubType: CHILD_RULE_WILDCARD, childName: CHILD_RULE_WILDCARD },
           ],

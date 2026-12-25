@@ -26,7 +26,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 671 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (671 / 671, empty ledger) |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 672 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (672 / 672, empty ledger) |
 | [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 22 | 22 / 22 | 22 / 22 | inherits via Java | 21 / 22 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 22 / 22 | 22 / 22 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
@@ -461,7 +461,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (671)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (672)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -1092,7 +1092,7 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 671 + yaml 22 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 672 + yaml 22 + verify 45
 + render 26 + persistence 72 + api-contract 264 + source-resolution 30 + scope 10 +
 dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `shared-table-conformance`, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
