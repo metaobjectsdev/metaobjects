@@ -15,7 +15,7 @@ import datetime as _dt
 import math
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field as dc_field, replace
 from typing import Any, Literal
 from urllib.parse import unquote
 
@@ -89,8 +89,8 @@ class SortRule:
 class ListRules:
     """A route's allowlist. ``filters`` and ``sort`` are in field declaration order."""
 
-    filters: Mapping[str, FilterRule] = field(default_factory=dict)
-    sort: Mapping[str, SortRule] = field(default_factory=dict)
+    filters: Mapping[str, FilterRule] = dc_field(default_factory=dict)
+    sort: Mapping[str, SortRule] = dc_field(default_factory=dict)
     #: Every field a bare ``?name=`` is refused for, filterable or not. No credential is in it.
     field_names: frozenset[str] = frozenset()
 
@@ -114,7 +114,7 @@ class FilterLeaf:
     op: str
     value: Any
     #: The operand as sent (a list for ``in``): what a ``FilterPredicate`` carries.
-    raw: Any = field(default=None, compare=False)
+    raw: Any = dc_field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

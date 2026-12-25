@@ -230,7 +230,7 @@ def test_router_list_handler_calls_parse_list_query() -> None:
     # Decimal operands of the old list() call are still parsed exactly (W2).
     assert "coerce_decimal_predicates(predicates, _DECIMAL_FIELDS" in out
     assert "repository_rows(repo, query, actual_limit, actual_offset, _legacy_args)" in out
-    assert "repo.count(predicates)" in out
+    assert "repository_count(repo, query, _legacy_args)" in out
     # Repository protocol gains the filters parameter on list + count.
     assert "filters: _list[FilterPredicate]" in out
 

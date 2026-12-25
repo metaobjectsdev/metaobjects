@@ -29,18 +29,32 @@ from metaobjects.codegen.runtime.constraint_errors import (
     value_error_issues,
 )
 from metaobjects.codegen.runtime.decimal_wire import (
+    InvalidJson,
     WireOutput,
     coerce_decimal_fields,
     coerce_decimal_predicates,
     parse_json_object,
     render_wire,
 )
-from metaobjects.codegen.runtime.filter_parser import FilterPredicate, parse_filter
+from metaobjects.codegen.runtime.filter_parser import FilterPredicate
+from metaobjects.codegen.runtime.list_query import (
+    FilterRule,
+    ListQuery,
+    ListQueryRefusal,
+    ListRules,
+    SortRule,
+    filter_rules,
+    parse_integer_id,
+    parse_list_query,
+    repository_count,
+    repository_rows,
+    simple_leaves,
+)
 from pydantic import BaseModel, ValidationError
 from typing import Annotated, Any, Protocol
 
 from .Post import PostCreate, PostPatch
-from .post_filter_allowlist import POST_FILTER_FIELDS, POST_FILTER_OPS_BY_FIELD
+from .post_filter_allowlist import POST_FILTER_OPS_BY_FIELD
 
 router = APIRouter(prefix="/api/posts", tags=["posts"])
 
@@ -50,12 +64,6 @@ class _SortClause(BaseModel):
 
     field: str
     direction: str
-
-
-_SORT_ALLOWLIST: set[str] = {"id", "title"}
-
-
-_SORT_DEFAULT_ORDER: dict[str, str] = {}
 
 
 _REQUIRED_FIELDS: frozenset[str] = frozenset({"title"})
@@ -80,10 +88,14 @@ _WIRE_TAG = WireOutput(decimals="string", null_members="omit")
 _WIRE_REFERRAL_AUTH = WireOutput(decimals="string", null_members="omit")
 
 
+_INVALID_JSON: dict[str, Any] = {}
+
 async def _json_body(request: Request) -> dict[str, Any] | None:
-    """GENERATED — the request body as a JSON object (non-integer numbers are exact `Decimal`s), or None."""
+    """GENERATED — the request body as a JSON object (non-integer numbers are exact `Decimal`s)."""
     try:
         return parse_json_object(await request.body())
+    except InvalidJson:
+        return _INVALID_JSON
     except ValueError:
         return None
 
@@ -114,23 +126,35 @@ _FROZEN_FIELDS: frozenset[str] = frozenset()
 _KNOWN_FIELDS: frozenset[str] = frozenset({"id", "title"})
 
 
-def _parse_sort(raw: str) -> _SortClause | None:
-    """Parse `field:asc|desc`; return None for malformed / disallowed input."""
-    parts = raw.split(":", 1)
-    if not parts or parts[0] not in _SORT_ALLOWLIST:
-        return None
-    direction = (
-        parts[1].lower()
-        if len(parts) == 2
-        else _SORT_DEFAULT_ORDER.get(parts[0], "asc")
-    )
-    if direction not in ("asc", "desc"):
-        return None
-    return _SortClause(field=parts[0], direction=direction)
+_LIST_RULES = ListRules(
+    filters=filter_rules(
+        POST_FILTER_OPS_BY_FIELD,
+        {"id": FilterRule(kind="number", integer=True)},
+    ),
+    sort={"id": SortRule(), "title": SortRule()},
+    field_names=frozenset({"id", "title"}),
+)
+
+
+def _legacy_args(query: ListQuery) -> tuple[_SortClause | None, _list[FilterPredicate]]:
+    """The arguments of list() / count(), for a repository without list_query()."""
+    predicates = [FilterPredicate(leaf.field, leaf.op, leaf.raw) for leaf in simple_leaves(query)]
+    coerced, error = coerce_decimal_predicates(predicates, _DECIMAL_FIELDS, _DURATION_FIELDS)
+    if error is not None:
+        raise ValueError(f"the list query parser passed a value that does not coerce: {error}")
+    if not query.sort:
+        return None, coerced
+    key = query.sort[0]
+    return _SortClause(field=key.field, direction=key.order), coerced
 
 
 class PostRepository(Protocol):
-    """GENERATED — consumer implements with their preferred persistence layer."""
+    """GENERATED — consumer implements with their preferred persistence layer.
+
+    Optional: `list_query(query)` / `count_query(query)` (a `ListQuery`, after any
+    subtype argument) take the whole parsed list query. Without them a query with
+    `or`, `search` or several sort keys raises `UnsupportedListQuery`.
+    """
 
     def list(
         self,
@@ -165,60 +189,38 @@ def get_repository() -> PostRepository:
 def list_posts(
     request: Request,
     repo: Annotated[PostRepository, Depends(get_repository)],
-    limit: int | None = Query(None),
-    offset: int | None = Query(None),
+    limit: str | None = Query(None),
+    offset: str | None = Query(None),
     sort: str | None = Query(None),
-    with_count: int | None = Query(None, alias="withCount"),
+    search: str | None = Query(None),
+    with_count: str | None = Query(None, alias="withCount"),
 ) -> Any:
-    if limit is not None and limit < 0:
-        return JSONResponse(
-            status_code=400,
-            content={
-                "error": "pagination.invalid_value",
-                "param": "limit",
-                "value": str(limit),
-                "expected": "a non-negative integer (0 or more)",
-            },
-        )
-    if limit is not None and limit > 1000:
+    try:
+        query = parse_list_query(request.url.query, _LIST_RULES)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    if query.limit is not None and query.limit > 1000:
         return JSONResponse(
             status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
         )
-    actual_limit = limit if limit is not None else 50
-    actual_offset = offset if offset is not None else 0
-    sort_clause: _SortClause | None = None
-    if sort is not None:
-        sort_clause = _parse_sort(sort)
-        if sort_clause is None:
-            return JSONResponse(
-                status_code=400,
-                content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
-            )
-    filter_result = parse_filter(
-        request.query_params,
-        POST_FILTER_FIELDS,
-        POST_FILTER_OPS_BY_FIELD,
-    )
-    if filter_result.error_envelope is not None:
-        return JSONResponse(status_code=400, content=filter_result.error_envelope)
-    predicates, decimal_error = coerce_decimal_predicates(
-        filter_result.predicates, _DECIMAL_FIELDS, _DURATION_FIELDS
-    )
-    if decimal_error is not None:
-        return JSONResponse(status_code=400, content=decimal_error)
-    rows = repo.list(actual_limit, actual_offset, sort_clause, predicates)
-    if with_count == 1:
-        total = repo.count(predicates)
+    actual_limit = query.limit if query.limit is not None else 50
+    actual_offset = query.offset or 0
+    rows = repository_rows(repo, query, actual_limit, actual_offset, _legacy_args)
+    if with_count == "1":
+        total = repository_count(repo, query, _legacy_args)
         return {"rows": render_wire(rows, _WIRE), "total": total}
     return render_wire(rows, _WIRE)
 
 
 @router.get("/{post_id}")
 def get_post(
-    post_id: int,
+    post_id: str,
     repo: Annotated[PostRepository, Depends(get_repository)],
 ) -> Any:
-    row = repo.find_by_id(post_id)
+    key = parse_integer_id(post_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
+    row = repo.find_by_id(key)
     if row is None:
         return JSONResponse(status_code=404, content={"error": "not_found"})
     return render_wire(row, _WIRE)
@@ -229,6 +231,8 @@ def create_post(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[PostRepository, Depends(get_repository)],
 ) -> Any:
+    if dto is _INVALID_JSON:
+        return JSONResponse(status_code=400, content={"error": "invalid_json"})
     if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
@@ -268,10 +272,15 @@ def create_post(
 @router.patch("/{post_id}")
 @router.put("/{post_id}")
 def update_post(
-    post_id: int,
+    post_id: str,
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[PostRepository, Depends(get_repository)],
 ) -> Any:
+    key = parse_integer_id(post_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
+    if dto is _INVALID_JSON:
+        return JSONResponse(status_code=400, content={"error": "invalid_json"})
     if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
@@ -304,7 +313,7 @@ def update_post(
     # field, a frozen one on update) is dropped silently, never 400'd.
     dto = _validated_input(_valid, dto)
     try:
-        saved = repo.update(post_id, dto)
+        saved = repo.update(key, dto)
     except Exception as exc:
         failure = classify_constraint_error(exc)
         if failure is None:
@@ -317,11 +326,14 @@ def update_post(
 
 @router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_post(
-    post_id: int,
+    post_id: str,
     repo: Annotated[PostRepository, Depends(get_repository)],
 ) -> Response:
+    key = parse_integer_id(post_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
     try:
-        deleted = repo.delete(post_id)
+        deleted = repo.delete(key)
     except Exception as exc:
         failure = classify_constraint_error(exc)
         if failure is None:
@@ -334,11 +346,14 @@ def delete_post(
 
 @router.get("/{post_id}/tags")
 def list_post_tags(
-    post_id: int,
+    post_id: str,
     repo: Annotated[PostRepository, Depends(get_repository)],
     limit: str | None = Query(None),
     offset: str | None = Query(None),
 ) -> Any:
+    key = parse_integer_id(post_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
     requested_limit: int | None = None
     if limit is not None:
         if not (limit.isascii() and limit.isdigit()):
@@ -370,7 +385,7 @@ def list_post_tags(
     if requested_limit == 0:
         return []
     fetch_limit = requested_limit if requested_limit is not None else 1001
-    raw_rows = repo.find_related_tags(post_id, fetch_limit, actual_offset)
+    raw_rows = repo.find_related_tags(key, fetch_limit, actual_offset)
     if requested_limit is None and len(raw_rows) > 1000:
         return JSONResponse(
             status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
@@ -381,11 +396,14 @@ def list_post_tags(
 
 @router.get("/{post_id}/referrals")
 def list_post_referrals(
-    post_id: int,
+    post_id: str,
     repo: Annotated[PostRepository, Depends(get_repository)],
     limit: str | None = Query(None),
     offset: str | None = Query(None),
 ) -> Any:
+    key = parse_integer_id(post_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
     requested_limit: int | None = None
     if limit is not None:
         if not (limit.isascii() and limit.isdigit()):
@@ -417,7 +435,7 @@ def list_post_referrals(
     if requested_limit == 0:
         return []
     fetch_limit = requested_limit if requested_limit is not None else 1001
-    raw_rows = repo.find_related_referrals(post_id, "Referral", fetch_limit, actual_offset)
+    raw_rows = repo.find_related_referrals(key, "Referral", fetch_limit, actual_offset)
     if requested_limit is None and len(raw_rows) > 1000:
         return JSONResponse(
             status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
