@@ -358,7 +358,7 @@ function insertSchemaFieldNameSet(obj: MetaObject): Set<string> {
 }
 
 /** The @equals literal as a TS expression, typed by the gating field's subtype. */
-function crossFieldLiteral(raw: unknown, when: MetaField): { lit: string; numeric: boolean } {
+export function crossFieldLiteral(raw: unknown, when: MetaField): { lit: string; numeric: boolean } {
   const s = String(raw);
   if (when.subType === FIELD_SUBTYPE_BOOLEAN) {
     return { lit: s === "true" || s === "1" || s === "TRUE" ? "true" : "false", numeric: false };
@@ -382,7 +382,7 @@ export function hasInsertRefinements(obj: MetaObject): boolean {
  */
 type CompareKind = "number" | "duration" | "plain";
 
-function compareKind(f: MetaField | undefined): CompareKind {
+export function compareKind(f: MetaField | undefined): CompareKind {
   if (f === undefined) return "plain";
   if (NUMERIC_SUBTYPES.has(f.subType)) return "number";
   if (f.subType === FIELD_SUBTYPE_DURATION) return "duration";
