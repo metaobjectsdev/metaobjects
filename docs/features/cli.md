@@ -791,8 +791,9 @@ directory. A plain directory string is read at any depth only inside `outDir` or
 `outDir`; a source root such as `./src` reaches only the generated files directly in it. A
 dynamic import or `require` of a computed specifier (`import(name)`, or a fixed part above the
 output, such as `../${name}`), or a glob whose syntax the scan cannot decide, may name any file,
-so in a project that has one, the categories the scan did not see used are reported as **not checked**, naming that file and line, and nothing is advised off. If
-that reference cannot reach generated code, add a plain path glob, an unscoped
+so in a project that has one, the categories the scan did not see used are reported as
+**not checked**, naming that file and line, and nothing is advised off. If that reference
+cannot reach generated code, add a plain path glob, an unscoped
 `{ path: "scripts/load.ts", reason: "<why it cannot reach generated code>" }`, or a rule-scoped
 `{ rule: "unconsumed-generator", path: "scripts/load.ts", reason: "<why>" }` to
 `verify.antiPatternIgnore` (entries scoped to another rule or construct do not clear it). The
