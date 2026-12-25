@@ -41,6 +41,15 @@
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
         },
         {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
+        },
+        {
           "name": "default",
           "type": "any",
           "required": "no",
@@ -196,6 +205,15 @@
           "allowed": "",
           "provider": "metaobjects-db",
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
+        },
+        {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
         },
         {
           "name": "default",
@@ -365,6 +383,15 @@
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
         },
         {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
+        },
+        {
           "name": "default",
           "type": "any",
           "required": "no",
@@ -531,6 +558,15 @@
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
         },
         {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
+        },
+        {
           "name": "default",
           "type": "any",
           "required": "no",
@@ -687,6 +723,15 @@
           "allowed": "",
           "provider": "metaobjects-db",
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
+        },
+        {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
         },
         {
           "name": "default",
@@ -864,6 +909,15 @@
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
         },
         {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
+        },
+        {
           "name": "default",
           "type": "any",
           "required": "no",
@@ -1019,6 +1073,15 @@
           "allowed": "",
           "provider": "metaobjects-db",
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
+        },
+        {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
         },
         {
           "name": "default",
@@ -1204,6 +1267,15 @@
           "allowed": "",
           "provider": "metaobjects-db",
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
+        },
+        {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
         },
         {
           "name": "default",
@@ -1435,6 +1507,15 @@
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
         },
         {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
+        },
+        {
           "name": "default",
           "type": "any",
           "required": "no",
@@ -1590,6 +1671,15 @@
           "allowed": "",
           "provider": "metaobjects-db",
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
+        },
+        {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
         },
         {
           "name": "default",
@@ -1758,6 +1848,15 @@
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
         },
         {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
+        },
+        {
           "name": "default",
           "type": "any",
           "required": "no",
@@ -1913,6 +2012,15 @@
           "allowed": "",
           "provider": "metaobjects-db",
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
+        },
+        {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
         },
         {
           "name": "default",
@@ -2071,6 +2179,15 @@
           "allowed": "",
           "provider": "metaobjects-db",
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
+        },
+        {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
         },
         {
           "name": "default",
@@ -2247,6 +2364,15 @@
           "allowed": "",
           "provider": "metaobjects-db",
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
+        },
+        {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
         },
         {
           "name": "default",
@@ -2433,6 +2559,15 @@
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
         },
         {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
+        },
+        {
           "name": "default",
           "type": "any",
           "required": "no",
@@ -2616,6 +2751,15 @@
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
         },
         {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
+        },
+        {
           "name": "default",
           "type": "any",
           "required": "no",
@@ -2780,6 +2924,15 @@
           "allowed": "",
           "provider": "metaobjects-db",
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
+        },
+        {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
         },
         {
           "name": "default",
@@ -2948,6 +3101,15 @@
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
         },
         {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
+        },
+        {
           "name": "default",
           "type": "any",
           "required": "no",
@@ -3112,6 +3274,15 @@
           "allowed": "",
           "provider": "metaobjects-db",
           "description": "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2."
+        },
+        {
+          "name": "dbDefault",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-db",
+          "description": "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect."
         },
         {
           "name": "default",

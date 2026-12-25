@@ -45,6 +45,7 @@ import com.metaobjects.integration.kotlin.tables.AllTypesTable
 import com.metaobjects.integration.kotlin.tables.IntBackedEnumArrayColumnType
 import com.metaobjects.integration.kotlin.tables.IntBackedEnumColumnType
 import com.metaobjects.integration.kotlin.tables.IntEnumArrayTable
+import com.metaobjects.integration.kotlin.tables.WorksheetTable
 import java.math.BigDecimal
 import java.net.URI
 import java.sql.DriverManager
@@ -551,6 +552,8 @@ object QueryScenarioRunner {
             "Asset" -> AssetTable
             "AllTypes" -> AllTypesTable
             "IntEnumArray" -> IntEnumArrayTable
+            // A plain `@default` beside two `@dbDefault` expressions.
+            "Worksheet" -> WorksheetTable
             // ADR-0019 Amendment 1: the decimal subject table.
             "Entry" -> EntryTable
             // Two same-named tables in two schemas (`@schema`).

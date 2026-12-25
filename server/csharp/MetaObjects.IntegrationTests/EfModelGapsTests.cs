@@ -789,6 +789,58 @@ public sealed class EfModelGapsTests
         Assert.Equal(new object?[] { true, true, "n/a", 5, 9.99m, true }, row);
     }
 
+    // ── @dbDefault: a starting value the database works out ─────────────────────────────────
+
+    private const string DatabaseDefaultsModel = """
+    { "metadata.root": { "package": "acme", "children": [
+      { "object.entity": { "name": "Doc", "children": [
+        { "source.rdb": { "@table": "docs" } },
+        { "field.long":      { "name": "id" } },
+        { "field.string":    { "name": "title", "@required": true, "@default": "Untitled()" } },
+        { "field.timestamp": { "name": "madeAt", "@required": true, "@dbDefault": "CURRENT_TIMESTAMP(3)" } },
+        { "field.int":       { "name": "rank", "@required": true, "@dbDefault": "3 + 4" } },
+        { "field.boolean":   { "name": "open", "@required": true, "@dbDefault": "1 = 1" } },
+        { "field.string":    { "name": "slug", "@dbDefault": "lower('ABC')" } },
+        { "field.enum":      { "name": "stage", "@values": ["DRAFT", "LIVE"], "@required": true, "@dbDefault": "upper('live')" } },
+        { "field.uuid":      { "name": "token", "@required": true, "@dbDefault": "gen_random_uuid()" } },
+        { "identity.primary": { "@fields": "id", "@generation": "increment" } }
+      ]}}
+    ]}}
+    """;
+
+    [Fact]
+    public async Task The_database_fills_what_the_app_leaves_out_and_keeps_what_it_sets()
+    {
+        await using var pg = await PostgresContainer.StartAsync();
+        var gen = GeneratedEfModel.Compile(DatabaseDefaultsModel, "Acme.DatabaseDefaults");
+        using (var db = gen.NewContext(o => o.UseNpgsql(pg.ConnectionString)))
+        {
+            await db.Database.EnsureCreatedAsync();
+            var filled = gen.New("Doc");
+            db.Add(filled);
+            db.SaveChanges();
+            // The values come back onto the object, not just into the row.
+            Assert.Equal(7, GeneratedEfModel.Get(filled, "Rank"));
+            Assert.Equal("abc", GeneratedEfModel.Get(filled, "Slug"));
+            Assert.NotNull(GeneratedEfModel.Get(filled, "MadeAt"));
+            Assert.NotNull(GeneratedEfModel.Get(filled, "Token"));
+        }
+        using (var db = gen.NewContext(o => o.UseNpgsql(pg.ConnectionString)))
+        {
+            // 0, false and the first enum member are values, not "left out".
+            db.Add(gen.New("Doc", ("Title", "Mine"), ("Rank", 0), ("Open", false), ("Slug", "s"),
+                ("Stage", gen.Enum("Doc+DocStage", "DRAFT"))));
+            db.SaveChanges();
+        }
+        var rows = await Rows(pg.ConnectionString,
+            """SELECT "title", "rank", "open", "slug", "stage", "madeAt" > now() - interval '1 hour' FROM "docs" ORDER BY "id" """);
+        Assert.Equal(new object?[] { "Untitled()", 7, true, "abc", "LIVE", true }, rows[0]);
+        Assert.Equal(new object?[] { "Mine", 0, false, "s", "DRAFT", true }, rows[1]);
+        var nullable = await Rows(pg.ConnectionString,
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'docs' AND is_nullable = 'YES'");
+        Assert.Equal("slug", Assert.Single(nullable)[0]);
+    }
+
     // ── An enum's @default is its initial value, as a scalar's is ──────────────────────────
     //
     // A literal @default is HasDefaultValue(v).HasSentinel(v): EF omits the property from the

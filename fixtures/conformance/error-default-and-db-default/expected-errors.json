@@ -1,0 +1,25 @@
+{
+  "errors": [
+    {
+      "code": "ERR_DEFAULT_AND_DB_DEFAULT",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.defaults.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[1]['field.timestamp']"
+      }
+    },
+    {
+      "code": "ERR_DEFAULT_AND_DB_DEFAULT",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.defaults.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[2]['field.timestamp']"
+      }
+    }
+  ],
+  "warnings": []
+}

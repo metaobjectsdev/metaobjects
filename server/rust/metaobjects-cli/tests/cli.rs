@@ -956,7 +956,7 @@ fn verify_runs_the_model_rules_and_an_error_finding_fails_it() {
     let err = text(&r.stderr);
     assert_eq!(r.status.code(), Some(0), "{err}");
     assert!(
-        err.contains("cargo meta verify — model rules: 5 rule(s) from 2 provider(s)."),
+        err.contains("cargo meta verify — model rules: 6 rule(s) from 3 provider(s)."),
         "{err}"
     );
     assert!(!err.contains("ERR_API"), "{err}");

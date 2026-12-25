@@ -29,7 +29,11 @@ import {
   FIELD_ATTR_SCALE,
   FIELD_ATTR_REQUIRED,
   FIELD_ATTR_UNIQUE,
-  FIELD_ATTR_DEFAULT,
+  databaseDefaultExpression,
+  hasStartingValue,
+  isCurrentTimestampExpression,
+  isParenthesizedSql,
+  plainDefault,
   FIELD_ATTR_OBJECT_REF,
   FIELD_ATTR_VALUE_TYPE,
   FIELD_ATTR_STORAGE,
@@ -160,26 +164,6 @@ function parseArrayDefault(
 }
 
 /**
- * Patterns recognized as SQL expressions in a default value. Anything matching
- * these is treated as a SQL expression, not a string literal. Mirrors
- * migrate-ts/src/expected-schema.ts's EXPR_DEFAULT_PATTERNS so both sides
- * agree on what's an expression.
- */
-const SQL_EXPR_PATTERNS: RegExp[] = [
-  /^now$/i,
-  /^now\(\)$/i,
-  /^current_timestamp$/i,
-  /^current_date$/i,
-  /^current_time$/i,
-  /\(\)$/,                // anything function-like
-];
-
-/** True iff the value should be emitted as a SQL expression. */
-function isSqlExprDefault(value: string): boolean {
-  return SQL_EXPR_PATTERNS.some((re) => re.test(value));
-}
-
-/**
  * For an isArray:true field stored in SQLite as text(...,{mode:"json"}), return
  * the TS element type used in the emitted .$type<E[]>() chain. Returns undefined
  * when the field's subType doesn't have a stable scalar TS mapping (e.g.,
@@ -210,15 +194,21 @@ function sqliteJsonArrayElementTsType(subType: string): string | undefined {
   }
 }
 
-/** Map a recognized SQL expression to its canonical raw form (uppercase keywords). */
-function canonicalizeSqlExpr(value: string): string {
-  const lower = value.toLowerCase();
-  if (lower === "now" || lower === "now()" || lower === "current_timestamp") {
-    return "CURRENT_TIMESTAMP";
+/** Subtypes whose column builder can spell the current time itself. */
+const NOW_SUBTYPES: ReadonlySet<string> = new Set([FIELD_SUBTYPE_TIMESTAMP, FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_TIME]);
+
+/**
+ * A database default as the body of a sql`...` tag. Keywords are emitted upper-case; anything
+ * else is the author's text, escaped for the template literal. SQLite and MySQL take an
+ * expression default only in parentheses. SQLite has no `now()`.
+ */
+function sqlDefaultText(expression: string, dialect: Dialect): string {
+  const upper = dialect === "sqlite" && isCurrentTimestampExpression(expression) ? "CURRENT_TIMESTAMP" : expression.toUpperCase();
+  if (upper === "CURRENT_DATE" || upper === "CURRENT_TIME" || upper === "CURRENT_TIMESTAMP") {
+    return dialect === "mysql" && upper !== "CURRENT_TIMESTAMP" ? `(${upper})` : upper;
   }
-  if (lower === "current_date") return "CURRENT_DATE";
-  if (lower === "current_time") return "CURRENT_TIME";
-  return value; // unrecognized — pass through (function calls etc.)
+  const text = expression.replace(/\\|`|\$\{/g, (c) => `\\${c}`);
+  return dialect === "postgres" || isParenthesizedSql(expression) ? text : `(${text})`;
 }
 
 /**
@@ -621,13 +611,13 @@ export const MYSQL_KEY_VARCHAR_LENGTH = 255;
 
 /**
  * Whether MySQL needs a bounded type for this string column: it is part of a key or an index
- * (MySQL cannot key a `TEXT` column without a prefix length), or it has a `@default` (a `TEXT`
- * column cannot take a literal default). Read against the object that declares the field; an
+ * (MySQL cannot key a `TEXT` column without a prefix length), or it has a `@default` or
+ * `@dbDefault` (a `TEXT` column cannot take a literal default). Read against the object that declares the field; an
  * identity or index declared on a subclass over an inherited field is not seen, which is the
  * `@maxLength` case — declare one.
  */
 function needsMysqlLength(field: MetaField): boolean {
-  if (field.attr(FIELD_ATTR_UNIQUE) === true || field.attr(FIELD_ATTR_DEFAULT) !== undefined) return true;
+  if (field.attr(FIELD_ATTR_UNIQUE) === true || hasStartingValue(field)) return true;
   const owner = field.parent;
   if (owner === undefined || !isMetaObject(owner)) return false;
   const obj = owner as MetaObject;
@@ -967,20 +957,16 @@ export function mapColumnType(
   }
 
   let defaultExpr: DefaultExpr | undefined;
-  const defaultAttr = field.attr(FIELD_ATTR_DEFAULT);
-  if (defaultAttr !== undefined) {
-    // SQL-expression detection runs on the raw string value — a string like
-    // "CURRENT_TIMESTAMP" or "now" must be emitted as sql`...`, not a literal.
-    if (typeof defaultAttr === "string" && isSqlExprDefault(defaultAttr)) {
-      const canonical = canonicalizeSqlExpr(defaultAttr);
-      // "now"/"CURRENT_TIMESTAMP" gets the dialect-aware emit path (defaultNow for postgres);
-      // other SQL keywords go through the generic sqlExpr emit.
-      if (canonical === "CURRENT_TIMESTAMP") {
-        defaultExpr = { kind: "now" };
-      } else {
-        defaultExpr = { kind: "sqlExpr", raw: canonical };
-      }
-    } else if (
+  const databaseDefault = databaseDefaultExpression(field);
+  const defaultAttr = plainDefault(field);
+  if (databaseDefault !== undefined) {
+    // The current time on a temporal column gets the dialect-aware emit path (defaultNow for
+    // postgres); every other expression goes through the generic sql`...` emit.
+    defaultExpr = isCurrentTimestampExpression(databaseDefault) && NOW_SUBTYPES.has(subType)
+      ? { kind: "now" }
+      : { kind: "sqlExpr", raw: sqlDefaultText(databaseDefault, dialect) };
+  } else if (defaultAttr !== undefined) {
+    if (
       isArray &&
       subType !== FIELD_SUBTYPE_OBJECT &&
       subType !== FIELD_SUBTYPE_MAP &&
@@ -1008,7 +994,7 @@ export function mapColumnType(
       // are real JS booleans/numbers (not strings). field.defaultValue() applies
       // convertToDataType(field.dataType, raw) — Java parity with getDefaultValue().
       // JSON.stringify(false) → "false", JSON.stringify(0) → "0" (unquoted) in templates.
-      const typedValue = field.defaultValue() ?? defaultAttr;
+      const typedValue = field.defaultValue() ?? (defaultAttr as string | number | boolean);
       defaultExpr = { kind: "literal", value: typedValue };
     }
   }

@@ -19,7 +19,7 @@
 import { splitSqlStatements } from "@metaobjectsdev/migrate-ts";
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test";
 import {
-  buildExpectedSchema, diff, emit, introspectPostgres, postgresViewReplaceProbe, collectUnmanagedNames,
+  buildExpectedSchema, diff, emit, introspectPostgres, postgresExprCanonProbe, postgresViewReplaceProbe, collectUnmanagedNames,
   type AllowOptions, type SchemaSnapshot,
 } from "@metaobjectsdev/migrate-ts";
 import { buildProjectionViews } from "@metaobjectsdev/codegen-ts";
@@ -86,7 +86,7 @@ function expectedFor(root: MetaRoot): SchemaSnapshot {
 async function migrate(root: MetaRoot, allow: AllowOptions = {}) {
   const expected = expectedFor(root);
   const unmanagedNames = collectUnmanagedNames(root);
-  const result = await diff({ expected, actual: await introspectPostgres(k), dialect: "postgres", viewReplaceProbe: postgresViewReplaceProbe(k), allow, unmanagedNames });
+  const result = await diff({ expected, actual: await introspectPostgres(k), dialect: "postgres", viewReplaceProbe: postgresViewReplaceProbe(k), exprCanonProbe: postgresExprCanonProbe(k), allow, unmanagedNames });
   const emittable = result.changes.filter((c) => c.status.state !== "blocked");
   const { up } = emittable.length === 0 ? { up: "" } : emit(emittable, { dialect: "postgres" });
   if (result.blocked.length === 0 && up.trim().length > 0) await applyRaw(up);
@@ -95,7 +95,7 @@ async function migrate(root: MetaRoot, allow: AllowOptions = {}) {
 
 /** THE gate: re-diffing the just-migrated database proposes nothing. */
 async function assertConverged(expected: SchemaSnapshot, unmanagedNames: string[] = []): Promise<void> {
-  const followup = await diff({ expected, actual: await introspectPostgres(k), dialect: "postgres", viewReplaceProbe: postgresViewReplaceProbe(k), unmanagedNames });
+  const followup = await diff({ expected, actual: await introspectPostgres(k), dialect: "postgres", viewReplaceProbe: postgresViewReplaceProbe(k), exprCanonProbe: postgresExprCanonProbe(k), unmanagedNames });
   if (followup.changes.length > 0) {
     console.error("NOT CONVERGED — a further `meta migrate` would emit:");
     for (const c of followup.changes) console.error("  -", c.kind, JSON.stringify(c).slice(0, 200));

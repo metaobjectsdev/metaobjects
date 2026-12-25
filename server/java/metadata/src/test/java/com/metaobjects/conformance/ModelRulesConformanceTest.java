@@ -261,7 +261,7 @@ public class ModelRulesConformanceTest {
     }
 
     @Test
-    public void theBundledProvidersRegisterCoreAndSystemsRulesInOrder() {
+    public void theBundledProvidersRegisterTheirRulesInOrder() {
         MetaDataLoader loader = new MetaDataLoader(LoaderOptions.create(false, false, true),
             MetaDataLoader.SUBTYPE_MANUAL, "model_rules_bundled_" + name.replace('-', '_'));
         loader.init();
@@ -270,6 +270,6 @@ public class ModelRulesConformanceTest {
         for (RegisteredModelRule r : loader.getRoot().getModelRules()) got.add(r.rule().id() + "@" + r.providerId());
         String c = com.metaobjects.field.CredentialByViewRule.PROVIDER_ID;
         String p = SystemsTypesMetaDataProvider.LOGICAL_ID;
-        assertEquals(List.of("credential-by-view@" + c, "apis@" + p, "extracts@" + p, "schedules@" + p, "security@" + p), got);
+        assertEquals(List.of("credential-by-view@" + c, "default-is-expression@metaobjects-db", "apis@" + p, "extracts@" + p, "schedules@" + p, "security@" + p), got);
     }
 }

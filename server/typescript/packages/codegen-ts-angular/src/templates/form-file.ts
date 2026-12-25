@@ -19,7 +19,8 @@ import { MetaField, MetaObject } from "@metaobjectsdev/metadata";
 import {
   IDENTITY_SUBTYPE_PRIMARY,
   IDENTITY_ATTR_FIELDS,
-  FIELD_ATTR_DEFAULT,
+  databaseDefaultExpression,
+  isCurrentTimestampExpression,
   FIELD_ATTR_FORM_EXCLUDE,
   FIELD_ATTR_MAX_LENGTH,
   FIELD_SUBTYPE_CURRENCY,
@@ -43,13 +44,8 @@ function primaryFieldNames(entity: MetaObject): Set<string> {
 }
 
 function isAutoManaged(field: MetaField): boolean {
-  // ADR-0039: resolving — a field may inherit @default via extends.
-  const def = field.attr(FIELD_ATTR_DEFAULT);
-  if (typeof def === "string") {
-    const upper = def.toUpperCase();
-    if (upper === "CURRENT_TIMESTAMP" || upper === "NOW" || upper === "NOW()") return true;
-  }
-  return false;
+  // The database stamps the current time, so the form does not ask for it.
+  return isCurrentTimestampExpression(databaseDefaultExpression(field));
 }
 
 function visibleFields(entity: MetaObject): MetaField[] {

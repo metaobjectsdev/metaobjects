@@ -14,6 +14,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use metaobjects::default_expression::plain_default;
 use metaobjects::node::{NodeId, Tree};
 use metaobjects::validate::util::ObjectIndex;
 use metaobjects_render::extract::{ExtractSchema, FieldKind, FieldSpec, Format, normalize};
@@ -36,7 +37,6 @@ const ATTR_VALUES: &str = "values";
 const ATTR_ENUM_ALIAS: &str = "enumAlias";
 const ATTR_ENUM_DOC: &str = "enumDoc";
 const ATTR_COERCE_DEFAULT: &str = "coerceDefault";
-const ATTR_DEFAULT: &str = "default";
 const ATTR_NORMALIZE: &str = "normalize";
 const ATTR_XML_TEXT: &str = "xmlText";
 const ATTR_EXAMPLE: &str = "example";
@@ -174,7 +174,7 @@ fn field_shape(
         return listed(FieldSpec {
             enum_alias: string_map(tree, field, ATTR_ENUM_ALIAS),
             coerce_default: str_attr(tree, field, ATTR_COERCE_DEFAULT).map(str::to_string),
-            default_value: str_attr(tree, field, ATTR_DEFAULT).map(str::to_string),
+            default_value: plain_text_default(tree, field),
             normalize: mode.to_string(),
             ..FieldSpec::enumeration(name, required, strings(tree, field, ATTR_VALUES))
         });
@@ -209,7 +209,15 @@ fn field_shape(
             return spec.range(min, max);
         }
     }
-    spec.default_value(str_attr(tree, field, ATTR_DEFAULT).map(str::to_string))
+    spec.default_value(plain_text_default(tree, field))
+}
+
+/// The field's `@default` when it is a plain string. An expression the database works out is
+/// never the value of a reply.
+fn plain_text_default(tree: &Tree, field: NodeId) -> Option<String> {
+    plain_default(tree, field)
+        .and_then(Value::as_str)
+        .map(str::to_string)
 }
 
 /// The output-format fragment's descriptor for `object`, the reply's root. A nested object

@@ -25,6 +25,7 @@ import {
   jsonDeclaredNodes,
   rewriteDocument,
   valueObjectParts,
+  databaseDefaultClashes,
   composeRegistry,
   coreProviders,
   SUBTYPE_BASE,
@@ -117,13 +118,14 @@ export async function upgradeCommand(args: string[], cwd: string): Promise<numbe
   const hasYaml = files.some((f) => YAML_EXTENSIONS.has(extname(f).toLowerCase()));
   const yamlArm = hasYaml ? await import("@metaobjectsdev/metadata/vocabulary-rewrite-yaml") : undefined;
 
-  // Whether a field reaches a value object can depend on another file, so every document is read
-  // before the first is rewritten.
+  // Whether a field reaches a value object, or a plain @default, can depend on another file, so every
+  // document is read before the first is rewritten.
   const texts = new Map<string, string>();
   for (const file of files) texts.set(file, await readFile(file, "utf8"));
   const isYaml = (file: string): boolean => YAML_EXTENSIONS.has(extname(file).toLowerCase());
-  const parts = valueObjectParts(
-    [...texts].flatMap(([file, text]) => (isYaml(file) ? (yamlArm?.yamlDeclaredNodes(text) ?? []) : jsonDeclaredNodes(text))),
+  const declared = [...texts].flatMap(([file, text]) =>
+    (isYaml(file) ? (yamlArm?.yamlDeclaredNodes(text) ?? []) : jsonDeclaredNodes(text))
+      .map((node) => ({ ...node, file: relative(projectRoot, file) })),
   );
 
   // Which types have an ABSTRACT ANCHOR at `<type>.base`, derived from the core registry
@@ -158,7 +160,8 @@ export async function upgradeCommand(args: string[], cwd: string): Promise<numbe
 
   const opts = {
     abstractAnchorTypes,
-    valueObjectParts: parts,
+    valueObjectParts: valueObjectParts(declared),
+    databaseDefaultClashes: databaseDefaultClashes(declared),
     ...(flags.maxVersion !== undefined ? { maxVersion: flags.maxVersion } : {}),
   };
 
@@ -197,10 +200,8 @@ export async function upgradeCommand(args: string[], cwd: string): Promise<numbe
       // The occurrence line is per-line information: file, line, subject, the value found.
       // The RATIONALE that goes with it is per RULE and prints once, after the listing —
       // see `rules` below.
-      log.warn(
-        `  ${f.line}: ${f.subject}${f.value !== undefined ? `: ${f.value}` : ""} — needs a decision ` +
-          `(no longer accepted as of ${f.since}).`,
-      );
+      const status = f.stillAccepted === true ? "not rewritten" : `no longer accepted as of ${f.since}`;
+      log.warn(`  ${f.line}: ${f.subject}${f.value !== undefined ? `: ${f.value}` : ""} — needs a decision (${status}).`);
       const key = `${f.why}\u0000${retirementSuggestions(f).join("\u0000")}`;
       const rule = rules.get(key);
       if (rule === undefined) {

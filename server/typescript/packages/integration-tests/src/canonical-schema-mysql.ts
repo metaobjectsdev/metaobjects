@@ -6,7 +6,7 @@
 // { dialect: "mysql" })`, the one producer of report SQL, wrapped in the recipe's
 // `CREATE VIEW`. Only the tables the report scenarios read are declared (programs, weeks, nodes,
 // sessions, measurements, assets, auths, all_types), plus the entity tables a non-report scenario
-// with `mysql` in its `engines:` reads (entries, int_enum_arrays) — the rest of the canonical
+// with `mysql` in its `engines:` reads (entries, int_enum_arrays, worksheets) — the rest of the canonical
 // model gates the entity runtime on Postgres.
 //
 // Committed as fixtures/persistence-conformance/canonical/schema.mysql.sql and drift-checked
@@ -130,6 +130,13 @@ const TABLES = [
   \`id\` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   \`state\` INT,
   \`history\` JSON
+)`,
+  `CREATE TABLE \`worksheets\` (
+  \`id\` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  \`label\` VARCHAR(40),
+  \`title\` VARCHAR(40) NOT NULL DEFAULT 'Untitled()',
+  \`region\` VARCHAR(40) NOT NULL DEFAULT (upper('eu')),
+  \`priority\` INT NOT NULL DEFAULT (2 + 3)
 )`,
 ];
 

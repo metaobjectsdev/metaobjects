@@ -56,6 +56,7 @@ import {
   VALIDATOR_SUBTYPE_NUMERIC,
   VALIDATOR_SUBTYPE_ARRAY,
   NORMALIZE_DEFAULT,
+  databaseDefaultExpression,
   type NormalizeMode,
 } from "@metaobjectsdev/metadata";
 
@@ -190,7 +191,8 @@ function fieldShapeFor(
 
   // --- Scalar (carry generalized @default) ----------------------------------
   const kind = scalarKind(field.subType);
-  const dv = attrString(field, FIELD_ATTR_DEFAULT);
+  // A default the database works out is not a value a reply can be filled with.
+  const dv = databaseDefaultExpression(field) === undefined ? attrString(field, FIELD_ATTR_DEFAULT) : null;
   if (field.resolvedIsArray()) {
     // Scalar array: the engine coerces each element; no per-element default fill.
     return scalarArray(name, kind, required);

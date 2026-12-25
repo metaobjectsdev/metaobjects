@@ -37,7 +37,7 @@ final class QueryScenarioSqliteTests {
         ObjectClassRegistry reg = new ObjectClassRegistry();
         Map<String, Class<?>> bindings = new HashMap<>();
         // The entities the report views read; a report itself is served by its read model.
-        for (String entity : List.of("Program", "Week", "Asset", "Entry", "Gadget", "GadgetEvent")) {
+        for (String entity : List.of("Program", "Week", "Asset", "Entry", "Gadget", "GadgetEvent", "Worksheet")) {
             bindings.put("fitness::" + entity, ValueObject.class);
         }
         reg.register(() -> bindings);
