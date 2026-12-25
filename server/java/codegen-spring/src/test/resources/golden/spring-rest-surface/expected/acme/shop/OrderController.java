@@ -3,9 +3,9 @@ package acme.shop;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.generator.spring.runtime.ConstraintErrors;
-import com.metaobjects.generator.spring.runtime.FilterParseResult;
-import com.metaobjects.generator.spring.runtime.FilterParser;
-import com.metaobjects.generator.spring.runtime.FilterPredicate;
+import com.metaobjects.generator.spring.runtime.ListQuery;
+import com.metaobjects.generator.spring.runtime.ListQueryParser;
+import com.metaobjects.generator.spring.runtime.ListQueryRules;
 import com.metaobjects.generator.spring.runtime.PatchValidationException;
 import com.metaobjects.generator.spring.runtime.RecordComponentNames;
 import com.metaobjects.generator.spring.runtime.UnknownBodyKeys;
@@ -45,9 +45,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/orders")
 public class OrderController {
-    private static final Set<String> SORT_ALLOWLIST = Set.of("id", "customerId", "total", "placedOn", "rush");
-
-    private static final Map<String, String> SORT_DEFAULT_ORDER = Map.ofEntries();
+    private static final ListQueryRules LIST_RULES = OrderFilterAllowlist.RULES.withSorts(
+            List.of("id", "customerId", "total", "placedOn", "rush"),
+            Map.ofEntries());
 
     /** Components the server owns on create (primary key, @autoSet): a
      *  @NotNull on one of these describes the RESPONSE shape and must not
@@ -67,6 +67,12 @@ public class OrderController {
         this.validator = validator;
     }
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<?> onArgumentType(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException e) {
+        if (!e.getParameter().hasParameterAnnotation(org.springframework.web.bind.annotation.PathVariable.class)) throw e;
+        return ResponseEntity.badRequest().body(java.util.Map.of("error", "invalid_id"));
+    }
+
     @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
     public ResponseEntity<?> onUnreadableBody(org.springframework.http.converter.HttpMessageNotReadableException e) {
         return ResponseEntity.badRequest().body(UnreadableBody.envelope(e));
@@ -74,35 +80,22 @@ public class OrderController {
 
     @GetMapping
     public ResponseEntity<?> list(
-            @RequestParam(required = false) Integer limit,
-            @RequestParam(required = false) Integer offset,
-            @RequestParam(required = false) String sort,
             @RequestParam(required = false, name = "withCount") Integer withCount,
             HttpServletRequest request) {
-        if (limit != null && limit < 0) {
-            return ResponseEntity.badRequest().body(Map.of("error", "pagination.invalid_value", "param", "limit", "value", String.valueOf(limit), "expected", "a non-negative integer (0 or more)"));
+        ListQueryParser.Result parsed = ListQueryParser.parse(request.getQueryString(), LIST_RULES);
+        if (parsed.error() != null) {
+            return ResponseEntity.badRequest().body(parsed.error());
         }
-        if (limit != null && limit > 1000) {
+        ListQuery query = parsed.query();
+        if (query.limit() != null && query.limit() > 1000) {
             return ResponseEntity.badRequest().body(Map.of("error", "limit_too_large", "maxLimit", 1000, "message", "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."));
         }
-        int actualLimit = limit != null ? limit : 50;
-        int actualOffset = offset != null ? offset : 0;
-        OrderRepository.SortClause sortClause = null;
-        if (sort != null) {
-            sortClause = parseSort(sort);
-            if (sortClause == null) {
-                return ResponseEntity.badRequest().body(Map.of("error", "invalid_sort", "field", sort.split(":", 2)[0]));
-            }
-        }
-        FilterParseResult filter = FilterParser.parse(
-                request.getQueryString(), OrderFilterAllowlist.FIELDS, OrderFilterAllowlist.OPS_BY_FIELD, OrderFilterAllowlist.DECIMAL_FIELDS, OrderFilterAllowlist.DURATION_FIELDS);
-        if (filter.error() != null) {
-            return ResponseEntity.badRequest().body(Map.of("error", filter.error(), "field", filter.field()));
-        }
-        List<FilterPredicate> filters = filter.predicates();
-        List<OrderDto> rows = repository.list(actualLimit, actualOffset, sortClause, filters);
+        int actualLimit = query.limit() != null ? query.limit().intValue() : 50;
+        int actualOffset = query.offset() != null ? (int) Math.min(query.offset(), Integer.MAX_VALUE) : 0;
+        query = query.page(actualLimit, actualOffset);
+        List<OrderDto> rows = repository.list(query);
         if (withCount != null && withCount == 1) {
-            long total = repository.count(filters);
+            long total = repository.count(query);
             return ResponseEntity.ok(Map.of("rows", rows, "total", total));
         }
         return ResponseEntity.ok(rows);
@@ -229,15 +222,6 @@ public class OrderController {
             return ResponseEntity.badRequest().body(Map.of("error", "limit_too_large", "maxLimit", 1000, "message", "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."));
         }
         return ResponseEntity.ok(rows);
-    }
-
-    private static OrderRepository.SortClause parseSort(String raw) {
-        String[] parts = raw.split(":", 2);
-        if (parts.length == 0 || parts[0].isEmpty() || !SORT_ALLOWLIST.contains(parts[0])) return null;
-        String dir = parts.length == 2 ? parts[1].toLowerCase()
-            : SORT_DEFAULT_ORDER.getOrDefault(parts[0], "asc");
-        if (!dir.equals("asc") && !dir.equals("desc")) return null;
-        return new OrderRepository.SortClause(parts[0], dir);
     }
 
     /** A page bound as an integer of at least {@code min}, or null when it is not one. */

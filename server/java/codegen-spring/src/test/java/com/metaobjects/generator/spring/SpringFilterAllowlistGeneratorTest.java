@@ -109,11 +109,12 @@ public class SpringFilterAllowlistGeneratorTest extends SharedRegistryTestBase {
         assertTrue("expected 'createdAt' in FIELDS; saw:\n" + src, src.contains("\"createdAt\""));
         assertTrue("expected 'published' in FIELDS; saw:\n" + src, src.contains("\"published\""));
 
-        // bio is NOT marked @filterable — must NOT appear in FIELDS or as an OPS_BY_FIELD key.
-        // Asserting on the quoted "bio" pattern that would appear in either Set.of(...) or
-        // a Map.of(...) entry. (The raw substring must not show up at all in this file.)
-        assertFalse("'bio' must not be in the allowlist; saw:\n" + src,
-            src.contains("\"bio\""));
+        // bio is NOT marked @filterable — must NOT appear in FIELDS, OPS_BY_FIELD, or .filter(...);
+        // it appears only as .field("bio") in RULES so a bare ?bio=x is refused as non-filterable.
+        String fieldsLine = src.lines().filter(l -> l.contains("FIELDS = Set.of")).findFirst().orElse("");
+        assertFalse("'bio' must not be in FIELDS; saw:\n" + fieldsLine, fieldsLine.contains("\"bio\""));
+        assertFalse("'bio' must not have a filter rule; saw:\n" + src, src.contains(".filter(\"bio\""));
+        assertTrue("'bio' is listed as an entity field for bare-field refusal; saw:\n" + src, src.contains(".field(\"bio\")"));
     }
 
     @Test

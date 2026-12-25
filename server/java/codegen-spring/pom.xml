@@ -315,9 +315,13 @@
                                         <include>CanonicalDurationSerializer.java</include>
                                         <include>DeclaredDecimal.java</include>
                                         <include>ConstraintErrors.java</include>
-                                        <include>FilterParseResult.java</include>
-                                        <include>FilterParser.java</include>
+                                        <include>FieldRule.java</include>
                                         <include>FilterPredicate.java</include>
+                                        <include>FilterValueFormat.java</include>
+                                        <include>ListQuery.java</include>
+                                        <include>ListQueryParser.java</include>
+                                        <include>ListQueryRules.java</include>
+                                        <include>ListQuerySql.java</include>
                                         <include>PatchValidationException.java</include>
                                         <include>RecordComponentNames.java</include>
                                         <include>ReportExport.java</include>

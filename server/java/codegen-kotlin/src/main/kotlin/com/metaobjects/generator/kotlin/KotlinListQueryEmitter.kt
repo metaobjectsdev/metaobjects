@@ -27,12 +27,8 @@ object KotlinListQueryEmitter {
         w.use("java.time.LocalTime")
         w.use("java.time.OffsetDateTime")
         w.use("java.time.ZoneOffset")
-        // The emitted text is full of Kotlin string templates: written here as § so this source need not escape them.
-        w.text(BODY.replace('§', '$'))
-        return w.toString()
-    }
-
-    private val BODY = """
+        w.text(
+            """
         /** GENERATED — a parsed filter: a neutral tree of leaves joined by and / or. */
         sealed interface FilterNode
 
@@ -128,12 +124,12 @@ object KotlinListQueryEmitter {
                 for ((key, value) in q.entries()) {
                     if (key in RESERVED || key in reserved) continue
                     if (key in rules) {
-                        refuse("filter.bare_field", "field" to key, "expected" to "filter[§key][eq]=§{value.scalar ?: "<value>"}")
+                        refuse("filter.bare_field", "field" to key, "expected" to "filter[" + key + "][eq]=" + (value.scalar ?: "<value>"))
                     }
                     if (key in fieldNames) {
                         refuse(
                             "filter.bare_field", "field" to key, "filterable" to false,
-                            "expected" to "a filterable field — \"§key\" is not @filterable", "allowed" to rules.keys.toList(),
+                            "expected" to "a filterable field — \"" + key + "\" is not @filterable", "allowed" to rules.keys.toList(),
                         )
                     }
                 }
@@ -252,10 +248,10 @@ object KotlinListQueryEmitter {
 
             private val DATE = Regex("(\\d{4})-(\\d{2})-(\\d{2})")
             private val TIME = Regex(TIME_PATTERN)
-            private val DATE_TIME = Regex("(\\d{4}-\\d{2}-\\d{2})(?:[T ](§TIME_PATTERN)(Z|[+-](?:[01]\\d|2[0-3]):?[0-5]\\d)?)?", RegexOption.IGNORE_CASE)
+            private val DATE_TIME = Regex("(\\d{4}-\\d{2}-\\d{2})(?:[T ](" + TIME_PATTERN + ")(Z|[+-](?:[01]\\d|2[0-3]):?[0-5]\\d)?)?", RegexOption.IGNORE_CASE)
             private val UUID_TEXT = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOption.IGNORE_CASE)
             private val DECIMAL = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
-            private val DURATION = Regex("[-+]?P(?!§)(?:\\d+W)?(?:\\d+D)?(?:T(?=\\d)(?:\\d+H)?(?:\\d+M)?(?:\\d+(?:\\.\\d+)?S)?)?")
+            private val DURATION = Regex("[-+]?P(?!$)(?:\\d+W)?(?:\\d+D)?(?:T(?=\\d)(?:\\d+H)?(?:\\d+M)?(?:\\d+(?:\\.\\d+)?S)?)?")
             private val SPACE_FOR_PLUS = Regex("\\d{4}-\\d{2}-\\d{2}[Tt ]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)? \\d{2}(?::?\\d{2})?")
 
             fun expected(format: String): String = when (format) {
@@ -396,5 +392,8 @@ object KotlinListQueryEmitter {
                 }
             }
         }
-    """
+            """
+        )
+        return w.toString()
+    }
 }

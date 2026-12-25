@@ -283,9 +283,11 @@ public final class GeneratorRegistry {
      *  constraint error mapping, and the record-component escape. Declared before
      *  {@code REGISTRY}: static initializers run in order. */
     private static final List<String> ROUTES_RUNTIME = List.of(
-            "CanonicalDecimal", "CanonicalDuration", "ConstraintErrors", "FilterParseResult", "FilterParser", "FilterPredicate",
-            "PatchValidationException", "PermissionRequest", "RecordComponentNames", "ReportExport", "ServiceRefusal",
-            "UnknownBodyKeys", "UnreadableBody", "ValidationIssues");
+            "CanonicalDecimal", "CanonicalDuration", "ConstraintErrors", "FieldRule",
+            "FilterPredicate", "FilterValueFormat", "ListQuery", "ListQueryParser",
+            "ListQueryRules", "ListQuerySql", "PatchValidationException", "PermissionRequest",
+            "RecordComponentNames", "ReportExport", "ServiceRefusal", "UnknownBodyKeys",
+            "UnreadableBody", "ValidationIssues");
 
     /** The writer a generated type's package and class name are read from, and its base. */
     private static final List<String> OBJECT_NAMING = List.of(
@@ -450,10 +452,12 @@ public final class GeneratorRegistry {
                     + "Maven-wirable declarative form over the conformance-pinned renderer.", Tier.NATIVE, Layer.CAPABILITY);
         register(m, "filter-allowlist", SpringFilterAllowlistGenerator.class.getName(),
                 "Per-entity REST filter allowlist (queryable-field guard).", Tier.NATIVE, Layer.API,
-                ejectPath(SpringFilterAllowlistGenerator.class));
+                ejectPath(SpringFilterAllowlistGenerator.class),
+                List.of("CanonicalDecimal", "CanonicalDuration", "FieldRule", "FilterPredicate",
+                        "FilterValueFormat", "ListQuery", "ListQueryRules", "ListQuerySql"));
         register(m, "repository", SpringRepositoryGenerator.class.getName(),
                 "Per-entity Spring Data repository.", Tier.NATIVE, Layer.PERSISTENCE,
-                ejectPath(SpringRepositoryGenerator.class), List.of("FilterPredicate"));
+                ejectPath(SpringRepositoryGenerator.class), List.of("FilterPredicate", "ListQuery", "ListQuerySql"));
         register(m, "dto", SpringDtoGenerator.class.getName(),
                 "Per-entity Spring DTO record.", Tier.NATIVE, Layer.MODEL,
                 ejectPath(SpringDtoGenerator.class), List.of("CanonicalDecimal", "CanonicalDecimalDeserializer",

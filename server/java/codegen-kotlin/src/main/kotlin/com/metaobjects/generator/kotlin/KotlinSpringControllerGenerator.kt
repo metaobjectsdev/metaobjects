@@ -583,7 +583,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
 
         // The same list the generated SORT rules hold, so every accepted sort has an ORDER BY arm.
-        val sortFields = KotlinFilterAllowlistGenerator.sortableFields(
+        val sortFields = KotlinGenUtil.sortableFields(
             entity, KotlinGenUtil.columnFields(entity).filter { KotlinGenUtil.isCredentialField(it) }.map { it.name },
         ).map { it.name }
 
@@ -1062,7 +1062,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val scalarFields = (KotlinGenUtil.columnFields(base).filterNot { it is ObjectField || it is MapField } +
             KotlinTphPlan.collectSubtypeFields(base, plan).filterNot { it is ObjectField || it is MapField })
         val hierarchyCredentials = KotlinTphPlan.hierarchyCredentialNames(base, loader)
-        val sortFields = KotlinFilterAllowlistGenerator.sortableFields(base, hierarchyCredentials).map { it.name }
+        val sortFields = KotlinGenUtil.sortableFields(base, hierarchyCredentials).map { it.name }
         val baseFieldNames = base.metaFields.map { it.name }.toSet()
         val allowlistName = "${shortName}FilterAllowlist"
         // Union filter-dispatch specs (base + subtype columns) for the FR-009 pipeline — EXCLUDING the
@@ -2243,7 +2243,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val pkParamType = primaryKeyParamType(entity, pkFieldName)
 
         // #484: a report's credential column is not sortable (the order would leak the hidden value).
-        val sortFields = KotlinFilterAllowlistGenerator.sortableFields(
+        val sortFields = KotlinGenUtil.sortableFields(
             entity,
             entity.metaFields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name } +
                 if (GeneratorUtil.isReport(entity)) KotlinGenUtil.reportCredentialNames(entity) else emptyList(),

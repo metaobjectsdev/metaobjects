@@ -5,13 +5,10 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Validator
-import java.io.ByteArrayOutputStream
-import java.nio.charset.StandardCharsets
-import java.sql.Timestamp
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import org.jetbrains.exposed.sql.Column
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
@@ -39,239 +36,48 @@ import org.springframework.web.bind.annotation.RequestMethod
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** GENERATED — sort allowlist for AuthLine (cross-port API contract). */
-private val AuthLineSortAllowlist = setOf(
-    "id",
-    "label",
-)
-
-/** GENERATED — declared @sortableDefaultOrder per field for AuthLine. */
-private val AuthLineSortDefaultOrder: Map<String, String> = mapOf(
-)
-
-private fun parseAuthLineSort(raw: String): Pair<String, SortOrder>? {
-    val parts = raw.split(":", limit = 2)
-    val field = parts.getOrNull(0) ?: return null
-    if (field !in AuthLineSortAllowlist) return null
-    val dirRaw = parts.getOrNull(1)?.lowercase()
-        ?: AuthLineSortDefaultOrder[field] ?: "asc"
-    val dir = when (dirRaw) {
-        "asc" -> SortOrder.ASC_NULLS_LAST
-        "desc" -> SortOrder.DESC_NULLS_FIRST
-        else -> return null
-    }
-    return field to dir
-}
-
 /** GENERATED — every field AuthLine declares, as named on the wire: a body key outside it is refused. */
 private val AuthLineKnownFields: Set<String> = setOf("id", "label")
 
-/** GENERATED — cross-port cap on `in`-list size (matches TS DEFAULT_MAX_IN_LIST). */
-private const val MAX_IN_LIST = 100
-
-/** GENERATED — single parsed + validated FR-009 filter predicate. */
+/** GENERATED — one leaf with its value in the column's own type. */
 private data class AuthLineFilterPredicate(val field: String, val op: String, val value: Any?)
 
-/** GENERATED — parse outcome: predicates, or a cross-port error envelope key + the field it rejected. */
-private data class AuthLineFilterResult(val predicates: List<AuthLineFilterPredicate>, val error: String?, val field: String? = null)
-
-/**
- * GENERATED — decode one query component, keeping a malformed escape as written:
- * {@code %XX} is a byte (runs decode as UTF-8), {@code +} is a space, and a {@code %}
- * not followed by two hex digits stays a literal {@code %} — what the TypeScript, C#
- * and Python servers do, where {@code URLDecoder} would throw.
- */
-private fun decodeQueryComponent(raw: String): String {
-    if ('%' !in raw && '+' !in raw) return raw
-    val out = StringBuilder(raw.length)
-    val bytes = ByteArrayOutputStream()
-    var i = 0
-    while (i < raw.length) {
-        val c = raw[i]
-        if (c == '%' && i + 2 < raw.length && raw[i + 1].isHexDigitAscii() && raw[i + 2].isHexDigitAscii()) {
-            bytes.write(raw.substring(i + 1, i + 3).toInt(16))
-            i += 3
-            continue
-        }
-        if (bytes.size() > 0) { out.append(bytes.toString(StandardCharsets.UTF_8)); bytes.reset() }
-        out.append(if (c == '+') ' ' else c)
-        i++
-    }
-    if (bytes.size() > 0) out.append(bytes.toString(StandardCharsets.UTF_8))
-    return out.toString()
-}
-
-private fun Char.isHexDigitAscii(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
-
-/**
- * GENERATED — parse the bracketed-qs FR-009 filter grammar from the raw query
- * string. Returns either a list of validated predicates or one of
- * the cross-port error envelope keys ({@code invalid_filter_field /
- * invalid_filter_op / invalid_filter_value / filter.in_too_large}) plus the
- * field each one is about.
- */
-private fun parseAuthLineFilter(rawQuery: String?): AuthLineFilterResult {
-    val out = mutableListOf<AuthLineFilterPredicate>()
-    for (pair in rawQuery.orEmpty().split('&')) {
-        if (pair.isEmpty()) continue
-        val eq = pair.indexOf('=')
-        val rawKey = decodeQueryComponent(if (eq < 0) pair else pair.substring(0, eq))
-        val value = decodeQueryComponent(if (eq < 0) "" else pair.substring(eq + 1))
-        if (!rawKey.startsWith("filter[")) continue
-        val firstClose = rawKey.indexOf(']', 7)
-        if (firstClose < 0) continue
-        val field = rawKey.substring(7, firstClose)
-        val rest = firstClose + 1
-        val op: String = when {
-            rest >= rawKey.length -> "eq"
-            rawKey[rest] == '[' -> {
-                val secondClose = rawKey.indexOf(']', rest + 1)
-                if (secondClose < 0) continue
-                rawKey.substring(rest + 1, secondClose)
-            }
-            else -> continue
-        }
-        if (field !in AuthLineFilterAllowlist.FIELDS) return AuthLineFilterResult(emptyList(), "invalid_filter_field", field)
-        val ops = AuthLineFilterAllowlist.OPS_BY_FIELD[field]
-        if (ops == null || op !in ops) return AuthLineFilterResult(emptyList(), "invalid_filter_op", field)
-        val coerced = coerceAuthLineValue(field, op, value)
-            ?: return AuthLineFilterResult(emptyList(), "invalid_filter_value", field)
-        val coercedValue = coerced.value
-        if (op == "in" && coercedValue is List<*> && coercedValue.size > MAX_IN_LIST) {
-            return AuthLineFilterResult(emptyList(), "filter.in_too_large", field)
-        }
-        out.add(AuthLineFilterPredicate(field, op, coercedValue))
-    }
-    return AuthLineFilterResult(out, null)
-}
-
-/** Box result: null = invalid; Box(value) = coerced. Distinguishes failure from a legitimate null. */
-private data class AuthLineCoercedValue(val value: Any?)
-
-private fun coerceAuthLineValue(field: String, op: String, raw: String): AuthLineCoercedValue? {
-    if (op == "isNull") return when (raw) {
-        "true" -> AuthLineCoercedValue(true)
-        "false" -> AuthLineCoercedValue(false)
-        else -> null
-    }
-    return when (field) {
-        "id" -> coerceAuthLineLong(op, raw)
-        "label" -> if (op == "in") AuthLineCoercedValue(raw.split(",").map { it.trim() }) else AuthLineCoercedValue(raw)
-        else -> null
-    }
-}
-
-private fun coerceAuthLineLong(op: String, raw: String): AuthLineCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Long.parseLong(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthLineCoercedValue(list)
-    }
-    return AuthLineCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthLineInt(op: String, raw: String): AuthLineCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Integer.parseInt(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthLineCoercedValue(list)
-    }
-    return AuthLineCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthLineDouble(op: String, raw: String): AuthLineCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Double.parseDouble(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthLineCoercedValue(list)
-    }
-    return AuthLineCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthLineDate(op: String, raw: String): AuthLineCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { LocalDate.parse(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthLineCoercedValue(list)
-    }
-    return AuthLineCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthLineTime(op: String, raw: String): AuthLineCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { LocalTime.parse(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthLineCoercedValue(list)
-    }
-    return AuthLineCoercedValue(parse(raw) ?: return null)
-}
-
-private val AuthLineTimestampFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
-
-private fun coerceAuthLineTimestamp(op: String, raw: String): AuthLineCoercedValue? {
-    val parse: (String) -> LocalDateTime? = { s -> runCatching { LocalDateTime.parse(s, AuthLineTimestampFmt) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthLineCoercedValue(list)
-    }
-    return AuthLineCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthLineBoolean(op: String, raw: String): AuthLineCoercedValue? {
-    val parse: (String) -> Boolean? = { s -> when (s) { "true" -> true; "false" -> false; else -> null } }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthLineCoercedValue(list)
-    }
-    return AuthLineCoercedValue(parse(raw) ?: return null)
-}
-
-/**
- * GENERATED — fold a list of validated predicates into an Exposed
- * {@code Op<Boolean>}, AND-combining each predicate's column-op-value triple
- * against AuthLineTable. Returns null when [predicates] is empty so the
- * caller can elide the WHERE clause entirely.
- */
+/** GENERATED — one parsed filter leaf as an Exposed {@code Op<Boolean>} against AuthLineTable. */
 @Suppress("UNCHECKED_CAST")
-private fun AuthLineWhereOp(predicates: List<AuthLineFilterPredicate>): Op<Boolean>? {
-    if (predicates.isEmpty()) return null
+private fun AuthLineLeafOp(leaf: FilterLeaf): Op<Boolean> {
+    val value: Any = if (leaf.op == "isNull") leaf.value else when (leaf.field) {
+        "id" -> leaf.operand { (it as Number).toLong() }
+        else -> leaf.value
+    }
+    val p = AuthLineFilterPredicate(leaf.field, leaf.op, value)
     return with(SqlExpressionBuilder) {
-        var combined: Op<Boolean>? = null
-        for (p in predicates) {
-            val op: Op<Boolean> = when (p.field) {
-                "id" -> when (p.op) {
-                    "eq" -> AuthLineTable.id eq (p.value as Long)
-                    "ne" -> AuthLineTable.id neq (p.value as Long)
-                    "gt" -> AuthLineTable.id greater (p.value as Long)
-                    "gte" -> AuthLineTable.id greaterEq (p.value as Long)
-                    "lt" -> AuthLineTable.id less (p.value as Long)
-                    "lte" -> AuthLineTable.id lessEq (p.value as Long)
-                    "in" -> AuthLineTable.id inList (p.value as List<Long>)
-                    "isNull" -> if (p.value as Boolean) AuthLineTable.id.isNull() else AuthLineTable.id.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for id: " + p.op)
-                }
-                "label" -> when (p.op) {
-                    "eq" -> AuthLineTable.label eq (p.value as String)
-                    "ne" -> AuthLineTable.label neq (p.value as String)
-                    "in" -> AuthLineTable.label inList (p.value as List<String>)
-                    "like" -> AuthLineTable.label like (p.value as String)
-                    "isNull" -> if (p.value as Boolean) AuthLineTable.label.isNull() else AuthLineTable.label.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for label: " + p.op)
-                }
-                else -> continue
+        when (p.field) {
+            "id" -> when (p.op) {
+                "eq" -> AuthLineTable.id eq (p.value as Long)
+                "ne" -> AuthLineTable.id neq (p.value as Long)
+                "gt" -> AuthLineTable.id greater (p.value as Long)
+                "gte" -> AuthLineTable.id greaterEq (p.value as Long)
+                "lt" -> AuthLineTable.id less (p.value as Long)
+                "lte" -> AuthLineTable.id lessEq (p.value as Long)
+                "in" -> AuthLineTable.id inList (p.value as List<Long>)
+                "isNull" -> if (p.value as Boolean) AuthLineTable.id.isNull() else AuthLineTable.id.isNotNull()
+                else -> throw IllegalStateException("unsupported op for id: " + p.op)
             }
-            combined = combined?.and(op) ?: op
+            "label" -> when (p.op) {
+                "eq" -> AuthLineTable.label eq (p.value as String)
+                "ne" -> AuthLineTable.label neq (p.value as String)
+                "in" -> AuthLineTable.label inList (p.value as List<String>)
+                "like" -> AuthLineTable.label like (p.value as String)
+                "isNull" -> if (p.value as Boolean) AuthLineTable.label.isNull() else AuthLineTable.label.isNotNull()
+                else -> throw IllegalStateException("unsupported op for label: " + p.op)
+            }
+            else -> throw IllegalStateException("AuthLine: filter field has no column (generator drift): " + p.field)
         }
-        combined
     }
 }
+
+/** GENERATED — the text columns `?search=` reads. */
+private val AuthLineSearchColumns: Map<String, Column<*>> = mapOf("label" to AuthLineTable.label)
 
 /** GENERATED — map an Exposed ResultRow to the AuthLine data class. */
 private fun rowToAuthLine(row: ResultRow): AuthLine = AuthLine(
@@ -296,35 +102,19 @@ private fun rowToAuthLine(row: ResultRow): AuthLine = AuthLine(
 class AuthLineController(private val objectMapper: ObjectMapper, private val validator: Validator) {
     @GetMapping
     fun list(
-        @RequestParam(required = false) limit: Int?,
-        @RequestParam(required = false) offset: Int?,
-        @RequestParam(required = false) sort: String?,
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
-        // FR-009 filter operators — short-circuit 400 on invalid field/op/value.
-        val filterResult = parseAuthLineFilter(request.queryString)
-        if (filterResult.error != null) {
-            return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
-        }
-        val parsedSort = if (sort == null) null else parseAuthLineSort(sort)
-            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        val parsed = ListQueryParser.parse(request.queryString, AuthLineFilterAllowlist.RULES, AuthLineFilterAllowlist.SORT, AuthLineFilterAllowlist.FIELD_NAMES)
+        if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
+        val listQuery = parsed.query
+        if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
         return transaction {
-            val whereOp = AuthLineWhereOp(filterResult.predicates)
-            var q = if (whereOp != null) AuthLineTable.selectAll().where { whereOp } else AuthLineTable.selectAll()
-            if (parsedSort != null) {
-                val (field, dir) = parsedSort
-                q = q.orderBy(when (field) {
-                    "id" -> AuthLineTable.id
-                    "label" -> AuthLineTable.label
-                    else -> error("AuthLine: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
+            val where = listWhere(listQuery, AuthLineSearchColumns, ::AuthLineLeafOp)
+            var q = if (where != null) AuthLineTable.selectAll().where { where } else AuthLineTable.selectAll()
             val total: Long = if (withCount == 1) q.count() else -1L
-            val effectiveLimit = limit ?: 50
-            val effectiveOffset = (offset ?: 0).toLong()
+            val effectiveLimit = listQuery.limit?.toInt() ?: 50
+            val effectiveOffset = listQuery.offset ?: 0L
             val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToAuthLine(it) }
             if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
             else ResponseEntity.ok(rows as Any)
@@ -403,8 +193,18 @@ class AuthLineController(private val objectMapper: ObjectMapper, private val val
 
     /** A request body that cannot be read is a client error naming the field, not a 500. */
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException::class)
-    fun handleUnreadableBody(e: org.springframework.http.converter.HttpMessageNotReadableException): ResponseEntity<Any> =
-        ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
+    fun handleUnreadableBody(e: org.springframework.http.converter.HttpMessageNotReadableException): ResponseEntity<Any> {
+        // Text that is not JSON at all names no field: the cross-port `invalid_json`.
+        val causes = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }.take(8)
+        if (causes.any { it is com.fasterxml.jackson.core.JsonParseException }) return ResponseEntity.badRequest().body(mapOf("error" to "invalid_json") as Any)
+        return ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException::class)
+    fun handleInvalidId(e: org.springframework.web.method.annotation.MethodArgumentTypeMismatchException): ResponseEntity<Any> {
+        if (e.name != "id") throw e
+        return ResponseEntity.badRequest().body(mapOf("error" to "invalid_id") as Any)
+    }
 
     /**
      * A database constraint violation is a CLIENT error, not a 500: the

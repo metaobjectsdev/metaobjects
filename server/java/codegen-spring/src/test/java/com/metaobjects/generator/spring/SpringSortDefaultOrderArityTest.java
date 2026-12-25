@@ -158,15 +158,17 @@ public class SpringSortDefaultOrderArityTest extends SharedRegistryTestBase {
         assertEquals("the inherited createdAt declares desc", "desc", emitted.get("createdAt"));
     }
 
-    /** The single emitted {@code SORT_DEFAULT_ORDER} declaration line, verbatim. */
+    /** The emitted {@code Map.ofEntries(...)} default-order argument inside {@code LIST_RULES}, wrapped as a field declaration. */
     private static String sortDefaultOrderDeclaration(String controllerSrc) {
         for (String line : controllerSrc.split("\n")) {
-            if (line.trim().startsWith("private static final Map<String, String> SORT_DEFAULT_ORDER")) {
-                return line.trim();
+            String trimmed = line.trim();
+            if (trimmed.startsWith("Map.ofEntries(") && trimmed.endsWith("));")) {
+                String expr = trimmed.substring(0, trimmed.length() - 2);
+                return "private static final Map<String, String> SORT_DEFAULT_ORDER = " + expr + ";";
             }
         }
         throw new AssertionError(
-            "no SORT_DEFAULT_ORDER declaration in generated controller:\n" + controllerSrc);
+            "no Map.ofEntries(...) default-order map in generated controller:\n" + controllerSrc);
     }
 
     /**

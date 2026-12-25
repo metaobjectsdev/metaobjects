@@ -297,15 +297,10 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
         }
 
         /**
-         * The sortable fields of [entity], in declaration order: `@sortable: true`, or no `@sortable`
-         * and `@filterable: true`. Never a credential, an array, or a field with no scalar column.
-         * The controller's ORDER BY arms and the generated `SORT` rules both come from here.
+         * The sortable fields of [entity], in declaration order. Delegates to [KotlinGenUtil.sortableFields].
          */
         fun sortableFields(entity: MetaObject, credentials: Collection<String>): List<MetaField<*>> =
-            KotlinGenUtil.columnFields(entity).filter { f ->
-                f !is ObjectField && f !is MapField && !f.isArrayType && !KotlinTypeMapper.isJsonbOpenBag(f) &&
-                    f.name !in credentials && (flag(f, MetaField.ATTR_SORTABLE) ?: isFilterable(f))
-            }
+            KotlinGenUtil.sortableFields(entity, credentials)
 
         /** True iff `field` carries `@filterable: true` as a metadata attribute. */
         private fun isFilterable(field: MetaField<*>): Boolean = flag(field, ATTR_FILTERABLE) == true

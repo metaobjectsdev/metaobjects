@@ -1,5 +1,7 @@
 package com.metaobjects.generator.kotlin
 
+import com.metaobjects.generator.kotlin.ExposedApi
+import com.metaobjects.generator.kotlin.ExposedImports
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
 import com.metaobjects.generator.util.GeneratedFileWriter
 import java.nio.file.Path

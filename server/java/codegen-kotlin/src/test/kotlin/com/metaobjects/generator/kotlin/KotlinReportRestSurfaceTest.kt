@@ -207,12 +207,13 @@ class KotlinReportRestSurfaceTest {
             val files = saleTotalsFiles(json)
             val allowlist = files.getValue("acme/shop/SaleTotalsFilterAllowlist.kt")
             val controller = files.getValue("acme/shop/SaleTotalsController.kt")
-            assertFalse("\"$name\"" in allowlist, "$shape in allowlist:\n$allowlist")
+            val allowSection = allowlist.substringBefore("val FIELD_NAMES:")
+            assertFalse("\"$name\"" in allowSection, "$shape in allowlist:\n$allowlist")
             // The row is still read from the table; only the filter and sort surface must not name it.
             assertFalse("\"$name\" ->" in controller, "$shape has a filter arm:\n$controller")
             assertFalse("SaleTotalsTable.$name greater" in controller || "SaleTotalsTable.$name eq" in controller, controller)
             assertFalse("SaleTotalsTable.$name to dir" in controller, "$shape is orderable:\n$controller")
-            assertFalse("\"$name\"" in controller.substringAfter("SortAllowlist").substringBefore(")"), "$shape sortable")
+            assertFalse("\"$name\"" in allowlist.substringAfter("val SORT:").substringBefore("val FIELD_NAMES:"), "$shape sortable")
         }
     }
 
@@ -276,27 +277,14 @@ class KotlinReportRestSurfaceTest {
 
     @Test
     fun `every derived field with a filter band is in the allowlist, with its subtype's operators`() {
-        assertEquals(
-            """
-            |package acme.shop
-            |
-            |/**
-            | * GENERATED — per-entity FR-009 filter allowlist for StoreTotals.
-            | * FIELDS lists the filterable field names; OPS_BY_FIELD constrains the
-            | * operator vocabulary for each field by its subtype.
-            | */
-            |object StoreTotalsFilterAllowlist {
-            |    val FIELDS: Set<String> = setOf("purchases", "buyers", "revenue")
-            |
-            |    val OPS_BY_FIELD: Map<String, Set<String>> = mapOf(
-            |        "purchases" to setOf("eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"),
-            |        "buyers" to setOf("eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"),
-            |        "revenue" to setOf("eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"),
-            |    )
-            |}
-            |""".trimMargin(),
-            emit(withModel()).getValue("acme/shop/StoreTotalsFilterAllowlist.kt"),
-        )
+        val src = emit(withModel()).getValue("acme/shop/StoreTotalsFilterAllowlist.kt")
+        assertTrue("val FIELDS: Set<String> = setOf(\"purchases\", \"buyers\", \"revenue\")" in src, src)
+        assertTrue("\"purchases\" to setOf(\"eq\", \"ne\", \"gt\", \"gte\", \"lt\", \"lte\", \"in\", \"isNull\")" in src, src)
+        assertTrue("\"buyers\" to setOf(\"eq\", \"ne\", \"gt\", \"gte\", \"lt\", \"lte\", \"in\", \"isNull\")" in src, src)
+        assertTrue("\"revenue\" to setOf(\"eq\", \"ne\", \"gt\", \"gte\", \"lt\", \"lte\", \"in\", \"isNull\")" in src, src)
+        assertTrue("\"purchases\" to ListSortRule()" in src, src)
+        assertTrue("\"buyers\" to ListSortRule()" in src, src)
+        assertTrue("\"revenue\" to ListSortRule()" in src, src)
     }
 
     @Test
@@ -322,12 +310,12 @@ class KotlinReportRestSurfaceTest {
         // Reads the generated table object into the generated row, through the allowlist.
         assertTrue("private fun rowToStoreTotals(row: ResultRow): StoreTotals = StoreTotals(" in src, src)
         assertTrue("    revenue = row[StoreTotalsTable.revenue],\n" in src, src)
-        assertTrue("StoreTotalsFilterAllowlist.FIELDS" in src, src)
+        assertTrue("StoreTotalsFilterAllowlist.RULES" in src, src)
+        assertTrue("StoreTotalsFilterAllowlist.SORT" in src, src)
         // Every derived field is sortable.
-        assertTrue(
-            "private val StoreTotalsSortAllowlist = setOf(\n    \"purchases\",\n    \"buyers\",\n    \"revenue\",\n)" in src,
-            src,
-        )
+        assertTrue("\"purchases\" -> StoreTotalsTable.purchases" in src, src)
+        assertTrue("\"buyers\" -> StoreTotalsTable.buyers" in src, src)
+        assertTrue("\"revenue\" -> StoreTotalsTable.revenue" in src, src)
         // No write path, and the prose names what it is.
         for (write in listOf(".insert", ".update", "deleteWhere", "RequestBody", "Validator")) {
             assertFalse(write in src, "$write in:\n$src")
@@ -368,12 +356,13 @@ class KotlinReportRestSurfaceTest {
     @Test
     fun `a decimal and a float filter value are coerced to the column's own type`() {
         // The dispatch arm casts to the column type, so a Double would be a ClassCastException.
-        val src = saleTotalsFiles(saleTotals()).getValue("acme/shop/SaleTotalsController.kt")
-        assertTrue("        \"heaviest\" -> coerceSaleTotalsDecimal(op, raw)\n" in src, src)
-        assertTrue("        \"avgWeight\" -> coerceSaleTotalsDecimal(op, raw)\n" in src, src)
-        assertTrue("        \"topScore\" -> coerceSaleTotalsFloat(op, raw)\n" in src, src)
-        assertTrue("runCatching { MetaDecimalWire.parseFilterOperand(s) }" in src, src)
-        assertTrue("runCatching { java.lang.Float.parseFloat(s) }" in src, src)
+        val files = saleTotalsFiles(saleTotals())
+        val allowlist = files.getValue("acme/shop/SaleTotalsFilterAllowlist.kt")
+        assertTrue("\"heaviest\" to ListFilterRule(ListValueKind.NUMBER" in allowlist && "format = \"decimal\"" in allowlist, allowlist)
+        val src = files.getValue("acme/shop/SaleTotalsController.kt")
+        assertTrue("\"heaviest\" -> leaf.operand { BigDecimal(it as String) }" in src, src)
+        assertTrue("\"avgWeight\" -> leaf.operand { BigDecimal(it as String) }" in src, src)
+        assertTrue("\"topScore\" -> leaf.operand { (it as Number).toFloat() }" in src, src)
         assertTrue("\"gt\" -> SaleTotalsTable.avgWeight greater (p.value as BigDecimal)" in src, src)
     }
 

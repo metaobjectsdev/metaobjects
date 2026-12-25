@@ -7,6 +7,7 @@ package com.metaobjects.generator.spring;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.SpringGeneratorSupport;
 import com.metaobjects.generator.spring.SpringNaming;
+import com.metaobjects.generator.spring.SpringTypeMapper;
 import com.metaobjects.generator.spring.TphPlan;
 
 import static com.metaobjects.generator.spring.SpringNaming.firstRdbSource;

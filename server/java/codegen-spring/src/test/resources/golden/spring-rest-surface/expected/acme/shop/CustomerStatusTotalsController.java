@@ -1,8 +1,8 @@
 package acme.shop;
 
-import com.metaobjects.generator.spring.runtime.FilterParseResult;
-import com.metaobjects.generator.spring.runtime.FilterParser;
-import com.metaobjects.generator.spring.runtime.FilterPredicate;
+import com.metaobjects.generator.spring.runtime.ListQuery;
+import com.metaobjects.generator.spring.runtime.ListQueryParser;
+import com.metaobjects.generator.spring.runtime.ListQueryRules;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
@@ -35,9 +35,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/customer_status_totals")
 public class CustomerStatusTotalsController {
-    private static final Set<String> SORT_ALLOWLIST = Set.of("status", "customers", "activeCustomers");
-
-    private static final Map<String, String> SORT_DEFAULT_ORDER = Map.ofEntries();
+    private static final ListQueryRules LIST_RULES = CustomerStatusTotalsFilterAllowlist.RULES.withSorts(
+            List.of("status", "customers", "activeCustomers"),
+            Map.ofEntries());
 
     private final CustomerStatusTotalsRepository repository;
 
@@ -49,7 +49,6 @@ public class CustomerStatusTotalsController {
     public ResponseEntity<?> list(
             @RequestParam(required = false) String limit,
             @RequestParam(required = false) String offset,
-            @RequestParam(required = false) String sort,
             @RequestParam(required = false, name = "withCount") Integer withCount,
             HttpServletRequest request) {
         final int maxRows = 10000;
@@ -72,25 +71,17 @@ public class CustomerStatusTotalsController {
             }
             actualOffset = (int) Math.min(parsed, Integer.MAX_VALUE);
         }
-        CustomerStatusTotalsRepository.SortClause sortClause = null;
-        if (sort != null) {
-            sortClause = parseSort(sort);
-            if (sortClause == null) {
-                return ResponseEntity.badRequest().body(Map.of("error", "invalid_sort", "field", sort.split(":", 2)[0]));
-            }
+        ListQueryParser.Result parsed = ListQueryParser.parseWithoutPage(request.getQueryString(), LIST_RULES);
+        if (parsed.error() != null) {
+            return ResponseEntity.badRequest().body(parsed.error());
         }
-        FilterParseResult filter = FilterParser.parse(
-                request.getQueryString(), CustomerStatusTotalsFilterAllowlist.FIELDS, CustomerStatusTotalsFilterAllowlist.OPS_BY_FIELD, CustomerStatusTotalsFilterAllowlist.DECIMAL_FIELDS, CustomerStatusTotalsFilterAllowlist.DURATION_FIELDS);
-        if (filter.error() != null) {
-            return ResponseEntity.badRequest().body(Map.of("error", filter.error(), "field", filter.field()));
-        }
-        List<FilterPredicate> filters = filter.predicates();
-        List<CustomerStatusTotalsDto> rows = repository.list(requestedLimit != null ? requestedLimit : maxRows + 1, actualOffset, sortClause, filters);
+        ListQuery query = parsed.query().page(requestedLimit != null ? requestedLimit : maxRows + 1, actualOffset);
+        List<CustomerStatusTotalsDto> rows = repository.list(query);
         if (requestedLimit == null && rows.size() > maxRows) {
             return ResponseEntity.badRequest().body(Map.of("error", "report_too_large", "maxRows", maxRows));
         }
         if (withCount != null && withCount == 1) {
-            long total = repository.count(filters);
+            long total = repository.count(query);
             return ResponseEntity.ok(Map.of("rows", rows, "total", total));
         }
         return ResponseEntity.ok(rows);
@@ -115,14 +106,5 @@ public class CustomerStatusTotalsController {
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
                 .body(Map.of("error", "method_not_allowed",
                         "message", verb + " is not supported on a report (read-only)."));
-    }
-
-    private static CustomerStatusTotalsRepository.SortClause parseSort(String raw) {
-        String[] parts = raw.split(":", 2);
-        if (parts.length == 0 || parts[0].isEmpty() || !SORT_ALLOWLIST.contains(parts[0])) return null;
-        String dir = parts.length == 2 ? parts[1].toLowerCase()
-            : SORT_DEFAULT_ORDER.getOrDefault(parts[0], "asc");
-        if (!dir.equals("asc") && !dir.equals("desc")) return null;
-        return new CustomerStatusTotalsRepository.SortClause(parts[0], dir);
     }
 }

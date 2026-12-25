@@ -183,17 +183,14 @@ public class SpringControllerGeneratorTest extends SharedRegistryTestBase {
         String src = Files.readString(outDir.resolve("acme/blog/AuthorController.java"));
         // Static private allowlist as Set.of(...) — keeps the allowlist a compile-time
         // constant so an unknown sort field can never reach the repository.
-        assertTrue("expected private static SORT_ALLOWLIST; saw:\n" + src,
-            src.contains("private static final Set<String> SORT_ALLOWLIST = Set.of("));
-        // All four scalar fields in the Author fixture appear in the allowlist.
+        assertTrue("expected private static LIST_RULES; saw:\n" + src,
+            src.contains("private static final ListQueryRules LIST_RULES = AuthorFilterAllowlist.RULES.withSorts("));
+        // All four scalar fields in the Author fixture appear in the sort allowlist.
         assertTrue("expected all four scalar fields in the sort allowlist; saw:\n" + src,
             src.contains("\"id\"") && src.contains("\"name\"")
                 && src.contains("\"bio\"") && src.contains("\"createdAt\""));
-        // The 400 envelope for invalid sort is `{ "error": "invalid_sort", "field": <name> }` —
-        // `field` names the rejected sort field, required on every cross-port filter/sort
-        // envelope (docs/features/api-contract.md, "Error response").
-        assertTrue("expected invalid_sort 400 envelope naming the field; saw:\n" + src,
-            src.contains("Map.of(\"error\", \"invalid_sort\", \"field\", sort.split(\":\", 2)[0])"));
+        assertTrue("expected ListQueryParser error body returned on 400; saw:\n" + src,
+            src.contains("parsed.error()"));
     }
 
     @Test
@@ -219,21 +216,15 @@ public class SpringControllerGeneratorTest extends SharedRegistryTestBase {
         assertTrue("expected HttpServletRequest arg on list(); saw:\n" + src,
             src.contains("HttpServletRequest request"));
         // FilterParser must be called with the entity's allowlist.
-        assertTrue("expected FilterParser.parse(...) call against AuthorFilterAllowlist; saw:\n" + src,
-            src.contains("FilterParser.parse(")
-                && src.contains("AuthorFilterAllowlist.FIELDS")
-                && src.contains("AuthorFilterAllowlist.OPS_BY_FIELD"));
-        // 400 envelope on parse failure mirrors the cross-port shape — including
-        // `field`, which every filter envelope carries so a caller sending several
-        // filters knows which one was rejected.
-        assertTrue("expected invalid_filter_* 400 envelope on parse failure; saw:\n" + src,
-            src.contains("Map.of(\"error\", filter.error(), \"field\", filter.field())"));
-        // Predicates must flow into BOTH list + count repository calls (the count
-        // path is what powers ?withCount=1; same filter must apply to both).
-        assertTrue("expected predicates passed into repository.list; saw:\n" + src,
-            src.contains("repository.list(actualLimit, actualOffset, sortClause, filters)"));
-        assertTrue("expected predicates passed into repository.count; saw:\n" + src,
-            src.contains("repository.count(filters)"));
+        assertTrue("expected ListQueryParser.parse(...) call against LIST_RULES; saw:\n" + src,
+            src.contains("ListQueryParser.parse(")
+                && src.contains("AuthorFilterAllowlist.RULES"));
+        assertTrue("expected parsed.error() returned on 400; saw:\n" + src,
+            src.contains("return ResponseEntity.badRequest().body(parsed.error());"));
+        assertTrue("expected ListQuery passed into repository.list; saw:\n" + src,
+            src.contains("repository.list(query)"));
+        assertTrue("expected ListQuery passed into repository.count; saw:\n" + src,
+            src.contains("repository.count(query)"));
     }
 
     @Test
