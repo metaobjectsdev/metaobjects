@@ -195,7 +195,7 @@ describe("unconsumed generator categories", () => {
     await capture(() => genCommand([], root));
     writeFileSync(
       join(root, "src", "app.ts"),
-      `import s from "next/src";\nexport const alias = { "@": "./src" };\nexport const files = ["src"];\nexport const route = "./src/[id]/page.tsx";\nexport const bold = "**";\n`,
+      `import s from "next/src";\nexport const alias = { "@": "./src" };\nexport const files = ["src"];\nexport const route = "./src/[id]/page.tsx";\nexport const bold = "**";\nexport const jsdoc = ["/**", "/*"];\n`,
     );
     const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
     expect(rows.map((r) => r.construct)).toContain("extra");
@@ -323,8 +323,10 @@ describe("unconsumed generator categories", () => {
       "./src/**/@types/*.ts",
       "Usage: foo [options] <file/dir> --flag=*",
       "Are you sure? / yes (y)",
+      "/^[0-9a-f]{8}-[0-9a-f]{4}$/",
     ];
     writeFileSync(join(root, "src", "app.ts"), `export const strings = ${JSON.stringify(strings)};\n`);
+    writeFileSync(join(root, "src", "quote.ts"), "export const quote = (raw: string) => `'${raw.replace(/'/g, \"''\")}'`;\n");
     const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
     expect(rows.map((r) => r.construct)).toContain("extra");
     const { out } = await capture(() => verifyCommand(RENDER, root));

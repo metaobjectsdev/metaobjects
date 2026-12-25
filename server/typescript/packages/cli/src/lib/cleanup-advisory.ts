@@ -297,8 +297,9 @@ const REAL_GLOB_TAIL = /[*?{]|[!+@]\(|\([^()]*\|/;
  *  above the project root (which would enclose the whole repository unintentionally). */
 const ONLY_PARENTS = /^\.\.(?:\/\.\.)*$/;
 
-/** True when `s` has whitespace outside `{...}`, `(...)` and `[...]`, as prose does. */
-function hasOuterWhitespace(s: string): boolean {
+/** True when `s` has whitespace outside `{...}`, `(...)` and `[...]`, as prose does, or leaves
+ *  one of them open, as a fragment of code does. */
+function isProseOrCode(s: string): boolean {
   let brace = 0;
   let paren = 0;
   let bracket = 0;
@@ -311,7 +312,7 @@ function hasOuterWhitespace(s: string): boolean {
     else if (c === "]" && bracket > 0) bracket--;
     else if (/\s/.test(c) && brace === 0 && paren === 0 && bracket === 0) return true;
   }
-  return false;
+  return brace + paren + bracket > 0;
 }
 
 /** A matcher for the part of a glob after its fixed directory; undefined when unread syntax. */
@@ -393,9 +394,9 @@ class GeneratedIndex {
       }
       return { hits };
     }
-    // A glob with no directory prefix needs a `/` (e.g. `**/*.ts`, not bare `"*"` or `"**"`).
-    if (v === "" && !path.includes("/")) return { hits };
+    // A glob with no directory prefix needs a `/` after its first wildcard (e.g. `**/*.ts`, not `"**"` or `"/**"`).
     const rest = path.slice(cut);
+    if (v === "" && !rest.includes("/")) return { hits };
     const match = globMatcher(rest);
     const roots = parentOnly
       ? [resolve(fromDir, v)]
@@ -413,11 +414,11 @@ class GeneratedIndex {
         continue;
       }
       // Unreadable glob syntax (`!(...)`, `[a-z]`, nested braces, >64 brace alternatives): skip
-      // dynamic-route strings like `src/[id]/page.tsx` outside output dirs and prose with outer
-      // whitespace, and otherwise flag as unreadable whenever generated files exist within the
+      // dynamic-route strings like `src/[id]/page.tsx` outside output dirs, prose, code
+      // fragments and regular expressions (`/^`), and otherwise flag as unreadable whenever generated files exist within the
       // depth the pattern can reach.
       const deep = rest.includes("/") || rest.includes("**") || this.isOutput(abs);
-      if (!hasOuterWhitespace(rest) && (this.isOutput(abs) || REAL_GLOB_TAIL.test(rest)) && this.under(abs, deep).length > 0) {
+      if (!path.includes("/^") && !isProseOrCode(rest) && (this.isOutput(abs) || REAL_GLOB_TAIL.test(rest)) && this.under(abs, deep).length > 0) {
         unreadable = true;
       }
     }
