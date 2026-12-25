@@ -36,12 +36,21 @@ export interface ResolvedD1Config {
   wranglerConfigPath: string | undefined;
 }
 
+/** Where `databaseUrl` came from — printed by `status` and `apply-pending`. */
+export type DatabaseUrlSource = "--db" | "DATABASE_URL" | "migrate.databaseUrl";
+
 export interface ResolvedMigrateConfig {
   outDir: string;
+  /** Explicit `--out-dir` passed on the CLI (undefined when from config or default). */
+  cliOutDir?: string | undefined;
   databaseUrl: string | undefined;
+  /** Which of `--db`, `DATABASE_URL`, or `migrate.databaseUrl` supplied `databaseUrl`. */
+  databaseUrlSource?: DatabaseUrlSource | undefined;
   /** Postgres: an explicit scratch database URL (flag > `SHADOW_DATABASE_URL` > config). */
   shadowDatabaseUrl?: string | undefined;
   dialect: Dialect | undefined;
+  /** Explicit `--dialect` passed on the CLI (undefined when from config or inferred). */
+  cliDialect?: Dialect | undefined;
   /** Output-format adapter (#192): "default" homegrown layout, or "flyway" V__/U__. */
   format: MigrateFormat;
   onAmbiguous: "abort" | "rename" | "drop-add";
@@ -64,6 +73,8 @@ export interface ResolvedMigrateConfig {
   baseline: boolean;
   /** Replay committed migration files, no diff. */
   applyPending: boolean;
+  /** Read-only report of applied, pending, and ahead migrations. */
+  status: boolean;
   d1: ResolvedD1Config;
 }
 
@@ -135,12 +146,21 @@ export async function resolveMigrateConfig(
   const d1Block = cfgBlock.d1 ?? {};
 
   const envUrl = process.env.DATABASE_URL;
+  const databaseUrl = flags.db ?? envUrl ?? cfgBlock.databaseUrl ?? MIGRATE_DEFAULTS.databaseUrl;
+  const databaseUrlSource: DatabaseUrlSource | undefined =
+    flags.db !== undefined ? "--db"
+    : envUrl !== undefined ? "DATABASE_URL"
+    : cfgBlock.databaseUrl !== undefined ? "migrate.databaseUrl"
+    : undefined;
 
   return {
     outDir: flags.outDir ?? cfgBlock.outDir ?? MIGRATE_DEFAULTS.outDir,
-    databaseUrl: flags.db ?? envUrl ?? cfgBlock.databaseUrl ?? MIGRATE_DEFAULTS.databaseUrl,
+    cliOutDir: flags.outDir,
+    databaseUrl,
+    databaseUrlSource,
     shadowDatabaseUrl: flags.shadowDb ?? process.env.SHADOW_DATABASE_URL ?? cfgBlock.shadowDatabaseUrl,
     dialect: flags.dialect ?? cfgBlock.dialect ?? MIGRATE_DEFAULTS.dialect,
+    cliDialect: flags.dialect,
     format: flags.format ?? cfgBlock.format ?? MIGRATE_DEFAULTS.format,
     onAmbiguous: flags.onAmbiguous ?? cfgBlock.onAmbiguous ?? MIGRATE_DEFAULTS.onAmbiguous,
     renames: flags.renames,
@@ -155,6 +175,7 @@ export async function resolveMigrateConfig(
     fromDb: flags.fromDb,
     baseline: flags.baseline,
     applyPending: flags.applyPending,
+    status: flags.status,
     d1: {
       binding: flags.d1Binding ?? d1Block.binding,
       remote: flags.remote || (d1Block.remote ?? false),

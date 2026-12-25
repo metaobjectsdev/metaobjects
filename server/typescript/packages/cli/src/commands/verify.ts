@@ -210,7 +210,7 @@ const EMPTY_MIGRATE_FLAGS = {
   db: undefined, dialect: undefined, format: undefined, outDir: undefined, slug: undefined,
   allow: [], onAmbiguous: undefined, renames: [], dryRun: false, d1Binding: undefined, remote: false,
   apply: false, rollback: undefined, yes: false, fromDb: false, baseline: false,
-  applyPending: false,
+  applyPending: false, status: false,
 } as const satisfies MigrateFlags;
 
 /** Coerce a string-array attr (array, or a single string) into a string[]. */

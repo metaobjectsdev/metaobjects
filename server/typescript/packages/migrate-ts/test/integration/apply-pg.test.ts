@@ -155,4 +155,67 @@ realDescribe("applyPending — Postgres advisory lock + multi-tenant + rollback"
       await k.db.destroy();
     }
   });
+
+  test("dryRun writes nothing: creates neither custom schema nor ledger table, and reads existing ledger", async () => {
+    const customSchema = `mo_dry_ns_${suffix}`;
+    const ledger = { schema: customSchema, table: `mo_dry_${suffix}` };
+    const widgets = `dry_w_${suffix}`;
+    writeMig(migDir, "20260101000000-a", `CREATE TABLE "${widgets}" (id int primary key);`, `DROP TABLE "${widgets}";`);
+
+    const k = makeKysely();
+    try {
+      const dry1 = await applyPending(k.db, migDir, { dryRun: true, dialect: "postgres", ledger });
+      expect(dry1.pending).toEqual(["20260101000000-a"]);
+      expect(dry1.applied).toEqual([]);
+      expect(dry1.unknown).toEqual([]);
+
+      const schemaRow = await sql<{ c: number }>`
+        SELECT count(*)::int AS c FROM pg_catalog.pg_namespace WHERE nspname = ${customSchema}
+      `.execute(k.db);
+      expect(schemaRow.rows[0]?.c).toBe(0);
+
+      // Apply the first migration, add a second, and dry-run again: reads the existing ledger.
+      await applyPending(k.db, migDir, { dryRun: false, dialect: "postgres", ledger });
+      writeMig(migDir, "20260102000000-b", `ALTER TABLE "${widgets}" ADD COLUMN label text;`, `ALTER TABLE "${widgets}" DROP COLUMN label;`);
+      const dry2 = await applyPending(k.db, migDir, { dryRun: true, dialect: "postgres", ledger });
+      expect(dry2.pending).toEqual(["20260102000000-b"]);
+      expect(dry2.applied).toEqual([]);
+      expect(dry2.unknown).toEqual([]);
+    } finally {
+      await sql.raw(`DROP TABLE IF EXISTS "${widgets}"`).execute(k.db).catch(() => {});
+      await sql.raw(`DROP SCHEMA IF EXISTS "${customSchema}" CASCADE`).execute(k.db).catch(() => {});
+      await k.db.destroy();
+    }
+  });
+
+  test("reports unknown ledger migrations on ahead-only and behind+ahead runs", async () => {
+    const widgets = `unk_w_${suffix}`;
+    const extra = `unk_e_${suffix}`;
+    const ledger = { table: `mo_unk_${suffix}` };
+    writeMig(migDir, "20260101000000-a", `CREATE TABLE "${widgets}" (id int primary key);`, `DROP TABLE "${widgets}";`);
+    writeMig(migDir, "20260102000000-b", `ALTER TABLE "${widgets}" ADD COLUMN label text;`, `ALTER TABLE "${widgets}" DROP COLUMN label;`);
+
+    const k = makeKysely();
+    try {
+      await applyPending(k.db, migDir, { dryRun: false, dialect: "postgres", ledger });
+      // Remove 20260102000000-b from disk → database is ahead.
+      rmSync(join(migDir, "20260102000000-b"), { recursive: true, force: true });
+      const ahead = await applyPending(k.db, migDir, { dryRun: false, dialect: "postgres", ledger });
+      expect(ahead.pending).toEqual([]);
+      expect(ahead.applied).toEqual([]);
+      expect(ahead.unknown).toEqual(["20260102000000-b"]);
+
+      // Add a new pending migration while still missing b → behind and ahead.
+      writeMig(migDir, "20260103000000-c", `CREATE TABLE "${extra}" (id int primary key);`, `DROP TABLE "${extra}";`);
+      const both = await applyPending(k.db, migDir, { dryRun: false, dialect: "postgres", ledger });
+      expect(both.pending).toEqual(["20260103000000-c"]);
+      expect(both.applied).toEqual(["20260103000000-c"]);
+      expect(both.unknown).toEqual(["20260102000000-b"]);
+    } finally {
+      await sql.raw(`DROP TABLE IF EXISTS "${extra}"`).execute(k.db).catch(() => {});
+      await sql.raw(`DROP TABLE IF EXISTS "${widgets}"`).execute(k.db).catch(() => {});
+      await sql.raw(`DROP TABLE IF EXISTS "${ledger.table}"`).execute(k.db).catch(() => {});
+      await k.db.destroy();
+    }
+  });
 });
