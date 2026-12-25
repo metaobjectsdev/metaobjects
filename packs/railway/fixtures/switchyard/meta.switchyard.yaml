@@ -153,6 +153,7 @@ metadata:
                 - runtime.process:
                     name: worker
                     command: node dist/worker.js
+                    pausable: true
 
           - app.service:
               name: yard
@@ -190,6 +191,7 @@ metadata:
                 - runtime.process:
                     name: run
                     command: java -jar yard/build/yard.jar tidy
+                    pausable: true
                     restart: never
 
           - app.job:

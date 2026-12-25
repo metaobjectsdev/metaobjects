@@ -61,6 +61,10 @@ export { RELEASE_VARIABLES } from "@metaobjectsdev/pack-delivery";
 export const MIGRATE_NAMES_FILE = "migrate.names";
 /** In each release: the processes control.sh acts on, with their units and stop times. */
 export const PROCESSES_FILE = "processes";
+/** In a release with a process marked `@pausable`: the units a pause holds, one a line. */
+export const PAUSABLE_FILE = "pausable";
+/** In an app's directory on the host while it is paused, beside its releases: since when, by whom, and the units held. */
+export const PAUSED_FILE = "paused";
 
 /**
  * A resource kept on a host target (plan row HS3). `product` is the settings' (`resourceDefaults`,

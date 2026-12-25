@@ -50,7 +50,7 @@ them. To change a deployment, change those and run `meta gen`, never the generat
 
 ## Start, stop and look
 
-`bash deploy/railway/signals/control.sh <environment> start|stop|restart|status|logs [<service>] [--follow]`. `status` and `logs`
+`bash deploy/railway/signals/control.sh <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]`. `status` and `logs`
 only read. It exits 0 when the services run and are healthy or the word worked, 1 when not, 2 for wrong use.
 Its commands follow Railway's documentation and have not been tried on Railway: after `stop` and `start`,
 look at `status`. A push to a connected branch deploys a stopped service again.

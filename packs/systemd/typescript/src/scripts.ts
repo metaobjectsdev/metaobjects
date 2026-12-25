@@ -2,8 +2,8 @@
 // host, handed to bash over ssh by either). They are the same for every app: what differs is the
 // block of variables the tree writes above each. None copies into a directory a release runs from.
 // In these templates a shell `\${` is written with its backslash, and a bare one is this module's.
-import { CONTROL_LOG_LINES, CONTROL_ROWS_SH, STAYS_STOPPED } from "@metaobjectsdev/pack-delivery";
-import { BACKUP_SCRIPT, BUILD_INFO_FILE, ENV_FILE, HOST_LOCAL, MIGRATE_ENV_FILE, PROCESSES_FILE, RELEASE_DIR, RELEASE_FILE, STEADY_SECONDS } from "./constants.js";
+import { CONTROL_LOG_LINES, CONTROL_PAUSE_SH, CONTROL_ROWS_SH, NOTHING_PAUSABLE, STAYS_STOPPED } from "@metaobjectsdev/pack-delivery";
+import { BACKUP_SCRIPT, BUILD_INFO_FILE, ENV_FILE, HOST_LOCAL, MIGRATE_ENV_FILE, PAUSABLE_FILE, PAUSED_FILE, PROCESSES_FILE, RELEASE_DIR, RELEASE_FILE, STEADY_SECONDS } from "./constants.js";
 
 export const ROLLBACK_NOTE = "A rollback swaps code only: the database schema stays as the migration left it.";
 
@@ -167,6 +167,28 @@ releases="$dir/releases"
 
 release_at() { if [ -L "$dir/$1" ]; then basename "$(readlink "$dir/$1")"; fi; } # <current or previous>
 
+# ---- A pause: control.sh pause holds the units of the @pausable processes until control.sh resume ----
+# Its record lies beside the releases, so a deployment, a rollback and a reboot all keep it.
+record="$dir/${PAUSED_FILE}"
+
+${CONTROL_PAUSE_SH.join("\n")}
+
+# The units a release marks.
+marked() { # <release>
+  local file="$releases/$1/${RELEASE_DIR}/${PAUSABLE_FILE}"
+  [ ! -f "$file" ] || sed '/^#/d' "$file"
+}
+
+# The units held now: the ones the pause recorded, so that a release from before the mark holds them too, and the
+# ones this release marks. Nothing when there is no pause.
+held_units() { # <release>
+  [ -f "$record" ] || return 0
+  sed 1d "$record"
+  marked "$1"
+}
+
+is_held() { grep -Fxq -e "$1" <<<"$2"; } # <unit> <the held units>
+
 # Everything that can be known to be missing before a build starts.
 check() {
   local tool name file mode absent=()
@@ -196,7 +218,8 @@ check() {
 
 # Installs a release's units, points current at it and starts it; removes the units only the other release has.
 start_release() { # <release> <the release it replaces, or nothing>
-  local from="$releases/$1/${RELEASE_DIR}/units" other="$releases/$2/${RELEASE_DIR}/units" unit name
+  local from="$releases/$1/${RELEASE_DIR}/units" other="$releases/$2/${RELEASE_DIR}/units" unit name held left=()
+  held="$(held_units "$1")"
   touch "$releases/$1/${RELEASE_DIR}" || return 1
   mkdir -p "$units" || return 1
   for unit in "$from"/*; do install -m 644 "$unit" "$units/" || return 1; done
@@ -214,10 +237,17 @@ start_release() { # <release> <the release it replaces, or nothing>
   for unit in "$from"/*; do
     grep -q '^\[Install\]' "$unit" || continue # started by its timer, or by the migration step
     name="\${unit##*/}"
+    if is_held "$name" "$held"; then
+      # Stopped too: the release before may not have marked it, and so left it running.
+      systemctl disable --quiet --now "$name" || return 1
+      left+=("$name")
+      continue
+    fi
     systemctl reset-failed "$name" 2>/dev/null || true
     systemctl enable --quiet "$name" || return 1
     systemctl restart "$name" || return 1
   done
+  [ "\${#left[@]}" -eq 0 ] || say "paused $(since "$(head -n 1 "$record")"): \${left[*]} left stopped. To continue: bash control.sh resume"
 }
 
 # Prints the status a URL answers with: 000 when nothing answers.
@@ -253,9 +283,11 @@ wait_for() { # <unit> <seconds> <url or ->
 }
 
 healthy() { # <release>
-  local unit timeout url
+  local unit timeout url held
+  held="$(held_units "$1")"
   while read -r unit timeout url; do
     case "$unit" in "#"*) continue ;; esac
+    if is_held "$unit" "$held"; then continue; fi
     wait_for "$unit" "$timeout" "$url" || return 1
   done < "$releases/$1/${RELEASE_DIR}/health"
 }
@@ -381,9 +413,43 @@ processes() { # <one name, or nothing for all>
   [ "\${#names[@]}" -gt 0 ] || refuse "there is no process $1 here:$known"
 }
 
-# Prints one process as it is. Succeeds when it is running and healthy, or waits for its schedule.
+# The unit a boot starts for a process: its service, or a job's timer. Nothing for a job with no schedule.
+starter() { # <index>
+  case "\${kinds[$1]}" in
+    service) echo "\${bases[$1]}.service" ;;
+    timer) echo "\${bases[$1]}.timer" ;;
+  esac
+}
+
+# Prints a held process as it is. Succeeds when it is stopped, now and after a reboot.
+report_held() { # <index> <its unit>
+  local name="\${names[$1]}" base="\${bases[$1]}" state service detail
+  detail="$(since "$(head -n 1 "$record")")"
+  state="$(prop "$2" ActiveState)"
+  case "$state" in
+    inactive | failed) ;;
+    deactivating) row "$name" stopping "$detail"; return 1 ;;
+    *) row "$name" running "but the pause says stopped: bash control.sh pause holds it again"; return 1 ;;
+  esac
+  if systemctl is-enabled --quiet "$2" 2>/dev/null; then
+    row "$name" paused "$detail, but a reboot would start it: bash control.sh pause holds it again"
+    return 1
+  fi
+  if [ "\${kinds[$1]}" = timer ]; then
+    service="$(prop "$base.service" ActiveState)"
+    case "$service" in
+      activating) detail="a run started $(when "$(prop "$base.service" StateChangeTimestamp)") is still going" ;;
+      failed) row "$name" paused "$detail, and its last run failed"; return 1 ;;
+    esac
+  fi
+  row "$name" paused "$detail"
+}
+
+# Prints one process as it is. Succeeds when it is running and healthy, waits for its schedule, or is held by a pause.
 report() { # <index>
-  local name="\${names[$1]}" kind="\${kinds[$1]}" base="\${bases[$1]}" state since url code
+  local name="\${names[$1]}" kind="\${kinds[$1]}" base="\${bases[$1]}" state since url code unit
+  unit="$(starter "$1")"
+  if [ -n "$unit" ] && is_held "$unit" "$held"; then report_held "$1" "$unit"; return; fi
   state="$(prop "$base.service" ActiveState)"
   since="since $(when "$(prop "$base.service" StateChangeTimestamp)")"
   if [ "$state" = deactivating ]; then row "$name" stopping "$since"; return 1; fi
@@ -419,11 +485,11 @@ report() { # <index>
 }
 
 # Prints how a process that was told to stop ended.
-ended() { # <index> <the state it was in> <when it was told>
+ended() { # <index> <the state it was in> <when it was told> <stopped or paused>
   local base="\${bases[$1]}" at took status
   case "$2" in
     inactive | failed)
-      if [ "\${kinds[$1]}" = service ]; then row "\${names[$1]}" stopped "it was not running"; else row "\${names[$1]}" stopped "no run was in hand"; fi
+      if [ "\${kinds[$1]}" = service ]; then row "\${names[$1]}" "$4" "it was not running"; else row "\${names[$1]}" "$4" "no run was in hand"; fi
       return 0 ;;
   esac
   case "$(prop "$base.service" ActiveState)" in
@@ -436,21 +502,100 @@ ended() { # <index> <the state it was in> <when it was told>
   status="$(prop "$base.service" ExecMainStatus)"
   [ "$(prop "$base.service" ExecMainCode)" = 1 ] || status=$((128 + status))
   [ "$(prop "$base.service" Result)" != timeout ] || status=137
-  row "\${names[$1]}" stopped "$(ending "$took" "$status" "\${limits[$1]}")"
+  row "\${names[$1]}" "$4" "$(ending "$took" "$status" "\${limits[$1]}")"
 }
 
+# Starts units, now and at every boot, and waits until each service among them is healthy.
+bring_up() { # <start or restart> <unit>...
+  local word="$1" code=0 unit seconds url
+  shift
+  systemctl reset-failed "$@" 2>/dev/null || true
+  systemctl enable --quiet "$@" || code=1
+  systemctl "$word" "$@" || code=1
+  while read -r unit seconds url; do
+    case " $* " in *" $unit "*) wait_for "$unit" "$seconds" "$url" || code=1 ;; esac
+  done < "$dir/current/${RELEASE_DIR}/health"
+  return "$code"
+}
+
+footer() { [ ! -f "$record" ] || echo "Paused $(since "$(head -n 1 "$record")"). To continue: bash control.sh resume"; }
+
+# Stops the @pausable processes and keeps them stopped. A pause already there is kept as it was, and holds again
+# what was started in spite of it.
+pause() {
+  local i unit code=0 began holding=() units=() services=() was=()
+  if [ -f "$record" ]; then
+    echo "already paused $(since "$(head -n 1 "$record")")"
+  else
+    held="$(marked "$(release_at current)")"
+    if [ -z "$held" ]; then
+      [ -f "$dir/current/${RELEASE_DIR}/${PAUSABLE_FILE}" ] || refuse "${NOTHING_PAUSABLE}"
+      refuse "nothing starts \${names[0]} on a schedule, so pause has nothing to hold"
+    fi
+    # Written before anything stops: a pause that is cut off here is one that status shows and pause can finish.
+    { printf '%s %s\n%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\${SUDO_USER:-$(id -un)}" "$held" > "$record.new" && mv -f "$record.new" "$record"; } ||
+      stop "the host cannot record the pause in $record, so nothing was stopped"
+  fi
+  for i in "\${!bases[@]}"; do
+    unit="$(starter "$i")"
+    if [ -z "$unit" ] || ! is_held "$unit" "$held"; then continue; fi
+    holding+=("$i") units+=("$unit") was+=("$(prop "$unit" ActiveState)")
+    [ "\${kinds[$i]}" != service ] || services+=("$unit")
+  done
+  [ "\${#units[@]}" -gt 0 ] || stop "this release has none of the processes the pause holds"
+  began="$(date +%s)"
+  systemctl stop "\${units[@]}" || code=1
+  for i in "\${!holding[@]}"; do
+    # A job's run in hand is left to end: only its timer was stopped.
+    [ "\${kinds[\${holding[$i]}]}" = service ] || continue
+    ended "\${holding[$i]}" "\${was[$i]}" "$began" paused || code=1
+  done
+  systemctl disable --quiet "\${units[@]}" || code=1
+  [ "\${#services[@]}" -eq 0 ] || systemctl reset-failed "\${services[@]}" 2>/dev/null || true
+  for i in "\${holding[@]}"; do
+    [ "\${kinds[$i]}" = timer ] || continue
+    # Its last run may have failed: that is status's to say, not a failure to hold it.
+    report "$i" || ! systemctl is-active --quiet "\${bases[$i]}.timer" || code=1
+  done
+  if [ "$code" -eq 0 ]; then footer; else say "not everything is held: bash control.sh status says what still runs" >&2; fi
+  return "$code"
+}
+
+# Starts what the pause holds, on the release that is current now.
+resume() {
+  local i unit code=0 units=() starting=()
+  if [ ! -f "$record" ]; then echo "not paused"; return 0; fi
+  for i in "\${!bases[@]}"; do
+    unit="$(starter "$i")"
+    if [ -z "$unit" ] || ! is_held "$unit" "$held"; then continue; fi
+    starting+=("$i") units+=("$unit")
+  done
+  rm -f "$record" || stop "the host cannot remove $record, so it is still paused"
+  held=""
+  if [ "\${#units[@]}" -eq 0 ]; then echo "resumed: this release has none of the processes the pause held"; return 0; fi
+  bring_up start "\${units[@]}" || code=1
+  for i in "\${starting[@]}"; do
+    report "$i" || code=1
+    [ "\${kinds[$i]}" != timer ] ||
+      echo "A run missed during the pause is not made up. To run \${names[$i]} once now: systemctl$([ "$SCOPE" = system ] || printf ' --user') start \${bases[$i]}.service"
+  done
+  return "$code"
+}
+
+held="" # the units a pause holds now, one a line
 control() { # <word> <one process, or nothing> <1 to follow the logs, or nothing>
-  local i base code=0 began own=() stopping=() was=() seconds url width=7
+  local i base code=0 began own=() stopping=() was=() width=7 unit free=()
   if [ "$SCOPE" = user ]; then systemctl show-environment >/dev/null 2>&1 || stop "the account's service manager is not running"; fi
   processes "$2"
+  held="$(held_units "$(release_at current)")"
   for i in "\${!bases[@]}"; do
     base="\${bases[$i]}"
     stopping+=("$base.service")
-    # The units a boot starts: a job's service is started by its timer, or by hand.
-    case "\${kinds[$i]}" in
-      service) own+=("$base.service") ;;
-      timer) own+=("$base.timer") stopping+=("$base.timer") ;;
-    esac
+    [ "\${kinds[$i]}" != timer ] || stopping+=("$base.timer")
+    unit="$(starter "$i")"
+    [ -n "$unit" ] || continue
+    own+=("$unit")
+    is_held "$unit" "$held" || free+=("$unit")
   done
 
   case "$1" in
@@ -462,39 +607,41 @@ control() { # <word> <one process, or nothing> <1 to follow the logs, or nothing
       return ;;
     status)
       for i in "\${!bases[@]}"; do report "$i" || code=1; done
-      local record="$dir/current/${RELEASE_DIR}/${RELEASE_FILE}" at by
-      at="$(sed -n 's/^RELEASE_DEPLOYED=//p' "$record")"
-      by="$(sed -n 's/^RELEASE_DEPLOYMENT=//p' "$record")"
-      row release "$(sed -n 's/^RELEASE_VERSION=//p' "$record")" "\${at:+deployed $at}\${by:+  deployment $by}"
+      local release="$dir/current/${RELEASE_DIR}/${RELEASE_FILE}" at by
+      at="$(sed -n 's/^RELEASE_DEPLOYED=//p' "$release")"
+      by="$(sed -n 's/^RELEASE_DEPLOYMENT=//p' "$release")"
+      row release "$(sed -n 's/^RELEASE_VERSION=//p' "$release")" "\${at:+deployed $at}\${by:+  deployment $by}"
+      footer
       return "$code" ;;
   esac
 
   exec 9> "$dir/.lock"
   flock -n 9 || stop "a deployment of this app, or another control.sh, is at work"
+  case "$1" in
+    pause) pause; return ;;
+    resume) resume; return ;;
+  esac
   if [ "$1" = stop ]; then
     for i in "\${!bases[@]}"; do was+=("$(prop "\${bases[$i]}.service" ActiveState)"); done
     began="$(date +%s)"
     systemctl stop "\${stopping[@]}" || code=1
     # Read before the units are disabled: systemd forgets a stopped unit that nothing refers to.
-    for i in "\${!bases[@]}"; do ended "$i" "\${was[$i]}" "$began" || code=1; done
+    for i in "\${!bases[@]}"; do ended "$i" "\${was[$i]}" "$began" stopped || code=1; done
     if [ "\${#own[@]}" -gt 0 ]; then
       systemctl disable --quiet "\${own[@]}" || code=1
       [ "$code" -ne 0 ] || echo ${"'" + STAYS_STOPPED + "'"}
     fi
     systemctl reset-failed "\${stopping[@]}" 2>/dev/null || true
+    footer
     return "$code"
   fi
 
   [ "\${#own[@]}" -gt 0 ] || refuse "a job with no schedule is not a process to $1. To run it once: systemctl start \${bases[0]}.service"
-  systemctl reset-failed "\${own[@]}" 2>/dev/null || true
-  systemctl enable --quiet "\${own[@]}" || code=1
-  systemctl "$1" "\${own[@]}" || code=1
-  while read -r base seconds url; do
-    for i in "\${!bases[@]}"; do
-      [ "$base" != "\${bases[$i]}.service" ] || wait_for "$base" "$seconds" "$url" || code=1
-    done
-  done < "$dir/current/${RELEASE_DIR}/health"
+  # Only resume ends a pause.
+  [ "\${#free[@]}" -gt 0 ] || refuse "\${2:-everything here} is paused $(since "$(head -n 1 "$record")"): bash control.sh resume"
+  bring_up "$1" "\${free[@]}" || code=1
   for i in "\${!bases[@]}"; do report "$i" || code=1; done
+  footer
   return "$code"
 }
 
@@ -503,7 +650,7 @@ main() {
   case "$1" in
     check) check ;;
     activate) activate "$2" "$3" ;;
-    start | status | stop | restart | logs) control "$1" "$2" "$3" ;;
+    start | status | stop | restart | pause | resume | logs) control "$1" "$2" "$3" ;;
     *) stop "host.sh takes check, activate or a word of control.sh" ;;
   esac
 }

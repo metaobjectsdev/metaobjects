@@ -4,6 +4,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **`control.sh pause` and `resume` say that Railway cannot hold a pause**, change nothing and exit 2.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 - **An uploaded app is told its release.** `deploy.sh` sets the commit, version, commit time, repository and
   model hash on the service before each `railway up`, and names the version in the deployment's message. For
   production it refuses a checkout with uncommitted changes, and with `requireReleaseTag` a commit no tag names, so

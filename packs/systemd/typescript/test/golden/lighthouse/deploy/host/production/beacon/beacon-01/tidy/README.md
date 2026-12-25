@@ -43,12 +43,15 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 ```bash
 bash control.sh status             # each process, its health and the release
 bash control.sh stop               # start and restart too; add a process name for one
+bash control.sh pause              # hold what is marked @pausable, until resume
 bash control.sh logs [--follow]
 ```
 
 The processes are `run`. It needs only bash and ssh here, and nothing on the host that deploy.sh did not. `status` and `logs` only read. It exits 0 when the app runs and is healthy or the word worked, 1 when not, 2 for wrong use.
 
 `stop` stops the schedule and a run in hand, which gets systemd's own 90 seconds to finish. No run starts until `start` or the next deploy, also after a reboot. `restart` restarts the schedule and leaves a run in hand alone.
+
+`pause` switches the schedule off and leaves a run in hand to finish. The pause is the file `/opt/apps/beacon-production-tidy/paused` on the host, so a deploy, a rollback and a reboot all keep it. `start` and `restart` leave what is held alone, and `status` shows it as `paused` and still exits 0. `resume` switches it on again; a run missed during the pause is not made up, and `resume` prints the command that runs it once.
 
 ## What is running
 

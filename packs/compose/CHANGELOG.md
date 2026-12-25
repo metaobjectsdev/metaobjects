@@ -4,6 +4,10 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **New: `control.sh pause` and `resume`.** They hold the processes marked `@pausable`, through a deploy, a
+  rollback and a reboot. `resume` starts them on the current release. A marked job is named as not held.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 - **A running app shows its record.** Every service has labels that say what it is (system, app, environment,
   deployment), and the new `build.sh` labels an app's image with its repository, commit, version, commit time
   and model hash. `sh deploy/stamp.sh show compose <project>` prints both for each container, running or stopped,

@@ -208,7 +208,7 @@ test("each copy of a service is published on a free port and checked", async () 
   const apps = { ...env.apps, "pilot::Pilot.board": { tag: "3.0.0", replicas: 2 } };
   const files = composeTree(await pilot(), { ...settings, data: { ...settings.data, environments: { Production: { ...env, apps } } } });
   expect(servicesIn(files)["board"]!.ports).toEqual(["127.0.0.1::8080"]);
-  expect(file(files, "deploy.sh")).toContain("\nhealthy board 2 10 8080 /health\n");
+  expect(file(files, "deploy.sh")).toContain("\nis_held board || healthy board 2 10 8080 /health\n");
   expect(file(files, "unexpressed.md")).toContain("its 2 copies cannot share one");
 });
 

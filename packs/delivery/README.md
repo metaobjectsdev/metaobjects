@@ -25,7 +25,7 @@ keyed by the node's name.
 | `build.dockerfile` | under an `app.*`, at most one build | Built as an image from a Dockerfile | `@path`, `@context`, `@watchInclude`, `@watchExclude` |
 | `build.command` | under an `app.*` | Built by a command the platform's builder runs | `@command`, `@watchInclude`, `@watchExclude` |
 | `build.static` | under an `app.*` | A directory of files served as they are | `@directory`, `@command`, `@watchInclude`, `@watchExclude` |
-| `runtime.process` | under an `app.*` | How one of its processes runs | `@command`, `@port`, `@healthPath`, `@healthTimeoutSeconds`, `@drainSeconds`, `@restart` (`always`, `onFailure`, `never`) |
+| `runtime.process` | under an `app.*` | How one of its processes runs | `@command`, `@port`, `@healthPath`, `@healthTimeoutSeconds`, `@drainSeconds`, `@restart` (`always`, `onFailure`, `never`), `@pausable` |
 | `value.literal` | under a platform deployment | A setting's fixed value there | `@setting`, `@literal` |
 | `value.ref` | under a platform deployment | A setting's value produced by another node at deploy time | `@setting`, `@producedBy`, `@output`, `@path` |
 
@@ -45,6 +45,12 @@ keyed by the node's name.
   `multiWriter` and `strong`.
 - **A provision node is written only for more than one region.** A resource used from one region
   is provisioned there with no node.
+- **`@pausable`** marks a process that can wait while the rest of the app runs, such as a worker or a
+  nightly job. `control.sh pause` of a deploy pack stops the marked processes and the timers of marked jobs,
+  and `resume` starts them on the current release. A deploy, a rollback and a reboot keep the pause. A run
+  missed during a pause is not made up, and a queue is left alone. The mark names no platform: a host that
+  cannot hold a pause says so and does not exit 0. systemd and Compose hold one, Cloudflare holds the delivery
+  of a queue, and Railway holds none.
 - **Environments.** "Local" is gone: a developer's laptop is a target the `development`
   environment is placed on by a setting.
 
