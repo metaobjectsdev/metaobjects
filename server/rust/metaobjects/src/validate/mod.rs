@@ -13,6 +13,7 @@ pub mod field_policy;
 pub mod groups;
 pub mod origin;
 pub mod persistence;
+pub mod places;
 pub mod prompt;
 mod prompt_credential;
 pub mod refs;
@@ -145,6 +146,7 @@ pub const PASSES: &[(&str, PassFn)] = &[
     ("reporting", reporting::validate_reporting),
     ("rules", rules::validate_rules),
     ("groups", groups::validate_groups),
+    ("places", places::validate_places),
     ("credentials", credentials::validate_credentials),
     ("relationships", relationships::validate_relationships),
     (

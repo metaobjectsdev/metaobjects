@@ -39,6 +39,7 @@ import { validateFieldMutability } from "../core/field/validate-field-mutability
 import { validateEnumNormalizeAmbiguity, validateEnumNormalizeCollision } from "../core/field/validate-enum-normalize-ambiguity.js";
 import { validateDiscriminator } from "../core/object/validate-discriminator.js";
 import { validateGroups } from "../presentation/screens/validate-groups.js";
+import { validatePlaces } from "../presentation/screens/places.js";
 import { resolveDeferredSupers, EXTENDS_TARGET_MISMATCH_RULE } from "../super-resolve.js";
 import { resolveReferences } from "./resolve-references.js";
 import { validateSubtypeRules } from "../subtype-rules.js";
@@ -798,8 +799,11 @@ export class MetaDataLoader {
       errors.push(...validateDiscriminator(root));
 
       // ADR-0075 — view groups (`group.views`): extends target,
-      // extends cycle, unresolved members, and @formExclude in create/update.
+      // extends cycle, unresolved or ambiguous @views entries, and section nesting cycles.
       errors.push(...validateGroups(root));
+
+      // Screens flows — places (`place.page`) and `@opens` on places, link views and actions.
+      errors.push(...validatePlaces(root));
 
       // Eleventh pass: per-type @default coercibility — a field's @default value
       // must coerce to the field's type (int/long → integer, double/float/decimal →

@@ -549,6 +549,9 @@ public class MetaDataLoader
             // Pass 7f (ADR-0075): view groups (`group.views`).
             errors.AddRange(ValidationPasses.ValidateGroups(root));
 
+            // Pass 7g: screens places (`place.page`) and `@opens`.
+            errors.AddRange(ValidationPasses.ValidatePlaces(root));
+
             // Pass 8: @storage cross-attribute validation on field.object
             errors.AddRange(ValidationPasses.ValidateFieldObjectStorage(root));
 
