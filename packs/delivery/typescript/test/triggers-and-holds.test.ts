@@ -15,6 +15,8 @@ import {
   ERR_REPLICATION_UNDECLARED,
   ERR_RESIDENCY_REACHED_FROM_OUTSIDE,
   ERR_SECRET_STORE_UNSET,
+  ERR_TOKEN_RESOURCE_UNPROVISIONED,
+  WARN_PROVISION_UNUSED,
   addressList,
   appGrants,
   derivedProvisions,
@@ -423,9 +425,315 @@ metadata:
       }),
     );
 
-    // derivedProvisions does not derive Billing.db in Shop's region when Billing is not deployed there.
+    // derivedProvisions does not derive Billing.db in Shop's region when Billing is not deployed there (case 11: no finding).
     const singleRegionRes = await loadYaml(baseYaml);
     expect(derivedProvisions(singleRegionRes.root)).toEqual([]);
+    expect(residencyFindings(singleRegionRes.root).filter((f) => f.severity === "error")).toEqual([]);
+  });
+
+  test("case 6: residency checks a held token against a confined resource's derived copy in the owner's region", async () => {
+    const res = await loadYaml({
+      "meta.estate.yaml": `
+metadata:
+  package: acme
+  children:
+    - organization.company:
+        name: Acme
+    - location.jurisdiction:
+        name: EU
+        countries: [NL]
+        children:
+          - location.region:
+              name: EuWest
+    - location.jurisdiction:
+        name: US
+        countries: [US]
+        children:
+          - location.region:
+              name: UsEast
+    - environment.stage:
+        name: Production
+        owner: Acme
+        purpose: production
+    - system.software:
+        name: Billing
+        owner: Acme
+        children:
+          - resource.rdb:
+              name: db
+              residency: confined
+          - role.service:
+              name: api
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: readWrite
+          - app.service:
+              name: api
+              runsAs: api
+          - role.token:
+              name: shopReader
+              heldBy: Shop
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: read
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - role.service:
+              name: reporter
+              holds:
+                - Billing.shopReader
+          - app.service:
+              name: reporter
+              runsAs: reporter
+    - deployment.system:
+        name: billing-prod
+        system: Billing
+        environment: Production
+        locations: [EU.EuWest]
+    - deployment.system:
+        name: shop-prod
+        system: Shop
+        environment: Production
+        locations: [US.UsEast]
+`,
+    });
+    expect(res.errors).toEqual([]);
+    expect(derivedProvisions(res.root)).toEqual([
+      { environment: "acme::Production", resource: "acme::Billing.db", location: "acme::EU.EuWest" },
+    ]);
+    const resid = residencyFindings(res.root);
+    expect(
+      resid.some(
+        (f) =>
+          f.code === ERR_RESIDENCY_REACHED_FROM_OUTSIDE &&
+          f.message.includes("acme::Shop.reporter") &&
+          f.message.includes("acme::Billing.db") &&
+          f.message.includes("acme::EU.EuWest"),
+      ),
+    ).toBe(true);
+  });
+
+  test("case 7: with two written provisions outside the holder's region, residency fires and neither provision is falsely marked used", async () => {
+    const res = await loadYaml({
+      "meta.estate.yaml": `
+metadata:
+  package: acme
+  children:
+    - organization.company:
+        name: Acme
+    - location.jurisdiction:
+        name: EU
+        countries: [NL]
+        children:
+          - location.region:
+              name: EuWest
+          - location.region:
+              name: EuCentral
+    - location.jurisdiction:
+        name: US
+        countries: [US]
+        children:
+          - location.region:
+              name: UsEast
+    - environment.stage:
+        name: Production
+        owner: Acme
+        purpose: production
+    - system.software:
+        name: Billing
+        owner: Acme
+        children:
+          - resource.rdb:
+              name: db
+              residency: confined
+          - role.service:
+              name: api
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: readWrite
+          - app.service:
+              name: api
+              runsAs: api
+          - role.token:
+              name: shopReader
+              heldBy: Shop
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: read
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - role.service:
+              name: reporter
+              holds:
+                - Billing.shopReader
+          - app.service:
+              name: reporter
+              runsAs: reporter
+    - provision.resource:
+        name: billing-db-west
+        resource: Billing.db
+        environment: Production
+        locations: [EU.EuWest]
+    - provision.resource:
+        name: billing-db-central
+        resource: Billing.db
+        environment: Production
+        locations: [EU.EuCentral]
+    - deployment.system:
+        name: billing-prod
+        system: Billing
+        environment: Production
+        locations: [EU.EuWest]
+    - deployment.system:
+        name: shop-prod
+        system: Shop
+        environment: Production
+        locations: [US.UsEast]
+`,
+    });
+    expect(res.errors).toEqual([]);
+    const resid = residencyFindings(res.root);
+    expect(
+      resid.some(
+        (f) =>
+          f.code === ERR_RESIDENCY_REACHED_FROM_OUTSIDE &&
+          f.message.includes("acme::Shop.reporter") &&
+          f.message.includes("acme::Billing.db"),
+      ),
+    ).toBe(true);
+    // billing-db-central has no deployment in EU.EuCentral; US holder must not mark it used.
+    expect(
+      resid.some((f) => f.code === WARN_PROVISION_UNUSED && f.node?.name === "billing-db-central"),
+    ).toBe(true);
+  });
+
+  test("case 10: a resource reached only through a held token with no written provision is refused when owner and holder are both deployed", async () => {
+    const res = await loadYaml({
+      "meta.estate.yaml": `
+metadata:
+  package: acme
+  children:
+    - organization.company:
+        name: Acme
+    - location.jurisdiction:
+        name: EU
+        countries: [NL]
+        children:
+          - location.region:
+              name: EuWest
+    - environment.stage:
+        name: Production
+        owner: Acme
+        purpose: production
+    - system.software:
+        name: Billing
+        owner: Acme
+        children:
+          - resource.rdb:
+              name: archive
+          - app.service:
+              name: api
+          - role.token:
+              name: shopReader
+              heldBy: Shop
+              children:
+                - grant.rdb:
+                    resource: archive
+                    access: read
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - role.service:
+              name: reporter
+              holds:
+                - Billing.shopReader
+          - app.service:
+              name: reporter
+              runsAs: reporter
+    - deployment.system:
+        name: billing-prod
+        system: Billing
+        environment: Production
+        locations: [EU.EuWest]
+    - deployment.system:
+        name: shop-prod
+        system: Shop
+        environment: Production
+        locations: [EU.EuWest]
+`,
+    });
+    expect(res.errors).toEqual([]);
+    const resid = residencyFindings(res.root);
+    const finding = resid.find((f) => f.code === ERR_TOKEN_RESOURCE_UNPROVISIONED);
+    expect(finding).toBeDefined();
+    expect(finding!.severity).toBe("error");
+    expect(finding!.message).toContain("acme::Billing.archive");
+    expect(finding!.message).toContain("acme::Shop.reporter");
+    expect(finding!.message).toContain("provision.resource");
+  });
+
+  test("case 12: a token held inside its own system counts as used here and derives its resource", async () => {
+    const res = await loadYaml({
+      "meta.estate.yaml": `
+metadata:
+  package: acme
+  children:
+    - organization.company:
+        name: Acme
+    - location.jurisdiction:
+        name: EU
+        countries: [NL]
+        children:
+          - location.region:
+              name: EuWest
+    - environment.stage:
+        name: Production
+        owner: Acme
+        purpose: production
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - resource.rdb:
+              name: db
+          - role.token:
+              name: selfReader
+              heldBy: Shop
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: read
+          - role.service:
+              name: reporter
+              holds:
+                - Shop.selfReader
+          - app.service:
+              name: reporter
+              runsAs: reporter
+    - deployment.system:
+        name: shop-prod
+        system: Shop
+        environment: Production
+        locations: [EU.EuWest]
+`,
+    });
+    expect(res.errors).toEqual([]);
+    const shop = res.root.children().find((c) => c.type === "system" && c.name === "Shop")!;
+    const reporter = shop.children().find((c) => c.type === "app" && c.name === "reporter")!;
+    expect(usesOf(reporter).map((u) => u.resource.name)).toEqual(["db"]);
+    expect(derivedProvisions(res.root)).toEqual([
+      { environment: "acme::Production", resource: "acme::Shop.db", location: "acme::EU.EuWest" },
+    ]);
+    expect(residencyFindings(res.root).filter((f) => f.severity === "error")).toEqual([]);
   });
 
   test("stream consumerGroups matches held token app's <PREFIX>_GROUP variable", async () => {

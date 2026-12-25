@@ -133,12 +133,25 @@ P11 counts sites from the copies and the witness as one vote at most. This corre
 design's counting, which chose regions or zones from the copies and the witness together and
 counted a region witness as every zone of its region.
 
-What an app uses here (`usesOf`) is every resource its own `@runsAs` role holds a grant on (not
-`grant.api`), and every resource of its own system that `@carries` an API it `@provides`. Grants
-held through `role.service @holds` are excluded from `usesOf`, `derivedProvisions` and platform
-provisioning: the token's owning system creates and places its own resources, while residency
-checks and `addressList` still inspect held tokens through `appGrants`. P3 writes nothing: a
-resource used from one region with no provision node is provisioned there, and
+**A grant counts by whose resource it names, not by which role carries it:**
+
+- *Used here* (`usesOf`): every resource of the app's own system it has a grant on, through its own
+  `@runsAs` role or a token of its own system, plus what carries an API it `@provides`. Everything
+  that creates, binds, derives or places reads this and nothing else (`keptOf`, placement's
+  provision checks and `derivedProvisions`, Cloudflare's `Planner.bind()` and `queueGrants`, and
+  the Compose, systemd and Railway packs).
+- *Reached in another system*: grants of held tokens on that system's resources, and the APIs the
+  app calls (`appGrants` and `calls`). Read only by the checks on where data may go and what is in
+  use (residency against every copy the resource has in that environment, written or derived; the
+  unused-provision and single-writer advice; the address list) and by the names of the held token's
+  variables.
+- The owner creates and places its own resources. A resource only tokens reach needs a written
+  `provision.resource` in each environment where owner and holder are both deployed; without one
+  `residency` refuses it (`ERR_TOKEN_RESOURCE_UNPROVISIONED`), naming the resource, the holder and
+  what to write. When the owner is not deployed in that environment, there is no finding. The
+  holder only gets variables.
+
+P3 writes nothing: a resource used from one region with no provision node is provisioned there, and
 `derivedProvisions(root)` lists those, once per (environment, resource, region). In an
 active-active system deployment a job runs at the first location only. `placementFindings(root)`
 returns the findings without `meta verify`.
@@ -152,7 +165,8 @@ fail `meta verify`; its advice (`warn`) never does.
 |---|---|
 | Two jurisdictions share no country. Whether one jurisdiction lies within another is not settled in 1.4.0, so an overlap is refused and the meaning stays free | `ERR_JURISDICTIONS_SHARE_COUNTRY` |
 | P7. Every copy of a confined resource's provision, its `@witness` included, lies in one jurisdiction | `ERR_RESIDENCY_SPLIT` |
-| P8. A deployment bound to a confined provision runs inside that provision's jurisdiction | `ERR_RESIDENCY_REACHED_FROM_OUTSIDE` |
+| P8. A deployment bound to a confined provision runs inside that provision's jurisdiction (including cross-system resources reached through `@holds`, judged against every written and derived copy in the environment) | `ERR_RESIDENCY_REACHED_FROM_OUTSIDE` |
+| A resource reached only through held tokens has no `provision.resource` in an environment where both its owner and a holder are deployed | `ERR_TOKEN_RESOURCE_UNPROVISIONED` |
 | P10. An `activeActive` app, not a job, writes to a `standby` provision: writes from the other sites cross regions to the writer (advice) | `WARN_ACTIVE_ACTIVE_SINGLE_WRITER` |
 | A written provision that no deployment binds to (advice) | `WARN_PROVISION_UNUSED` |
 | A deployment in one region that states `@mode` (advice: a base node may state the mode for children that span regions) | `WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS` |

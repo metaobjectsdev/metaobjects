@@ -41,6 +41,7 @@ import { STORE_PRODUCT_INFISICAL, infisicalPlace } from "@metaobjectsdev/pack-co
 import {
   BUILD_SUBTYPE_STATIC,
   GRANT_ACCESS_CONSUME,
+  appGrants,
   appVariables,
   envRef,
   estateTargets,
@@ -56,7 +57,6 @@ import {
   readProcesses,
   refList,
   resolveIn,
-  roleOf,
   stringAttr,
   usesOf,
   type Build,
@@ -259,8 +259,15 @@ export function local(node: MetaData): string {
 /** Whether an app has a process the model marks @pausable. */
 const marked = (app: MetaData): boolean => readProcesses(app).some((x) => x.pausable === true);
 
-/** The queue grants an app's own role effectively holds: ADR-0039, resolving. Held tokens' grants are excluded. */
-const queueGrants = (app: MetaData): MetaData[] => (roleOf(app)?.children() ?? []).filter((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_QUEUE && grantResource(g) !== undefined);
+/** The queue grants on the app's own system that the app effectively holds (own role or same-system token). Cross-system held tokens are excluded. */
+const queueGrants = (app: MetaData): MetaData[] =>
+  appGrants(app)
+    .filter(({ grant }) => grant.subType === GRANT_SUBTYPE_QUEUE)
+    .map(({ grant }) => grant)
+    .filter((g) => {
+      const r = grantResource(g);
+      return r !== undefined && r.parent === app.parent;
+    });
 
 /** The queues an app.job triggers on (`@onMessages`), resolved. */
 const onMessagesOf = (app: MetaData): MetaData[] =>
@@ -849,8 +856,11 @@ class Planner {
         .map((k) => [nodeAddress(k.resource), k.provision!.node.name] as const),
     );
     for (const m of [head, ...others]) {
+      const ownResources = new Set(usesOf(m.app).map((u) => nodeAddress(u.resource)));
       for (const v of appVariables(this.settings, e.node, m.app, this.contract.get(nodeAddress(m.app)) ?? [], { provisions })) {
-        const binding = bound.get(v.of);
+        // Only an app that uses the resource here (`usesOf`) reads it through the Worker's binding;
+        // an app in another system holding a token on that resource gets its own variables instead.
+        const binding = ownResources.has(v.of) ? bound.get(v.of) : undefined;
         if (binding !== undefined) {
           const through = throughBinding.get(binding.binding) ?? { consumeOnly: binding.kind === "queue" && binding.consumes && !binding.publishes, vars: new Set<string>() };
           through.vars.add(v.name);

@@ -144,6 +144,8 @@ export const ERR_JURISDICTIONS_SHARE_COUNTRY = "ERR_JURISDICTIONS_SHARE_COUNTRY"
 export const ERR_RESIDENCY_SPLIT = "ERR_RESIDENCY_SPLIT";
 /** P8: a deployment bound to a confined provision runs inside that provision's jurisdiction. */
 export const ERR_RESIDENCY_REACHED_FROM_OUTSIDE = "ERR_RESIDENCY_REACHED_FROM_OUTSIDE";
+/** A resource reached only through held tokens has no provision in an environment where both its owner and a holder are deployed. */
+export const ERR_TOKEN_RESOURCE_UNPROVISIONED = "ERR_TOKEN_RESOURCE_UNPROVISIONED";
 /** P10 (advice): an active-active app writes to a standby provision, so writes from the other sites cross regions to the writer. */
 export const WARN_ACTIVE_ACTIVE_SINGLE_WRITER = "WARN_ACTIVE_ACTIVE_SINGLE_WRITER";
 /** Advice: a written provision.resource no deployment binds to. */

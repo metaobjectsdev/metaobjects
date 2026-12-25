@@ -339,6 +339,77 @@ describe("job triggers and healthCommand", () => {
     }
   });
 
+  test("when a Cloudflare Worker contains both the owner's app and the holder's app, the holder gets its own variables and never the owner's binding", async () => {
+    const shared = yamlOf("waypost")
+      .replace(
+        "          - role.service:\n              name: sweeper\n",
+        "          - role.service:\n              name: sweeper\n              holds:\n                - Feed.reader\n",
+      )
+      .replace(
+        "    - system.software:\n        name: Docs\n",
+        `    - system.software:
+        name: Feed
+        owner: Waypost
+        children:
+          - resource.objectStore:
+              name: drops
+          - role.service:
+              name: feedApi
+              children:
+                - grant.objectStore:
+                    resource: drops
+                    access: readWrite
+          - role.token:
+              name: reader
+              heldBy: Trips
+              children:
+                - grant.objectStore:
+                    resource: drops
+                    access: read
+          - app.service:
+              name: api
+              runsAs: feedApi
+              children:
+                - build.command:
+                    command: npm run build
+
+    - system.software:
+        name: Docs
+`,
+      )
+      .replace(
+        "    - deployment.system:\n        name: trips-production\n",
+        `    - deployment.system:
+        name: feed-production
+        system: Feed
+        environment: Production
+        locations:
+          - Anywhere.Edge
+
+    - deployment.system:
+        name: trips-production
+`,
+      );
+    // Put Feed.api (owner of Feed.drops) and Trips.sweep (holder of Feed.reader) on one Worker "shared".
+    const settings = await edited("waypost", (s) => {
+      s.environments.Production.apps["waypost::Feed.api"] = {
+        name: "shared",
+        main: "dist/worker.js",
+        compatibilityDate: "2026-07-01",
+      };
+      s.environments.Production.apps["waypost::Trips.sweep"] = { name: "shared" };
+    });
+    const sites = cloudflareSites(await load("waypost", shared), settings);
+    const sharedSite = sites.find((s) => s.environments.some((e) => e.cfName === "shared"))!;
+    const prod = sharedSite.environments.find((e) => e.name === "production")!;
+    // Feed.api gets the R2 binding for Feed.drops.
+    expect(prod.bindings.some((b) => b.kind === "r2" && b.of === "waypost::Feed.drops")).toBe(true);
+    // Trips.sweep (the holder in system Trips) still gets its own FEED_DROPS_* variables, never swallowed by Feed's binding.
+    expect(prod.vars.some((v) => v.name === "FEED_DROPS_BUCKET" && v.value === "feed-drops")).toBe(true);
+    expect(prod.secrets.some((s) => s.name === "FEED_DROPS_SECRET_ACCESS_KEY" && s.key === "FEED_READER_DROPS_SECRET_ACCESS_KEY")).toBe(true);
+    expect(prod.facts.some((f) => f.includes("FEED_DROPS_BUCKET"))).toBe(false);
+  });
+
   test("pause readers count and consumeOnly note hold when jobs declare @onMessages", async () => {
     // 1. Two jobs on one Worker declare @onMessages on events: one @pausable, one not -> queue is not held and names the unmarked job.
     const twoJobs = yamlOf("waypost").replace(
