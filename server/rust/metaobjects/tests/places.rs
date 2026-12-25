@@ -34,8 +34,7 @@ fn shared_screen_map_conformance_fixture_matches_expected() {
     let model_json = std::fs::read_to_string(dir.join("model.json")).expect("read model.json");
     let expected_raw =
         std::fs::read_to_string(dir.join("expected.json")).expect("read expected.json");
-    let expected: Value =
-        serde_json::from_str(&expected_raw).expect("parse expected screen map");
+    let expected: Value = serde_json::from_str(&expected_raw).expect("parse expected screen map");
 
     let mut registry = compose_registry(&core_providers()).expect("compose registry");
     registry.seal();
@@ -142,14 +141,16 @@ metadata.root:
     );
     assert!(res.errors.is_empty(), "unexpected errors: {:?}", res.errors);
     let m = screen_map(&res.tree, res.root);
-    assert!(!m
-        .arrows
-        .iter()
-        .any(|a| a.from == "Order.list" && a.to == "summary"));
-    assert!(m
-        .arrows
-        .iter()
-        .any(|a| a.from == "Order.list" && a.to == "importOrders" && a.kind == "written"));
+    assert!(
+        !m.arrows
+            .iter()
+            .any(|a| a.from == "Order.list" && a.to == "summary")
+    );
+    assert!(
+        m.arrows
+            .iter()
+            .any(|a| a.from == "Order.list" && a.to == "importOrders" && a.kind == "written")
+    );
 }
 
 #[test]

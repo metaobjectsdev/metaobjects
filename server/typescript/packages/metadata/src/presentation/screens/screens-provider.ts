@@ -26,7 +26,7 @@ export const screensProvider: MetaDataTypeProvider = {
   id: SCREENS_PROVIDER_ID,
   dependencies: ["metaobjects-core-types", "metaobjects-rules"],
   description:
-    "Screens (ADR-0075): named view groups (`group.views`) on objects, validators under views, places (`place.page`) at root or nested as steps, and `@opens` on places, links and actions.",
+    "Screens (ADR-0075): named view groups (`group.views`) on objects, validators under views, places (`place.page`) at root or nested as steps, `@opens` on places, links and actions, and `@confirm` on actions.",
   registerTypes(registry: TypeRegistry): void {
     const factories: FactoryMap = {
       [`${TYPE_GROUP}.${GROUP_SUBTYPE_VIEWS}`]: (typeId: TypeId, name: string) =>

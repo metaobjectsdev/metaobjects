@@ -799,7 +799,7 @@ export class MetaDataLoader {
       errors.push(...validateDiscriminator(root));
 
       // ADR-0075 — view groups (`group.views`): extends target,
-      // extends cycle, unresolved members, and @formExclude in create/update.
+      // extends cycle, unresolved or ambiguous @views entries, and section nesting cycles.
       errors.push(...validateGroups(root));
 
       // Screens flows — places (`place.page`) and `@opens` on places, link views and actions.

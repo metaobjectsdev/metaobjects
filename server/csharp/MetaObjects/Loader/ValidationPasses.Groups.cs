@@ -53,6 +53,7 @@ public static partial class ValidationPasses
 
     private static List<string> ResolveGroupEntryCandidates(
         Dictionary<string, MetaData?> fieldMap,
+        ObjectGroupEntryScope scope,
         string entry)
     {
         var candidates = new List<string>();
@@ -79,7 +80,77 @@ public static partial class ValidationPasses
                 }
             }
         }
+        candidates.AddRange(GroupEntryResolver.ResolveRelationSectionActionCandidates(scope, entry));
         return candidates;
+    }
+
+    private static void ValidateGroupNestingCycles(
+        MetaData obj,
+        Dictionary<string, MetaData?> fieldMap,
+        ObjectGroupEntryScope scope,
+        HashSet<MetaData> brokenGroups,
+        List<MetaError> errors)
+    {
+        var effectiveGroups = obj.Children()
+            .Where(c => IsViewsGroup(c) && !brokenGroups.Contains(c))
+            .ToList();
+        if (effectiveGroups.Count == 0) return;
+
+        var state = new Dictionary<MetaData, int>(ReferenceEqualityComparer.Instance);
+        var path = new List<MetaData>();
+        var indexInPath = new Dictionary<MetaData, int>(ReferenceEqualityComparer.Instance);
+        var reportedInCycle = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);
+
+        void Dfs(MetaData group)
+        {
+            state[group] = 1;
+            indexInPath[group] = path.Count;
+            path.Add(group);
+
+            foreach (var entry in EffectiveGroupViews(group))
+            {
+                if (entry.Contains('.')) continue;
+                if (ResolveGroupEntryCandidates(fieldMap, scope, entry).Count != 1) continue;
+                if (!scope.SectionGroups.TryGetValue(entry, out var target) || brokenGroups.Contains(target))
+                    continue;
+
+                int targetState = state.GetValueOrDefault(target, 0);
+                if (targetState == 1)
+                {
+                    int startIdx = indexInPath[target];
+                    var cycle = path.GetRange(startIdx, path.Count - startIdx);
+                    cycle.Add(target);
+                    MetaData start = cycle[0];
+                    if (!reportedInCycle.Contains(start))
+                    {
+                        foreach (var node in cycle) reportedInCycle.Add(node);
+                        bool allInherited = cycle.Take(cycle.Count - 1).All(n => !ReferenceEquals(n.Parent, obj));
+                        if (!allInherited)
+                        {
+                            string chain = string.Join(" -> ", cycle.Select(n => $"{obj.Name}.{n.Name}"));
+                            var errSource = ReferenceEquals(start.Parent, obj) ? start.Source : obj.Source;
+                            errors.Add(new MetaError(
+                                $"group \"{start.Name}\" on \"{obj.Name}\" has a nesting cycle: {chain}",
+                                ErrorCode.ERR_GROUP_NESTING_CYCLE,
+                                Envelope: errSource));
+                        }
+                    }
+                }
+                else if (targetState == 0)
+                {
+                    Dfs(target);
+                }
+            }
+
+            path.RemoveAt(path.Count - 1);
+            indexInPath.Remove(group);
+            state[group] = 2;
+        }
+
+        foreach (var g in effectiveGroups)
+        {
+            if (state.GetValueOrDefault(g, 0) == 0) Dfs(g);
+        }
     }
 
     private static (List<MetaData> Cycle, bool BadTarget) FindGroupSuperCycle(MetaData group)
@@ -153,11 +224,12 @@ public static partial class ValidationPasses
             }
         }
 
-        // Pass 2: Entry resolution on effective `group.views` and effective `@views` (ADR-0039).
+        // Pass 2 & Pass 3: Entry resolution and nesting-cycle checks on effective `group.views` (ADR-0039).
         foreach (var obj in objects)
         {
             var fieldMap = EffectiveFieldMapForGroups(obj, metaRoot);
             if (fieldMap is null) continue;
+            var scope = GroupEntryResolver.BuildScope(obj, root);
 
             foreach (var group in obj.Children())
             {
@@ -169,34 +241,37 @@ public static partial class ValidationPasses
                 var baseFieldMap = isInherited && group.Parent is not null
                     ? EffectiveFieldMapForGroups(group.Parent, metaRoot)
                     : null;
+                var baseScope = isInherited && group.Parent is not null
+                    ? GroupEntryResolver.BuildScope(group.Parent, root)
+                    : null;
                 var errSource = isInherited ? obj.Source : group.Source;
 
                 foreach (var entry in entries)
                 {
-                    var candidates = ResolveGroupEntryCandidates(fieldMap, entry);
+                    var candidates = ResolveGroupEntryCandidates(fieldMap, scope, entry);
                     if (candidates.Count == 0)
                     {
                         if (ScreenMaps.ResolveGroupPlaceEntry(root, obj, entry) is not null)
                         {
                             continue;
                         }
-                        if (isInherited && baseFieldMap is not null
-                            && ResolveGroupEntryCandidates(baseFieldMap, entry).Count == 0
+                        if (isInherited && baseFieldMap is not null && baseScope is not null
+                            && ResolveGroupEntryCandidates(baseFieldMap, baseScope, entry).Count == 0
                             && ScreenMaps.ResolveGroupPlaceEntry(root, group.Parent!, entry) is null)
                         {
                             continue;
                         }
                         errors.Add(new MetaError(
                             $"group \"{group.Name}\" on \"{obj.Name}\" names view entry \"{entry}\", " +
-                            $"which does not resolve — an entry must name a field of \"{obj.Name}\" " +
-                            "or a \"<field>.<view>\" declared on one of its fields",
+                            "which does not resolve — an entry must name a field, \"<field>.<view>\", " +
+                            $"relationship, \"<relationship>.<group>\", group or action of \"{obj.Name}\"",
                             ErrorCode.ERR_GROUP_VIEW_UNRESOLVED,
                             Envelope: errSource));
                     }
                     else if (candidates.Count > 1)
                     {
-                        if (isInherited && baseFieldMap is not null
-                            && ResolveGroupEntryCandidates(baseFieldMap, entry).Count > 1)
+                        if (isInherited && baseFieldMap is not null && baseScope is not null
+                            && ResolveGroupEntryCandidates(baseFieldMap, baseScope, entry).Count > 1)
                         {
                             continue;
                         }
@@ -208,6 +283,8 @@ public static partial class ValidationPasses
                     }
                 }
             }
+
+            ValidateGroupNestingCycles(obj, fieldMap, scope, brokenGroups, errors);
         }
 
         return errors;

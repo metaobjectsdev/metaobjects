@@ -900,13 +900,14 @@ pub fn ui_web_provider() -> Provider {
 
 /// The screens pack (ADR-0075): `group.views` (default subtype `group`), `place.page`
 /// (default subtype `place`), admitting `place.*` on `metadata.root`, `group.*` on every
-/// `object.*`, `validator.*` under every `view.*`, and `@opens` on `view.hotlink`,
-/// `operation.command` and `transition.action`.
+/// `object.*`, `validator.*` under every `view.*`, `@opens` on `view.hotlink`,
+/// `operation.command` and `transition.action`, and `@confirm` on `operation.command`
+/// and `transition.action`.
 pub fn screens_provider() -> Provider {
     Provider::new(
         SCREENS_ID,
         &[CORE_TYPES_ID, RULES_ID],
-        "Screens (ADR-0075): named view groups (`group.views`) on objects, validators under views, places (`place.page`) at root or nested as steps, and `@opens` on places, links and actions.",
+        "Screens (ADR-0075): named view groups (`group.views`) on objects, validators under views, places (`place.page`) at root or nested as steps, `@opens` on places, links and actions, and `@confirm` on actions.",
         |r| {
             apply_definition(r, &definitions().screens)?;
             r.set_default_sub_type("group", "views")?;

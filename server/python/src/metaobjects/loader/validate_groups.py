@@ -10,6 +10,11 @@ from ..meta.core.object.object_constants import OBJECT_SUBTYPE_REPORT
 from ..meta.core.reporting.report_shape import report_shape
 from ..meta.meta_data import MetaData
 from ..meta.meta_root import MetaRoot
+from ..meta.presentation.screens.group_entry_resolver import (
+    ObjectGroupEntryScope,
+    build_object_group_entry_scope,
+    resolve_relation_section_action_candidates,
+)
 from ..meta.presentation.screens.places import resolve_group_place_entry
 from ..meta.presentation.screens.screens_constants import (
     GROUP_ATTR_VIEWS,
@@ -49,6 +54,7 @@ def _effective_field_map(obj: MetaData, root: MetaRoot | None) -> dict[str, Meta
 
 def _resolve_entry_candidates(
     field_map: dict[str, MetaData | None],
+    scope: ObjectGroupEntryScope,
     entry: str,
 ) -> list[str]:
     candidates: list[str] = []
@@ -68,7 +74,73 @@ def _resolve_entry_candidates(
                 for child in field.children():
                     if child.type == TYPE_VIEW and child.name == view_name:
                         candidates.append(f'view "{field_name}.{view_name}"')
+    candidates.extend(resolve_relation_section_action_candidates(scope, entry))
     return candidates
+
+
+def _validate_nesting_cycles(
+    obj: MetaData,
+    field_map: dict[str, MetaData | None],
+    scope: ObjectGroupEntryScope,
+    broken_group_ids: set[int],
+    errors: list[MetaError],
+) -> None:
+    effective_groups = [
+        c for c in obj.children() if _is_views_group(c) and id(c) not in broken_group_ids
+    ]
+    if not effective_groups:
+        return
+
+    state: dict[int, int] = {}
+    path: list[MetaData] = []
+    index_in_path: dict[int, int] = {}
+    reported_in_cycle: set[int] = set()
+
+    def dfs(group: MetaData) -> None:
+        gid = id(group)
+        state[gid] = 1
+        index_in_path[gid] = len(path)
+        path.append(group)
+
+        for entry in _effective_views(group):
+            if "." in entry:
+                continue
+            if len(_resolve_entry_candidates(field_map, scope, entry)) != 1:
+                continue
+            target = scope.section_groups.get(entry)
+            if target is None or id(target) in broken_group_ids:
+                continue
+
+            tid = id(target)
+            target_state = state.get(tid, 0)
+            if target_state == 1:
+                start_idx = index_in_path[tid]
+                cycle = [*path[start_idx:], target]
+                start = cycle[0]
+                if id(start) not in reported_in_cycle:
+                    for node in cycle:
+                        reported_in_cycle.add(id(node))
+                    all_inherited = all(n.parent is not obj for n in cycle[:-1])
+                    if not all_inherited:
+                        chain = " -> ".join(f"{obj.name}.{n.name}" for n in cycle)
+                        err_source = start.source if start.parent is obj else obj.source
+                        errors.append(
+                            MetaError(
+                                f'group "{start.name}" on "{obj.name}" has a nesting cycle: {chain}',
+                                ErrorCode.ERR_GROUP_NESTING_CYCLE,
+                                envelope=err_source,
+                            )
+                        )
+            elif target_state == 0:
+                dfs(target)
+
+        path.pop()
+        index_in_path.pop(gid, None)
+        state[gid] = 2
+
+    for g in effective_groups:
+        if state.get(id(g), 0) == 0:
+            dfs(g)
 
 
 def _find_super_cycle(group: MetaData) -> tuple[list[MetaData], bool]:
@@ -132,11 +204,12 @@ def validate_groups(root: MetaData, errors: list[MetaError]) -> None:
                         )
                     )
 
-    # Pass 2: Entry resolution on effective `group.views` and effective `@views` (ADR-0039).
+    # Pass 2 & Pass 3: Entry resolution and nesting-cycle checks on effective `group.views` (ADR-0039).
     for obj in objects:
         field_map = _effective_field_map(obj, meta_root)
         if field_map is None:
             continue
+        scope = build_object_group_entry_scope(obj, root)
 
         for group in obj.children():
             if not _is_views_group(group) or id(group) in broken_group_ids:
@@ -151,25 +224,31 @@ def validate_groups(root: MetaData, errors: list[MetaError]) -> None:
                 if is_inherited and group.parent is not None
                 else None
             )
+            base_scope = (
+                build_object_group_entry_scope(group.parent, root)
+                if is_inherited and group.parent is not None
+                else None
+            )
             err_source = obj.source if is_inherited else group.source
 
             for entry in entries:
-                candidates = _resolve_entry_candidates(field_map, entry)
+                candidates = _resolve_entry_candidates(field_map, scope, entry)
                 if len(candidates) == 0:
                     if resolve_group_place_entry(root, obj, entry) is not None:
                         continue
                     if (
                         is_inherited
                         and base_field_map is not None
-                        and len(_resolve_entry_candidates(base_field_map, entry)) == 0
+                        and base_scope is not None
+                        and len(_resolve_entry_candidates(base_field_map, base_scope, entry)) == 0
                         and resolve_group_place_entry(root, group.parent, entry) is None
                     ):
                         continue
                     errors.append(
                         MetaError(
                             f'group "{group.name}" on "{obj.name}" names view entry "{entry}", '
-                            f'which does not resolve — an entry must name a field of "{obj.name}" '
-                            'or a "<field>.<view>" declared on one of its fields',
+                            'which does not resolve — an entry must name a field, "<field>.<view>", '
+                            f'relationship, "<relationship>.<group>", group or action of "{obj.name}"',
                             ErrorCode.ERR_GROUP_VIEW_UNRESOLVED,
                             envelope=err_source,
                         )
@@ -178,7 +257,8 @@ def validate_groups(root: MetaData, errors: list[MetaError]) -> None:
                     if (
                         is_inherited
                         and base_field_map is not None
-                        and len(_resolve_entry_candidates(base_field_map, entry)) > 1
+                        and base_scope is not None
+                        and len(_resolve_entry_candidates(base_field_map, base_scope, entry)) > 1
                     ):
                         continue
                     joined = ", ".join(candidates)
@@ -190,3 +270,5 @@ def validate_groups(root: MetaData, errors: list[MetaError]) -> None:
                             envelope=err_source,
                         )
                     )
+
+        _validate_nesting_cycles(obj, field_map, scope, broken_group_ids, errors)

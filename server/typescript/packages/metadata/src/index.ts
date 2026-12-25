@@ -624,6 +624,7 @@ export {
   GROUP_ATTR_VIEWS,
   PLACE_SUBTYPE_PAGE,
   PLACE_ATTR_OPENS,
+  ACTION_ATTR_CONFIRM,
   GROUP_NAME_LIST,
   GROUP_NAME_VIEW,
   GROUP_NAME_CREATE,
@@ -632,10 +633,18 @@ export {
   STANDARD_GROUP_NAMES,
   ENTITY_SCREEN_GROUP_NAMES,
   PROJECTION_SCREEN_GROUP_NAMES,
+  BUILT_IN_GROUP_ACTIONS,
+  type BuiltInGroupAction,
 } from "./presentation/screens/screens-constants.js";
 export { MetaGroup } from "./presentation/screens/meta-group.js";
 export { MetaPlace } from "./presentation/screens/meta-place.js";
-export { groupViews, type GroupViewEntry } from "./presentation/screens/group-views.js";
+export {
+  groupViews,
+  groupSettableFields,
+  type GroupViewEntry,
+  type GroupViewEntryKind,
+  type GroupViewActionKind,
+} from "./presentation/screens/group-views.js";
 export { validateGroups } from "./presentation/screens/validate-groups.js";
 export {
   isDrawnObject,

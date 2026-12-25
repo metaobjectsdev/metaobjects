@@ -25,6 +25,15 @@
           "description": "A guard over the entity's own fields, in the attr.expression grammar: the same name, grammar and meaning as on the cross-field validators. The shell evaluates it against the loaded row and also puts it into the guarded update's WHERE. It cannot read the actor; that is the policy's job. A field the entity does not have, or an expression that is not boolean, is ERR_BAD_ATTR_VALUE."
         },
         {
+          "name": "confirm",
+          "type": "boolean",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-screens",
+          "description": "Whether the UI asks the person to confirm before running this transition. Absent means no confirmation prompt. Delete always asks and needs no attribute."
+        },
+        {
           "name": "from",
           "type": "string[]",
           "required": "yes",

@@ -8,6 +8,7 @@ public static class ScreensConstants
 
     public const string GROUP_SUBTYPE_VIEWS = "views";
     public const string GROUP_ATTR_VIEWS = "views";
+    public const string ACTION_ATTR_CONFIRM = "confirm";
 
     public const string PLACE_SUBTYPE_PAGE = "page";
     public const string PLACE_ATTR_OPENS = "opens";
@@ -26,7 +27,6 @@ public static class ScreensConstants
         GROUP_NAME_UPDATE,
         GROUP_NAME_CHOICE,
     ];
-
     public static readonly string[] ENTITY_SCREEN_GROUP_NAMES =
     [
         GROUP_NAME_LIST,
@@ -39,5 +39,12 @@ public static class ScreensConstants
     [
         GROUP_NAME_LIST,
         GROUP_NAME_VIEW,
+    ];
+
+    public static readonly string[] BUILT_IN_GROUP_ACTIONS =
+    [
+        GROUP_NAME_CREATE,
+        GROUP_NAME_UPDATE,
+        "delete",
     ];
 }

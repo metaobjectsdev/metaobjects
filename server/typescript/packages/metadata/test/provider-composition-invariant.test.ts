@@ -47,26 +47,30 @@ function vocabulary(providers: readonly (typeof coreProviders)[number][]): Map<s
   return out;
 }
 
-/** Drop `droppedId` and any provider that transitively depends on it so the reduced set is valid. */
+/**
+ * Drop `droppedId` AND any provider that transitively declares a dependency on it
+ * (e.g. `metaobjects-screens` projects optional `@confirm` and `@opens` onto
+ * `metaobjects-rules`'s `operation.command` and `transition.action`, so dropping
+ * `metaobjects-rules` drops `metaobjects-screens` with it).
+ */
 function withoutProviderAndDependents(
   providers: readonly (typeof coreProviders)[number][],
   droppedId: string,
 ): (typeof coreProviders)[number][] {
-  const excluded = new Set<string>([droppedId]);
-  let changed = true;
-  while (changed) {
-    changed = false;
+  const dropped = new Set<string>([droppedId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
     for (const p of providers) {
-      if (excluded.has(p.id)) continue;
-      if ((p.dependencies ?? []).some((d) => excluded.has(d))) {
-        excluded.add(p.id);
-        changed = true;
+      if (dropped.has(p.id)) continue;
+      if ((p.dependencies ?? []).some((dep) => dropped.has(dep))) {
+        dropped.add(p.id);
+        grew = true;
       }
     }
   }
-  return providers.filter((p) => !excluded.has(p.id));
+  return providers.filter((p) => !dropped.has(p.id));
 }
-
 const FULL = vocabulary([...coreProviders]);
 
 describe("provider composition — the OWN/PROJECTED invariant", () => {

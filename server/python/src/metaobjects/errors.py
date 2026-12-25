@@ -227,6 +227,7 @@ class ErrorCode(str, Enum):
     ERR_GROUP_VIEW_AMBIGUOUS = "ERR_GROUP_VIEW_AMBIGUOUS"
     ERR_GROUP_EXTENDS_NOT_GROUP = "ERR_GROUP_EXTENDS_NOT_GROUP"
     ERR_GROUP_EXTENDS_CYCLE = "ERR_GROUP_EXTENDS_CYCLE"
+    ERR_GROUP_NESTING_CYCLE = "ERR_GROUP_NESTING_CYCLE"
     ERR_PLACE_UNRESOLVED = "ERR_PLACE_UNRESOLVED"
     # Two fields of one stored object resolve to the same PHYSICAL column (snake_case
     # folds `userId` and `userID` together, or two fields share an @column).

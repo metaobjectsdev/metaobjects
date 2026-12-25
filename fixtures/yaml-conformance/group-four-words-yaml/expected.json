@@ -1,0 +1,156 @@
+{
+  "metadata.root": {
+    "package": "shop",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Customer",
+          "children": [
+            {
+              "source.rdb": {
+                "name": "tbl",
+                "@table": "customers"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
+            {
+              "group.views": {
+                "name": "contact",
+                "@views": [
+                  "name"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            {
+              "source.rdb": {
+                "name": "tbl",
+                "@table": "orders"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.long": {
+                "name": "customerId"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkCustomer",
+                "@fields": [
+                  "customerId"
+                ],
+                "@references": "shop::Customer"
+              }
+            },
+            {
+              "field.enum": {
+                "name": "status",
+                "@default": "draft",
+                "@values": [
+                  "draft",
+                  "placed",
+                  "cancelled"
+                ],
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "cancel",
+                      "@confirm": true,
+                      "@from": [
+                        "draft",
+                        "placed"
+                      ],
+                      "@to": "cancelled"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "relationship.association": {
+                "name": "customer",
+                "@cardinality": "one",
+                "@objectRef": "shop::Customer"
+              }
+            },
+            {
+              "group.views": {
+                "name": "core",
+                "@views": [
+                  "customerId",
+                  "status"
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": [
+                  "id",
+                  "core",
+                  "customer",
+                  "customer.contact",
+                  "cancel",
+                  "refund",
+                  "create"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "shopApi",
+          "children": [
+            {
+              "operation.command": {
+                "name": "refund",
+                "@confirm": true,
+                "@objectRef": "shop::Order"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

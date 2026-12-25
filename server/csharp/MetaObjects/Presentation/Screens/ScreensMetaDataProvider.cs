@@ -20,7 +20,7 @@ public sealed class ScreensMetaDataProvider : IMetaDataTypeProvider
     public string Id => ProviderId;
 
     public string? Description =>
-        "Screens (ADR-0075): named view groups (`group.views`) on objects, validators under views, places (`place.page`) at root or nested as steps, and `@opens` on places, links and actions.";
+        "Screens (ADR-0075): named view groups (`group.views`) on objects, validators under views, places (`place.page`) at root or nested as steps, `@opens` on places, links and actions, and `@confirm` on actions.";
 
     public IReadOnlyList<string> Dependencies => ["metaobjects-core-types", "metaobjects-rules"];
 

@@ -470,7 +470,8 @@ fn resolve_derived_place(
     if group_name.is_empty() || group_name.contains('.') {
         return PlaceResolution::Missing;
     }
-    let referrer_pkg = effective_package_of(index.tree, top_level_node_of(index.tree, referrer_node));
+    let referrer_pkg =
+        effective_package_of(index.tree, top_level_node_of(index.tree, referrer_node));
     let Some(obj) = index.objects.resolve(owner, &referrer_pkg) else {
         return PlaceResolution::Missing;
     };
@@ -655,7 +656,10 @@ fn derived_hotlink_target(
 ) -> Option<String> {
     let tree = index.tree;
     let field_name = &tree.node(field).name;
-    if primary_key_fields(tree, obj).iter().any(|f| f == field_name) {
+    if primary_key_fields(tree, obj)
+        .iter()
+        .any(|f| f == field_name)
+    {
         return Some(self_view_place.to_string());
     }
 
@@ -902,16 +906,15 @@ pub fn screen_map(tree: &Tree, root: NodeId) -> ScreenMap {
                 let Some(opens) = str_attr(tree, tr, PLACE_ATTR_OPENS) else {
                     continue;
                 };
-                let PlaceResolution::Ok(place_name) =
-                    resolve_opens_target(&index, opens, tr, None)
+                let PlaceResolution::Ok(place_name) = resolve_opens_target(&index, opens, tr, None)
                 else {
                     continue;
                 };
                 let tr_name = &tree.node(tr).name;
                 for dp in derived {
-                    let named_in_group = dp
-                        .group_node
-                        .is_some_and(|g| str_array_attr(tree, g, GROUP_ATTR_VIEWS).contains(tr_name));
+                    let named_in_group = dp.group_node.is_some_and(|g| {
+                        str_array_attr(tree, g, GROUP_ATTR_VIEWS).contains(tr_name)
+                    });
                     if dp.screen_kind == GROUP_NAME_VIEW || named_in_group {
                         add_arrow(&dp.place_name, &place_name, "written");
                     }
@@ -929,8 +932,7 @@ pub fn screen_map(tree: &Tree, root: NodeId) -> ScreenMap {
                 if !lineage.contains(&target) {
                     continue;
                 }
-                let PlaceResolution::Ok(place_name) =
-                    resolve_opens_target(&index, opens, op, None)
+                let PlaceResolution::Ok(place_name) = resolve_opens_target(&index, opens, op, None)
                 else {
                     continue;
                 };
@@ -942,9 +944,9 @@ pub fn screen_map(tree: &Tree, root: NodeId) -> ScreenMap {
                 };
                 let op_name = &tree.node(op).name;
                 for dp in derived {
-                    let named_in_group = dp
-                        .group_node
-                        .is_some_and(|g| str_array_attr(tree, g, GROUP_ATTR_VIEWS).contains(op_name));
+                    let named_in_group = dp.group_node.is_some_and(|g| {
+                        str_array_attr(tree, g, GROUP_ATTR_VIEWS).contains(op_name)
+                    });
                     if dp.screen_kind == default_kind || named_in_group {
                         add_arrow(&dp.place_name, &place_name, "written");
                     }

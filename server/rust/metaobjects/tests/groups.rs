@@ -178,22 +178,17 @@ metadata.root:
               name: status
               children:
                 - view.text: { name: plain }
-          - group: { name: stamps, views: [id] }
-          - group: { name: list, views: [missing, status.nope, stamps] }
+          - group: { name: list, views: [missing, status.nope] }
 "#,
     );
     let codes: Vec<&str> = unresolved.errors.iter().map(|e| e.code).collect();
     assert_eq!(
         codes,
-        vec![
-            ERR_GROUP_VIEW_UNRESOLVED,
-            ERR_GROUP_VIEW_UNRESOLVED,
-            ERR_GROUP_VIEW_UNRESOLVED
-        ]
+        vec![ERR_GROUP_VIEW_UNRESOLVED, ERR_GROUP_VIEW_UNRESOLVED]
     );
     for err in &unresolved.errors {
-        assert!(err.message.contains("field of \"Order\""));
         assert!(err.message.contains("\"<field>.<view>\""));
+        assert!(err.message.contains("of \"Order\""));
     }
 
     let not_group = load_yaml(
@@ -213,11 +208,7 @@ metadata.root:
 "#,
     );
     assert_eq!(
-        not_group
-            .errors
-            .iter()
-            .map(|e| e.code)
-            .collect::<Vec<_>>(),
+        not_group.errors.iter().map(|e| e.code).collect::<Vec<_>>(),
         vec![ERR_GROUP_EXTENDS_NOT_GROUP]
     );
 
@@ -235,11 +226,7 @@ metadata.root:
 "#,
     );
     assert_eq!(
-        cycle
-            .errors
-            .iter()
-            .map(|e| e.code)
-            .collect::<Vec<_>>(),
+        cycle.errors.iter().map(|e| e.code).collect::<Vec<_>>(),
         vec![ERR_GROUP_EXTENDS_CYCLE]
     );
 }

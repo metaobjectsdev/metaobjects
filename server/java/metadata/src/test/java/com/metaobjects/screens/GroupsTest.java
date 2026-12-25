@@ -165,8 +165,8 @@ metadata.root:
             fail("expected ERR_GROUP_VIEW_UNRESOLVED");
         } catch (MetaDataException ex) {
             assertEquals(ErrorCode.ERR_GROUP_VIEW_UNRESOLVED, ex.getCode().orElse(null));
-            assertTrue(ex.getMessage().contains("field of \"Order\""));
             assertTrue(ex.getMessage().contains("\"<field>.<view>\""));
+            assertTrue(ex.getMessage().contains("of \"Order\""));
         }
 
         try {

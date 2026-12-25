@@ -286,9 +286,11 @@ public enum ErrorCode {
     /** ADR-0075: a {@code group.views}'s {@code extends} chain forms a cycle. */
     ERR_GROUP_EXTENDS_CYCLE,
 
+    /** ADR-0075: section entries in {@code group.views} {@code @views} form a nesting cycle. */
+    ERR_GROUP_NESTING_CYCLE,
+
     /** Screens flows: an {@code @opens} attribute names no place, or a place of an object that is not drawn. */
     ERR_PLACE_UNRESOLVED,
-
     /** Build-time verify: a template variable references a field the payload does not declare. */
     ERR_VAR_NOT_ON_PAYLOAD,
 

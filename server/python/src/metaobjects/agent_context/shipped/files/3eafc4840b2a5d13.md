@@ -454,7 +454,7 @@ These are children of `object.entity`, alongside its fields and identities.
 
 ## View groups (`group`), places (`place`) and view validators
 
-Declare ordered views on any `object.*` with `group` (`group.views`, ADR-0075): `- group: { name: list, views: [id, id.link, orderNumber] }`; `@views` names a field, `<field>.<view>`, or a written `place` (when the object has no field, relationship, group or action of that name). `extends` inherits/replaces `@views` whole; defaults are `list`/`view`/`create`/`update`/`choice`; any `view.*` accepts `validator.*`.
+Declare ordered views on any `object.*` with `group` (`group.views`, ADR-0075): `@views` names fields, `<field>.<view>`, relationships, `<relationship>.<group>`, section `group`s, actions (`transition.action`, `operation.command`, `create`, `update`, `delete`), or a written `place` (when no object member has that name). `extends` inherits/replaces `@views` whole; defaults are `list`/`view`/`create`/`update`/`choice`; set `@confirm: true` on `operation.command`/`transition.action` (delete always asks); any `view.*` accepts `validator.*`.
 Declare hand-written screens/steps with `place` (`place.page`) at root or inside another `place` (`@title`, `@opens: [Place, Object.list]`), and single-target `@opens` on `view.hotlink` (short form targets its object), `operation.command` and `transition.action`. Drawn concrete stored entities derive `list`/`view`/`create`/`update` (+ extra screen groups; projections `list`/`view` only); unresolved `@opens` fails load with `ERR_PLACE_UNRESOLVED`.
 
 ## Discriminator inheritance (TPH)

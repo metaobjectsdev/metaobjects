@@ -197,14 +197,14 @@ provider owns. This is the ownership lens over the same vocabulary
 <li><code>transition.base</code>: <code>@permission</code>, <code>@public</code></li>
 </ul>
 <h2>metaobjects-screens</h2>
-<p>Screens (ADR-0075): named view groups (<code>group.views</code>) on objects, validators under views, places (<code>place.page</code>) at root or nested as steps, and <code>@opens</code> on places, links and actions.</p>
+<p>Screens (ADR-0075): named view groups (<code>group.views</code>) on objects, validators under views, places (<code>place.page</code>) at root or nested as steps, <code>@opens</code> on places, links and actions, and <code>@confirm</code> on actions.</p>
 <p><strong>Owns (registers):</strong> <code>group.views</code>, <code>place.page</code></p>
 <p><strong>Contributes attributes:</strong></p>
 <ul>
 <li><code>group.views</code>: <code>@views</code></li>
-<li><code>operation.command</code>: <code>@opens</code></li>
+<li><code>operation.command</code>: <code>@confirm</code>, <code>@opens</code></li>
 <li><code>place.page</code>: <code>@opens</code></li>
-<li><code>transition.action</code>: <code>@opens</code></li>
+<li><code>transition.action</code>: <code>@confirm</code>, <code>@opens</code></li>
 <li><code>view.hotlink</code>: <code>@opens</code></li>
 </ul>
 <h2>metaobjects-systems-core</h2>
