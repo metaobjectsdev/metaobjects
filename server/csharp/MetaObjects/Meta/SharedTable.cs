@@ -47,8 +47,9 @@ public static class SharedTable
 
     private static bool AddsNothingStored(MetaObject obj, MetaObject baseObj)
     {
+        // By name and column: a field moved to another column is not stored in the base's table.
         static IEnumerable<string> Columns(MetaObject o) =>
-            o.Fields().Where(f => !f.IsDerived()).Select(PhysicalNaming.ResolveColumnName);
+            o.Fields().Where(f => !f.IsDerived()).Select(f => $"{f.Name}|{PhysicalNaming.ResolveColumnName(f)}");
         static IEnumerable<string> Constraints(MetaObject o) =>
             o.Children().Where(IsConstraint).Select(ConstraintKey);
         return !Columns(obj).Except(Columns(baseObj), StringComparer.Ordinal).Any()

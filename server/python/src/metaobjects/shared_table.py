@@ -65,8 +65,9 @@ def _table_address(obj: MetaObject) -> str | None:
 
 
 def _adds_nothing_stored(obj: MetaObject, base: MetaObject) -> bool:
-    def columns(o: MetaObject) -> set[str]:
-        return {resolve_column_name(f) for f in o.fields() if not f.is_derived()}
+    # By name and column: a field moved to another column is not stored in the base's table.
+    def columns(o: MetaObject) -> set[tuple[str, str]]:
+        return {(f.name, resolve_column_name(f)) for f in o.fields() if not f.is_derived()}
 
     def constraints(o: MetaObject) -> set[tuple[str, ...]]:
         return {_constraint_key(c) for c in o.children() if _is_constraint(c)}

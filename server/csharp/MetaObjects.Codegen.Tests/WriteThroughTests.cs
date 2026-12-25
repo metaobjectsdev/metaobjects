@@ -256,6 +256,18 @@ public class WriteThroughTests
     }
 
     [Fact]
+    public void An_extension_that_moves_a_field_to_another_column_keeps_a_table_of_its_own()
+    {
+        const string view = "\"v_order_listing\" } },";
+        Assert.Contains(view, ExtendedModel);
+        var model = ExtendedModel.Replace(view,
+            view + """{ "field.long": { "name": "customerId", "@column": "buyer_id", "@required": true } },""");
+        var r = new MetaDataLoader().Load([new InMemoryStringSource(model, id: "extended.json")]);
+        Assert.Empty(r.Errors);
+        Assert.Null(SharedTable.BaseOf(r.Root.FindObject("OrderListing")!));
+    }
+
+    [Fact]
     public void An_extended_entity_maps_no_second_class_to_the_table()
     {
         var ctx = Ctx(LoadExtended());

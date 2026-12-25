@@ -49,6 +49,7 @@ describe("sharedTableBase", () => {
 
   test("an extension that adds a stored field, or a key, does not share", async () => {
     expect(await ownerWith([VIEW, { "field.string": { name: "extra" } }])).toBeUndefined();
+    expect(await ownerWith([VIEW, { "field.string": { name: "note", "@column": "remark" } }])).toBeUndefined();
     expect(await ownerWith([VIEW, { "identity.secondary": { name: "byNote", "@fields": "note" } }])).toBeUndefined();
   });
 

@@ -8,7 +8,6 @@
 
 import type { MetaData } from "../../shared/meta-data.js";
 import type { MetaObject } from "../../core/object/meta-object.js";
-import type { MetaField } from "../../core/field/meta-field.js";
 import { TYPE_IDENTITY, TYPE_INDEX } from "../../shared/base-types.js";
 import { isMetaObject, isMetaSource } from "../../shared/node-guards.js";
 import {
@@ -57,9 +56,11 @@ function tableAddress(obj: MetaObject): string | undefined {
 }
 
 function addsNothingStored(obj: MetaObject, base: MetaObject): boolean {
-  const stored = (o: MetaObject): MetaField[] => o.fields().filter((f) => !f.isDerived());
-  const columns = new Set(stored(base).map((f) => resolveColumnName(f)));
-  if (!stored(obj).every((f) => columns.has(resolveColumnName(f)))) return false;
+  // By name and column: a field moved to another column is not stored in the base's table.
+  const stored = (o: MetaObject): string[] =>
+    o.fields().filter((f) => !f.isDerived()).map((f) => `${f.name}|${resolveColumnName(f)}`);
+  const columns = new Set(stored(base));
+  if (!stored(obj).every((c) => columns.has(c))) return false;
   const keys = new Set(base.children().filter(isConstraint).map(constraintKey));
   return obj.children().filter(isConstraint).every((c) => keys.has(constraintKey(c)));
 }
