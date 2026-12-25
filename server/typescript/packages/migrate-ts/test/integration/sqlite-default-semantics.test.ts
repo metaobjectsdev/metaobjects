@@ -52,6 +52,15 @@ const META = JSON.stringify({
             { "field.string": { name: "label", "@default": "none", "@required": true } },
             // #235 — an EMPTY-string default must round-trip (was dropped as falsy → drift).
             { "field.string": { name: "caption", "@default": "", "@required": true } },
+            // A value the database works out, beside plain text that looks like a call.
+            { "field.string": { name: "joined", "@dbDefault": "'a' || 'b'" } },
+            { "field.string": { name: "stamp", "@dbDefault": "strftime('%Y', 'now')" } },
+            { "field.string": { name: "heading", "@default": "Untitled()" } },
+            // SQLite reads each of these back in a shorter or unspaced form.
+            { "field.int": { name: "total", "@dbDefault": "(2 + 3)" } },
+            { "field.int": { name: "sum", "@dbDefault": "2+3" } },
+            { "field.int": { name: "wrapped", "@dbDefault": "((42))" } },
+            { "field.string": { name: "quoted", "@dbDefault": "('open')" } },
             { "identity.primary": { name: "id", "@fields": ["id"], "@generation": "increment" } },
           ],
         },
@@ -132,6 +141,22 @@ describe("SQLite defaults — real-engine value semantics + idempotence", () => 
     // A non-empty re-diff here means every subsequent migrate re-runs this change —
     // and on SQLite a change-column-default recreate-and-copies the WHOLE table.
     expect(followup.changes).toEqual([]);
+  });
+
+  test("@dbDefault is worked out by the engine; @default is stored as written, even when it looks like a call", async () => {
+    await migrateFromEmpty();
+    await sql.raw(`INSERT INTO "photos" ("id") VALUES (3)`).execute(k);
+    const row = (await sql.raw(`SELECT "joined", "stamp", "heading" FROM "photos"`).execute(k)).rows[0] as Record<string, unknown>;
+    expect(row["joined"]).toBe("ab");
+    expect(row["stamp"]).toMatch(/^\d{4}$/);
+    expect(row["heading"]).toBe("Untitled()");
+  });
+
+  test("a parenthesised or unspaced @dbDefault is worked out by the engine", async () => {
+    await migrateFromEmpty();
+    await sql.raw(`INSERT INTO "photos" ("id") VALUES (4)`).execute(k);
+    const row = (await sql.raw(`SELECT "total", "sum", "wrapped", "quoted" FROM "photos"`).execute(k)).rows[0] as Record<string, unknown>;
+    expect([Number(row["total"]), Number(row["sum"]), Number(row["wrapped"]), row["quoted"]]).toEqual([5, 5, 42, "open"]);
   });
 
   test("a text @default still round-trips and is stored as text", async () => {

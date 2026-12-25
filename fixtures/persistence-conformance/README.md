@@ -232,6 +232,16 @@ array is app-level); the scalar keeps its integer CHECK.
 |---|---|---|
 | `roundtrip-int-enum-array` | all four | seeded raw ints (`[5,0]`, `[]`, null) read back as members in order; an unmapped stored element (42) fails the read; a filter on the scalar that shares the enum; `op: roundtrip` of a two-element, an empty and a null array through the write codec |
 
+### Defaults: plain and database-computed
+
+`Worksheet` (`worksheets`) declares both kinds of default: `title` has `@default: "Untitled()"`, a
+plain value that looks like a call, while `region` (`@dbDefault: "upper('eu')"`) and `priority`
+(`@dbDefault: "2 + 3"`) are SQL expressions. All three are `@required`.
+
+| Scenario | Engines | What it pins |
+|---|---|---|
+| `roundtrip-db-default` | all four | an insert that leaves all three out reads back `Untitled()`, `EU` and 5; an insert that sets them keeps what it sent |
+
 A runner holds a decimal to **the type, not the value's shape**: before comparing it, every field
 the model declares `decimal` (an entity field, or a report field from `report-shapes.json`) must be
 `null` or a string in the canonical spelling, or the scenario fails with "decimal arrived as a

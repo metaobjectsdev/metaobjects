@@ -512,7 +512,7 @@ with its sort keys, and an outer query sorts them, which every SQLite from 3.35 
 next `meta migrate` against a database made before that change replaces such views once;
 the re-diff is empty afterwards.
 
-A `field.timestamp` whose default is "now" (`@autoSet`, or `@default: "now"`) defaults to
+A `field.timestamp` whose default is "now" (`@autoSet`, or `@dbDefault: now()`) defaults to
 `strftime('%Y-%m-%dT%H:%M:%fZ','now')`, the same ISO UTC form generated code writes, rather
 than `CURRENT_TIMESTAMP`'s `YYYY-MM-DD HH:MM:SS`. A column that already defaults to
 `CURRENT_TIMESTAMP` is not rebuilt for the spelling: the two are treated as the same default,
@@ -855,7 +855,9 @@ The probe answers column defaults the same way. Postgres re-spells a default (`N
 `now()`, `current_date` becomes `CURRENT_DATE`, a date literal on a `timestamptz` becomes a full
 timestamp read in the session's `TimeZone`, `'1e3'` on a double becomes `'1000'`), so for a column
 with a default on both sides the expected one is set on the scratch table and `pg_get_expr` is
-read back. A column rename that carries a CHECK is answered on a scratch copy whose columns are
+read back. That covers any [`@dbDefault`](field-types.md#default-values--default-and-dbdefault)
+expression. SQLite and MySQL have no such probe: there the two texts are compared after the known
+re-spellings are folded, so write `@dbDefault` the way the database reports it. A column rename that carries a CHECK is answered on a scratch copy whose columns are
 renamed first.
 
 `meta migrate baseline --from-db` on Postgres closes the offline gap. Where the live database

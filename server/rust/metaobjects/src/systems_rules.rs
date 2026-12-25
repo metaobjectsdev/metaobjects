@@ -54,7 +54,6 @@ use std::sync::Arc;
 use indexmap::IndexMap;
 use serde_json::Value;
 
-use crate::dependencies::package_of_resolution_key;
 use crate::model_rules::{ModelRule, ModelRuleContext, ModelRuleFinding, ModelView};
 use crate::node::{NodeId, Tree};
 use crate::rules_check::Severity;
@@ -229,19 +228,8 @@ impl<'a> Reader<'a> {
         out
     }
 
-    /// Whether a top-level node is the repository's own: its package is owned by no
-    /// dependency, and it is not declared only in reference sources.
-    fn is_own_top_level(&self, top: NodeId) -> bool {
-        let key = self.tree.resolution_key(top);
-        !self
-            .model
-            .imported_packages
-            .contains(package_of_resolution_key(&key))
-            && !self.model.reference_nodes.contains(&key)
-    }
-
     fn is_own(&self, node: NodeId) -> bool {
-        self.is_own_top_level(self.tree.top_level_of(node))
+        self.model.is_own_top_level(self.tree.top_level_of(node))
     }
 
     fn top_level(&self) -> &'a [NodeId] {

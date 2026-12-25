@@ -28,6 +28,14 @@ const IDENTITY_SUBTYPE_PRIMARY: &str = "primary";
 const LAYOUT_SUBTYPE_DATA_GRID: &str = "dataGrid";
 
 fn is_db_auto_default(tree: &Tree, field: NodeId) -> bool {
+    if let Some(s) = tree.attr(field, "dbDefault").and_then(Value::as_str) {
+        return s.eq_ignore_ascii_case("CURRENT_TIMESTAMP")
+            || s.eq_ignore_ascii_case("NOW")
+            || s.eq_ignore_ascii_case("NOW()");
+    }
+    if tree.node(field).sub_type == "enum" {
+        return false;
+    }
     let Some(s) = tree.attr(field, "default").and_then(Value::as_str) else {
         return false;
     };

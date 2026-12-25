@@ -1263,6 +1263,27 @@ public static class CSharpNaming
     }
 
     /// <summary>
+    /// Whether an entity's property is declared nullable because the database fills it: the field sets
+    /// <c>@dbDefault</c>, so <c>null</c> is "not supplied" and EF leaves the column out of the INSERT. A
+    /// CLR default could not mean that: an <c>int</c> set to 0 on purpose would be replaced by the
+    /// database's value. A <c>@required</c> one keeps its NOT NULL column (<c>IsRequired()</c>). Not a
+    /// key (EF keys are non-null) and not an owned value object (EF has no column default for one).
+    /// </summary>
+    public static bool IsDatabaseFilledProperty(MetaObject owner, MetaField field) =>
+        owner.SubType == OBJECT_SUBTYPE_ENTITY
+        && MetaObjects.Persistence.Db.DatabaseDefault.Declared(field) is not null
+        && field.SubType != FIELD_SUBTYPE_OBJECT
+        && !field.IsDerived()
+        && owner.PrimaryIdentity()?.Fields.Contains(field.Name) is not true;
+
+    /// <summary>
+    /// <see cref="IsRequired"/> as the entity's property declares it: false for a required field the
+    /// database fills (<see cref="IsDatabaseFilledProperty"/>), whose property is nullable.
+    /// </summary>
+    public static bool PropertyIsRequired(MetaObject owner, MetaField field) =>
+        IsRequired(owner, field) && !IsDatabaseFilledProperty(owner, field);
+
+    /// <summary>
     /// The C# enum type name for an enum-subtype field:
     /// <list type="bullet">
     ///   <item>When the field extends a SHARED declaration — a root-level abstract

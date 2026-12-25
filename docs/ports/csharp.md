@@ -633,9 +633,12 @@ column inside a table-split owned type).
 A field's `@default` is `HasDefaultValue(v).HasSentinel(v)` when it is a C# literal of the
 property's type (bool, string, number, enum member): EF then leaves the column out of an INSERT
 only when the value is the default anyway, so an explicit `false`, `0` or NULL is stored as set. A
-SQL expression (`now()`, anything function-like; a bare `now` is `now()`) or a timestamp, date or
-uuid literal is `HasDefaultValueSql(...)`, and only on a `@required` property, because EF cannot
-tell a deliberate NULL from "not supplied". A scalar or enum property starts at its literal
+timestamp, date or uuid literal is `HasDefaultValueSql(...)`, and only on a `@required` property,
+because EF cannot tell a deliberate NULL from "not supplied"; so is an old spelling of a SQL
+expression (`now()`). A `@dbDefault` is always `HasDefaultValueSql(...)`: a `@required` one is a
+nullable property with `.IsRequired()`, so leaving it unset gets the database's value, and on an
+optional one an explicit null on insert gets the database's value too. A member of a value object
+gets no column default. A scalar or enum property starts at its literal
 `@default` (its C# initializer), so a new entity the app never touches holds the sentinel and the
 column default applies. A timestamp or uuid property has no C# initializer from its `@default`,
 so a new entity carries the CLR default and EF sends it.

@@ -48,6 +48,7 @@
 using System.Text;
 using MetaObjects.Codegen.Writer;
 using MetaObjects.Meta;
+using MetaObjects.Persistence.Db;
 using static MetaObjects.Core.Field.FieldConstants;
 using static MetaObjects.Core.Object.ObjectConstants;
 
@@ -1008,9 +1009,12 @@ public class RoutesGenerator : PerEntityGenerator
             // entity, so it is never on the create body: exclude it from the required-key set
             // (else an omitted derived @required field would wrongly 400). Vanilla entities have
             // no derived fields → byte-identical.
+            // A field the database fills when it is absent (@dbDefault, or an old expression spelling
+            // of @default) is optional on the create body. A value object has no column default in EF.
             // 1.2.x security — a readOnly field is never bound from the body (private setter),
             // so demanding its key would make a @required readOnly entity uncreatable.
             .Where(f => f.IsRequired && f.AutoSet is null && !f.IsDerived() && !f.IsReadOnlyMutability
+                        && (f.SubType == FIELD_SUBTYPE_OBJECT || DatabaseDefault.Expression(f) is null)
                         && !isPkOrDisc(f))
             .Select(f => f.Name)
             .ToList();

@@ -169,12 +169,13 @@ public class ModelRulesConformanceTests
     }
 
     [Fact]
-    public void The_bundled_providers_register_core_and_systems_rules_in_order()
+    public void The_bundled_providers_register_their_rules_in_order()
     {
         var root = MetaDataLoader.FromDirectory(Path.Combine(CorpusDir, "no-rules", "input"), strict: true).Root;
         Assert.Equal(
             [
                 ("credential-by-view", "metaobjects-core-types"),
+                ("default-is-expression", "metaobjects-db"),
                 ("apis", "metaobjects-systems-core"),
                 ("extracts", "metaobjects-systems-core"),
                 ("schedules", "metaobjects-systems-core"),

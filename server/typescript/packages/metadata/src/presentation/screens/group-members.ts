@@ -21,6 +21,7 @@ import {
   MUTABILITY_READ_ONLY,
 } from "../../core/field/field-constants.js";
 import { hasCredentialMark } from "../../core/field/credential.js";
+import { databaseDefaultExpression, isCurrentTimestampExpression } from "../../persistence/db/default-expression.js";
 import {
   GENERATION_ASSIGNED,
   IDENTITY_ATTR_FIELDS,
@@ -41,10 +42,7 @@ import {
 } from "./screens-constants.js";
 
 function isDbAutoDefault(field: MetaData): boolean {
-  const def = field.attr(FIELD_ATTR_DEFAULT);
-  if (typeof def !== "string") return false;
-  const upper = def.toUpperCase();
-  return upper === "CURRENT_TIMESTAMP" || upper === "NOW" || upper === "NOW()";
+  return isCurrentTimestampExpression(databaseDefaultExpression(field));
 }
 
 function generatedPrimaryKeyFields(object: MetaData): Set<string> {

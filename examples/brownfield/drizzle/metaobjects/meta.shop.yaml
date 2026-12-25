@@ -17,7 +17,7 @@ metadata:
           - field.int: { name: loyaltyPoints, required: true, default: 0 }
           - field.boolean: { name: marketingOptIn, required: true, default: false }
           - field.string: { name: notes }
-          - field.timestamp: { name: createdAt, required: true, default: now(), mutability: readOnly }
+          - field.timestamp: { name: createdAt, required: true, dbDefault: now(), mutability: readOnly }
           - identity.primary: { fields: id, generation: uuid }
           - identity.secondary: { name: customers_email_unique, fields: email }
     - object.entity:

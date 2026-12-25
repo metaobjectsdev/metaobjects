@@ -25,6 +25,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::dependencies::package_of_resolution_key;
 use crate::node::{NodeId, Tree};
 use crate::rules_check::{Severity, rules_address};
 
@@ -73,6 +74,18 @@ pub struct ModelView<'a> {
     pub imported_packages: &'a BTreeSet<String>,
     /// The resolution keys of the top-level nodes only reference sources declare.
     pub reference_nodes: &'a BTreeSet<String>,
+}
+
+impl ModelView<'_> {
+    /// Whether a top-level node is the repository's own: its package is owned by no
+    /// dependency, and it is not declared only in reference sources.
+    pub fn is_own_top_level(&self, top: NodeId) -> bool {
+        let key = self.tree.resolution_key(top);
+        !self
+            .imported_packages
+            .contains(package_of_resolution_key(&key))
+            && !self.reference_nodes.contains(&key)
+    }
 }
 
 /// What a rule may read beside the model. TypeScript passes the project's deploy settings

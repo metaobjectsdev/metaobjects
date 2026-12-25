@@ -21,7 +21,7 @@ metadata:
           - field.int: { name: loyalty_points, required: true, default: 0 }
           - field.boolean: { name: marketing_opt_in, required: true, default: false }
           - field.string: { name: notes }
-          - field.timestamp: { name: created_at, required: true, default: now(), mutability: readOnly }
+          - field.timestamp: { name: created_at, required: true, dbDefault: now(), mutability: readOnly }
           - identity.primary: { fields: id, generation: uuid }
     - object.entity:
         name: Order

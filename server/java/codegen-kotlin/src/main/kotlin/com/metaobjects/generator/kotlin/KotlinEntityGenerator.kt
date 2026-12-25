@@ -5,6 +5,7 @@ package com.metaobjects.generator.kotlin
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
 import com.metaobjects.config.WireFormat
+import com.metaobjects.database.DatabaseDefault
 import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinCrossFieldRules
@@ -401,7 +402,9 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
             // hid it; a `UUID` cannot.) Same relaxation as a derived field on a write-through
             // entity: nullable, default null, no @field:NotNull. Rows read back always carry it.
             val serverOwned = KotlinGenUtil.isServerOwnedOnCreate(field, obj)
-            val nullable = tphBase || derivedReadOnly || serverOwned || KotlinGenUtil.isNullableShapeProperty(field)
+            val nullable = tphBase || derivedReadOnly || serverOwned ||
+                if (obj.subType == MetaObject.SUBTYPE_PROJECTION || reportRow) KotlinGenUtil.isNullableReadProperty(field)
+                else KotlinGenUtil.isNullableShapeProperty(field)
             val propType = if (nullable) baseType.copy(nullable = true) else baseType
             // A literal @default is the ctor default, as C#'s initializer and Python's model default
             // are: a create body that omits the field binds @default (a required one would otherwise
@@ -544,7 +547,10 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         val className = KotlinNaming.tphSubtypeValidationName(shortName)
 
         val params = fields.map { field ->
-            PropertyParam(field.name, resolvePropertyType(field, base, loader).copy(nullable = true), "null", validationAnnotations(field))
+            PropertyParam(field.name, resolvePropertyType(field, base, loader).copy(nullable = true), "null",
+                // An absent column the database fills is no violation, whichever way its default is spelled.
+                if (KotlinGenUtil.isDatabaseFilled(field)) validationAnnotations(field).filter { it.type != NOT_NULL }
+                else validationAnnotations(field))
         }
 
         val w = KotlinWriter().packageName(pkg)
@@ -583,7 +589,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
             w.block("interface $self {") {
                 for (field in fields) {
                     val baseType = resolvePropertyType(field, obj, loader)
-                    val nullable = !KotlinGenUtil.isRequiredField(field)
+                    val nullable = !KotlinGenUtil.isRequiredField(field) || KotlinGenUtil.declaresDbDefault(field)
                     val propType = if (nullable) baseType.copy(nullable = true) else baseType
                     w.line("val ", KotlinWriter.escapeName(field.name), ": ", propType.write(w))
                 }
@@ -604,13 +610,12 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
     /**
      * The Kotlin literal of a field's `@default` for its ctor default, or null when it has none
      * this can spell: an enum member (`Type.MEMBER`, a member of the effective `@values`), a
-     * Boolean, a String, or an Int / Long / Double number. A SQL-expression default (`now()`,
-     * anything function-like) is the database's to fill and gets none, as does an array.
+     * Boolean, a String, or an Int / Long / Double number. A default the
+     * database works out (`@dbDefault`, `now()`) gets none, as does an array.
      */
     protected open fun literalDefault(field: MetaField<*>, type: KotlinTypeName): String? {
-        // ADR-0039: resolving — @default may be inherited via extends.
-        if (!field.hasMetaAttr(MetaField.ATTR_DEFAULT) || field.isArrayType) return null
-        val raw = field.getMetaAttr(MetaField.ATTR_DEFAULT).value ?: return null
+        if (field.isArrayType) return null
+        val raw = DatabaseDefault.plainDefault(field) ?: return null
         val text = raw.toString()
         if (field is com.metaobjects.field.EnumField) {
             // The members the enum class declares: its shared declaration's @values (FR-019), else its own.
@@ -621,9 +626,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         }
         return when ((type as? KotlinClassName)?.canonicalName) {
             "kotlin.Boolean" -> text.lowercase().takeIf { it == "true" || it == "false" }
-            // A database expression (now(), gen_random_uuid()) is the database's to fill.
-            "kotlin.String" -> if (com.metaobjects.generator.util.GeneratorUtil.isSqlExpressionDefault(text)) null
-                else "\"" + KotlinGenUtil.kotlinStringLiteral(text) + "\""
+            "kotlin.String" -> "\"" + KotlinGenUtil.kotlinStringLiteral(text) + "\""
             "kotlin.Int" -> text.toIntOrNull()?.toString()
             "kotlin.Long" -> text.toLongOrNull()?.let { "${it}L" }
             "kotlin.Double" -> text.toDoubleOrNull()?.toString()
@@ -736,7 +739,8 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
 
         val required = KotlinGenUtil.isRequiredField(field) || hasValidator(field, RequiredValidator::class.java) ||
             KotlinGenUtil.isAssignedPrimaryKeyField(field)
-        if (required) {
+        // The database fills an absent @dbDefault field; a PATCH refuses an explicit null itself.
+        if (required && !KotlinGenUtil.declaresDbDefault(field)) {
             // FR-036 Pin 1: @required → @NotNull only. NO @NotBlank (it rejects whitespace-only,
             // which the cross-port owner ruling ACCEPTS). The non-empty floor for a required
             // non-array string is a @Size(min >= 1) folded into the string-length block below.

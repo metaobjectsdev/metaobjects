@@ -867,7 +867,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 // jsonb-open-bag-roundtrip corpus). PATCH cannot (the raw-JsonNode path can't bind
                 // a JsonElement without surfacing the un-imported type the #179 guard forbids), so
                 // an open bag is a create-only column on the generated CRUD — see KNOWN_GAPS.
-                w.line("it[${tableObjectName}.${field.name}] = dto.${field.name}")
+                w.line(KotlinGenUtil.insertColumnLine("it", tableObjectName, field))
             }
         }
         w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
@@ -1489,7 +1489,10 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                     // DTO field is still nullable, so force non-null on create (create bodies for
                     // that subtype always supply it); nullable columns bind the nullable value as-is.
                     val colNonNull = baseFieldNames.contains(f) && KotlinGenUtil.isRequiredField(scalarFields.first { it.name == f })
-                    if (colNonNull) w.line("it[$table.$f] = dto.$f!!")
+                    // The database fills an absent one: naming the column would store NULL instead.
+                    if (st.entity.metaFields.any { it.name == f && KotlinGenUtil.isDatabaseFilled(it) }) {
+                        w.line("dto.$f?.let { value -> it[$table.$f] = value }")
+                    } else if (colNonNull) w.line("it[$table.$f] = dto.$f!!")
                     else w.line("it[$table.$f] = dto.$f")
                 }
                 // #203/ADR-0045: insert stamps onCreate+onUpdate @autoSet columns from the captured

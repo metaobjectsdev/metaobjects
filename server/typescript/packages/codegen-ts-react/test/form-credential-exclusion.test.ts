@@ -23,6 +23,8 @@ async function loadAccount(): Promise<{ root: MetaRoot; account: MetaObject }> {
                   { "field.string": { name: "displayName", "@required": true } },
                   { "field.string": { name: "tokenHash", "@formExclude": true } },
                   { "field.string": { name: "pinHash", children: [{ "view.password": {} }] } },
+                  { "field.timestamp": { name: "stampedAt", "@dbDefault": "now()" } },
+                  { "field.timestamp": { name: "listedAt", "@default": "NOW()" } },
                 ],
               },
             },
@@ -55,5 +57,24 @@ describe("generated form — credential and @formExclude fields", () => {
     expect(out).toContain("displayName");
     expect(out).not.toContain("tokenHash");
     expect(out).not.toContain("pinHash");
+  });
+
+  test("a current time the database stamps is not asked for, whichever attribute says so", async () => {
+    const { root, account } = await loadAccount();
+    const out = renderFormFile(
+      account,
+      makeRenderContext({
+        dialect: "postgres",
+        loadedRoot: root,
+        outDir: "/x",
+        dbImport: "../db",
+        extStyle: "none",
+        apiPrefix: "/api",
+        pkMap: buildPkMap(root),
+        relationMap: buildRelationMap(root),
+      }),
+    );
+    expect(out).not.toContain("stampedAt");
+    expect(out).not.toContain("listedAt");
   });
 });

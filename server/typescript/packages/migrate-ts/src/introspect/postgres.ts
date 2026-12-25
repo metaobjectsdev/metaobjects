@@ -230,11 +230,10 @@ export function pgTypeToSqlType(
  * PG stores literal booleans as `'true'::boolean`, integers as `'42'::integer`,
  * strings as `'hello'::text` — all are literals after stripping the cast.
  *
- * The bare function-call rule keeps this in lockstep with the metadata-side
- * default classifier (expected-schema's EXPR_DEFAULT_PATTERNS, which treats any
- * `()` default as an expression): without it, a `gen_random_uuid()` column default
- * round-trips as a literal here but an expression there, producing a spurious
- * column diff on every uuid-PK table.
+ * The bare function-call rule keeps this in step with the model side, where a listed
+ * `@default` spelling or a `@dbDefault` is an expression: without it, a
+ * `gen_random_uuid()` column default reads back as a literal and every uuid-PK table
+ * reports a column diff.
  */
 export function parsePgDefault(raw: string | null | undefined): ColumnDefault | undefined {
   if (raw === undefined || raw === null || raw === "") return undefined;

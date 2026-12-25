@@ -781,7 +781,7 @@ function renderColumn(
         : `.default([${spec.defaultExpr.elements.join(", ")}])`;
     } else if (spec.defaultExpr.kind === "sqlExpr") {
       const sqlSym = importName("sql", "drizzle-orm");
-      // Raw SQL keyword/expression — emit as sql`<raw>` for both dialects. This
+      // Raw SQL keyword/expression — emit as sql`<raw>` for every dialect. This
       // is also the always-typechecks fallback for an array @default whose shape
       // parseArrayDefault couldn't safely model.
       sqlDefaultSegment = frag(".default(", sqlSym, "`", spec.defaultExpr.raw, "`)");

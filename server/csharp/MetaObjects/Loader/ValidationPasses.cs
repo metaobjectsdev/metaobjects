@@ -3237,6 +3237,47 @@ public static partial class ValidationPasses
     }
 
     // ---------------------------------------------------------------------------
+    // @dbDefault (db provider) is a SQL expression, so a blank one says nothing (ERR_BAD_ATTR_VALUE).
+    // @default is a plain value, and a field has one starting value: both together are refused
+    // (ERR_DEFAULT_AND_DB_DEFAULT), read RESOLVING (ADR-0039) and reported on each field that
+    // declares either of the two itself. Mirrors TS validateDbDefault.
+    // ---------------------------------------------------------------------------
+    public static IReadOnlyList<MetaError> ValidateDbDefault(MetaData root)
+    {
+        var errors = new List<MetaError>();
+        const string dbDefault = MetaObjects.Persistence.Db.DbConstants.FIELD_ATTR_DB_DEFAULT;
+        void Visit(MetaData node, string? owner)
+        {
+            if (node.Type == TYPE_FIELD)
+            {
+                var label = $"{node.Type}.{node.SubType} \"{(owner is null ? "" : owner + ".")}{node.Name}\"";
+                // ADR-0039 sanctioned own: each declaration is judged once, where it is written.
+                var ownExpression = node.OwnAttr(dbDefault);
+                if (ownExpression is string text && string.IsNullOrWhiteSpace(text))
+                {
+                    errors.Add(new MetaError(
+                        $"{label} sets a blank @dbDefault. Write the SQL expression the database works out, or remove it.",
+                        ErrorCode.ERR_BAD_ATTR_VALUE,
+                        Envelope: node.Source));
+                }
+                else if ((ownExpression is not null || node.OwnAttr(FIELD_ATTR_DEFAULT) is not null)
+                    && node.Attr(dbDefault) is not null && node.Attr(FIELD_ATTR_DEFAULT) is not null)
+                {
+                    errors.Add(new MetaError(
+                        $"{label} sets both @default and @dbDefault, itself or through extends; a field has one starting value. " +
+                        "Keep @default for a plain value, or @dbDefault for a SQL expression.",
+                        ErrorCode.ERR_DEFAULT_AND_DB_DEFAULT,
+                        Envelope: node.Source));
+                }
+            }
+            var next = node.Type == TYPE_OBJECT || node.Type == TYPE_FIELD ? node.Name : owner;
+            foreach (var child in node.OwnChildren()) Visit(child, next);
+        }
+        foreach (var child in root.OwnChildren()) Visit(child, null);
+        return errors;
+    }
+
+    // ---------------------------------------------------------------------------
     // field.enum @maxLength — the column length of a string-stored enum:
     //   1. every member of @values fits in it (ERR_ENUM_VALUE_EXCEEDS_MAX_LENGTH), the
     //      longest offender named;

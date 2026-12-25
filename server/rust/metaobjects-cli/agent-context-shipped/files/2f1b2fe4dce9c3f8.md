@@ -111,7 +111,8 @@ the gate.
 | `field.object @storage: flattened` | one field per field of the value object, `<field><Nested>` with `@map("<column>_<nested_column>")` |
 | `isArray` scalar | a list (`String[]`) on Postgres; `Json` on MySQL; `String` holding JSON text on SQLite |
 | `identity.primary` | `@id` or `@@id([...])`; `@generation: increment` is `@default(autoincrement())`; `@generation: uuid` is `gen_random_uuid()` on Postgres, `uuid()` elsewhere |
-| `@default` | `@default(...)` for a literal; `"now"` and other expressions are `dbgenerated(...)`, so the default text matches what `verify --db` expects (a MySQL `DateTime` takes `now()`) |
+| `@default` | `@default(...)`, always a plain value |
+| `@dbDefault` | `@default(dbgenerated("..."))` with the SQL expression, so the default text matches what `verify --db` expects (`now()` on a MySQL `DateTime` is `@default(now())`) |
 | `identity.secondary` | `@unique` or `@@unique` (the index name in `map:`) |
 | `index.lookup` | `@@index` (`@orders` becomes `sort: Desc`) |
 | `identity.reference` | a relation field on both models, with `fields`, `references`, `onDelete`, `onUpdate` and the constraint name in `map:` |

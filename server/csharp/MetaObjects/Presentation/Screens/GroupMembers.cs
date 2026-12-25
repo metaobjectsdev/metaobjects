@@ -18,9 +18,15 @@ public static class MetaGroups
 {
     private static bool IsDbAutoDefault(MetaData field)
     {
+        if (field.Attr("dbDefault") is string dbDef)
+        {
+            string upper = dbDef.ToUpperInvariant();
+            return upper is "CURRENT_TIMESTAMP" or "NOW" or "NOW()";
+        }
+        if (field.SubType == "enum") return false;
         if (field.Attr(FIELD_ATTR_DEFAULT) is not string def) return false;
-        string upper = def.ToUpperInvariant();
-        return upper is "CURRENT_TIMESTAMP" or "NOW" or "NOW()";
+        string defUpper = def.ToUpperInvariant();
+        return defUpper is "CURRENT_TIMESTAMP" or "NOW" or "NOW()";
     }
 
     private static HashSet<string> GeneratedPrimaryKeyFields(MetaData obj)

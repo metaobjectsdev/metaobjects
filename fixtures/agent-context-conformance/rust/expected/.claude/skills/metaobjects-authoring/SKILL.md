@@ -187,7 +187,8 @@ declaration.
 | `field.map` | dynamic keys over a TYPED value | one jsonb column; string keys; exactly one of `@valueType` (scalar) / `@objectRef` (value object); `isArray` does not apply. The typed form of "a dict column" — NOT the open bag (see "A JSON column") |
 
 Common field attributes: `@required`, `@maxLength`, `@column` (physical column
-name), `@default`, `@filterable`, `@sortable`. On temporal fields
+name), `@default` (a plain value, never SQL) or `@dbDefault` (a SQL expression the database works
+out, such as `now()`; never both), `@filterable`, `@sortable`. On temporal fields
 (`field.date`/`field.time`/`field.timestamp`) `@autoSet` stamps the value
 automatically (`references/choosing-a-shape.md`).
 
@@ -450,6 +451,33 @@ Every validator that becomes a CHECK takes an optional `@constraintName`.
 ```
 
 These are children of `object.entity`, alongside its fields and identities.
+
+## Field groups (`group` and `member`)
+
+Declare which fields a form, record or list shows, and in what order, with `group.members`
+(short form `group`) and `member.field` (short form `member`) on any `object.*` (ADR-0075):
+
+```yaml
+- object.entity:
+    name: Client
+    extends: Tracked
+    children:
+      - field.string: name
+      - field.string: site
+      - group: { name: create, children: [member: name, member: site] }
+      - group: { name: update, extends: Client.create }
+      - group: { name: view,   extends: Client.create, children: [member: updatedAt] }
+      - group: { name: list,   extends: Tracked.list, children: [member: name, member: site] }
+```
+
+- Inheritance is ordinary `extends`: a child group with the same name as an inherited group
+  replaces it unless it says `extends: Base.<group>` (`meta verify` warns with
+  `WARN_GROUP_REPLACES_BASE`).
+- Conventional names: `create`, `update` (defaults to `create`), `view`, `list` (defaults to
+  `layout.dataGrid @columns`), and `choice` (reserved). Any other name is your own.
+- Every `member` must name an effective field of the owning object (`ERR_GROUP_MEMBER_UNRESOLVED`),
+  and `create` / `update` groups cannot include a `@formExclude: true` field
+  (`ERR_GROUP_MEMBER_FORM_EXCLUDED`).
 
 ## Discriminator inheritance (TPH)
 

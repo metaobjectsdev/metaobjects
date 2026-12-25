@@ -531,6 +531,17 @@
           { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } } ] } },
 
       { "object.entity": {
+        "name": "Worksheet",
+        "children": [
+          { "source.rdb": { "@table": "worksheets" } },
+          { "field.long": { "name": "id" } },
+          { "field.string": { "name": "label", "@maxLength": 40 } },
+          { "field.string": { "name": "title", "@required": true, "@maxLength": 40, "@default": "Untitled()" } },
+          { "field.string": { "name": "region", "@required": true, "@maxLength": 40, "@dbDefault": "upper('eu')" } },
+          { "field.int": { "name": "priority", "@required": true, "@dbDefault": "2 + 3" } },
+          { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } } ] } },
+
+      { "object.entity": {
         "name": "LedgerEntry",
         "children": [
           { "source.rdb": { "@table": "ledger_entries" } },

@@ -113,6 +113,14 @@ CREATE TABLE `int_enum_arrays` (
   `history` JSON
 );
 
+CREATE TABLE `worksheets` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `label` VARCHAR(40),
+  `title` VARCHAR(40) NOT NULL DEFAULT 'Untitled()',
+  `region` VARCHAR(40) NOT NULL DEFAULT (upper('eu')),
+  `priority` INT NOT NULL DEFAULT (2 + 3)
+);
+
 CREATE VIEW `v_program_minutes` AS
   SELECT
     w.`programId` AS `program`,

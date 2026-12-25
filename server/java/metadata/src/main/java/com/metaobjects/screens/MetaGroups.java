@@ -248,6 +248,12 @@ public final class MetaGroups {
     }
 
     private static boolean isDbAutoDefault(MetaData field) {
+        String dbDef = stringAttr(field, "dbDefault");
+        if (dbDef != null) {
+            String upper = dbDef.toUpperCase(Locale.ROOT);
+            return "CURRENT_TIMESTAMP".equals(upper) || "NOW".equals(upper) || "NOW()".equals(upper);
+        }
+        if ("enum".equals(field.getSubType())) return false;
         String def = stringAttr(field, ATTR_DEFAULT);
         if (def == null) return false;
         String upper = def.toUpperCase(Locale.ROOT);

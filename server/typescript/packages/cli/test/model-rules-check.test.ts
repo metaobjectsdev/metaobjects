@@ -5,8 +5,6 @@ import { describe, expect, test } from "bun:test";
 import {
   MetaDataLoader,
   InMemoryStringSource,
-  SYSTEMS_CORE_PROVIDER_ID,
-  SCREENS_PROVIDER_ID,
   composeRegistry,
   coreProviders,
   type ModelRule,
@@ -17,6 +15,8 @@ const MODEL = JSON.stringify({
   "metadata.root": { package: "acme", children: [{ "object.value": { name: "Note", children: [{ "field.string": { name: "text" } }] } }] },
 });
 
+const CORE_PROVIDER_IDS = new Set(coreProviders.map((p) => p.id));
+
 async function run(rules: ModelRule[], providerId?: string) {
   const registry = composeRegistry(coreProviders);
   const register = () => { for (const r of rules) registry.registerModelRule(r); };
@@ -24,13 +24,10 @@ async function run(rules: ModelRule[], providerId?: string) {
   else registry.runAsProvider(providerId, register);
   const result = await new MetaDataLoader({ registry }).load([new InMemoryStringSource(MODEL)]);
   expect(result.errors).toEqual([]);
-  // Core's own bundled rules (core-types + systems) are set aside, as the corpus does: these cases
-  // are about the runner, over the rules each one registers.
+  // The rules the core providers bundle are set aside, as the corpus does: these cases are
+  // about the runner, over the rules each one registers.
   result.root.modelRules = result.root.modelRules.filter(
-    (r) =>
-      r.providerId !== "metaobjects-core-types" &&
-      r.providerId !== SYSTEMS_CORE_PROVIDER_ID &&
-      r.providerId !== SCREENS_PROVIDER_ID,
+    (r) => r.providerId === undefined || !CORE_PROVIDER_IDS.has(r.providerId),
   );
   return checkModelRules(result.root);
 }
@@ -72,6 +69,6 @@ describe("checkModelRules", () => {
 
   test("the core providers' own rules run on every load: a clean model finds nothing", async () => {
     const result = await new MetaDataLoader({ registry: composeRegistry(coreProviders) }).load([new InMemoryStringSource(MODEL)]);
-    expect(checkModelRules(result.root)).toEqual({ diagnostics: [], summary: { rules: 6, providers: 3 } });
+    expect(checkModelRules(result.root)).toEqual({ diagnostics: [], summary: { rules: 7, providers: 4 } });
   });
 });

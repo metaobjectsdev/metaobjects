@@ -54,6 +54,10 @@
 
 import { ATTR_CONTRADICTIONS, contradictionScopeMatches } from "./attr-contradictions.js";
 import type { AttrContradiction } from "./attr-contradictions.js";
+import { FIELD_ATTR_DEFAULT, FIELD_ATTR_SECRET, FIELD_SUBTYPE_ENUM } from "./core/field/field-constants.js";
+import { FIELD_ATTR_DB_DEFAULT } from "./persistence/db/db-constants.js";
+import { databaseDefaultSpelling } from "./persistence/db/default-expression.js";
+import { TYPE_FIELD, TYPE_OBJECT } from "./shared/base-types.js";
 import {
   RETIRED_VOCABULARY,
   note,
@@ -61,8 +65,6 @@ import {
   type RetiredEntry,
   type RetirementNote,
 } from "./retired-vocabulary.js";
-import { FIELD_ATTR_SECRET } from "./core/field/field-constants.js";
-import { TYPE_FIELD, TYPE_OBJECT } from "./shared/base-types.js";
 import { RESERVED_KEY_CHILDREN, RESERVED_KEY_NAME } from "./shared/structural.js";
 import {
   VIEW_PASSWORD_KEY,
@@ -89,6 +91,8 @@ export interface RewriteRefusal extends RetirementNote {
   readonly subject: string;
   readonly value?: string;
   readonly line: number;
+  /** The vocabulary still loads; only the rewrite was withheld. */
+  readonly stillAccepted?: boolean;
 }
 
 /**
@@ -157,6 +161,11 @@ export interface RewriteOpts {
    * are recognized.
    */
   readonly valueObjectParts?: ReadonlySet<string>;
+  /**
+   * The fields whose `@default` may not become `@dbDefault` (`databaseDefaultClashes`), so a plain
+   * value in another file or behind `extends` is known. Omitted ⇒ none.
+   */
+  readonly databaseDefaultClashes?: ReadonlyMap<string, string>;
 }
 
 /** `0.24.0` → `[0,24,0]`, for an ordered comparison rather than a string one. */
@@ -203,6 +212,88 @@ function maskComments(text: string): string {
     }
   }
   return out.join("");
+}
+
+/** The release `@dbDefault` arrived in, for a run capped below it. */
+const DB_DEFAULT_SINCE = "1.4.0";
+
+export function defaultExpressionInWindow(opts: RewriteOpts): boolean {
+  return opts.maxVersion === undefined || atOrBefore(DB_DEFAULT_SINCE, opts.maxVersion);
+}
+
+/** Every field but an enum, whose `@default` names a member. */
+export function hasDefaultExpressionScope(typeKey: string): boolean {
+  return typeKey.startsWith(`${TYPE_FIELD}.`) && typeKey !== `${TYPE_FIELD}.${FIELD_SUBTYPE_ENUM}`;
+}
+
+/**
+ * A field cannot hold `@default` and `@dbDefault`, itself or through `extends`. So the fields that
+ * `extends` joins, with every file that redeclares one, are rewritten only when each `@default` they
+ * write is a database spelling. Keyed by each field holding a spelling that must stay, to the plain
+ * values it clashes with.
+ */
+export function databaseDefaultClashes(nodes: readonly DeclaredNode[]): ReadonlyMap<string, string> {
+  const fields = new Set(nodes.filter((n) => n.isField).map((n) => n.name));
+  const objectSupers = new Map(nodes.flatMap((n) => (!n.isField && n.extends !== undefined ? [[n.name, n.extends] as const] : [])));
+  // `Note.createdAt` may name a field `Note` only inherits.
+  const declaration = (ref: string): string => {
+    const dot = ref.indexOf(".");
+    if (dot === -1) return ref;
+    const seen = new Set<string>();
+    for (let owner: string | undefined = ref.slice(0, dot); owner !== undefined && !seen.has(owner); owner = objectSupers.get(owner)) {
+      seen.add(owner);
+      if (fields.has(owner + ref.slice(dot))) return owner + ref.slice(dot);
+    }
+    return ref;
+  };
+
+  const joined = new Map<string, string>();
+  const family = (name: string): string => {
+    const up = joined.get(name);
+    return up === undefined ? name : family(up);
+  };
+  for (const n of nodes) {
+    if (!n.isField || n.extends === undefined) continue;
+    const [a, b] = [family(n.name), family(declaration(n.extends))];
+    if (a !== b) joined.set(a, b);
+  }
+
+  const plain = new Map<string, string[]>();
+  for (const n of nodes) {
+    if (n.default === undefined || databaseDefaultSpelling(n.default) !== undefined) continue;
+    const where = n.file === undefined ? "" : ` (${n.file})`;
+    const found = `@${FIELD_ATTR_DEFAULT}: ${JSON.stringify(n.default)} on ${n.name}${where}`;
+    plain.set(family(n.name), [...(plain.get(family(n.name)) ?? []), found]);
+  }
+
+  return new Map(nodes.flatMap((n) => {
+    const others = databaseDefaultSpelling(n.default) === undefined ? undefined : plain.get(family(n.name));
+    return others === undefined ? [] : [[n.name, others.join(", ")] as const];
+  }));
+}
+
+/** The refusal both rewriters report for a spelling `databaseDefaultClashes` holds back. */
+export function databaseDefaultRefusal(field: string, value: string, clash: string): Omit<RewriteRefusal, "line"> {
+  return {
+    since: DB_DEFAULT_SINCE,
+    subject: `@${FIELD_ATTR_DEFAULT}`,
+    value: JSON.stringify(value),
+    stillAccepted: true,
+    why:
+      `${field} keeps @${FIELD_ATTR_DEFAULT}: ${JSON.stringify(value)}, because the same field, through extends or ` +
+      `another file, also sets ${clash}. A field cannot hold both @${FIELD_ATTR_DEFAULT} and @${FIELD_ATTR_DB_DEFAULT}. ` +
+      `To settle it by hand, write every one of them as @${FIELD_ATTR_DB_DEFAULT} (a plain text value as a SQL ` +
+      `literal, 'abc'), or remove extends from the field that needs the other kind.`,
+  };
+}
+
+function jsonString(raw: string): string | undefined {
+  try {
+    const v: unknown = JSON.parse(raw);
+    return typeof v === "string" ? v : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** 1-indexed line of `index` in `text`. */
@@ -639,6 +730,37 @@ export function rewriteDocument(original: string, opts: RewriteOpts = {}): Rewri
       // which, and the type makes saying it mandatory.
       else if (rw.otherwise === "drop") drop();
       else refuse();
+    }
+  }
+
+  // A database expression written as @default, before @dbDefault existed.
+  if (defaultExpressionInWindow(opts)) {
+    for (const range of ranges) {
+      if (!hasDefaultExpressionScope(range.typeKey)) continue;
+      if (ownKeys(source, ranges, range, FIELD_ATTR_DB_DEFAULT).length > 0) continue;
+      for (const site of ownKeys(source, ranges, range, FIELD_ATTR_DEFAULT)) {
+        const span = valueSpan(source, site.afterKey);
+        const value = span === undefined ? undefined : jsonString(span.raw);
+        const expression = databaseDefaultSpelling(value);
+        if (value === undefined || span === undefined || expression === undefined) continue;
+        const owner = enclosingObject(source, ranges, range);
+        const name = ownName(source, ranges, range);
+        const field = owner === undefined ? name : `${owner.name}.${name}`;
+        const clash = opts.databaseDefaultClashes?.get(field);
+        if (clash !== undefined) {
+          refusals.push({ ...databaseDefaultRefusal(field, value, clash), line: lineAt(source, site.keyStart) });
+          continue;
+        }
+        const keyEnd = source.indexOf('"', site.keyStart + 1) + 1;
+        edits.push({ start: site.keyStart, end: keyEnd, text: `"@${FIELD_ATTR_DB_DEFAULT}"` });
+        if (expression !== value) edits.push({ start: span.start, end: span.end, text: JSON.stringify(expression) });
+        changes.push({
+          attr: FIELD_ATTR_DEFAULT,
+          from: `${FIELD_ATTR_DEFAULT}: ${value}`,
+          to: `${FIELD_ATTR_DB_DEFAULT}: ${expression}`,
+          line: lineAt(source, site.keyStart),
+        });
+      }
     }
   }
 

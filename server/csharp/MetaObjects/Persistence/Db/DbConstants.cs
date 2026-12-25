@@ -78,6 +78,9 @@ public static class DbConstants
     /// </summary>
     public const string FIELD_ATTR_DB_COLUMN_TYPE = "dbColumnType";
 
+    /// <summary><c>@dbDefault</c> — a SQL expression the database works out for a field created without a value (see <see cref="DatabaseDefault"/>).</summary>
+    public const string FIELD_ATTR_DB_DEFAULT = "dbDefault";
+
     /// <summary><c>@dbColumnType: uuid</c> — native Postgres <c>uuid</c> column (legal on field.string).</summary>
     public const string DB_COLUMN_TYPE_UUID         = "uuid";
     /// <summary><c>@dbColumnType: jsonb</c> — genuinely-open JSON column (legal on field.string).</summary>

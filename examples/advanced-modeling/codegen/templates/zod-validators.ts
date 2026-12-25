@@ -27,7 +27,7 @@ import {
   VALIDATOR_SUBTYPE_NUMERIC, VALIDATOR_SUBTYPE_ARRAY,
   IDENTITY_ATTR_FIELDS, IDENTITY_ATTR_GENERATION,
   FIELD_ATTR_STRING_FORMAT, FIELD_ATTR_LENIENT, FIELD_ATTR_LOCAL_TIME, STRING_FORMAT_EMAIL, STRING_FORMAT_HOSTNAME,
-  FIELD_ATTR_REQUIRED, FIELD_ATTR_MAX_LENGTH, FIELD_ATTR_DEFAULT,
+  FIELD_ATTR_REQUIRED, FIELD_ATTR_MAX_LENGTH, hasStartingValue,
   FIELD_ATTR_AUTO_SET, FIELD_ATTR_OBJECT_REF, FIELD_ATTR_VALUE_TYPE,
   isReadOnlyMutability, isWriteOnceMutability, tenantOwnerFieldOf,
   FIELD_ATTR_DB_COLUMN_TYPE, DB_COLUMN_TYPE_JSONB,
@@ -284,7 +284,7 @@ export function assignedPkFieldNames(obj: MetaObject): Set<string> {
  *  documented-shape function (insertSchemaFields) cannot drift. */
 export function isInsertRequiredPk(field: MetaField, assignedPk: Set<string>): boolean {
   if (!assignedPk.has(field.name)) return false;
-  return field.attr(FIELD_ATTR_DEFAULT) === undefined;
+  return !hasStartingValue(field);
 }
 
 /** The primary-key fields a create must supply (isInsertRequiredPk): the keys a
@@ -1411,7 +1411,7 @@ function zodFieldExpr(
 /** Mirrors the optional-or-not decision inside appendValidatorChain so the update-schema
  *  caller can avoid stacking a second `.optional()` onto an already-optional expression. */
 export function fieldWillBeOptional(field: MetaField): boolean {
-  const hasDefault = field.attr(FIELD_ATTR_DEFAULT) !== undefined;
+  const hasDefault = hasStartingValue(field);
   return !isRequired(field) || hasDefault;
 }
 
@@ -1539,7 +1539,7 @@ function appendValidatorChain(base: Frag, field: MetaField, forceRequired = fals
   // Fields with DB-level defaults are optional in the InsertSchema: the caller
   // can omit them and the DB will fill in. Otherwise required-with-default
   // would force callers to repeat the default at every call site.
-  const hasDefault = field.attr(FIELD_ATTR_DEFAULT) !== undefined;
+  const hasDefault = hasStartingValue(field);
   if (!b.isRequired || hasDefault) chain = frag(chain, ".optional()");
   return chain;
 }

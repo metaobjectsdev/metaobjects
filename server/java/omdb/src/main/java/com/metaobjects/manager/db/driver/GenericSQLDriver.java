@@ -1519,7 +1519,16 @@ public class GenericSQLDriver implements DatabaseDriver {
     protected PreparedStatement getInsertStatement(Connection c, MetaObject mc,
             ObjectMappingDB omdb, Object o) throws SQLException, MetaDataException {
 
-        Collection<MetaField> fields = omdb.getMetaFields();
+        // An unset field the database fills (@dbDefault, now()) is left out of the INSERT: a NULL
+        // sent for it would be stored in place of the default. A key OMDB fills itself stays in.
+        Collection<MetaField> fields = new ArrayList<>();
+        for (MetaField f : omdb.getMetaFields()) {
+            int autoType = ((ColumnDef) omdb.getArgDef(f)).getAutoType();
+            if (autoType == ColumnDef.AUTO_ID || autoType == ColumnDef.AUTO_UUID
+                    || com.metaobjects.database.DatabaseDefault.expression(f) == null || f.getObject(o) != null) {
+                fields.add(f);
+            }
+        }
 
         // Get the components of the SELECT query
         String tableStr = getProperName(omdb.getDBDef().getNameDef());

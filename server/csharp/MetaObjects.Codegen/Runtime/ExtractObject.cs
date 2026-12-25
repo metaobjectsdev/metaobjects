@@ -25,6 +25,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using MetaObjects.Meta;
+using MetaObjects.Persistence.Db;
 using MetaObjects.Render.Extract;
 using static MetaObjects.Core.Field.FieldConstants;
 
@@ -140,7 +141,7 @@ public static class ExtractObject
 
         // --- Scalar (single or array; carry generalized @default) -----------
         FieldKind kind = ScalarKind(field.SubType);
-        string? scalarDefault = AttrString(field, FIELD_ATTR_DEFAULT);
+        string? scalarDefault = DatabaseDefault.Plain(field) is null ? null : AttrString(field, FIELD_ATTR_DEFAULT);
         // A scalar ARRAY (e.g. field.string isArray) must carry Array=true so the engine reads a
         // list (else a JSON array under a scalar key fails to coerce and the field is lost). The
         // engine's f.Array branch handles non-enum scalar arrays (raw element list). @default is a

@@ -43,6 +43,11 @@ from .screens_constants import (
 
 
 def _is_db_auto_default(field: MetaData) -> bool:
+    db_default = field.get_meta_attr("dbDefault")
+    if isinstance(db_default, str):
+        return db_default.upper() in ("CURRENT_TIMESTAMP", "NOW", "NOW()")
+    if field.sub_type == "enum":
+        return False
     default_val = field.get_meta_attr(FIELD_ATTR_DEFAULT)
     if not isinstance(default_val, str):
         return False
