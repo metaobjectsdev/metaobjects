@@ -60,6 +60,6 @@ run_tests() {
   tests_pid=""
 }
 run_tests compose ./test/tools.test.ts ./test/live.test.ts ./test/test-stack.live.test.ts
-run_tests systemd ./test/tools.test.ts ./test/live.test.ts
+run_tests systemd ./test/tools.test.ts ./test/live.test.ts ./test/control-live.test.ts
 run_tests railway ./test/tools.test.ts ./test/scripts.test.ts
 exit "$rc"
