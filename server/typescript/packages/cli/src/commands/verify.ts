@@ -132,6 +132,7 @@ import {
   postgresExprCanonProbe,
   type ShadowSchemaSource,
   withoutFlywayHistory,
+  isDuplicateSqlNameError,
   isFkTargetNotUniqueError,
   isInvalidCheckNameError,
   isUnknownSchemaConventionsError,
@@ -841,6 +842,7 @@ export async function verifyCommand(
         governed = scopeExpectedSchema(built, schemaScope, importedOption(collection));
       } catch (err) {
         if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
+        if (isDuplicateSqlNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
         if (isInvalidCheckNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
         if (isFkTargetNotUniqueError(err)) return refuseFkTarget(err);
         throw err;
@@ -1731,6 +1733,7 @@ export async function verifyCommand(
       // Building the expected schema to check the scope raises the same metadata refusals
       // the comparison below would; report them by name, not as an uncaught error.
       if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
+      if (isDuplicateSqlNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
       if (isInvalidCheckNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
       throw err;
     }
@@ -1824,6 +1827,10 @@ export async function verifyCommand(
       } catch (err) {
         // Metadata refusals raised while building the expected side, not introspection failures.
         if (isFkTargetNotUniqueError(err)) return refuseFkTarget(err);
+        if (isDuplicateSqlNameError(err)) {
+          log.error(`verify: ${err.message}`);
+          return 1;
+        }
         if (isInvalidCheckNameError(err)) {
           log.error(`verify: ${err.message}`);
           return 1;
