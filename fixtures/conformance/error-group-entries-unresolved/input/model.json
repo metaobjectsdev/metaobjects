@@ -1,0 +1,61 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Customer",
+          "children": [
+            { "source.rdb": { "name": "tbl", "@table": "customers" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.string": { "name": "name" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            { "source.rdb": { "name": "tbl", "@table": "orders" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.long": { "name": "customerId" } },
+            { "identity.reference": { "name": "fkCustomer", "@fields": ["customerId"], "@references": "Customer" } },
+            { "relationship.association": { "name": "customer", "@objectRef": "Customer", "@cardinality": "one" } },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": [
+                  "customer.noSuchGroup",
+                  "archiveCustomer",
+                  "listOrders"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "OrderSummary",
+          "children": [
+            { "source.rdb": { "name": "v", "@role": "primary", "@kind": "view", "@view": "v_order_summary" } },
+            { "field.long": { "name": "id", "extends": "Order.id", "children": [{ "origin.passthrough": { "name": "o", "@from": "Order.id" } }] } },
+            { "identity.primary": { "name": "pk", "extends": "Order.pk" } },
+            { "group.views": { "name": "list", "@views": ["id", "delete"] } }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "shopApi",
+          "children": [
+            { "operation.command": { "name": "archiveCustomer", "@objectRef": "Customer" } },
+            { "operation.query": { "name": "listOrders", "@objectRef": "Order", "@many": true } }
+          ]
+        }
+      }
+    ]
+  }
+}

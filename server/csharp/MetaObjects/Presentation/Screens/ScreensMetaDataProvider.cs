@@ -20,9 +20,9 @@ public sealed class ScreensMetaDataProvider : IMetaDataTypeProvider
     public string Id => ProviderId;
 
     public string? Description =>
-        "Screens (ADR-0075): named, ordered view groups (group.views) on any object.*, and validators (validator.*) allowed under any view.*.";
+        "Screens (ADR-0075): named view groups (`group.views`) on objects, validators under views, places (`place.page`) at root or nested as steps, `@opens` on places, links and actions, and `@confirm` on actions.";
 
-    public IReadOnlyList<string> Dependencies => ["metaobjects-core-types"];
+    public IReadOnlyList<string> Dependencies => ["metaobjects-core-types", "metaobjects-rules"];
 
     public void RegisterTypes(TypeRegistry registry)
     {
@@ -47,6 +47,7 @@ public sealed class ScreensMetaDataProvider : IMetaDataTypeProvider
             Func<TypeId, string, MetaData> factory = type switch
             {
                 TYPE_GROUP => (tid, n) => new MetaGroup(tid, n),
+                TYPE_PLACE => (tid, n) => new MetaPlace(tid, n),
                 _ => throw new InvalidOperationException($"Unexpected screens type: {type}.{subType}"),
             };
             registry.Register(new TypeDefinition(
@@ -64,5 +65,6 @@ public sealed class ScreensMetaDataProvider : IMetaDataTypeProvider
             new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal));
 
         registry.SetDefaultSubType(TYPE_GROUP, GROUP_SUBTYPE_VIEWS);
+        registry.SetDefaultSubType(TYPE_PLACE, PLACE_SUBTYPE_PAGE);
     }
 }

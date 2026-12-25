@@ -615,22 +615,48 @@ export { valueObjectParts } from "./credential-rewrite.js";
 export type { DeclaredNode, RewriteNotice } from "./credential-rewrite.js";
 export type { RewriteResult, RewriteChange, RewriteRefusal, RewriteOpts } from "./vocabulary-rewrite.js";
 
-// Screens vocabulary (ADR-0075): view groups (`group.views`) and validators under `view.*`.
-export { TYPE_GROUP } from "./shared/base-types.js";
+// Screens vocabulary (ADR-0075): view groups (`group.views`), validators under `view.*`,
+// places (`place.page`), `@opens`, and the screen map accessor.
+export { TYPE_GROUP, TYPE_PLACE } from "./shared/base-types.js";
 export {
   SCREENS_PROVIDER_ID,
   GROUP_SUBTYPE_VIEWS,
   GROUP_ATTR_VIEWS,
+  PLACE_SUBTYPE_PAGE,
+  PLACE_ATTR_OPENS,
+  ACTION_ATTR_CONFIRM,
   GROUP_NAME_LIST,
   GROUP_NAME_VIEW,
   GROUP_NAME_CREATE,
   GROUP_NAME_UPDATE,
   GROUP_NAME_CHOICE,
   STANDARD_GROUP_NAMES,
+  ENTITY_SCREEN_GROUP_NAMES,
+  PROJECTION_SCREEN_GROUP_NAMES,
+  BUILT_IN_GROUP_ACTIONS,
+  type BuiltInGroupAction,
 } from "./presentation/screens/screens-constants.js";
 export { MetaGroup } from "./presentation/screens/meta-group.js";
-export { groupViews, type GroupViewEntry } from "./presentation/screens/group-views.js";
+export { MetaPlace } from "./presentation/screens/meta-place.js";
+export {
+  groupViews,
+  groupSettableFields,
+  type GroupViewEntry,
+  type GroupViewEntryKind,
+  type GroupViewActionKind,
+} from "./presentation/screens/group-views.js";
 export { validateGroups } from "./presentation/screens/validate-groups.js";
+export {
+  isDrawnObject,
+  resolveGroupPlaceEntry,
+  validatePlaces,
+  screenMap,
+  type ScreenPlaceKind,
+  type ScreenArrowKind,
+  type ScreenPlace,
+  type ScreenArrow,
+  type ScreenMap,
+} from "./presentation/screens/places.js";
 export {
   WARN_GROUP_REPLACES_BASE,
   WARN_GROUP_EMPTY,

@@ -1,0 +1,55 @@
+{
+  "errors": [
+    {
+      "code": "ERR_GROUP_VIEW_AMBIGUOUS",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[11]['group.views']"
+      }
+    },
+    {
+      "code": "ERR_GROUP_VIEW_AMBIGUOUS",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[11]['group.views']"
+      }
+    },
+    {
+      "code": "ERR_GROUP_VIEW_AMBIGUOUS",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[11]['group.views']"
+      }
+    },
+    {
+      "code": "ERR_GROUP_VIEW_AMBIGUOUS",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[11]['group.views']"
+      }
+    },
+    {
+      "code": "ERR_GROUP_VIEW_AMBIGUOUS",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[11]['group.views']"
+      }
+    }
+  ],
+  "warnings": []
+}

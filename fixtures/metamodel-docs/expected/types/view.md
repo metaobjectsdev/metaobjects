@@ -114,7 +114,9 @@ Renders the value as a clickable link.
 
 **Attributes**
 
-_No subtype-specific attributes._
+| Attribute | Type | Required | Default | Allowed values | Provider | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `@opens` | string | no |  |  | metaobjects-screens | The place this link opens, by meaning (a written place name, a derived place `<Object>.<group>`, or the short form `<group>` for a place of the owning object). Absent, derived from what the field is: key opens this record, reference or passthrough opens that record, anything else is an external address. |
 
 **Allowed children**
 
