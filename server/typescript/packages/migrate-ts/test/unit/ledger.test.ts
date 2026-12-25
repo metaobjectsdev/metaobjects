@@ -15,12 +15,14 @@ import {
 } from "kysely";
 import {
   ensureLedger,
+  ledgerExists,
   recordApplied,
   deleteApplied,
   appliedNames,
   appliedRecords,
   MIGRATIONS_TABLE,
 } from "../../src/apply/ledger.js";
+import { openReplayEngine } from "../../src/verify/replay-engine.js";
 
 describe("migration-history ledger", () => {
   let db: Kysely<Record<string, unknown>>;
@@ -104,6 +106,36 @@ describe("migration-history ledger", () => {
     const names = await appliedNames(db);
     expect(names.has("20260101000000-a")).toBe(true);
     expect(names.has("20260102000000-b")).toBe(false);
+  });
+
+  test("ledgerExists and appliedRecords are read-only when the ledger table does not exist (sqlite)", async () => {
+    expect(await ledgerExists(db)).toBe(false);
+    expect((await appliedRecords(db)).size).toBe(0);
+    expect((await appliedNames(db)).size).toBe(0);
+    // Reading an absent ledger must not create the table.
+    expect(await ledgerExists(db)).toBe(false);
+    await ensureLedger(db);
+    expect(await ledgerExists(db)).toBe(true);
+  });
+
+  test("ledgerExists and appliedRecords are read-only when the ledger or schema does not exist (postgres)", async () => {
+    const engine = await openReplayEngine("postgres");
+    try {
+      const custom = { schema: "missing_ns", table: "mo_mig" };
+      expect(await ledgerExists(engine.db, "postgres")).toBe(false);
+      expect(await ledgerExists(engine.db, "postgres", custom)).toBe(false);
+      expect((await appliedRecords(engine.db, "postgres")).size).toBe(0);
+      expect((await appliedRecords(engine.db, "postgres", custom)).size).toBe(0);
+      expect(await ledgerExists(engine.db, "postgres")).toBe(false);
+      expect(await ledgerExists(engine.db, "postgres", custom)).toBe(false);
+
+      await ensureLedger(engine.db, "postgres", custom);
+      expect(await ledgerExists(engine.db, "postgres", custom)).toBe(true);
+      await recordApplied(engine.db, "20260101000000-a", "csum-a", "postgres", custom);
+      expect((await appliedRecords(engine.db, "postgres", custom)).get("20260101000000-a")).toBe("csum-a");
+    } finally {
+      await engine.dispose();
+    }
   });
 
   test("rejects a dotted/unsafe table name with a clear, option-naming error", async () => {

@@ -60,6 +60,7 @@ afterAll(() => spy.mockRestore());
 
 const SUBCOMMANDS: ReadonlyArray<readonly string[]> = [
   ["apply-pending"],
+  ["status"],
   ["--from-db"],
   ["--apply"],
   ["baseline", "--from-db"],

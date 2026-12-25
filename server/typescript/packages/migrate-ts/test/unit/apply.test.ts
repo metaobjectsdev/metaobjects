@@ -1,11 +1,12 @@
 import { test, expect, describe, afterEach, beforeEach } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Kysely, sql } from "kysely";
 import { LibsqlDialect } from "@libsql/kysely-libsql";
-import { applyPending, MigrationApplyError } from "../../src/apply/apply.js";
-import { ensureLedger, appliedNames } from "../../src/apply/ledger.js";
+import { applyPending, migrationStatus, MigrationApplyError } from "../../src/apply/apply.js";
+import { ensureLedger, appliedNames, recordBaseline, MIGRATIONS_TABLE } from "../../src/apply/ledger.js";
+import { openReplayEngine } from "../../src/verify/replay-engine.js";
 
 function writeMig(root: string, name: string, up: string): void {
   const dir = join(root, name);
@@ -76,6 +77,17 @@ describe("applyPending — ordered, transactional, ledger-tracked", () => {
       .catch((e: unknown) => e)) as MigrationApplyError;
     expect(err.index).toBe(0);
     expect(err.migration).toBe("20260101000000-a");
+  });
+
+  test.skipIf(process.getuid?.() === 0)("an unreadable migrations directory is an error, not an empty one", async () => {
+    writeMig(migDir, "20260101000000-a", "CREATE TABLE a (id INTEGER PRIMARY KEY);");
+    chmodSync(migDir, 0o000);
+    try {
+      await expect(migrationStatus(db, migDir)).rejects.toThrow(migDir);
+      await expect(applyPending(db, migDir, { dryRun: false })).rejects.toThrow(migDir);
+    } finally {
+      chmodSync(migDir, 0o755);
+    }
   });
 
   test("runs only pending files, in order, and records them", async () => {
@@ -155,12 +167,149 @@ describe("applyPending — ordered, transactional, ledger-tracked", () => {
     await expect(applyPending(db, migDir, { dryRun: false })).rejects.toThrow(/checksum|tamper|changed/i);
   });
 
-  test("dryRun returns the plan and applies nothing", async () => {
+  test("dryRun returns the plan, applies nothing, and does not create the ledger table", async () => {
     writeMig(migDir, "20260101000000-a", "CREATE TABLE a (id INTEGER PRIMARY KEY);");
     const result = await applyPending(db, migDir, { dryRun: true });
     expect(result.pending).toEqual(["20260101000000-a"]);
     expect(result.applied).toEqual([]);
+    expect(result.unknown).toEqual([]);
     expect(await tableExists(db, "a")).toBe(false);
+    expect(await tableExists(db, MIGRATIONS_TABLE)).toBe(false);
     expect((await appliedNames(db)).size).toBe(0);
+  });
+
+  test("reports unknown ledger migrations (ahead-only, behind+ahead, dryRun) and ignores baseline marker", async () => {
+    writeMig(migDir, "20260101000000-a", "CREATE TABLE a (id INTEGER PRIMARY KEY);");
+    writeMig(migDir, "20260102000000-b", "CREATE TABLE b (id INTEGER PRIMARY KEY);");
+    await applyPending(db, migDir, { dryRun: false });
+    await recordBaseline(db, "sqlite", "base-checksum");
+
+    // Simulate older code that lacks b.
+    rmSync(join(migDir, "20260102000000-b"), { recursive: true, force: true });
+    const ahead = await applyPending(db, migDir, { dryRun: false });
+    expect(ahead.pending).toEqual([]);
+    expect(ahead.applied).toEqual([]);
+    expect(ahead.unknown).toEqual(["20260102000000-b"]);
+
+    const dryAhead = await applyPending(db, migDir, { dryRun: true });
+    expect(dryAhead.pending).toEqual([]);
+    expect(dryAhead.applied).toEqual([]);
+    expect(dryAhead.unknown).toEqual(["20260102000000-b"]);
+
+    // Add c while b is still missing from disk → behind and ahead.
+    writeMig(migDir, "20260103000000-c", "CREATE TABLE c (id INTEGER PRIMARY KEY);");
+    const both = await applyPending(db, migDir, { dryRun: false });
+    expect(both.pending).toEqual(["20260103000000-c"]);
+    expect(both.applied).toEqual(["20260103000000-c"]);
+    expect(both.unknown).toEqual(["20260102000000-b"]);
+    expect(await tableExists(db, "c")).toBe(true);
+  });
+});
+
+describe("applyPending — postgres (in-process PGlite)", () => {
+  test("dryRun creates neither schema nor ledger table, and reads an existing ledger", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "apply-pglite-"));
+    const migDir = join(tmp, "migrations");
+    mkdirSync(migDir, { recursive: true });
+    writeMig(migDir, "20260101000000-a", "CREATE TABLE a (id integer PRIMARY KEY);");
+    const engine = await openReplayEngine("postgres");
+    try {
+      const custom = { schema: "dryrun_ns", table: "mo_mig" };
+      const dryDefault = await applyPending(engine.db, migDir, { dryRun: true, dialect: "postgres" });
+      expect(dryDefault.pending).toEqual(["20260101000000-a"]);
+      expect(dryDefault.applied).toEqual([]);
+      expect(dryDefault.unknown).toEqual([]);
+
+      const dryCustom = await applyPending(engine.db, migDir, { dryRun: true, dialect: "postgres", ledger: custom });
+      expect(dryCustom.pending).toEqual(["20260101000000-a"]);
+      expect(dryCustom.applied).toEqual([]);
+      expect(dryCustom.unknown).toEqual([]);
+
+      const defLedger = await sql<{ c: string }>`
+        SELECT count(*)::text AS c FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = ${MIGRATIONS_TABLE}
+      `.execute(engine.db);
+      expect(defLedger.rows[0]?.c).toBe("0");
+
+      const customNs = await sql<{ c: string }>`
+        SELECT count(*)::text AS c FROM pg_catalog.pg_namespace WHERE nspname = 'dryrun_ns'
+      `.execute(engine.db);
+      expect(customNs.rows[0]?.c).toBe("0");
+
+      // Apply a, then add b and dry-run again: must read existing ledger.
+      await applyPending(engine.db, migDir, { dryRun: false, dialect: "postgres" });
+      writeMig(migDir, "20260102000000-b", "CREATE TABLE b (id integer PRIMARY KEY);");
+      const dryAfter = await applyPending(engine.db, migDir, { dryRun: true, dialect: "postgres" });
+      expect(dryAfter.pending).toEqual(["20260102000000-b"]);
+      expect(dryAfter.applied).toEqual([]);
+      expect(dryAfter.unknown).toEqual([]);
+    } finally {
+      await engine.dispose();
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("reports unknown ledger migrations on ahead-only and behind+ahead runs", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "apply-pglite-unk-"));
+    const migDir = join(tmp, "migrations");
+    mkdirSync(migDir, { recursive: true });
+    writeMig(migDir, "20260101000000-a", "CREATE TABLE a (id integer PRIMARY KEY);");
+    writeMig(migDir, "20260102000000-b", "CREATE TABLE b (id integer PRIMARY KEY);");
+    const engine = await openReplayEngine("postgres");
+    try {
+      await applyPending(engine.db, migDir, { dryRun: false, dialect: "postgres" });
+      rmSync(join(migDir, "20260102000000-b"), { recursive: true, force: true });
+
+      const ahead = await applyPending(engine.db, migDir, { dryRun: false, dialect: "postgres" });
+      expect(ahead.pending).toEqual([]);
+      expect(ahead.applied).toEqual([]);
+      expect(ahead.unknown).toEqual(["20260102000000-b"]);
+
+      writeMig(migDir, "20260103000000-c", "CREATE TABLE c (id integer PRIMARY KEY);");
+      const both = await applyPending(engine.db, migDir, { dryRun: false, dialect: "postgres" });
+      expect(both.pending).toEqual(["20260103000000-c"]);
+      expect(both.applied).toEqual(["20260103000000-c"]);
+      expect(both.unknown).toEqual(["20260102000000-b"]);
+    } finally {
+      await engine.dispose();
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("migrationStatus is read-only and reports applied, pending, and ahead", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "status-pglite-"));
+    const migDir = join(tmp, "migrations");
+    mkdirSync(migDir, { recursive: true });
+    writeMig(migDir, "20260101000000-a", "CREATE TABLE a (id integer PRIMARY KEY);");
+    writeMig(migDir, "20260102000000-b", "CREATE TABLE b (id integer PRIMARY KEY);");
+    const engine = await openReplayEngine("postgres");
+    try {
+      const s0 = await migrationStatus(engine.db, migDir, { dialect: "postgres" });
+      expect(s0).toEqual({
+        applied: [],
+        pending: ["20260101000000-a", "20260102000000-b"],
+        ahead: [],
+      });
+      const led = await sql<{ c: string }>`
+        SELECT count(*)::text AS c FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = ${MIGRATIONS_TABLE}
+      `.execute(engine.db);
+      expect(led.rows[0]?.c).toBe("0");
+
+      await applyPending(engine.db, migDir, { dryRun: false, dialect: "postgres" });
+      rmSync(join(migDir, "20260102000000-b"), { recursive: true, force: true });
+      writeMig(migDir, "20260103000000-c", "CREATE TABLE c (id integer PRIMARY KEY);");
+      const s1 = await migrationStatus(engine.db, migDir, { dialect: "postgres" });
+      expect(s1).toEqual({
+        applied: ["20260101000000-a"],
+        pending: ["20260103000000-c"],
+        ahead: ["20260102000000-b"],
+      });
+    } finally {
+      await engine.dispose();
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
