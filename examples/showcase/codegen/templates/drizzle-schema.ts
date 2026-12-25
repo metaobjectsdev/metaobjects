@@ -81,7 +81,7 @@ export function writeDrizzleSchema(
   const tableFnSym = importName(tableFn, importModule);
 
   const tableName = obj.dbTable ?? tableNameFromEntity(obj.name, ctx.columnNamingStrategy);
-  const varName = ctx.collectionName(obj.name);
+  const varName = ctx.collectionName(obj);
 
   // §A6/§B2 — reference `<Entity>Names` instead of embedding the physical names a SECOND
   // time. `namesRef` is undefined whenever the names generator is not active in this run
@@ -575,7 +575,7 @@ function buildFkMapForEntity(obj: MetaObject, ctx: RenderContext): Map<string, F
     const storage = tphStorageObject(targetObj);
     const targetPkField = ref.resolvedTargetPkField(ctx.loadedRoot) ?? "id";
     result.set(fkField, {
-      targetVarName: ctx.collectionName(storage.name),
+      targetVarName: ctx.collectionName(storage),
       targetEntityName: storage.name,
       targetPackage: effectivePackage(storage),
       targetPkField,

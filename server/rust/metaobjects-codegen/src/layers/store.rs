@@ -11,6 +11,7 @@ use metaobjects::naming::{
 };
 use metaobjects::node::{NodeId, Tree};
 use metaobjects::rules_names::rules_names_of;
+use metaobjects::shared_table::shared_table_base;
 use metaobjects::validate::relationships::derive_m2m_fields;
 use metaobjects::validate::util::ObjectIndex;
 
@@ -105,6 +106,9 @@ pub struct StoredEntity {
     pub lifecycles: Vec<LifecyclePlan>,
     /// Its many-to-many relationships, for an entity with a key.
     pub traversals: Vec<TraversalPlan>,
+    /// The path of the `TABLE` an extended entity writes: the one the entity it extends
+    /// declares. `None` for an entity with a table of its own.
+    pub shared_table: Option<String>,
     /// The view an entity that writes its table reads its rows from, when it declares one.
     pub read: Option<ReadView>,
 }
@@ -377,8 +381,21 @@ fn stored_entity(
         discriminator: discriminator(tree, s.node),
         lifecycles: cycles,
         traversals: Vec::new(),
+        shared_table: None,
         read,
     })
+}
+
+/// The path of `target`'s `TABLE` from the store crate of `s`, with `target`'s store crate added
+/// to `deps` when it is another one.
+fn table_path(target: &StructPlan, s: &StructPlan, deps: &mut BTreeSet<String>) -> String {
+    if target.crate_name == s.crate_name {
+        return format!("crate::{}::TABLE", target.module());
+    }
+    let store = format!("{}{STORE_SUFFIX}", target.crate_name);
+    let path = format!("{store}::{}::TABLE", target.module());
+    deps.insert(store);
+    path
 }
 
 /// The traversals of the stored entity `s`, with each target's store crate added to `deps`.
@@ -443,15 +460,8 @@ fn traversals(
             })
         };
         let target = &plan.structs[t.target];
-        let store = format!("{}{STORE_SUFFIX}", target.crate_name);
-        let own = format!("{}{STORE_SUFFIX}", s.crate_name);
         deps.insert(target.crate_name.clone());
-        let target_table = if store == own {
-            format!("crate::{}::TABLE", target.module())
-        } else {
-            deps.insert(store.clone());
-            format!("{store}::{}::TABLE", target.module())
-        };
+        let target_table = table_path(target, s, deps);
         out.push(TraversalPlan {
             relation: t.name.clone(),
             function: format!("{}_of", snake_ident(&t.name).trim_start_matches("r#")),
@@ -530,6 +540,12 @@ pub fn stored_crates_in(ctx: &GenContext<'_>, plan: &Plan) -> Result<Vec<StoredC
         for s in served {
             let route = s.route.as_ref().expect("a stored object has a route");
             let mut e = stored_entity(tree, &naming, s, route, &lifecycles)?;
+            if e.read.is_some()
+                && let Some(owner) = shared_table_base(tree, s.node, &naming)
+                && let Some(owner) = plan.structs.iter().find(|p| p.node == owner)
+            {
+                e.shared_table = Some(table_path(owner, s, &mut deps));
+            }
             e.traversals = traversals(tree, &index, &naming, plan, s, route, &mut deps)?;
             for f in &s.fields {
                 if let Some(t) = f.ty.type_ref() {

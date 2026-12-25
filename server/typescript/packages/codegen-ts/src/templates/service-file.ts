@@ -183,7 +183,7 @@ function sourcesOf(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderConte
     const view = w.use(`${lowerFirst(e.obj.name)}View`, own);
     return { table: view, read: view, view: undefined };
   }
-  const table = w.use(ctx.collectionName(e.storage.name), modulesOf(path, e.storage, ctx).entity);
+  const table = w.use(ctx.collectionName(e.storage), modulesOf(path, e.storage, ctx).entity);
   if (!e.readView) return { table, read: table, view: undefined };
   const view = w.use(`${lowerFirst(e.obj.name)}View`, own);
   return { table, read: view, view };
@@ -195,7 +195,7 @@ function sourcesOf(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderConte
  * value. The loader admits only an `object.entity` as an operation's target (ADR-0066).
  */
 function addressedOf(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderContext, runtime: string): { table: string; cond: (reach: TenantReach) => string } {
-  const table = w.use(ctx.collectionName(e.storage.name), modulesOf(path, e.storage, ctx).entity);
+  const table = w.use(ctx.collectionName(e.storage), modulesOf(path, e.storage, ctx).entity);
   return { table, cond: (reach) => addressedCond(w, e, table, table, runtime, reach) };
 }
 
@@ -221,7 +221,7 @@ function emitReferenceChecks(w: TsWriter, refs: readonly TenantReferenceModel[],
   if (refs.length === 0) return;
   w.line("// A reference names a row this tenant may see; another tenant's answers as one that does not exist.");
   for (const r of refs) {
-    const table = w.use(ctx.collectionName(r.target.name), modulesOf(path, r.target, ctx).entity);
+    const table = w.use(ctx.collectionName(r.target), modulesOf(path, r.target, ctx).entity);
     const fields = JSON.stringify(r.fields);
     const spec = `{ table: ${table}, fields: ${fields}, scope: ${tenantTerm(w, r.scope, table, runtime, "read")} }`;
     w.line(`await ${w.use("checkReference", runtime)}(tx, ${values}, ${spec}${current === undefined ? "" : `, ${current}`});`);
@@ -720,8 +720,8 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
   const opOptions = `${w.useType("OpOptions", runtime)}<A>`;
   const opResult = w.useType("OpResult", runtime);
   const listQueryInput = w.useType("ListQueryInput", runtime);
-  const junction = w.use(ctx.collectionName(r.junction.name), modulesOf(path, r.junction, ctx).entity);
-  const target = w.use(ctx.collectionName(r.target.name), modulesOf(path, r.target, ctx).entity);
+  const junction = w.use(ctx.collectionName(r.junction), modulesOf(path, r.junction, ctx).entity);
+  const target = w.use(ctx.collectionName(r.target), modulesOf(path, r.target, ctx).entity);
   const targetRow = w.useType(r.target.name, modulesOf(path, r.target, ctx).contract);
   w.doc(
     `The ${r.name} of the ${e.obj.name} row \`id\` names: the target rows its junction links it to.`,
@@ -745,7 +745,7 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
       ...(e.discriminator === undefined
         ? []
         : [
-            `sourceDiscriminator: { table: ${w.use(ctx.collectionName(e.storage.name), modulesOf(path, e.storage, ctx).entity)}, pkColumn: ${str(
+            `sourceDiscriminator: { table: ${w.use(ctx.collectionName(e.storage), modulesOf(path, e.storage, ctx).entity)}, pkColumn: ${str(
               physicalColumn(e.storage, e.keyField, ctx),
             )}, column: ${str(physicalColumn(e.storage, e.discriminator.field, ctx))}, value: ${str(e.discriminator.value)} },`,
           ]),
@@ -1290,7 +1290,7 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
     for (const r of e.relations) {
       w.blank();
       w.doc(`The wire form of a row of ${e.obj.name}'s ${r.name}.`);
-      const target = w.use(ctx.collectionName(r.target.name), modulesOf(path, r.target, ctx).entity);
+      const target = w.use(ctx.collectionName(r.target), modulesOf(path, r.target, ctx).entity);
       objectLiteral(w, `export const ${wireMapperName(r.fn)} = ${withWire()}(${timestampWire()}(${target}), `, wireOptionMembers(r.targetObjects, ctx.loadedRoot), ");");
     }
   }

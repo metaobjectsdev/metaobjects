@@ -28,6 +28,19 @@ public sealed class ApiContractWriteThroughConformanceTest
         await RunAsync(scenario, server.BaseUrl);
     }
 
+    /// <summary>The extended/ corpus: a base entity and an entity that extends it with only a view,
+    /// both served over one table.</summary>
+    [Theory]
+    [MemberData(nameof(ExtendedScenarios))]
+    public async Task Api_contract_extended_generated(string scenarioPath)
+    {
+        var scenario = ApiContractScenarioLoader.LoadScenario(scenarioPath);
+        await using var pg = await PostgresContainer.StartAsync();
+        await using var server = await WriteThroughGeneratedServerFactory.StartAsync(pg, extended: true);
+        await server.ApplySeedAsync();
+        await RunAsync(scenario, server.BaseUrl);
+    }
+
     private static async Task RunAsync(ApiScenario scenario, string baseUrl)
     {
         using var client = new HttpClient { BaseAddress = new Uri(baseUrl) };
@@ -46,8 +59,12 @@ public sealed class ApiContractWriteThroughConformanceTest
         }
     }
 
-    public static IEnumerable<object[]> Scenarios() =>
-        Directory.EnumerateFiles(ApiContractCorpusPaths.WriteThroughScenariosDir, "*.yaml", SearchOption.TopDirectoryOnly)
+    public static IEnumerable<object[]> Scenarios() => ScenariosIn(ApiContractCorpusPaths.WriteThroughScenariosDir);
+
+    public static IEnumerable<object[]> ExtendedScenarios() => ScenariosIn(ApiContractCorpusPaths.ExtendedScenariosDir);
+
+    private static IEnumerable<object[]> ScenariosIn(string dir) =>
+        Directory.EnumerateFiles(dir, "*.yaml", SearchOption.TopDirectoryOnly)
             .OrderBy(p => p, StringComparer.Ordinal)
             .Select(p => new object[] { p });
 

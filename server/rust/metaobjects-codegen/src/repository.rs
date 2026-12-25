@@ -296,7 +296,8 @@ fn through_item(w: &mut CodeWriter, t: &TraversalPlan) {
 }
 
 fn table_item(w: &mut CodeWriter, e: &StoredEntity) {
-    for c in &e.columns {
+    // A read view's columns are the table's and then the derived ones.
+    for c in e.read.as_ref().map_or(&e.columns, |v| &v.columns) {
         if let Some((name, ty, pairs)) = &c.map {
             w.prose(&format!("What `{}` stores for each member.", c.field));
             w.assign(
@@ -355,6 +356,20 @@ fn table_item(w: &mut CodeWriter, e: &StoredEntity) {
         }
         None => "None".to_string(),
     };
+    if let Some(shared) = &e.shared_table {
+        w.prose(&format!(
+            "Where `{}` rows are stored: {}, the table of the entity it extends.",
+            e.object,
+            place(&e.schema, &e.table)
+        ));
+        // Not a `padded` list: the base of a struct update takes no comma after it.
+        w.block_with("pub const TABLE: Table = Table {", "};", |w| {
+            w.line(format!("object: {},", literal(&e.object)));
+            w.line(format!("read: {read},"));
+            w.line(format!("..{shared}"));
+        });
+        return;
+    }
     w.prose(&format!(
         "Where `{}` rows are stored: {}.",
         e.object,

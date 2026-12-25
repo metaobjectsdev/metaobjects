@@ -116,12 +116,15 @@ public sealed class CSharpApiModelBuilder
         // DATA_ACCESS — the DbSet on the generated AppDbContext (entity OR projection).
         if (_applies.DbContext(obj, root))
         {
-            var dbSet = CSharpNaming.DbSetName(obj);
+            // An entity stored by the class of the entity it extends has only its view's DbSet.
+            var viewOnly = CSharpNaming.IsStoredByBase(obj);
+            var dbSet = viewOnly ? CSharpNaming.ViewDbSetName(obj) : CSharpNaming.DbSetName(obj);
+            var rowCls = viewOnly ? CSharpNaming.ViewModelClassName(obj) : CSharpNaming.ModelClassName(obj);
             symbols.Add(new ApiSymbol(
                 dbSet, ApiSymbolKind.DataAccess, ns,
-                $"DbSet<{CSharpNaming.ModelClassName(obj)}> AppDbContext.{dbSet}",
+                $"DbSet<{rowCls}> AppDbContext.{dbSet}",
                 "data access — the EF Core DbSet on the generated AppDbContext",
-                $"DbSet<{CSharpNaming.ModelClassName(obj)}>"));
+                $"DbSet<{rowCls}>"));
         }
 
         // VALIDATION — the DataAnnotations constraints carried on the create/update

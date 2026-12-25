@@ -607,6 +607,13 @@ public abstract class MetaData
         return result;
     }
 
+    /// <summary>
+    /// What an own child must share with an inherited one, besides type and name, to replace it.
+    /// Empty for every node but a source, whose role says which of the object's sources it is:
+    /// an unnamed replica view must not replace the inherited unnamed primary table.
+    /// </summary>
+    protected virtual string ShadowRole => "";
+
     private List<MetaData> EffectiveChildren(HashSet<MetaData> visited)
     {
         if (_superData is null || visited.Contains(_superData))
@@ -635,14 +642,15 @@ public abstract class MetaData
         var claimed = new bool[result.Count];
         foreach (var ownChild in _children)
         {
-            // Find the index in result that has the same (type, name). An explicit loop
+            // Find the index in result that has the same (type, name, shadow role). An explicit loop
             // rather than FindIndex: the predicate needs the INDEX to consult `claimed`,
             // and FindIndex does not supply one.
             int idx = -1;
             for (int i = 0; i < result.Count; i++)
             {
                 if (!claimed[i] && result[i].Type == ownChild.Type
-                    && result[i].Name == ownChild.Name)
+                    && result[i].Name == ownChild.Name
+                    && result[i].ShadowRole == ownChild.ShadowRole)
                 {
                     idx = i;
                     break;

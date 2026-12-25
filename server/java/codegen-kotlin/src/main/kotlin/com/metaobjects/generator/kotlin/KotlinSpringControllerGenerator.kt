@@ -487,8 +487,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     protected open fun emit(entity: MetaObject, outRoot: Path, loader: MetaDataLoader) {
         val api = exposedApi()
         val (pkg, shortName) = PackageMapping.splitFqn(entity.name)
-        val tableObjectName = KotlinNaming.tableObjectName(shortName)
-        // #214 FR-024 §7: writes (create / update / delete) target the write `<Short>Table`; reads
+        val (tablePkg, tableObjectName) = KotlinNaming.writeTableObject(entity)
+        // #214 FR-024 §7: writes (create / update / delete) target the write `<Short>Table` (the
+        // base's, for an extended object); reads
         // (rowTo, list, get, the filter + sort surface, and the create/update re-reads) route to the
         // `<Short>View` for a write-through entity so the derived fields come back. For a vanilla
         // entity readObj == tableObjectName, so the emitted controller is byte-identical.
@@ -694,6 +695,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.use("java.time.LocalDateTime")
         w.use("java.time.LocalTime")
         w.use("java.time.format.DateTimeFormatter")
+        if (tablePkg != pkg) w.use(if (tablePkg.isEmpty()) tableObjectName else "$tablePkg.$tableObjectName")
         for (line in KotlinM2mSupport.importLines(m2mNavs, pkg, junction = false, dataClass = true)) {
             w.use("$line")
         }
@@ -2274,7 +2276,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         pkParamType: String,
         queryFnName: String = KotlinM2mSupport.defaultQueryFnName(nav.relationName),
     ) {
-        val sourceTable = sourceShort + "Table"
+        val sourceTable = nav.sourceObj ?: (sourceShort + "Table")
         // FW-3: the data class rows are mapped into is the STORAGE object's type (`nav.targetType`
         // — e.g. `Auth`, the union type, when the declared target is a TPH subtype), never
         // `nav.targetShortName` (the DECLARED target's name, e.g. `BridgeAuth`) — a TPH subtype

@@ -73,7 +73,7 @@ export function finderTenant(w: TsWriter, entity: MetaObject, ctx: RenderContext
   /** Read the row `ref` names within the tenant's reach; `values[i]` is the expression of its i-th member. */
   const check = (ref: TenantReferenceModel, values: string[]) => {
     const spec = entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(ref.target), ref.target.name, ctx.extStyle);
-    const table = w.use(ctx.collectionName(ref.target.name), spec);
+    const table = w.use(ctx.collectionName(ref.target), spec);
     const key = ref.fields.map(([, target], i) => `${drizzle("eq")}(${table}.${target}, ${values[i]})`);
     const cond = `${drizzle("and")}(${[...key, termOf(ref.scope, readsBuiltIns(ref.scope), table)].join(", ")})`;
     w.line(`const [found] = await db.select({ key: ${table}.${ref.fields[0]![1]} }).from(${table}).where(${cond}).limit(1);`);
