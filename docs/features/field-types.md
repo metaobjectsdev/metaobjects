@@ -149,6 +149,10 @@ say who may write the field: a value the caller sends is stored. To refuse one, 
 [`@mutability`](api-contract.md). To have the application stamp a time instead of the database, use
 `@autoSet`.
 
+One exception: in Kotlin, a `@required` field that holds an [old spelling](#default-values--default-and-dbdefault)
+in `@default` keeps its non-null type, so a create must still send it. Write it as `@dbDefault` to
+leave it out.
+
 Both attributes on one field, whether declared there or inherited, is a load error
 (`ERR_DEFAULT_AND_DB_DEFAULT`), and so is a blank `@dbDefault` (`ERR_BAD_ATTR_VALUE`).
 
