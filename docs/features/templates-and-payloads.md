@@ -822,7 +822,7 @@ The following conformance fixtures gate this feature's behavior across ports:
 - [`fixtures/conformance/template-prompt-response-xml/`](../../fixtures/conformance/template-prompt-response-xml/) — `@responseFormat: xml` — the tolerant extract, and no strict parser
 - [`fixtures/conformance/template-output-and-prompt/`](../../fixtures/conformance/template-output-and-prompt/) — both subtypes coexist on one entity
 - [`fixtures/conformance/error-template-payload-ref-unresolved/`](../../fixtures/conformance/error-template-payload-ref-unresolved/) — `@payloadRef` must resolve at load
-- `fixtures/conformance/error-prompt-payload-credential-*/` (11) and [`fixtures/conformance/prompt-payload-credential-free/`](../../fixtures/conformance/prompt-payload-credential-free/) — a prompt's payload may not reach a credential
+- `fixtures/conformance/error-prompt-payload-credential-*/` (12) and [`fixtures/conformance/prompt-payload-credential-free/`](../../fixtures/conformance/prompt-payload-credential-free/) — a prompt's payload may not reach a credential
 - [`fixtures/conformance/error-template-prompt-missing-payload-ref/`](../../fixtures/conformance/error-template-prompt-missing-payload-ref/) — `template.prompt` requires `@payloadRef`
 - [`fixtures/conformance/error-template-required-slot-missing/`](../../fixtures/conformance/error-template-required-slot-missing/) — required slot declarations are checked
 
