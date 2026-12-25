@@ -33,8 +33,9 @@ import {
   namesRef,
   namesConstArg,
   effectivePackage,
+  assertNoProjectionWriteGroups,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { hasDataGridLayout, warnMissingDataGridLayout } from "@metaobjectsdev/codegen-ts-tanstack";
+import { hasGridSurface, warnMissingDataGridLayout } from "@metaobjectsdev/codegen-ts-tanstack";
 import { renderGridHookFile } from "../templates/grid-hook-file.js";
 import {
   entityMetaFileName,
@@ -145,8 +146,11 @@ export const tanstackGridHook = function tanstackGridHook(opts?: TanstackGridHoo
     // into ctx.config.includeUiTier so `agent/ui.md` describes a tier that this run
     // actually emits, rather than one the metadata merely permits.
     provides: { uiTier: true },
-    filter: (e: MetaObject) => passesOtherGates(e) && hasDataGridLayout(e),
+    filter: (e: MetaObject) => passesOtherGates(e) && hasGridSurface(e),
     generate: async (ctx) => {
+      assertNoProjectionWriteGroups(
+        ctx.entities.filter((e) => (ctx.selected?.(e) ?? true) && userFilter(e)),
+      );
       warnMissingDataGridLayout(ctx, passesOtherGates, "<Entity>.grid.ts");
       return emit(ctx);
     },

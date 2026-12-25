@@ -1,6 +1,7 @@
 import { arr, json, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject, MetaField, MetaRoot } from "@metaobjectsdev/metadata";
 import {
+  GROUP_NAME_LIST,
   LAYOUT_SUBTYPE_DATA_GRID,
   LAYOUT_DATA_GRID_ATTR_PAGE_SIZE,
   LAYOUT_DATA_GRID_ATTR_FILTERABLE,
@@ -12,6 +13,7 @@ import {
   FILTER_COMPOSE_OR,
   apiPaginationOf,
   DEFAULT_MAX_PAGE_LIMIT,
+  groupViews,
 } from "@metaobjectsdev/metadata";
 import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
 import {
@@ -24,7 +26,13 @@ import {
   flatSurfaceFields,
   tphHierarchy,
   relativeModuleSpecifier,
+  assertNoProjectionWriteGroup,
 } from "@metaobjectsdev/codegen-ts/engine";
+import {
+  currencyMetaForEntry,
+  labelForEntry,
+  viewKindForEntry,
+} from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import {
   credentialFieldNames,
   isSortableField,
@@ -45,12 +53,14 @@ interface TphGridInfo {
 }
 
 interface ColumnSpec {
-  id:        string;
-  header:    string;     // humanized label
-  viewKind:  string;     // field's view subtype, falls back to "text"
-  sortable?: boolean;
-  width?:    number;
-  renderer?: string;
+  id:          string;
+  accessorKey: string;
+  header:      string;     // humanized label
+  viewKind:    string;     // field's view subtype, falls back to "text"
+  sortable?:   boolean;
+  width?:      number;
+  renderer?:   string;
+  currency?:   { currency: string; locale: string } | undefined;
 }
 
 interface GridSpec {
@@ -64,6 +74,8 @@ interface GridSpec {
   filterable:         boolean;
   filter?:            Record<string, unknown>;   // desugared, load-time-validated @filter object
   columns:            ColumnSpec[];
+  /** True when columns were resolved from a written `group.views` (e.g. `list`). */
+  fromGroup?:         boolean;
 }
 
 function humanize(s: string): string {
@@ -126,13 +138,59 @@ function credentialInFilter(filter: Record<string, unknown>, credentials: Readon
   return undefined;
 }
 
+function columnsFromGroup(
+  entity: MetaObject,
+  groupName: string,
+  credentials: ReadonlySet<string>,
+  tph?: TphGridInfo,
+): ColumnSpec[] {
+  const columns: ColumnSpec[] = [];
+  const coveredFields = new Set<string>();
+  for (const entry of groupViews(entity, groupName)) {
+    const field = entry.field;
+    if (field === undefined) continue;
+    if (credentials.has(field.name)) continue;
+    const viewKind = viewKindForEntry(field, entry.view);
+    if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
+    coveredFields.add(field.name);
+    const currency = currencyMetaForEntry(field, entry.view) ?? undefined;
+    const spec: ColumnSpec = {
+      id:          entry.text,
+      accessorKey: field.name,
+      header:      labelForEntry(field, entry.view),
+      viewKind,
+      sortable:    isSortableField(field),
+      ...(currency !== undefined ? { currency } : {}),
+    };
+    if (tph && field.name === tph.discField) spec.renderer = "badge";
+    columns.push(spec);
+  }
+  if (tph) {
+    for (const f of tph.subtypeFields) {
+      if (coveredFields.has(f.name) || credentials.has(f.name)) continue;
+      const viewKind = fieldViewKind(f);
+      if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
+      const spec: ColumnSpec = {
+        id:          f.name,
+        accessorKey: f.name,
+        header:      fieldLabel(f),
+        viewKind,
+        sortable:    isSortableField(f),
+      };
+      if (f.name === tph.discField) spec.renderer = "badge";
+      columns.push(spec);
+    }
+  }
+  return columns;
+}
+
 /**
- * Extract grid specs from an entity's dataGrid layouts, resolving column
- * metadata against the entity's field list.
+ * Extract grid specs from an entity's dataGrid layouts (and/or written `list` group),
+ * resolving column metadata against the entity's field list.
  *
- * Column set: read from @columns stringArray attr on the layout. If absent,
- * fall back to all fields on the entity (pre-E-T2 behaviour, kept for
- * backwards compat with metadata not yet migrated by E-T4).
+ * A written `list` group (or a group matching the grid's name) wins over
+ * `layout.dataGrid @columns`; without either, columns fall back to all entity fields.
+ * An entity with a written `list` group and no `layout.dataGrid` gets a `list` grid.
  */
 function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo): GridSpec[] {
   // fields() and layouts() are both effective (own + inherited via extends:/super:).
@@ -143,76 +201,89 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo): Gr
   );
 
   const credentials = gridCredentialNames(entity, root);
+  const maxLimit = apiPaginationOf(root)?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
+  const listGroup = entity.group(GROUP_NAME_LIST);
 
   const grids: GridSpec[] = [];
   for (const layout of entity.layouts()) {
     if (layout.subType !== LAYOUT_SUBTYPE_DATA_GRID) continue;
 
-    // @columns is a stringArray attr on the layout (set by E-T4 migration).
-    // Fall back to all entity fields if not present.
-    // ADR-0039: resolving — a dataGrid layout may inherit its @* attrs via extends.
-    const columnsAttr = layout.attr(LAYOUT_DATA_GRID_ATTR_COLUMNS);
-    const columnNames: string[] = Array.isArray(columnsAttr)
-      ? (columnsAttr as unknown[]).filter((x): x is string => typeof x === "string")
-      : [...fieldsByName.keys()];
+    const layoutName = layout.name || "default";
+    const matchingGroup = entity.group(layoutName) ?? listGroup;
 
-    // FR-017: a polymorphic (TPH base) grid folds in every subtype-only column
-    // so mixed rows can render their subtype fields (the runtime grid renders a
-    // null cell as an em-dash for rows of other subtypes). Appended after the
-    // declared columns, deduped.
-    if (tph) {
-      for (const f of tph.subtypeFields) {
-        if (!columnNames.includes(f.name)) columnNames.push(f.name);
+    let columns: ColumnSpec[];
+    let fromGroup = false;
+    if (matchingGroup !== undefined) {
+      columns = columnsFromGroup(entity, matchingGroup.name, credentials, tph);
+      fromGroup = true;
+    } else {
+      // @columns is a stringArray attr on the layout (set by E-T4 migration).
+      // Fall back to all entity fields if not present.
+      // ADR-0039: resolving — a dataGrid layout may inherit its @* attrs via extends.
+      const columnsAttr = layout.attr(LAYOUT_DATA_GRID_ATTR_COLUMNS);
+      const columnNames: string[] = Array.isArray(columnsAttr)
+        ? (columnsAttr as unknown[]).filter((x): x is string => typeof x === "string")
+        : [...fieldsByName.keys()];
+
+      // FR-017: a polymorphic (TPH base) grid folds in every subtype-only column
+      // so mixed rows can render their subtype fields (the runtime grid renders a
+      // null cell as an em-dash for rows of other subtypes). Appended after the
+      // declared columns, deduped.
+      if (tph) {
+        for (const f of tph.subtypeFields) {
+          if (!columnNames.includes(f.name)) columnNames.push(f.name);
+        }
       }
-    }
 
-    const columns: ColumnSpec[] = columnNames.flatMap((name) => {
-      const field = fieldsByName.get(name);
-      if (!field) return [];     // columns ref that doesn't exist on entity; defensive skip
-      // A credential (a `view.password` on any declaration of the column) is never a column,
-      // even when @columns names it: the generated API never returns its value, and a header
-      // would offer a sort and a filter the server's allowlists refuse. Same rule as the
-      // generated forms, which skip it.
-      if (credentials.has(name)) return [];
-      const viewKind = fieldViewKind(field);
-      // #355 — `view.hidden` is registered as "Not rendered; carried but not shown", and
-      // the generated FORM has always honoured that (an <input type="hidden">). The grid
-      // did not: no renderer is keyed `hidden`, so EntityGrid's `if (!renderer) return col`
-      // fell through to TanStack's default cell and PRINTED the value — the opposite of
-      // what the subtype says. Emitting a blank cell would not fix it either: the column
-      // would still hold a header and a sort target, so the value would be hidden while
-      // the column was not. The column is dropped instead, which is what "not rendered"
-      // means. This applies even when @columns names the field: a declaration that the
-      // field is a column and a declaration that it is not rendered contradict each other,
-      // and the one about RENDERING is the specific answer to the question a grid asks.
-      if (viewKind === VIEW_SUBTYPE_HIDDEN) return [];
-      const spec: ColumnSpec = {
-        id:       name,
-        header:   fieldLabel(field),
-        viewKind,
-        // #352 — ALWAYS emitted, never left absent. EntityGrid gates on
-        // `meta?.sortable !== false`, so an omitted flag reads as "offer it" and the
-        // header renders clickable for a field the server's SortAllowlist rejects
-        // (400 `sort.unknown_field`). isSortableField is the SAME predicate that builds
-        // that allowlist — imported (#354), never reimplemented, so the two cannot drift.
-        sortable: isSortableField(field),
-      };
-      // FR-017: the discriminator column renders as a subtype badge.
-      if (tph && name === tph.discField) spec.renderer = "badge";
-      return [spec];
-    });
+      columns = columnNames.flatMap((name) => {
+        const field = fieldsByName.get(name);
+        if (!field) return [];     // columns ref that doesn't exist on entity; defensive skip
+        // A credential (a `view.password` on any declaration of the column) is never a column,
+        // even when @columns names it: the generated API never returns its value, and a header
+        // would offer a sort and a filter the server's allowlists refuse. Same rule as the
+        // generated forms, which skip it.
+        if (credentials.has(name)) return [];
+        const viewKind = fieldViewKind(field);
+        // #355 — `view.hidden` is registered as "Not rendered; carried but not shown", and
+        // the generated FORM has always honoured that (an <input type="hidden">). The grid
+        // did not: no renderer is keyed `hidden`, so EntityGrid's `if (!renderer) return col`
+        // fell through to TanStack's default cell and PRINTED the value — the opposite of
+        // what the subtype says. Emitting a blank cell would not fix it either: the column
+        // would still hold a header and a sort target, so the value would be hidden while
+        // the column was not. The column is dropped instead, which is what "not rendered"
+        // means. This applies even when @columns names the field: a declaration that the
+        // field is a column and a declaration that it is not rendered contradict each other,
+        // and the one about RENDERING is the specific answer to the question a grid asks.
+        if (viewKind === VIEW_SUBTYPE_HIDDEN) return [];
+        const spec: ColumnSpec = {
+          id:          name,
+          accessorKey: name,
+          header:      fieldLabel(field),
+          viewKind,
+          // #352 — ALWAYS emitted, never left absent. EntityGrid gates on
+          // `meta?.sortable !== false`, so an omitted flag reads as "offer it" and the
+          // header renders clickable for a field the server's SortAllowlist rejects
+          // (400 `sort.unknown_field`). isSortableField is the SAME predicate that builds
+          // that allowlist — imported (#354), never reimplemented, so the two cannot drift.
+          sortable: isSortableField(field),
+        };
+        // FR-017: the discriminator column renders as a subtype badge.
+        if (tph && name === tph.discField) spec.renderer = "badge";
+        return [spec];
+      });
+    }
 
     // ADR-0039: resolving — dataGrid layout attrs may be inherited via extends.
     // A @defaultSortField naming a credential resolves to no initial sort.
     const defaultSort = resolveGridDefaultSort(entity, layout, root);
 
     const filterAttr = layout.attr(LAYOUT_DATA_GRID_ATTR_FILTER);
-    const maxLimit = apiPaginationOf(root)?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
     const grid: GridSpec = {
-      name:       layout.name || "default",
+      name:       layoutName,
       pageSize:   Math.min((layout.attr(LAYOUT_DATA_GRID_ATTR_PAGE_SIZE) as number | undefined) ?? 25, maxLimit),
       filterable: layout.attr(LAYOUT_DATA_GRID_ATTR_FILTERABLE) === true,
       columns,
+      ...(fromGroup ? { fromGroup: true } : {}),
     };
     if (defaultSort !== undefined) grid.defaultSort = defaultSort;
     if (typeof filterAttr === "object" && filterAttr !== null && !Array.isArray(filterAttr)) {
@@ -231,6 +302,16 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo): Gr
       grid.filter = filter;
     }
     grids.push(grid);
+  }
+
+  if (grids.length === 0 && listGroup !== undefined) {
+    grids.push({
+      name:       GROUP_NAME_LIST,
+      pageSize:   Math.min(25, maxLimit),
+      filterable: false,
+      columns:    columnsFromGroup(entity, GROUP_NAME_LIST, credentials, tph),
+      fromGroup:  true,
+    });
   }
   return grids;
 }
@@ -258,9 +339,13 @@ function columnDef(col: ColumnSpec): Props {
   if (col.sortable !== undefined) meta.set("sortable", String(col.sortable));
   if (col.width !== undefined) meta.set("width", String(col.width));
   if (col.renderer !== undefined) meta.set("renderer", str(col.renderer));
+  if (col.currency !== undefined) {
+    meta.set("currency", str(col.currency.currency));
+    meta.set("locale", str(col.currency.locale));
+  }
   return props()
     .set("id", str(col.id))
-    .set("accessorKey", str(col.id))
+    .set("accessorKey", str(col.accessorKey))
     .set("header", str(col.header))
     .set("meta", meta);
 }
@@ -291,6 +376,7 @@ export function renderColumnsFile(entity: MetaObject, ctx: RenderContext, opts: 
 
 /** Write the grid columns module for `entity` (one grid const, column list and filter preset per dataGrid). */
 export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderContext, opts: ColumnsFileRenderOpts = {}): void {
+  assertNoProjectionWriteGroup(entity);
   const entityName = entity.name;
   const lcEntity   = entityName.charAt(0).toLowerCase() + entityName.slice(1);
   // FR-017: a TPH discriminator base emits a polymorphic grid typed against the
@@ -341,6 +427,12 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
     w.line(`export const ${lcEntity}${capitalize(grid.name)}Grid = `, gridConst, ";");
     w.blank();
     w.line(`export const ${lcEntity}${capitalize(grid.name)}Columns: ${columnDefType}<${row}>[] = `, arr(grid.columns.map(columnDef)), ";");
+    const colKeyType = grid.fromGroup === true ? `${entityName}${capitalize(grid.name)}ColumnKey` : undefined;
+    if (colKeyType !== undefined) {
+      const keys = [...new Set(grid.columns.map((c) => c.id))];
+      w.blank();
+      w.line(`export type ${colKeyType} = ${keys.length === 0 ? "never" : keys.map(str).join(" | ")};`);
+    }
     // Emit per-grid filter const when @filter is set. The value is already a
     // desugared, load-time-validated object — emit it verbatim.
     if (grid.filter !== undefined) {
@@ -349,7 +441,7 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       w.line(`export const ${lcEntity}${capitalize(grid.name)}Filter: ${filterType} = `, json(grid.filter), ";");
     }
     if (ui !== undefined || appScreens !== undefined) {
-      writeDataGridComponent(w, entityName, lcEntity, grid.name, row, columnDefType, ui, appScreens);
+      writeDataGridComponent(w, entityName, lcEntity, grid.name, row, columnDefType, ui, appScreens, colKeyType);
     }
   }
 }
@@ -369,6 +461,7 @@ function writeDataGridComponent(
   columnDefType: string,
   ui: string | undefined,
   appScreens: string | undefined,
+  colKeyType?: string | undefined,
 ): void {
   const cap = capitalize(gridName);
   const propsType = w.useType("UiDataGridProps", "@metaobjectsdev/runtime-web");
@@ -383,10 +476,16 @@ function writeDataGridComponent(
   const useOptionalScreens = appScreens === undefined
     ? undefined
     : w.use("useOptionalScreens", "@metaobjectsdev/tanstack");
+  const cellRendererType = colKeyType !== undefined
+    ? w.useType("UiCellRenderer", "@metaobjectsdev/runtime-web")
+    : undefined;
+  const propsParam = colKeyType !== undefined && cellRendererType !== undefined
+    ? `Omit<${propsType}<${row}, ${columnDefType}<${row}>, ${reactNode}>, "columns" | "grid" | "cells"> & { cells?: Partial<Record<${colKeyType}, ${cellRendererType}<${row}, ${reactNode}>>> | undefined }`
+    : `Omit<${propsType}<${row}, ${columnDefType}<${row}>, ${reactNode}>, "columns" | "grid">`;
   w.blank();
   w.doc(`The ${gridName} grid of ${entityName}, rendered by ${ui !== undefined ? "the component map's `DataGrid`" : "`defaultDataGrid`"}.`);
   w.block(
-    `export function ${entityName}${cap}DataGrid(props: Omit<${propsType}<${row}, ${columnDefType}<${row}>, ${reactNode}>, "columns" | "grid">): ${reactElement} {`,
+    `export function ${entityName}${cap}DataGrid(props: ${propsParam}): ${reactElement} {`,
     () => {
       if (useOptionalScreens !== undefined && drawType !== undefined) {
         w.line(`const screens = ${useOptionalScreens}();`);

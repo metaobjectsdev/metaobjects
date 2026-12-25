@@ -8,9 +8,12 @@
 
 import { arr, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
 import {
+  GROUP_NAME_VIEW,
   VIEW_SUBTYPE_HIDDEN,
+  groupViews,
   type MetaField,
   type MetaObject,
+  type MetaView,
 } from "@metaobjectsdev/metadata";
 import {
   type RenderContext,
@@ -22,12 +25,17 @@ import {
   isCredentialField,
   flatSurfaceFields,
   relativeModuleSpecifier,
+  viewForContext,
   VIEW_CONTEXT_RECORD,
+  assertNoProjectionWriteGroup,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   inferViewKind,
   labelFor,
   currencyMetaFor,
+  viewKindForEntry,
+  labelForEntry,
+  currencyMetaForEntry,
 } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import { isTphDiscriminatorBase } from "@metaobjectsdev/codegen-ts/templates/tph-discriminator";
 
@@ -46,6 +54,15 @@ export interface RecordFileRenderOpts {
   screens?: string | boolean | undefined;
 }
 
+interface RecordEntrySpec {
+  readonly key: string;
+  readonly field: MetaField;
+  readonly view: MetaView | undefined;
+  readonly viewKind: string;
+  readonly label: string;
+  readonly currency: { currency: string; locale: string } | null;
+}
+
 function visibleRecordFields(entity: MetaObject): MetaField[] {
   const out: MetaField[] = [];
   for (const field of flatSurfaceFields(entity)) {
@@ -53,6 +70,39 @@ function visibleRecordFields(entity: MetaObject): MetaField[] {
     const viewKind = inferViewKind(field, VIEW_CONTEXT_RECORD);
     if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
     out.push(field);
+  }
+  return out;
+}
+
+function visibleRecordGroupEntries(entity: MetaObject): RecordEntrySpec[] {
+  const out: RecordEntrySpec[] = [];
+  for (const entry of groupViews(entity, GROUP_NAME_VIEW)) {
+    if (entry.field === undefined) continue;
+    if (isCredentialField(entry.field)) continue;
+    const viewKind = viewKindForEntry(entry.field, entry.view);
+    if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
+    out.push({
+      key: entry.text,
+      field: entry.field,
+      view: entry.view,
+      viewKind,
+      label: labelForEntry(entry.field, entry.view),
+      currency: currencyMetaForEntry(entry.field, entry.view),
+    });
+  }
+  return out;
+}
+
+/** The view subtypes the record of `entity` renders, one per entry it shows. */
+export function recordViewSubTypes(entity: MetaObject): string[] {
+  if (entity.group(GROUP_NAME_VIEW) !== undefined) {
+    return visibleRecordGroupEntries(entity).map((e) => e.viewKind);
+  }
+  const out: string[] = [];
+  for (const field of flatSurfaceFields(entity)) {
+    if (isCredentialField(field)) continue;
+    const view = viewForContext(field, VIEW_CONTEXT_RECORD);
+    if (view !== undefined && view.subType !== VIEW_SUBTYPE_HIDDEN) out.push(view.subType);
   }
   return out;
 }
@@ -71,6 +121,7 @@ export function writeRecordFile(
   ctx: RenderContext,
   opts: RecordFileRenderOpts = {},
 ): void {
+  assertNoProjectionWriteGroup(entity);
   const entityName = entity.name;
   const pkg = effectivePackage(entity);
   const entityFileSpec = entityModuleSpecifier(
@@ -107,8 +158,16 @@ export function writeRecordFile(
     sidecarComment(`${entityName}.extra.tsx`),
   );
 
-  const fields = visibleRecordFields(entity);
+  const hasViewGroup = entity.group(GROUP_NAME_VIEW) !== undefined;
+  const groupEntries = hasViewGroup ? visibleRecordGroupEntries(entity) : undefined;
+  const fields = hasViewGroup ? [] : visibleRecordFields(entity);
   const drawType = `${screenDraw}<string, ${drawRenderer}<any, ${reactNode}>> | undefined`;
+
+  if (groupEntries !== undefined) {
+    const entryKeys = [...new Set(groupEntries.map((e) => e.key))];
+    w.blank();
+    w.line(`export type ${entityName}RecordEntryKey = ${entryKeys.length === 0 ? "never" : entryKeys.map(str).join(" | ")};`);
+  }
 
   w.blank();
   w.block(`export interface ${entityName}RecordProps {`, () => {
@@ -116,6 +175,9 @@ export function writeRecordFile(
     w.line("title?: string | undefined;");
     w.line(`actions?: ${reactNode} | undefined;`);
     w.line(`draw?: ${drawType};`);
+    if (groupEntries !== undefined) {
+      w.line(`fields?: Partial<Record<${entityName}RecordEntryKey, (record: ${rowType}, value: unknown) => ${reactNode}>> | undefined;`);
+    }
     w.line(`children?: ${reactNode} | undefined;`);
   });
 
@@ -136,21 +198,38 @@ export function writeRecordFile(
         : `const RecordPart = ${defaultComponents}.Record;`,
     );
     w.line("const recordObj = props.record as unknown as Readonly<Record<string, unknown>>;");
-    const fieldSpecs: Props[] = fields.map((f) => {
-      const viewKind = inferViewKind(f, VIEW_CONTEXT_RECORD);
-      const label = labelFor(f, VIEW_CONTEXT_RECORD);
-      const currency = currencyMetaFor(f, VIEW_CONTEXT_RECORD);
-      const currencyArg = currency !== null
-        ? `, { currency: ${str(currency.currency)}, locale: ${str(currency.locale)} }`
-        : "";
-      const valueCall =
-        `${renderRecordFieldValue}(draw, ${str(viewKind)}, props.record.${f.name}, ` +
-        `{ field: ${str(f.name)}, record: recordObj }${currencyArg})`;
-      return props()
-        .set("key", str(f.name))
-        .set("label", str(label))
-        .set("value", valueCall);
-    });
+    const fieldSpecs: Props[] = groupEntries !== undefined
+      ? groupEntries.map((e) => {
+          const currencyArg = e.currency !== null
+            ? `, { currency: ${str(e.currency.currency)}, locale: ${str(e.currency.locale)} }`
+            : "";
+          const defaultCall =
+            `${renderRecordFieldValue}(draw, ${str(e.viewKind)}, props.record.${e.field.name}, ` +
+            `{ field: ${str(e.key)}, record: recordObj }${currencyArg})`;
+          const valueCall =
+            `props.fields?.[${str(e.key)}] !== undefined ` +
+            `? props.fields[${str(e.key)}]!(props.record, props.record.${e.field.name}) ` +
+            `: ${defaultCall}`;
+          return props()
+            .set("key", str(e.key))
+            .set("label", str(e.label))
+            .set("value", valueCall);
+        })
+      : fields.map((f) => {
+          const viewKind = inferViewKind(f, VIEW_CONTEXT_RECORD);
+          const label = labelFor(f, VIEW_CONTEXT_RECORD);
+          const currency = currencyMetaFor(f, VIEW_CONTEXT_RECORD);
+          const currencyArg = currency !== null
+            ? `, { currency: ${str(currency.currency)}, locale: ${str(currency.locale)} }`
+            : "";
+          const valueCall =
+            `${renderRecordFieldValue}(draw, ${str(viewKind)}, props.record.${f.name}, ` +
+            `{ field: ${str(f.name)}, record: recordObj }${currencyArg})`;
+          return props()
+            .set("key", str(f.name))
+            .set("label", str(label))
+            .set("value", valueCall);
+        });
     w.line(`const fields: ${recordFieldType}<${reactNode}>[] = `, arr(fieldSpecs), ";");
     w.block("return (", () => {
       w.open("<RecordPart");

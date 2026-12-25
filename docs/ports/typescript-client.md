@@ -62,8 +62,8 @@ a roadmap item: eject the generator and retarget its emit (FR-040).
 
 | Package | Generators | What it emits |
 |---|---|---|
-| `@metaobjectsdev/codegen-ts-react` | `formFile()` | `<Entity>.form.tsx` — a per-entity React form using `useEntityForm` + `<CurrencyInput>` |
-| `@metaobjectsdev/codegen-ts-tanstack` | `tanstackQuery()`, `tanstackGrid()`, `tanstackGridHook()`, `recordAdmin()` | `<Entity>.hooks.ts` (5 React Query hooks) for every entity; `<Entity>.columns.tsx` (TanStack Table column defs) and `<Entity>.grid.ts` (the controlled grid state hook) for entities declaring a `layout.dataGrid`; `<Entity>.admin.tsx` (a list, create and edit screen) for an entity with a form, a grid and a single-field primary key |
+| `@metaobjectsdev/codegen-ts-react` | `formFile()`, `recordFile()`, `screensModelFile()` | `<Entity>.form.tsx` (React form driven by `create`/`update` view groups when declared, view validators, and `useEntityForm`); `<Entity>.record.tsx` (read-only record driven by the `view` group); `screens-model.ts` (typed `draw` keys) |
+| `@metaobjectsdev/codegen-ts-tanstack` | `tanstackQuery()`, `tanstackGrid()`, `tanstackGridHook()`, `recordAdmin()` | `<Entity>.hooks.ts` (5 React Query hooks) for every entity; `<Entity>.columns.tsx` (TanStack Table column defs) and `<Entity>.grid.ts` (the controlled grid state hook) for entities declaring a `layout.dataGrid` or a `list` view group; `<Entity>.admin.tsx` (a list, create and edit screen) for an entity with a form, a grid and a single-field primary key |
 
 The form, the grid and the screen render through the app's **component map** when you give
 them one (`componentMap`). See [UI catalog and component maps](../features/ui-catalog.md).
@@ -246,10 +246,13 @@ by a route of your own at the same path, and its hook calls that route.
 ### Grids are opt-in per entity
 
 Hooks are emitted for every entity; grid artifacts are **not**. `tanstackGrid()`
-emits `<Entity>.columns.tsx` **only for an entity that declares a `layout.dataGrid`
-child** — declaring one is how you say "this entity is displayed in a grid". Wiring
-the grid generators and getting no grid files means exactly that, and `meta gen`
-reports it in its warnings.
+emits `<Entity>.columns.tsx` **only for an entity that declares (or inherits) a
+`layout.dataGrid` child or a `list` view group (`group.views`)** — declaring one
+is how you say "this entity is displayed in a grid". A written `list` group wins
+over `layout.dataGrid @columns` and emits one column per entry keyed by the entry's
+text (`id` and `id.link` produce two columns backed by `accessorKey: "id"`, with
+headers and sorting working on both). Wiring the grid generators and getting no
+grid files means no entity declared either, and `meta gen` reports it in its warnings.
 
 Each `layout.dataGrid` yields a `<entity><Grid>Columns` (TanStack Table column
 defs, each carrying `meta.view` so the renderer registry can look up its formatter)

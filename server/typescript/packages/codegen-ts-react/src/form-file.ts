@@ -10,6 +10,7 @@ import {
   effectivePackage,
   VIEW_CONTEXT_FORM,
   warnMissingAppOwnedViewDrawings,
+  assertNoProjectionWriteGroups,
 } from "@metaobjectsdev/codegen-ts";
 import { formViewSubTypes, renderFormFile } from "./templates/form-file.js";
 
@@ -77,6 +78,9 @@ export const formFile = function formFile(opts?: FormFileOpts): Generator {
       return userFilter(e) && hasGeneratedForm(e);
     },
     generate: async (ctx) => {
+      assertNoProjectionWriteGroups(
+        ctx.entities.filter((e) => (ctx.selected?.(e) ?? true) && userFilter(e)),
+      );
       const appViews = new Set<string>();
       for (const entity of ctx.entities) {
         if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;

@@ -23,7 +23,7 @@ export type {
   UiFormProps, UiFormActionsProps, UiFieldProps, UiFormSectionProps, UiFieldArrayProps,
   UiControlBinding, UiOption, UiInputMode, UiTextInputProps, UiTextAreaProps, UiSelectProps, UiCheckboxProps,
   UiRadioGroupProps, UiButtonProps,
-  UiGridSort, UiGridColumnFilter, UiGridPagination, UiGridState, UiGridChange, UiDataGridProps,
+  UiGridSort, UiGridColumnFilter, UiGridPagination, UiGridState, UiGridChange, UiCellRenderer, UiDataGridProps,
   UiPageProps, UiPanelProps,
   UiMenuItem, UiBreadcrumbItem, UiFrameProps,
   UiRecordField, UiRecordSection, UiRecordProps,

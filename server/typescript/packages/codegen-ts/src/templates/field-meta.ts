@@ -3,7 +3,7 @@
 //
 // All helpers take a MetaField node.
 
-import { MetaField } from "@metaobjectsdev/metadata";
+import { MetaField, type MetaView } from "@metaobjectsdev/metadata";
 import type { MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
 import { stripPackage } from "@metaobjectsdev/metadata";
 import {
@@ -68,7 +68,7 @@ export function inferViewKind(field: MetaField, context: string): string {
   return defaultViewForSubType(field.subType);
 }
 
-function defaultViewForSubType(subType: string): string {
+export function defaultViewForSubType(subType: string): string {
   switch (subType) {
     case FIELD_SUBTYPE_BOOLEAN:
       return VIEW_SUBTYPE_CHECKBOX;
@@ -103,6 +103,48 @@ function defaultViewForSubType(subType: string): string {
     default:
       return VIEW_SUBTYPE_TEXT;
   }
+}
+
+/**
+ * Resolve the view kind for a single group entry whose view was already chosen by
+ * `groupViews(object, name)` (explicit `field.view`, first declared view on bare `field`,
+ * or `undefined` meaning derived from the field's subtype).
+ */
+export function viewKindForEntry(field: MetaField, view: MetaView | undefined): string {
+  if (view !== undefined) return view.subType;
+  return defaultViewForSubType(field.subType);
+}
+
+/**
+ * Resolve currency code + locale for a group entry whose view is already resolved.
+ */
+export function currencyMetaForEntry(
+  field: MetaField,
+  view: MetaView | undefined,
+): { currency: string; locale: string } | null {
+  if (field.subType !== FIELD_SUBTYPE_CURRENCY) return null;
+  const currency =
+    (field.attr(FIELD_ATTR_CURRENCY) as string | undefined) ?? FIELD_ATTR_CURRENCY_DEFAULT;
+  const viewChild =
+    view?.subType === VIEW_SUBTYPE_CURRENCY
+      ? view
+      : field.views().find((c) => c.subType === VIEW_SUBTYPE_CURRENCY);
+  const locale =
+    (viewChild?.attr(VIEW_CURRENCY_ATTR_LOCALE) as string | undefined) ??
+    VIEW_CURRENCY_ATTR_LOCALE_DEFAULT;
+  return { currency, locale };
+}
+
+/**
+ * Resolve the human-readable label for a group entry whose view is already resolved:
+ * `@title` on that view first, else `@title` on the field, else humanized field name.
+ */
+export function labelForEntry(field: MetaField, view: MetaView | undefined): string {
+  const title = view?.attr("title");
+  if (typeof title === "string" && title.length > 0) return title;
+  const fieldTitle = field.attr("title");
+  if (typeof fieldTitle === "string" && fieldTitle.length > 0) return fieldTitle;
+  return humanize(field.name);
 }
 
 // ---------------------------------------------------------------------------

@@ -18,10 +18,19 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { VIEW_SUBTYPES, type MetaField, type MetaObject, type MetaView } from "@metaobjectsdev/metadata";
+import {
+  GROUP_NAME_CREATE,
+  GROUP_NAME_UPDATE,
+  OBJECT_SUBTYPE_PROJECTION,
+  VIEW_SUBTYPES,
+  type MetaField,
+  type MetaObject,
+  type MetaView,
+} from "@metaobjectsdev/metadata";
 import { CodegenError } from "./errors.js";
 import { flatSurfaceFields } from "./flattened.js";
 import type { GenContext } from "./generator.js";
+import { isProjection } from "./projection/projection-detector.js";
 
 /** The form surface (generated `<Entity>.form.tsx` and `<Entity>` field descriptors). */
 export const VIEW_CONTEXT_FORM = "form";
@@ -167,7 +176,7 @@ function tokenizeSource(src: string): Token[] {
     if (ch === "\"" || ch === "'" || ch === "`") {
       let val = "";
       let end = i + 1;
-      while (end < n && src[end] !== ch && (ch === "`" || src[end] !== "\n")) {
+      while (end < n && src[end] !== ch && (ch === "`" || src.charCodeAt(end) !== 10)) {
         if (src[end] === "\\" && end + 1 < n) end += 1;
         val += src[end]!;
         end += 1;
@@ -371,4 +380,30 @@ export function warnMissingAppOwnedViewDrawings(
         `falling back to the value as text. Add \`${name}\` to \`defineScreens({ draw })\` to draw it.`,
     );
   }
+}
+
+/**
+ * Refuse a `create` or `update` group on a projection (screens design §3.5, §5.2).
+ *
+ * A projection is read-only and has no create or update form. The loader permits the
+ * group (it is valid metadata), and the screens generators refuse it by name with the
+ * way out.
+ */
+export function assertNoProjectionWriteGroup(entity: MetaObject): void {
+  if (entity.subType !== OBJECT_SUBTYPE_PROJECTION && !isProjection(entity)) return;
+  for (const name of [GROUP_NAME_CREATE, GROUP_NAME_UPDATE] as const) {
+    if (entity.group(name) !== undefined) {
+      throw new CodegenError(
+        `Projection "${entity.name}" declares a "${name}" group, but a projection is read-only ` +
+          `and has no create or update form. Remove the "${name}" group from "${entity.name}", ` +
+          `or model it as an extended entity (an object.entity extending a writable base with a ` +
+          `read-only view source) if records need to be edited.`,
+      );
+    }
+  }
+}
+
+/** Refuse a `create` or `update` group on any projection in `entities`. */
+export function assertNoProjectionWriteGroups(entities: readonly MetaObject[]): void {
+  for (const entity of entities) assertNoProjectionWriteGroup(entity);
 }

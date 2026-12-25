@@ -24,14 +24,11 @@ import {
   servesClientTier,
   withClientDirective,
   effectivePackage,
-  flatSurfaceFields,
-  isCredentialField,
-  viewForContext,
   VIEW_CONTEXT_RECORD,
-  isAppOwnedView,
   warnMissingAppOwnedViewDrawings,
+  assertNoProjectionWriteGroups,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { renderRecordFile } from "../templates/record-file.js";
+import { recordViewSubTypes, renderRecordFile } from "../templates/record-file.js";
 
 export interface RecordFileOpts {
   filter?: (entity: MetaObject) => boolean;
@@ -76,14 +73,13 @@ export const recordFile = function recordFile(opts?: RecordFileOpts): Generator 
     provides: { uiTier: true },
     filter: (e: MetaObject) => userFilter(e) && servesClientTier(e),
     generate: async (ctx) => {
+      assertNoProjectionWriteGroups(
+        ctx.entities.filter((e) => (ctx.selected?.(e) ?? true) && userFilter(e)),
+      );
       const appViews = new Set<string>();
       for (const entity of ctx.entities) {
         if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;
-        for (const field of flatSurfaceFields(entity)) {
-          if (isCredentialField(field)) continue;
-          const view = viewForContext(field, VIEW_CONTEXT_RECORD);
-          if (view !== undefined && isAppOwnedView(view.subType)) appViews.add(view.subType);
-        }
+        for (const subType of recordViewSubTypes(entity)) appViews.add(subType);
       }
       warnMissingAppOwnedViewDrawings(ctx, appViews, VIEW_CONTEXT_RECORD, opts?.screens);
       return emit(ctx);

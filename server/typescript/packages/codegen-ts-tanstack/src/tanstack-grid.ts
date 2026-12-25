@@ -10,8 +10,9 @@ import {
   effectivePackage,
   VIEW_CONTEXT_GRID,
   warnMissingAppOwnedViewDrawings,
+  assertNoProjectionWriteGroups,
 } from "@metaobjectsdev/codegen-ts";
-import { hasDataGridLayout, warnMissingDataGridLayout } from "./data-grid-gate.js";
+import { hasGridSurface, warnMissingDataGridLayout } from "./data-grid-gate.js";
 import { gridViewSubTypes, renderColumnsFile } from "./templates/columns-file.js";
 
 export interface TanstackGridOpts {
@@ -98,8 +99,11 @@ export const tanstackGrid = function tanstackGrid(opts?: TanstackGridOpts): Gene
     // into ctx.config.includeUiTier so `agent/ui.md` describes a tier that this run
     // actually emits, rather than one the metadata merely permits.
     provides: { uiTier: true },
-    filter: (e: MetaObject) => passesOtherGates(e) && hasDataGridLayout(e),
+    filter: (e: MetaObject) => passesOtherGates(e) && hasGridSurface(e),
     generate: async (ctx) => {
+      assertNoProjectionWriteGroups(
+        ctx.entities.filter((e) => (ctx.selected?.(e) ?? true) && userFilter(e)),
+      );
       warnMissingDataGridLayout(ctx, passesOtherGates, "<Entity>.columns.tsx");
       const appViews = new Set<string>();
       for (const entity of ctx.entities) {

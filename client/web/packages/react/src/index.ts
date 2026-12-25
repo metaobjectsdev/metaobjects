@@ -3,6 +3,8 @@ export {
   useEntityForm,
   numberValueAs,
   type EntityFieldMeta,
+  type EntityGroupEntryMeta,
+  type EntityGroupMeta,
   type EntityMeta,
   type BoundInputProps,
   type InputAccessor,

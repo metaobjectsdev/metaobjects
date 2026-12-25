@@ -91,6 +91,16 @@ An application can register its own view subtypes (`view.badge`, `view.mapPin`, 
 
 See [`examples/advanced-modeling/`](../../examples/advanced-modeling/) for a worked example (`Tracked` abstract base with `id` views `plain` and `link` and timestamps, extended by `Purchase` with app-owned `view.badge` drawn by one `StatusBadge` in `src/screens.tsx`).
 
+## View groups (`group.views`) on generated screens
+
+When an object declares or inherits one or more `group.views` nodes (ADR-0075), the TypeScript generators follow them; models without groups (and without validators under views) stay byte-for-byte unchanged:
+
+- **Constants.** `<Entity>` (in `<Entity>.ts` and `<Entity>.meta.ts`, and `<Projection>` in `<Projection>.ts`) exposes `$groups` with each group's ordered `order` list and entry map `entries` keyed by entry text (`"id"`, `"id.link"`), plus the typed aliases `<Entity>GroupName` and `<Entity>GroupEntryKey<G>`.
+- **Forms (`formFile`).** `create` and `update` draw their group's entries in order. The first entry of a field takes input; any later entry of the same field renders read-only. Fields that take no input (`takesInput`) render read-only in `update` and are omitted from `create`. The form enforces field validators plus the validators of views named in its group, and accepts a `fields` hook keyed by entry text.
+- **Records (`recordFile`).** `<Entity>Record` draws the `view` group in order, each entry with its own view on the `"record"` surface, and accepts a `fields` hook keyed by entry text.
+- **Lists (`tanstackGrid`, `tanstackGridHook`, `<EntityGrid>`).** One column per entry of `list`, keyed by entry text (`id: "id.link"`, `accessorKey: "id"`). A written `list` group wins over `layout.dataGrid @columns` (and emits a `list` grid even without a `layout.dataGrid`). Headers, sorting (mapped back to the underlying field on the wire), and the `cells` hook (keyed by entry text) work for every column, including two columns of one field.
+- **Projections.** A projection may declare `list` and `view` groups; the screens generators refuse a `create` or `update` group on a projection by name with a `CodegenError` explaining how to fix it.
+
 ## See also
 
 - [`docs/features/ui-catalog.md`](ui-catalog.md) — UI component catalog and component maps
