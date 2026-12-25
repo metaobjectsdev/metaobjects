@@ -13,7 +13,10 @@
       "format": "int64"
     },
     "refunded": {
-      "type": "boolean"
+      "type": [
+        "boolean",
+        "null"
+      ]
     }
   },
   "required": [

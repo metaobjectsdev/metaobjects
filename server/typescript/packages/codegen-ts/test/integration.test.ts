@@ -147,7 +147,7 @@ describe("trainer-website-shape integration — 9 entities, SQLite", () => {
         expect(content).toContain("@metaobjectsdev/runtime-ts/drizzle-fastify");
         expect(content).toContain("db,");
         expect(content).toContain("table:");
-        expect(content).toMatch(/insertSchema:\s*\w+InsertSchema/);
+        expect(content).toMatch(/insertSchema:\s*\w+Insert(?:WithNulls)?Schema/);
         expect(content).toMatch(/updateSchema:\s*\w+UpdateSchema/);
       }
 

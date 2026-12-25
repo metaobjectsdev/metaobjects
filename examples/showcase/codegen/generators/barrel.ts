@@ -35,6 +35,8 @@ export const barrel = function barrel(opts?: BarrelOpts): Generator {
   const generator: Generator = {
     name: "barrel",
     generate: oncePerRun(async (entities, ctx) => {
+      // A model with no entity has nothing to re-export.
+      if (ctx.entities.length === 0) return [];
       if (!ctx.renderContext) {
         throw new Error("barrel: renderContext is required (provided by runGen)");
       }

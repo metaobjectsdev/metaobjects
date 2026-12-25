@@ -189,6 +189,7 @@ public static class GeneratorRegistry
                 Tier = GeneratorTier.Native,
                 Layer = GeneratorLayer.Api,
                 Factory = _ => new RoutesGenerator(),
+                Options = "Sort (AllScalars | Declared; default AllScalars): init property on the entry in codegen/Generators.cs",
                 SourceFileName = "RoutesGenerator.cs",
                 Companions = ["Generators/M2MNavigation.cs"],
                 // The handlers take AppDbContext, read <Entity>FilterAllowlist and bind the

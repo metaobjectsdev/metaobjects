@@ -9,11 +9,17 @@
       "minLength": 1
     },
     "sku": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "format": "uuid"
     },
     "categoryId": {
-      "type": "integer",
+      "type": [
+        "integer",
+        "null"
+      ],
       "format": "int64"
     }
   },

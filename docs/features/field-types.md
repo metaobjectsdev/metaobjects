@@ -345,6 +345,12 @@ Two rules the loader/codegen enforce:
   abstract enum is inline as well. Declaring the vocabulary at package level is how
   you ask for one type.
 
+**In TypeScript the shared module also exports the members without zod.** Each shared
+enum yields the union type, `<E>Values` (the members, `as const`) and `<E>Enum` (the
+Zod validator, built from `<E>Values`). Browser code that needs only the members, for
+example to fill a select, imports `<E>Values` from `enums.ts`, and its bundle carries no
+zod.
+
 **Two package-level shared enums with one name are refused.** TypeScript and Python
 generate every shared enum into one shared module under its own name, so a second
 `Tier` in another package would keep the first and silently type its fields with the

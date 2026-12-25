@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { InMemoryStringSource, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
 import { librarySources } from "@metaobjectsdev/metadata/library";
-import { entityFile, iamPolicyFile, routesFile, routesFileHono, securityTests, serviceFile } from "../src/generators/index.js";
+import { contractTypes, entityFile, iamPolicyFile, routesFile, routesFileHono, securityTests, serviceFile } from "../src/generators/index.js";
 import { defineConfig, runGen, securityTestPlan, type Generator } from "../src/index.js";
 import { iamPolicyFile as referenceIamPolicy } from "../src/reference/iam-policy.js";
 import { routesFile as referenceRoutes } from "../src/reference/routes.js";
@@ -110,6 +110,14 @@ describe("the generated service with api.rowCheck on", () => {
   test("a create has no row, so it asks again with the validated input", async () => {
     const { createNote } = await generate(await load({ rowCheck: "on" }), entityFile(), serviceFile());
     inOrder(createNote!, GATE("create"), ROW("create", "undefined", "values"), "insertRow(");
+  });
+
+  test("a create that takes null is judged on the validated input, and its hook gets the plain type", async () => {
+    const children = [...NOTE["object.entity"].children, { "field.string": { name: "body" } }];
+    const note = { "object.entity": { ...NOTE["object.entity"], children } };
+    const { createNote } = await generate(await load({ children: [note], rowCheck: "on" }), entityFile(), contractTypes(), serviceFile());
+    inOrder(createNote!, "validateBody(NoteInsertWithNullsSchema, given", "await prepare(input);", ROW("create", "undefined", "values"),
+      "so a null may still be in it.", "hooks.beforeCreateNote(input as ", "insertRow(");
   });
 
   test("a transition gains the gate in front of the load; a public one asks neither question", async () => {

@@ -83,6 +83,17 @@ const posts = listPosts(db, { title: { like: "sqlite%" }, sort: "createdAt:desc"
 `SCHEMA_SQL` only creates, so run it once, on an empty database; `meta migrate` changes one that
 exists. Its options are `package`, `file` and `prefix`. SQLite is the only dialect it supports so far.
 
+Each `identity.secondary` also gives a `find<Entity>By<Key>` that returns the one row or null:
+`findUserByEmail(db, "a@example.com")`, or `findSeatByRowAndNumber(db, 4, 12)` for a key of two fields.
+A key with a `@where` or an `@expr` gets none, because its fields alone do not name one row.
+
+**Mark the fields a list may filter and sort by.** `@filterable: true` on a field opens it to filters,
+and to sorting unless it says `@sortable: false`; `@sortable: true` opens sorting alone. A field with
+neither is refused, in the list functions as in the routes. A mark opens the field on the web API only
+if the project also generates routes for that entity. Index the fields you mark (`index.lookup`), or
+the query reads the whole table. When a sort is given, rows with equal values follow the primary key,
+so paging neither repeats nor skips a row.
+
 The list functions apply the generated routes' rules: an unknown filter field or operator, an
 unsortable field, or a `limit` above the page ceiling throws before any SQL runs. A `field.decimal`
 is a string and a `field.long` outside JavaScript's safe integers throws. The functions check
@@ -614,7 +625,7 @@ need not rebuild them from the entity name.
 | `<Entity>` | the Drizzle table, `InferSelectModel` | a row read back from the database: what `find<Entity>ById` and `create<Entity>` return |
 | `<Entity>Insert` | the Drizzle table, `InferInsertModel` | a row as the database accepts it, before validation |
 | `<Entity>Update` | `Partial<<Entity>Insert>` | the same, every column optional |
-| `<Entity>Create` | `z.input` of `<Entity>InsertSchema` | **the argument of `create<Entity>`**, and what a client posts |
+| `<Entity>Create` | `z.input` of `<Entity>InsertSchema` | a create's input with no null. **The argument of `create<Entity>`** is `z.input` of `<Entity>InsertWithNullsSchema`, which also takes an explicit null for a field that is not required, and so does what a client posts |
 | `<Entity>Patch` | `z.input` of `<Entity>UpdateSchema` | **the argument of `update<Entity>`**, and what a client patches |
 | `<Entity>Filter` | the `@filterable` and `@sortable` fields | the `filter`, `sort`, `limit` and `offset` options of `list<Entity>` and the generated hooks |
 
@@ -943,7 +954,7 @@ Generated `Author.routes.hono.ts`:
 import {
   Author,
   authors,
-  AuthorInsertSchema,
+  AuthorInsertWithNullsSchema,
   AuthorUpdateSchema,
   AuthorFilterAllowlist,
   AuthorSortAllowlist,
@@ -960,7 +971,7 @@ export function registerAuthorRoutes(
     path: `/api${Author.$path}`,
     db: deps.db,
     table: authors,
-    insertSchema: AuthorInsertSchema,
+    insertSchema: AuthorInsertWithNullsSchema,
     updateSchema: AuthorUpdateSchema,
     filterAllowlist: AuthorFilterAllowlist,
     sortAllowlist: AuthorSortAllowlist,

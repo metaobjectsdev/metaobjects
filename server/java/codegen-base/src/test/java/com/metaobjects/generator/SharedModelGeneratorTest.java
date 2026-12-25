@@ -83,6 +83,26 @@ public class SharedModelGeneratorTest {
             Files.readString(out.resolve("metaobjects.pkg.json"), StandardCharsets.UTF_8));
     }
 
+    @Test public void aModelWithRequirementsAndNoObjectIsPublished() throws Exception {
+        Path out = Files.createTempDirectory("shared-model-gen-");
+        Path source = out.resolve("meta.requirements.json");
+        Files.writeString(source, """
+            { "metadata.root": { "package": "acme::common", "children": [
+              { "requirement.functional": { "name": "Claim1", "@level": 4, "@status": "planned",
+                "@statement": "An order is confirmed by mail.", "@counterexample": "No mail is sent." } },
+              { "requirement.functional": { "name": "Claim2", "@level": 4, "@status": "planned",
+                "@statement": "An order can be cancelled.", "@counterexample": "It cannot." } } ] } }
+            """);
+        SharedModelGenerator g = new SharedModelGenerator();
+        g.setArgs(Map.of("outputDir", out.toString(), "name", "acme-common", "include", "acme::common::**",
+            "files", source.toString(), "version", "1.0.0", "requirements", "true"));
+        g.execute(loader());
+
+        String manifest = Files.readString(out.resolve("metaobjects.pkg.json"), StandardCharsets.UTF_8);
+        assertTrue(manifest, manifest.contains("acme::common::Claim1") && manifest.contains("acme::common::Claim2"));
+        assertTrue(Files.exists(out.resolve("acme-common.metaobjects.json")));
+    }
+
     @Test public void aBlankVersionArgIsRefused() throws Exception {
         Path out = Files.createTempDirectory("shared-model-gen-");
         SharedModelGenerator g = new SharedModelGenerator();

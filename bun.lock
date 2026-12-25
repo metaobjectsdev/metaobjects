@@ -571,6 +571,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "miniflare@4.20251210.0": "patches/miniflare@4.20251210.0.patch",
+  },
   "packages": {
     "@angular/common": ["@angular/common@18.2.14", "", { "dependencies": { "tslib": "^2.3.0" }, "peerDependencies": { "@angular/core": "18.2.14", "rxjs": "^6.5.3 || ^7.4.0" } }, "sha512-ZPRswzaVRiqcfZoowuAM22Hr2/z10ajWOUoFDoQ9tWqz/fH/773kJv2F9VvePIekgNPCzaizqv9gF6tGNqaAwg=="],
 

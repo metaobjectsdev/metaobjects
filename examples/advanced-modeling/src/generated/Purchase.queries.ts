@@ -5,7 +5,13 @@
 import { eq, inArray } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { z } from "zod";
-import { type Purchase, PurchaseInsertSchema, type PurchasePatch, PurchaseUpdateSchema, purchases } from "./Purchase";
+import {
+  type Purchase,
+  PurchaseInsertWithNullsSchema,
+  type PurchasePatch,
+  PurchaseUpdateSchema,
+  purchases,
+} from "./Purchase";
 
 type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
@@ -25,8 +31,8 @@ export async function listPurchases(db: Db, opts?: { limit?: number; offset?: nu
   return q;
 }
 
-export async function createPurchase(db: Db, data: z.input<typeof PurchaseInsertSchema>): Promise<Purchase> {
-  const validated = PurchaseInsertSchema.parse(data);
+export async function createPurchase(db: Db, data: z.input<typeof PurchaseInsertWithNullsSchema>): Promise<Purchase> {
+  const validated = PurchaseInsertWithNullsSchema.parse(data);
   const [purchase] = await db.insert(purchases).values(validated).returning();
   return purchase!;
 }

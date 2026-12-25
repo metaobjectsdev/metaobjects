@@ -10,6 +10,9 @@
     "examples/dynamic-grid",
     "packs/*/typescript"
   ],
+  "patchedDependencies": {
+    "miniflare@4.20251210.0": "patches/miniflare@4.20251210.0.patch"
+  },
   "scripts": {
     "build": "bun run --filter './server/typescript/packages/*' --filter './client/web/packages/*' --filter './examples/dynamic-grid' build",
     "typecheck": "bun run --filter './server/typescript/packages/*' --filter './client/web/packages/*' --filter './examples/dynamic-grid' typecheck",

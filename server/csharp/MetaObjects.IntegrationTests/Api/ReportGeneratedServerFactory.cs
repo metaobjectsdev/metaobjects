@@ -41,6 +41,9 @@ internal sealed class ReportGeneratedServerFactory : IAsyncDisposable
 {
     private const string GeneratedNamespace = "MetaObjects.ApiContract.ReportGenerated";
 
+    // Compiled once per test run: every scenario still boots a fresh host over a fresh database.
+    private static readonly Lazy<(Assembly Assembly, IReadOnlyList<string> RoutedNames)> Compiled = new(CompileGeneratedServer);
+
     // Ordinal order. InvoiceDays is in the model and declares no source.
     private static readonly string[] ExpectedRoutedNames =
         ["Category", "ExportCells", "ExportLine", "Invoice", "InvoiceCalendar", "InvoiceDisputes", "InvoiceStatusTotals", "InvoiceTotals",
@@ -80,7 +83,7 @@ internal sealed class ReportGeneratedServerFactory : IAsyncDisposable
     {
         await ReportFixture.ProvisionSchemaAsync(connectionString, engine);
 
-        var (assembly, routedNames) = CompileGeneratedServer();
+        var (assembly, routedNames) = Compiled.Value;
         var dbContextType = MetaObjects.IntegrationTests.GeneratedTypes.Find(assembly, $"{GeneratedNamespace}.AppDbContext")
             ?? throw new InvalidOperationException("generated AppDbContext type not found");
 

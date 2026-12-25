@@ -208,14 +208,19 @@ What the command does:
   Central rejects deployments with missing javadoc jars.
 - Signs every artifact via `maven-gpg-plugin`.
 - Stages to the Central Portal via `central-publishing-maven-plugin`.
-- Because `autoPublish: true` + `waitUntil: published`, the plugin waits
-  until artifacts are LIVE on Central before returning.
+- Because `autoPublish: false` + `waitUntil: validated` (owner decision 2026-12-23), the plugin
+  waits until Central has VALIDATED the uploaded bundle and then returns — the artifacts are
+  **not live yet**.
 
-Wall time: typically 1–3 min for the build + 3–10 min waiting on Central's
-validation + publish. **Once `BUILD SUCCESS` prints, the artifacts are
-LIVE and irreversible — no manual promotion step.**
+Wall time: typically 1–3 min for the build + a few minutes waiting on Central's
+validation. **Once `BUILD SUCCESS` prints, the bundle is uploaded and validated —
+NOT live.** The owner presses **Publish** on the deployment in the Sonatype Central
+Portal (`https://central.sonatype.com/`); only then are the artifacts live
+and irreversible. `scripts/finish-release.mjs` runs after that.
 
 ### 6. Verify on Central
+
+After the owner has pressed Publish on the validated deployment:
 
 ```bash
 curl -s https://repo.maven.apache.org/maven2/com/metaobjects/metaobjects-metadata/maven-metadata.xml \
@@ -273,16 +278,19 @@ deploy from the consolidated reactor:
   the full reactor test suite clean. Releases now run the full test gate
   at deploy time.
 
-- **`autoPublish: true` means no staging review.** Once `mvn deploy`
-  returns `BUILD SUCCESS`, the artifacts are LIVE on Central and cannot
-  be deleted. To get a review window before going live, temporarily flip
-  `autoPublish` to `false` in `server/java/pom.xml`, run the deploy,
-  manually promote via the Central Portal UI, then revert.
+- **`autoPublish: false` is the standing configuration now** (owner decision 2026-12-23).
+  `mvn deploy` uploads the signed bundle and stops at validated; going live is the owner
+  pressing Publish on the deployment in the Central Portal — a review window before the
+  irreversible step. (History: while `autoPublish: true` was in place, artifacts went LIVE
+  right after `BUILD SUCCESS` and could not be deleted; the old "temporarily flip
+  `autoPublish` to `false` for a review window" recipe in this file is what became the
+  permanent configuration.)
 
-- **Central reads from `repo.maven.apache.org` shortly after publish.**
-  The plugin's `waitUntil: published` blocks until artifacts are visible
-  there, so the post-deploy `curl` verification (step 6) returns 200
-  immediately. If you skip `waitUntil`, you'd need to wait a few minutes
+- **Central reads from `repo.maven.apache.org` shortly after publish.** The plugin now waits
+  only for `validated`, so the post-deploy `curl` verification (step 6) can answer 404 for a
+  few minutes AFTER the owner pressed Publish — wait, then verify. (With the old
+  `waitUntil: published` the plugin blocked until the artifacts were visible there, so the
+  curl returned 200 immediately.) If you skip `waitUntil`, you'd need to wait a few minutes
   before verifying.
 
 - **Maven Central rejects empty javadoc.jars structurally.** A common

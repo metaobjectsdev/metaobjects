@@ -78,7 +78,8 @@ async function parserFor(root: MetaRoot, obj: MetaObject, dialect: Dialect): Pro
     }
     const jiti = createJiti(import.meta.url, { fsCache: false, moduleCache: false });
     const module = await jiti.import<Record<string, unknown>>(join(dir, plainContractPath(LAYOUT, obj)));
-    const parse = (obj.subType === OBJECT_SUBTYPE_ENTITY ? module[`parse${obj.name}Create`] : undefined) ?? module[`parse${obj.name}`];
+    const create = module[`parse${obj.name}CreateWithNulls`] ?? module[`parse${obj.name}Create`];
+    const parse = (obj.subType === OBJECT_SUBTYPE_ENTITY ? create : undefined) ?? module[`parse${obj.name}`];
     if (typeof parse === "function") return parse as Parser;
   } finally {
     await rm(dir, { recursive: true, force: true });

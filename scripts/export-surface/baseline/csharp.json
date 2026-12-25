@@ -1,6 +1,6 @@
 {
- "release": "1.3.4",
- "source": "the NuGet packages published as 1.3.4, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.3.6",
+ "source": "the NuGet packages published as 1.3.6, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "MetaObjects.AgentContext.AgentContextScaffold": [
    "AgentContextStaleness",
@@ -20,6 +20,15 @@
    "Version",
    "op_Equality",
    "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.BodyContext": [
+   "Actor",
+   "BodyContext",
+   "CancellationToken",
+   "Key",
+   "KeyAs",
+   "NotFound",
+   "Refuse"
   ],
   "MetaObjects.AspNetCore.ConstraintErrors": [
    "Classify"
@@ -304,6 +313,19 @@
    "op_Equality",
    "op_Inequality"
   ],
+  "MetaObjects.AspNetCore.PermissionRequest": [
+   "Actor",
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "Input",
+   "Key",
+   "Permission",
+   "PermissionRequest",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
   "MetaObjects.AspNetCore.ReportExportHttp": [
    "Attach",
    "Csv",
@@ -321,6 +343,10 @@
    "InvalidJsonCode",
    "TryReadId"
   ],
+  "MetaObjects.AspNetCore.RouteGuard": [
+   "CheckAsync",
+   "EnsurePolicyRegistered"
+  ],
   "MetaObjects.AspNetCore.SerializerKeys": [
    "EnsureContract",
    "KeysOf",
@@ -328,6 +354,29 @@
    "PropertyByKey",
    "Strip",
    "StripBody"
+  ],
+  "MetaObjects.AspNetCore.ServiceInput": [
+   "Bind",
+   "FromQuery",
+   "JsonOptions",
+   "ListQuery",
+   "Ok",
+   "PutKey",
+   "ReadBodyAsync"
+  ],
+  "MetaObjects.AspNetCore.ServiceRefusal": [
+   "Body",
+   "Business",
+   "Denied",
+   "Forbidden",
+   "ForbiddenCode",
+   "NotFound",
+   "NotFoundCode",
+   "ServiceRefusal",
+   "Status",
+   "ToResult",
+   "Unauthenticated",
+   "UnauthenticatedCode"
   ],
   "MetaObjects.AspNetCore.SortFieldRule": [
    "DefaultOrder",
@@ -585,9 +634,11 @@
    "TemplateSpecFileName",
    "TemplateSpecGenerators",
    "TemplateSpecPathFor",
+   "UnguardedRoutesWarning",
    "UnknownAttrGenAdvice",
    "UnknownAttrHint",
    "UnknownAttrWarnings",
+   "WARN_ROUTES_UNGUARDED",
    "WarnUnknownAttrs"
   ],
   "MetaObjects.Codegen.CodegenCli.GenOutcome": [
@@ -646,6 +697,33 @@
    "Status",
    "ToString",
    "WriteResult",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.DeclaredOperation": [
+   "AnswersNothing",
+   "DeclaredOperation",
+   "Deconstruct",
+   "Equals",
+   "Errors",
+   "GetHashCode",
+   "Input",
+   "InputFromQuery",
+   "InputKeyField",
+   "KeyField",
+   "KeyType",
+   "Keyed",
+   "Kind",
+   "Many",
+   "MemberName",
+   "Method",
+   "Name",
+   "Node",
+   "Output",
+   "Path",
+   "Permission",
+   "Target",
+   "ToString",
    "op_Equality",
    "op_Inequality"
   ],
@@ -1533,12 +1611,14 @@
    "OkResult",
    "PlanStandardRoutes",
    "PlanTphRoutes",
+   "PolicyTypeFor",
    "ReferencedTypes",
    "ReportMaxRows",
    "RequiredCreateKeys",
    "RequiredReadOnlyProps",
    "RoutesGenerator",
    "ServerOwnedCreateResets",
+   "Sort",
    "SqlSplice",
    "TphUnionCredentialNames",
    "ValueObjectFields",
@@ -1559,6 +1639,9 @@
    "WriteDeniedFields",
    "WriteFileHeader",
    "WriteGetRoute",
+   "WriteGuardCheck",
+   "WriteGuardStartupChecks",
+   "WriteGuardedRoutesDoc",
    "WriteInsertPreserving",
    "WriteJsonOptsLocal",
    "WriteKnownFields",
@@ -1713,6 +1796,10 @@
    "op_Equality",
    "op_Inequality"
   ],
+  "MetaObjects.Codegen.Generators.RoutesSort": [
+   "AllScalars",
+   "Declared"
+  ],
   "MetaObjects.Codegen.Generators.RulesNamesGenerator": [
    "Apis",
    "Fx",
@@ -1730,6 +1817,52 @@
    "WriteFileHeader",
    "WriteLifecycle",
    "WriteOperation"
+  ],
+  "MetaObjects.Codegen.Generators.SecurityTestsGenerator": [
+   "ApiPrefix",
+   "Expose",
+   "Generate",
+   "HarnessClass",
+   "Include",
+   "Name",
+   "OutDir",
+   "SecurityTestsGenerator",
+   "Surface",
+   "TestNamespace"
+  ],
+  "MetaObjects.Codegen.Generators.ServiceGenerator": [
+   "CancellationType",
+   "Generate",
+   "HasResult",
+   "Include",
+   "Name",
+   "Namespace",
+   "NewWriter",
+   "Render",
+   "ResultType",
+   "Runtime",
+   "ServiceGenerator",
+   "TaskType",
+   "TypeOf",
+   "WriteBodies",
+   "WriteCrudPermissionsService",
+   "WriteFileHeader",
+   "WriteOperation",
+   "WritePolicy",
+   "WriteService"
+  ],
+  "MetaObjects.Codegen.Generators.ServiceRoutesGenerator": [
+   "Generate",
+   "Include",
+   "MapMethod",
+   "Name",
+   "Namespace",
+   "NewWriter",
+   "Render",
+   "ServiceRoutesGenerator",
+   "WriteFileHeader",
+   "WriteInputSets",
+   "WriteRoute"
   ],
   "MetaObjects.Codegen.Generators.SharedEnum": [
    "Declaration",
@@ -1910,10 +2043,12 @@
    "Render"
   ],
   "MetaObjects.Codegen.InstanceArtifacts": [
+   "DeclaredSortableFields",
    "EmitsInstanceArtifacts",
    "HasAnyRdbSource",
    "IsAbstract",
    "IsCredentialField",
+   "IsFilterable",
    "IsSourcelessEntity"
   ],
   "MetaObjects.Codegen.KeyNames": [
@@ -1973,6 +2108,35 @@
    "Type",
    "op_Equality",
    "op_Inequality"
+  ],
+  "MetaObjects.Codegen.OperationPackage": [
+   "Api",
+   "BodiesType",
+   "CrudPermissions",
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "OperationPackage",
+   "OperationPermissions",
+   "Operations",
+   "Package",
+   "Permissions",
+   "PolicyType",
+   "ServiceType",
+   "Stem",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.OperationWalk": [
+   "CollectionPath",
+   "Covered",
+   "CrudPermission",
+   "ModelOperations",
+   "PackagesOf",
+   "PathVariables",
+   "ServicePackagesOf",
+   "ServiceStem"
   ],
   "MetaObjects.Codegen.OrphanSweep": [
    "Classify",
@@ -2100,6 +2264,73 @@
   ],
   "MetaObjects.Codegen.Runtime.M2MResolver": [
    "RelateAsync"
+  ],
+  "MetaObjects.Codegen.SecurityTestsWalk": [
+   "CrudVerbs",
+   "PlanOf",
+   "ToConformanceJson"
+  ],
+  "MetaObjects.Codegen.SecurityTestsWalk.Case": [
+   "Case",
+   "CaseKind",
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "Limit",
+   "Method",
+   "Path",
+   "Permission",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.SecurityTestsWalk.Plan": [
+   "Cases",
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "Guarded",
+   "MaxLimit",
+   "Plan",
+   "Routes",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.SecurityTestsWalk.PlanOptions": [
+   "ApiPrefix",
+   "Deconstruct",
+   "Equals",
+   "Expose",
+   "Filter",
+   "GetHashCode",
+   "PlanOptions",
+   "Surface",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.SecurityTestsWalk.Route": [
+   "Deconstruct",
+   "EntityName",
+   "Equals",
+   "GetHashCode",
+   "Method",
+   "Paginated",
+   "Path",
+   "Permission",
+   "ReadOnlyRefusal",
+   "Route",
+   "SampleBodyJson",
+   "SampleParams",
+   "SampleQuery",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.SecurityTestsWalk.Surface": [
+   "All",
+   "Routes"
   ],
   "MetaObjects.Codegen.SourceNames": [
    "Equals",
@@ -3782,6 +4013,10 @@
    "op_Equality",
    "op_Inequality"
   ],
+  "MetaObjects.Meta.ApiGuardMode": [
+   "Open",
+   "Required"
+  ],
   "MetaObjects.Meta.ApiPagination": [
    "ApiPagination",
    "Deconstruct",
@@ -3797,11 +4032,14 @@
    "ApiSettings",
    "Deconstruct",
    "Default",
+   "DefaultMaxPageLimit",
    "DefaultPageLimit",
    "Equals",
    "GetHashCode",
+   "Guard",
    "InitDefaultLimit",
    "InitMaxLimit",
+   "IsGuarded",
    "Of",
    "Pagination",
    "ToString",

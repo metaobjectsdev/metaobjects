@@ -20,6 +20,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MetaObjects.Codegen.Generators;
 using MetaObjects.IntegrationTests.Runner;
 using Xunit;
 
@@ -32,11 +33,18 @@ public sealed class ApiContractGeneratedConformanceTest
 
     [Theory]
     [MemberData(nameof(Scenarios))]
-    public async Task Api_contract_scenario_generated(string scenarioPath)
+    public Task Api_contract_scenario_generated(string scenarioPath) => Run(scenarioPath, RoutesSort.AllScalars);
+
+    // `new RoutesGenerator { Sort = RoutesSort.Declared }` over the same Author model and seed.
+    [Theory]
+    [MemberData(nameof(DeclaredSortScenarios))]
+    public Task Declared_sort_scenario_generated(string scenarioPath) => Run(scenarioPath, RoutesSort.Declared);
+
+    private static async Task Run(string scenarioPath, RoutesSort sort)
     {
         var scenario = ApiContractScenarioLoader.LoadScenario(scenarioPath);
         await using var pg = await PostgresContainer.StartAsync();
-        await using var server = await GeneratedAuthorServerFactory.StartAsync(pg);
+        await using var server = await GeneratedAuthorServerFactory.StartAsync(pg, sort);
         if (scenario.Truncate) await server.TruncateAsync();
         else await server.ApplySeedAsync(SeedRows.Value);
 
@@ -56,8 +64,12 @@ public sealed class ApiContractGeneratedConformanceTest
         }
     }
 
-    public static IEnumerable<object[]> Scenarios() =>
-        Directory.EnumerateFiles(ApiContractCorpusPaths.ScenariosDir, "*.yaml", SearchOption.TopDirectoryOnly)
+    public static IEnumerable<object[]> Scenarios() => ScenariosIn(ApiContractCorpusPaths.ScenariosDir);
+
+    public static IEnumerable<object[]> DeclaredSortScenarios() => ScenariosIn(ApiContractCorpusPaths.DeclaredSortScenariosDir);
+
+    private static IEnumerable<object[]> ScenariosIn(string dir) =>
+        Directory.EnumerateFiles(dir, "*.yaml", SearchOption.TopDirectoryOnly)
             .OrderBy(p => p, StringComparer.Ordinal)
             .Select(p => new object[] { p });
 

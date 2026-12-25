@@ -1,48 +1,68 @@
 name: publish-npm
 
-# Publishes the @metaobjectsdev/* npm packages (the full lockstep set) to npm,
-# in tier order (a dependency never lands after its dependent). Mirrors
-# publish-csharp.yml / publish-python.yml: tag-triggered or manual.
+# MANUAL FALLBACK ONLY — the default npm route is staged publishing from the workstation:
+# `bun run release <version>` packs each package and uploads it with `npm stage publish`, then
+# the OWNER approves each staged package with 2FA (docs/RELEASING.md). npm is ending direct
+# publishing with tokens that bypass 2FA (target January 2027).
 #
-# WHICH packages, and in WHAT ORDER, is NOT decided here — `scripts/publish-set.mjs`
-# is the single source of truth, shared with the local `bun run release` path. This
-# workflow used to carry its own hardcoded list of 13 directories, which drifted from
-# that derivation: @metaobjectsdev/docs-site is a runtime dependency of
-# @metaobjectsdev/cli but was never in the list, so a release cut through here would
-# have shipped a cli pinning a docs-site version nobody published — an uninstallable
-# tarball, discoverable only by an external `npm install`. A list that is derived
-# cannot drift from the derivation.
+# This workflow publishes the @metaobjectsdev/* npm packages (the full lockstep set) in tier
+# order with npm trusted publishing: npm checks GitHub's identity token for THIS workflow file,
+# so no npm token is stored anywhere and each package carries provenance. Use it only when the
+# staging route cannot run. It has NO tag trigger: pushing an `npm-v*` tag publishes nothing.
+# The two routes must never publish one version — npm's version uniqueness index makes a
+# double-publish fail loudly, and a manual run publishes the COMMITTED version whatever the
+# staged state is, so check `npm stage list` before dispatching one.
 #
-# This publishes the versions ALREADY COMMITTED in each package.json at the tagged
-# commit — bump + commit them first (locally: `bun run release <ver>` does the
-# bump/build/verify/publish in one shot WITH a confirm gate; this workflow is the
-# hands-off CI alternative for the common tag-and-go case). The pre-publish
-# pack-verify here catches the stale-lockfile sibling-pinning bug before anything
-# ships. npm versions are immutable.
+# WHICH packages, and in WHAT ORDER, comes from `scripts/publish-set.mjs`, never from a list here.
+# It publishes the versions COMMITTED at the checked-out commit.
 #
-# One-time setup (repo Settings -> Secrets and variables -> Actions):
-#   NPM_TOKEN = a granular automation token from npmjs.com with publish rights to
-#   the @metaobjectsdev scope. (OIDC trusted publishing for npm can't drive
-#   dist-tags yet, so a token is still the pragmatic choice for a lockstep set.)
+# Two jobs, so the one that installs dependencies and runs the build cannot publish:
+#   pack     builds, packs every package with bun, checks the packed files, rehearses the publish.
+#   publish  the only job with `id-token: write`; uploads the files `pack` made.
 #
-# Triggers: a `npm-v*` tag (e.g. `npm-v0.12.6`), or manual workflow_dispatch.
+# One-time setup: `scripts/npm-register-trusted-publisher.sh`, right before the first run that
+# uses this workflow (npm deletes a new registration that has not published within 2 days).
+# npm binds the registration to this repository and this FILE NAME: renaming the file breaks
+# publishing. Trusted publishing works on GitHub-hosted runners only.
+#
+# Triggers: manual run only. A manual run is a dry run unless `dry_run` is unticked: it stops
+# after `pack`, which has no permission to publish.
 
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - 'npm-v*'
+    inputs:
+      dry_run:
+        description: 'Build, pack, check and rehearse only; publish nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
 
 jobs:
-  publish:
+  pack:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read     # reads the result of the test run
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10   # the check below compares the version commits with their parents
+          persist-credentials: false
 
       # The tag must name the version the manifest commits: these workflows publish the
       # manifest's version whatever tag started them (scripts/check-release-tag.mjs).
       - name: Tag matches the manifest version
         run: node scripts/check-release-tag.mjs npm
+
+      # The tests must be green on this commit, or on the commit its version commits follow
+      # (scripts/check-release-ci.mjs, the check `bun run release` makes too).
+      - name: Tests are green on this commit
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-release-ci.mjs
 
       # A final version is not published while the eject pending list has entries
       # (ADR-0034 Amendment 8). A release candidate passes.
@@ -51,6 +71,14 @@ jobs:
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+
+      # Node 24 carries an npm with trusted publishing (11.5.1 or later; the script checks).
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
 
       - name: Install + build
         run: |
@@ -60,37 +88,43 @@ jobs:
       - name: Derive + verify the publish set
         run: node scripts/publish-set.mjs --check
 
-      - name: Pack-verify the cli tarball pins siblings (no workspace:*)
-        run: |
-          set -euo pipefail
-          VER=$(node -e "console.log(require('./server/typescript/packages/cli/package.json').version)")
-          echo "publishing version: $VER"
-          cd server/typescript/packages/cli && bun pm pack --destination /tmp/p
-          PACKED=$(tar -xzOf /tmp/p/*.tgz package/package.json)
-          echo "$PACKED" | node -e '
-            const p = JSON.parse(require("fs").readFileSync(0, "utf8"));
-            const ver = p.version;
-            const bad = Object.entries(p.dependencies || {})
-              .filter(([k, v]) => k.startsWith("@metaobjectsdev/") && v !== ver);
-            if (bad.length) { console.error("stale/workspace sibling deps:", bad); process.exit(1); }
-            console.log("packed deps OK: all @metaobjectsdev/* pinned to", ver);
-          '
+      # bun packs, because only bun rewrites `workspace:*` to the released version.
+      - name: Pack and check that every sibling is pinned
+        run: node scripts/npm-tarballs.mjs pack "${RUNNER_TEMP}/npm-packages"
 
+      - name: Rehearse the publish (dry run)
+        run: node scripts/npm-tarballs.mjs publish "${RUNNER_TEMP}/npm-packages" --dry-run
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-packages
+          path: ${{ runner.temp }}/npm-packages
+          if-no-files-found: error
+
+  publish:
+    needs: pack
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # lets npm check this workflow's identity in place of a token
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # No `registry-url:`. It would write an .npmrc that names a token this job does not have.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-packages
+          path: ${{ runner.temp }}/npm-packages
+
+      # npm versions are permanent. If this stops part way, use "Re-run failed jobs": it uploads the
+      # same files and skips the packages that are already on npm.
       - name: Publish in tier order
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          set -euo pipefail
-          echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
-          trap 'rm -f ~/.npmrc' EXIT
-          pub() { ( cd "$1" && bun publish --access public ) && echo "  ✓ $1"; }
-          # The set and its tier order (deps before dependents) come from the shared
-          # derivation, never from a list maintained here. Written to a file first so a
-          # non-zero exit fails the step instead of yielding a silently short list.
-          node scripts/publish-set.mjs > "${RUNNER_TEMP}/publish-set.txt"
-          mapfile -t DIRS < "${RUNNER_TEMP}/publish-set.txt"
-          [ "${#DIRS[@]}" -gt 0 ] || { echo "::error::derived publish set is empty"; exit 1; }
-          echo "publishing ${#DIRS[@]} packages in tier order"
-          for d in "${DIRS[@]}"; do
-            pub "$d"
-          done
+        run: node scripts/npm-tarballs.mjs publish "${RUNNER_TEMP}/npm-packages"

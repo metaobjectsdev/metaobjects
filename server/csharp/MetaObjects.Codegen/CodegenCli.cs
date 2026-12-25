@@ -128,30 +128,80 @@ public static class CodegenCli
         "(ADR-0023): fix or remove the attribute - a typo'd one (`isAbstrakt`, `requird`) silently " +
         "changes what is generated.";
 
+    /// <summary>The prefix the parser gives an unknown bare key's message (Parser.cs),
+    /// which the LENIENT tree cannot locate — the lax parser drops the key with a string
+    /// warning and no file, so only a strict re-parse locates it. Mirrors the TS
+    /// <c>UNKNOWN_BARE_KEY</c> in <c>sdk/src/memory.ts</c>.</summary>
+    private const string UnknownBareKeyPrefix = "Unknown key '";
+
+    /// <summary>
+    /// The ADR-0023 unknown-attribute findings a STRICT load of <paramref name="load"/>'s
+    /// tree would raise, formatted for a lenient <c>gen</c> to print as warnings: code +
+    /// message (naming the attribute and the node), then the file and JSON path. <c>gen</c>
+    /// used to accept a typo'd attribute without a word while <c>verify</c> rejected the
+    /// same file. Advisory only; empty for a clean model.
+    /// <para>DERIVED FROM THE ONE LENIENT LOAD — no second parse of the model. A strict load
+    /// adds nothing over a lenient one for an <c>@attr</c> except Check 0 of the
+    /// attribute-schema pass (an own attr no registered provider declares →
+    /// ERR_UNKNOWN_ATTR), and Check 0 is a pure function of the tree and the registry, so it
+    /// re-runs in memory here (<see cref="ValidationPasses.ValidateAttrSchema"/> with strict)
+    /// — the derivation the TS port's <c>loadMemoryWithFindings</c> uses. The one finding the
+    /// lenient tree cannot locate is an unknown BARE key: only when the load reported one
+    /// (a string warning, no file) does a strict re-parse run, for the file and path.</para>
+    /// </summary>
+    public static IReadOnlyList<string> UnknownAttrWarnings(LoadResult load, ResolvedMetadata meta)
+    {
+        var found = new List<MetaError>();
+        if (load.Warnings.Any(w => w.StartsWith(UnknownBareKeyPrefix, StringComparison.Ordinal)))
+        {
+            // The lenient parser dropped bare keys without a file; parse strictly to locate them.
+            // The re-parse's own Check-0 findings are skipped — the in-memory run below supplies
+            // them once, from the lenient tree, exactly as it does on every other run.
+            try
+            {
+                var strictLoad = meta.Load(strict: true);
+                found.AddRange(strictLoad.Errors
+                    .Where(e => e.Code == ErrorCode.ERR_UNKNOWN_ATTR
+                        && e.Message.StartsWith(UnknownBareKeyPrefix, StringComparison.Ordinal)));
+            }
+            catch (Exception ex) when (ex is MetaModelException or IOException) { }
+        }
+        found.AddRange(ValidationPasses.ValidateAttrSchema(load.Root, meta.Registry(), strict: true)
+            .Errors.Where(e => e.Code == ErrorCode.ERR_UNKNOWN_ATTR));
+        return [.. found.Select(FormatUnknownAttr)];
+    }
+
     /// <summary>
     /// The ADR-0023 unknown-attribute findings a STRICT load of <paramref name="meta"/>
-    /// raises, formatted for a lenient <c>gen</c> to print as warnings: code + message
-    /// (naming the attribute and the node), then the file and JSON path. <c>gen</c> used to
-    /// accept a typo'd attribute without a word while <c>verify</c> rejected the same file.
-    /// Advisory only; empty for a clean model.
+    /// raises, formatted for a lenient <c>gen</c> to print as warnings. Loads <paramref name="meta"/>
+    /// once (leniently) and derives the findings from the loaded tree — see
+    /// <see cref="UnknownAttrWarnings(LoadResult, ResolvedMetadata)"/>.
     /// </summary>
     public static IReadOnlyList<string> UnknownAttrWarnings(ResolvedMetadata meta)
     {
-        LoadResult strictLoad;
-        try { strictLoad = meta.Load(strict: true); }
+        LoadResult load;
+        try { load = meta.Load(); }
         catch (Exception ex) when (ex is MetaModelException or IOException) { return []; }
-        return [.. strictLoad.Errors
-            .Where(e => e.Code == ErrorCode.ERR_UNKNOWN_ATTR)
-            .Select(FormatUnknownAttr)];
+        return UnknownAttrWarnings(load, meta);
+    }
+
+    /// <summary>Print <see cref="UnknownAttrWarnings(LoadResult, ResolvedMetadata)"/> for an
+    /// ALREADY-LOADED root to stderr, then the advice once.</summary>
+    public static void WarnUnknownAttrs(LoadResult load, ResolvedMetadata meta)
+    {
+        var warnings = UnknownAttrWarnings(load, meta);
+        if (warnings.Count == 0) return;
+        foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
+        Console.Error.WriteLine($"warning: {UnknownAttrGenAdvice}");
     }
 
     /// <summary>Print <see cref="UnknownAttrWarnings"/> to stderr, then the advice once.</summary>
     public static void WarnUnknownAttrs(ResolvedMetadata meta)
     {
-        var warnings = UnknownAttrWarnings(meta);
-        if (warnings.Count == 0) return;
-        foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
-        Console.Error.WriteLine($"warning: {UnknownAttrGenAdvice}");
+        LoadResult load;
+        try { load = meta.Load(); }
+        catch (Exception ex) when (ex is MetaModelException or IOException) { return; }
+        WarnUnknownAttrs(load, meta);
     }
 
     private static string FormatUnknownAttr(MetaError e)
@@ -826,8 +876,11 @@ public static class CodegenCli
         }
         else
         {
-            WarnUnknownAttrs(meta);
+            // ADR-0023: gen loads leniently; name what `verify` would reject instead of staying
+            // silent. ONE load: the findings derive from the loaded tree (Check 0 re-run in
+            // memory — the TS `loadMemoryWithFindings` derivation), not a second strict parse.
             genLoad = meta.Load();
+            WarnUnknownAttrs(genLoad, meta);
         }
         // rc.21 part B (I2): an extender whose view now returns every row of a TPH base. The
         // loader records it on its warning channel, which gen does not print, so it is said here.

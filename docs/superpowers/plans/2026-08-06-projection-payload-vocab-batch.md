@@ -71,7 +71,7 @@ Two issues filed 2026-08-05 (#270, #271) both had their premises **falsified by 
 - **TDD:** failing test first, then implementation.
 - **Fix in place:** any bug found mid-flight is fixed in this batch — never `gh issue create` a follow-up unless asked.
 - **Public repo hygiene:** no private project names, no home-directory paths, in any committed file or commit message. Pre-commit guard enforces a denylist — genericize; never `--no-verify`.
-- **CI:** PRs get leak-scan only. Non-TS suites run on push to `main` via self-hosted `local-ci.yml` (affected ports). After each push: `gh run list --workflow local-ci.yml --limit 3` then `gh run watch <id>`. The pre-push hook reads the **working tree** — keep it clean at push time.
+- **CI:** PRs get leak-scan only. Non-TS suites run on push to `main` via `local-ci.yml` (affected ports). After each push: `gh run list --workflow local-ci.yml --limit 3` then `gh run watch <id>`. The pre-push hook reads the **working tree** — keep it clean at push time.
 - **Releases:** `bun publish` never `npm publish`; Maven deploy never `-o`, and >10 min is **not** a failure (verify via the Central Portal, never re-run); verify npm via `npm dist-tag ls`, not log greps. `npm dist-tag rm … next` 403s on this account — harmless, don't chase. Pushing a `csharp-v*` tag already triggers the NuGet workflow — don't also `gh workflow run` it. See `docs/RELEASING.md`.
 - **Never run a bare `bun test` at the repo root.** Scope to `server/typescript` or a single package.
 

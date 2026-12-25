@@ -43,6 +43,7 @@ export const barrel = function barrel(opts?: AngularBarrelOpts): Generator {
   const generator: Generator = {
     name: "angular-barrel",
     generate: oncePerRun(async (entities, ctx) => {
+      if (ctx.entities.length === 0) return [];
       if (!ctx.renderContext) {
         throw new Error("angular-barrel: renderContext is required (provided by runGen)");
       }

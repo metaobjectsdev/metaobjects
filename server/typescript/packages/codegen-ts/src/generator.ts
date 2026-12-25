@@ -187,6 +187,12 @@ export interface GenContext {
   /** This generator's entry in the run's list, `#n`: for a scope that is one entry's own (a
    *  routes entry's segments). Absent outside `runGen`. */
   entryLabel?: string;
+  /**
+   * The generators this run declares, in order: for a generator whose output depends on what
+   * another entry writes (several `rulesNamesFile()` entries split by `filter` decide together
+   * whether an operation with no target is written anywhere). Absent outside `runGen`.
+   */
+  generators?: readonly Generator[];
   warn: (msg: string) => void;
 }
 
@@ -286,6 +292,11 @@ export interface GeneratorProvides {
    *  runner takes this generator's target as the entity-module target for cross-target imports,
    *  and the api reference documents the model only when something provides it. */
   readonly entityModule?: boolean;
+  /** Beside each entity's (or, in the contract modules, each contract's) insert schema, the
+   *  `<Entity>InsertWithNullsSchema` a create is parsed with where a field takes an explicit null.
+   *  The queries, routes, service and form generators import it only when it is declared here,
+   *  and `<Entity>InsertSchema` otherwise. */
+  readonly createBody?: boolean;
   /** The `<Entity>.queries.ts` data-access modules. The api reference documents the query
    *  helpers only when something provides them. */
   readonly queries?: boolean;
@@ -334,6 +345,7 @@ export function providesOf(g: Generator): GeneratorProvides {
   const p = g.provides ?? {};
   return {
     entityModule: p.entityModule === true,
+    createBody: p.createBody === true,
     queries: p.queries === true,
     names: p.names === true,
     reportExport: p.reportExport === true,

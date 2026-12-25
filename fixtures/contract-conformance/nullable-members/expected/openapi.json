@@ -630,7 +630,14 @@
         "type": "object",
         "properties": {
           "reading": {
-            "$ref": "#/components/schemas/ReadingCreate"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadingCreate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

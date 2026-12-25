@@ -130,6 +130,11 @@ describe("an enum's @default is what an untouched record stores — real Postgre
     expect(created.optBand).toBe("HIGH");
   }, 120_000);
 
+  test("the generated create, given an explicit null, stores it over the @default", async () => {
+    await q.createSetting(gdb, { title: "null", optMode: null, optRank: null, optBand: null });
+    expect(await physicalRow("null")).toEqual({ ...DEFAULTED_ROW, optMode: null, optRank: null, optBand: null });
+  }, 120_000);
+
   test("Drizzle on the generated table, given no enum, stores each @default", async () => {
     await gdb.insert(entity.settings).values({ title: "drizzle" });
     expect(await physicalRow("drizzle")).toEqual(DEFAULTED_ROW);
@@ -146,7 +151,6 @@ describe("an enum's @default is what an untouched record stores — real Postgre
   }, 120_000);
 
   test("an explicit first member is stored as set", async () => {
-    // (The TypeScript create shape takes an omitted non-required field, never a null one.)
     await q.createSetting(gdb, {
       title: "set", mode: "AUTO", optMode: "AUTO", rank: "LOW", optRank: "LOW", band: "LOW", optBand: "LOW",
     });

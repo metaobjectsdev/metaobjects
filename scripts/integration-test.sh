@@ -106,7 +106,24 @@ run_ts() {
   # SQLite and D1 corpora), each generating and compiling its own app into a fresh
   # mkdtemp directory and provisioning its own database, so the files are independent and
   # serially they spent ten minutes waiting on each other. MO_CI_TS_WORKERS overrides it.
-  ( cd server/typescript/packages/integration-tests && bun test --parallel="${MO_CI_TS_WORKERS:-6}" ) || FAIL=1
+  #
+  # The time limit turns a hang into a named failure. A Bun 1.3.14 worker can spin forever in
+  # spawnSync (oven-sh/bun#34069) where no test timeout fires, and the job was then cancelled
+  # at its own 45 minutes with nothing said. The slowest passing run measured took 791s, with 2
+  # workers. KILL, because a spinning worker never handles TERM; its containers go with it
+  # (test-reaper.ts). --foreground keeps Ctrl-C working. MO_CI_TS_TIMEOUT_S overrides it; a
+  # machine without GNU `timeout` (stock macOS) runs with no limit.
+  local limit="${MO_CI_TS_TIMEOUT_S:-1500}" start=$SECONDS rc=0
+  local -a limiter=()
+  if command -v timeout >/dev/null 2>&1; then limiter=(timeout --foreground -s KILL "$limit"); fi
+  ( cd server/typescript/packages/integration-tests \
+      && ${limiter[@]+"${limiter[@]}"} bun test --parallel="${MO_CI_TS_WORKERS:-6}" ) || rc=$?
+  [ "$rc" -eq 0 ] || FAIL=1
+  # 124 or 137, by coreutils version; the clock tells a timeout from some other SIGKILL.
+  if { [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; } && [ $((SECONDS - start)) -ge "$limit" ]; then
+    echo "error: the TypeScript integration suite was still running after ${limit}s and was killed." >&2
+    echo "       A test file with no results above is probably where it hung. Raise MO_CI_TS_TIMEOUT_S if the machine is just slow." >&2
+  fi
 }
 
 run_csharp() {

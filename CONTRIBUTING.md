@@ -193,6 +193,10 @@ GitHub's runners there is no limit unless `MO_CI_CPUS` is set. The header of
 `scripts/ci-local.sh` lists every tool the share reaches, and `scripts/test-ci-cpu-budget.sh`
 (in the `gates` lane) pins the split.
 
+`MO_CI_TS_TIMEOUT_S` (default 1500) is the time limit on the TypeScript integration suite; past it
+the run is killed and fails with a message, so a hung Bun worker cannot hold the lane until the CI
+job limit. The limit needs GNU `timeout` and is skipped where it is absent.
+
 `MO_CI_METRICS_DIR` records each conformance runner's time and
 memory; see [`scripts/bench-load/README.md`](scripts/bench-load/README.md#conformance-run-times-and-memory).
 

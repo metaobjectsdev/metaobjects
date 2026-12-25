@@ -31,6 +31,11 @@ export const WorkoutInsertSchema = z.object({
   durationMinutes: z.number().int().optional(),
 });
 
+/** What a create of Workout accepts: WorkoutInsertSchema, and an explicit null where the column may hold none. */
+export const WorkoutInsertWithNullsSchema = WorkoutInsertSchema.extend({
+  durationMinutes: WorkoutInsertSchema.shape.durationMinutes.nullable(),
+});
+
 export const WorkoutUpdateSchema = z.object({
   weekId: z.number().int().optional(),
   title: z.string().min(1).max(200).optional(),
