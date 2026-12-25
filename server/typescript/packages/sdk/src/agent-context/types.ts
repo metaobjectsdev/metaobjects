@@ -15,6 +15,7 @@ export const SKILL_NAMES = [
   "metaobjects-prompts",
   "metaobjects-verify",
   "metaobjects-audit",
+  "metaobjects-pr-check",
 ] as const;
 export type SkillName = (typeof SKILL_NAMES)[number];
 

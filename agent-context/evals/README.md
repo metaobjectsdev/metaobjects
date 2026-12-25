@@ -30,7 +30,7 @@ business logic over generated types, running a rename migration).
 
 - `skill-triggers/<skill>/<NN>-pos-*|neg-*/` — `prompt.md` and `graders/trigger.md`, in the
   `claude plugin eval` case format.
-- `run-skill-triggers.sh` — wraps `agent-context/skills` in a throwaway plugin (all seven
+- `run-skill-triggers.sh` — wraps `agent-context/skills` in a throwaway plugin (all eight
   skills, so routing competes realistically) and runs the cases, single-arm.
 
 ## Running it (manual)
@@ -57,7 +57,7 @@ rewrite or a cut can be compared with what it replaced. Run it before merging a 
 removes or restates rules in a `SKILL.md`, and put back any cut that loses a rubric point.
 
 - `mk_tasks.py <work-dir>` writes the task set: a small fixture project and one directory per
-  task (three or four per skill, all seven skills). Each task tells the model which skill to
+  task (three or four per skill, every skill but `metaobjects-pr-check`). Each task tells the model which skill to
   load, gives it no shell and asks for the answer in `ANSWER.md`.
 - `build-arm.ts <repo-root> <content-root> <out-dir>` assembles one arm: the installed skill
   tree for three stacks from an `agent-context/` directory. Build one arm from the commit you

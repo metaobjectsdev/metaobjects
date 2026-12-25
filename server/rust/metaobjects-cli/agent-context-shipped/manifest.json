@@ -51,7 +51,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -127,7 +127,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -190,6 +190,14 @@
           "file": "f425eaf3566cf602.md"
         },
         {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
           "file": "5cba8281af2157e0.md"
         },
@@ -227,7 +235,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "49885aa16f0fd657.md"
+          "file": "72027b072a911d24.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -285,7 +293,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -361,7 +369,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -424,6 +432,14 @@
           "file": "f425eaf3566cf602.md"
         },
         {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
           "file": "5cba8281af2157e0.md"
         },
@@ -461,7 +477,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "4bacfbe6659e3273.md"
+          "file": "ff12377ddd4afefc.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -521,7 +537,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -597,7 +613,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -660,6 +676,14 @@
           "file": "f425eaf3566cf602.md"
         },
         {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
           "file": "5cba8281af2157e0.md"
         },
@@ -701,7 +725,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "741d6a0dc3fcefef.md"
+          "file": "b3c966adce3809b2.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -761,7 +785,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -837,7 +861,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -900,6 +924,14 @@
           "file": "f425eaf3566cf602.md"
         },
         {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
           "file": "5cba8281af2157e0.md"
         },
@@ -941,7 +973,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "5086a15e086d4d98.md"
+          "file": "3f77f2e2fe62e628.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -1002,7 +1034,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -1078,7 +1110,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1141,6 +1173,14 @@
           "file": "f425eaf3566cf602.md"
         },
         {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
           "file": "5cba8281af2157e0.md"
         },
@@ -1186,7 +1226,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "7417891348597b8a.md"
+          "file": "5dddef471c63f7a9.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -1247,7 +1287,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -1323,7 +1363,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1386,6 +1426,14 @@
           "file": "f425eaf3566cf602.md"
         },
         {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
           "file": "5cba8281af2157e0.md"
         },
@@ -1431,7 +1479,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "042951121943577e.md"
+          "file": "f05ccb8fb95aeb8e.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -1491,7 +1539,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -1567,7 +1615,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1630,6 +1678,14 @@
           "file": "f425eaf3566cf602.md"
         },
         {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
           "file": "5cba8281af2157e0.md"
         },
@@ -1667,7 +1723,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "b91964c9fbcc8712.md"
+          "file": "ea14f6b8edf69dd5.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -1727,7 +1783,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -1803,7 +1859,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1866,6 +1922,14 @@
           "file": "f425eaf3566cf602.md"
         },
         {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
           "file": "5cba8281af2157e0.md"
         },
@@ -1903,7 +1967,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "2a02557d5aa4a45c.md"
+          "file": "06f6cdfa40602e21.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -1961,7 +2025,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -2037,7 +2101,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2074,6 +2138,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -2113,7 +2185,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "d7365e61683a9782.md"
+          "file": "9e5cdb0659fe9997.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -2171,7 +2243,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -2247,7 +2319,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2284,6 +2356,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -2323,7 +2403,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "e0baea3fef2a64b2.md"
+          "file": "9ae3cb0368e7ed23.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -2383,7 +2463,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -2459,7 +2539,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2496,6 +2576,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -2539,7 +2627,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "795d7b14f2c7c6db.md"
+          "file": "c4e4c5eb96c5d092.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -2599,7 +2687,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -2675,7 +2763,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2712,6 +2800,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -2755,7 +2851,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "abc3d5232185be22.md"
+          "file": "8d827b80bb1da76c.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -2816,7 +2912,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -2892,7 +2988,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2929,6 +3025,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -2976,7 +3080,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "5d150dbcf5d739e1.md"
+          "file": "e0fa2d82e6e905e9.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -3037,7 +3141,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -3113,7 +3217,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3150,6 +3254,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -3197,7 +3309,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "993ac620f0b912a2.md"
+          "file": "0593d310279c2f33.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -3257,7 +3369,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -3333,7 +3445,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3370,6 +3482,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -3409,7 +3529,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "75f1a7f1a6e12cd8.md"
+          "file": "9ef9fc298019dca6.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -3469,7 +3589,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -3545,7 +3665,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3582,6 +3702,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -3621,7 +3749,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "a206d08757ea4d88.md"
+          "file": "06972e81a25c1c6e.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -3679,7 +3807,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -3755,7 +3883,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3792,6 +3920,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -3831,7 +3967,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "38d77f30309d27e4.md"
+          "file": "04167894cdae500b.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -3889,7 +4025,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -3965,7 +4101,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4002,6 +4138,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -4041,7 +4185,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "e5b7a40caacdbf73.md"
+          "file": "156acfeaa97d91a2.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -4101,7 +4245,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -4177,7 +4321,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4214,6 +4358,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -4257,7 +4409,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "6a28ccb3e45cfbdc.md"
+          "file": "7064d27446b0b8af.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -4317,7 +4469,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -4393,7 +4545,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4430,6 +4582,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -4473,7 +4633,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "8fa3da30281f8a46.md"
+          "file": "d38c6a041fd77a21.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -4534,7 +4694,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -4610,7 +4770,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4647,6 +4807,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -4694,7 +4862,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "3719572aac5c57d1.md"
+          "file": "49eca41b3a8e53c5.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -4755,7 +4923,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -4831,7 +4999,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4868,6 +5036,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -4915,7 +5091,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "860bf52cd98a9859.md"
+          "file": "6eb9358f28bf5569.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -4975,7 +5151,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -5051,7 +5227,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5088,6 +5264,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -5127,7 +5311,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "ae4fb2b390d3d74f.md"
+          "file": "1ec7eb2291940594.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -5187,7 +5371,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -5263,7 +5447,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5300,6 +5484,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -5339,7 +5531,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "a5e4e15af727c016.md"
+          "file": "067aa7f854ef6849.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -5397,7 +5589,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -5473,7 +5665,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5510,6 +5702,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -5549,7 +5749,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "ea06f7e63d118d19.md"
+          "file": "b3122882ecb148ee.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -5607,7 +5807,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -5683,7 +5883,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5720,6 +5920,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -5759,7 +5967,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "cc3a59e3e5ade021.md"
+          "file": "0770cc48d86755b1.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -5819,7 +6027,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -5895,7 +6103,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5932,6 +6140,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -5975,7 +6191,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "1e36722ee4776d5f.md"
+          "file": "94efb66d8e61ee26.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -6035,7 +6251,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -6111,7 +6327,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6148,6 +6364,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -6191,7 +6415,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "a232b57549c387a6.md"
+          "file": "c34559a05210f991.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -6252,7 +6476,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -6328,7 +6552,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6365,6 +6589,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -6412,7 +6644,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "c614871450957ca5.md"
+          "file": "a1bc716234dcbd45.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -6473,7 +6705,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -6549,7 +6781,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6586,6 +6818,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -6633,7 +6873,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "7e633f40bd7583a1.md"
+          "file": "9136f8e2aa96d04f.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -6693,7 +6933,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -6769,7 +7009,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6806,6 +7046,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -6845,7 +7093,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "d9c8376fcc6ecf3f.md"
+          "file": "34bc929b86db9907.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -6905,7 +7153,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -6981,7 +7229,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7018,6 +7266,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -7057,7 +7313,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "e414128a86ad3dce.md"
+          "file": "9a30986ccbd019e8.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -7115,7 +7371,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -7191,7 +7447,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7228,6 +7484,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -7267,7 +7531,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "1f8d64545c1ed645.md"
+          "file": "e7787e2d2734f947.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -7325,7 +7589,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -7401,7 +7665,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7438,6 +7702,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -7477,7 +7749,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "6b893fb02f253bd7.md"
+          "file": "965eb71591d4e901.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -7537,7 +7809,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -7613,7 +7885,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7650,6 +7922,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -7693,7 +7973,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "9afd09de257134ce.md"
+          "file": "fe642e768a4d1fad.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -7753,7 +8033,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -7829,7 +8109,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7866,6 +8146,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -7909,7 +8197,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "0e9106a95332cef9.md"
+          "file": "d0b70684174deae6.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -7970,7 +8258,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -8046,7 +8334,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8083,6 +8371,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -8130,7 +8426,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "b7bdb88ca0687e64.md"
+          "file": "8aca0ed97a255b84.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -8191,7 +8487,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -8267,7 +8563,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8304,6 +8600,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -8351,7 +8655,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "9f01c757bba09d0c.md"
+          "file": "f54aca85e5e93ac1.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -8411,7 +8715,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -8487,7 +8791,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8524,6 +8828,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -8563,7 +8875,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "03ecf3f82135f92a.md"
+          "file": "999e0670c68ad6a4.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -8623,7 +8935,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -8699,7 +9011,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8736,6 +9048,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -8775,7 +9095,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "da30789688ed6b57.md"
+          "file": "f8135a912939ec24.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -8833,7 +9153,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -8905,7 +9225,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8940,6 +9260,14 @@
           "file": "f425eaf3566cf602.md"
         },
         {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
           "file": "5cba8281af2157e0.md"
         },
@@ -8969,7 +9297,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "c6bba683be604777.md"
+          "file": "ae97fb7febe22999.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -9027,7 +9355,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -9099,7 +9427,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9134,6 +9462,14 @@
           "file": "f425eaf3566cf602.md"
         },
         {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
           "file": "5cba8281af2157e0.md"
         },
@@ -9163,7 +9499,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "12dab2e666bfd3c1.md"
+          "file": "fec12e0d7af2edf2.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -9223,7 +9559,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -9295,7 +9631,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9328,6 +9664,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -9363,7 +9707,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "67c33a05eeeacb17.md"
+          "file": "14bf6ec6c47423ca.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -9423,7 +9767,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -9495,7 +9839,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9528,6 +9872,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -9563,7 +9915,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "d878a4b247e256b7.md"
+          "file": "6e1c121f5692e0bb.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -9624,7 +9976,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -9696,7 +10048,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9729,6 +10081,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -9768,7 +10128,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "6d43f19de76c6d43.md"
+          "file": "fa4f613d9481a24a.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -9829,7 +10189,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -9901,7 +10261,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9934,6 +10294,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -9973,7 +10341,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "06f0e23d8621b215.md"
+          "file": "2e12aa39b4079f97.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -10033,7 +10401,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -10105,7 +10473,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10140,6 +10508,14 @@
           "file": "f425eaf3566cf602.md"
         },
         {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
           "file": "5cba8281af2157e0.md"
         },
@@ -10169,7 +10545,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "ceea94846501a238.md"
+          "file": "4142d6cd9bcbf1b8.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -10229,7 +10605,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -10301,7 +10677,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10336,6 +10712,14 @@
           "file": "f425eaf3566cf602.md"
         },
         {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
+        },
+        {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
           "file": "5cba8281af2157e0.md"
         },
@@ -10365,7 +10749,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "cf411132d4a68e99.md"
+          "file": "cda5969694e938dc.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -10428,7 +10812,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -10508,7 +10892,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10549,6 +10933,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -10596,7 +10988,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "3970a4a7c3a0c000.md"
+          "file": "7a39e14efcdc7fea.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -10659,7 +11051,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -10739,7 +11131,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10780,6 +11172,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -10827,7 +11227,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "3ee28cd668f53623.md"
+          "file": "2ab5620f0e92b2a7.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -10892,7 +11292,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -10972,7 +11372,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11013,6 +11413,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -11064,7 +11472,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "2eae27664df6f02d.md"
+          "file": "52235b91e4ccaa55.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -11129,7 +11537,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -11209,7 +11617,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11250,6 +11658,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -11301,7 +11717,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "01b0aea1480ae70d.md"
+          "file": "96efe261b3ef22cb.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -11367,7 +11783,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -11447,7 +11863,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11488,6 +11904,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -11543,7 +11967,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "a57226541bd864d3.md"
+          "file": "50ccc86aa5bd96d4.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -11609,7 +12033,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -11689,7 +12113,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11730,6 +12154,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -11785,7 +12217,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "8f65c4b196715b95.md"
+          "file": "dacfa09693a645b7.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -11850,7 +12282,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -11930,7 +12362,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11971,6 +12403,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -12018,7 +12458,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "eeaf8d657c8dc1f4.md"
+          "file": "83401ca5ef1a408f.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -12083,7 +12523,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/SKILL.md",
-          "file": "09363b4926a36beb.md"
+          "file": "06b5c56b5d837398.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/abstracts-and-overlay.md",
@@ -12163,7 +12603,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "a62e6890e4ca2013.md"
+          "file": "7da8e767b79cfe5b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -12204,6 +12644,14 @@
         {
           "path": ".claude/skills/metaobjects-codegen/references/wire-format.md",
           "file": "f425eaf3566cf602.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/SKILL.md",
+          "file": "6679b2c3ab6bf657.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-pr-check/references/pr-flow.md",
+          "file": "cebd8841af8d5c61.md"
         },
         {
           "path": ".claude/skills/metaobjects-prompts/SKILL.md",
@@ -12251,7 +12699,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "ffbeaa4676c962a7.md"
+          "file": "cb592f59b1d7fca7.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",

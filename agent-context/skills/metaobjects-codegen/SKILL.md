@@ -423,3 +423,8 @@ https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/migrations
 plain `gen` does not refresh it. The list command for your port ("Commands per port", above)
 reports each copy that differs from the reference. `eject <name> --force` takes the new
 reference for a copy you never edited; a copy you edited is three-way merged (TypeScript).
+
+## Before the pull request
+
+Run the `metaobjects-pr-check` skill on the branch. It names each place where the change typed
+what a generator writes; fix each flag, or answer it in one sentence in the pull request.
