@@ -383,12 +383,16 @@ describe("setting values", () => {
     cpSync(SETTINGS, join(dir, ".metaobjects", "settings.json"));
     const { text } = await written(dir, "--environment", "Staging");
 
+    // Strip clock fields first so a short setting value like "8.0" cannot match a timestamp's seconds.
+    const stripClock = (t: string): string => t.replaceAll(/"createdAt":\s*"[^"]*"/g, "");
+    const beforeClean = stripClock(before);
+    const textClean = stripClock(text);
+
     // A value the file held before there were settings came from the model or its vocabulary.
-    const values = stringsOf(JSON.parse(readFileSync(SETTINGS, "utf8"))).filter((v) => !before.includes(v));
+    const values = stringsOf(JSON.parse(readFileSync(SETTINGS, "utf8"))).filter((v) => !beforeClean.includes(v));
     expect(values.filter((v) => v.includes(".example")).length).toBeGreaterThan(0);
-    expect(values.filter((v) => text.includes(v))).toEqual([]);
-    const strip = (t: string): string => t.replace(/"createdAt": "[^"]*"/, "");
-    expect(strip(text)).toBe(strip(before));
+    expect(values.filter((v) => textClean.includes(v))).toEqual([]);
+    expect(textClean).toBe(beforeClean);
   }, TIMEOUT_MS);
 
   test("a saved verify result keeps every verdict and loses the texts that can quote one", async () => {

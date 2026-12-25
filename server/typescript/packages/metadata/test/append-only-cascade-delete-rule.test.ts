@@ -165,6 +165,11 @@ describe(`core model rule ${APPEND_ONLY_CASCADE_DELETE_RULE_ID}`, () => {
       readFileSync(new URL("../../../../../fixtures/model-rules-conformance/append-only-cascade-delete.json", import.meta.url), "utf8"),
     );
     const findings = await check(shared.model["metadata.root"].children);
-    expect(findings.map((f) => `${f.node!.parent!.name}.${f.node!.name}`).sort()).toEqual(shared.findings);
+    const keyOf = (f: (typeof findings)[number]): string => {
+      if (f.node !== undefined) return `${f.node.parent!.name}.${f.node.name}`;
+      if (f.path !== undefined) return f.path.split("::").pop()!;
+      throw new Error("finding has neither node nor path");
+    };
+    expect(findings.map(keyOf).sort()).toEqual(shared.findings);
   });
 });

@@ -407,13 +407,14 @@ fn the_append_only_cascade_delete_rule_flags_exactly_the_shared_cases() {
         .check(&view, &ModelRuleContext::default())
         .unwrap()
         .into_iter()
-        .map(|f| {
-            let FindingAt::Node(id) = f.at else {
-                panic!("the finding is not about a node")
-            };
-            let node = loaded.tree.node(id);
-            let owner = loaded.tree.node(node.parent.unwrap());
-            format!("{}.{}", owner.name, node.name)
+        .map(|f| match &f.at {
+            FindingAt::Node(id) => {
+                let node = loaded.tree.node(*id);
+                let owner = loaded.tree.node(node.parent.unwrap());
+                format!("{}.{}", owner.name, node.name)
+            }
+            FindingAt::Path(p) => p.rsplit("::").next().unwrap_or(p).to_string(),
+            FindingAt::Nothing => panic!("the finding has neither node nor path"),
         })
         .collect();
     got.sort();

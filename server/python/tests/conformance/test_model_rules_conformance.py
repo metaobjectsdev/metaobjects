@@ -218,4 +218,8 @@ def test_the_append_only_cascade_delete_rule_flags_exactly_the_shared_cases(tmp_
     loaded = MetaDataLoader.from_directory(str(tmp_path), strict=True)
     assert not loaded.errors
     findings = APPEND_ONLY_CASCADE_DELETE_RULE.check(loaded.root, ModelRuleContext())
-    assert sorted(f"{f.node.parent.name}.{f.node.name}" for f in findings) == shared["findings"]
+    actual = sorted(
+        f"{f.node.parent.name}.{f.node.name}" if f.node is not None else (f.path or "").rsplit("::", 1)[-1]
+        for f in findings
+    )
+    assert actual == shared["findings"]

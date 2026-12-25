@@ -286,7 +286,14 @@ public class ModelRulesConformanceTest {
         List<String> wanted = new ArrayList<>();
         for (JsonElement el : shared.getAsJsonArray("findings")) wanted.add(el.getAsString());
         List<String> actual = AppendOnlyCascadeDeleteRule.INSTANCE.check(loader.getRoot(), ModelRuleContext.EMPTY).stream()
-            .map(f -> f.node().getParent().getShortName() + "." + f.node().getShortName())
+            .map(f -> {
+                if (f.node() != null) {
+                    return f.node().getParent().getShortName() + "." + f.node().getShortName();
+                }
+                String path = f.path();
+                int idx = path.lastIndexOf("::");
+                return idx >= 0 ? path.substring(idx + 2) : path;
+            })
             .sorted()
             .toList();
         assertEquals(wanted, actual);

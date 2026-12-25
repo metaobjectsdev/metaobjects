@@ -194,7 +194,9 @@ public class ModelRulesConformanceTests
         Assert.Equal(
             shared.RootElement.GetProperty("findings").EnumerateArray().Select(e => e.GetString()!).ToList(),
             MetaObjects.Core.Object.AppendOnlyCascadeDeleteRule.Instance.Check(loaded.Root, ModelRuleContext.Empty)
-                .Select(f => $"{f.Node!.Parent!.Name}.{f.Node.Name}")
+                .Select(f => f.Node is not null
+                    ? $"{f.Node.Parent!.Name}.{f.Node.Name}"
+                    : f.Path!.Split("::").Last())
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToList());
     }

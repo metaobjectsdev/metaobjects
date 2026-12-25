@@ -16,15 +16,17 @@ from .object_constants import (
     OBJECT_SUBTYPE_ENTITY,
 )
 from ..identity.identity_constants import (
+    IDENTITY_ATTR_FIELDS,
     IDENTITY_REFERENCE_ATTR_ENFORCE,
     IDENTITY_SUBTYPE_REFERENCE,
 )
 from ..relationship.relationship_constants import (
+    ON_DELETE_DEFAULT_BY_SUBTYPE,
     RELATIONSHIP_ATTR_CARDINALITY,
     RELATIONSHIP_ATTR_OBJECT_REF,
     RELATIONSHIP_ATTR_ON_DELETE,
+    RELATIONSHIP_ATTR_SOURCE_REF_FIELD,
     RELATIONSHIP_ATTR_THROUGH,
-    RELATIONSHIP_SUBTYPE_COMPOSITION,
 )
 from ...persistence.source.source_constants import (
     SOURCE_ATTR_RESOURCE,
@@ -48,6 +50,7 @@ APPEND_ONLY_CASCADE_DELETE_RULE_ID = "append-only-cascade-delete"
 _REFERENTIAL_ACTION_CASCADE = "cascade"
 _IDENTITY_ATTR_ON_DELETE = "onDelete"
 _IDENTITY_ATTR_REFERENCES = "references"
+_PAIRING_SUFFIXES = ("reference", "ref", "id", "key")
 
 _INDEX_CACHE: "weakref.WeakKeyDictionary[MetaData, tuple[set[int], set[tuple[str, str, str]]]]" = (
     weakref.WeakKeyDictionary()
@@ -145,23 +148,135 @@ def is_append_only(obj: "MetaObject", root: "MetaData | None" = None) -> bool:
     return False
 
 
-def _references_to(child: "MetaData", parent: "MetaData") -> list["MetaData"]:
-    # ADR-0039: resolving, an inherited identity.reference is a foreign key too.
+def _effective_references(obj: "MetaData") -> list["MetaData"]:
+    # ADR-0039: resolving — inherited identity.reference declarations count on the concrete entity.
     return [
-        ref
-        for ref in child.children()
-        if ref.type == TYPE_IDENTITY
-        and ref.sub_type == IDENTITY_SUBTYPE_REFERENCE
-        and ref.get_meta_attr(IDENTITY_REFERENCE_ATTR_ENFORCE) is not False
-        and ref_target(ref, _IDENTITY_ATTR_REFERENCES) is parent
+        c
+        for c in obj.children()
+        if c.type == TYPE_IDENTITY and c.sub_type == IDENTITY_SUBTYPE_REFERENCE
     ]
 
 
-def _overridden_away_from_cascade(child: "MetaData", parent: "MetaData") -> bool:
-    """True when every enforced FK from *child* to *parent* overrides ``@onDelete`` away from cascade."""
-    actions = [ref.get_meta_attr(_IDENTITY_ATTR_ON_DELETE) for ref in _references_to(child, parent)]
-    return bool(actions) and all(
-        isinstance(a, str) and a and a != _REFERENTIAL_ACTION_CASCADE for a in actions
+def _effective_relationships(obj: "MetaData") -> list["MetaData"]:
+    # ADR-0039: resolving — inherited relationship declarations count on the concrete entity.
+    return [c for c in obj.children() if c.type == TYPE_RELATIONSHIP]
+
+
+def _all_references_to(child: "MetaData", parent: "MetaData") -> list["MetaData"]:
+    return [
+        ref
+        for ref in _effective_references(child)
+        if ref_target(ref, _IDENTITY_ATTR_REFERENCES) is parent
+    ]
+
+
+def _enforced_references_to(child: "MetaData", parent: "MetaData") -> list["MetaData"]:
+    return [
+        ref
+        for ref in _all_references_to(child, parent)
+        if ref.get_meta_attr(IDENTITY_REFERENCE_ATTR_ENFORCE) is not False
+    ]
+
+
+def _effective_on_delete(rel: "MetaData") -> str | None:
+    explicit = rel.get_meta_attr(RELATIONSHIP_ATTR_ON_DELETE)
+    if isinstance(explicit, str) and explicit:
+        return explicit
+    return ON_DELETE_DEFAULT_BY_SUBTYPE.get(rel.sub_type)
+
+
+def _ref_fk_field(ref: "MetaData") -> str | None:
+    raw = ref.get_meta_attr(IDENTITY_ATTR_FIELDS)
+    if isinstance(raw, (list, tuple)):
+        for item in raw:
+            if isinstance(item, str) and item:
+                return item
+        return None
+    if isinstance(raw, str):
+        for part in raw.split(","):
+            trimmed = part.strip()
+            if trimmed:
+                return trimmed
+    return None
+
+
+def _strip_one_suffix(value: str) -> str:
+    for suffix in _PAIRING_SUFFIXES:
+        if len(value) > len(suffix) and value.endswith(suffix):
+            return value[: -len(suffix)]
+    return value
+
+
+def _reference_pairing_keys(ref: "MetaData") -> set[str]:
+    keys: set[str] = set()
+    for val in (ref.name, _ref_fk_field(ref)):
+        if val:
+            lower = val.lower()
+            keys.add(lower)
+            keys.add(_strip_one_suffix(lower))
+    return keys
+
+
+def _resolve_relationship_reference(
+    holder: "MetaData",
+    relationship_name: str,
+    target_entity: "MetaData",
+    source_ref_field: str | None,
+) -> "MetaData | None":
+    candidates = [
+        ref
+        for ref in _effective_references(holder)
+        if _ref_fk_field(ref) is not None and ref_target(ref, _IDENTITY_ATTR_REFERENCES) is target_entity
+    ]
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+    if source_ref_field:
+        for c in candidates:
+            if _ref_fk_field(c) == source_ref_field:
+                return c
+        return None
+    wanted = relationship_name.lower()
+    paired = [c for c in candidates if wanted in _reference_pairing_keys(c)]
+    return paired[0] if len(paired) == 1 else None
+
+
+def _find_sibling_relationship(
+    child: "MetaData", ref: "MetaData", parent: "MetaData"
+) -> "MetaData | None":
+    for r in _effective_relationships(child):
+        if r.get_meta_attr(RELATIONSHIP_ATTR_THROUGH) is not None:
+            continue
+        if ref_target(r, RELATIONSHIP_ATTR_OBJECT_REF) is not parent:
+            continue
+        srf = r.get_meta_attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD)
+        source_ref_field = srf if isinstance(srf, str) and srf else None
+        if _resolve_relationship_reference(child, r.name, parent, source_ref_field) is ref:
+            return r
+    return None
+
+
+def _find_reverse_relationship(
+    child: "MetaData", ref: "MetaData", parent: "MetaData"
+) -> "MetaData | None":
+    enforced = _enforced_references_to(child, parent)
+    if len(enforced) != 1 or enforced[0] is not ref:
+        return None
+    reverse = [
+        r
+        for r in _effective_relationships(parent)
+        if r.get_meta_attr(RELATIONSHIP_ATTR_THROUGH) is None
+        and ref_target(r, RELATIONSHIP_ATTR_OBJECT_REF) is child
+    ]
+    return reverse[0] if len(reverse) == 1 else None
+
+
+def _has_non_through_relationship_to(owner: "MetaData", target: "MetaData") -> bool:
+    return any(
+        r.get_meta_attr(RELATIONSHIP_ATTR_THROUGH) is None
+        and ref_target(r, RELATIONSHIP_ATTR_OBJECT_REF) is target
+        for r in _effective_relationships(owner)
     )
 
 
@@ -173,96 +288,130 @@ def _is_to_many(card: object) -> bool:
     return isinstance(card, str) and card.lower() in ("many", "one-to-many")
 
 
-def _check_relationship(
+def _finding_for(owner: "MetaData", member: "MetaData", message: str) -> ModelRuleFinding:
+    if member.parent is owner:
+        return ModelRuleFinding(
+            severity=MODEL_RULE_SEVERITY_WARN,
+            code=WARN_APPEND_ONLY_CASCADE_DELETE,
+            node=member,
+            message=message,
+        )
+    from ....rules_check import rules_address
+
+    return ModelRuleFinding(
+        severity=MODEL_RULE_SEVERITY_WARN,
+        code=WARN_APPEND_ONLY_CASCADE_DELETE,
+        path=f"{rules_address(owner)}.{member.name}",
+        message=message,
+    )
+
+
+def _check_enforced_reference(
+    child: "MetaData", ref: "MetaData", out: list[ModelRuleFinding]
+) -> None:
+    if ref.get_meta_attr(IDENTITY_REFERENCE_ATTR_ENFORCE) is False:
+        return
+
+    # Tier 1: explicit @onDelete directly on the identity.reference governs.
+    ref_on_delete = ref.get_meta_attr(_IDENTITY_ATTR_ON_DELETE)
+    if isinstance(ref_on_delete, str) and ref_on_delete:
+        if ref_on_delete == _REFERENTIAL_ACTION_CASCADE:
+            target = ref_target(ref, _IDENTITY_ATTR_REFERENCES)
+            target_name = (
+                target.name
+                if target is not None
+                else ref.get_meta_attr(_IDENTITY_ATTR_REFERENCES) or ""
+            )
+            out.append(
+                _finding_for(
+                    child,
+                    ref,
+                    f'reference "{ref.name}" on append-only entity "{child.name}" sets @onDelete: cascade to '
+                    f'"{target_name}", which would delete rows of "{child.name}" when a "{target_name}" is '
+                    "deleted. Set @onDelete: restrict (or no-action) instead.",
+                )
+            )
+        return
+
+    parent = ref_target(ref, _IDENTITY_ATTR_REFERENCES)
+    if parent is None or parent.type != TYPE_OBJECT or parent.sub_type != OBJECT_SUBTYPE_ENTITY:
+        return
+
+    # Tier 2: correlated sibling relationship on `child` governs over any parent-side relationship.
+    sibling = _find_sibling_relationship(child, ref, parent)
+    if sibling is not None:
+        if _effective_on_delete(sibling) == _REFERENTIAL_ACTION_CASCADE:
+            out.append(
+                _finding_for(
+                    child,
+                    sibling,
+                    f'relationship "{sibling.name}" on append-only entity "{child.name}" has delete rule '
+                    f'"cascade" to "{parent.name}", which would delete rows of "{child.name}" when a '
+                    f'"{parent.name}" is deleted. Set @onDelete: restrict (or no-action) instead.',
+                )
+            )
+        return
+
+    # Tier 3: correlated reverse relationship on `parent`.
+    reverse = _find_reverse_relationship(child, ref, parent)
+    if reverse is not None and _effective_on_delete(reverse) == _REFERENTIAL_ACTION_CASCADE:
+        out.append(
+            _finding_for(
+                parent,
+                reverse,
+                f'relationship "{reverse.name}" on "{parent.name}" has delete rule "cascade" targeting '
+                f'append-only entity "{child.name}", which would delete rows of "{child.name}" when '
+                f'a "{parent.name}" is deleted. Set @onDelete: restrict (or no-action) instead.',
+            )
+        )
+
+
+def _check_conceptual_relationship(
     owner: "MetaData", rel: "MetaData", root: "MetaData", out: list[ModelRuleFinding]
 ) -> None:
     # M:N relationships delegate FKs to the junction entity's own references.
     if rel.get_meta_attr(RELATIONSHIP_ATTR_THROUGH) is not None:
         return
-    explicit = rel.get_meta_attr(RELATIONSHIP_ATTR_ON_DELETE)
-    if isinstance(explicit, str) and explicit:
-        effective: str | None = explicit
-    elif rel.sub_type == RELATIONSHIP_SUBTYPE_COMPOSITION:
-        effective = _REFERENTIAL_ACTION_CASCADE
-    else:
-        effective = None
-    if effective != _REFERENTIAL_ACTION_CASCADE:
+    if _effective_on_delete(rel) != _REFERENTIAL_ACTION_CASCADE:
         return
     target = ref_target(rel, RELATIONSHIP_ATTR_OBJECT_REF)
-    if target is None or target.type != TYPE_OBJECT or target.sub_type != OBJECT_SUBTYPE_ENTITY:
+    if (
+        target is None
+        or target.type != TYPE_OBJECT
+        or target.sub_type != OBJECT_SUBTYPE_ENTITY
+        or target.is_abstract
+    ):
+        return
+
+    # Pairs with any identity.reference are governed solely by the FK pass above.
+    if _all_references_to(owner, target) or _all_references_to(target, owner):
         return
 
     card = rel.get_meta_attr(RELATIONSHIP_ATTR_CARDINALITY)
-    owner_holds_fk = bool(_references_to(owner, target))
-    target_holds_fk = bool(_references_to(target, owner))
-
-    # Parent-side relationship: deleting `owner` would cascade-delete rows of append-only `target`.
-    parent_to_child = (
-        _is_to_many(card)
-        or (target_holds_fk and not owner_holds_fk)
-        or (not _is_to_one(card) and not owner_holds_fk)
-    )
-    if (
-        parent_to_child
-        and is_append_only(target, root)  # type: ignore[arg-type]
-        and not _overridden_away_from_cascade(target, owner)
-    ):
+    if (_is_to_many(card) or not _is_to_one(card)) and is_append_only(target, root):  # type: ignore[arg-type]
+        if _has_non_through_relationship_to(target, owner):
+            return
         out.append(
-            ModelRuleFinding(
-                severity=MODEL_RULE_SEVERITY_WARN,
-                code=WARN_APPEND_ONLY_CASCADE_DELETE,
-                node=rel,
-                message=(
-                    f'relationship "{rel.name}" on "{owner.name}" has delete rule "cascade" targeting '
-                    f'append-only entity "{target.name}", which would delete rows of "{target.name}" when '
-                    f'a "{owner.name}" is deleted. Set @onDelete: restrict (or no-action) instead.'
-                ),
+            _finding_for(
+                owner,
+                rel,
+                f'relationship "{rel.name}" on "{owner.name}" has delete rule "cascade" targeting '
+                f'append-only entity "{target.name}", which would delete rows of "{target.name}" when '
+                f'a "{owner.name}" is deleted. Set @onDelete: restrict (or no-action) instead.',
             )
         )
         return
 
-    # Child-side relationship: deleting `target` would cascade-delete rows of append-only `owner`.
-    child_to_parent = (_is_to_one(card) and (not target_holds_fk or owner_holds_fk)) or (
-        owner_holds_fk and not _is_to_many(card)
-    )
-    if (
-        child_to_parent
-        and is_append_only(owner, root)  # type: ignore[arg-type]
-        and not _overridden_away_from_cascade(owner, target)
-    ):
+    if _is_to_one(card) and is_append_only(owner, root):  # type: ignore[arg-type]
         out.append(
-            ModelRuleFinding(
-                severity=MODEL_RULE_SEVERITY_WARN,
-                code=WARN_APPEND_ONLY_CASCADE_DELETE,
-                node=rel,
-                message=(
-                    f'relationship "{rel.name}" on append-only entity "{owner.name}" has delete rule '
-                    f'"cascade" to "{target.name}", which would delete rows of "{owner.name}" when a '
-                    f'"{target.name}" is deleted. Set @onDelete: restrict (or no-action) instead.'
-                ),
+            _finding_for(
+                owner,
+                rel,
+                f'relationship "{rel.name}" on append-only entity "{owner.name}" has delete rule '
+                f'"cascade" to "{target.name}", which would delete rows of "{owner.name}" when a '
+                f'"{target.name}" is deleted. Set @onDelete: restrict (or no-action) instead.',
             )
         )
-
-
-def _check_reference(owner: "MetaData", ref: "MetaData", out: list[ModelRuleFinding]) -> None:
-    if ref.get_meta_attr(IDENTITY_REFERENCE_ATTR_ENFORCE) is False:
-        return
-    if ref.get_meta_attr(_IDENTITY_ATTR_ON_DELETE) != _REFERENTIAL_ACTION_CASCADE:
-        return
-    target = ref_target(ref, _IDENTITY_ATTR_REFERENCES)
-    target_name = target.name if target is not None else ref.get_meta_attr(_IDENTITY_ATTR_REFERENCES) or ""
-    out.append(
-        ModelRuleFinding(
-            severity=MODEL_RULE_SEVERITY_WARN,
-            code=WARN_APPEND_ONLY_CASCADE_DELETE,
-            node=ref,
-            message=(
-                f'reference "{ref.name}" on append-only entity "{owner.name}" sets @onDelete: cascade to '
-                f'"{target_name}", which would delete rows of "{owner.name}" when a "{target_name}" is '
-                'deleted. Set @onDelete: restrict (or no-action) instead.'
-            ),
-        )
-    )
 
 
 class _AppendOnlyCascadeDeleteRule:
@@ -275,23 +424,18 @@ class _AppendOnlyCascadeDeleteRule:
         from ..systems.systems_rules import is_own_top_level
 
         out: list[ModelRuleFinding] = []
-        # ADR-0039 sanctioned own: report each relationship / reference once on its declaring object.
+        # ADR-0039: concrete entities hold tables; walk their effective (resolving) references and relationships.
         for top in root.own_children():
             if not is_own_top_level(root, top):
                 continue
-            if top.type != TYPE_OBJECT or top.sub_type != OBJECT_SUBTYPE_ENTITY:
+            if top.type != TYPE_OBJECT or top.sub_type != OBJECT_SUBTYPE_ENTITY or top.is_abstract:
                 continue
-            append_only = is_append_only(top, root)  # type: ignore[arg-type]
 
-            for child in top.own_children():
-                if child.type == TYPE_RELATIONSHIP:
-                    _check_relationship(top, child, root, out)
-                elif (
-                    append_only
-                    and child.type == TYPE_IDENTITY
-                    and child.sub_type == IDENTITY_SUBTYPE_REFERENCE
-                ):
-                    _check_reference(top, child, out)
+            if is_append_only(top, root):  # type: ignore[arg-type]
+                for ref in _effective_references(top):
+                    _check_enforced_reference(top, ref, out)
+            for rel in _effective_relationships(top):
+                _check_conceptual_relationship(top, rel, root, out)
         return out
 
 
