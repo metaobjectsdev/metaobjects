@@ -143,10 +143,22 @@ public sealed class VerifyModelRulesTests : IDisposable
                             - view.password: {}
                       - field.string: { name: apiKey, secret: true }
                       - identity.primary: { name: id, fields: [id] }
+                - object.value:
+                    name: Grant
+                    children:
+                      - field.string:
+                          name: code
+                          children:
+                            - view.password: {}
             """;
         var (exitCode, _, stderr) = CliProcess.Run(_tmp, Project(yaml));
 
         Assert.True(exitCode == 0, $"exit={exitCode}\nstderr={stderr}");
+        Assert.Contains(
+            "WARN_CREDENTIAL_BY_VIEW [acme::auth::Grant.code]: field \"code\" of value object \"Grant\" uses " +
+            "view.password, but its value IS sent: a value object goes into an answer whole, and view.password only " +
+            "masks the form input. Move the secret to the entity, as a field of its own, and mark it @secret: true.",
+            Lines(stderr));
         Assert.Contains(
             "WARN_CREDENTIAL_BY_VIEW [acme::auth::Account.legacyPin]: field \"legacyPin\" uses " +
             "view.password without @secret: true. Marking a credential through a UI view is deprecated " +

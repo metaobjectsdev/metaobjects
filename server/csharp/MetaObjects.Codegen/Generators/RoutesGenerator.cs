@@ -146,6 +146,7 @@ public class RoutesGenerator : PerEntityGenerator
 
     protected override EmittedFile GenerateOne(MetaObject entity, GenContext ctx)
     {
+        SentSecrets.Refuse($"\"{entity.Name}\"", entity, ctx.Root);
         if (TphPlanBuilder.For(entity, ctx.Root) is { } tph)
             return GenerateTphRoutes(entity, tph, ctx);
         return GenerateStandardRoutes(entity, ctx);
@@ -2083,6 +2084,7 @@ public class RoutesGenerator : PerEntityGenerator
         CsWriter w, M2MNavigation nav, string sourceRoute, string pkType, MetaRoot root,
         GenConfig config, TphM2mSourceScope? sourceScope = null, MetaObject? home = null)
     {
+        SentSecrets.Refuse($"\"{(home ?? nav.Junction).Name}.{nav.Name}\"", nav.Target, root);
         var relSeg = nav.Name;                                    // relationship name segment
         var targetCls = ValueObjectNames.Ref(nav.Target, config);
         // Defect B — a TPH subtype target is folded into its discriminator base's single

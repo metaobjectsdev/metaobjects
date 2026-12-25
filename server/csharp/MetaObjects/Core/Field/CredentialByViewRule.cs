@@ -4,6 +4,7 @@
 using MetaObjects.Core.Systems;
 using MetaObjects.Meta;
 using static MetaObjects.Core.Field.FieldConstants;
+using static MetaObjects.Core.Object.ObjectConstants;
 using static MetaObjects.Presentation.View.ViewConstants;
 using static MetaObjects.Shared.BaseTypes;
 
@@ -43,11 +44,28 @@ public sealed class CredentialByViewRule : IModelRule
             {
                 foreach (var child in top.OwnChildren())
                 {
-                    if (child.Type == TYPE_FIELD) CheckField(child, outList);
+                    if (child.Type != TYPE_FIELD) continue;
+                    if (top.SubType == OBJECT_SUBTYPE_VALUE) CheckValueMember(top, child, outList);
+                    else CheckField(child, outList);
                 }
             }
         }
         return outList;
+    }
+
+    // A value object goes into an answer whole, so a form view there hides nothing.
+    private static void CheckValueMember(MetaData value, MetaData field, List<ModelRuleFinding> outList)
+    {
+        // ADR-0039: both reads resolve — an inherited view or mark counts for the member that is sent.
+        if (field.Attr(FIELD_ATTR_SECRET) is true) return;
+        if (!field.Children().Any(c => c.Type == TYPE_VIEW && c.SubType == VIEW_SUBTYPE_PASSWORD)) return;
+        outList.Add(new ModelRuleFinding(
+            ModelRuleSeverity.Warn,
+            WARN_CREDENTIAL_BY_VIEW,
+            $"field \"{field.Name}\" of value object \"{value.Name}\" uses view.password, but its value IS sent: a value " +
+            "object goes into an answer whole, and view.password only masks the form input. Move the secret to the " +
+            "entity, as a field of its own, and mark it @secret: true.",
+            Node: field));
     }
 
     private static bool OwnsPasswordView(MetaData field) =>
