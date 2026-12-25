@@ -77,6 +77,85 @@ export interface KyselyHandle {
   close: () => Promise<void>;
 }
 
+/** Minimal `pg.Pool` surface needed to drain its connections cleanly on close. */
+export interface PgPoolLike {
+  ending?: boolean;
+  on(event: "connect" | "remove", listener: (client: unknown) => void): unknown;
+  on(event: "error", listener: (err: unknown) => void): unknown;
+  removeListener?(event: "connect" | "remove" | "error", listener: (arg: unknown) => void): unknown;
+  off?(event: "connect" | "remove" | "error", listener: (arg: unknown) => void): unknown;
+  end(): Promise<void>;
+}
+
+/**
+ * Returns an idempotent `close()` for a `pg.Pool` that waits until every connected client has
+ * actually closed (`remove` event, fired from `client.end(cb)`), rather than resolving as soon
+ * as `pool.end()` removes idle clients from `_clients`. Dropping a temporary database or
+ * stopping Postgres before those sockets close makes Postgres terminate the still-closing
+ * backend (`57P01`) while `pg-pool`'s idle error listener is still attached, emitting an
+ * unhandled `'error'` event on the pool.
+ *
+ * Attaches no `'error'` listener before `close()` begins so earlier connection errors still
+ * surface. Once closing starts, shutdown errors on the draining pool are ignored. Attach
+ * immediately after constructing the pool, before any connection is opened.
+ */
+export function pgPoolCloser(
+  pool: PgPoolLike,
+  endPool?: () => Promise<void>,
+): () => Promise<void> {
+  const live = new Set<unknown>();
+  let closing = false;
+  let closePromise: Promise<void> | undefined;
+  let drained: (() => void) | undefined;
+
+  const onConnect = (client: unknown): void => {
+    live.add(client);
+  };
+  const onRemove = (client: unknown): void => {
+    live.delete(client);
+    if (closing && live.size === 0 && drained !== undefined) {
+      const done = drained;
+      drained = undefined;
+      done();
+    }
+  };
+
+  pool.on("connect", onConnect);
+  pool.on("remove", onRemove);
+
+  const ignoreClosingError = (): void => {
+    /* expected if the server terminates a connection that is already closing */
+  };
+
+  return (): Promise<void> => {
+    if (closePromise !== undefined) return closePromise;
+    closing = true;
+    pool.on("error", ignoreClosingError);
+
+    closePromise = (async () => {
+      try {
+        if (endPool !== undefined) {
+          try { await endPool(); } catch { /* swallow */ }
+        }
+        if (pool.ending !== true) {
+          try { await pool.end(); } catch { /* swallow */ }
+        }
+      } finally {
+        if (live.size > 0) {
+          await new Promise<void>((resolve) => {
+            drained = resolve;
+          });
+        }
+        const off = pool.removeListener ?? pool.off;
+        off?.call(pool, "connect", onConnect);
+        off?.call(pool, "remove", onRemove);
+      }
+    })();
+
+    return closePromise;
+  };
+}
+
 /**
  * Infer dialect from URL scheme. Throws if the scheme isn't recognized.
  */
@@ -180,18 +259,13 @@ export async function buildKyselyFromUrl(
   if (PoolCtor === undefined) {
     throw new Error(`dialect 'postgres' requires 'pg' (no Pool export found)`);
   }
-  const pool = new PoolCtor({ connectionString: url });
+  const pool = new PoolCtor({ connectionString: url }) as PgPoolLike;
   const db = new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool: pool as never }) });
-  let closed = false;
+  const close = pgPoolCloser(pool, () => db.destroy());
   return {
     db,
     dialect,
     displayUrl,
-    close: async () => {
-      if (closed) return;
-      closed = true;
-      try { await db.destroy(); } catch { /* swallow */ }
-      try { await (pool as unknown as { end: () => Promise<void> }).end(); } catch { /* swallow */ }
-    },
+    close,
   };
 }

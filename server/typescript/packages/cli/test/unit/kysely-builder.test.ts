@@ -1,11 +1,14 @@
 import { describe, test, expect } from "bun:test";
+import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Pool } from "pg";
 import {
   buildKyselyFromUrl,
   redactUrl,
   inferDialect,
+  pgPoolCloser,
 } from "../../src/lib/kysely.js";
 
 describe("inferDialect", () => {
@@ -97,5 +100,77 @@ describe("buildKyselyFromUrl", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("pgPoolCloser", () => {
+  /** Minimal pg.Client stand-in whose end(cb) completes after `delayMs`. */
+  function delayedClientCtor(delayMs: number, state: { closed: number; instances: EventEmitter[] }) {
+    return class DelayedClient extends EventEmitter {
+      _queryable = true;
+      _ending = false;
+      connect(cb?: (err?: Error) => void): void {
+        state.instances.push(this);
+        queueMicrotask(() => cb?.());
+      }
+      query(_text: string, _values: unknown, cb: (err?: Error, res?: { rows: unknown[] }) => void): void {
+        queueMicrotask(() => cb(undefined, { rows: [] }));
+      }
+      end(cb?: () => void): void {
+        this._ending = true;
+        setTimeout(() => {
+          state.closed++;
+          cb?.();
+        }, delayMs);
+      }
+    };
+  }
+
+  test("waits until every connected client finishes end() and shares one promise across concurrent closes", async () => {
+    const state = { closed: 0, instances: [] as EventEmitter[] };
+    const pool = new Pool({ Client: delayedClientCtor(50, state) as never });
+    const close = pgPoolCloser(pool);
+
+    // Open two connections concurrently so both stay idle in the pool.
+    const [c1, c2] = await Promise.all([pool.connect(), pool.connect()]);
+    c1.release();
+    c2.release();
+    expect(state.instances.length).toBe(2);
+
+    const p1 = close();
+    const p2 = close();
+    expect(p2).toBe(p1);
+    // Still closing while the delayed client.end callbacks are pending.
+    expect(state.closed).toBe(0);
+    await p1;
+    expect(state.closed).toBe(2);
+  });
+
+  test("does not swallow errors arriving before close() begins, but absorbs shutdown errors after", async () => {
+    const state = { closed: 0, instances: [] as EventEmitter[] };
+    const pool = new Pool({ Client: delayedClientCtor(40, state) as never });
+    const close = pgPoolCloser(pool);
+
+    const c = await pool.connect();
+    c.release();
+
+    // Before close(): an idle client error surfaces through the pool (not swallowed).
+    const seen: unknown[] = [];
+    const onErr = (err: unknown) => { seen.push(err); };
+    pool.on("error", onErr);
+    state.instances[0]!.emit("error", new Error("connection lost before close"));
+    expect(seen.map((e) => (e as Error).message)).toEqual(["connection lost before close"]);
+    pool.removeListener("error", onErr);
+
+    // Also verify no error listener was attached by pgPoolCloser itself before close().
+    expect(pool.listenerCount("error")).toBe(0);
+
+    // Reconnect a client, begin closing, then emit a shutdown error while end() is pending.
+    const c2 = await pool.connect();
+    c2.release();
+    const closing = close();
+    expect(() => state.instances[1]!.emit("error", new Error("57P01 during close"))).not.toThrow();
+    await closing;
+    expect(state.closed).toBeGreaterThanOrEqual(2);
   });
 });
