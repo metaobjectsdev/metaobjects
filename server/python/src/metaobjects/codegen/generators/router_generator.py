@@ -14,8 +14,8 @@ FR-008 §2.3. Conforms to the cross-port REST API contract
   is ``apiPrefix`` in ``metaobjects.config.yaml``, default ``/api``).
 * 5 CRUD verbs: GET list, GET by id, POST create, PATCH+PUT update, DELETE.
 * ``?withCount=1`` switches list response to ``{"rows", "total"}``.
-* ``?sort=field:asc|desc`` parsed via a static per-entity allowlist
-  (HTTP 400 envelope ``{"error": "invalid_sort"}`` on unknown field).
+* ``?filter``, ``?search``, ``?sort=field:asc|desc``: the contract's list query, each
+  refusal a 400 envelope (``invalid_filter_field``, ``invalid_sort``, ...).
 * ``?limit=N&offset=N`` pagination with defaults (limit=50, offset=0).
 * HTTP 404 envelope: ``{"error": "not_found"}``.
 
@@ -29,8 +29,9 @@ with ``@filterable: true`` appear in the allowlist (never a ``view.password``
 credential, #484, nor in the sort allowlist); everything else
 returns ``invalid_filter_field`` per the cross-port wire envelope. The
 generated ``list`` handler accepts the FastAPI ``Request`` to read raw
-query params, calls ``parse_filter`` against the allowlist, and threads
-the resulting predicate list through the repository ``Protocol``.
+query string, parses it with ``list_query.parse_list_query`` against the
+module's ``_LIST_RULES``, and calls the repository ``Protocol``: ``list_query`` /
+``count_query`` when the repository has them, else ``list`` / ``count``.
 
 The generated router declares a ``Protocol`` interface for the consumer's
 repository — the consumer wires SQLAlchemy / asyncpg / etc. via FastAPI's
@@ -70,6 +71,7 @@ from metaobjects.meta.core.field.credential import is_credential_field
 from metaobjects.meta.core.field.flattened_member import flat_key_of_path
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.persistence.db import db_constants as dbc
+from metaobjects.meta.persistence.db.db_constants import FIELD_ATTR_LOCAL_TIME
 from metaobjects.meta.core.identity.identity_constants import (
     IDENTITY_ATTR_FIELDS,
     IDENTITY_REFERENCE_ATTR_REFERENCES,
@@ -120,7 +122,18 @@ OWNED_RUNTIME = False
 
 #: The helper runtime modules the emitted router imports (ADR-0034 Amendment 3: helper
 #: tier, not core). Listed on the registry entry too, which is what ``eject`` copies.
-RUNTIME_MODULES: tuple[str, ...] = ("constraint_errors", "decimal_wire", "filter_parser")
+#: The ``sort`` option of the routes generator.
+SORT_ALL_SCALARS = "all"
+SORT_DECLARED = "declared"
+SORT_MODES = (SORT_ALL_SCALARS, SORT_DECLARED)
+
+RUNTIME_MODULES: tuple[str, ...] = (
+    "constraint_errors",
+    "decimal_wire",
+    "filter_parser",
+    "list_query",
+    "list_query_sql",
+)
 
 #: The report-export request helper. A router imports it only when a ``report-export``
 #: generator is wired, and an owned router emits it only then, so a project without export
@@ -224,6 +237,10 @@ def _scalar_fields(entity: MetaObject) -> list[MetaField]:
 #: detour) before validation; a malformed one is the cross-port 400.
 def _write_body_check(w: PyWriter) -> None:
     w.text("""
+        if dto is _INVALID_JSON:
+            return JSONResponse(status_code=400, content={"error": "invalid_json"})
+    """)
+    w.text("""
         if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
             return JSONResponse(
                 status_code=400, content=validation_envelope(unreadable_body_issues())
@@ -286,40 +303,33 @@ def _write_list_limit(w: PyWriter, page: ApiPagination | None) -> None:
     """The limit handling at the top of a list handler body. Uses ``api.pagination`` when set,
     else the default page of 50 and ceiling of 1000; a limit above the ceiling is refused with
     ``400 limit_too_large`` (not clamped: the client is told it asked for more than the server
-    serves). A negative limit is refused too, as the TypeScript routes refuse it, so it never
-    reaches a store that reads ``LIMIT -1`` as "no limit" (SQLite)."""
+    serves). A malformed or negative bound was already refused by the parser."""
     default_limit = page.default_limit if page is not None else DEFAULT_PAGE_LIMIT
     max_limit = page.max_limit if page is not None else DEFAULT_MAX_PAGE_LIMIT
-    w.text("""
-        if limit is not None and limit < 0:
-            return JSONResponse(
-                status_code=400,
-                content={
-                    "error": "pagination.invalid_value",
-                    "param": "limit",
-                    "value": str(limit),
-                    "expected": "a non-negative integer (0 or more)",
-                },
-            )
-    """)
-    w.open(f"if limit is not None and limit > {max_limit}:")
+    w.open(f"if query.limit is not None and query.limit > {max_limit}:")
     w.open("return JSONResponse(")
     w.line(f"status_code=400, content={_limit_too_large_content(max_limit)}")
     w.close(")")
     w.dedent()
-    w.line(f"actual_limit = limit if limit is not None else {default_limit}")
+    w.line(f"actual_limit = query.limit if query.limit is not None else {default_limit}")
+    w.line("actual_offset = query.offset or 0")
 
 
 #: The request-body dependency of every write route: the body is read with
 #: ``parse_float=Decimal`` so a JSON number never passes through a ``float`` (W2). A body that
-#: is not a JSON object yields ``None`` and the route answers the cross-port
-#: ``400 {"error": "validation"}`` (Java and Kotlin do; FastAPI's own 422 is not that contract).
+#: is not JSON yields ``_INVALID_JSON`` (``400 invalid_json``); JSON that is not an object
+#: yields ``None`` (``400 {"error": "validation"}``, not FastAPI's own 422).
 def _write_json_body(w: PyWriter) -> None:
     w.text('''
+        _INVALID_JSON: dict[str, Any] = {}
+
+
         async def _json_body(request: Request) -> dict[str, Any] | None:
-            """GENERATED — the request body as a JSON object (non-integer numbers are exact `Decimal`s), or None."""
+            """GENERATED — the request body as a JSON object (non-integer numbers are exact `Decimal`s)."""
             try:
                 return parse_json_object(await request.body())
+            except InvalidJson:
+                return _INVALID_JSON
             except ValueError:
                 return None
     ''')
@@ -833,25 +843,6 @@ def _py_set_literal(names: list[str], *, frozen: bool = False) -> Piece:
     return ("frozenset(", body, ")") if frozen else body
 
 
-def _py_sort_default_order_literal(fields: list[MetaField]) -> Piece:
-    """A ``dict[str, str]`` literal of each field's DECLARED ``@sortableDefaultOrder``.
-
-    Declared orders only — a field with no ``@sortableDefaultOrder`` is absent and the
-    generated ``_parse_sort`` supplies ``"asc"``. That split matches the other four
-    ports: one place per port spells the fallback, so no port can drift by baking a
-    different default into its map.
-
-    ADR-0039: ``attrs()`` is the RESOLVING accessor in Python (``attr()`` is own-only),
-    so an ``@sortableDefaultOrder`` inherited via ``extends`` is honoured.
-    """
-    rows: list[tuple[object, object]] = []
-    for f in fields:
-        v = f.attrs().get(fc.FIELD_ATTR_SORTABLE_DEFAULT_ORDER)
-        if v in ("asc", "desc"):
-            rows.append((str_lit(f.name), str_lit(v)))
-    return mapping(rows)
-
-
 def _pk_py_type(entity: MetaObject) -> PyType:
     """The Python type of the entity's primary-key path/id parameter, derived
     from the PK field's declared subtype via ``type_map.py_type_for`` — the same
@@ -945,12 +936,8 @@ def reverse_fks_for(entity: MetaObject) -> list[ReverseFk]:
     return out
 
 
-def _write_sort_type_and_tables(w: PyWriter, sort_field_nodes: list[MetaField]) -> None:
-    """The `_SortClause` model + the two sort lookup tables.
-
-    Shared by the writable and read-only routers. Split from the parse function
-    below only because the writable module emits `_REQUIRED_FIELDS` /
-    `_FROZEN_FIELDS` between the two."""
+def _write_sort_clause_type(w: PyWriter) -> None:
+    """The ``_SortClause`` model, the sort argument of ``list()``."""
     w.gap()
     w.open("class _SortClause(BaseModel):")
     w.doc("GENERATED — parsed sort directive (field + asc/desc).")
@@ -958,33 +945,6 @@ def _write_sort_type_and_tables(w: PyWriter, sort_field_nodes: list[MetaField]) 
     w.line("field: str")
     w.line("direction: str")
     w.dedent()
-    w.gap()
-    w.line("_SORT_ALLOWLIST: set[str] = ", _py_set_literal([f.name for f in sort_field_nodes]))
-    w.gap()
-    w.line("_SORT_DEFAULT_ORDER: dict[str, str] = ", _py_sort_default_order_literal(sort_field_nodes))
-
-
-def _write_sort_parse_fn(w: PyWriter) -> None:
-    """The `_parse_sort` helper. Shared by the writable and read-only routers, so a
-    projection cannot answer `?sort` differently from a table entity. `?sort=field` with no
-    `:order` takes the field's DECLARED @sortableDefaultOrder; the "asc" fallback stays at
-    the READ, one place."""
-    w.gap()
-    w.text('''
-        def _parse_sort(raw: str) -> _SortClause | None:
-            """Parse `field:asc|desc`; return None for malformed / disallowed input."""
-            parts = raw.split(":", 1)
-            if not parts or parts[0] not in _SORT_ALLOWLIST:
-                return None
-            direction = (
-                parts[1].lower()
-                if len(parts) == 2
-                else _SORT_DEFAULT_ORDER.get(parts[0], "asc")
-            )
-            if direction not in ("asc", "desc"):
-                return None
-            return _SortClause(field=parts[0], direction=direction)
-    ''')
 
 
 def _auth_docstring_lines(
@@ -1164,13 +1124,154 @@ def _repo_param(repo_class: str) -> str:
     return f"repo: Annotated[{repo_class}, Depends(get_repository)]"
 
 
-#: The list-route query parameters of an entity list (a report's take text: it validates them).
-_LIST_QUERY_PARAMS: tuple[str, ...] = (
-    "limit: int | None = Query(None)",
-    "offset: int | None = Query(None)",
-    "sort: str | None = Query(None)",
-    'with_count: int | None = Query(None, alias="withCount")',
+#: The Protocol docstring paragraph on the optional whole-query methods.
+_LIST_QUERY_METHODS_DOC: tuple[str, ...] = (
+    "",
+    "Optional: `list_query(query)` / `count_query(query)` (a `ListQuery`, after any",
+    "subtype argument) take the whole parsed list query. Without them a query with",
+    "`or`, `search` or several sort keys raises `UnsupportedListQuery`.",
 )
+
+
+#: The list-route query parameters, declared for the OpenAPI document. They are read as text
+#: so FastAPI never answers its own 422; ``parse_list_query`` reads the raw query string.
+_LIST_QUERY_PARAMS: tuple[str, ...] = (
+    "limit: str | None = Query(None)",
+    "offset: str | None = Query(None)",
+    "sort: str | None = Query(None)",
+    "search: str | None = Query(None)",
+    'with_count: str | None = Query(None, alias="withCount")',
+)
+
+
+#: PK annotations whose path text the route parses itself, so a bad id is the contract's
+#: ``400 invalid_id`` and not FastAPI's 422.
+_PARSED_PK_TYPES = ("int", "uuid.UUID")
+
+
+def _pk_path_param(pk_param: str, pk_type: str) -> str:
+    return f"{pk_param}: {'str' if pk_type in _PARSED_PK_TYPES else pk_type}"
+
+
+def _write_id_check(w: PyWriter, pk_param: str, pk_type: str, pk_bits: int = 64) -> str:
+    """Parse the path id into the key's type; returns the expression the repository takes."""
+    if pk_type not in _PARSED_PK_TYPES:
+        return pk_param
+    refusal = 'return JSONResponse(status_code=400, content={"error": "invalid_id"})'
+    if pk_type == "int":
+        w.line(f"key = parse_integer_id({pk_param}, {pk_bits})")
+        w.open("if key is None:")
+        w.line(refusal)
+        w.dedent()
+    else:
+        w.open(f"if not is_uuid_text({pk_param}):")
+        w.line(refusal)
+        w.dedent()
+        w.line(f"key = uuid.UUID({pk_param})")
+    return "key"
+
+
+def _pk_bits(entity: MetaObject) -> dict[str, int]:
+    """``{"pk_bits": 32}`` for an ``int`` key; nothing otherwise (64 is the default)."""
+    name = pk_field_name(entity)
+    if any(f.name == name and f.sub_type == fc.FIELD_SUBTYPE_INT for f in entity.fields()):
+        return {"pk_bits": 32}
+    return {}
+
+
+def _use_list_imports(w: PyWriter, scope: ModuleScope, pk_type: str) -> None:
+    """The ``list_query`` runtime names a router with a list route uses."""
+    names = [
+        "FilterRule", "ListQuery", "ListQueryRefusal", "ListRules", "SortRule", "filter_rules",
+        "parse_list_query", "repository_count", "repository_rows", "simple_leaves",
+    ]
+    if pk_type == "int":
+        names.append("parse_integer_id")
+    elif pk_type == "uuid.UUID":
+        names.append("is_uuid_text")
+    for name in names:
+        w.use(name, _runtime_module("list_query", scope))
+
+
+def _filter_rule_piece(f: MetaField) -> Piece | None:
+    """The ``FilterRule(...)`` of one field, without its operators (the allowlist's); ``None``
+    for a plain string field."""
+    sub = f.sub_type
+    args: list[Piece] = []
+    if sub == fc.FIELD_SUBTYPE_BOOLEAN:
+        args.append('kind="boolean"')
+    elif sub in (
+        fc.FIELD_SUBTYPE_INT, fc.FIELD_SUBTYPE_LONG, fc.FIELD_SUBTYPE_DOUBLE,
+        fc.FIELD_SUBTYPE_FLOAT, fc.FIELD_SUBTYPE_DECIMAL, fc.FIELD_SUBTYPE_CURRENCY,
+    ):
+        args.append('kind="number"')
+    elif sub in (fc.FIELD_SUBTYPE_DATE, fc.FIELD_SUBTYPE_TIME, fc.FIELD_SUBTYPE_TIMESTAMP):
+        args.append('kind="datetime"')
+    # Value checks hold for a scalar field only: an array field's operand is not one element.
+    if not field_is_array(f):
+        if sub in (fc.FIELD_SUBTYPE_INT, fc.FIELD_SUBTYPE_LONG, fc.FIELD_SUBTYPE_CURRENCY):
+            args.append("integer=True")
+        elif sub in (
+            fc.FIELD_SUBTYPE_DATE, fc.FIELD_SUBTYPE_TIME, fc.FIELD_SUBTYPE_TIMESTAMP,
+            fc.FIELD_SUBTYPE_UUID, fc.FIELD_SUBTYPE_DECIMAL, fc.FIELD_SUBTYPE_DURATION,
+        ):
+            args.append(["format=", str_lit(sub)])
+            if sub == fc.FIELD_SUBTYPE_TIMESTAMP and f.attrs().get(FIELD_ATTR_LOCAL_TIME) not in (True, "true"):
+                args.append("instant=True")
+        elif sub == fc.FIELD_SUBTYPE_ENUM:
+            # ADR-0039: resolving, so @values inherited from an abstract enum is seen.
+            values = f.attrs().get(fc.FIELD_ATTR_VALUES)
+            if isinstance(values, list) and values:
+                args.append(["enum_values=", group("(", [str_lit(str(v)) for v in values], ",)" if len(values) == 1 else ")")])
+    return call("FilterRule", args) if args else None
+
+
+def _declared_sortable(f: MetaField) -> bool:
+    """``@sortable: true``, or no ``@sortable`` and ``@filterable: true``; never an array or a map."""
+    if field_is_array(f) or f.sub_type == fc.FIELD_SUBTYPE_MAP:
+        return False
+    sortable = f.attrs().get(fc.FIELD_ATTR_SORTABLE)
+    if sortable is None:
+        return f.attrs().get(fc.FIELD_ATTR_FILTERABLE) in (True, "true")
+    return sortable in (True, "true")
+
+
+def _write_list_support(
+    w: PyWriter, entities: list[MetaObject], ops_const: str, sort_field_nodes: list[MetaField]
+) -> None:
+    """``_LIST_RULES`` (the parser's allowlist) and ``_legacy_args`` (the ``list()`` /
+    ``count()`` arguments). *entities* is the table's objects: one, or a whole hierarchy."""
+    fields = [f for e in entities for f in e.fields()]
+    credentials = {f.name for f in fields if is_credential_field(f)}
+    specs: dict[str, Piece | None] = {}
+    for f in fields:
+        if f.name not in credentials:
+            specs.setdefault(f.name, _filter_rule_piece(f))
+    spec_map = mapping([(str_lit(n), piece) for n, piece in specs.items() if piece is not None])
+    sorts: list[tuple[object, object]] = []
+    for f in sort_field_nodes:
+        order = f.attrs().get(fc.FIELD_ATTR_SORTABLE_DEFAULT_ORDER)
+        rule = [str_lit(order)] if order == "desc" else []
+        sorts.append((str_lit(f.name), call("SortRule", rule)))
+    w.gap()
+    w.line("_LIST_RULES = ", call("ListRules", [
+        ["filters=", call("filter_rules", [ops_const, spec_map])],
+        ["sort=", mapping(sorts)],
+        ["field_names=", _py_set_literal(list(specs), frozen=True)],
+    ]))
+    w.gap()
+    w.text('''
+        def _legacy_args(query: ListQuery) -> tuple[_SortClause | None, _list[FilterPredicate]]:
+            """The arguments of list() / count(), for a repository without list_query()."""
+            predicates = [FilterPredicate(leaf.field, leaf.op, leaf.raw) for leaf in simple_leaves(query)]
+            coerced, error = coerce_decimal_predicates(predicates, _DECIMAL_FIELDS, _DURATION_FIELDS)
+            if error is not None:
+                raise ValueError(f"the list query parser passed a value that does not coerce: {error}")
+            if not query.sort:
+                return None, coerced
+            key = query.sort[0]
+            return _SortClause(field=key.field, direction=key.order), coerced
+    ''')
 
 
 def _write_not_found(w: PyWriter, missing: str) -> None:
@@ -1180,27 +1281,13 @@ def _write_not_found(w: PyWriter, missing: str) -> None:
     w.dedent()
 
 
-def _write_sort_and_filter(w: PyWriter, fields_const: str, ops_const: str) -> None:
-    """The sort parse and the filter parse + decimal/duration coercion every list body runs."""
+def _write_list_query_parse(w: PyWriter) -> None:
+    """The parse every list body runs: filter, search, sort and page, or the contract's 400."""
     w.text("""
-        sort_clause: _SortClause | None = None
-        if sort is not None:
-            sort_clause = _parse_sort(sort)
-            if sort_clause is None:
-                return JSONResponse(
-                    status_code=400,
-                    content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
-                )
-    """)
-    w.line("filter_result = ", call("parse_filter", ["request.query_params", fields_const, ops_const]))
-    w.text("""
-        if filter_result.error_envelope is not None:
-            return JSONResponse(status_code=400, content=filter_result.error_envelope)
-        predicates, decimal_error = coerce_decimal_predicates(
-            filter_result.predicates, _DECIMAL_FIELDS, _DURATION_FIELDS
-        )
-        if decimal_error is not None:
-            return JSONResponse(status_code=400, content=decimal_error)
+        try:
+            query = parse_list_query(request.url.query, _LIST_RULES)
+        except ListQueryRefusal as exc:
+            return JSONResponse(status_code=400, content=exc.body)
     """)
 
 
@@ -1264,7 +1351,7 @@ def _write_report_fetch(w: PyWriter) -> None:
         # With no limit the repository is asked for one row past the cap, so the
         # refusal comes before any body is written.
         fetch_limit = requested_limit if requested_limit is not None else max_rows + 1
-        rows = repo.list(fetch_limit, actual_offset, sort_clause, predicates)
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
         if requested_limit is None and len(rows) > max_rows:
             return too_large
     """)
@@ -1272,7 +1359,7 @@ def _write_report_fetch(w: PyWriter) -> None:
 
 def _write_with_count_return(w: PyWriter, total: str) -> None:
     w.text(f"""
-        if with_count == 1:
+        if with_count == "1":
             total = {total}
             return {{"rows": render_wire(rows, _WIRE), "total": total}}
         return render_wire(rows, _WIRE)
@@ -1315,9 +1402,7 @@ def _write_related_rows(w: PyWriter, d: M2mDescriptor, args: str, max_limit: int
     w.line("return rows")
 
 
-def _report_list_params(
-    repo_class: str, *, with_count: str, policy_class: str | None = None
-) -> list[str]:
+def _report_list_params(repo_class: str, *, policy_class: str | None = None) -> list[str]:
     """A report list's parameters: paging read as text, so a malformed value is the
     cross-port 400 and not FastAPI's 422."""
     return [
@@ -1327,13 +1412,13 @@ def _report_list_params(
         "limit: str | None = Query(None)",
         "offset: str | None = Query(None)",
         "sort: str | None = Query(None)",
-        f'with_count: {with_count} | None = Query(None, alias="withCount")',
+        'with_count: str | None = Query(None, alias="withCount")',
     ]
 
 
 def _use_writable_imports(
     w: PyWriter, scope: ModuleScope, *, reject: bool, has_autoset: bool, pk_imports: tuple[str, ...],
-    redacts: bool = False,
+    redacts: bool = False, pk_type: str = "",
 ) -> None:
     """The imports every writable (plain or TPH) router module needs. *redacts*: the table
     holds a credential (see :func:`_write_constraint_except`)."""
@@ -1365,12 +1450,12 @@ def _use_writable_imports(
     for name in errors:
         w.use(name, _runtime_module("constraint_errors", scope))
     for name in (
-        "coerce_decimal_fields", "coerce_decimal_predicates", "parse_json_object",
+        "coerce_decimal_fields", "coerce_decimal_predicates", "InvalidJson", "parse_json_object",
         "WireOutput", "render_wire",
     ):
         w.use(name, _runtime_module("decimal_wire", scope))
-    for name in ("FilterPredicate", "parse_filter"):
-        w.use(name, _runtime_module("filter_parser", scope))
+    w.use("FilterPredicate", _runtime_module("filter_parser", scope))
+    _use_list_imports(w, scope, pk_type)
 
 
 #: The most rows a report list answers when no cap is configured, the same default in every
@@ -1415,12 +1500,23 @@ class RouterGenerator:
 
     name = "router-generator"
 
-    def __init__(self, report_max_rows: int = DEFAULT_REPORT_MAX_ROWS) -> None:
+    def __init__(
+        self, report_max_rows: int = DEFAULT_REPORT_MAX_ROWS, sort: str = SORT_ALL_SCALARS
+    ) -> None:
+        if sort not in SORT_MODES:
+            raise ValueError(f"routes: sort must be one of {', '.join(SORT_MODES)}, got {sort!r}")
+        self.sort = sort
         """*report_max_rows* is the row cap of a served report's list route: with no ``limit``
         the route answers every row up to it, and one more row (or a ``limit`` above it) is
         ``400 {"error": "report_too_large", "maxRows": N}``. Reports only; an entity's list
         keeps its paging."""
         self.report_max_rows = report_max_rows
+
+    def _sorted_by(self, entity: MetaObject, fields: list[MetaField]) -> list[MetaField]:
+        """The fields a list route sorts on. A report's fields are derived, so each sorts."""
+        if self.sort == SORT_DECLARED and entity.sub_type != OBJECT_SUBTYPE_REPORT:
+            return [f for f in fields if _declared_sortable(f)]
+        return fields
 
     def _emit_repository_protocol(
         self, w: PyWriter, repo_class: str, m2m: list[M2mDescriptor], pk_type: str
@@ -1432,7 +1528,10 @@ class RouterGenerator:
         shape."""
         w.gap()
         w.open(f"class {repo_class}(Protocol):")
-        w.doc("GENERATED — consumer implements with their preferred persistence layer.")
+        w.doc(
+            "GENERATED — consumer implements with their preferred persistence layer.",
+            *_LIST_QUERY_METHODS_DOC,
+        )
         w.blank()
         w.text(f"""
             def list(
@@ -1496,7 +1595,7 @@ class RouterGenerator:
         _open_def(
             w,
             f"list_{plural}",
-            _report_list_params(repo_class, with_count="str", policy_class=policy_class),
+            _report_list_params(repo_class, policy_class=policy_class),
             "Any",
             '@router.get("")',
         )
@@ -1519,7 +1618,7 @@ class RouterGenerator:
                 )
         """)
         _write_report_paging(w)
-        _write_sort_and_filter(w, fields_const, ops_const)
+        _write_list_query_parse(w)
         _write_report_fetch(w)
         w.text(f"""
             # `withCount` keeps its meaning: 1 is the {{ rows, total }} envelope, on a JSON export too.
@@ -1534,14 +1633,14 @@ class RouterGenerator:
                 headers = {{"Content-Disposition": content_disposition("{plural}", fmt)}}
                 if fmt == "json":
                     if counted:
-                        data = {{"rows": data, "total": repo.count(predicates)}}
+                        data = {{"rows": data, "total": repository_count(repo, query, _legacy_args)}}
                     return JSONResponse(content=data, headers=headers)
                 body = export_csv(data) if fmt == "csv" else export_xml(data)
                 return Response(
                     content=body, media_type=EXPORT_CONTENT_TYPES[fmt], headers=headers
                 )
             if counted:
-                total = repo.count(predicates)
+                total = repository_count(repo, query, _legacy_args)
                 return {{"rows": render_wire(rows, _WIRE), "total": total}}
             return render_wire(rows, _WIRE)
         """)
@@ -1572,6 +1671,7 @@ class RouterGenerator:
         policy_class: str | None = None,
         permission: str | None = None,
         redact_as: str | None = None,
+        pk_bits: int = 64,
     ) -> None:
         """One CRUD route handler, dispatched by *name*
         (``list`` / ``get`` / ``create`` / ``update`` / ``delete``). Override to
@@ -1585,7 +1685,7 @@ class RouterGenerator:
         project's ``api.pagination`` for a ``list`` that is not a report's. *redact_as* is the
         entity's name when its table holds a credential: a write then raises an unrecognised
         database error without the driver's text."""
-        pk_arg = f"{pk_param}: {pk_type}"
+        pk_arg = _pk_path_param(pk_param, pk_type)
         item = f'"/{{{pk_param}}}"'
         dto_param = "dto: Annotated[dict[str, Any] | None, Depends(_json_body)]"
         gp = _guard_params(policy_class)
@@ -1604,7 +1704,7 @@ class RouterGenerator:
         if name == "list" and report_max_rows is not None:
             _open_def(
                 w, f"list_{plural}",
-                _report_list_params(repo_class, with_count="int", policy_class=policy_class),
+                _report_list_params(repo_class, policy_class=policy_class),
                 "Any", '@router.get("")',
             )
             _write_guard_check(w, permission)
@@ -1615,9 +1715,9 @@ class RouterGenerator:
                 )
             """)
             _write_report_paging(w)
-            _write_sort_and_filter(w, fields_const, ops_const)
+            _write_list_query_parse(w)
             _write_report_fetch(w)
-            _write_with_count_return(w, "repo.count(predicates)")
+            _write_with_count_return(w, "repository_count(repo, query, _legacy_args)")
             w.dedent()
             return
         if name == "list":
@@ -1626,17 +1726,17 @@ class RouterGenerator:
                 "Any", '@router.get("")',
             )
             _write_guard_check(w, permission)
+            _write_list_query_parse(w)
             _write_list_limit(w, pagination)
-            w.line("actual_offset = offset if offset is not None else 0")
-            _write_sort_and_filter(w, fields_const, ops_const)
-            w.line("rows = repo.list(actual_limit, actual_offset, sort_clause, predicates)")
-            _write_with_count_return(w, "repo.count(predicates)")
+            w.line("rows = repository_rows(repo, query, actual_limit, actual_offset, _legacy_args)")
+            _write_with_count_return(w, "repository_count(repo, query, _legacy_args)")
             w.dedent()
             return
         if name == "get":
             _open_def(w, f"get_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Any", f"@router.get({item})")
             _write_guard_check(w, permission)
-            w.line(f"row = repo.find_by_id({pk_param})")
+            key = _write_id_check(w, pk_param, pk_type, pk_bits)
+            w.line(f"row = repo.find_by_id({key})")
             _write_not_found(w, "row is None")
             w.line("return render_wire(row, _WIRE)")
             w.dedent()
@@ -1671,6 +1771,7 @@ class RouterGenerator:
                 f"@router.patch({item})", f"@router.put({item})",
             )
             _write_guard_check(w, permission)
+            key = _write_id_check(w, pk_param, pk_type, pk_bits)
             _write_prelude(w, reject_unknown)
             denied_strip(w)
             _write_validated_check(
@@ -1689,7 +1790,7 @@ class RouterGenerator:
             update_autoset(w)
             frozen_strip(w)
             w.open("try:")
-            w.line(f"saved = repo.update({pk_param}, dto)")
+            w.line(f"saved = repo.update({key}, dto)")
             w.dedent()
             _write_constraint_except(w, redact_as)
             _write_not_found(w, "saved is None")
@@ -1702,8 +1803,9 @@ class RouterGenerator:
                 f"@router.delete({item}, status_code=status.HTTP_204_NO_CONTENT)",
             )
             _write_guard_check(w, permission)
+            key = _write_id_check(w, pk_param, pk_type, pk_bits)
             w.open("try:")
-            w.line(f"deleted = repo.delete({pk_param})")
+            w.line(f"deleted = repo.delete({key})")
             w.dedent()
             _write_constraint_except(w, redact_as)
             _write_not_found(w, "not deleted")
@@ -1724,6 +1826,7 @@ class RouterGenerator:
         pagination: ApiPagination | None = None,
         policy_class: str | None = None,
         permission: str | None = None,
+        pk_bits: int = 64,
     ) -> None:
         """One M:N traversal route ``GET /{id}/<relationName>`` — parses ``limit`` /
         ``offset``, delegates to the repository's ``find_related_*`` finder, and
@@ -1738,7 +1841,7 @@ class RouterGenerator:
             w,
             f"list_{snake}_{d.relation_name}",
             [
-                f"{pk_param}: {pk_type}",
+                _pk_path_param(pk_param, pk_type),
                 _repo_param(repo_class),
                 *_guard_params(policy_class),
                 "limit: str | None = Query(None)",
@@ -1748,9 +1851,10 @@ class RouterGenerator:
             f'@router.get("/{{{pk_param}}}/{d.relation_name}")',
         )
         _write_guard_check(w, permission)
+        key = _write_id_check(w, pk_param, pk_type, pk_bits)
         _write_m2m_paging(w, max_limit)
         _write_related_rows(
-            w, d, f"{pk_param}{_target_subtype_arg(d, {d.target_discriminator})}", max_limit
+            w, d, f"{key}{_target_subtype_arg(d, {d.target_discriminator})}", max_limit
         )
         w.dedent()
 
@@ -1770,6 +1874,7 @@ class RouterGenerator:
         pagination: ApiPagination | None = None,
         policy_class: str | None = None,
         permission: str | None = None,
+        pk_bits: int = 64,
     ) -> None:
         """One M:N traversal route INSIDE a TPH hierarchy (FW-8) — ``GET`` *route*
         delegating to the subtype-keyed ``find_related_<relation>(subtype, id, ..., limit, offset)``
@@ -1803,7 +1908,7 @@ class RouterGenerator:
             w,
             handler_name,
             [
-                f"{pk_param}: {pk_type}",
+                _pk_path_param(pk_param, pk_type),
                 _repo_param(repo_class),
                 *_guard_params(policy_class),
                 "limit: str | None = Query(None)",
@@ -1813,13 +1918,14 @@ class RouterGenerator:
             f'@router.get("{route}")',
         )
         _write_guard_check(w, permission)
+        key = _write_id_check(w, pk_param, pk_type, pk_bits)
         _write_m2m_paging(w, max_limit)
         if gated:
-            w.open(f"if repo.find_by_id({subtype_expr}, {pk_param}) is None:")
+            w.open(f"if repo.find_by_id({subtype_expr}, {key}) is None:")
             w.line("return []")
             w.dedent()
         _write_related_rows(
-            w, d, f"{subtype_expr}, {pk_param}{_target_subtype_arg(d, target_discs)}", max_limit
+            w, d, f"{subtype_expr}, {key}{_target_subtype_arg(d, target_discs)}", max_limit
         )
         w.dedent()
 
@@ -1832,16 +1938,15 @@ class RouterGenerator:
         repo_var: str = "repo",
         pagination: ApiPagination | None = None,
     ) -> None:
-        """The shared list-handler body (sort + filter parse → repo.list). *subtype_expr*
-        is the Python literal threaded as the discriminator scope: ``None`` for the
-        polymorphic base, or a quoted ``@discriminatorValue`` for a per-subtype route."""
+        """The shared list-handler body. *subtype_expr* is the Python literal threaded as
+        the discriminator scope: ``None`` for the polymorphic base, or a quoted
+        ``@discriminatorValue`` for a per-subtype route."""
+        _write_list_query_parse(w)
         _write_list_limit(w, pagination)
-        w.line("actual_offset = offset if offset is not None else 0")
-        _write_sort_and_filter(w, fields_const, ops_const)
-        w.line("rows = ", call(f"{repo_var}.list", [
-            subtype_expr, "actual_limit", "actual_offset", "sort_clause", "predicates",
+        w.line("rows = ", call("repository_rows", [
+            repo_var, "query", "actual_limit", "actual_offset", "_legacy_args", subtype_expr,
         ]))
-        _write_with_count_return(w, f"{repo_var}.count({subtype_expr}, predicates)")
+        _write_with_count_return(w, f"repository_count({repo_var}, query, _legacy_args, {subtype_expr})")
 
     def _render_tph_router(
         self,
@@ -1961,11 +2066,11 @@ class RouterGenerator:
         )
         _use_writable_imports(
             w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports,
-            redacts=redact_as is not None,
+            redacts=redact_as is not None, pk_type=pk_type,
         )
         if policy_class is not None:
             _use_guard_imports(w, scope, policy_class)
-        use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), fields_const, ops_const))
+        use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), ops_const))
         # FR-036: each concrete subtype's CREATE + all-optional PATCH validation models
         # drive the field constraints run on the per-subtype POST / PATCH (sibling
         # modules). These are the wire-shaped validation models, NOT the read model.
@@ -1973,7 +2078,7 @@ class RouterGenerator:
             sub = st.entity.name
             use_import(w, import_line(scope.sibling(pkg_of(st.entity), sub), f"{sub}Create", f"{sub}Patch"))
         w.line(f'router = APIRouter(prefix="{api_prefix}/{plural}", tags=["{plural}"])')
-        _write_sort_type_and_tables(w, sort_field_nodes)
+        _write_sort_clause_type(w)
         w.gap()
         w.line("_REQUIRED_FIELDS: frozenset[str] = ", _py_set_literal(required_names, frozen=True))
         w.gap()
@@ -1994,7 +2099,7 @@ class RouterGenerator:
         if reject:
             _write_known_fields(w, hierarchy)
         _write_denied_const(w, denied_names)
-        _write_sort_parse_fn(w)
+        _write_list_support(w, hierarchy, ops_const, self._sorted_by(entity, sort_field_nodes))
         # Subtype-keyed repository Protocol (None == the polymorphic base).
         w.gap()
         w.open(f"class {repo_class}(Protocol):")
@@ -2006,6 +2111,7 @@ class RouterGenerator:
             "carries its OWN subtype's fields, and `find_by_id(None, id)` likewise. The",
             "route returns what this returns. ObjectManager's base read projects only the",
             "base's columns, so read a base row through its own subtype entity.",
+            *_LIST_QUERY_METHODS_DOC,
         )
         w.blank()
         w.text(f"""
@@ -2040,7 +2146,8 @@ class RouterGenerator:
 
         gp = _guard_params(policy_class)
         list_params = ["request: Request", _repo_param(repo_class), *gp, *_LIST_QUERY_PARAMS]
-        pk_arg = f"{pk_param}: {pk_type}"
+        pk_arg = _pk_path_param(pk_param, pk_type)
+        bits = _pk_bits(entity)
         dto_param = "dto: Annotated[dict[str, Any] | None, Depends(_json_body)]"
 
         # --- Per-subtype routes FIRST (literal segments match before /{id}). ---
@@ -2080,7 +2187,8 @@ class RouterGenerator:
 
             _open_def(w, f"get_{plural}_{sfx}", [pk_arg, _repo_param(repo_class), *gp], "Any", f"@router.get({item})")
             _write_guard_check(w, crud_permission(st.entity, "get") if guarded else None)
-            w.line(f'row = repo.find_by_id("{val}", {pk_param})')
+            key = _write_id_check(w, pk_param, pk_type, **bits)
+            w.line(f'row = repo.find_by_id("{val}", {key})')
             _write_not_found(w, "row is None")
             w.line("return render_wire(row, _WIRE)")
             w.dedent()
@@ -2090,6 +2198,7 @@ class RouterGenerator:
                 f"@router.patch({item})", f"@router.put({item})",
             )
             _write_guard_check(w, crud_permission(st.entity, "update") if guarded else None)
+            key = _write_id_check(w, pk_param, pk_type, **bits)
             _write_prelude(w, reject)
             denied_strip_tph(w)
             w.line(f'dto.pop("{plan.discriminator_field}", None)')
@@ -2105,7 +2214,7 @@ class RouterGenerator:
             update_autoset(w)
             frozen_strip_tph(w)
             w.open("try:")
-            w.line(f'saved = repo.update("{val}", {pk_param}, dto)')
+            w.line(f'saved = repo.update("{val}", {key}, dto)')
             w.dedent()
             _write_constraint_except(w, redact_as)
             _write_not_found(w, "saved is None")
@@ -2117,8 +2226,9 @@ class RouterGenerator:
                 f"@router.delete({item}, status_code=status.HTTP_204_NO_CONTENT)",
             )
             _write_guard_check(w, crud_permission(st.entity, "delete") if guarded else None)
+            key = _write_id_check(w, pk_param, pk_type, **bits)
             w.open("try:")
-            w.line(f'deleted = repo.delete("{val}", {pk_param})')
+            w.line(f'deleted = repo.delete("{val}", {key})')
             w.dedent()
             _write_constraint_except(w, redact_as)
             _write_not_found(w, "not deleted")
@@ -2144,6 +2254,7 @@ class RouterGenerator:
                     gated=True,
                     target_discs=m2m_target_discs[d.relation_name],
                     pagination=page,
+                    **bits,
                     **({"policy_class": policy_class, "permission": _m2m_permission(d)} if guarded else {}),
                 )
 
@@ -2154,7 +2265,8 @@ class RouterGenerator:
         w.dedent()
         _open_def(w, f"get_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Any", f'@router.get("/{{{pk_param}}}")')
         _write_guard_check(w, crud_permission(entity, "get") if guarded else None)
-        w.line(f"row = repo.find_by_id(None, {pk_param})")
+        key = _write_id_check(w, pk_param, pk_type, **bits)
+        w.line(f"row = repo.find_by_id(None, {key})")
         _write_not_found(w, "row is None")
         w.line("return render_wire(row, _WIRE)")
         w.dedent()
@@ -2175,6 +2287,7 @@ class RouterGenerator:
                 gated=False,
                 target_discs=m2m_target_discs[d.relation_name],
                 pagination=page,
+                **bits,
                 **({"policy_class": policy_class, "permission": _m2m_permission(d)} if guarded else {}),
             )
         return w.to_string()
@@ -2305,11 +2418,11 @@ class RouterGenerator:
         )
         _use_writable_imports(
             w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports,
-            redacts=redact_as is not None,
+            redacts=redact_as is not None, pk_type=pk_type,
         )
         if policy_class is not None:
             _use_guard_imports(w, scope, policy_class)
-        use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), fields_const, ops_const))
+        use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), ops_const))
         # FR-036: the generated CREATE + all-optional PATCH validation models drive the
         # field constraints run on POST / PATCH. These are the WIRE-shaped validation
         # models (auto-gen PK / @readOnly omitted from create; PK omitted from patch;
@@ -2320,7 +2433,7 @@ class RouterGenerator:
         w.line(f'router = APIRouter(prefix="{api_prefix}/{plural}", tags=["{plural}"])')
         # Sort allowlist + parse helper — per-entity, closed over the allowlist set so
         # callers don't need to thread the set through a runtime argument.
-        _write_sort_type_and_tables(w, sort_field_nodes)
+        _write_sort_clause_type(w)
         # FR-035 PATCH-2: an explicit null on a @required field (scalar or jsonb)
         # is a 400 — the update handler guards these before the repo call.
         w.gap()
@@ -2347,7 +2460,7 @@ class RouterGenerator:
             _write_known_fields(w, [entity])
         denied_names = _denied_names(entity)
         _write_denied_const(w, denied_names)
-        _write_sort_parse_fn(w)
+        _write_list_support(w, [entity], ops_const, self._sorted_by(entity, sort_field_nodes))
         self._emit_repository_protocol(w, repo_class, m2m, pk_type)
         self._emit_reverse_finders(w, entity)
         w.dedent()
@@ -2374,6 +2487,7 @@ class RouterGenerator:
             denied_strip=_denied_strip_step(denied_names),
             reject_unknown=reject,
             pagination=page,
+            **_pk_bits(entity),
         )
         for hname in ("list", "get", "create", "update", "delete"):
             self._emit_route_handler(
@@ -2398,6 +2512,7 @@ class RouterGenerator:
                 pk_type,
                 repo_class,
                 pagination=page,
+                **_pk_bits(entity),
                 **({"policy_class": policy_class, "permission": _m2m_permission(d)} if guarded else {}),
             )
         return w.to_string()
@@ -2537,26 +2652,27 @@ class RouterGenerator:
                 "invalid_format_envelope", "is_truthy_flag", "requested_format",
             ):
                 w.use(name, _runtime_module(EXPORT_RUNTIME_MODULE, scope))
-        for name in ("FilterPredicate", "parse_filter"):
-            w.use(name, _runtime_module("filter_parser", scope))
+        w.use("FilterPredicate", _runtime_module("filter_parser", scope))
+        _use_list_imports(w, scope, pk_type)
         if policy_class is not None:
             _use_guard_imports(w, scope, policy_class)
-        use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), fields_const, ops_const))
+        use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), ops_const))
         if export:
             use_import(w, import_line(scope.sibling(scope.pkg, f"{snake}_export"), "export_csv", "export_xml"))
             use_import(w, import_line(scope.root(EXPORT_WRITER_MODULE), "EXPORT_MAX_ROWS"))
         w.line(f'router = APIRouter(prefix="{api_prefix}/{plural}", tags=["{plural}"])')
-        _write_sort_type_and_tables(w, sort_field_nodes)
+        _write_sort_clause_type(w)
         w.gap()
         w.line("_DECIMAL_FIELDS: frozenset[str] = ", _py_set_literal(_decimal_field_names([entity]), frozen=True))
         _write_duration_fields(w, [entity], wire, scope)
         refuse_sent_secrets(f'"{short_name}"', [entity])
         _write_wire(w, [entity], wire, scope)
-        _write_sort_parse_fn(w)
+        _write_list_support(w, [entity], ops_const, self._sorted_by(entity, sort_field_nodes))
         w.gap()
         w.open(f"class {repo_class}(Protocol):")
         w.doc(
             "GENERATED — consumer implements with their preferred persistence layer.",
+            *_LIST_QUERY_METHODS_DOC,
             "",
             f"Read-only: a {noun} is not writable, so the seam offers no",
             "create / update / delete.",
@@ -2596,6 +2712,7 @@ class RouterGenerator:
             **({"report_max_rows": self.report_max_rows} if is_report else {}),
             **({"pagination": api.pagination} if not is_report and api.pagination else {}),
             **({"report_export": True} if export else {}),
+            **(_pk_bits(entity) if item_route else {}),
         )
         for hname in ("list", "get") if item_route else ("list",):
             self._emit_route_handler(
@@ -2658,16 +2775,20 @@ def render_router(
     object_index: dict[str, MetaObject] | None = None,
     column_naming: str = DEFAULT_COLUMN_NAMING,
     api_prefix: str = DEFAULT_API_PREFIX,
+    *,
+    sort: str = SORT_ALL_SCALARS,
 ) -> str | None:
     """Module-level back-compat wrapper. Delegates to a default
     :class:`RouterGenerator` instance so existing callers (and tests) are
     unaffected. Subclass :class:`RouterGenerator` to customize."""
-    return RouterGenerator().render_router(
+    return RouterGenerator(sort=sort).render_router(
         entity, object_index, column_naming, api_prefix=api_prefix
     )
 
 
-def router_generator(report_max_rows: int = DEFAULT_REPORT_MAX_ROWS) -> Generator:
+def router_generator(
+    report_max_rows: int = DEFAULT_REPORT_MAX_ROWS, sort: str = SORT_ALL_SCALARS
+) -> Generator:
     """Generator factory: one ``<entity_snake>_router.py`` per routed object —
     full CRUD for a writable source, read-only for a view-backed one. *report_max_rows*
     is the row cap of a served report's list route (default 10000).
@@ -2675,4 +2796,4 @@ def router_generator(report_max_rows: int = DEFAULT_REPORT_MAX_ROWS) -> Generato
     Returns a :class:`RouterGenerator` (subclassable extension seam). Skips objects
     without a ``source.rdb`` child and the non-collection read-only kinds
     (storedProc / tableFunction)."""
-    return RouterGenerator(report_max_rows)
+    return RouterGenerator(report_max_rows, sort)

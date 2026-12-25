@@ -252,7 +252,7 @@ def test_base_declared_m2m_mounted_at_base_path_with_no_subtype_gate() -> None:
     assert '@router.get("/{auth_id}/tags")' in out
     assert one_line(
         "def list_auth_tags(\n"
-        "    auth_id: int,\n"
+        "    auth_id: str,\n"
         "    repo: Annotated[AuthRepository, Depends(get_repository)],\n"
         "    limit: str | None = Query(None),\n"
         "    offset: str | None = Query(None),\n"
@@ -335,7 +335,7 @@ def test_priority_tickets_target_discriminator_independent_of_source_gate() -> N
     assert '@router.get("/{auth_id}/priorityTickets")' in out
     assert one_line(
         "def list_auth_priorityTickets(\n"
-        "    auth_id: int,\n"
+        "    auth_id: str,\n"
         "    repo: Annotated[AuthRepository, Depends(get_repository)],\n"
         "    limit: str | None = Query(None),\n"
         "    offset: str | None = Query(None),\n"
