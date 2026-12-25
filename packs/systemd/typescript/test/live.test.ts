@@ -169,12 +169,63 @@ live("a server: a SQLite file and a volume get a directory and a backup timer, t
   ok(provision("media"));
   expect(files(...kept)).toBe(before);
 
-  // The timer's service backs up what the app wrote.
-  ok(inHost("runuser -u beacon -- sqlite3 /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3 'CREATE TABLE entries (n int); INSERT INTO entries VALUES (42);'"));
+  // With no `user` setting the directory is root's, and an operator hands it to the app's account.
+  const hostScript = join(repo, `${SERVER}/ledger/host.sh`);
+  const withUser = readFileSync(hostScript, "utf8");
+  expect(withUser).toContain(" OWNER=beacon");
+  writeFileSync(hostScript, withUser.replace(" OWNER=beacon", " OWNER=''"));
+  ok(inHost("rm -rf /opt/apps/beacon-production-ledger/data"));
+  ok(provision("ledger"));
+  expect(ok(inHost("stat -c %U /opt/apps/beacon-production-ledger/data"))).toBe("root");
+  ok(inHost("chown beacon: /opt/apps/beacon-production-ledger/data"));
+
+  // The timer's service backs up what the app wrote, in write-ahead mode, as the database file's owner.
+  expect(ok(inHost("runuser -u beacon -- sqlite3 /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3 'PRAGMA journal_mode=WAL; CREATE TABLE entries (n int); INSERT INTO entries VALUES (42);'"))).toBe("wal");
   ok(inHost("echo a-photo > /opt/apps/beacon-production-media/data/photo.jpg"));
-  ok(inHost("systemctl start beacon-production-ledger-backup.service beacon-production-media-backup.service"));
+  try {
+    ok(inHost("install -o beacon -m 600 /dev/null /run/sqlite3-user && printf '#!/bin/sh\\nid -un > /run/sqlite3-user\\nexec /usr/bin/sqlite3 \"$@\"\\n' > /usr/local/bin/sqlite3 && chmod 755 /usr/local/bin/sqlite3"));
+    ok(inHost("systemctl start beacon-production-ledger-backup.service beacon-production-media-backup.service"));
+    expect(ok(inHost("cat /run/sqlite3-user"))).toBe("beacon");
+    ok(inHost("chown root /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3 && bash /opt/apps/beacon-production-ledger/backup.sh rootowned"));
+    expect(ok(inHost("cat /run/sqlite3-user"))).toBe("root");
+    const nameless = inHost("chown 54321 /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3 && bash /opt/apps/beacon-production-ledger/backup.sh nameless");
+    expect(nameless.status).toBe(1);
+    expect(nameless.out).toContain("belongs to user id 54321, which has no name on this host");
+    ok(inHost("chown beacon /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3"));
+  } finally {
+    inHost("rm -f /usr/local/bin/sqlite3 /run/sqlite3-user");
+  }
   expect(ok(inHost("sqlite3 /opt/apps/beacon-production-ledger/backups/beacon_ledger.sqlite3-*-scheduled 'SELECT n FROM entries'"))).toBe("42");
+  expect(ok(inHost("stat -c '%U %a' /opt/apps/beacon-production-ledger/backups/beacon_ledger.sqlite3-*-scheduled"))).toBe("root 600");
+  expect(ok(inHost("find /opt/apps/beacon-production-ledger -maxdepth 1 -name '.backup.*'"))).toBe("");
   expect(ok(inHost("tar -tzf /opt/apps/beacon-production-media/backups/data-*-scheduled.tar.gz"))).toContain("./photo.jpg");
+  // The app writes again after the backup, including while holding a WAL connection open.
+  expect(ok(inHost("runuser -u beacon -- sqlite3 /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3 'INSERT INTO entries VALUES (43); SELECT n FROM entries ORDER BY n;'"))).toBe("42\n43");
+  ok(
+    inHost(String.raw`python3 -c '
+import os, pwd, subprocess
+db = "/opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3"
+pw = pwd.getpwnam("beacon")
+p = subprocess.Popen(
+  ["runuser", "-u", "beacon", "--", "python3", "-c",
+   "import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute(\"PRAGMA wal_autocheckpoint=0\"); c.execute(\"INSERT INTO entries VALUES (44)\"); c.commit(); print(\"ready\", flush=True); sys.stdin.readline(); c.execute(\"INSERT INTO entries VALUES (45)\"); c.commit(); c.close()",
+   db],
+  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+)
+try:
+  assert p.stdout.readline().strip() == "ready"
+  subprocess.run(["bash", "/opt/apps/beacon-production-ledger/backup.sh", "livewal"], check=True)
+  owners = {os.stat(os.path.join(os.path.dirname(db), f)).st_uid for f in os.listdir(os.path.dirname(db))}
+  assert owners == {pw.pw_uid}, owners
+  p.stdin.write("go\n"); p.stdin.flush()
+  assert p.wait() == 0
+finally:
+  if p.poll() is None: p.kill(); p.wait()
+'`),
+  );
+  expect(ok(inHost("runuser -u beacon -- sqlite3 /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3 'SELECT n FROM entries ORDER BY n;'"))).toBe("42\n43\n44\n45");
+  expect(ok(inHost("sqlite3 /opt/apps/beacon-production-ledger/backups/beacon_ledger.sqlite3-*-livewal 'SELECT n FROM entries ORDER BY n'"))).toBe("42\n43\n44");
+  expect(ok(inHost("stat -c '%U %a' /opt/apps/beacon-production-ledger/backups/beacon_ledger.sqlite3-*-livewal"))).toBe("root 600");
   // Only root reads them, and the newest three are kept.
   expect(ok(inHost("stat -c %a /opt/apps/beacon-production-ledger/backups"))).toBe("700");
   // Labelled in falling order, so that names from the same second sort against the order they were made in.

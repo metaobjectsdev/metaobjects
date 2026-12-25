@@ -101,6 +101,7 @@ files() {
     chown "$OWNER:" "$dir/data"
   fi
   [ "$KIND" != sqlite ] || command -v sqlite3 >/dev/null || stop "the host has no sqlite3, which backs the file up"
+  [ "$KIND" != sqlite ] || [ "$SCOPE" != system ] || command -v runuser >/dev/null || stop "the host has no runuser"
   mkdir -p "$units"
   changed=""
   for unit in "$here/units"/*; do put "$unit" 644 "$units/${unit##*/}"; done

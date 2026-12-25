@@ -27,7 +27,7 @@ Run a job with `docker compose run --rm <job>`.
 - `deploy.sh` and `build.sh` refuse a checkout with uncommitted changes, and `deploy.sh` an image built from one. No setting allows it.
 - `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `LEDGER_SETTLEMENT_EXPORT_IMAGE=$(sh ../../../../stamp.sh pin --check production "${LEDGER_SETTLEMENT_EXPORT_IMAGE:?}") docker compose run --rm settlement-export`.
 
-To see the record of each running container:
+To see the record of each container, running or stopped:
 
 ```bash
 sh ../../../../stamp.sh show compose ledger-production-dc-frankfurt

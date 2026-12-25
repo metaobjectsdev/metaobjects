@@ -125,7 +125,7 @@ systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.
   generated README say so. Write migrations the previous release can run on.
 - **Every release says what it is.** `release.env` holds the project, app, environment, version, git
   commit and repository, and each process has them in its environment. It also holds the deployment and when
-  `deploy.sh` last started the release, which `control.sh status` prints. An image with no revision
+  `deploy.sh` last deployed this release, which `control.sh status` prints. An image with no revision
   label is refused. `build-info.json` beside it is [the record](../delivery/README.md#the-record-of-what-is-deployed):
   the system, app, deployment and owner, the repository, commit, version, commit time (`created`) and model hash. Each app's README has the
   command that shows it for the running release, which copies nothing to the host:
@@ -204,7 +204,8 @@ which may serve other apps' databases; the shared cluster is the case it is buil
   migrated. The README says how to restore with `pg_restore`.
 - **A SQLite file or a volume gets a directory and a backup timer.** `provision.sh` creates `data/`
   (owned by `user` on system units) and `backups/`, installs the timer and starts it. A SQLite file is
-  backed up with SQLite's own `.backup`, safe while it is in use; a volume as a tar archive. The model
+  backed up with SQLite's own `.backup`, safe while it is in use, and on system units as the account that
+  owns the file, so that what SQLite leaves beside it stays the app's; a volume as a tar archive. The model
   does not say which app uses a volume or where a file is, so its path is given to the app by hand, as
   `unexpressed.md` says.
 

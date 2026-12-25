@@ -26,7 +26,7 @@ Run a job with `docker compose run --rm <job>`.
   A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
 - `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `TIDES_SWEEP_IMAGE=$(sh ../../../../stamp.sh pin --check test "registry.harbour.example/tides/sweep:${TIDES_SWEEP_TAG:?}") docker compose run --rm sweep`.
 
-To see the record of each running container:
+To see the record of each container, running or stopped:
 
 ```bash
 sh ../../../../stamp.sh show compose tides-trial-harbour-01

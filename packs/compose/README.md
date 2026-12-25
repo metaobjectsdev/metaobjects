@@ -172,7 +172,7 @@ makes Compose recreate the app's container.
 **The record is in labels.** Every service says what it is (`dev.metaobjects.system`, `.app`, `.environment`,
 `.deployment`, `.managed-by`), written in the file. The image says what it was built from: `build.sh` gives it
 the standard `org.opencontainers.image.source`, `.revision`, `.version` and `.created`, and
-`dev.metaobjects.model`. To see both for each running container:
+`dev.metaobjects.model`. To see both for each container, running or stopped:
 
 ```
 $ sh deploy/stamp.sh show compose tides-production-harbour-01

@@ -27,7 +27,7 @@ Run a job with `docker compose run --rm <job>`.
 - `deploy.sh` and `build.sh` refuse a checkout with uncommitted changes, and `deploy.sh` an image built from one. No setting allows it.
 - `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `TIDES_SWEEP_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.harbour.example/tides/sweep:2.1.0") docker compose run --rm sweep`.
 
-To see the record of each running container:
+To see the record of each container, running or stopped:
 
 ```bash
 sh ../../../../stamp.sh show compose tides-production-harbour-01

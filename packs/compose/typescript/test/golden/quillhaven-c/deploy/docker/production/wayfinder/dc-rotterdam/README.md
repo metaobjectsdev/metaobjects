@@ -27,7 +27,7 @@ Run a job with `docker compose run --rm <job>`.
 - `deploy.sh` and `build.sh` refuse a checkout with uncommitted changes, and `deploy.sh` an image built from one. No setting allows it.
 - `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `WAYFINDER_NIGHTLY_SOLVE_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.corvid.example/wayfinder/solver:4.2.0") docker compose run --rm nightly-solve`.
 
-To see the record of each running container:
+To see the record of each container, running or stopped:
 
 ```bash
 sh ../../../../stamp.sh show compose wayfinder-production-dc-rotterdam

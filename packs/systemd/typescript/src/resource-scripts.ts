@@ -128,6 +128,7 @@ files() {
     chown "$OWNER:" "$dir/${DATA_DIR}"
   fi
   [ "$KIND" != sqlite ] || command -v sqlite3 >/dev/null || stop "the host has no sqlite3, which backs the file up"
+  [ "$KIND" != sqlite ] || [ "$SCOPE" != system ] || command -v runuser >/dev/null || stop "the host has no runuser"
   mkdir -p "$units"
   changed=""
   for unit in "$here/units"/*; do put "$unit" 644 "$units/\${unit##*/}"; done
@@ -159,7 +160,8 @@ umask 077
 mkdir -p "$here/${BACKUPS_DIR}"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 out=""
-trap '[ -z "$out" ] || rm -f "$out.partial"' EXIT
+stage=""
+trap '[ -z "$out" ] || rm -f "$out.partial"; [ -z "$stage" ] || rm -rf "$stage"' EXIT
 case "$KIND" in
   postgres)
     out="$here/${BACKUPS_DIR}/$DATABASE-$stamp-$label.dump"
@@ -175,7 +177,27 @@ case "$KIND" in
       exit 0
     fi
     out="$here/${BACKUPS_DIR}/$FILE-$stamp-$label"
-    sqlite3 "$here/${DATA_DIR}/$FILE" ".backup '$out.partial'"
+    uid=0
+    [ "$SCOPE" != system ] || uid="$(stat -L -c %u "$here/${DATA_DIR}/$FILE")"
+    if [ "$uid" != 0 ]; then
+      if ! owner="$(id -nu "$uid" 2>/dev/null)"; then
+        printf '%s: %s belongs to user id %s, which has no name on this host\n' "$NAME" "$here/${DATA_DIR}/$FILE" "$uid" >&2
+        exit 1
+      fi
+      stage="$(mktemp -d "$here/.backup.XXXXXX")"
+      chown "$owner:" "$stage"
+      runuser -u "$owner" -- sqlite3 "$here/${DATA_DIR}/$FILE" ".backup '$stage/backup'"
+      chown 0:0 "$stage"
+      if [ -L "$stage/backup" ] || [ ! -f "$stage/backup" ]; then
+        printf '%s: backup did not write a regular file\n' "$NAME" >&2
+        exit 1
+      fi
+      cat "$stage/backup" > "$out.partial"
+      rm -rf "$stage"
+      stage=""
+    else
+      sqlite3 "$here/${DATA_DIR}/$FILE" ".backup '$out.partial'"
+    fi
     ;;
   volume)
     out="$here/${BACKUPS_DIR}/${DATA_DIR}-$stamp-$label.tar.gz"
