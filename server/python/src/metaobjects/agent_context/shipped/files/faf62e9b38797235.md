@@ -281,7 +281,7 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   `operation.command` with `@permission` whose body filters by the actor.
 - *Layers: api, service.* **Credentials on the wire and secrets in code** — hunt password or credential fields
   returned by an API, accepted on create/update, or filtered/sorted in project code (generated
-  routes exclude `view.password` fields automatically), and hunt secret values stored in code,
+  routes exclude `@secret` fields automatically), and hunt secret values stored in code,
   settings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.
 - *Layers: api, capability, service.* **Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or
   route-inventory coverage on guarded generated routes: the `security-tests` generator derives

@@ -305,6 +305,6 @@ refusal), and then runs your body. Never type a permission check into a handler.
 
 Derived CRUD checks the coarse `<package>.<Entity>.<verb>` permission under
 `api.guard: required` (not row ownership), so the filter is what keeps the owned rows
-unreachable. Credential fields marked `view.password` are already excluded
+unreachable. Credential fields marked `@secret` are already excluded
 from generated reads and writes. A non-API response (an HTML page, SSE) may be hand-written,
 and asks the same policy.
