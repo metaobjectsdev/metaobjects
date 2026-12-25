@@ -5,7 +5,7 @@
 Description=lighthouse::Beacon.ledger, backup schedule (Production)
 
 [Timer]
-# "30 2 * * *", in UTC (the settings' backup).
+# "30 2 * * *", in UTC (the settings' backupSchedule).
 OnCalendar=*-*-* 02:30:00 UTC
 
 [Install]

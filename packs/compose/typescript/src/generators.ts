@@ -5,7 +5,7 @@ import { projectDirFrom } from "@metaobjectsdev/pack-delivery";
 import { DEFAULT_METAOBJECTS_DIR, loadSettings, type Settings } from "@metaobjectsdev/sdk";
 import { join } from "node:path";
 import { composeTree } from "./compose.js";
-import { SETTINGS_INPUT } from "./constants.js";
+import { COMPOSE_SETTINGS_KEYS, SETTINGS_INPUT } from "./constants.js";
 
 export interface ComposeGeneratorOptions {
   /** The directory the tree is written under, relative to the output directory. Default: none. */
@@ -27,6 +27,7 @@ export function composeFiles(options: ComposeGeneratorOptions = {}): Generator {
   return {
     name: "compose",
     inputs: [SETTINGS_INPUT],
+    settingsKeys: COMPOSE_SETTINGS_KEYS,
     async generate(ctx) {
       const settings = await load(ctx);
       if (settings === undefined) return [];

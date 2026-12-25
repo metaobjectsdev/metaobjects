@@ -5,7 +5,7 @@ import { projectDirFrom } from "@metaobjectsdev/pack-delivery";
 import { DEFAULT_METAOBJECTS_DIR, loadSettings, type Settings } from "@metaobjectsdev/sdk";
 import { join } from "node:path";
 import { systemdTree } from "./systemd.js";
-import { SETTINGS_INPUT } from "./constants.js";
+import { SETTINGS_INPUT, SYSTEMD_SETTINGS_KEYS } from "./constants.js";
 
 export interface SystemdGeneratorOptions {
   /** The directory the tree is written under, relative to the output directory. Default: none. */
@@ -28,6 +28,7 @@ export function systemdFiles(options: SystemdGeneratorOptions = {}): Generator {
   return {
     name: "systemd",
     inputs: [SETTINGS_INPUT],
+    settingsKeys: SYSTEMD_SETTINGS_KEYS,
     async generate(ctx) {
       const settings = await load(ctx);
       if (settings === undefined) return [];

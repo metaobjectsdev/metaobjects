@@ -42,6 +42,7 @@ import {
   type NamesContract,
   nodeAddress,
   ownerOf,
+  publicPaths,
   readBuild,
   readProcesses,
   snapshotStep,
@@ -317,7 +318,12 @@ function apps(
 
     const name = `${kebab(system.name)}-${kebab(environment.name)}-${kebab(node.name)}`;
     const addresses = settings.data.environments?.[environment.name]?.addresses;
-    const read = appVariables(settings, environment, node, variables.get(nodeAddress(node)) ?? []);
+    const provisions = new Map(
+      estate.resources
+        .filter((k) => k.environment === environment && k.target === host.target && k.provision !== undefined)
+        .map((k) => [nodeAddress(k.resource), k.provision!.node.name] as const),
+    );
+    const read = appVariables(settings, environment, node, variables.get(nodeAddress(node)) ?? [], { provisions });
     const fixed: { name: string; value: string }[] = [];
     const supplied: NameVariable[] = [];
     const backups: HostResource[] = [];
@@ -325,7 +331,7 @@ function apps(
       const address = v.output === OUTPUT_ADDRESS ? addresses?.[v.of] : undefined;
       // A database in the cluster on this host is reached on the loopback address, at the cluster's port.
       const cluster = clusterOf(resources, v.of, environment, host.target);
-      if (cluster !== undefined && migrate !== undefined && !backups.includes(cluster)) backups.push(cluster);
+      if (cluster !== undefined && cluster.backupDays > 0 && migrate !== undefined && !backups.includes(cluster)) backups.push(cluster);
       const local = cluster === undefined ? undefined : v.output === OUTPUT_HOST ? LOOPBACK : v.output === OUTPUT_PORT ? String(cluster.port) : undefined;
       const value = v.secret === true ? undefined : (v.value ?? local ?? (typeof address === "string" ? address : undefined));
       if (value !== undefined) fixed.push({ name: v.name, value });
@@ -336,6 +342,8 @@ function apps(
     if (migrate === undefined && usesDatabase) fact(`has no ${APP_SETTING_MIGRATE} setting, so a deployment migrates nothing for it. Where it owns a schema, set environments.${environment.name}.apps.${nodeAddress(node)}.${APP_SETTING_MIGRATE} to the command that migrates it, or migrate by hand before deploying.`);
     if (supplied.length > 0) fact(`reads ${supplied.map((v) => v.name).join(", ")} from ${ENV_FILE} on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.`);
     if (node.attr(APP_ATTR_PUBLIC) === true) fact("is public, and nothing here gives it a public address or a certificate. Point a reverse proxy or a tunnel at its port by hand.");
+    const routePaths = publicPaths(settings, environment, node);
+    if (routePaths.length > 0) fact(`has route paths (${routePaths.join(", ")}) in the settings: nothing here runs a reverse proxy, so configure path routing on the proxy by hand.`);
     if (!job) {
       for (const p of runnable) {
         if (p.healthPath === undefined || p.port === undefined) {
@@ -406,7 +414,7 @@ function checkClashes(all: readonly App[], resources: readonly HostResource[], p
   // An app's units and directory share its name; a resource's directory has its name, and its backup units add -backup.
   const named = [
     ...all.map((a) => ({ x: a as App | HostResource, names: [a.name, ...a.units.slice(1).map((u) => u.name)] })),
-    ...resources.map((r) => ({ x: r as App | HostResource, names: [r.name, ...(r.kind === "postgres" ? [] : [`${r.name}-backup`])] })),
+    ...resources.map((r) => ({ x: r as App | HostResource, names: [r.name, ...(r.kind === "postgres" || r.backupDays === 0 ? [] : [`${r.name}-backup`])] })),
   ];
   for (const { x, names } of named) {
     for (const unit of names) {

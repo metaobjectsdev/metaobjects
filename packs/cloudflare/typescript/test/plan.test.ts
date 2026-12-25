@@ -1,6 +1,6 @@
 // What the plan refuses, all at once, and what it reads from where.
 import { describe, expect, test } from "bun:test";
-import { CloudflareError, cloudflareSites, cloudflareTree } from "../src/index.js";
+import { CloudflareError, cloudflareFiles, cloudflareSites, cloudflareTree } from "../src/index.js";
 import { load, settingsFrom, settingsOf, yamlOf, type Estate } from "./estates.js";
 
 type Json = Record<string, any>;
@@ -221,5 +221,48 @@ describe("Access applications, from a service that is not public and has a host 
         s.environments.Production.apps["gatehouse::Desk.admin"].workersDev = false;
       }),
     ).toEqual([]);
+  });
+});
+
+describe("existing resources, physical names, backups and settingsKeys", () => {
+  test("two environments get two R2 bucket names via resources.<res>.name, and existing D1 requires databaseId", async () => {
+    const settings = await edited("waypost", (s) => {
+      s.environments.Production.resources = { "waypost::Trips.photos": { name: "waypost-prod-photos", provision: "existing" } };
+      s.environments.Staging.apps["waypost::Trips.api"] = { name: "trips-staging", main: "dist/worker.js", compatibilityDate: "2026-07-01" };
+      s.environments.Staging.resources = { "waypost::Trips.photos": { name: "waypost-staging-photos" } };
+    });
+    const sites = cloudflareSites(await load("waypost"), settings);
+    const trips = sites.find((s) => s.slug === "trips-api")!;
+    const prod = trips.environments.find((e) => e.name === "production")!;
+    expect(prod.bindings.find((b) => b.kind === "r2")).toMatchObject({ bucket: "waypost-prod-photos" });
+    expect(prod.facts.some((f) => f.includes('provision: "existing"'))).toBe(true);
+
+    // Existing D1 without databaseId is refused so wrangler cannot silently create a new database.
+    const missingId = await problems("quizbowl", (s) => {
+      delete s.environments.Staging.provisions["quiz-db-staging"].databaseId;
+      s.environments.Staging.provisions["quiz-db-staging"].provision = "existing";
+    });
+    expect(missingId.some((m) => m.includes("ERR_CLOUDFLARE_SETTING") && m.includes('provision: "existing"') && m.includes("databaseId"))).toBe(true);
+
+    // Existing D1 with databaseId binds cleanly and notes it is existing.
+    const existingD1 = await edited("quizbowl", (s) => {
+      s.environments.Production.provisions["quiz-db-production"].provision = "existing";
+      s.environments.Production.provisions["quiz-db-production"].name = "quiz-prod-existing";
+      s.environments.Production.provisions["quiz-db-production"].backupDays = 14;
+    });
+    const qSites = cloudflareSites(await load("quizbowl"), existingD1);
+    const qProd = qSites[0]!.environments.find((e) => e.name === "production")!;
+    expect(qProd.bindings.find((b) => b.kind === "d1")).toMatchObject({ databaseName: "quiz-prod-existing" });
+    expect(qProd.facts.some((f) => f.includes('provision: "existing"'))).toBe(true);
+    expect(qProd.facts.some((f) => f.includes("`backupDays` 14"))).toBe(true);
+  });
+
+  test("cloudflareFiles declares its settingsKeys", () => {
+    const keys = cloudflareFiles().settingsKeys;
+    expect(keys?.emitter).toBe("wrangler");
+    expect(keys?.target).toContain("accountId");
+    expect(keys?.app).toContain("compatibilityDate");
+    expect(keys?.resource).toContain("provision");
+    expect(keys?.resource).toContain("name");
   });
 });

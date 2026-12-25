@@ -465,7 +465,11 @@ function write(p: Plan, roleNames: ReadonlyMap<MetaData, string>): string {
  * (ERR_PROVISION_NAME_TOO_LONG); each lists every case. A script with a `maintain: true` grant
  * refuses a server older than 17 itself (ERR_PRODUCT_CANNOT), before it changes anything.
  */
-export function provisioningSql(root: MetaRoot, contract: NamesContract = namesContract(root)): ProvisioningScript[] {
+export function provisioningSql(
+  root: MetaRoot,
+  contract: NamesContract = namesContract(root),
+  databaseNames?: ReadonlyMap<string, string>,
+): ProvisioningScript[] {
   const problems: ProvisioningProblem[] = [];
   const report = (code: string, message: string): void => {
     problems.push({ code, message });
@@ -485,7 +489,9 @@ export function provisioningSql(root: MetaRoot, contract: NamesContract = namesC
     for (const resource of system.children().filter((c) => c.type === TYPE_RESOURCE && c.subType === RESOURCE_SUBTYPE_RDB)) {
       const names = contractResources.get(nodeAddress(resource));
       if (names?.database === undefined) continue;
-      plans.push(plan(root, system, resource, names, report));
+      const override = databaseNames?.get(nodeAddress(resource));
+      const effectiveNames = override !== undefined && override.trim() !== "" ? { ...names, database: override } : names;
+      plans.push(plan(root, system, resource, effectiveNames, report));
     }
   }
 

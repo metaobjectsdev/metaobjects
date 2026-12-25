@@ -54,6 +54,7 @@ import {
   identityLabels,
   imageDigest,
   imageName,
+  isExistingResource,
   keyVariable,
   PASSWORD_OUTPUT,
   namesContract,
@@ -62,6 +63,7 @@ import {
   nodeAddress,
   ownerOf,
   provisioningSql,
+  publicPaths,
   readBuild,
   readProcesses,
   RESTART_ALWAYS,
@@ -90,6 +92,9 @@ import {
   type SnapshotStep,
 } from "@metaobjectsdev/pack-delivery";
 import {
+  SETTING_BACKUP_DAYS,
+  SETTING_BACKUP_SCHEDULE,
+  SETTING_RESOURCE_NAME,
   resolveAdoptedStore,
   resolveCredentialStore,
   resolveApp,
@@ -100,6 +105,7 @@ import {
   type Settings,
 } from "@metaobjectsdev/sdk";
 import {
+  APP_SETTING_REPLICAS,
   CHECKOUT_VARIABLES,
   COMPOSE_EMITTER,
   COMPOSE_PACKAGE,
@@ -113,6 +119,7 @@ import {
   POSTGRES_PORT,
   PRODUCT_POSTGRES,
   PRODUCT_VALKEY,
+  STORE_ENV_FILE,
   VALKEY_PORT,
   SETTINGS_INPUT,
   STEADY_SECONDS,
@@ -143,7 +150,6 @@ export class ComposeError extends Error {
 const LIFESPAN_EPHEMERAL: Lifespan = "ephemeral";
 const PURPOSE_TEST: Purpose = "test";
 const PURPOSE_PRODUCTION: Purpose = "production";
-const STORE_ENV_FILE = "env-file";
 const OUTPUT_HOST = "host";
 const OUTPUT_PORT = "port";
 const OUTPUT_ADDRESS = "address";
@@ -173,6 +179,7 @@ type Run =
   | { readonly kind: "postgres"; readonly version?: string }
   | { readonly kind: "valkey"; readonly version?: string }
   | { readonly kind: "volume" }
+  | { readonly kind: "existing" }
   | { readonly kind: "elsewhere"; readonly why: string };
 
 interface Resource {
@@ -181,6 +188,8 @@ interface Resource {
   readonly names: NameResource | undefined;
   readonly service: string;
   readonly run: Run;
+  readonly values: ReadonlyMap<string, { readonly value: unknown }>;
+  readonly physicalName?: string;
 }
 
 interface App {
@@ -243,9 +252,11 @@ function needKey(p: Project, key: string, source: KeySource, usedBy: string, cre
   return need(p, keyVariable(key), usedBy, { key: { key, source, ...(credential !== undefined ? { credential } : {}) } });
 }
 
-function runOf(kept: ResourceOnTarget, settings: Settings): Run {
+function resolveResourcePlan(
+  kept: ResourceOnTarget,
+  settings: Settings,
+): { readonly run: Run; readonly values: ReadonlyMap<string, { readonly value: unknown }>; readonly physicalName?: string } {
   const kind = kept.resource.subType;
-  if (kind === RESOURCE_SUBTYPE_VOLUME) return { kind: "volume" };
   const env = envRef(kept.environment);
   const values = resolveResource(settings, {
     kind,
@@ -254,6 +265,11 @@ function runOf(kept: ResourceOnTarget, settings: Settings): Run {
     ...(env !== undefined ? { environment: env } : {}),
     ...(kept.provision !== undefined ? { provision: kept.provision.node.name } : {}),
   }).values;
+  const rawName = values.get(SETTING_RESOURCE_NAME)?.value;
+  const physicalName = typeof rawName === "string" && rawName.trim() !== "" ? rawName : undefined;
+  const extra = physicalName === undefined ? {} : { physicalName };
+  if (isExistingResource(values)) return { run: { kind: "existing" }, values, ...extra };
+  if (kind === RESOURCE_SUBTYPE_VOLUME) return { run: { kind: "volume" }, values, ...extra };
   const product = values.get("product")?.value;
   const v = settingValue(values, "version");
   const version = v !== undefined ? String(v) : undefined;
@@ -261,13 +277,17 @@ function runOf(kept: ResourceOnTarget, settings: Settings): Run {
   if (kind === RESOURCE_SUBTYPE_RDB && product === PRODUCT_POSTGRES) {
     const major = version === undefined ? undefined : Number.parseInt(version, 10);
     if (major !== undefined && major < POSTGRES_SINCE) {
-      return { kind: "elsewhere", why: `provision.sh sets passwords with psql's \\getenv, which PostgreSQL ${POSTGRES_SINCE} added, and the settings give version ${version}` };
+      return {
+        run: { kind: "elsewhere", why: `provision.sh sets passwords with psql's \\getenv, which PostgreSQL ${POSTGRES_SINCE} added, and the settings give version ${version}` },
+        values,
+        ...extra,
+      };
     }
-    return { kind: "postgres", ...at };
+    return { run: { kind: "postgres", ...at }, values, ...extra };
   }
-  if (kind === RESOURCE_SUBTYPE_KEY_VALUE && product === PRODUCT_VALKEY) return { kind: "valkey", ...at };
-  if (typeof product !== "string") return { kind: "elsewhere", why: "the settings name no product for it (meta verify reports ERR_PRODUCT_UNSET)" };
-  return { kind: "elsewhere", why: `this pack starts no resource.${kind} on ${product} yet` };
+  if (kind === RESOURCE_SUBTYPE_KEY_VALUE && product === PRODUCT_VALKEY) return { run: { kind: "valkey", ...at }, values, ...extra };
+  if (typeof product !== "string") return { run: { kind: "elsewhere", why: "the settings name no product for it (meta verify reports ERR_PRODUCT_UNSET)" }, values, ...extra };
+  return { run: { kind: "elsewhere", why: `this pack starts no resource.${kind} on ${product} yet` }, values, ...extra };
 }
 
 const ephemeral = (p: Project): boolean => stringAttr(p.environment, ENVIRONMENT_ATTR_LIFESPAN) === LIFESPAN_EPHEMERAL;
@@ -281,7 +301,7 @@ const isJob = (a: App): boolean => a.node.subType === APP_SUBTYPE_JOB;
 
 /** How many copies of each of an app's services run. */
 function copiesOf(a: App): number {
-  const replicas = settingValue(a.values, "replicas");
+  const replicas = settingValue(a.values, APP_SETTING_REPLICAS);
   return typeof replicas === "number" ? replicas : 1;
 }
 
@@ -369,7 +389,8 @@ function projects(settings: Settings, estate: EstateTargets, contract: NamesCont
     if (!composeTargets.has(kept.target)) continue;
     const p = projectOf(kept.environment, kept.resource.parent!, kept.target);
     const names = resourceNames.get(nodeAddress(kept.resource));
-    p.resources.push({ node: kept.resource, kept, names, service: kebab(kept.resource.name), run: runOf(kept, settings) });
+    const plan = resolveResourcePlan(kept, settings);
+    p.resources.push({ node: kept.resource, kept, names, service: kebab(kept.resource.name), ...plan });
   }
   for (const placed of estate.apps) {
     if (!composeTargets.has(placed.target)) continue;
@@ -497,7 +518,7 @@ function resourceService(p: Project, r: Resource, stack: Stack, lines: string[],
     const version = r.run.version;
     lines.push(
       "",
-      `  # resource.rdb ${local(r.node)} (database ${r.names?.database ?? "?"}), ${PRODUCT_POSTGRES}${version !== undefined ? ` ${version}` : ""}.`,
+      `  # resource.rdb ${local(r.node)} (database ${r.physicalName ?? r.names?.database ?? "?"}), ${PRODUCT_POSTGRES}${version !== undefined ? ` ${version}` : ""}.`,
       "  # provision.sh creates its roles, database, schemas and grants from the model, and sets each login's password.",
       `  ${r.service}:`,
       `    image: ${yamlString(version !== undefined ? `postgres:${version}` : "postgres")}`,
@@ -571,7 +592,13 @@ function variableValue(p: Project, app: App, v: NameVariable, byAddress: Readonl
   const ofNode = r?.node;
   const owner = ofNode !== undefined ? ofNode.parent!.name : p.system.name;
   const subject = ofNode !== undefined ? ofNode.name : v.name;
-  const holds = `the ${v.output} of ${v.of}, which ${r !== undefined ? "this pack does not start" : "this project does not run"}`;
+  const holds = `the ${v.output} of ${v.of}, which ${
+    r !== undefined
+      ? r.run.kind === "existing"
+        ? 'already exists (provision: "existing")'
+        : "this pack does not start"
+      : "this project does not run"
+  }`;
   return required(need(p, `${upper(owner)}_${upper(subject)}_${upper(v.output)}`, usedBy, { holds }));
 }
 
@@ -614,7 +641,12 @@ function appService(p: Project, a: App, u: Unit, stack: Stack, byAddress: Readon
   lines.push(`  ${u.service}:`, `    image: ${yamlString(imageOf(p, a).compose)}`, ...labels(p, a));
   if (job) lines.push("    profiles:", `      - ${JOBS_PROFILE}`);
   if (process !== undefined) lines.push(...processKeys(process, u, job, stack));
-  const vars = appVariables(settings, p.environment, app, a.names?.variables ?? []);
+  const provisions = new Map(
+    p.resources
+      .filter((r) => r.kept.provision !== undefined)
+      .map((r) => [nodeAddress(r.node), r.kept.provision!.node.name] as const),
+  );
+  const vars = appVariables(settings, p.environment, app, a.names?.variables ?? [], { provisions });
   const environment = [...vars.map((v) => [v.name, variableValue(p, a, v, byAddress, settings)] as const), ...releaseVariables(p, app)];
   lines.push("    environment:", ...environment.sort(([x], [y]) => cmp(x, y)).map(([name, value]) => `      ${yamlKey(name)}: ${yamlString(value)}`));
   const deps = [...new Set(vars.map((v) => byAddress.get(v.of)).filter((r): r is Resource => r !== undefined && started(r)))].sort((x, y) =>
@@ -668,7 +700,7 @@ function composeYaml(p: Project, settings: Settings, stack: Stack): string {
     for (const v of volumes) lines.push(`  ${yamlKey(v)}: {}`);
     for (const r of declared) {
       lines.push(`  # resource.volume ${local(r.node)}: declared so it exists; no service mounts it, since the model does not say which app uses it.`);
-      const name = yamlKey(r.names?.volume ?? r.service);
+      const name = yamlKey(r.physicalName ?? r.names?.volume ?? r.service);
       if (!test) lines.push(`  ${name}: {}`);
       else lines.push(`  ${name}:`, "    driver_opts:", "      type: tmpfs", "      device: tmpfs", `      o: ${yamlString(`size=${TEST_DATA_CAP}`)}`);
     }
@@ -1408,17 +1440,32 @@ function collectFacts(p: Project, settings: Settings, estateKept: readonly Resou
         `${local(r.node)} is kept on ${[...copies].sort().join(", ")} (${via}): each project runs its own copy, and nothing copies data between them.`,
       );
     }
+    if (r.run.kind === "existing") {
+      p.facts.push(`resource.${r.node.subType} ${local(r.node)} is marked provision: "existing": this pack does not create, back up or remove it. Its apps read its outputs from variables README.md lists.`);
+    }
     if (r.run.kind === "elsewhere") {
       p.facts.push(`resource.${r.node.subType} ${local(r.node)} is not started: ${r.run.why}. Its apps read its outputs from variables README.md lists.`);
     }
     if (r.run.kind === "volume") {
       p.facts.push(`resource.volume ${local(r.node)} is declared, and no service mounts it: the model does not say which app uses a volume.`);
     }
+    if (started(r) || r.run.kind === "volume") {
+      const backups = [SETTING_BACKUP_SCHEDULE, SETTING_BACKUP_DAYS]
+        .filter((k) => r.values.has(k))
+        .map((k) => `\`${k}\` ${JSON.stringify(r.values.get(k)!.value)}`);
+      if (backups.length > 0) {
+        p.facts.push(`resource.${r.node.subType} ${local(r.node)} has ${backups.join(", ")} in the settings, and Compose writes no backup schedule or retention: back up its volume or database from the host.`);
+      }
+    }
   }
   for (const a of p.apps) {
     if (a.node.subType === APP_SUBTYPE_CLIENT) {
       p.facts.push(`app.client ${local(a.node)} is not a server: Compose does not run it.`);
       continue;
+    }
+    const routePaths = publicPaths(settings, p.environment, a.node);
+    if (routePaths.length > 0) {
+      p.facts.push(`app.${a.node.subType} ${local(a.node)} has route paths (${routePaths.join(", ")}) in the settings: Compose has no reverse proxy, so configure path routing on the proxy by hand.`);
     }
     processFacts(p, a);
     const schedule = stringAttr(a.node, APP_ATTR_SCHEDULE);
@@ -1462,10 +1509,19 @@ export function composeTree(root: MetaRoot, settings: Settings, modelHash: strin
   const ps = projects(settings, estate, contract);
   if (ps.length === 0) return [];
   const send = snapshotStep(settings);
-  const scripts = new Map(provisioningSql(root, contract).map((s) => [s.resource, s] as const));
+  const defaultScripts = new Map(provisioningSql(root, contract).map((s) => [s.resource, s] as const));
   const files: ComposeFile[] = stampFiles(modelHash);
   for (const p of ps) {
     checkNames(p);
+    const dbNames = new Map(
+      p.resources
+        .filter((r) => r.run.kind === "postgres" && r.physicalName !== undefined)
+        .map((r) => [nodeAddress(r.node), r.physicalName!] as const),
+    );
+    const scripts =
+      dbNames.size === 0
+        ? defaultScripts
+        : new Map(provisioningSql(root, contract, dbNames).map((s) => [s.resource, s] as const));
     files.push({ path: `${p.dir}/compose.yaml`, content: composeYaml(p, settings, "standing") });
     if (throwawayTest(p)) files.push({ path: `${p.dir}/${COMPOSE_TEST_FILE}`, content: composeYaml(p, settings, "test") });
     const sh = provisionSh(p, root, scripts);

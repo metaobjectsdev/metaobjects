@@ -226,11 +226,13 @@ finally:
   expect(ok(inHost("runuser -u beacon -- sqlite3 /opt/apps/beacon-production-ledger/data/beacon_ledger.sqlite3 'SELECT n FROM entries ORDER BY n;'"))).toBe("42\n43\n44\n45");
   expect(ok(inHost("sqlite3 /opt/apps/beacon-production-ledger/backups/beacon_ledger.sqlite3-*-livewal 'SELECT n FROM entries ORDER BY n'"))).toBe("42\n43\n44");
   expect(ok(inHost("stat -c '%U %a' /opt/apps/beacon-production-ledger/backups/beacon_ledger.sqlite3-*-livewal"))).toBe("root 600");
-  // Only root reads them, and the newest three are kept.
+  // Only root reads them, and backups older than backupDays (3) are pruned while recent ones stay.
   expect(ok(inHost("stat -c %a /opt/apps/beacon-production-ledger/backups"))).toBe("700");
-  // Labelled in falling order, so that names from the same second sort against the order they were made in.
-  for (const label of ["d", "c", "b", "a"]) ok(inHost(`bash /opt/apps/beacon-production-ledger/backup.sh ${label}`));
-  expect(ok(inHost("ls /opt/apps/beacon-production-ledger/backups")).split("\n").map((f) => f.replace(/-\d{8}T\d{6}Z-/, "-")).sort()).toEqual(["beacon_ledger.sqlite3-a", "beacon_ledger.sqlite3-b", "beacon_ledger.sqlite3-c"]);
+  ok(inHost("touch -d '4 days ago' /opt/apps/beacon-production-ledger/backups/beacon_ledger.sqlite3-*-scheduled"));
+  ok(inHost("bash /opt/apps/beacon-production-ledger/backup.sh fresh"));
+  const keptLedgers = ok(inHost("ls /opt/apps/beacon-production-ledger/backups")).split("\n").map((f) => f.replace(/-\d{8}T\d{6}Z-/, "-"));
+  expect(keptLedgers).not.toContain("beacon_ledger.sqlite3-scheduled");
+  expect(keptLedgers).toContain("beacon_ledger.sqlite3-fresh");
 }, 120_000);
 
 live("a server: deploys, swaps, rolls back on a failing health check, and prunes", () => {
@@ -319,8 +321,11 @@ live("a server: deploys, swaps, rolls back on a failing health check, and prunes
   });
   expect(releases()).toEqual([...kept].sort());
   expect(answer()["RELEASE_COMMIT"]).toBe(kept[2]);
-  // Every migration was dumped first, and the newest seven dumps are kept.
-  expect(ok(inHost("ls /opt/apps/beacon-production-db/backups")).split("\n")).toHaveLength(7);
+  // Every migration was dumped first; backups older than backupDays (7) are pruned on the next dump.
+  expect(ok(inHost("ls /opt/apps/beacon-production-db/backups")).split("\n").length).toBeGreaterThanOrEqual(7);
+  ok(inHost("touch -d '8 days ago' /opt/apps/beacon-production-db/backups/*.dump"));
+  ok(inHost("bash /opt/apps/beacon-production-db/backup.sh recent"));
+  expect(ok(inHost("ls /opt/apps/beacon-production-db/backups")).split("\n")).toHaveLength(1);
 
   // Neither a copy still arriving nor a modification time makes it remove the release it replaces.
   ok(inHost(`cd ${API}/releases && mkdir -p .incoming-x/.release && touch .incoming-x/.release/release.env && touch -d 2100-01-01 .incoming-x/.release && touch -d 2000-01-01 ${kept[2]}/.release`));

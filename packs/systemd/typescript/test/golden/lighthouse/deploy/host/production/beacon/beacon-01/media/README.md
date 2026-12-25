@@ -14,7 +14,7 @@ bash provision.sh
 Run it once, before an app uses it, and again when its backup schedule changes: it creates what is missing and changes nothing that is already as the model says. It connects with `ssh`, without a password prompt. Every step on the host runs as root: the account connects as root, or may run `sudo` without a password.
 
 1. Creates `/opt/apps/beacon-production-media/data`, and `/opt/apps/beacon-production-media/backups`, which only root reads.
-2. Installs `/opt/apps/beacon-production-media/backup.sh` and starts `beacon-production-media-backup.timer`, which backs up the directory `/opt/apps/beacon-production-media/data` at `0 3 * * *` in UTC as a tar archive, and keeps the newest 7.
+2. Installs `/opt/apps/beacon-production-media/backup.sh` and starts `beacon-production-media-backup.timer`, which backs up the directory `/opt/apps/beacon-production-media/data` at `0 3 * * *` in UTC as a tar archive, and keeps backups for 7 days.
 
 ```bash
 systemctl list-timers beacon-production-media-backup.timer

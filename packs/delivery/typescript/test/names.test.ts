@@ -72,6 +72,42 @@ describe("names contract: the Quillhaven estate", () => {
     expect(sync.variables.find((v) => v.name === "PAYMENTS_API_ADDRESS")).toMatchObject({ of: "larkspur::pay::PaymentsApi", output: "address" });
   });
 
+  test("overrides setup: names.json stays byte-identical even with per-environment bucket names and an existing database", async () => {
+    const settings = await loadSettingsFile(join(ESTATE_CORPUS, "setups", "overrides", "settings.json"));
+    const out = deliveryNames(root!, settings);
+    expect(out.names).toBe(readFileSync(NAMES_JSON, "utf8"));
+  });
+
+  test("consumer groups are derived per app (<system>.<app>), so two apps sharing one role never share a group", async () => {
+    const anchor = "          - app.service:\n              name: indexer\n              runsAs: indexer\n";
+    const files = estateFiles().map((f) => {
+      if (!f.id.endsWith("meta.parcels.yaml")) return f;
+      expect(f.yaml).toContain(anchor);
+      return {
+        ...f,
+        yaml: f.yaml.replace(
+          anchor,
+          `${anchor}\n          - app.service:\n              name: analyticsIndexer\n              runsAs: indexer\n`,
+        ),
+      };
+    });
+    const { root: r, errors } = await loadEstate(files);
+    expect(errors).toEqual([]);
+    const contract = namesContract(r!);
+    const parcels = contract.systems.find((s) => s.system === "quillhaven::parcels::Parcels")!;
+    const events = parcels.resources.find((x) => x.resource === "quillhaven::parcels::Parcels.events")!;
+    expect(events.consumerGroups).toEqual([
+      "ledger.api",
+      "parcels.analytics-indexer",
+      "parcels.indexer",
+      "parcels.tidewell-feeds",
+    ]);
+    const idx = parcels.apps.find((a) => a.app === "quillhaven::parcels::Parcels.indexer")!;
+    const ana = parcels.apps.find((a) => a.app === "quillhaven::parcels::Parcels.analyticsIndexer")!;
+    expect(idx.variables.find((v) => v.name === "EVENTS_GROUP")?.value).toBe("parcels.indexer");
+    expect(ana.variables.find((v) => v.name === "EVENTS_GROUP")?.value).toBe("parcels.analytics-indexer");
+  });
+
   test("no secret variable carries a value", () => {
     for (const a of namesContract(root!).systems.flatMap((s) => s.apps)) {
       for (const v of a.variables.filter((x) => x.secret === true)) expect(v.value).toBeUndefined();
