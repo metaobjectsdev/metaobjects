@@ -1,5 +1,5 @@
 import { test, expect, describe, afterEach, beforeEach } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Kysely, sql } from "kysely";
@@ -77,6 +77,17 @@ describe("applyPending — ordered, transactional, ledger-tracked", () => {
       .catch((e: unknown) => e)) as MigrationApplyError;
     expect(err.index).toBe(0);
     expect(err.migration).toBe("20260101000000-a");
+  });
+
+  test.skipIf(process.getuid?.() === 0)("an unreadable migrations directory is an error, not an empty one", async () => {
+    writeMig(migDir, "20260101000000-a", "CREATE TABLE a (id INTEGER PRIMARY KEY);");
+    chmodSync(migDir, 0o000);
+    try {
+      await expect(migrationStatus(db, migDir)).rejects.toThrow(migDir);
+      await expect(applyPending(db, migDir, { dryRun: false })).rejects.toThrow(migDir);
+    } finally {
+      chmodSync(migDir, 0o755);
+    }
   });
 
   test("runs only pending files, in order, and records them", async () => {

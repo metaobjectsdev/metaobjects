@@ -476,8 +476,9 @@ async function discoverMigrations(dir: string): Promise<DiscoveredMigration[]> {
   let entries: { name: string; isDirectory: () => boolean }[];
   try {
     entries = await readdir(dir, { withFileTypes: true });
-  } catch {
-    return [];
+  } catch (err) {
+    if (isErrnoException(err) && err.code === "ENOENT") return [];
+    throw err;
   }
   const migrations: DiscoveredMigration[] = [];
   for (const e of entries) {
