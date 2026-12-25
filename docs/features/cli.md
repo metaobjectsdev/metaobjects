@@ -785,17 +785,19 @@ before the verify:
 
 `unconsumed-generator` advises a category off only when it proved nothing uses it, because
 the next `meta gen` deletes the files. Anything that may be a use counts as one: a path or a
-glob that can reach a generated file, a directory a plugin autoloader reads, and a dynamic
-import whose fixed part names an output directory. A directory or `**` glob is read at any depth
-only inside `outDir` or a target's `outDir` (so `./src/generated/**/*.ts` counts every file); a
-source root such as `./src` reaches only the generated files directly in it. A dynamic import or
-`require` of a computed specifier (`import(name)`, or a fixed part above the output, such as
-`../${name}`) may name any file, so in a project that has one, the categories the scan did not see
+glob (including `**` from the source root) that can reach a generated file at any depth, a
+directory a plugin autoloader reads (at any depth), and a dynamic import whose fixed part names
+an output directory. A dynamic import or `require` of a computed specifier (`import(name)`, or a
+fixed part above the output, such as `../${name}`), or a glob whose syntax the scan cannot
+decide, may name any file, so in a project that has one, the categories the scan did not see
 used are reported as **not checked**, naming that file and line, and nothing is advised off. If
-that import cannot reach generated code, the entry the message prints clears it:
-`{ path: "scripts/load.ts", reason: "<why it cannot reach generated code>" }` in
-`verify.antiPatternIgnore`. The file's ordinary imports and path strings still count as uses.
-Like any such entry, it also declines every other advisory finding in that file.
+that reference cannot reach generated code, add a plain path glob, an unscoped
+`{ path: "scripts/load.ts", reason: "<why it cannot reach generated code>" }`, or a rule-scoped
+`{ rule: "unconsumed-generator", path: "scripts/load.ts", reason: "<why>" }` to
+`verify.antiPatternIgnore` (entries scoped to another rule or construct do not clear it). The
+file's ordinary imports and path strings still count as uses. An unscoped `{ path, reason }`
+entry also declines other advisory findings in that file; adding `rule: "unconsumed-generator"`
+keeps other rules active there.
 
 **Turning a category off, and back on.** `generatorsOff` lists stable generator names
 whose entries stay in `generators` but write nothing. A full `meta gen` then deletes the

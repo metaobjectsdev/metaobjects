@@ -31,6 +31,7 @@ import {
   starViewRows,
   advisoryHelpLines,
   RULE_ENUM_LITERAL,
+  RULE_UNCONSUMED_GENERATOR,
 } from "../lib/advisory.js";
 import { scanForUnprovenancedLibraryPrefix } from "../lib/library-prefix-advisory.js";
 import { scanForUnindexedForeignKeys, summarizeUnindexedFks, type UnindexedFkFinding } from "../lib/fk-index-advisory.js";
@@ -1379,7 +1380,16 @@ export async function verifyCommand(
           configFile: relPosix(projectRoot, join(genConfigDir, "metaobjects.config.ts")),
           outputDirs,
           reportRoot: projectRoot,
-          ignore: [...ignoreList.globs, ...ignoreList.declines.flatMap((d) => d.entry.path ?? [])],
+          ignore: [
+            ...ignoreList.globs,
+            ...ignoreList.declines.flatMap((d) =>
+              d.entry.path !== undefined &&
+              d.entry.construct === undefined &&
+              (d.entry.rule === undefined || d.entry.rule === RULE_UNCONSUMED_GENERATOR)
+                ? [d.entry.path]
+                : [],
+            ),
+          ],
         });
         unconsumed = scan.findings;
         if (scan.unchecked.length > 0) unconsumedUnchecked = scan;
@@ -1511,10 +1521,14 @@ export async function verifyCommand(
     }
     if (unconsumedUnchecked?.unresolved !== undefined) {
       const u = unconsumedUnchecked.unresolved;
+      const why =
+        u.kind === "unreadable-glob"
+          ? `has a glob (${u.text}) whose reach could not be decided`
+          : `imports a computed path (${u.text})`;
       say(
         `meta verify — could not check whether anything uses generator categor(ies) ` +
           `${unconsumedUnchecked.unchecked.map((n) => `"${n}"`).join(", ")}: ` +
-          `${u.file}:${u.line} imports a computed path (${u.text}), ` +
+          `${u.file}:${u.line} ${why}, ` +
           `which may name any generated file. Nothing is advised off for them. If it cannot, add ` +
           `{ path: "${u.file}", reason: "<why it cannot reach generated code>" } to verify.antiPatternIgnore.`,
       );
