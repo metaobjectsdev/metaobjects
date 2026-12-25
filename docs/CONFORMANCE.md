@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **55 shared conformance corpora** under
+The MetaObjects standard ships **56 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -70,6 +70,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/model-rules-conformance/`](../fixtures/model-rules-conformance/) (the `verify` hook that runs the whole-model rules a provider registers, round 2 call 16(a)) | 6 cases | ✓ (reference) | ✓ (`ModelRulesConformanceTest`) | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ (`ModelRulesConformanceTests.cs`) | ✓ (`test_model_rules_conformance.py`) | ✓ (`model_rules_conformance.rs`) |
 | [`fixtures/default-expression-conformance/`](../fixtures/default-expression-conformance/) (which defaults are SQL and which are a plain value, `@dbDefault`) | 23 fields + 9 advisories | ✓ (reference) | ✓ (`DefaultExpressionConformanceTest`) | inherits via `metadata`, plus `KotlinStringDefaultLiteralTest` | ✓ (`DefaultExpressionConformanceTests.cs`) | ✓ (`test_default_expression_conformance.py`) | ✓ (`default_expression_conformance.rs`) |
 | [`fixtures/field-input-conformance/`](../fixtures/field-input-conformance/) (which fields take caller input on create and update, `takesInput(field, mode)`) | 29 cases across 8 objects | ✓ (reference; `field-input-conformance.test.ts`) | ✓ (`FieldInputConformanceTest`) | ✓ (`FieldInputConformanceTest.kt`, `metadata-ktx`) | ✓ (`FieldInputConformanceTests.cs`) | ✓ (`test_field_input_conformance.py`) | ✓ (`field_input_conformance.rs`) |
+| [`fixtures/shared-table-conformance/`](../fixtures/shared-table-conformance/) (when an entity that extends a stored entity keeps its rows in the base's table) | 18 cases | ✓ (reference; `shared-table-conformance.test.ts` in `metadata` and `migrate-ts`, which also checks the refusal text) | ✓ (`SharedTableConformanceTest`) | inherits the shared JVM rule | ✓ (`SharedTableConformanceTests.cs`) | ✓ (`test_shared_table_conformance.py`) | ✓ (`shared_table_conformance.rs`) |
 | [`fixtures/naming-conformance/`](../fixtures/naming-conformance/) | 8 cases + 23 collection segments (`@collectionName`, `naming.collections`) | ✓ | ✓ | inherits via Java (`RouteNaming.pluralize`, `RouteNaming.collectionSegment`) | ✓ | ✓ | ✓ |
 | [`fixtures/wire-conformance/`](../fixtures/wire-conformance/) (the `wire` setting, ADR-0019 Amendment 2) | 6 cases + 8 refusals | ✓ | ✓ | inherits via Java (one config reader) | ✓ | ✓ | the config blocks (`wire_block_corpus`) |
 | [`fixtures/enum-length-conformance/`](../fixtures/enum-length-conformance/) (a string-stored enum's column length: `@maxLength`, else `enums.maxLength`) | 5 cases + 1 overflow + 5 refusals; run by a port that sizes the column | ✓ | ✓ | inherits via Java (one config reader, one resolver) | ✓ | — (sizes no column: emits no DDL or column type; the config reader accepts and shape-checks the `enums` block) | the config blocks (`enums_block_corpus`) |
@@ -126,7 +127,8 @@ the contracts and the conformance corpora this repository runs against every por
   `rules-check-conformance/` (the business-rules gate every port's `verify` runs, ADR-0066),
   `model-rules-conformance/` (the hook `verify` runs a provider's whole-model rules through),
   `default-expression-conformance/` (how every port reads a field's `@default` and `@dbDefault`),
-  `field-input-conformance/` (which fields take caller input on create and update, `takesInput`) and
+  `field-input-conformance/` (which fields take caller input on create and update, `takesInput`),
+  `shared-table-conformance/` (when an extending entity keeps its rows in its base's table) and
   `codegen-skip-conformance/` (ADR-0064: which changes make `gen` render, and what a local `verify --codegen` may answer from the stored key), core for the same reason, and
   `list-query-conformance/` (how a list route reads its query string: the REST wire contract, which is core like the reference-server lane below).
   A red cell here is a MetaObjects bug.
@@ -1089,7 +1091,7 @@ shared input.
 
 The fixtures in the nine corpora mapped above (metamodel 653 + yaml 19 + verify 45
 + render 26 + persistence 72 + api-contract 264 + source-resolution 30 + scope 10 +
-dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, the
+dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `shared-table-conformance`, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
 composition, agent context, docs emit) rather than user-facing metamodel behaviour,

@@ -71,7 +71,9 @@ import {
   STORAGE_FLATTENED,
   DOC_ATTR_DESCRIPTION,
   applyColumnNamingStrategy, physicalNamingOf,
-  sharedTableBase, resolveTableName, resolveColumnName, resolveFlattenedColumnName, resolveTableSchema, resolveIndexName,
+  sharedTableBase,
+  sharedTableDifferences,
+  resolveTableName, resolveColumnName, resolveFlattenedColumnName, resolveTableSchema, resolveIndexName,
   resolveFieldPathColumn,
   resolveEnumMaxLength,
   IDENTITY_ATTR_SEQUENCE_NAME,
@@ -693,9 +695,11 @@ export function buildExpectedSchemaWithProvenance(
     if (list) list.push(label);
     else sqlNameOwners.set(key, [label]);
   };
+  const storageDifferences = new Map<string, string[]>();
   const indexOwnerLabels = new Map<string, string>();
   for (const { entity, tableName } of entities) {
     addOwner(resolveTableSchema(entity), tableName, `table ${entity.resolutionKey()}`);
+    storageDifferences.set(`table ${entity.resolutionKey()}`, sharedTableDifferences(entity));
     // Name the DECLARATION an index came from, so a collision says where to rename it.
     for (const node of [...entity.secondaryIdentities(), ...entity.lookupIndexes()]) {
       indexOwnerLabels.set(
@@ -737,6 +741,7 @@ export function buildExpectedSchemaWithProvenance(
       name: key.slice(key.indexOf(".") + 1),
       owners,
       involvesIndex: owners.some((o) => indexOwners.has(o)),
+      storageDifferences: owners.flatMap((o) => storageDifferences.get(o) ?? []),
     }));
   if (collisions.length > 0) throw new DuplicateSqlNameError(collisions);
 

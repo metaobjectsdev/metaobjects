@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::naming::{
     NamingCtx, ROLE_PRIMARY, is_abstract, primary_rdb_source, source_address_key,
-    source_is_writable, source_role,
+    source_is_read_only, source_is_writable, source_role,
 };
 use crate::node::{NodeId, Tree};
 use crate::parser::TYPE_OBJECT;
@@ -21,19 +21,72 @@ const TYPE_FIELD: &str = "field";
 const TYPE_IDENTITY: &str = "identity";
 const TYPE_INDEX: &str = "index";
 const TYPE_ORIGIN: &str = "origin";
+const TYPE_RELATIONSHIP: &str = "relationship";
 const TYPE_VALIDATOR: &str = "validator";
 const SUBTYPE_REFERENCE: &str = "reference";
 const ATTR_DISCRIMINATOR: &str = "discriminator";
 const ATTR_ENFORCE: &str = "enforce";
+const ATTR_ON_DELETE: &str = "onDelete";
+const ATTR_ON_UPDATE: &str = "onUpdate";
+
+/// The attributes that shape a column, a key, an index, a foreign key or a check. A redeclared
+/// node may differ from the base's in any other attribute and still be the base's column. Every
+/// port holds the same list (`fixtures/shared-table-conformance/`).
+const STORAGE_ATTRS: &[&str] = &[
+    "column",
+    "dbColumnType",
+    "dbDefault",
+    "db.indexed",
+    "flattenedColumnPrefix",
+    "default",
+    "required",
+    "maxLength",
+    "precision",
+    "scale",
+    "storage",
+    "objectRef",
+    "valueType",
+    "values",
+    "intValueMap",
+    "stringValueMap",
+    "localTime",
+    "lenient",
+    "unique",
+    "autoSet",
+    "fields",
+    "constraintName",
+    "expr",
+    "where",
+    "orders",
+    "using",
+    "generation",
+    "sequenceName",
+    "sequenceStart",
+    "references",
+    ATTR_ENFORCE,
+    ATTR_ON_DELETE,
+    ATTR_ON_UPDATE,
+    "dbCheck",
+    "min",
+    "max",
+    "pattern",
+    "left",
+    "op",
+    "right",
+    "field",
+    "when",
+    "equals",
+    "condition",
+];
 
 /// The entity whose table `obj` shares through `extends`, or `None` when `obj` owns its
 /// table, has none, or is part of a single-table hierarchy (whose base owns the table by its
 /// own rules). For a chain of extensions it is the entity at the top, the one that owns the
 /// table.
 ///
-/// An extension that declares something the base's table would have to store (a field that is
-/// not derived, a key, an index, an enforced reference, a validator), new or redeclared, does
-/// not share it: the table belongs to the base, so the declaration belongs there too.
+/// The extension must declare a read-only source of its own, and must store nothing the base's
+/// table does not. It may redeclare an inherited field or constraint whose column or constraint
+/// stays the base's, for example to give it a view.
 pub fn shared_table_base(tree: &Tree, obj: NodeId, ctx: &NamingCtx<'_>) -> Option<NodeId> {
     if !is_stored_entity_candidate(tree, obj) {
         return None;
@@ -52,11 +105,20 @@ pub fn shared_table_base(tree: &Tree, obj: NodeId, ctx: &NamingCtx<'_>) -> Optio
     if bases.is_empty() || tree.attr(obj, ATTR_DISCRIMINATOR).is_some() {
         return None;
     }
+    // ADR-0039 own read: the question is whether THIS entity declares a view. An inherited one
+    // reads the base's rows as the base, so the two would be one object under two names.
+    if !tree
+        .own_children(obj)
+        .iter()
+        .any(|&c| source_is_read_only(tree, c))
+    {
+        return None;
+    }
     let address = table_address(tree, obj, ctx)?;
     let owner = bases
         .into_iter()
         .rfind(|&b| table_address(tree, b, ctx).as_ref() == Some(&address))?;
-    adds_nothing_stored(tree, obj, owner).then_some(owner)
+    stores_nothing_else(tree, obj, owner).then_some(owner)
 }
 
 fn is_stored_entity_candidate(tree: &Tree, id: NodeId) -> bool {
@@ -77,19 +139,40 @@ fn table_address(tree: &Tree, obj: NodeId, ctx: &NamingCtx<'_>) -> Option<String
     source_address_key(tree, source, ctx).ok()
 }
 
-fn adds_nothing_stored(tree: &Tree, obj: NodeId, base: NodeId) -> bool {
-    // Only the inherited node itself is already stored: a redeclaration may shape the column
-    // or constraint differently.
-    let inherited: HashSet<NodeId> = tree.children(base).iter().copied().collect();
+fn stores_nothing_else(tree: &Tree, obj: NodeId, base: NodeId) -> bool {
+    // ADR-0039: resolving. An inherited node is the base's own and differs in nothing.
+    let base_nodes = tree.children(base);
+    let inherited: HashSet<NodeId> = base_nodes.iter().copied().collect();
     tree.children(obj)
         .iter()
-        .copied()
-        .filter(|&c| is_stored(tree, c))
-        .all(|c| inherited.contains(&c))
+        .all(|&c| inherited.contains(&c) || is_stored_by(tree, c, &base_nodes))
 }
 
-fn is_derived(tree: &Tree, field: NodeId) -> bool {
-    tree.children(field)
+fn is_stored_by(tree: &Tree, id: NodeId, base_nodes: &[NodeId]) -> bool {
+    let n = tree.node(id);
+    let mut same = base_nodes
+        .iter()
+        .copied()
+        .filter(|&b| tree.node(b).type_name == n.type_name);
+    if n.type_name == TYPE_VALIDATOR {
+        // A validator may be unnamed, so it is matched by what it checks.
+        return same.any(|b| stores_the_same(tree, id, b));
+    }
+    let Some(counterpart) = same.find(|&b| tree.node(b).name == n.name) else {
+        return !is_stored(tree, id);
+    };
+    // A redeclared relationship always counts: its subtype alone decides a default delete action.
+    if n.type_name != TYPE_RELATIONSHIP && !is_stored(tree, id) && !is_stored(tree, counterpart) {
+        return true;
+    }
+    stores_the_same(tree, id, counterpart)
+        && tree.resolved_is_array(id) == tree.resolved_is_array(counterpart)
+        && is_derived(tree, id) == is_derived(tree, counterpart)
+        && same_validators(tree, id, counterpart)
+}
+
+fn is_derived(tree: &Tree, node: NodeId) -> bool {
+    tree.children(node)
         .iter()
         .any(|&c| tree.node(c).type_name == TYPE_ORIGIN)
 }
@@ -104,6 +187,33 @@ fn is_stored(tree: &Tree, id: NodeId) -> bool {
             !(n.sub_type == SUBTYPE_REFERENCE
                 && tree.attr(id, ATTR_ENFORCE) == Some(&Value::Bool(false)))
         }
+        // Navigation only, unless it sets the foreign key's action.
+        TYPE_RELATIONSHIP => {
+            tree.attr(id, ATTR_ON_DELETE).is_some() || tree.attr(id, ATTR_ON_UPDATE).is_some()
+        }
         _ => false,
     }
+}
+
+fn stores_the_same(tree: &Tree, a: NodeId, b: NodeId) -> bool {
+    tree.node(a).sub_type == tree.node(b).sub_type
+        && STORAGE_ATTRS
+            .iter()
+            .all(|name| tree.attr(a, name) == tree.attr(b, name))
+}
+
+fn same_validators(tree: &Tree, a: NodeId, b: NodeId) -> bool {
+    let validators = |id: NodeId| -> Vec<NodeId> {
+        tree.children(id)
+            .iter()
+            .copied()
+            .filter(|&c| tree.node(c).type_name == TYPE_VALIDATOR)
+            .collect()
+    };
+    let (xs, ys) = (validators(a), validators(b));
+    xs.iter()
+        .all(|&x| ys.iter().any(|&y| stores_the_same(tree, x, y)))
+        && ys
+            .iter()
+            .all(|&y| xs.iter().any(|&x| stores_the_same(tree, x, y)))
 }

@@ -28,6 +28,8 @@
         "extends": "Order",
         "children": [
           { "source.rdb":       { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+          { "field.string":     { "name": "note", "extends": "Order.note", "children": [
+            { "view.textarea": { "name": "form" } } ] } },
           { "field.string":     { "name": "customerName", "children": [
             { "origin.passthrough": { "@from": "Customer.name", "@via": "Order.customer" } } ] } }
         ]

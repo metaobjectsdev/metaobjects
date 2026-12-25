@@ -1010,7 +1010,7 @@ public static class Parser
         return false;
     }
 
-    private static bool AttrValuesEqual(object? a, object? b)
+    internal static bool AttrValuesEqual(object? a, object? b)
     {
         if (ReferenceEquals(a, b)) return true;
         if (a is null || b is null) return false;

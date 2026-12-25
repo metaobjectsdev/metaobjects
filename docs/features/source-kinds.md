@@ -116,14 +116,35 @@ entity that `extends` it:
 `OrderListing` inherits its writable source, so it does not repeat `orders`. Both objects are
 served. A write to either one goes to the one table, `OrderListing` is read through its view,
 and `customerName` is read-only. `meta migrate` makes one table and one view for the pair, and
-no port's generated code declares the table twice. A model that does repeat the table on
+no port's generated code declares the table twice. A model that also repeats the table on
 `OrderListing` loads and means the same.
 
-The pair shares the table only while the extending entity adds nothing stored: every field it adds
-is derived, and it declares no key, index, enforced reference or validator of its own. Redeclaring an
-inherited one counts as its own, so declare it on the base. Two entities on one table that do not extend one another are still refused by
-`meta migrate` (`ERR_DUPLICATE_SQL_NAME`), and an object with no writable source, own or
-inherited, is still refused at load (`ERR_SOURCE_NO_PRIMARY`).
+The pair shares the table only while both of these hold:
+
+- **The extending entity declares a read-only source of its own.** Without one it reads the same
+  rows as its base under a second name, and `meta migrate` refuses the pair.
+- **It stores nothing the base's table does not.** Every field it adds is derived, and it adds no
+  key, index, enforced reference or validator.
+
+It may declare an inherited field, key, index, relationship or validator again, as long as the
+column or constraint stays the same. That is how the extending entity gets its own form or grid
+view of an inherited field. Use `extends` so that the field keeps its length, column and the rest:
+
+```json
+{ "field.string": { "name": "note", "extends": "Order.note",
+  "children": [ { "view.textarea": { "name": "form" } } ] } }
+```
+
+A view, a title, a description or a filter flag never matters. An attribute that shapes the column
+or constraint does: `@column`, `@maxLength`, `@required`, `@default`, `@fields`, `@onDelete` and
+the like, the subtype, `isArray` and a field's validators. When one differs, `meta migrate` refuses
+the pair with `ERR_DUPLICATE_SQL_NAME` and says what differs, for example
+`field "note": @maxLength is 10 on acme::OrderListing and 200 on acme::Order`. Declare the storage
+on the base, or give the extending entity a table of its own.
+
+Two entities on one table that do not extend one another are still refused the same way, and an
+object with no writable source, own or inherited, is still refused at load
+(`ERR_SOURCE_NO_PRIMARY`). `fixtures/shared-table-conformance/` holds the cases every port answers.
 
 A derived field must be **providable** — a read-capable source must be able to carry it. A
 derived field on a table-only entity (no read source) is a load error

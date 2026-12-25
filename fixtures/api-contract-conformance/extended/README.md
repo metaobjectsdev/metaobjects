@@ -10,6 +10,8 @@ The contract the generated API must honour:
   `/api/order_listings` is created, changed or deleted for `/api/orders`, and the reverse.
 - **`OrderListing` reads through `v_order_listing`**, so its responses carry `customerName`;
   `Order` reads its table and does not.
+- **`note` is declared again on `OrderListing` only to give it a view.** It is still the base's
+  column, so it is read and written on both objects as before.
 - **The added field is read-only.** A write that sends `customerName` leaves the stored
   customer as it was.
 
