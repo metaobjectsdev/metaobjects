@@ -20,10 +20,12 @@ Follow these seven steps in order. Nothing in these steps runs on a timer.
    person's own move may run ahead of the server record (for example, opening the active
    screen before the status updates), as long as the destination screen may open.
 5. **Queries read again only when needed.** Read active queries again after a write request,
-   a live message, a live reconnect, or a child refresh request. Read a query only while an
-   open screen, rule, or component uses it. Open a live connection only on the innermost
-   screen that needs it, not on a shared wrapper. A hand-written child does not pass record
-   facts up in a callback. It asks the parent to read again, so a reload sees the same fact.
+   a live message, when a live connection opens (the first time and on reconnect), or when a
+   child asks to refresh. Reading on the first open catches any change that landed between
+   the initial read and the live connection opening. Read a query only while an open screen,
+   rule, or component uses it. Open a live connection only on the innermost screen that needs
+   it, not on a shared wrapper. A hand-written child does not pass record facts up in a
+   callback. It asks the parent to read again, so a reload sees the same fact.
 6. **Rules pick the open screen, outermost first.** A screen's rule says only when it **may**
    be open. Write only what forbids it. Put the rule that moves waiting people on the screen
    they wait on. Keep the child named in the URL if its rule holds; otherwise open the first
@@ -64,7 +66,8 @@ Run these four checks in a real browser against your hand-written flows.
 - **Expect:** Reconnecting triggers a fresh read, and Person B lands on the current screen
   without reloading the tab.
 - **Common mistake:** Changing screens only when a push message arrives, without re-fetching
-  queries on reconnect.
+  queries on reconnect or on the live connection's first open (which loses a change that
+  landed between the first read and the connection opening).
 
 ### 4. Back and reload work before and after a move
 
@@ -169,14 +172,10 @@ export function WaitingRoom() {
   }, [code]);
 
   useEffect(() => {
-    let openedOnce = false;
     const events = new EventSource(`/api/rooms/${code}/events`);
     const refresh = () => queryClient.invalidateQueries({ queryKey: ["room", code] });
     events.addEventListener("change", refresh);
-    events.onopen = () => {
-      if (openedOnce) refresh();
-      openedOnce = true;
-    };
+    events.onopen = refresh;
     return () => events.close();
   }, [code, queryClient]);
 
