@@ -144,8 +144,14 @@ class PostRepository(Protocol):
     def create(self, dto: Any) -> Any: ...
     def update(self, id: int, dto: Any) -> Any | None: ...
     def delete(self, id: int) -> bool: ...
-    def find_related_tags(self, id: int) -> _list[Any]: ...
-    def find_related_referrals(self, id: int, target_subtype: str) -> _list[Any]: ...
+    def find_related_tags(self, id: int, limit: int, offset: int) -> _list[Any]: ...
+    def find_related_referrals(
+        self,
+        id: int,
+        target_subtype: str,
+        limit: int,
+        offset: int,
+    ) -> _list[Any]: ...
 
 
 def get_repository() -> PostRepository:
@@ -176,7 +182,7 @@ def list_posts(
         )
     if limit is not None and limit > 1000:
         return JSONResponse(
-            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
         )
     actual_limit = limit if limit is not None else 50
     actual_offset = offset if offset is not None else 0
@@ -330,8 +336,46 @@ def delete_post(
 def list_post_tags(
     post_id: int,
     repo: Annotated[PostRepository, Depends(get_repository)],
-) -> list[Any]:
-    rows: list[Any] = render_wire(repo.find_related_tags(post_id), _WIRE_TAG)
+    limit: str | None = Query(None),
+    offset: str | None = Query(None),
+) -> Any:
+    requested_limit: int | None = None
+    if limit is not None:
+        if not (limit.isascii() and limit.isdigit()):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "pagination.invalid_value",
+                    "param": "limit",
+                    "value": limit,
+                    "expected": "a non-negative integer (0 or more)",
+                },
+            )
+        requested_limit = int(limit)
+        if requested_limit > 1000:
+            return JSONResponse(status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."})
+    actual_offset = 0
+    if offset is not None:
+        if not (offset.isascii() and offset.isdigit()):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "pagination.invalid_value",
+                    "param": "offset",
+                    "value": offset,
+                    "expected": "a non-negative integer (0 or more)",
+                },
+            )
+        actual_offset = int(offset)
+    if requested_limit == 0:
+        return []
+    fetch_limit = requested_limit if requested_limit is not None else 1001
+    raw_rows = repo.find_related_tags(post_id, fetch_limit, actual_offset)
+    if requested_limit is None and len(raw_rows) > 1000:
+        return JSONResponse(
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
+        )
+    rows: list[Any] = render_wire(raw_rows, _WIRE_TAG)
     return rows
 
 
@@ -339,9 +383,44 @@ def list_post_tags(
 def list_post_referrals(
     post_id: int,
     repo: Annotated[PostRepository, Depends(get_repository)],
-) -> list[Any]:
-    rows: list[Any] = render_wire(
-        repo.find_related_referrals(post_id, "Referral"),
-        _WIRE_REFERRAL_AUTH,
-    )
+    limit: str | None = Query(None),
+    offset: str | None = Query(None),
+) -> Any:
+    requested_limit: int | None = None
+    if limit is not None:
+        if not (limit.isascii() and limit.isdigit()):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "pagination.invalid_value",
+                    "param": "limit",
+                    "value": limit,
+                    "expected": "a non-negative integer (0 or more)",
+                },
+            )
+        requested_limit = int(limit)
+        if requested_limit > 1000:
+            return JSONResponse(status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."})
+    actual_offset = 0
+    if offset is not None:
+        if not (offset.isascii() and offset.isdigit()):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "pagination.invalid_value",
+                    "param": "offset",
+                    "value": offset,
+                    "expected": "a non-negative integer (0 or more)",
+                },
+            )
+        actual_offset = int(offset)
+    if requested_limit == 0:
+        return []
+    fetch_limit = requested_limit if requested_limit is not None else 1001
+    raw_rows = repo.find_related_referrals(post_id, "Referral", fetch_limit, actual_offset)
+    if requested_limit is None and len(raw_rows) > 1000:
+        return JSONResponse(
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
+        )
+    rows: list[Any] = render_wire(raw_rows, _WIRE_REFERRAL_AUTH)
     return rows

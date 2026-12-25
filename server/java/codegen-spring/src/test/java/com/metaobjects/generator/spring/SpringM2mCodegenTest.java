@@ -109,16 +109,16 @@ public class SpringM2mCodegenTest extends SharedRegistryTestBase {
         assertTrue("expected @GetMapping(\"/{id}/tags\"); saw:\n" + src,
             src.contains("@GetMapping(\"/{id}/tags\")"));
         assertTrue("expected findTags traversal method; saw:\n" + src,
-            src.contains("public ResponseEntity<List<TagDto>> findTags(@PathVariable Long id)"));
-        assertTrue("expected delegation to repository.findTags(id); saw:\n" + src,
-            src.contains("repository.findTags(id)"));
+            src.contains("public ResponseEntity<?> findTags(@PathVariable Long id, @RequestParam(required = false) String limit, @RequestParam(required = false) String offset)"));
+        assertTrue("expected delegation to repository.findTags(id, fetchLimit, actualOffset); saw:\n" + src,
+            src.contains("repository.findTags(id, fetchLimit, actualOffset)"));
     }
 
     @Test
     public void heteroRepositoryEmitsFinder() throws Exception {
         String src = generate(new SpringRepositoryGenerator(), loadM2m(), "acme/social/PostRepository.java");
-        assertTrue("expected M:N finder List<TagDto> findTags(Long sourceId); saw:\n" + src,
-            src.contains("List<TagDto> findTags(Long sourceId);"));
+        assertTrue("expected M:N finder List<TagDto> findTags(Long sourceId, int limit, int offset); saw:\n" + src,
+            src.contains("List<TagDto> findTags(Long sourceId, int limit, int offset);"));
     }
 
     @Test
@@ -128,21 +128,21 @@ public class SpringM2mCodegenTest extends SharedRegistryTestBase {
         assertTrue("expected /{id}/following endpoint; saw:\n" + src,
             src.contains("@GetMapping(\"/{id}/following\")"));
         assertTrue("expected findFollowing; saw:\n" + src,
-            src.contains("public ResponseEntity<List<PersonDto>> findFollowing(@PathVariable Long id)"));
+            src.contains("public ResponseEntity<?> findFollowing(@PathVariable Long id, @RequestParam(required = false) String limit, @RequestParam(required = false) String offset)"));
         // Symmetric self-join: /people/:id/friends.
         assertTrue("expected /{id}/friends endpoint; saw:\n" + src,
             src.contains("@GetMapping(\"/{id}/friends\")"));
         assertTrue("expected findFriends; saw:\n" + src,
-            src.contains("public ResponseEntity<List<PersonDto>> findFriends(@PathVariable Long id)"));
+            src.contains("public ResponseEntity<?> findFriends(@PathVariable Long id, @RequestParam(required = false) String limit, @RequestParam(required = false) String offset)"));
     }
 
     @Test
     public void selfJoinRepositoryEmitsBothFinders() throws Exception {
         String src = generate(new SpringRepositoryGenerator(), loadM2m(), "acme/social/PersonRepository.java");
         assertTrue("expected findFollowing finder; saw:\n" + src,
-            src.contains("List<PersonDto> findFollowing(Long sourceId);"));
+            src.contains("List<PersonDto> findFollowing(Long sourceId, int limit, int offset);"));
         assertTrue("expected findFriends finder; saw:\n" + src,
-            src.contains("List<PersonDto> findFriends(Long sourceId);"));
+            src.contains("List<PersonDto> findFriends(Long sourceId, int limit, int offset);"));
         // Symmetric edge is marked in the javadoc so the consumer knows to union on read.
         assertTrue("expected symmetric marker in javadoc; saw:\n" + src,
             src.contains("symmetric — union on read"));

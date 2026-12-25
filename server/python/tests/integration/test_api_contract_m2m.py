@@ -62,7 +62,8 @@ def test_api_contract_m2m_scenario(scenario_name: str, scenario: dict[str, Any])
     with PostgresContainer() as pg:
         repo = M2mRepository(pg.info())
         repo.create_schema()
-        repo.apply_seed(_SEED)
+        extra = (scenario.get("setup") or {}).get("extraPostTags")
+        repo.apply_seed(_SEED, extra_post_tags=extra)
         client = TestClient(make_app(repo))
         for req in scenario.get("requests", []):
             _run_request(client, scenario_name, req)

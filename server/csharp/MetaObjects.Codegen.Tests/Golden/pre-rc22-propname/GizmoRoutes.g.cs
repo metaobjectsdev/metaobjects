@@ -76,7 +76,7 @@ public static class GizmoRoutes
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
-                if (__limit > 1000) return Results.BadRequest(new { error = "limit_too_large", maxLimit = 1000 });
+                if (__limit > 1000) return RouteErrors.LimitTooLarge(1000);
                 __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);

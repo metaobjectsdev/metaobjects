@@ -128,7 +128,7 @@ def _render() -> str:
 def test_protocol_seam_gains_target_subtype_param_for_a_tph_target() -> None:
     out = _render()
     assert one_line(
-        "def find_related_bridgeAuths(self, id: int, target_subtype: str) -> _list[Any]: ..."
+        "def find_related_bridgeAuths(self, id: int, target_subtype: str, limit: int, offset: int) -> _list[Any]: ..."
     ) in out
 
 
@@ -139,19 +139,15 @@ def test_route_body_passes_the_resolved_discriminator_value_literal() -> None:
         "def list_sponsor_bridgeAuths(\n"
         "    sponsor_id: int,\n"
         "    repo: Annotated[SponsorRepository, Depends(get_repository)],\n"
-        ") -> list[Any]:\n"
-        '    rows: list[Any] = render_wire(repo.find_related_bridgeAuths(sponsor_id, "Bridge"), _WIRE_BRIDGE_AUTH)'
+        "    limit: str | None = Query(None),\n"
+        "    offset: str | None = Query(None),\n"
+        ") -> Any:"
     ) in out
+    assert 'raw_rows = repo.find_related_bridgeAuths(sponsor_id, "Bridge", fetch_limit, actual_offset)' in out
+    assert "rows: list[Any] = render_wire(raw_rows, _WIRE_BRIDGE_AUTH)" in out
 
 
 def test_no_bare_two_arg_form_leaks_alongside_the_widened_one() -> None:
-    # Sanity check on THIS fixture's emission: the widened 3-arg Protocol/call
-    # shape is the ONLY one emitted for a TPH-target relation — never both.
-    # The complementary regression guard (a genuinely non-TPH target, e.g.
-    # Gadget --tags--> Tag, keeps the bare `find_related_tags(self, id: uuid.UUID)`
-    # shape with NO target_subtype at all) already lives in
-    # test_router_generator.py::test_uuid_pk_types_every_path_param_and_protocol_site_as_uuid
-    # — byte-identical before and after this change, since Tag is never TPH.
     out = _render()
-    assert "def find_related_bridgeAuths(self, id: int) -> _list[Any]: ..." not in out
-    assert "return repo.find_related_bridgeAuths(sponsor_id)\n" not in out
+    assert "def find_related_bridgeAuths(self, id: int, limit: int, offset: int) -> _list[Any]: ..." not in out
+    assert "repo.find_related_bridgeAuths(sponsor_id, fetch_limit, actual_offset)" not in out

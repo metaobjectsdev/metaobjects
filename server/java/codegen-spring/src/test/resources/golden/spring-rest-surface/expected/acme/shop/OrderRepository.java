@@ -20,8 +20,8 @@ public interface OrderRepository {
     Optional<OrderDto> patch(Long id, OrderPatch patch);
     boolean delete(Long id);
 
-    /** M:N traversal: the Tag rows related to this Order through OrderTag. */
-    List<TagDto> findTags(Long sourceId);
+    /** M:N traversal: the Tag rows related to this Order through OrderTag, ordered stably by target primary key ascending, returning at most {@code limit} rows from {@code offset}. */
+    List<TagDto> findTags(Long sourceId, int limit, int offset);
 
     /** Reverse nav: the Order rows whose customerId FK points at the given Customer id (single indexed query). */
     List<OrderDto> findByCustomer(Long customerId);

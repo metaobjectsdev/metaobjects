@@ -220,7 +220,8 @@ let one = orders.get(7).await?;
   entity with a composite key is listed and created only.
 - A view-backed entity gets reads only. A subtype of a single-table hierarchy is reached under its
   base, at its discriminator value (`auths/bridge`). A many-to-many relationship gets
-  `<relation>_of(id)`.
+  `<relation>_of(id, &query)`, taking a `meta_client::RelatedQuery` with optional `.limit(n)` and
+  `.offset(n)` (leaving both unset sends no page query).
 - An error is `meta_client::Error`: `Transport`, `Api` (the status and the contract's
   `{error, message}` body) or `Decode`.
 
@@ -410,8 +411,9 @@ A view decides its own column types (`AVG` of an integer is `NUMERIC` on Postgre
 read's numbers are read through a cast to their field's type, and a report's column is its derived
 field's name under the project's column strategy.
 
-A many-to-many relationship of a keyed entity gets `<relation>_of(c, id)`: the related rows,
-read through the junction in one statement, in no order. The junction and its two keys are the
+A many-to-many relationship of a keyed entity gets `<relation>_of(c, id, limit, offset)`: the
+related rows, read through the junction in one statement, ordered by the target primary key
+ascending and bounded by `limit` / `offset`. The junction and its two keys are the
 ones the loader's pairing rule derives (`metaobjects::validate::relationships::derive_m2m_fields`),
 so a relationship that loads is one the store can follow. A `@symmetric` self-join answers from
 both sides of a row, and a row relating a row to itself answers that row.

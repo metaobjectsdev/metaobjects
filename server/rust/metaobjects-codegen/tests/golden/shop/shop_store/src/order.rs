@@ -57,12 +57,15 @@ pub async fn get<C: Conn + ?Sized>(c: &mut C, id: i64) -> Result<Option<shop::Or
     meta_store::get(c, &TABLE, id).await
 }
 
-/// The rows `categories` relates to the row whose `id` is `id`, in no order.
+/// The rows `categories` relates to the row whose `id` is `id`, ordered by target primary key
+/// ascending.
 pub async fn categories_of<C: Conn + ?Sized>(
     c: &mut C,
     id: i64,
+    limit: Option<u64>,
+    offset: Option<u64>,
 ) -> Result<Vec<shop::Category>, StoreError> {
-    meta_store::related(c, &crate::category::TABLE, &CATEGORIES, id).await
+    meta_store::related(c, &crate::category::TABLE, &CATEGORIES, id, limit, offset).await
 }
 
 /// Inserts the row and reads it back as stored, with what the database filled in.

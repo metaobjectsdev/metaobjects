@@ -1,0 +1,17 @@
+name: m2m-limit-at-max
+description: >
+  A many-to-many list with no `limit` returns the whole related set up to the
+  default maximum (1,000 rows). With exactly 1,000 related rows, all 1,000 come
+  back and nothing is truncated.
+setup:
+  extraPostTags:
+    postId: 100
+    count: 1000
+requests:
+  - id: r1
+    method: GET
+    path: /api/posts/100/tags
+    expect:
+      status: 200
+      body:
+        length: 1000

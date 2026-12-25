@@ -285,7 +285,7 @@ public final class JavaApiModelBuilder {
                 w.line("boolean delete(Long id);");
                 for (SpringM2mSupport.M2mNav nav : SpringM2mSupport.resolve(obj, loader)) {
                     w.line("List<" + nav.targetDtoType() + "> " + SpringGeneratorSupport.m2mFinderName(nav.relationName())
-                        + "(Long sourceId" + SpringGeneratorSupport.targetSubtypeParam(nav) + ");");
+                        + "(Long sourceId" + SpringGeneratorSupport.targetSubtypeParam(nav) + ", int limit, int offset);");
                 }
             }
         }

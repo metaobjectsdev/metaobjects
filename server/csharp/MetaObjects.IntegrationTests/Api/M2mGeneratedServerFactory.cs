@@ -77,8 +77,8 @@ internal sealed class M2mGeneratedServerFactory : IAsyncDisposable
         return new M2mGeneratedServerFactory(pg, app, LoopbackKestrel.BoundUrl(app));
     }
 
-    public async Task ApplySeedAsync() =>
-        await M2mFixture.ApplySeedAsync(_pg.ConnectionString, ApiContractCorpusPaths.M2mSeedFile);
+    public async Task ApplySeedAsync(ExtraPostTagsSetup? extraPostTags = null) =>
+        await M2mFixture.ApplySeedAsync(_pg.ConnectionString, ApiContractCorpusPaths.M2mSeedFile, extraPostTags);
 
     public async ValueTask DisposeAsync()
     {

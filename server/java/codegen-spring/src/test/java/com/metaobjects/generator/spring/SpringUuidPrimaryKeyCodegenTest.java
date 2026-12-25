@@ -127,8 +127,8 @@ public class SpringUuidPrimaryKeyCodegenTest extends SharedRegistryTestBase {
         assertTrue("expected delete(@PathVariable java.util.UUID id); saw:\n" + src,
             src.contains("public ResponseEntity<?> delete(@PathVariable java.util.UUID id)"));
         // FR-018 M:N traversal endpoint binds the SOURCE id as its PK type too.
-        assertTrue("expected findTags(@PathVariable java.util.UUID id); saw:\n" + src,
-            src.contains("findTags(@PathVariable java.util.UUID id)"));
+        assertTrue("expected findTags(@PathVariable java.util.UUID id, ...); saw:\n" + src,
+            src.contains("findTags(@PathVariable java.util.UUID id, @RequestParam(required = false) String limit, @RequestParam(required = false) String offset)"));
         // No residual hard-coded Long path variable anywhere in the file.
         assertFalse("uuid-PK controller must not bind @PathVariable Long; saw:\n" + src,
             src.contains("@PathVariable Long id"));
@@ -146,8 +146,8 @@ public class SpringUuidPrimaryKeyCodegenTest extends SharedRegistryTestBase {
         assertTrue("expected delete(java.util.UUID id); saw:\n" + src,
             src.contains("boolean delete(java.util.UUID id)"));
         // FR-018 M:N finder takes the SOURCE id as its PK type.
-        assertTrue("expected findTags(java.util.UUID sourceId); saw:\n" + src,
-            src.contains("findTags(java.util.UUID sourceId)"));
+        assertTrue("expected findTags(java.util.UUID sourceId, int limit, int offset); saw:\n" + src,
+            src.contains("findTags(java.util.UUID sourceId, int limit, int offset)"));
         assertFalse("uuid-PK repository must not trade Long ids; saw:\n" + src,
             src.contains("(Long id") || src.contains("(Long sourceId"));
     }

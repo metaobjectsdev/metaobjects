@@ -52,9 +52,14 @@ export interface M2mSeed {
   blog_categories: Array<{ id: number; name: string }>;
 }
 
+export interface ExtraPostTags {
+  postId: number;
+  count: number;
+}
+
 export interface GeneratedM2mServerHandle {
   baseUrl: string;
-  applySeed(seed: M2mSeed): Promise<void>;
+  applySeed(seed: M2mSeed, extraPostTags?: ExtraPostTags): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -138,8 +143,8 @@ export const db = drizzle(pool);
 
   return {
     baseUrl,
-    applySeed: async (seed: M2mSeed) => {
-      await seedM2m(connectionUri, seed);
+    applySeed: async (seed: M2mSeed, extraPostTags?: ExtraPostTags) => {
+      await seedM2m(connectionUri, seed, extraPostTags);
     },
     close: async () => {
       await served.close();
@@ -150,7 +155,7 @@ export const db = drizzle(pool);
 }
 
 /** Truncate + insert the M:N corpus seed (shared by both lanes). */
-export async function seedM2m(connectionUri: string, seed: M2mSeed): Promise<void> {
+export async function seedM2m(connectionUri: string, seed: M2mSeed, extraPostTags?: ExtraPostTags): Promise<void> {
   await executeSql(connectionUri, `
     TRUNCATE TABLE "posts","tags","post_tags","people","follows","friendships",
       "accounts","account_tags","scoped_account_tags","member_account_tags","post_reviewers",
@@ -186,6 +191,18 @@ export async function seedM2m(connectionUri: string, seed: M2mSeed): Promise<voi
     await executeSql(connectionUri, `INSERT INTO "post_reviewers" ("post_id","account_id") VALUES (${pr.postId}, ${pr.accountId})`);
   for (const bc of seed.blog_categories)
     await executeSql(connectionUri, `INSERT INTO "blog_categories" ("id","name") VALUES (${bc.id}, ${str(bc.name)})`);
+  if (extraPostTags && extraPostTags.count > 0) {
+    const tagValues: string[] = [];
+    const linkValues: string[] = [];
+    for (let i = 1; i <= extraPostTags.count; i++) {
+      const id = 1000 + i;
+      tagValues.push(`(${id}, 'tag-${String(i).padStart(4, "0")}')`);
+      linkValues.push(`(${extraPostTags.postId}, ${id})`);
+    }
+    await executeSql(connectionUri, `INSERT INTO "posts" ("id","title") VALUES (${extraPostTags.postId}, 'Bulk')`);
+    await executeSql(connectionUri, `INSERT INTO "tags" ("id","name") VALUES ${tagValues.join(",")}`);
+    await executeSql(connectionUri, `INSERT INTO "post_tags" ("post_id","tag_id") VALUES ${linkValues.join(",")}`);
+  }
 }
 
 function str(v: string): string {

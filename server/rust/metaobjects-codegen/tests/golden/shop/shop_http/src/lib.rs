@@ -74,9 +74,10 @@ where
     };
 
     let a = app.clone();
-    let on_categories_of_order = move |Path(id): Path<String>| async move {
+    let on_categories_of_order = move |Path(id): Path<String>, RawQuery(raw): RawQuery| async move {
         let id: i64 = meta_http::int_key(&id)?;
-        meta_http::ok(a.service.categories_of_order(id).await, &[])
+        let (limit, offset) = meta_http::page_bounds(raw.as_deref())?;
+        meta_http::ok(a.service.categories_of_order(id, limit, offset).await, &[])
     };
 
     let a = app.clone();

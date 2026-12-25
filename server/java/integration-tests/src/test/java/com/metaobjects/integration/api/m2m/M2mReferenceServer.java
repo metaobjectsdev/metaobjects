@@ -57,11 +57,20 @@ final class M2mReferenceServer implements AutoCloseable {
     private final HttpServer httpServer;
     private final String baseUrl;
 
+    private static final int MAX_LIMIT = 1000;
+    private static final String LIMIT_TOO_LARGE_MSG =
+        "At most " + MAX_LIMIT + " rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.";
+
     M2mReferenceServer(PostgresContainer pg, Map<String, List<Map<String, Object>>> seed) {
+        this(pg, seed, null);
+    }
+
+    M2mReferenceServer(PostgresContainer pg, Map<String, List<Map<String, Object>>> seed,
+                       M2mScenarios.ExtraPostTags extraPostTags) {
         this.pg = pg;
         try {
             createSchema();
-            applySeed(seed);
+            applySeed(seed, extraPostTags);
             this.httpServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             httpServer.createContext("/api/", this::handle);
             httpServer.setExecutor(null);
@@ -107,7 +116,8 @@ final class M2mReferenceServer implements AutoCloseable {
         }
     }
 
-    private void applySeed(Map<String, List<Map<String, Object>>> seed) throws SQLException {
+    private void applySeed(Map<String, List<Map<String, Object>>> seed,
+                           M2mScenarios.ExtraPostTags extraPostTags) throws SQLException {
         try (Connection c = connect()) {
             insertRows(c, "INSERT INTO \"posts\" (id, title) VALUES (?, ?)",
                 M2mSeed.rows(seed, "posts"), "id", "title");
@@ -132,6 +142,27 @@ final class M2mReferenceServer implements AutoCloseable {
                 M2mSeed.rows(seed, "post_reviewers"), "postId", "accountId");
             insertRows(c, "INSERT INTO \"blog_categories\" (id, name) VALUES (?, ?)",
                 M2mSeed.rows(seed, "blog_categories"), "id", "name");
+            if (extraPostTags != null && extraPostTags.count() > 0) {
+                try (PreparedStatement ps = c.prepareStatement("INSERT INTO \"posts\" (id, title) VALUES (?, ?)")) {
+                    ps.setLong(1, extraPostTags.postId());
+                    ps.setString(2, "Bulk");
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement psTag = c.prepareStatement("INSERT INTO \"tags\" (id, name) VALUES (?, ?)");
+                     PreparedStatement psLink = c.prepareStatement("INSERT INTO \"post_tags\" (\"postId\", \"tagId\") VALUES (?, ?)")) {
+                    for (int i = 1; i <= extraPostTags.count(); i++) {
+                        long id = 1000L + i;
+                        psTag.setLong(1, id);
+                        psTag.setString(2, String.format("tag-%04d", i));
+                        psTag.addBatch();
+                        psLink.setLong(1, extraPostTags.postId());
+                        psLink.setLong(2, id);
+                        psLink.addBatch();
+                    }
+                    psTag.executeBatch();
+                    psLink.executeBatch();
+                }
+            }
         }
     }
 
@@ -206,29 +237,51 @@ final class M2mReferenceServer implements AutoCloseable {
         }
         String plural = seg[2];
 
+        Map<String, String> qs = parseQuery(exchange.getRequestURI().getRawQuery());
+        Integer requestedLimit = null;
+        if (qs.containsKey("limit")) {
+            String raw = qs.get("limit");
+            Long parsed = parseBound(raw);
+            if (parsed == null) {
+                sendJson(exchange, 400, Map.of("error", "pagination.invalid_value", "param", "limit",
+                    "value", raw, "expected", "a non-negative integer (0 or more)"));
+                return;
+            }
+            if (parsed > MAX_LIMIT) {
+                sendJson(exchange, 400, Map.of("error", "limit_too_large", "maxLimit", MAX_LIMIT, "message", LIMIT_TOO_LARGE_MSG));
+                return;
+            }
+            requestedLimit = parsed.intValue();
+        }
+        int actualOffset = 0;
+        if (qs.containsKey("offset")) {
+            String raw = qs.get("offset");
+            Long parsed = parseBound(raw);
+            if (parsed == null) {
+                sendJson(exchange, 400, Map.of("error", "pagination.invalid_value", "param", "offset",
+                    "value", raw, "expected", "a non-negative integer (0 or more)"));
+                return;
+            }
+            actualOffset = (int) Math.min(parsed, Integer.MAX_VALUE);
+        }
+        int fetchLimit = requestedLimit != null ? requestedLimit : MAX_LIMIT + 1;
+
         List<Map<String, Object>> rows;
         if (seg.length == 5) {
             // ["", "api", "<plural>", "<id>", "<relation>"]
             long id = Long.parseLong(seg[3]);
             String relation = seg[4];
             if (plural.equals("posts") && relation.equals("tags")) {
-                // hetero: junction post_tags(postId source, tagId target) -> tags
-                rows = traverse(id, "post_tags", "postId", "tagId", "tags", false);
+                rows = traverse(id, "post_tags", "postId", "tagId", "tags", false, fetchLimit, actualOffset);
             } else if (plural.equals("posts") && relation.equals("reviewers")) {
-                // FW-8 target side: post_reviewers -> accounts, narrowed to kind = "Member"
-                // (the target @objectRef resolves to the concrete TPH subtype MemberAccount).
                 rows = traverseTargetScoped(id, "post_reviewers", "postId", "accountId",
-                    "accounts", "kind", "Member");
+                    "accounts", "kind", "Member", fetchLimit, actualOffset);
             } else if (plural.equals("persons") && relation.equals("following")) {
-                // directed self-join: follows(followerId source, followeeId target) -> people
-                rows = traverse(id, "follows", "followerId", "followeeId", "people", false);
+                rows = traverse(id, "follows", "followerId", "followeeId", "people", false, fetchLimit, actualOffset);
             } else if (plural.equals("persons") && relation.equals("friends")) {
-                // symmetric self-join: friendships(personAId, personBId) union-on-read -> people
-                rows = traverse(id, "friendships", "personAId", "personBId", "people", true);
+                rows = traverse(id, "friendships", "personAId", "personBId", "people", true, fetchLimit, actualOffset);
             } else if (plural.equals("accounts") && relation.equals("badges")) {
-                // FW-8 rule (a): base-declared, UNGATED — every row of the shared accounts
-                // table (Member or Guest) is a legitimate source.
-                rows = traverse(id, "account_tags", "accountId", "tagId", "tags", false);
+                rows = traverse(id, "account_tags", "accountId", "tagId", "tags", false, fetchLimit, actualOffset);
             } else {
                 sendJson(exchange, 404, Map.of("error", "not_found"));
                 return;
@@ -259,105 +312,95 @@ final class M2mReferenceServer implements AutoCloseable {
                 sendJson(exchange, 200, List.of());
                 return;
             }
-            rows = traverse(id, junctionTable, "accountId", "tagId", "tags", false);
+            rows = traverse(id, junctionTable, "accountId", "tagId", "tags", false, fetchLimit, actualOffset);
         } else {
             sendJson(exchange, 404, Map.of("error", "not_found"));
+            return;
+        }
+        if (requestedLimit == null && rows.size() > MAX_LIMIT) {
+            sendJson(exchange, 400, Map.of("error", "limit_too_large", "maxLimit", MAX_LIMIT, "message", LIMIT_TOO_LARGE_MSG));
             return;
         }
         sendJson(exchange, 200, rows);
     }
 
-    /**
-     * Resolve the related target rows by traversing a junction.
-     *
-     * <p>Hetero / directed: {@code WHERE sourceFk = :id}, related id = {@code targetFk}.
-     * Symmetric: {@code WHERE sourceFk = :id OR targetFk = :id}, related id = the
-     * column that is NOT the source id (union-on-read, single-row storage).</p>
-     */
+    private static Map<String, String> parseQuery(String raw) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (raw == null || raw.isEmpty()) return out;
+        for (String pair : raw.split("&")) {
+            if (pair.isEmpty()) continue;
+            int eq = pair.indexOf('=');
+            String k = eq < 0 ? pair : pair.substring(0, eq);
+            String v = eq < 0 ? "" : pair.substring(eq + 1);
+            out.put(k, v);
+        }
+        return out;
+    }
+
+    private static Long parseBound(String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        try {
+            long n = Long.parseLong(raw);
+            return n >= 0 ? n : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     private List<Map<String, Object>> traverse(long sourceId, String junction, String sourceFk,
-                                               String targetFk, String targetTable, boolean symmetric)
+                                               String targetFk, String targetTable, boolean symmetric,
+                                               int limit, int offset)
             throws SQLException {
-        Set<Long> relatedIds = new LinkedHashSet<>();
-        String where = symmetric
-            ? "\"" + sourceFk + "\" = ? OR \"" + targetFk + "\" = ?"
-            : "\"" + sourceFk + "\" = ?";
-        try (Connection c = connect();
-             PreparedStatement ps = c.prepareStatement(
-                 "SELECT \"" + sourceFk + "\", \"" + targetFk + "\" FROM \"" + junction + "\" WHERE " + where)) {
-            ps.setLong(1, sourceId);
-            if (symmetric) ps.setLong(2, sourceId);
+        if (limit == 0) return List.of();
+        String existsCond = symmetric
+            ? "(j.\"" + sourceFk + "\" = ? AND j.\"" + targetFk + "\" = t.id) OR (j.\"" + targetFk + "\" = ? AND j.\"" + sourceFk + "\" = t.id)"
+            : "j.\"" + sourceFk + "\" = ? AND j.\"" + targetFk + "\" = t.id";
+        String sql = "SELECT t.id, t.name FROM \"" + targetTable + "\" t "
+            + "WHERE EXISTS (SELECT 1 FROM \"" + junction + "\" j WHERE " + existsCond + ") "
+            + "ORDER BY t.id ASC LIMIT ? OFFSET ?";
+        List<Map<String, Object>> out = new ArrayList<>();
+        try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(sql)) {
+            int idx = 1;
+            ps.setLong(idx++, sourceId);
+            if (symmetric) ps.setLong(idx++, sourceId);
+            ps.setInt(idx++, limit);
+            ps.setInt(idx, offset);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    long a = rs.getLong(1);
-                    long b = rs.getLong(2);
-                    relatedIds.add(symmetric ? (a == sourceId ? b : a) : b);
-                }
-            }
-        }
-        if (relatedIds.isEmpty()) return List.of();
-
-        List<Map<String, Object>> out = new ArrayList<>(relatedIds.size());
-        try (Connection c = connect()) {
-            for (Long rid : relatedIds) {
-                try (PreparedStatement ps = c.prepareStatement(
-                    "SELECT id, name FROM \"" + targetTable + "\" WHERE id = ?")) {
-                    ps.setLong(1, rid);
-                    try (ResultSet rs = ps.executeQuery()) {
-                        if (rs.next()) {
-                            Map<String, Object> row = new LinkedHashMap<>();
-                            row.put("id", rs.getLong("id"));
-                            row.put("name", rs.getString("name"));
-                            out.add(row);
-                        }
-                    }
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("id", rs.getLong("id"));
+                    row.put("name", rs.getString("name"));
+                    out.add(row);
                 }
             }
         }
         return out;
     }
 
-    /**
-     * FW-8 target side: the relationship's {@code @objectRef} target is a concrete TPH
-     * subtype, so its rows physically live in its discriminator base's shared table
-     * alongside its siblings — an unscoped join cannot tell a genuine match from a
-     * same-table sibling. Narrow the joined target rows to
-     * {@code targetDiscValue} AFTER the join (the junction FK itself addresses the
-     * shared base table either way, so the narrowing cannot happen inside the join).
-     */
     private List<Map<String, Object>> traverseTargetScoped(long sourceId, String junction, String sourceFk,
                                                             String targetFk, String targetTable,
-                                                            String targetDiscColumn, String targetDiscValue)
+                                                            String targetDiscColumn, String targetDiscValue,
+                                                            int limit, int offset)
             throws SQLException {
-        Set<Long> relatedIds = new LinkedHashSet<>();
-        try (Connection c = connect();
-             PreparedStatement ps = c.prepareStatement(
-                 "SELECT \"" + targetFk + "\" FROM \"" + junction + "\" WHERE \"" + sourceFk + "\" = ?")) {
+        if (limit == 0) return List.of();
+        String sql = "SELECT t.id, t.kind, t.handle, t.karma FROM \"" + targetTable + "\" t "
+            + "WHERE EXISTS (SELECT 1 FROM \"" + junction + "\" j WHERE j.\"" + sourceFk + "\" = ? AND j.\"" + targetFk + "\" = t.id) "
+            + "AND t.\"" + targetDiscColumn + "\" = ? ORDER BY t.id ASC LIMIT ? OFFSET ?";
+        List<Map<String, Object>> out = new ArrayList<>();
+        try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setLong(1, sourceId);
+            ps.setString(2, targetDiscValue);
+            ps.setInt(3, limit);
+            ps.setInt(4, offset);
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) relatedIds.add(rs.getLong(1));
-            }
-        }
-        if (relatedIds.isEmpty()) return List.of();
-
-        List<Map<String, Object>> out = new ArrayList<>(relatedIds.size());
-        try (Connection c = connect()) {
-            for (Long rid : relatedIds) {
-                try (PreparedStatement ps = c.prepareStatement(
-                    "SELECT id, kind, handle, karma FROM \"" + targetTable + "\" WHERE id = ? AND \""
-                        + targetDiscColumn + "\" = ?")) {
-                    ps.setLong(1, rid);
-                    ps.setString(2, targetDiscValue);
-                    try (ResultSet rs = ps.executeQuery()) {
-                        if (rs.next()) {
-                            Map<String, Object> row = new LinkedHashMap<>();
-                            row.put("id", rs.getLong("id"));
-                            row.put("kind", rs.getString("kind"));
-                            row.put("handle", rs.getString("handle"));
-                            int karma = rs.getInt("karma");
-                            row.put("karma", rs.wasNull() ? null : karma);
-                            out.add(row);
-                        }
-                    }
+                while (rs.next()) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("id", rs.getLong("id"));
+                    row.put("kind", rs.getString("kind"));
+                    row.put("handle", rs.getString("handle"));
+                    int karma = rs.getInt("karma");
+                    row.put("karma", rs.wasNull() ? null : karma);
+                    out.add(row);
                 }
             }
         }

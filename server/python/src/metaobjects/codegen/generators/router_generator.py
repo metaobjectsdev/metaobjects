@@ -272,6 +272,15 @@ def _write_known_fields(w: PyWriter, entities: list[MetaObject]) -> None:
     w.line("_KNOWN_FIELDS: frozenset[str] = ", _py_set_literal(names, frozen=True))
 
 
+def _limit_too_large_content(max_limit: int) -> str:
+    """The cross-port ``400 limit_too_large`` response body literal."""
+    msg = (
+        f"At most {max_limit} rows per response; "
+        "read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."
+    )
+    return f'{{"error": "limit_too_large", "maxLimit": {max_limit}, "message": "{msg}"}}'
+
+
 def _write_list_limit(w: PyWriter, page: ApiPagination | None) -> None:
     """The limit handling at the top of a list handler body. Uses ``api.pagination`` when set,
     else the default page of 50 and ceiling of 1000; a limit above the ceiling is refused with
@@ -294,7 +303,7 @@ def _write_list_limit(w: PyWriter, page: ApiPagination | None) -> None:
     """)
     w.open(f"if limit is not None and limit > {max_limit}:")
     w.open("return JSONResponse(")
-    w.line(f'status_code=400, content={{"error": "limit_too_large", "maxLimit": {max_limit}}}')
+    w.line(f"status_code=400, content={_limit_too_large_content(max_limit)}")
     w.close(")")
     w.dedent()
     w.line(f"actual_limit = limit if limit is not None else {default_limit}")
@@ -1181,39 +1190,59 @@ def _write_sort_and_filter(w: PyWriter, fields_const: str, ops_const: str) -> No
     """)
 
 
-def _write_report_paging(w: PyWriter) -> None:
-    """A report list's ``limit`` (1 to ``max_rows``) and ``offset`` checks, read as text so a
-    malformed one is the cross-port pagination 400, not FastAPI's 422."""
-    w.text("""
+def _write_page_bounds(
+    w: PyWriter,
+    *,
+    max_expr: str,
+    min_limit: int,
+    expected_limit: str,
+    too_large_return: str,
+) -> None:
+    """Parse ``limit`` and ``offset`` as text so a malformed one is the cross-port pagination
+    400, not FastAPI's 422. Shared by report lists and M:N traversals."""
+    min_check = f" or int(limit) < {min_limit}" if min_limit > 0 else ""
+    w.text(f"""
         requested_limit: int | None = None
         if limit is not None:
-            if not (limit.isascii() and limit.isdigit()) or int(limit) < 1:
+            if not (limit.isascii() and limit.isdigit()){min_check}:
                 return JSONResponse(
                     status_code=400,
-                    content={
+                    content={{
                         "error": "pagination.invalid_value",
                         "param": "limit",
                         "value": limit,
-                        "expected": f"an integer from 1 to {max_rows}",
-                    },
+                        "expected": {expected_limit},
+                    }},
                 )
             requested_limit = int(limit)
-            if requested_limit > max_rows:
-                return too_large
+            if requested_limit > {max_expr}:
+                {too_large_return}
         actual_offset = 0
         if offset is not None:
             if not (offset.isascii() and offset.isdigit()):
                 return JSONResponse(
                     status_code=400,
-                    content={
+                    content={{
                         "error": "pagination.invalid_value",
                         "param": "offset",
                         "value": offset,
                         "expected": "a non-negative integer (0 or more)",
-                    },
+                    }},
                 )
             actual_offset = int(offset)
     """)
+
+
+def _write_report_paging(w: PyWriter) -> None:
+    """A report list's ``limit`` (1 to ``max_rows``) and ``offset`` checks, read as text so a
+    malformed one is the cross-port pagination 400, not FastAPI's 422."""
+    _write_page_bounds(
+        w,
+        max_expr="max_rows",
+        min_limit=1,
+        expected_limit='f"an integer from 1 to {max_rows}"',
+        too_large_return="return too_large",
+    )
 
 
 def _write_report_fetch(w: PyWriter) -> None:
@@ -1241,10 +1270,33 @@ def _write_finder(w: PyWriter, name: str, params: list[str]) -> None:
     w.line(group(f"def {name}(", ["self", *params], ")"), " -> _list[Any]: ...")
 
 
-def _write_related_rows(w: PyWriter, d: M2mDescriptor, args: str) -> None:
-    """The body of an M:N traversal route: the related rows, written through the target's wire."""
+def _write_m2m_paging(w: PyWriter, max_limit: int) -> None:
+    """Parse ``limit`` (0 to ``max_limit``) and ``offset`` (0 or more) for an M:N traversal."""
+    _write_page_bounds(
+        w,
+        max_expr=str(max_limit),
+        min_limit=0,
+        expected_limit='"a non-negative integer (0 or more)"',
+        too_large_return=f"return JSONResponse(status_code=400, content={_limit_too_large_content(max_limit)})",
+    )
+
+
+def _write_related_rows(w: PyWriter, d: M2mDescriptor, args: str, max_limit: int) -> None:
+    """The body of an M:N traversal route: fetch one row past the ceiling when unbounded,
+    refuse with ``400 limit_too_large`` if the set exceeds ``max_limit``, and write the
+    related rows through the target's wire."""
+    w.open("if requested_limit == 0:")
+    w.line("return []")
+    w.dedent()
+    w.line(f"fetch_limit = requested_limit if requested_limit is not None else {max_limit + 1}")
+    w.line(f"raw_rows = repo.find_related_{d.relation_name}({args}, fetch_limit, actual_offset)")
+    w.open(f"if requested_limit is None and len(raw_rows) > {max_limit}:")
+    w.open("return JSONResponse(")
+    w.line(f"status_code=400, content={_limit_too_large_content(max_limit)}")
+    w.close(")")
+    w.dedent()
     w.line("rows: list[Any] = ", call("render_wire", [
-        f"repo.find_related_{d.relation_name}({args})", _m2m_wire_name(d.target_entity),
+        "raw_rows", _m2m_wire_name(d.target_entity),
     ]))
     w.line("return rows")
 
@@ -1382,7 +1434,7 @@ class RouterGenerator:
         for d in m2m:
             _write_finder(
                 w, f"find_related_{d.relation_name}",
-                [f"id: {pk_type}", *_target_subtype_params(discs[d.relation_name])],
+                [f"id: {pk_type}", *_target_subtype_params(discs[d.relation_name]), "limit: int", "offset: int"],
             )
 
     def _emit_reverse_finders(self, w: PyWriter, entity: MetaObject) -> None:
@@ -1648,27 +1700,36 @@ class RouterGenerator:
         pk_type: str,
         repo_class: str,
         *,
+        pagination: ApiPagination | None = None,
         policy_class: str | None = None,
         permission: str | None = None,
     ) -> None:
-        """One M:N traversal route ``GET /{id}/<relationName>`` — a thin pass-through
-        to the repository's ``find_related_*`` finder. Override to add filtering /
-        pagination on the traversal. FW-8 follow-up: when the target resolves to a
-        TPH subtype, the call also carries the resolved ``target_subtype`` literal
-        (see :func:`_target_subtype_arg`) — empty for a vanilla target. A vanilla
-        render mounts a name exactly once, so the name's decision set is the
-        mount's own singleton."""
-        returns = "Any" if policy_class is not None else "list[Any]"
+        """One M:N traversal route ``GET /{id}/<relationName>`` — parses ``limit`` /
+        ``offset``, delegates to the repository's ``find_related_*`` finder, and
+        refuses an unbounded set above ``api.pagination.maxLimit`` with ``400
+        limit_too_large``. FW-8 follow-up: when the target resolves to a TPH subtype,
+        the call also carries the resolved ``target_subtype`` literal (see
+        :func:`_target_subtype_arg`) — empty for a vanilla target. A vanilla render
+        mounts a name exactly once, so the name's decision set is the mount's own
+        singleton."""
+        max_limit = pagination.max_limit if pagination is not None else DEFAULT_MAX_PAGE_LIMIT
         _open_def(
             w,
             f"list_{snake}_{d.relation_name}",
-            [f"{pk_param}: {pk_type}", _repo_param(repo_class), *_guard_params(policy_class)],
-            returns,
+            [
+                f"{pk_param}: {pk_type}",
+                _repo_param(repo_class),
+                *_guard_params(policy_class),
+                "limit: str | None = Query(None)",
+                "offset: str | None = Query(None)",
+            ],
+            "Any",
             f'@router.get("/{{{pk_param}}}/{d.relation_name}")',
         )
         _write_guard_check(w, permission)
+        _write_m2m_paging(w, max_limit)
         _write_related_rows(
-            w, d, f"{pk_param}{_target_subtype_arg(d, {d.target_discriminator})}"
+            w, d, f"{pk_param}{_target_subtype_arg(d, {d.target_discriminator})}", max_limit
         )
         w.dedent()
 
@@ -1685,12 +1746,13 @@ class RouterGenerator:
         subtype_expr: str,
         gated: bool,
         target_discs: set[str | None],
+        pagination: ApiPagination | None = None,
         policy_class: str | None = None,
         permission: str | None = None,
     ) -> None:
         """One M:N traversal route INSIDE a TPH hierarchy (FW-8) — ``GET`` *route*
-        delegating to the subtype-keyed ``find_related_<relation>(subtype, id)`` seam,
-        the same discriminator-first shape every other TPH Protocol method already
+        delegating to the subtype-keyed ``find_related_<relation>(subtype, id, ..., limit, offset)``
+        seam, the same discriminator-first shape every other TPH Protocol method already
         uses (``find_by_id(subtype, id)``, ...).
 
         *subtype_expr* is the Python literal threaded as the discriminator scope:
@@ -1715,21 +1777,28 @@ class RouterGenerator:
         consumer must already implement correctly. False (the BASE mount) skips
         the gate — a redundant lookup there would be pure overhead, since every
         row of the shared table is already a legitimate source (rule a)."""
-        returns = "Any" if policy_class is not None else "list[Any]"
+        max_limit = pagination.max_limit if pagination is not None else DEFAULT_MAX_PAGE_LIMIT
         _open_def(
             w,
             handler_name,
-            [f"{pk_param}: {pk_type}", _repo_param(repo_class), *_guard_params(policy_class)],
-            returns,
+            [
+                f"{pk_param}: {pk_type}",
+                _repo_param(repo_class),
+                *_guard_params(policy_class),
+                "limit: str | None = Query(None)",
+                "offset: str | None = Query(None)",
+            ],
+            "Any",
             f'@router.get("{route}")',
         )
         _write_guard_check(w, permission)
+        _write_m2m_paging(w, max_limit)
         if gated:
             w.open(f"if repo.find_by_id({subtype_expr}, {pk_param}) is None:")
             w.line("return []")
             w.dedent()
         _write_related_rows(
-            w, d, f"{subtype_expr}, {pk_param}{_target_subtype_arg(d, target_discs)}"
+            w, d, f"{subtype_expr}, {pk_param}{_target_subtype_arg(d, target_discs)}", max_limit
         )
         w.dedent()
 
@@ -1936,6 +2005,7 @@ class RouterGenerator:
             _write_finder(w, f"find_related_{d.relation_name}", [
                 "subtype: str | None", f"id: {pk_type}",
                 *_target_subtype_params(m2m_target_discs[d.relation_name]),
+                "limit: int", "offset: int",
             ])
         w.dedent()
         _write_get_repository(w, repo_class)
@@ -2047,6 +2117,7 @@ class RouterGenerator:
                     subtype_expr=f'"{val}"',
                     gated=True,
                     target_discs=m2m_target_discs[d.relation_name],
+                    pagination=page,
                     **({"policy_class": policy_class, "permission": _m2m_permission(d)} if guarded else {}),
                 )
 
@@ -2077,6 +2148,7 @@ class RouterGenerator:
                 subtype_expr="None",
                 gated=False,
                 target_discs=m2m_target_discs[d.relation_name],
+                pagination=page,
                 **({"policy_class": policy_class, "permission": _m2m_permission(d)} if guarded else {}),
             )
         return w.to_string()
@@ -2292,6 +2364,7 @@ class RouterGenerator:
                 pk_param,
                 pk_type,
                 repo_class,
+                pagination=page,
                 **({"policy_class": policy_class, "permission": _m2m_permission(d)} if guarded else {}),
             )
         return w.to_string()

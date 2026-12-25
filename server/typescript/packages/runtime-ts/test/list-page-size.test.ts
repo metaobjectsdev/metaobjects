@@ -44,7 +44,10 @@ describe("pageLimit", () => {
     try { pageLimit(1001, undefined); } catch (e) { caught = e; }
     expect(caught).toBeInstanceOf(FilterParseError);
     expect((caught as FilterParseError).code).toBe(ERROR_CODE_LIMIT_TOO_LARGE);
-    expect((caught as FilterParseError).details).toEqual({ maxLimit: DEFAULT_MAX_PAGE_LIMIT });
+    expect((caught as FilterParseError).details).toEqual({
+      maxLimit: DEFAULT_MAX_PAGE_LIMIT,
+      message: "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.",
+    });
   });
   test("no limit: the default page size", () => {
     expect(pageLimit(undefined, PAGE)).toBe(2);
@@ -58,7 +61,10 @@ describe("pageLimit", () => {
     try { pageLimit(5, PAGE); } catch (e) { caught = e; }
     expect(caught).toBeInstanceOf(FilterParseError);
     expect((caught as FilterParseError).code).toBe(ERROR_CODE_LIMIT_TOO_LARGE);
-    expect((caught as FilterParseError).details).toEqual({ maxLimit: 4 });
+    expect((caught as FilterParseError).details).toEqual({
+      maxLimit: 4,
+      message: "At most 4 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.",
+    });
   });
 });
 
@@ -82,7 +88,11 @@ function listBehaviour(name: string, setup: (pagination: typeof PAGE | undefined
     test("?limit= over the cap is 400 limit_too_large naming the cap", async () => {
       const r = await h.get("/items?limit=5");
       expect(r.status).toBe(400);
-      expect(r.body).toEqual({ error: "limit_too_large", maxLimit: 4 });
+      expect(r.body).toEqual({
+        error: "limit_too_large",
+        maxLimit: 4,
+        message: "At most 4 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.",
+      });
     });
     test("offset pages past the default", async () => {
       const r = await h.get("/items?offset=54");
@@ -110,7 +120,11 @@ function listBehaviour(name: string, setup: (pagination: typeof PAGE | undefined
       expect((ok.body as unknown[]).length).toBe(55);
       const refused = await h.get("/items?limit=1001");
       expect(refused.status).toBe(400);
-      expect(refused.body).toEqual({ error: "limit_too_large", maxLimit: 1000 });
+      expect(refused.body).toEqual({
+        error: "limit_too_large",
+        maxLimit: 1000,
+        message: "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.",
+      });
     });
   });
 }

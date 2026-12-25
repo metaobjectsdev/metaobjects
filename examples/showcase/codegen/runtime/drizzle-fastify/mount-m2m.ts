@@ -37,6 +37,8 @@ import { timestampWire } from "../timestamp-wire.js";
 import { withWire, type WireOptions } from "../wire-format.js";
 import { withContractErrorHandler } from "./route-error-handler.js";
 import { evaluateRouteGuard, type RoutePolicy } from "../route-guard-policy.js";
+import { FilterParseError, parseM2mPage, type PageSize } from "./list-params.js";
+import { contractErrorCode } from "./util.js";
 
 /** Permission guard for a Fastify M:N traversal mount (asks target entity's `list`). */
 export interface FastifyM2mGuard<P extends string = string, A = unknown> {
@@ -92,10 +94,11 @@ export interface M2mRouteOptions extends WireOptions {
   /** Permission guard (`api.guard: required`, ADR-0066 Amendment 1): asks the target entity's `list` permission. */
   // biome-ignore lint/suspicious/noExplicitAny: accepts any narrowed RoutePolicy<P, A> from generated routes
   guard?: FastifyM2mGuard<any, any>;
+  /** Project `api.pagination` setting (`maxLimit` governs the M:N ceiling; default 1000). */
+  pagination?: PageSize;
 }
 
 export function mountM2mRoute(opts: M2mRouteOptions): void {
-  const targetPk = opts.targetPkColumn ?? "id";
   const route = `${opts.path}/:id/${opts.relationName}`;
   // Route-scoped contract error handler — see route-error-handler.ts.
   const ro = withContractErrorHandler(opts.routeOptions);
@@ -108,9 +111,13 @@ export function mountM2mRoute(opts: M2mRouteOptions): void {
     }
     const { id } = req.params as { id: string };
     try {
-      return (await m2mRelated(opts.db, opts, id)).map(toWire);
+      const page = parseM2mPage((req.query ?? {}) as Record<string, unknown>, opts.pagination);
+      return (await m2mRelated(opts.db, opts, id, {}, page)).map(toWire);
     } catch (e) {
       if (e instanceof InvalidIdError) return reply.code(400).send({ error: "invalid_id" });
+      if (e instanceof FilterParseError) {
+        return reply.code(400).send({ error: contractErrorCode(e.code), ...(e.details ?? {}) });
+      }
       throw e;
     }
   });

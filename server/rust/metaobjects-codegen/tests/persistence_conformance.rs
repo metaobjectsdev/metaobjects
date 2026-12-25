@@ -523,7 +523,7 @@ fn entity_arms(store: &Path) -> (String, String) {
                 .unwrap();
             let target = target.replace("crate::", "fitness_store::");
             relations.push_str(&format!(
-                "            (\"{object}\", \"{doc}\") => Ok(out(&{target}, fitness_store::{module}::{function}(c, key!({}, s)).await.map_err(e)?)),\n",
+                "            (\"{object}\", \"{doc}\") => Ok(out(&{target}, fitness_store::{module}::{function}(c, key!({}, s), None, None).await.map_err(e)?)),\n",
                 key.expect("a traversal has a keyed source")
             ));
         }

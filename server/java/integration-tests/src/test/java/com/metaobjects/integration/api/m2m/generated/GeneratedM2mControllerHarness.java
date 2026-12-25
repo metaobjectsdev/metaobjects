@@ -173,8 +173,22 @@ public final class GeneratedM2mControllerHarness implements AutoCloseable {
 
     /** Rebuild the controllers and their Tomcat from a fresh seed (per-scenario isolation). */
     public void reset() throws Exception {
+        reset(null, 0);
+    }
+
+    /** Rebuild with optional bulk post_tags rows (`setup.extraPostTags`). */
+    public void reset(Long extraPostId, int extraTagCount) throws Exception {
+        List<Map<String, Object>> tags = new java.util.ArrayList<>(M2mSeedRows.rows(seed, "tags"));
+        List<Map<String, Object>> postTags = new java.util.ArrayList<>(M2mSeedRows.rows(seed, "post_tags"));
+        if (extraPostId != null && extraTagCount > 0) {
+            for (int i = 1; i <= extraTagCount; i++) {
+                long id = 1000L + i;
+                tags.add(Map.of("id", id, "name", String.format("tag-%04d", i)));
+                postTags.add(Map.of("postId", extraPostId, "tagId", id));
+            }
+        }
         Object postRepo = postRepoCtor.newInstance(
-            M2mSeedRows.rows(seed, "tags"), M2mSeedRows.rows(seed, "post_tags"),
+            tags, postTags,
             M2mSeedRows.rows(seed, "accounts"), M2mSeedRows.rows(seed, "post_reviewers"));
         Object personRepo = personRepoCtor.newInstance(
             M2mSeedRows.rows(seed, "people"), M2mSeedRows.rows(seed, "follows"),

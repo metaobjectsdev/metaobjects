@@ -32,10 +32,14 @@ object M2mScenarios {
         val expectBody: Map<String, Any?>?, // nullable
     )
 
+    /** Optional bulk M:N seed (`setup.extraPostTags`). */
+    data class ExtraPostTags(val postId: Long, val count: Int)
+
     /** One scenario file (one `.yaml` under `m2m/scenarios/`). */
     data class M2mScenario(
         val name: String,
         val description: String,
+        val extraPostTags: ExtraPostTags?,
         val requests: List<M2mRequest>,
     )
 
@@ -69,10 +73,16 @@ object M2mScenarios {
 
     @Suppress("UNCHECKED_CAST")
     private fun parseScenario(file: Path, root: Map<String, Any?>): M2mScenario {
+        val setup = root["setup"] as? Map<*, *>
+        val ept = setup?.get("extraPostTags") as? Map<*, *>
+        val extraPostTags = if (ept != null) {
+            ExtraPostTags((ept["postId"] as Number).toLong(), (ept["count"] as Number).toInt())
+        } else null
         val rawRequests = (root["requests"] as? List<Map<String, Any?>>) ?: emptyList()
         return M2mScenario(
             name = root["name"]?.toString() ?: file.fileName.toString(),
             description = (root["description"] as? String) ?: "",
+            extraPostTags = extraPostTags,
             requests = rawRequests.map { parseRequest(it) },
         )
     }
@@ -103,11 +113,38 @@ object M2mScenarios {
         }
         val want = request.expectBody ?: return
 
+        if (want.containsKey("equals")) {
+            val expected = want["equals"]
+            check(structuralEquals(body, expected)) {
+                "$scenarioName / ${request.id}: body mismatch\n  expected: $expected\n  actual:   $body"
+            }
+            return
+        }
+
+        if (want.containsKey("error")) {
+            val wantErr = want["error"]?.toString()
+            val actualErr = (body as? Map<*, *>)?.get("error")
+            check(wantErr == actualErr) {
+                "$scenarioName / ${request.id}: expected error=\"$wantErr\", got: $body"
+            }
+            return
+        }
+
         (want["length"] as? Number)?.let { wantLen ->
             val list = body as? List<*>
                 ?: throw AssertionError("$scenarioName / ${request.id}: expected array, got: $body")
             check(list.size == wantLen.toInt()) {
                 "$scenarioName / ${request.id}: expected length=${wantLen.toInt()}, got ${list.size}"
+            }
+        }
+
+        (want["ids"] as? List<*>)?.let { wantIds ->
+            val list = body as? List<*>
+                ?: throw AssertionError("$scenarioName / ${request.id}: expected array, got: $body")
+            val actualIds = list.map { ((it as? Map<*, *>)?.get("id") as? Number)?.toLong() }
+            val expectedIds = wantIds.map { (it as? Number)?.toLong() }
+            check(actualIds == expectedIds) {
+                "$scenarioName / ${request.id}: expected ids $expectedIds, got $actualIds"
             }
         }
 
@@ -120,5 +157,20 @@ object M2mScenarios {
                 "$scenarioName / ${request.id}: expected names (unordered) $expected, got $actual"
             }
         }
+    }
+
+    private fun structuralEquals(a: Any?, b: Any?): Boolean {
+        if (a === b) return true
+        if (a == null || b == null) return false
+        if (a is Number && b is Number) {
+            return java.math.BigDecimal(a.toString()).compareTo(java.math.BigDecimal(b.toString())) == 0
+        }
+        if (a is List<*> && b is List<*>) {
+            return a.size == b.size && a.indices.all { structuralEquals(a[it], b[it]) }
+        }
+        if (a is Map<*, *> && b is Map<*, *>) {
+            return a.size == b.size && a.entries.all { (k, v) -> b.containsKey(k) && structuralEquals(v, b[k]) }
+        }
+        return a == b
     }
 }

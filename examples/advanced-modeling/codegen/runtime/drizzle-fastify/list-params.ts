@@ -64,9 +64,20 @@ export interface PageSize {
 /** The error code of a `limit` above the page-size maximum. */
 export const ERROR_CODE_LIMIT_TOO_LARGE = "limit_too_large";
 
+/** The user-facing explanation carried by every `limit_too_large` 400 across every list route. */
+export function limitTooLargeMessage(maxLimit: number): string {
+  return `At most ${maxLimit} rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.`;
+}
+
+/** Build the `FilterParseError` for a `limit` or result set above `maxLimit`. */
+export function limitTooLargeError(maxLimit: number): FilterParseError {
+  const message = limitTooLargeMessage(maxLimit);
+  return new FilterParseError(ERROR_CODE_LIMIT_TOO_LARGE, message, { maxLimit, message });
+}
+
 /**
  * The `limit` a list route applies: the caller's, else the default page size, and a caller's
- * above the maximum is refused with `400 { "error": "limit_too_large", "maxLimit": N }`. Without
+ * above the maximum is refused with `400 { "error": "limit_too_large", "maxLimit": N, "message": ... }`. Without
  * a page size a list with no `limit` answers {@link DEFAULT_PAGE_LIMIT} rows (50, as in every
  * port) and a caller's `limit` above {@link DEFAULT_MAX_PAGE_LIMIT} (1000) is refused the same way.
  */
@@ -74,14 +85,33 @@ export function pageLimit(limit: number | undefined, pageSize: PageSize | undefi
   const defaultLimit = pageSize?.defaultLimit ?? DEFAULT_PAGE_LIMIT;
   const maxLimit = pageSize?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
   if (limit === undefined) return defaultLimit;
-  if (limit > maxLimit) {
-    throw new FilterParseError(
-      ERROR_CODE_LIMIT_TOO_LARGE,
-      `?limit= must be at most ${maxLimit}, got ${limit}.`,
-      { maxLimit },
-    );
-  }
+  if (limit > maxLimit) throw limitTooLargeError(maxLimit);
   return limit;
+}
+
+/**
+ * The page a many-to-many list reads: with no `limit` it answers the whole related set up to
+ * `maxLimit` (fetching `maxLimit + 1` rows so more than `maxLimit` is refused with `400 limit_too_large`
+ * rather than truncated); an explicit `limit` pages it (0 is an empty page, above `maxLimit` is refused).
+ */
+export interface M2mPage {
+  readonly limit: number;
+  readonly offset: number;
+  readonly maxLimit: number;
+  /** True when the caller sent no `limit`, so more than `maxLimit` rows means refuse. */
+  readonly unbounded: boolean;
+}
+
+/**
+ * Read a many-to-many list's `?limit=` / `?offset=` using the shared {@link parsePageBound}
+ * parser and {@link limitTooLargeError} refusal.
+ */
+export function parseM2mPage(query: Record<string, unknown>, pageSize?: PageSize): M2mPage {
+  const maxLimit = pageSize?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
+  const limit = parsePageBound(query, "limit");
+  if (limit !== undefined && limit > maxLimit) throw limitTooLargeError(maxLimit);
+  const offset = parsePageBound(query, "offset") ?? 0;
+  return { limit: limit ?? maxLimit + 1, offset, maxLimit, unbounded: limit === undefined };
 }
 
 /** The `expected` member of an `invalid_sort` answer — the one spelling `?sort` takes. */

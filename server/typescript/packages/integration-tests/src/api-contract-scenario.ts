@@ -79,10 +79,15 @@ export interface ApiRequest {
   expect: ExpectBlock;
 }
 
+export interface ExtraPostTagsSetup {
+  postId: number;
+  count: number;
+}
+
 export interface ApiScenario {
   name: string;
   description?: string | undefined;
-  setup?: { truncate?: boolean } | undefined;
+  setup?: { truncate?: boolean; extraPostTags?: ExtraPostTagsSetup } | undefined;
   /**
    * The engines that run this scenario (`postgres`, `mysql`, `sqlite`, `d1`), or undefined for
    * every engine the lane has. A scenario whose subject an engine cannot hold (an exact decimal
@@ -105,7 +110,7 @@ function parseScenario(file: string): ApiScenario {
   return {
     name: String(raw["name"] ?? file),
     description: raw["description"] as string | undefined,
-    setup: raw["setup"] as { truncate?: boolean } | undefined,
+    setup: raw["setup"] as { truncate?: boolean; extraPostTags?: ExtraPostTagsSetup } | undefined,
     engines: raw["engines"] as string[] | undefined,
     requests: requests.map((r) => ({
       id: String(r["id"]),

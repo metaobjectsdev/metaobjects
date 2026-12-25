@@ -100,8 +100,8 @@ class KotlinTphM2mCodegenTest {
     @Test fun baseDeclaredRelationMountsUnscopedAtTheBasePath() {
         val src = controller()
         assertTrue("@GetMapping(\"/{id}/tags\")" in src, "expected base-level /{id}/tags; saw:\n$src")
-        assertTrue("fun tags(@PathVariable id: Long): ResponseEntity<List<Tag>>" in src,
-            "expected unscoped tags() handler returning List<Tag>; saw:\n$src")
+        assertTrue("fun tags(@PathVariable id: Long, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?): ResponseEntity<Any>" in src,
+            "expected unscoped tags() handler with limit/offset; saw:\n$src")
         assertTrue("AuthTable.tagsQuery(id)" in src, "expected delegation to AuthTable.tagsQuery(id); saw:\n$src")
     }
 
@@ -110,10 +110,10 @@ class KotlinTphM2mCodegenTest {
     @Test fun inheritedRelationIsAlsoMountedUnderEachSubtypeSegmentWithAGate() {
         val src = controller()
         assertTrue("@GetMapping(\"/bridge/{id}/tags\")" in src, "expected /bridge/{id}/tags; saw:\n$src")
-        assertTrue("fun tagsBridge(@PathVariable id: Long): ResponseEntity<List<Tag>>" in src,
+        assertTrue("fun tagsBridge(@PathVariable id: Long, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?): ResponseEntity<Any>" in src,
             "expected tagsBridge() handler; saw:\n$src")
         assertTrue("@GetMapping(\"/coupon/{id}/tags\")" in src, "expected /coupon/{id}/tags; saw:\n$src")
-        assertTrue("fun tagsCoupon(@PathVariable id: Long): ResponseEntity<List<Tag>>" in src,
+        assertTrue("fun tagsCoupon(@PathVariable id: Long, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?): ResponseEntity<Any>" in src,
             "expected tagsCoupon() handler; saw:\n$src")
         // Rule (c): Stage 0 verifies the source id names a row of THIS subtype before the SAME
         // AuthTable.tagsQuery(id) helper the base mount uses — a sibling's id must return [].
@@ -121,7 +121,7 @@ class KotlinTphM2mCodegenTest {
             "if (AuthTable.selectAll().where { (AuthTable.id eq id) and (AuthTable.type eq AuthType.Bridge) }.singleOrNull() == null) {" in src,
             "expected Bridge Stage-0 discriminator gate; saw:\n$src",
         )
-        assertTrue("return@transaction ResponseEntity.ok(emptyList<Tag>())" in src,
+        assertTrue("return@transaction ResponseEntity.ok(emptyList<Any>() as Any)" in src,
             "expected an EMPTY list (not 404) on a Stage-0 mismatch; saw:\n$src")
         assertTrue("AuthTable.tagsQuery(id)" in src.substringAfter("fun tagsBridge"),
             "expected tagsBridge to reuse the SAME AuthTable.tagsQuery helper; saw:\n$src")
@@ -135,8 +135,10 @@ class KotlinTphM2mCodegenTest {
             "expected /bridge/{id}/linkedAuths; saw:\n$src")
         // FW-3: the target (BridgeAuth) has no data class of its own — rows map into the STORAGE
         // object's type, Auth (the union type), never a nonexistent `BridgeAuth` class.
-        assertTrue("fun linkedAuthsBridge(@PathVariable id: Long): ResponseEntity<List<Auth>>" in src,
-            "expected linkedAuthsBridge() returning List<Auth> (the storage/union type); saw:\n$src")
+        assertTrue("fun linkedAuthsBridge(@PathVariable id: Long, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?): ResponseEntity<Any>" in src,
+            "expected linkedAuthsBridge() handler; saw:\n$src")
+        assertTrue("Auth(" in src.substringAfter("fun linkedAuthsBridge"),
+            "expected linkedAuthsBridge() mapping into Auth (the storage/union type); saw:\n$src")
         assertFalse("List<BridgeAuth>" in src, "BridgeAuth has no data class to reference; saw:\n$src")
         // linkedAuths is declared on BridgeAuth only — Coupon never resolves it.
         assertFalse("/coupon/{id}/linkedAuths" in src, "Coupon must not mount linkedAuths; saw:\n$src")

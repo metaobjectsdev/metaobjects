@@ -105,6 +105,18 @@ public static class ListQueryParser
         "filter", "sort", "limit", "offset", "search", "withCount",
     };
 
+    private static readonly IReadOnlyDictionary<string, FilterFieldRule> EmptyFilterRules =
+        new Dictionary<string, FilterFieldRule>(0, StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<string, SortFieldRule> EmptySortRules =
+        new Dictionary<string, SortFieldRule>(0, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Parse only <c>?limit=</c> and <c>?offset=</c> using the shared list-query parser (for routes
+    /// such as many-to-many traversals that page without filters or sort).
+    /// </summary>
+    public static ListQueryResult ParsePageBounds(string? rawQuery) =>
+        ParseCore(rawQuery, EmptyFilterRules, EmptySortRules, null, DefaultMaxNesting, DefaultMaxInList);
+
     /// <summary>
     /// Parse <paramref name="rawQuery"/> (the query string as it arrives, with or without its
     /// leading <c>?</c>). <paramref name="fieldNames"/>, when given, names every field of the
@@ -117,7 +129,16 @@ public static class ListQueryParser
         IReadOnlyDictionary<string, SortFieldRule> sortRules,
         IReadOnlySet<string>? fieldNames = null,
         int maxNesting = DefaultMaxNesting,
-        int maxInList = DefaultMaxInList)
+        int maxInList = DefaultMaxInList) =>
+        ParseCore(rawQuery, rules, sortRules, fieldNames, maxNesting, maxInList);
+
+    private static ListQueryResult ParseCore(
+        string? rawQuery,
+        IReadOnlyDictionary<string, FilterFieldRule> rules,
+        IReadOnlyDictionary<string, SortFieldRule> sortRules,
+        IReadOnlySet<string>? fieldNames,
+        int maxNesting,
+        int maxInList)
     {
         try
         {
