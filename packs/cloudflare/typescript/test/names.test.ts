@@ -17,7 +17,7 @@ describe("an app of Waypost reads the same names on every platform", () => {
     const contract = JSON.parse(deliveryNames(root).names) as { systems: { apps: { app: string; variables: { name: string }[] }[] }[] };
     const wanted = contract.systems.flatMap((s) => s.apps).find((a) => a.app === "waypost::Trips.api")!.variables.map((v) => v.name);
     expect(wanted.length).toBeGreaterThan(0);
-    const files = cloudflareTree(root, await settingsFrom(settingsOf("waypost")));
+    const files = cloudflareTree(root, await settingsFrom(settingsOf("waypost")), "ab".repeat(32));
     const said = files.filter((f) => f.path.startsWith("deploy/cloudflare/trips-api/wrangler.jsonc") || f.path === "deploy/cloudflare/unexpressed.md").map((f) => f.content).join("\n");
     for (const name of wanted) expect({ name, said: new RegExp(`\\b${name}\\b`).test(said) }).toEqual({ name, said: true });
   });

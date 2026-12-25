@@ -10,6 +10,10 @@ SCOPE=user
 PROJECT='lighthouse::Beacon'
 APP='lighthouse::Beacon.api'
 ENVIRONMENT='Development'
+STAMP=../../../../../stamp.sh
+CHECKS=(--check development)
+DEPLOYMENT='lighthouse::beacon-api-development'
+IDENTITY=(--system "$PROJECT" --app "$APP" --deployment "$DEPLOYMENT" --owner 'Lighthouse')
 # shellcheck disable=SC2034 # an app has a build command or an image, and the other is empty
 BUILD_COMMAND='sh app/build.sh'
 IMAGE='' IMAGE_TAG=''
@@ -32,11 +36,14 @@ on_host() {
   fi
 }
 
+# One label of the image, or nothing.
+image_label() { on_host docker image inspect --format "{{with .Config.Labels}}{{index . \"$1\"}}{{end}}" "$IMAGE"; }
+
 # A value for release.env: systemd reads that file, so nothing it would quote or expand stays in.
 plain() { printf '%s' "$1" | tr -c 'A-Za-z0-9._/@:+-' '_'; }
 
 main() {
-  local here repo prefix commit version source_commit repository image="" facts dir running staging="-" tree
+  local here repo prefix commit version source_commit repository image="" stamp created model facts dir running staging="-" tree
   here="$(cd "$(dirname "$0")" && pwd)"
   repo="$(git -C "$here" rev-parse --show-toplevel)"
   prefix="$(git -C "$here" rev-parse --show-prefix)"
@@ -44,9 +51,16 @@ main() {
   git -C "$repo" cat-file -e "$commit:${prefix}release" 2>/dev/null ||
     stop "commit $commit does not hold ${prefix}release/: commit the generated files, then deploy"
   [ -z "$(git -C "$repo" status --porcelain)" ] || say "note: uncommitted changes are not deployed; this deploys commit $commit"
-  version="$(git -C "$repo" describe --tags --always "$commit")"
+  # What is deployed is a commit, so no uncommitted change is ever in it. An image is checked once it is pulled.
+  if [ -n "$IMAGE" ]; then
+    stamp="$(sh "$here/$STAMP" --commit "$commit")"
+  else
+    stamp="$(sh "$here/$STAMP" "${CHECKS[@]}" --commit "$commit")"
+  fi
+  eval "$stamp"
+  version="${IMAGE_TAG:-$RELEASE_VERSION}"
   source_commit="$commit"
-  repository="$(git -C "$repo" remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\1#' || true)"
+  repository="$RELEASE_REPOSITORY"
 
   if [ "$SCOPE" = system ] && [ "$(on_host id -u)" != 0 ]; then as_root="sudo -n "; fi
   facts="$(on_host bash -s -- check < "$here/host.sh")"
@@ -64,12 +78,15 @@ main() {
     if [ -n "$IMAGE" ]; then
       tree="$work/empty"
       on_host docker pull --quiet "$IMAGE" >/dev/null
-      image="$(on_host docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
-      source_commit="$(on_host docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")"
+      image="$(on_host sh -s -- pin "${CHECKS[@]}" "$IMAGE" < "$here/$STAMP")"
+      source_commit="$(image_label org.opencontainers.image.revision)"
       [ -n "$source_commit" ] ||
         stop "image $IMAGE does not say which commit it was built from: build it with --label org.opencontainers.image.revision=<commit>"
-      repository="$(on_host docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$IMAGE")"
-      version="$IMAGE_TAG"
+      repository="$(image_label org.opencontainers.image.source)"
+      version="$(image_label org.opencontainers.image.version)"
+      version="${version:-${IMAGE_TAG:-$image}}"
+      created="$(image_label org.opencontainers.image.created)"
+      model="$(image_label dev.metaobjects.model)"
     else
       tree="$work/source"
       [ ! -e "$tree/.release" ] || stop "the repository holds .release, the name a release keeps its own record under"
@@ -77,10 +94,19 @@ main() {
       (cd "$tree" && bash -c "$BUILD_COMMAND")
     fi
     cp -R "$work/source/${prefix}release" "$tree/.release"
+    if [ -z "$image" ]; then
+      sh "$here/$STAMP" build-info "${IDENTITY[@]}" --commit "$commit" > "$tree/.release/build-info.json"
+    elif ! RELEASE_COMMIT="$source_commit" RELEASE_VERSION="$version" RELEASE_CREATED="$created" RELEASE_REPOSITORY="$repository" RELEASE_MODEL="$model" \
+      sh "$here/$STAMP" build-info "${IDENTITY[@]}" -C "$work" > "$work/build-info.json"; then
+      say "note: the image's labels do not hold the whole record, so this release has no build-info.json; release.env holds what they say"
+    else
+      cp "$work/build-info.json" "$tree/.release/"
+    fi
     {
       printf 'RELEASE_PROJECT=%s\n' "$PROJECT"
       printf 'RELEASE_APP=%s\n' "$APP"
       printf 'RELEASE_ENVIRONMENT=%s\n' "$ENVIRONMENT"
+      printf 'RELEASE_DEPLOYMENT=%s\n' "$DEPLOYMENT"
       printf 'RELEASE_VERSION=%s\n' "$(plain "$version")"
       printf 'RELEASE_COMMIT=%s\n' "$(plain "$source_commit")"
       printf 'RELEASE_REPOSITORY=%s\n' "$(plain "$repository")"

@@ -3,9 +3,10 @@
 # Pages project help (app.client Help.site, platform cloudflare), from the model and .metaobjects/settings.json.
 #
 # Deploys Pages project help to one environment, from the model:
-#   1. builds it (`npm run build --prefix help`, skipped with --no-build),
-#   2. copies its secrets from their store (sync-secrets.sh, skipped with --no-secrets),
-#   3. uploads the build to the environment's Pages project and branch, recording the commit.
+#   1. reads the release from the checkout (deploy/stamp.sh), which refuses production a checkout with uncommitted changes,
+#   2. builds it (`npm run build --prefix help`, skipped with --no-build),
+#   3. copies its secrets from their store (sync-secrets.sh, skipped with --no-secrets),
+#   4. uploads the build to the environment's Pages project and branch, recording the commit.
 # The values the app reads, and its release, are exported for the build first; a value already in the
 # environment wins.
 #
@@ -24,10 +25,18 @@ for arg in "${@:2}"; do
     *) echo 'usage: bash deploy/cloudflare/help-site/deploy.sh <environment> [--no-build] [--no-secrets]' >&2; exit 2 ;;
   esac
 done
-COMMIT="$(git rev-parse HEAD)"
-VERSION="$(git describe --tags --always "$COMMIT")"
-REPOSITORY="$(git remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\1#' || true)"
-export RELEASE_VERSION="$VERSION" RELEASE_COMMIT="$COMMIT" RELEASE_REPOSITORY="$REPOSITORY" RELEASE_DEPLOY_COMMIT="$COMMIT"
+case "$ENVIRONMENT" in
+  production)
+    stamp="$(sh deploy/stamp.sh --check production)"
+    ;;
+  staging)
+    stamp="$(sh deploy/stamp.sh --check staging)"
+    ;;
+  *) echo 'usage: bash deploy/cloudflare/help-site/deploy.sh <environment> [--no-build] [--no-secrets] (environments: production, staging)' >&2; exit 2 ;;
+esac
+eval "$stamp"
+RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"
+export RELEASE_VERSION RELEASE_COMMIT RELEASE_CREATED RELEASE_REPOSITORY RELEASE_MODEL RELEASE_DEPLOY_COMMIT
 case "$ENVIRONMENT" in
   production)
     # the app
@@ -56,10 +65,10 @@ if [ "$SECRETS" = 1 ]; then bash deploy/cloudflare/help-site/sync-secrets.sh "$E
 
 case "$ENVIRONMENT" in
   production)
-    bash deploy/cloudflare/help-site/wrangler.sh "$ENVIRONMENT" pages deploy help/dist --project-name=help --branch=main --commit-hash="$COMMIT" --commit-message="$VERSION"
+    bash deploy/cloudflare/help-site/wrangler.sh "$ENVIRONMENT" pages deploy help/dist --project-name=help --branch=main --commit-hash="$RELEASE_COMMIT" --commit-message="$RELEASE_VERSION"
     ;;
   staging)
-    bash deploy/cloudflare/help-site/wrangler.sh "$ENVIRONMENT" pages deploy help/dist --project-name=help --branch=staging --commit-hash="$COMMIT" --commit-message="$VERSION"
+    bash deploy/cloudflare/help-site/wrangler.sh "$ENVIRONMENT" pages deploy help/dist --project-name=help --branch=staging --commit-hash="$RELEASE_COMMIT" --commit-message="$RELEASE_VERSION"
     ;;
   *) echo 'usage: bash deploy/cloudflare/help-site/deploy.sh <environment> [--no-build] [--no-secrets] (environments: production, staging)' >&2; exit 2 ;;
 esac

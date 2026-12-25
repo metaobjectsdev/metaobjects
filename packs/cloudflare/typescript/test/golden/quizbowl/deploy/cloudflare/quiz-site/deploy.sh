@@ -3,8 +3,9 @@
 # Worker quiz, quiz-staging (app.service Quiz.site, platform cloudflare), from the model and .metaobjects/settings.json.
 #
 # Deploys Worker quiz, quiz-staging to one environment, from the model:
-#   1. copies its secrets from their store (sync-secrets.sh, skipped with --no-secrets),
-#   2. runs `wrangler deploy` with the environment's block of wrangler.jsonc, telling the Worker its release.
+#   1. reads the release from the checkout (deploy/stamp.sh), which refuses production a checkout with uncommitted changes,
+#   2. copies its secrets from their store (sync-secrets.sh, skipped with --no-secrets),
+#   3. runs `wrangler deploy` with the environment's block of wrangler.jsonc, telling the Worker its release.
 #
 # Needs: git, and what deploy/cloudflare/quiz-site/wrangler.sh needs.
 #
@@ -20,21 +21,31 @@ for arg in "${@:2}"; do
     *) echo 'usage: bash deploy/cloudflare/quiz-site/deploy.sh <environment> [--no-secrets]' >&2; exit 2 ;;
   esac
 done
-COMMIT="$(git rev-parse HEAD)"
-VERSION="$(git describe --tags --always "$COMMIT")"
-REPOSITORY="$(git remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\1#' || true)"
-case "$ENVIRONMENT" in production|staging) ;; *) echo 'usage: bash deploy/cloudflare/quiz-site/deploy.sh <environment> [--no-secrets] (environments: production, staging)' >&2; exit 2 ;; esac
+case "$ENVIRONMENT" in
+  production)
+    stamp="$(sh deploy/stamp.sh --check production)"
+    ;;
+  staging)
+    stamp="$(sh deploy/stamp.sh --check staging)"
+    ;;
+  *) echo 'usage: bash deploy/cloudflare/quiz-site/deploy.sh <environment> [--no-secrets] (environments: production, staging)' >&2; exit 2 ;;
+esac
+eval "$stamp"
+RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"
+# Cloudflare keeps a version's tag up to 100 bytes: past that, the commit is the tag.
+TAG="$RELEASE_VERSION"
+[ "$(printf '%s' "$TAG" | wc -c)" -le 100 ] || TAG="$RELEASE_COMMIT"
 
 if [ "$SECRETS" = 1 ]; then bash deploy/cloudflare/quiz-site/sync-secrets.sh "$ENVIRONMENT"; fi
 
 case "$ENVIRONMENT" in
   production)
-    bash deploy/cloudflare/quiz-site/wrangler.sh "$ENVIRONMENT" deploy --config deploy/cloudflare/quiz-site/wrangler.jsonc --message "$VERSION" \
-      --var "RELEASE_VERSION:$VERSION" --var "RELEASE_COMMIT:$COMMIT" --var "RELEASE_REPOSITORY:$REPOSITORY" --var "RELEASE_DEPLOY_COMMIT:$COMMIT"
+    bash deploy/cloudflare/quiz-site/wrangler.sh "$ENVIRONMENT" deploy --config deploy/cloudflare/quiz-site/wrangler.jsonc --tag "$TAG" --message "$RELEASE_COMMIT" \
+      --var "RELEASE_VERSION:$RELEASE_VERSION" --var "RELEASE_COMMIT:$RELEASE_COMMIT" --var "RELEASE_CREATED:$RELEASE_CREATED" --var "RELEASE_REPOSITORY:$RELEASE_REPOSITORY" --var "RELEASE_MODEL:$RELEASE_MODEL" --var "RELEASE_DEPLOY_COMMIT:$RELEASE_DEPLOY_COMMIT"
     ;;
   staging)
-    bash deploy/cloudflare/quiz-site/wrangler.sh "$ENVIRONMENT" deploy --config deploy/cloudflare/quiz-site/wrangler.jsonc --env staging --message "$VERSION" \
-      --var "RELEASE_VERSION:$VERSION" --var "RELEASE_COMMIT:$COMMIT" --var "RELEASE_REPOSITORY:$REPOSITORY" --var "RELEASE_DEPLOY_COMMIT:$COMMIT"
+    bash deploy/cloudflare/quiz-site/wrangler.sh "$ENVIRONMENT" deploy --config deploy/cloudflare/quiz-site/wrangler.jsonc --env staging --tag "$TAG" --message "$RELEASE_COMMIT" \
+      --var "RELEASE_VERSION:$RELEASE_VERSION" --var "RELEASE_COMMIT:$RELEASE_COMMIT" --var "RELEASE_CREATED:$RELEASE_CREATED" --var "RELEASE_REPOSITORY:$RELEASE_REPOSITORY" --var "RELEASE_MODEL:$RELEASE_MODEL" --var "RELEASE_DEPLOY_COMMIT:$RELEASE_DEPLOY_COMMIT"
     ;;
   *) echo 'usage: bash deploy/cloudflare/quiz-site/deploy.sh <environment> [--no-secrets] (environments: production, staging)' >&2; exit 2 ;;
 esac

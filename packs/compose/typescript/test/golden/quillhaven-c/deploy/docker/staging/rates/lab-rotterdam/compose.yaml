@@ -9,6 +9,10 @@ services:
   # provision.sh creates a user per role granted on it; the administrator is the default user.
   cache:
     image: "valkey/valkey:9"
+    labels:
+      dev.metaobjects.system: "quillhaven::rates::Rates"
+      dev.metaobjects.environment: "quillhaven::estate::Staging"
+      dev.metaobjects.managed-by: "metaobjects"
     command:
       - sh
       - -c
@@ -33,6 +37,10 @@ services:
   # provision.sh creates its roles, database, schemas and grants from the model, and sets each login's password.
   db:
     image: "postgres:18"
+    labels:
+      dev.metaobjects.system: "quillhaven::rates::Rates"
+      dev.metaobjects.environment: "quillhaven::estate::Staging"
+      dev.metaobjects.managed-by: "metaobjects"
     environment:
       POSTGRES_PASSWORD_FILE: "/run/secrets/db-admin"
     secrets:
@@ -49,6 +57,12 @@ services:
   # app.service Rates.api, runs as role.service api.
   api:
     image: "${RATES_API_IMAGE:?}"
+    labels:
+      dev.metaobjects.system: "quillhaven::rates::Rates"
+      dev.metaobjects.app: "quillhaven::rates::Rates.api"
+      dev.metaobjects.environment: "quillhaven::estate::Staging"
+      dev.metaobjects.deployment: "quillhaven::estate::rates-staging"
+      dev.metaobjects.managed-by: "metaobjects"
     environment:
       CACHE_HOST: "cache"
       CACHE_PASSWORD: "${RATES_API_CACHE_PASSWORD:?}"

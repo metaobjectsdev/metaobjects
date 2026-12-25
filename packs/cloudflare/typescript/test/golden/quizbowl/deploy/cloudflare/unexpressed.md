@@ -16,11 +16,11 @@ to something else, and what to do instead. Each is listed so nobody reads its ab
 - app.service Quiz.site answers at quiz.example.com: each is a custom domain route, whose DNS record and certificate Cloudflare makes on deploy. The domain's zone must be on the same account.
 - Worker `quiz` reaches DB through its binding, not by address: the names contract's DB_HOST, DB_NAME, DB_PASSWORD, DB_PORT, DB_USERNAME are not set. Read the binding `env.DB` in the Worker.
 - Worker `quiz` reaches RATE_LIMIT through its binding, not by address: the names contract's RATE_LIMIT_HOST, RATE_LIMIT_PASSWORD, RATE_LIMIT_PORT, RATE_LIMIT_USERNAME are not set. Read the binding `env.RATE_LIMIT` in the Worker.
-- app.service Quiz.site is told RELEASE_VERSION, RELEASE_COMMIT, RELEASE_REPOSITORY and RELEASE_DEPLOY_COMMIT by deploy.sh (`wrangler deploy --var`, from the checkout it deploys), not by wrangler.jsonc: naming them in the file would change it at every commit. A deploy run some other way leaves them unset.
+- app.service Quiz.site is told RELEASE_VERSION, RELEASE_COMMIT, RELEASE_CREATED, RELEASE_REPOSITORY, RELEASE_MODEL and RELEASE_DEPLOY_COMMIT by deploy.sh (`wrangler deploy --var`, from the checkout it deploys), not by wrangler.jsonc: naming them in the file would change it at every commit. A deploy run some other way leaves them unset.
 
 ## Worker quiz-staging, Staging
 
 - app.service Quiz.site answers at staging.quiz.example.com: each is a custom domain route, whose DNS record and certificate Cloudflare makes on deploy. The domain's zone must be on the same account.
 - Worker `quiz-staging` reaches DB through its binding, not by address: the names contract's DB_HOST, DB_NAME, DB_PASSWORD, DB_PORT, DB_USERNAME are not set. Read the binding `env.DB` in the Worker.
 - Worker `quiz-staging` reaches RATE_LIMIT through its binding, not by address: the names contract's RATE_LIMIT_HOST, RATE_LIMIT_PASSWORD, RATE_LIMIT_PORT, RATE_LIMIT_USERNAME are not set. Read the binding `env.RATE_LIMIT` in the Worker.
-- app.service Quiz.site is told RELEASE_VERSION, RELEASE_COMMIT, RELEASE_REPOSITORY and RELEASE_DEPLOY_COMMIT by deploy.sh (`wrangler deploy --var`, from the checkout it deploys), not by wrangler.jsonc: naming them in the file would change it at every commit. A deploy run some other way leaves them unset.
+- app.service Quiz.site is told RELEASE_VERSION, RELEASE_COMMIT, RELEASE_CREATED, RELEASE_REPOSITORY, RELEASE_MODEL and RELEASE_DEPLOY_COMMIT by deploy.sh (`wrangler deploy --var`, from the checkout it deploys), not by wrangler.jsonc: naming them in the file would change it at every commit. A deploy run some other way leaves them unset.

@@ -77,6 +77,10 @@
   ],
   // no R2 binding
   "r2_buckets": [],
+  // how the Worker reads its own version id and tag, which deploy.sh sets to the release's version
+  "version_metadata": {
+    "binding": "CF_VERSION_METADATA"
+  },
   // no queue binding
   "queues": {
     "producers": [],
@@ -158,6 +162,10 @@
       ],
       // no R2 binding
       "r2_buckets": [],
+      // how the Worker reads its own version id and tag, which deploy.sh sets to the release's version
+      "version_metadata": {
+        "binding": "CF_VERSION_METADATA"
+      },
       // no queue binding
       "queues": {
         "producers": [],

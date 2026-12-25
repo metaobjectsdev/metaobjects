@@ -44,11 +44,24 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 | `beacon-development-api.service` | `GET http://127.0.0.1:8080/health` answers 2xx | 10 s |
 | `beacon-development-api-worker.service` | one process has stayed up for 5 seconds | 60 s |
 
-## What is running
-
-`~/apps/beacon-development-api/current/.release/release.env` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (`RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT`, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT`).
+## Start, stop and look
 
 ```bash
-systemctl --user status beacon-development-api.service
-journalctl --user --unit beacon-development-api.service
+bash control.sh status             # each process, its health and the release
+bash control.sh stop               # start and restart too; add a process name for one
+bash control.sh logs [--follow]
+```
+
+The processes are `web`, `worker`. It needs only bash here, and nothing on the host that deploy.sh did not. `status` and `logs` only read. It exits 0 when the app runs and is healthy or the word worked, 1 when not, 2 for wrong use.
+
+`stop` gives each process its `@drainSeconds` to finish what it has in hand, says how long it took, and ends it after that. It stays stopped, also after a reboot, until "start" or the next deploy.
+
+## What is running
+
+`~/apps/beacon-development-api/current/.release/release.env` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (`RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT`, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT`). It also names the deployment (`RELEASE_DEPLOYMENT`) and when `deploy.sh` last started the release (`RELEASE_DEPLOYED`), which `status` prints.
+
+`~/apps/beacon-development-api/current/.release/build-info.json` is the record of what it was built from: the system, app and deployment, the repository, commit, version and the commit's time (`created`), and the hash of the model. To see it:
+
+```bash
+sh ../../../../../stamp.sh show file ~/apps/beacon-development-api/current/.release
 ```

@@ -3,10 +3,11 @@
 # Railway project tolls (platform railway), from the model and .metaobjects/settings.json.
 #
 # Deploys the project to one environment from the model:
-#   1. plans and applies `.railway/railway.ts` (`railway config plan`, then `apply`),
-#   2. uploads each service whose source is an upload (`railway up`), and waits for its health path,
-#   3. with --redeploy, deploys each other service again and waits for its health path,
-#   4. runs doctor.sh.
+#   1. reads the release from the checkout (deploy/stamp.sh), which refuses production a checkout with uncommitted changes,
+#   2. plans and applies `.railway/railway.ts` (`railway config plan`, then `apply`),
+#   3. tells each service whose source is an upload its release, uploads it (`railway up`), and waits for its health path,
+#   4. with --redeploy, deploys each other service again and waits for its health path,
+#   5. runs doctor.sh.
 # --first is for an environment nothing has been deployed to yet: it applies the file, which creates
 # the services and databases, then sets up the databases (provision.sh --passwords) and deploys each service again.
 # A push to a service's GitHub branch also deploys it on Railway; this script is for settings and
@@ -49,9 +50,12 @@ wait_healthy() {
 
 # upload <service> <environment> <directory>: sends the directory to Railway, which builds and deploys it
 upload() {
-  local commit
-  commit=$(git -C "$3" describe --always --dirty 2>/dev/null || echo "no git commit")
-  railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$commit"
+  local pair
+  for pair in "RELEASE_COMMIT=$RELEASE_COMMIT" "RELEASE_VERSION=$RELEASE_VERSION" "RELEASE_CREATED=$RELEASE_CREATED" "RELEASE_REPOSITORY=$RELEASE_REPOSITORY" "RELEASE_MODEL=$RELEASE_MODEL"; do
+    # A checkout with no origin has no repository to tell
+    [ -z "${pair#*=}" ] || railway variable set "$pair" --service "$1" --environment "$2" --skip-deploys >/dev/null
+  done
+  railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$RELEASE_VERSION, commit $RELEASE_COMMIT"
 }
 
 # settle <environment>: plans and applies the file
@@ -65,6 +69,8 @@ settle() {
 
 case "$ENVIRONMENT" in
   production)
+    stamp=$(sh ../../stamp.sh --check production)
+    eval "$stamp"
     settle production
     if [ "$FIRST" = 1 ]; then
       bash provision.sh production --passwords

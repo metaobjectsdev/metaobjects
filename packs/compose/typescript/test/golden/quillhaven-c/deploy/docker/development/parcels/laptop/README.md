@@ -16,9 +16,36 @@ Or each step by hand:
 - `bash provision.sh`: starts the databases and caches and sets up their roles, users and passwords.
 - `docker compose up -d`: starts the apps.
 
-By hand, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT` are empty unless you set them.
+By hand, each app runs the image its tag names at that moment, and `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT` are empty unless you set them.
 
 Run a job with `docker compose run --rm <job>`.
+
+## What runs, and from which commit
+
+- `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image and labels it with its commit, version, commit time and model.
+- `deploy.sh` reads which image each app's tag names, and runs that image by its digest: a tag moved later changes nothing until the next deployment.
+  A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
+- `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `PARCELS_MANIFEST_EXPORT_IMAGE=$(sh ../../../../stamp.sh pin --check development "${PARCELS_MANIFEST_EXPORT_IMAGE:?}") docker compose run --rm manifest-export`.
+
+To see the record of each running container:
+
+```bash
+sh ../../../../stamp.sh show compose parcels-development-laptop
+```
+
+## Start, stop and look
+
+```bash
+bash control.sh status             # each process, its health and the release
+bash control.sh stop               # start and restart too; add a process name for one
+bash control.sh logs [--follow]
+```
+
+The processes are `api`, `indexer`, `label-worker`, `manifest-export`, `order-import`, `scan-import`: this project's services, without its databases and caches, which no word touches. It needs only bash and docker, and none of the variables below. `status` and `logs` only read. It exits 0 when the apps run and are healthy or the word worked, 1 when not, 2 for wrong use.
+
+`stop` gives each process its `@drainSeconds`, or Docker's own 10 seconds, to finish what it has in hand, says how long it took, and ends it after that. It stays stopped, also after a reboot, until "start" or the next deploy.
+
+Nothing here starts a job, so `start` and `restart` leave it alone and `stop` ends a run in hand. A timer of your own is not held back by `stop`: let it run `bash control.sh status api && docker compose run --rm manifest-export`, and it starts nothing while the app is stopped.
 
 ## Variables
 

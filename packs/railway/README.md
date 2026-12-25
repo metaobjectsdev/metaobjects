@@ -60,7 +60,8 @@ there. `railwayFiles({ dir })` puts the tree in a subdirectory.
 | app `service` | The Railway service's name. Absent: `<system>-<app>`. Also under `resources.<resource>`, for a database |
 | app `githubRepo`, `branch`, `checkSuites` | The GitHub repository (`owner/name`) Railway builds the app from, the branch whose pushes deploy it, and whether a deploy waits for GitHub's check suites |
 | app `source` | How Railway gets the app's code: `repo` (from `githubRepo`, built on a push) or `upload` (sent by `deploy.sh` with [`railway up`](https://docs.railway.com/cli/up) at every run). Absent: `repo` when `githubRepo` is set. An image is its own source, and an upload names no repository |
-| app `tag` | The tag of a `build.image` |
+| app `tag`, `digest` | The tag of a `build.image`, or its exact digest (`sha256:…`), which wins |
+| app `requireReleaseTag`, `requireImageDigest` | Stricter rules for production: [what production refuses](../delivery/README.md#what-production-refuses) |
 | app `replicas` | How many copies run. 1 unless set |
 
 The rest is the shared settings format ([docs/features/settings.md](../../docs/features/settings.md)):
@@ -90,6 +91,7 @@ deploy/<platform>/
     ├── sync-secrets.sh            copies each key from its Infisical store to Railway
     ├── provision.sh               sets up each database's roles, schemas and passwords
     ├── provision/<database>.sql   the delivery pack's script for each database
+    ├── control.sh                 starts, stops, restarts and shows the services; not tried on Railway
     └── doctor.sh                  keys, variables, the plan and the health paths, by name only
 .claude/skills/<platform>-<project>/SKILL.md   how an agent deploys with them, and the rules it keeps
 ```
@@ -105,7 +107,7 @@ services again; an upload has just been deployed.
 | Model or settings | `.railway/railway.ts` |
 |---|---|
 | `githubRepo`, `branch`, `checkSuites`, the build's `@context` | `source: github(repo, { branch, rootDirectory, checkSuites })` |
-| `build.image` and `tag` | `source: image("<repository>:<tag>")` |
+| `build.image` and `tag` or `digest` | `source: image("<repository>:<tag>")` or `image("<repository>@<digest>")` |
 | `build.* @watchInclude` / `@watchExclude` | `build.watchPatterns`, each exclusion with `!` |
 | two services of one environment on one repository, and no watch declared | `build.watchPatterns`: a service with a root directory watches `/<dir>/**`; one built from the root watches `**` but the others' root directories ([watch paths](https://docs.railway.com/builds/build-configuration), [monorepos](https://docs.railway.com/guides/monorepo)) |
 | `source: "upload"` | the service with no source, as Railway records an uploaded one; `deploy.sh` runs `railway up <build directory> --path-as-root --service <service> --ci` after each apply |
@@ -121,6 +123,32 @@ services again; an upload has just been deployed.
 variable an app needs that no grant or API gives it belongs under `variables` in the settings.
 
 **A kept name is a kept service.** Railway matches services and databases by name.
+
+## Start, stop and look
+
+`bash control.sh <environment> start|stop|restart|status|logs [<service>] [--follow]` runs what `deploy.sh`
+deployed, through Railway's own commands. It needs `railway` (logged in), `jq` and `curl`. Exit 0 means the
+services run and are healthy or the word worked, 1 that they do not, 2 wrong use or that Railway cannot do it.
+
+**None of these words has been tried on Railway.** They follow its documentation, and the tests run them
+against a stand-in.
+
+| Word | Runs | What Railway's documentation leaves open |
+|---|---|---|
+| `stop` | [`railway down`](https://docs.railway.com/cli/down), which removes the latest successful deployment | Whether an older deployment can take its place |
+| `start` | [`railway redeploy`](https://docs.railway.com/cli/redeploy), when nothing serves | Whether it works after `down`. If not, run `deploy.sh <environment> --redeploy` |
+| `restart` | [`railway restart`](https://docs.railway.com/cli/restart), which does not build again | |
+| `status` | [`railway deployment list`](https://docs.railway.com/cli/deployment), then the health page of each public service | |
+| `logs` | [`railway logs`](https://docs.railway.com/cli/logs); `--follow` takes one service at a time | |
+
+- **`status` and `logs` change nothing on Railway.** Like the other scripts, they link this directory to the
+  project and environment first, which the `railway` CLI records on your machine.
+- **A push to a connected branch is a deploy**, so it starts a stopped service again.
+- **The stop time** (`@drainSeconds`, Railway's `drainingSeconds`) is documented for a deployment that a new one
+  replaces. Railway does not say whether `down` and `restart` keep to it.
+- **A scheduled job**: `stop` removes its deployment, and Railway does not document what that does to its
+  schedule. `restart` leaves a job alone. Look at `status`.
+- **The project's databases and caches** are left alone by every word.
 
 ## Schedules
 
@@ -141,7 +169,20 @@ as Railway knows them:
 |---|---|---|---|
 | GitHub | the commit | Railway's `RAILWAY_GIT_COMMIT_SHA`, empty unless a push started the deployment | yes |
 | image | the tag | listed: read the image's labels | listed |
-| upload (`railway up`) | listed | listed | listed |
+| upload (`railway up`) | set by `deploy.sh` | set by `deploy.sh` | set by `deploy.sh` |
+
+Before each upload `deploy.sh` sets `RELEASE_COMMIT`, `RELEASE_VERSION`, `RELEASE_CREATED`,
+`RELEASE_REPOSITORY` and `RELEASE_MODEL` on the service, as
+[`deploy/stamp.sh`](../delivery/README.md#the-record-of-what-is-deployed) reads them from the checkout, and
+names the version and commit in the deployment's message; `railway.ts` names those variables with
+`preserve()`, so an apply keeps them. For production it refuses a checkout with uncommitted changes, and with
+`requireReleaseTag` a commit no tag names. Railway pulls an image itself, so `deploy.sh` cannot see how that
+image was built, and `unexpressed.md` says so: pin its `digest`.
+
+The record has not been tried on Railway: the tests read the generated files as text and run `deploy.sh` with a
+stand-in `railway`, and contact no host.
+
+When a service was deployed is in Railway's deployment history; `RELEASE_CREATED` is the commit's time.
 
 `RELEASE_DEPLOY_COMMIT` is always listed: naming the deploying repository's commit in the file would
 change the file at every commit.

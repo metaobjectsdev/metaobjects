@@ -64,7 +64,7 @@ describe.each(ESTATES)("%s", (estate) => {
 
 test("`dir` moves the deploy tree and every path the files name, and leaves the skill where agents look", async () => {
   const files = await render(await load("quizbowl"), settingsOf("quizbowl"), { dir: "ops/" });
-  expect([...files.keys()].filter((p) => !p.startsWith("ops/deploy/cloudflare/"))).toEqual([".claude/skills/cloudflare-quiz-site/SKILL.md"]);
+  expect([...files.keys()].filter((p) => !p.startsWith("ops/deploy/cloudflare/"))).toEqual([".claude/skills/cloudflare-quiz-site/SKILL.md", "ops/deploy/stamp.model", "ops/deploy/stamp.sh"]);
   expect(files.get(".claude/skills/cloudflare-quiz-site/SKILL.md")).toContain("bash ops/deploy/cloudflare/quiz-site/deploy.sh");
   const config = files.get("ops/deploy/cloudflare/quiz-site/wrangler.jsonc")!;
   expect(config).toContain('"main": "../../../../src/index.ts"');

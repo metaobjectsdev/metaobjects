@@ -264,7 +264,7 @@ export const DELIVERY_DEFINITION: ProviderDefinition = {
           "name": "drainSeconds",
           "min": 0,
           "max": 1,
-          "description": "How long the old process keeps running after the new one is healthy, so requests in flight finish."
+          "description": "How long a process is given to finish what it has in hand when it is stopped or replaced: requests in flight for a served process, the job in hand for a worker."
         },
         {
           "type": "attr",

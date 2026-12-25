@@ -47,9 +47,12 @@ deploy/<platform>/
     ├── compose.yaml                             project <system>-<environment>-<target>
     ├── compose.test.yaml                        for a throwaway test environment only
     ├── deploy.sh                                deploys the checkout: provision.sh, then the apps
+    ├── build.sh                                 builds an app's image and labels it with its commit and version
+    ├── control.sh                               starts, stops, restarts and shows the apps
     ├── provision.sh                             when the project starts a database or cache
     ├── provision/<database>.sql                 the delivery pack's script for each database
     └── README.md                                how to run it, and every variable with its store
+deploy/stamp.sh, deploy/stamp.model              say which release it is, for every platform's scripts
 ```
 
 - **`resource.rdb` on `postgres` 15 or later**: a `postgres:<version>` service with a named data
@@ -65,7 +68,7 @@ deploy/<platform>/
 - **`resource.volume`**: a named volume. No service mounts it: the model does not say which app
   uses a volume.
 - **`app.service` and `app.job`**: the image is `build.image`'s repository with the settings'
-  `tag`, or a required `<SYSTEM>_<APP>_IMAGE` variable; the environment is the names contract's
+  `digest` or `tag`, or a required `<SYSTEM>_<APP>_IMAGE` variable; the environment is the names contract's
   variables, with each host and port pointing at the project's own service, each fixed value
   written, each secret a required variable named after its key, the app's own `variables` from the settings, and every other value (an output
   of a resource this pack does not start, an API address the settings do not give) a required
@@ -87,7 +90,8 @@ is read from the environment and passed into the container by name, or on valkey
 never as an argument. Running it again changes nothing. Run it before `docker compose up -d`, and
 again after any command that recreates a database or cache.
 
-`deploy.sh` deploys the project from a git checkout: it sets the release variables below, runs
+`deploy.sh` deploys the project from a git checkout: it sets the release variables below, finds the exact
+image of each app, runs
 `provision.sh` when there is one, then `docker compose up -d`, and waits until each service that keeps
 running runs, and is healthy where it has a health check. Then it checks each process the model declares,
 [as below](#when-a-process-is-healthy). A step that fails ends the script with that
@@ -111,8 +115,8 @@ service that its image starts by itself, with `restart: unless-stopped`.
 | `@command` | `/bin/sh -c "<command>"` in the image, whose own entrypoint it replaces. Without one the image starts as it does by itself |
 | `@port` | published on 127.0.0.1 of the machine Docker runs on, under the same number. Docker picks a free one where that number cannot be had: for several copies, for an ephemeral environment, in `compose.test.yaml`, and when two services on one machine want it |
 | `@healthPath`, `@healthTimeoutSeconds` | nothing but a comment: `deploy.sh` asks the page, [as below](#when-a-process-is-healthy) |
-| `@drainSeconds` | `stop_grace_period`: how long the process has to finish its work once it is told to stop. Without it Docker gives 10 seconds |
-| `@restart` | `restart`: `always` is `always`, `onFailure` is `on-failure`, `never` is `no`; absent is `always` |
+| `@drainSeconds` | `stop_grace_period`: how long the process has to finish its work at any stop, whether by hand, at a restart or at a deployment. Without it Docker gives 10 seconds |
+| `@restart` | `restart`: `always` is `unless-stopped`, `onFailure` is `on-failure`, `never` is `no`; absent is `unless-stopped` |
 
 **Start the command with `exec`** (`exec node dist/worker.js`). The stop signal goes to the first program of
 the container, which is the shell. A shell that waits for your program may not pass the signal on, and the
@@ -143,10 +147,9 @@ image has of its own still runs, and `deploy.sh` does not wait for it on a proce
 
 #### Where a restart rule differs from the systemd pack's
 
-- **After a stop by hand**, both leave the process stopped, until the next reboot.
-- **After a reboot**, or a restart of Docker itself, `always` starts again, as with systemd, even when it was
-  stopped by hand. `onFailure` and `never` do **not** start again, where systemd starts every enabled service:
-  run `docker compose up -d`.
+- **After `control.sh stop`**, both leave the process stopped, also after a reboot, until `start` or the next deploy.
+- **After a reboot** with the app running, `always` starts again, as with systemd. `onFailure` and `never` may
+  **not** start again, where systemd starts every enabled service: run `bash control.sh start`.
 - **Between two restarts** Docker waits longer each time, up to a minute.
 - **At a deployment**, Compose stops the old container before it starts the new one. The two never run side by
   side, so the port is closed until the new one listens.
@@ -159,13 +162,55 @@ Each app's environment says which release it is, under the names the other deplo
 |---|---|
 | `RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT` | written in the file: the system, the app and the environment |
 | `RELEASE_COMMIT`, `RELEASE_DEPLOY_COMMIT` | the commit of the checkout `deploy.sh` ran from |
-| `RELEASE_VERSION` | `git describe --tags --always --dirty` of that checkout |
+| `RELEASE_VERSION` | the version of that checkout, [as `stamp.sh` reads it](../delivery/README.md#the-record-of-what-is-deployed) |
 | `RELEASE_REPOSITORY` | its `origin` remote, any login dropped |
 
-The last four say what was deployed from, not how the image was built: Compose runs an image built
-elsewhere, and its tag is in the settings. `docker compose up -d` or `docker compose run` by hand
+The last four say what was deployed from. How the image was built is in its labels. `docker compose up -d` or `docker compose run` by hand
 leaves them empty unless you set them, and since they are part of an app's environment, a new value
 makes Compose recreate the app's container.
+
+**The record is in labels.** Every service says what it is (`dev.metaobjects.system`, `.app`, `.environment`,
+`.deployment`, `.managed-by`), written in the file. The image says what it was built from: `build.sh` gives it
+the standard `org.opencontainers.image.source`, `.revision`, `.version` and `.created`, and
+`dev.metaobjects.model`. To see both for each running container:
+
+```
+$ sh deploy/stamp.sh show compose tides-production-harbour-01
+tides-production-harbour-01-web-1
+  system        harbour::Tides
+  app           harbour::Tides.web
+  environment   harbour::Production
+  deployment    harbour::tides-production
+  source        https://git.harbour.example/tides.git
+  revision      2414721…
+  version       1.4.0
+  created       2026-01-31T09:30:00Z
+  model         sha256:…
+  image         registry.harbour.example/tides/web@sha256:…
+  image-id      sha256:…
+  deployed-from 2414721…
+  deployed      2026-02-01T07:59:12Z
+  started       2026-02-01T08:00:00Z
+```
+
+`created` is the time of the commit the image was built from. `deployed` is when the container was created: it
+survives a stop, a start and a reboot, and a deployment that changes nothing keeps it. `started` is its last start.
+
+**Building.** `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image from the
+checkout it is run in. An app whose model has a `build.dockerfile` needs no arguments. A Dockerfile that has the
+line `COPY --from=metaobjects build-info.json ./` keeps the record inside the image too. That copy needs
+Docker's `buildx` plugin; without it the image gets the labels only, and `build.sh` says so. An image built some
+other way still runs, and its record says which parts are missing.
+
+**What runs is the image, not the tag.** `deploy.sh` pulls each app's image and gives Compose its digest, or its
+id when it was built on that Docker host and never pushed. A tag moved later changes nothing until the next
+deployment. A `digest` in the settings pins it in `compose.yaml` itself, so commands run by hand use it too.
+`deploy.sh` checks a job's image too, and starts no job, so a later run uses what its tag names; the project's
+README has the command that pins it. The databases and caches run by the version in the settings.
+
+**Production.** `build.sh` and `deploy.sh` refuse a checkout with uncommitted changes, and `deploy.sh` an image
+whose version says it was built from one; no setting allows it. `requireReleaseTag` also refuses a commit no
+tag names, and an image `build.sh` did not build.
 
 ### What a cache grant limits
 
@@ -173,6 +218,36 @@ A cache grant limits reading and writing values, and only that. On Valkey, `SCAN
 `DBSIZE` still show a role the names and the number of keys outside its prefixes, because Valkey
 cannot limit those commands by key pattern. Put no private data in a key's name, and where the names
 themselves must stay private, use a separate `resource.keyValue`, which is a cache instance of its own.
+
+## Start, stop and look
+
+`control.sh` runs the apps of a project that `deploy.sh` deployed. It reaches Docker as `deploy.sh` does, needs
+only bash, `docker` and, for a health page, `curl` where you run it, and needs neither MetaObjects nor Node.
+
+```bash
+bash control.sh status                # each process, its health and the release
+bash control.sh stop [<process>]      # start and restart too; every process when none is named
+bash control.sh logs [<process>] [--follow]
+```
+
+| Exit | Means |
+|---|---|
+| 0 | It runs and is healthy, or the word worked |
+| 1 | It does not, or the word failed |
+| 2 | Wrong use, or this host cannot do it |
+
+The words, answers and exit codes are the [systemd pack's](../systemd/README.md#start-stop-and-look). A process
+has the name of its Compose service.
+
+- **`stop`** tells every process at the same moment, gives each its `@drainSeconds` (Docker's own 10
+  seconds without one), says how long it took and whether the work was finished, and ends it after that.
+  A stopped app stays stopped after a reboot, until `start` or the next deploy.
+- **`start`** and **`restart`** wait for the health check `deploy.sh` uses, and exit 1 when it does not pass.
+  They act on the containers `deploy.sh` made, so the same image runs, whatever its tag names by now.
+- **A job**: `stop` ends a run in hand. Nothing here starts a job, so `start` and `restart` of one exit 2. A
+  schedule you keep on the host yourself is not known to `control.sh`: stop that one too.
+- **The project's databases and caches** are left alone by every word.
+- **`status` and `logs`** only read.
 
 ## A throwaway test stack
 
@@ -213,7 +288,7 @@ public address, and what a job's process says that a job cannot do.
 
 | Code | When |
 |---|---|
-| `ERR_COMPOSE_SERVICE_CLASH` | Two services of one project would share a name (a resource and an app of one system spelled alike), two projects would share one directory, or one variable would hold two different values. Every case is listed |
+| `ERR_COMPOSE_SERVICE_CLASH` | Two services of one project would share a name (a resource and an app of one system spelled alike), two projects would share one directory, or one variable would hold two different values. Also a name that a project, service or script cannot carry, because it holds anything but letters, digits, `.`, `_` and `-`. Every case is listed |
 
 The names contract's `ERR_NAMES_CLASH` and the provisioning script's refusals reach the generator
 unchanged. A model with no object is not generated at all by `meta gen` (plan row ES1).
@@ -226,7 +301,7 @@ a volume, images with a repository, a job, PostgreSQL 16), also with a throwaway
 environment (`meta.trial.yaml`), and `fixtures/pilot/` (a service with a web part and a worker, one with a
 port and no health page, and a job, each with a process); each provisioning script equal to the
 delivery pack's; `docker compose config` on every `compose.yaml` and `compose.test.yaml`, with its variables set and with
-one missing; ShellCheck on every `deploy.sh` and `provision.sh`; `deploy.sh` run with a stand-in
+one missing; ShellCheck on every `deploy.sh`, `build.sh` and `provision.sh`; `deploy.sh` run with a stand-in
 `docker`, also with a snapshot server that answers and one that is down; its health checks run with stand-ins for
 `docker`, `curl` and `ssh`. `MO_COMPOSE_LIVE=1` also runs the harbour project
 on Docker (the database on tmpfs, removed afterwards): `provision.sh` twice, then each login and
@@ -234,7 +309,8 @@ cache user with its password, a cache restart, a volume whose data outlives the 
 container that finishes by itself both count as deployed, and one that fails to start fails the script.
 It runs the pilot project's `deploy.sh` too, on an image with no `curl` or `wget`: both processes start and pass
 their checks, each comes back after a crash, the worker is stopped and finishes work that takes longer than
-Docker's own 10 seconds, and a health page that answers 503 fails the script, which names the service.
+Docker's own 10 seconds, and a health page that answers 503 fails the script, which names the service. Then it runs
+every word of `control.sh` on that project. The reboot is not in the suite: it needs a Docker of its own to restart.
 It also starts every golden `compose.test.yaml` unedited, waits until each service is healthy, checks
 its tmpfs, ports and durability settings, and then whether the stack behaves as the model says:
 

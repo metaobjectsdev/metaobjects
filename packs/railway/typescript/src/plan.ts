@@ -54,6 +54,12 @@ import {
   type Process,
   type ProvisioningScript,
   type ResourceOnTarget,
+  imageDigest,
+  imageName,
+  SETTING_DIGEST,
+  SETTING_REQUIRE_IMAGE_DIGEST,
+  SETTING_REQUIRE_RELEASE_TAG,
+  isOn,
 } from "@metaobjectsdev/pack-delivery";
 import { resolveAdoptedStore, resolveApp, resolveCredentialStore, resolveGeneratedStore, resolveResource, resolveTarget, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
 import {
@@ -85,6 +91,7 @@ import {
   TARGET_PARTIAL,
   TARGET_PROJECT,
   TARGET_REGION,
+  FILE_DEPLOY,
 } from "./constants.js";
 import { cronSchedule } from "./schedule.js";
 
@@ -116,6 +123,8 @@ export interface Variable {
   readonly from: string;
   /** Its value, or an output of a database the file declares. Absent: the file only names it, and Railway holds the value. */
   readonly value?: string | { readonly database: string; readonly output: string };
+  /** Set by deploy.sh at each upload, from the checkout it uploads. */
+  readonly release?: true;
   /** A secret's key-store name. */
   readonly key?: string;
   /** The Infisical key sync-secrets.sh copies it from. */
@@ -145,7 +154,7 @@ export interface Service {
  * "" for the root itself).
  */
 export type Source =
-  | { readonly image: string }
+  | { readonly image: string; readonly version?: string }
   | { readonly repo: string; readonly branch?: string; readonly rootDirectory?: string; readonly checkSuites?: boolean }
   | { readonly upload: string };
 
@@ -185,6 +194,9 @@ export interface Project {
   readonly partial: string;
   readonly environments: RailwayEnvironment[];
 }
+
+/** What says which release an uploaded service is, as stamp.sh names it. */
+export const RELEASE_VARIABLES = ["RELEASE_COMMIT", "RELEASE_VERSION", "RELEASE_CREATED", "RELEASE_REPOSITORY", "RELEASE_MODEL"] as const;
 
 const LIFESPAN_EPHEMERAL: Lifespan = "ephemeral";
 const OUTPUT_ADDRESS = "address";
@@ -473,11 +485,12 @@ class Planner {
     let dockerfile = build?.path?.replace(/^\.?\/+/, "");
     let source: Service["source"];
     if (image !== undefined) {
-      if (tag === undefined) {
-        fact(`is not declared: the settings give its image no tag. Set ${at}.${SETTING_TAG}. A service an earlier apply created is deleted by an apply that no longer declares it, which Railway refuses without \`--confirm-destructive\`.`);
+      const digest = imageDigest(values, node);
+      if (tag === undefined && digest === undefined) {
+        fact(`is not declared: the settings give its image no tag. Set ${at}.${SETTING_TAG}, or ${at}.${SETTING_DIGEST}. A service an earlier apply created is deleted by an apply that no longer declares it, which Railway refuses without \`--confirm-destructive\`.`);
         return;
       }
-      source = { image: `${image}:${tag}` };
+      source = { image: digest === undefined ? imageName(node, image, tag) : `${imageName(node, image)}@${digest}`, ...(tag !== undefined ? { version: tag } : {}) };
       if (chosen !== undefined) this.problem(ERR_RAILWAY_SETTING, `${at}.${SETTING_SOURCE} is "${chosen}", and the app runs the image ${image}: an image is its own source. Remove the setting`);
       const unused = ([[SETTING_GITHUB_REPO, repo], [SETTING_BRANCH, branch], [SETTING_CHECK_SUITES, checkSuites]] as const).filter(([, v]) => v !== undefined);
       if (unused.length > 0) fact(`runs an image, so the settings' ${unused.map(([k, v]) => `\`${k}\` ${JSON.stringify(v)}`).join(", ")} say nothing about it: an image has no repository, branch or check suites to wait for.`);
@@ -498,8 +511,10 @@ class Planner {
             : `builds in \`${context}\`, and only a GitHub source or an upload has a root directory in the file. Set the service's root directory in Railway.`,
         );
       }
-      if (repo !== undefined) source = { repo, ...(branch !== undefined ? { branch } : {}), ...(rooted ? { rootDirectory: `/${context}` } : {}), ...(checkSuites !== undefined ? { checkSuites } : {}) };
-      else if (upload) {
+      if (repo !== undefined) {
+        source = { repo, ...(branch !== undefined ? { branch } : {}), ...(rooted ? { rootDirectory: `/${context}` } : {}), ...(checkSuites !== undefined ? { checkSuites } : {}) };
+        if (isOn(values, SETTING_REQUIRE_RELEASE_TAG)) fact(`has \`${SETTING_REQUIRE_RELEASE_TAG}\` in the settings, and Railway builds ${repo} on each push: ${FILE_DEPLOY} checks only the checkout it runs in, so a commit no tag names can still be deployed. Let only tagged commits reach the branch.`);
+      } else if (upload) {
         source = { upload: rooted ? context : "" };
         const unused = ([[SETTING_BRANCH, branch], [SETTING_CHECK_SUITES, checkSuites]] as const).filter(([, v]) => v !== undefined);
         if (unused.length > 0) fact(`is uploaded, so the settings' ${unused.map(([k, v]) => `\`${k}\` ${JSON.stringify(v)}`).join(", ")} say nothing about it: an upload has no branch or check suites to wait for.`);
@@ -533,7 +548,7 @@ class Planner {
     } else if (node.attr(APP_ATTR_PUBLIC) === true) {
       fact(`is public, and the settings give it no host name here. Set environments.${env.node.name}.hosts.${nodeAddress(node)}.`);
     }
-    this.unused(env, what, values, [SETTING_TAG, SETTING_GITHUB_REPO, SETTING_BRANCH, SETTING_CHECK_SUITES, SETTING_REPLICAS, SETTING_SERVICE, SETTING_SOURCE]);
+    this.unused(env, what, values, [SETTING_TAG, ...(image !== undefined ? [SETTING_DIGEST] : []), SETTING_REQUIRE_RELEASE_TAG, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_GITHUB_REPO, SETTING_BRANCH, SETTING_CHECK_SUITES, SETTING_REPLICAS, SETTING_SERVICE, SETTING_SOURCE]);
     const declared = build === undefined || (build.watchInclude.length === 0 && build.watchExclude.length === 0) ? [] : [...(build.watchInclude.length > 0 ? build.watchInclude : ["**"]), ...build.watchExclude.map((g) => `!${g}`)];
 
     env.services.push({
@@ -668,9 +683,11 @@ class Planner {
       return;
     }
     if ("upload" in source) {
-      env.facts.push(`${what} is not told its version, git commit or repository (RELEASE_VERSION, RELEASE_COMMIT, RELEASE_REPOSITORY): Railway knows none for an upload. deploy.sh names the uploaded checkout's commit in the deployment's message (\`railway up --message\`), which Railway's deployment history shows.`);
+      for (const name of RELEASE_VARIABLES) s.variables.push({ name, from: `set by ${FILE_DEPLOY} from the checkout it uploads`, release: true });
+      env.facts.push(`${what} is told its release (${RELEASE_VARIABLES.join(", ")}) by ${FILE_DEPLOY}, which sets them before each upload and names the version and commit in the deployment's message (\`railway up --message\`): Railway knows none of them for an upload. An upload by hand leaves the values of the last one.`);
     } else if ("image" in source) {
-      add("RELEASE_VERSION", source.image.slice(source.image.lastIndexOf(":") + 1), "the image's tag");
+      if (source.version !== undefined) add("RELEASE_VERSION", source.version, "the image's tag");
+      env.facts.push(`${what} runs an image Railway pulls itself, so ${FILE_DEPLOY} cannot see whether it was built from uncommitted changes, or from a release tag. Build it with a script that refuses them, and pin its digest (${SETTING_DIGEST}).`);
       env.facts.push(`${what} is not told its git commit or repository (RELEASE_COMMIT, RELEASE_REPOSITORY): Railway knows none for an image. Read them from the image's labels \`org.opencontainers.image.revision\` and \`org.opencontainers.image.source\`, where its publisher sets them: \`docker buildx imagetools inspect --format '{{json .Image}}' ${source.image}\`.`);
     } else {
       const commit = `\${{${RAILWAY_GIT_COMMIT_SHA}}}`;

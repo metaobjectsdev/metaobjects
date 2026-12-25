@@ -11,7 +11,7 @@
 
 import type { MetaData } from "@metaobjectsdev/metadata";
 import type { Settings } from "@metaobjectsdev/sdk";
-import { OUTPUT_VARIABLE, RELEASE_VARIABLES } from "./constants.js";
+import { OUTPUT_VARIABLE, RECORDED_VARIABLES, RELEASE_VARIABLES } from "./constants.js";
 import { credentialKey } from "./credentials.js";
 import { NamesError, variableCredential, type NameVariable } from "./names.js";
 import { nodeAddress } from "./placement.js";
@@ -31,7 +31,7 @@ function settingsVariables(settings: Settings, environment: MetaData, app: MetaD
 /** Each variable the settings give `app` that already has a meaning: one its grants give it, or one a platform writes to say which release runs. */
 export function variableClashes(settings: Settings, environment: MetaData, app: MetaData, contract: readonly NameVariable[]): { name: string; with: string }[] {
   const taken = new Map<string, string>([
-    ...RELEASE_VARIABLES.map((n) => [n, "what says which release is running"] as const),
+    ...[...RELEASE_VARIABLES, ...RECORDED_VARIABLES].map((n) => [n, "what says which release is running"] as const),
     ...contract.map((v) => [v.name, `the ${v.output} of ${v.of}`] as const),
   ]);
   return settingsVariables(settings, environment, app).flatMap((v) => (taken.has(v.name) ? [{ name: v.name, with: taken.get(v.name)! }] : []));

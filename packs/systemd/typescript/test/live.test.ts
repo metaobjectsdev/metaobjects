@@ -1,10 +1,9 @@
 // The golden deploy scripts run for real when MO_SYSTEMD_LIVE=1 (the `estate` lane), against a
 // throwaway container whose PID 1 is systemd (host/Dockerfile) and never against this machine.
 //
-// The container gets no privilege and nothing of the host's: no --privileged, no added capability,
-// no mount, private cgroups (writable inside it only), tmpfs for /run and /tmp, no published port.
-// The server's deploy.sh runs here and reaches it through an `ssh` of this test's own, first on
-// PATH, that is `docker exec` into that container; the workstation's runs inside it.
+// The container gets no privilege and nothing of the host's (host.ts). The server's deploy.sh runs here
+// and reaches it through an `ssh` of this test's own, first on PATH, that is `docker exec` into that
+// container; the workstation's runs inside it.
 //
 // The host already runs a PostgreSQL 18 cluster (on a tmpfs, durability off) that serves another
 // app's database. The resources' provision.sh scripts add the estate's database to it, and a SQLite
@@ -14,12 +13,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GOLDEN, LIVE } from "./golden.js";
+import { IMAGE, ok, run, startHost, type Result } from "./host.js";
 
-const IMAGE = "mo-systemd-host:test";
 const prefix = process.env["MO_SYSTEMD_LIVE_PREFIX"] ?? `mo-systemd-live-${process.pid}`;
 const container = `${prefix}-host`;
 const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-systemd-live-"));
@@ -31,21 +30,6 @@ const PGDATA = "/var/lib/postgresql/18/main";
 // The workstation's account (test/host/Dockerfile). The container has no user namespace, and the kernel
 // counts inotify instances per uid: a uid the machine's own login has can leave the user manager none.
 const KEEPER = 47011;
-
-interface Result {
-  readonly status: number | null;
-  readonly out: string;
-}
-
-function run(cmd: string, args: readonly string[], options: { input?: string | undefined; cwd?: string; env?: NodeJS.ProcessEnv } = {}): Result {
-  const r = spawnSync(cmd, args, { encoding: "utf8", ...options });
-  return { status: r.status, out: `${r.stdout}${r.stderr}` };
-}
-
-function ok(r: Result): string {
-  if (r.status !== 0) throw new Error(`exit ${r.status}:\n${r.out}`);
-  return r.out.trim();
-}
 
 const git = (...args: string[]): string =>
   ok(run("git", ["-c", "user.name=test", "-c", "user.email=test@lighthouse.example", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", repo, ...args]));
@@ -66,6 +50,13 @@ const viaSsh = (): NodeJS.ProcessEnv => ({ PATH: `${join(scratch, "bin")}:${proc
 /** Runs a production app's deploy.sh here, its ssh replaced. */
 function deploy(app: string, ref = "HEAD"): Result {
   return run("bash", [join(repo, `${SERVER}/${app}/deploy.sh`), ref], { env: viaSsh() });
+}
+
+/** The command a production app's README gives to show the running release's record. */
+function showCommand(app: string): string {
+  const line = readFileSync(join(repo, `${SERVER}/${app}/README.md`), "utf8").split("\n").find((l) => l.includes("stamp.sh") && l.includes("show file"));
+  if (line === undefined) throw new Error(`${app}'s README has no command that shows the record`);
+  return `cd ${repo}/${SERVER}/${app} && ${line.trim()}`;
 }
 
 /** Runs a production resource's provision.sh here, its ssh replaced. */
@@ -97,24 +88,7 @@ const releases = (): string[] => ok(inHost(`ls -A ${API}/releases`)).split("\n")
 
 beforeAll(async () => {
   if (!LIVE) return;
-  const dockerfile = join(import.meta.dir, "host");
-  // Run by its id: another checkout's run may give the tag to its own build at any moment.
-  ok(run("docker", ["build", "--quiet", "--tag", IMAGE, "--iidfile", join(scratch, "image"), dockerfile]));
-  const image = readFileSync(join(scratch, "image"), "utf8").trim();
-  ok(
-    run("docker", [
-      "run", "--detach", "--rm", "--name", container,
-      "--cap-drop", "MKNOD", "--cap-drop", "NET_RAW", "--cgroupns", "private", "--security-opt", "writable-cgroups=true",
-      "--tmpfs", "/run", "--tmpfs", "/run/lock", "--tmpfs", "/tmp", "--tmpfs", "/opt:mode=755,size=64m",
-      "--tmpfs", "/var/lib/postgresql:size=2g", "--env", "container=docker", image,
-    ]),
-  );
-  for (let i = 0; ; i++) {
-    const state = inHost("systemctl is-system-running").out.trim();
-    if (state === "running") break;
-    if (i === 60) throw new Error(`the container's systemd is "${state}":\n${inHost("systemctl --failed --no-pager").out}`);
-    await Bun.sleep(500);
-  }
+  await startHost(container, scratch, ["--rm", "--tmpfs", "/opt:mode=755,size=64m", "--tmpfs", "/var/lib/postgresql:size=2g"]);
   // The cluster the host already runs: its administrator is postgres over the local socket (and
   // keeper, the workstation's account, may act as it), apps log in with a password over TCP.
   ok(
@@ -132,9 +106,6 @@ beforeAll(async () => {
   // And another app's database in it, which nothing here may touch.
   sql("CREATE ROLE harbour_app LOGIN PASSWORD 'theirs';\nCREATE DATABASE harbour OWNER harbour_app;\n");
   sql("SET ROLE harbour_app;\nCREATE TABLE berths (id int PRIMARY KEY, name text);\nINSERT INTO berths VALUES (1, 'north'), (2, 'south');\n", "harbour");
-  mkdirSync(join(scratch, "bin"));
-  writeFileSync(join(scratch, "bin/ssh"), `#!/bin/sh\nwhile [ "$1" = -o ]; do shift 2; done\n[ "$1" = deploy@beacon-01.lighthouse.example ] || exit 64\nshift\nexec docker exec -i ${container} bash -c "$*"\n`);
-  chmodSync(join(scratch, "bin/ssh"), 0o755);
   cpSync(GOLDEN, repo, { recursive: true });
   cpSync(join(import.meta.dir, "host/app"), join(repo, "app"), { recursive: true });
   git("init", "--quiet");
@@ -230,17 +201,34 @@ live("a server: deploys, swaps, rolls back on a failing health check, and prunes
   // The database was dumped before the migration.
   expect(first).toContain("backing up database beacon-production-db before the migration");
   expect(ok(inHost(`ls /opt/apps/beacon-production-db/backups`))).toMatch(new RegExp(`^beacon_db-\\d{8}T\\d{6}Z-before-${one}\\.dump$`));
-  expect(answer()).toMatchObject({ RELEASE_PROJECT: "lighthouse::Beacon", RELEASE_VERSION: "v1.0.0", RELEASE_COMMIT: one, DB_NAME: "beacon_db", DB_PASSWORD: 'p $w"d' });
+  expect(answer()).toMatchObject({ RELEASE_PROJECT: "lighthouse::Beacon", RELEASE_VERSION: "1.0.0", RELEASE_COMMIT: one, DB_NAME: "beacon_db", DB_PASSWORD: 'p $w"d' });
   expect(answer()["uid"]).toBe(Number(ok(inHost("id -u beacon"))));
   expect(ok(inHost(`cat ${API}/current/.release/release.env`)).split("\n")).toEqual([
     "RELEASE_PROJECT=lighthouse::Beacon",
     "RELEASE_APP=lighthouse::Beacon.api",
     "RELEASE_ENVIRONMENT=Production",
-    "RELEASE_VERSION=v1.0.0",
+    expect.stringMatching(/^RELEASE_DEPLOYMENT=lighthouse::/),
+    "RELEASE_VERSION=1.0.0",
     `RELEASE_COMMIT=${one}`,
     "RELEASE_REPOSITORY=https://git.lighthouse.example/beacon.git",
     `RELEASE_DEPLOY_COMMIT=${one}`,
+    expect.stringMatching(/^RELEASE_DEPLOYED=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/),
   ]);
+  // The record of what runs, read on the host by the one command the README gives.
+  const record = JSON.parse(ok(run("bash", ["-c", showCommand("api")], { env: viaSsh() }))) as Record<string, string>;
+  expect(record).toEqual({
+    system: "lighthouse::Beacon",
+    app: "lighthouse::Beacon.api",
+    deployment: expect.stringMatching(/^lighthouse::/),
+    owner: "Lighthouse",
+    source: "https://git.lighthouse.example/beacon.git",
+    revision: one,
+    version: "1.0.0",
+    created: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/),
+    model: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+    metamodelVersion: expect.any(String),
+    managedBy: "metaobjects",
+  });
   expect(ok(inHost("systemctl is-enabled beacon-production-api.service beacon-production-api-worker.service"))).toBe("enabled\nenabled");
   expect(ok(inHost("tr '\\0' '\\n' < /proc/$(systemctl show --property=MainPID --value beacon-production-api-worker.service)/cmdline")).split("\n").slice(-2)).toEqual(["100%", "beacon_api"]);
 
@@ -326,7 +314,7 @@ live("a server: a scheduled job's timer waits, and its service runs the release"
   expect(ok(inHost("systemctl is-active beacon-production-tidy.timer"))).toBe("active");
   expect(inHost("systemctl is-active beacon-production-tidy.service").out.trim()).toBe("inactive");
   ok(inHost("systemctl start beacon-production-tidy.service"));
-  expect(ok(inHost("journalctl --no-pager --output=cat --unit beacon-production-tidy.service"))).toContain("tidied v1.0.0-");
+  expect(ok(inHost("journalctl --no-pager --output=cat --unit beacon-production-tidy.service"))).toContain("tidied 1.0.0-");
 }, 120_000);
 
 // No Docker runs in the container, so a script stands in for it there: what is checked is what
@@ -336,6 +324,9 @@ case "$1 $2 $4" in
   *RepoDigests*) echo registry.lighthouse.example/beacon/tiles@sha256:abc ;;
   *image.revision*) cat /tmp/image-revision 2>/dev/null || echo ;;
   *image.source*) echo https://git.lighthouse.example/tiles.git ;;
+  *image.version*) cat /tmp/image-version 2>/dev/null || echo ;;
+  *image.created*) echo 2026-01-31T09:30:00Z ;;
+  *metaobjects.model*) echo sha256:feed ;;
   "run "*) case "$*" in *-migrate-*) echo "$@" > /tmp/docker-migrate; exit 0 ;; esac; echo "$@" > /tmp/docker-run; mkdir -p /tmp/tiles; : > /tmp/tiles/ready; exec python3 -m http.server 8090 --directory /tmp/tiles ;;
 esac
 `;
@@ -351,10 +342,17 @@ live("a server: an image runs by its digest, and its release names the commit it
   const unlabelled = deploy("tiles");
   expect(unlabelled.status).toBe(1);
   expect(unlabelled.out).toContain("does not say which commit it was built from");
-  ok(inHost("echo 0123abc > /tmp/image-revision"));
+  const built = "0123abcd".repeat(5);
+  ok(inHost(`echo ${built} > /tmp/image-revision; echo 1.4.0-dirty > /tmp/image-version`));
+  const dirty = deploy("tiles");
+  expect(dirty.status).toBe(1);
+  expect(dirty.out).toContain("has uncommitted changes (version 1.4.0-dirty): that never goes to production");
+  expect(inHost(`test -e ${dir}/current`).status).not.toBe(0);
+  ok(inHost("echo 1.4.0 > /tmp/image-version"));
   ok(deploy("tiles"));
   const record = ok(inHost("cat /opt/apps/beacon-production-tiles/current/.release/release.env"));
-  expect(record).toContain("RELEASE_VERSION=1.4.0\nRELEASE_COMMIT=0123abc\nRELEASE_REPOSITORY=https://git.lighthouse.example/tiles.git\n");
+  expect(record).toContain(`RELEASE_VERSION=1.4.0\nRELEASE_COMMIT=${built}\nRELEASE_REPOSITORY=https://git.lighthouse.example/tiles.git\n`);
+  expect(JSON.parse(ok(run("bash", ["-c", showCommand("tiles")], { env: viaSsh() })))).toMatchObject({ app: "lighthouse::Beacon.tiles", revision: built, version: "1.4.0", created: "2026-01-31T09:30:00Z", model: "sha256:feed" });
   expect(record).toContain("RELEASE_IMAGE=registry.lighthouse.example/beacon/tiles@sha256:abc");
   expect(ok(inHost("cat /tmp/docker-run"))).toEndWith("--env RELEASE_VERSION registry.lighthouse.example/beacon/tiles@sha256:abc");
   expect(ok(inHost("cat /tmp/docker-migrate"))).toContain(`--name beacon-production-tiles-migrate-${git("rev-parse", "HEAD")} `);
