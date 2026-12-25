@@ -40,6 +40,7 @@ import type { MetaReferenceIdentity } from "../core/identity/meta-identity.js";
 import { contradictionHint, contradictionsFor } from "../attr-contradictions.js";
 import { ParseError, type ErrorCode } from "../errors.js";
 import { resolveObjectRef, didYouMeanHint, refTarget, splitChildTail, ownerCandidateKeys, RefOverDropError } from "../naming-refs.js";
+import { credentialsReachedBy } from "./prompt-payload-credential.js";
 import { PACKAGE_SEPARATOR, CHILD_REF_SEPARATOR } from "../shared/structural.js";
 import { resolvedSource, type ErrorSource } from "../source.js";
 import {
@@ -121,7 +122,7 @@ import {
   FIELD_SUBTYPE_UUID,
   FIELD_SUBTYPE_DURATION,
 } from "../core/field/field-constants.js";
-import { FIELD_ATTR_COLUMN, FIELD_ATTR_FLATTENED_COLUMN_PREFIX, FIELD_ATTR_DB_INDEXED, IDENTITY_ATTR_EXPR, IDENTITY_ATTR_WHERE, IDENTITY_ATTR_SEQUENCE_NAME, IDENTITY_ATTR_SEQUENCE_START } from "../persistence/db/db-constants.js";
+import { FIELD_ATTR_DB_DEFAULT, FIELD_ATTR_COLUMN, FIELD_ATTR_FLATTENED_COLUMN_PREFIX, FIELD_ATTR_DB_INDEXED, IDENTITY_ATTR_EXPR, IDENTITY_ATTR_WHERE, IDENTITY_ATTR_SEQUENCE_NAME, IDENTITY_ATTR_SEQUENCE_START } from "../persistence/db/db-constants.js";
 import { SOURCE_KIND_VIEW } from "../persistence/source/source-constants.js";
 import {
   IDENTITY_ATTR_FIELDS,
@@ -409,6 +410,22 @@ export function validateTemplatePayloadRefs(root: MetaData): ParseError[] {
     }
     // #210 — nested payload targets stay value-only (see the helper's doctrine).
     _checkNestedPayloadRefsValueOnly(payload, root, errors, nestedVisited);
+    // A prompt sends its payload to an LLM: no field of it may be, or be copied from, a credential.
+    if (tmpl.subType === TEMPLATE_SUBTYPE_PROMPT) {
+      for (const { path, credential } of credentialsReachedBy(payload, root)) {
+        errors.push(
+          new ParseError(
+            `template "${tmpl.name}" @payloadRef "${payloadRef}" reaches the credential field "${credential}" ` +
+              `at "${path}": a secret field cannot be sent to an LLM in a declared prompt. ` +
+              `Take "${path}" out of the payload.`,
+            {
+              code: "ERR_PROMPT_PAYLOAD_CREDENTIAL",
+              source: resolvedSource(tmpl.source, tmpl.fqn(), `${payloadRef}.${path}`),
+            },
+          ),
+        );
+      }
+    }
     // ADR-0039: resolving — a template may inherit @responseRef via extends.
     const responseRef = tmpl.attr(TEMPLATE_ATTR_RESPONSE_REF);
     if (typeof responseRef === "string") {
@@ -2645,6 +2662,42 @@ export function validateDbCheck(root: MetaData): ParseError[] {
           `${label} sets @dbCheck: false and @constraintName "${name}"; with no CHECK there is nothing for the name to name. ` +
           `Remove @constraintName, or remove @dbCheck: false.`,
           { code: "ERR_CONSTRAINT_NAME_WITHOUT_CHECK", source: node.source },
+        ));
+      }
+    }
+    const next = node.type === TYPE_OBJECT || node.type === TYPE_FIELD ? node.name : owner;
+    for (const child of node.ownChildren()) visit(child, next);
+  };
+  for (const child of root.ownChildren()) visit(child, undefined);
+  return errors;
+}
+
+// ---------------------------------------------------------------------------
+// @dbDefault (db provider) is a SQL expression and @default a plain value: a field has one
+// starting value, so both together are refused (ERR_DEFAULT_AND_DB_DEFAULT), and a blank
+// @dbDefault names no expression (ERR_BAD_ATTR_VALUE).
+// Read RESOLVING (ADR-0039), reported on each field that declares one of the two itself.
+// ---------------------------------------------------------------------------
+
+export function validateDbDefault(root: MetaData): ParseError[] {
+  const errors: ParseError[] = [];
+  const visit = (node: MetaData, owner: string | undefined): void => {
+    if (node.type === TYPE_FIELD) {
+      const own = node.ownAttr(FIELD_ATTR_DB_DEFAULT);
+      const label = `${node.type}.${node.subType} "${owner !== undefined ? `${owner}.` : ""}${node.name}"`;
+      if (typeof own === "string" && own.trim() === "") {
+        errors.push(new ParseError(
+          `${label} sets a blank @${FIELD_ATTR_DB_DEFAULT}. Write the SQL expression the database works out, or remove it.`,
+          { code: "ERR_BAD_ATTR_VALUE", source: node.source },
+        ));
+      } else if (
+        (own !== undefined || node.ownAttr(FIELD_ATTR_DEFAULT) !== undefined)
+        && node.attr(FIELD_ATTR_DB_DEFAULT) !== undefined && node.attr(FIELD_ATTR_DEFAULT) !== undefined
+      ) {
+        errors.push(new ParseError(
+          `${label} sets both @${FIELD_ATTR_DEFAULT} and @${FIELD_ATTR_DB_DEFAULT}, itself or through extends; a field has one ` +
+          `starting value. Keep @${FIELD_ATTR_DEFAULT} for a plain value, or @${FIELD_ATTR_DB_DEFAULT} for a SQL expression.`,
+          { code: "ERR_DEFAULT_AND_DB_DEFAULT", source: node.source },
         ));
       }
     }

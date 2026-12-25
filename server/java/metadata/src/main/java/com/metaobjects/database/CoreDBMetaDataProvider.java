@@ -190,6 +190,9 @@ public class CoreDBMetaDataProvider implements MetaDataTypeProvider {
                 .ofType(com.metaobjects.attr.BooleanAttribute.SUBTYPE_BOOLEAN).asSingle());
         }
 
+        // The provider id the other ports report the rule under (this one's own id is a JVM detail).
+        registry.registerModelRule(DatabaseDefault.RULE, "metaobjects-db");
+
         // --- index.lookup RDB-physical attrs ---
         registry.extendType(com.metaobjects.index.LookupIndex.class,
             def -> {

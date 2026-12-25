@@ -1,0 +1,41 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.value": {
+          "name": "CredentialShape",
+          "abstract": true,
+          "children": [
+            {
+              "field.string": {
+                "name": "apiKey",
+                "@secret": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "SupportPayload",
+          "extends": "demo::CredentialShape",
+          "children": [
+            {
+              "field.string": {
+                "name": "question"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "supportPrompt",
+          "@payloadRef": "demo::SupportPayload",
+          "@textRef": "prompt/support"
+        }
+      }
+    ]
+  }
+}

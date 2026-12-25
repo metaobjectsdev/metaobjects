@@ -1,0 +1,74 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Account",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "accounts"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "email"
+              }
+            },
+            {
+              "field.string": {
+                "name": "passwordHash",
+                "@secret": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "SupportPayload",
+          "children": [
+            {
+              "field.string": {
+                "name": "question"
+              }
+            },
+            {
+              "field.string": {
+                "name": "hash",
+                "children": [
+                  {
+                    "origin.passthrough": {
+                      "@from": "demo::Account.passwordHash"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "supportPrompt",
+          "@payloadRef": "demo::SupportPayload",
+          "@textRef": "prompt/support"
+        }
+      }
+    ]
+  }
+}

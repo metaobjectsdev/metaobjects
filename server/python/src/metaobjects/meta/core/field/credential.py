@@ -20,10 +20,15 @@ WARN_CREDENTIAL_BY_VIEW = "WARN_CREDENTIAL_BY_VIEW"
 CREDENTIAL_BY_VIEW_RULE_ID = "credential-by-view"
 
 
+def is_secret_field(field: "MetaData") -> bool:
+    """True iff *field* carries an effective ``@secret: true`` (ADR-0039: resolving)."""
+    return field.get_meta_attr(FIELD_ATTR_SECRET) is True
+
+
 def is_credential_field(field: "MetaField") -> bool:
     """True iff *field* carries ``@secret: true`` or declares/inherits a ``view.password`` child.
     RESOLVING reads (ADR-0039), so an inherited ``@secret`` or ``view.password`` counts."""
-    return field.get_meta_attr(FIELD_ATTR_SECRET) is True or any(
+    return is_secret_field(field) or any(
         c.type == TYPE_VIEW and c.sub_type == VIEW_SUBTYPE_PASSWORD for c in field.children()
     )
 

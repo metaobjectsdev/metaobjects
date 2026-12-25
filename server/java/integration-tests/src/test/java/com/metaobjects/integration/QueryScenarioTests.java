@@ -115,6 +115,8 @@ final class QueryScenarioTests {
         bindings.put("fitness::Entry",       ValueObject.class);
         bindings.put("fitness::Gadget",      ValueObject.class);
         bindings.put("fitness::GadgetEvent", ValueObject.class);
+        // A plain default beside two the database works out.
+        bindings.put("fitness::Worksheet",   ValueObject.class);
         reg.register(() -> bindings);
         ObjectClassRegistry.setGlobal(reg);
     }

@@ -1,0 +1,50 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.value": {
+          "name": "Login",
+          "children": [
+            {
+              "field.string": {
+                "name": "user"
+              }
+            },
+            {
+              "field.string": {
+                "name": "token",
+                "@secret": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "SupportPayload",
+          "children": [
+            {
+              "field.string": {
+                "name": "question"
+              }
+            },
+            {
+              "field.map": {
+                "name": "logins",
+                "@objectRef": "demo::Login"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "supportPrompt",
+          "@payloadRef": "demo::SupportPayload",
+          "@textRef": "prompt/support"
+        }
+      }
+    ]
+  }
+}

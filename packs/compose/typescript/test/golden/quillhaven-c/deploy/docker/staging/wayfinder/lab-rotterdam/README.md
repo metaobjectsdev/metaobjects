@@ -26,7 +26,7 @@ Run a job with `docker compose run --rm <job>`.
   A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
 - `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `WAYFINDER_NIGHTLY_SOLVE_IMAGE=$(sh ../../../../stamp.sh pin --check staging "registry.corvid.example/wayfinder/solver:${WAYFINDER_NIGHTLY_SOLVE_TAG:?}") docker compose run --rm nightly-solve`.
 
-To see the record of each running container:
+To see the record of each container, running or stopped:
 
 ```bash
 sh ../../../../stamp.sh show compose wayfinder-staging-lab-rotterdam

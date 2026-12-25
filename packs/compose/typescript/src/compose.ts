@@ -1240,7 +1240,7 @@ function recordReadme(p: Project): string[] {
           `- \`deploy.sh\` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: \`${jobImage.variable}=$(sh ${stamp} pin${stampChecks(p.environment, [job!.values])} "${jobImage.shell}") docker compose run --rm ${job!.service}\`.`,
         ]),
     "",
-    "To see the record of each running container:",
+    "To see the record of each container, running or stopped:",
     "",
     "```bash",
     `sh ${stamp} show compose ${shellWord(p.name)}`,

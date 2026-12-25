@@ -91,6 +91,42 @@ origin-declared payload lives on a **sourceless projection** instead, and
 `@payloadRef` / `@responseRef` accept it at the template level. Nested payload
 targets (a payload field's `field.object @objectRef`) stay value-only.
 
+## A prompt's payload may not reach a credential
+
+A `template.prompt` sends its payload to an LLM. So a model whose prompt payload reaches a credential field
+does not load, in any port, and every build that loads the model fails:
+
+```
+ERR_PROMPT_PAYLOAD_CREDENTIAL: template "supportPrompt" @payloadRef "demo::SupportPayload" reaches the
+credential field "Account.passwordHash" at "hash": a secret field cannot be sent to an LLM in a declared
+prompt. Take "hash" out of the payload.
+```
+
+A credential is a field with `@secret: true` or, deprecated, a `view.password`
+([api-contract.md](api-contract.md#credentials-and-excluded-fields)). The rule follows typed links only, never a
+field's name or the prompt text. It follows:
+
+- the payload's own fields, and the fields and marks it inherits through `extends`;
+- the object a `field.object` or `field.map` holds, at any depth;
+- the field a value is copied from: `origin.passthrough`, `origin.first`, and an `origin.aggregate` that is a
+  `min`, `max` or `collect`, or a `sum` of a `field.currency`, through any number of origins. A whole object that
+  is copied or collected is checked member by member, by name.
+
+Take the field out of the payload. There is no setting that allows it. A prompt that needs to know whether a secret
+is set can carry a boolean from `origin.computed`.
+
+The rule does **not** cover:
+
+- a value derived from a credential: an `origin.computed` expression, an `origin.function` argument, or a `count`,
+  `avg`, `any`, `all` or non-currency `sum`;
+- a `view.password` without `@secret` declared on a value object's member. That view only masks a form input there,
+  and `WARN_CREDENTIAL_BY_VIEW` names the member. Mark it `@secret` and the rule applies. A member that `extends` a
+  credential declared outside a value object, such as an entity field, is a credential;
+- a `template.output` or a `template.toolcall`;
+- text a program puts in a prompt itself, and what it writes to a log.
+
+An object that a payload reaches by two paths is reported at the first one.
+
 ## Authoring
 
 The named example: a `WelcomePrompt` greets an `Author` by name and includes
@@ -786,6 +822,7 @@ The following conformance fixtures gate this feature's behavior across ports:
 - [`fixtures/conformance/template-prompt-response-xml/`](../../fixtures/conformance/template-prompt-response-xml/) — `@responseFormat: xml` — the tolerant extract, and no strict parser
 - [`fixtures/conformance/template-output-and-prompt/`](../../fixtures/conformance/template-output-and-prompt/) — both subtypes coexist on one entity
 - [`fixtures/conformance/error-template-payload-ref-unresolved/`](../../fixtures/conformance/error-template-payload-ref-unresolved/) — `@payloadRef` must resolve at load
+- `fixtures/conformance/error-prompt-payload-credential-*/` (12) and [`fixtures/conformance/prompt-payload-credential-free/`](../../fixtures/conformance/prompt-payload-credential-free/) — a prompt's payload may not reach a credential
 - [`fixtures/conformance/error-template-prompt-missing-payload-ref/`](../../fixtures/conformance/error-template-prompt-missing-payload-ref/) — `template.prompt` requires `@payloadRef`
 - [`fixtures/conformance/error-template-required-slot-missing/`](../../fixtures/conformance/error-template-required-slot-missing/) — required slot declarations are checked
 

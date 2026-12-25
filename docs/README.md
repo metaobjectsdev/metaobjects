@@ -36,6 +36,7 @@ docs/
 │   ├── metadata-snapshot-format.md  # one application's model, vocabulary and build facts in one file, for a server that reads snapshots (ADR-0071)
 │   ├── migrations/                  # per-version migration guides (start at upgrading-1.0-to-1.1.md for 1.0.x → 1.1)
 │   ├── api-contract.md          # cross-port REST contract (the universal browser client speaks it)
+│   ├── keeping-lists-small.md   # drop-downs, totals, refreshes, list limits, proxy compression, and application requirements
 │   ├── abstracts-and-inheritance.md # abstract: true + extends: — author-side shape reuse
 │   ├── extending-with-providers.md  # custom metamodel subtypes/attrs via MetaDataTypeProvider
 │   ├── yaml-authoring.md
@@ -114,6 +115,7 @@ this tree is documentation, not the source of truth.
 | Decide how to model a domain of your own (what is a type, a subtype or an attribute; what belongs in the generator or in configuration and not in the model) | [`features/semantic-modelling.md`](features/semantic-modelling.md) |
 | Add a custom metamodel subtype or attribute to a downstream project | [`features/extending-with-providers.md`](features/extending-with-providers.md) + [`recipes/extending-metaobjects-with-providers.md`](recipes/extending-metaobjects-with-providers.md) |
 | Wire the universal browser client (React + TanStack, or Angular 18) to any backend | [`ports/typescript-client.md`](ports/typescript-client.md) (see [§Angular 18](ports/typescript-client.md#angular-18) for the Angular tier) + [`features/api-contract.md`](features/api-contract.md) |
+| Keep drop-downs, totals, and refreshes from loading whole tables, know who compresses HTTP answers, and copy the two traffic requirements | [`features/keeping-lists-small.md`](features/keeping-lists-small.md) |
 | Know which feature is supported in which port today | the capability matrix in the root [`README.md`](../README.md) or the per-port "Capability snapshot" table |
 | See which conformance fixtures gate each feature (and which port passes which) | [`CONFORMANCE.md`](CONFORMANCE.md) |
 | See a worked, non-toy model end to end (projections, value objects, TPH, prompt payloads on one runnable spine) | [`../examples/advanced-modeling/`](../examples/advanced-modeling/) |

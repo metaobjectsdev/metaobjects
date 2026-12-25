@@ -170,13 +170,14 @@ def test_fixture(name: str) -> None:
     assert summary == expected["summary"]
 
 
-def test_the_bundled_providers_register_core_and_systems_rules() -> None:
+def test_the_bundled_providers_register_their_rules_in_order() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
         result = MetaDataLoader.from_directory(str(CORPUS / "no-rules" / "input"), strict=True)
     rules = model_rules_of(result.root)
     assert [(r.provider_id, r.rule.id) for r in rules] == [
         ("metaobjects-core-types", "credential-by-view"),
+        ("metaobjects-db", "default-is-expression"),
         ("metaobjects-systems-core", "apis"),
         ("metaobjects-systems-core", "extracts"),
         ("metaobjects-systems-core", "schedules"),

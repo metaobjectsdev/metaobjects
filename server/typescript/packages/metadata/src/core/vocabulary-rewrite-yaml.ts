@@ -42,8 +42,15 @@ import {
   type RetiredEntry,
 } from "../retired-vocabulary.js";
 import type { RewriteChange, RewriteRefusal, RewriteOpts, RewriteResult } from "../vocabulary-rewrite.js";
-import { authoredBaseRefusal } from "../vocabulary-rewrite.js";
-import { FIELD_ATTR_SECRET } from "./field/field-constants.js";
+import {
+  authoredBaseRefusal,
+  databaseDefaultRefusal,
+  defaultExpressionInWindow,
+  hasDefaultExpressionScope,
+} from "../vocabulary-rewrite.js";
+import { FIELD_ATTR_DB_DEFAULT } from "../persistence/db/db-constants.js";
+import { databaseDefaultSpelling } from "../persistence/db/default-expression.js";
+import { FIELD_ATTR_DEFAULT, FIELD_ATTR_SECRET } from "./field/field-constants.js";
 import { TYPE_FIELD, TYPE_OBJECT } from "../shared/base-types.js";
 import { RESERVED_KEY_CHILDREN, RESERVED_KEY_NAME } from "../shared/structural.js";
 import {
@@ -55,9 +62,6 @@ import {
   type EnclosingObject,
   type RewriteNotice,
 } from "../credential-rewrite.js";
-
-/** A YAML field type key, optionally carrying the `[]` array sugar (`field.string[]`). */
-const FIELD_TYPE_KEY = new RegExp(`^${TYPE_FIELD}\\.[A-Za-z0-9_*]+(?:\\[\\])?$`);
 
 /**
  * A rewrite result that can also report "I could not read this file".
@@ -73,6 +77,9 @@ export interface YamlRewriteResult extends RewriteResult {
 
 /** A canonical node key: `<type>.<subType>`. Identical to the JSON arm's scope shape. */
 const TYPE_KEY = /^[a-z][A-Za-z0-9]*\.[A-Za-z0-9_*]+$/;
+
+/** A field type key, with or without the `[]` array sugar (`field.string[]`). */
+const FIELD_TYPE_KEY = new RegExp(`^${TYPE_FIELD}\\.[A-Za-z0-9_*]+(?:\\[\\])?$`);
 
 /** `0.24.0` → `[0,24,0]`, for an ordered comparison rather than a string one. */
 function parts(v: string): number[] {
@@ -259,6 +266,12 @@ function keepValueMatches(pair: Pair, c: AttrContradiction): boolean {
   if (c.keepValues === undefined) return true;
   const v = (pair.value as { value?: unknown } | null)?.value;
   return typeof v === "string" && c.keepValues.includes(v);
+}
+
+/** `text` in the quoting style `raw` was written in. */
+function requoted(raw: string, text: string): string {
+  const q = raw[0] === '"' || raw[0] === "'" ? raw[0] : "";
+  return `${q}${text}${q}`;
 }
 
 /** Does this pair carry a string that actually says something? */
@@ -462,6 +475,38 @@ export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): Yam
       else refuse();
     }
   });
+
+  // A database expression written as `default`, before `dbDefault` existed.
+  if (defaultExpressionInWindow(opts)) {
+    eachNodeBody(doc.contents, (typeKey, body, owner) => {
+      if (!hasDefaultExpressionScope(typeKey)) return;
+      if (body.items.some((p) => bareKey(p) === FIELD_ATTR_DB_DEFAULT)) return;
+      for (const pair of body.items) {
+        if (bareKey(pair) !== FIELD_ATTR_DEFAULT) continue;
+        const value = pair.value as { value?: unknown; range?: [number, number, number] } | null;
+        const expression = databaseDefaultSpelling(value?.value);
+        const span = pairSpan(pair);
+        if (expression === undefined || span === undefined || value?.range == null) continue;
+        const name = ownName(body.items);
+        const field = owner === undefined ? name : `${owner.name}.${name}`;
+        const clash = opts.databaseDefaultClashes?.get(field);
+        if (clash !== undefined) {
+          refusals.push({ ...databaseDefaultRefusal(field, String(value.value), clash), line: lineOf(span.keyStart) });
+          continue;
+        }
+        edits.push({ start: span.keyStart, end: span.keyEnd, text: requoted(source.slice(span.keyStart, span.keyEnd), FIELD_ATTR_DB_DEFAULT) });
+        if (expression !== value.value) {
+          edits.push({ start: value.range[0], end: value.range[1], text: requoted(source.slice(value.range[0], value.range[1]), expression) });
+        }
+        changes.push({
+          attr: FIELD_ATTR_DEFAULT,
+          from: `${FIELD_ATTR_DEFAULT}: ${String(value.value)}`,
+          to: `${FIELD_ATTR_DB_DEFAULT}: ${expression}`,
+          line: lineOf(span.keyStart),
+        });
+      }
+    });
+  }
 
   // Applied right-to-left against the ORIGINAL text: rewriting incrementally would invalidate
   // every later offset.

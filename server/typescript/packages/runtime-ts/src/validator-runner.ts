@@ -9,7 +9,7 @@ import {
   FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_UUID, FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_MAP, FIELD_SUBTYPE_DECIMAL,
   FIELD_ATTR_PRECISION, FIELD_ATTR_SCALE,
-  FIELD_ATTR_REQUIRED, FIELD_ATTR_MAX_LENGTH, FIELD_ATTR_DEFAULT,
+  FIELD_ATTR_REQUIRED, FIELD_ATTR_MAX_LENGTH, hasStartingValue,
   FIELD_ATTR_DB_COLUMN_TYPE, DB_COLUMN_TYPE_JSONB, FIELD_ATTR_OBJECT_REF,
   OBJECT_SUBTYPE_VALUE,
   VALIDATOR_ATTR_MIN, VALIDATOR_ATTR_MAX, VALIDATOR_ATTR_PATTERN,
@@ -72,19 +72,19 @@ export function runValidators(
     const value = data[field.name];
 
     // In partial mode (update), absent keys are "untouched" — only validate fields the caller passed.
-    // Fields with a `@default` are also exempt from required-on-insert: the
-    // DB will fill them in (e.g. timestamps with `@default: CURRENT_TIMESTAMP`,
+    // Fields with a `@default` or `@dbDefault` are also exempt from required-on-insert: the
+    // DB will fill them in (e.g. timestamps with `@dbDefault: CURRENT_TIMESTAMP`,
     // booleans with `@default: false`).
     const required = isRequired(field);
-    // ADR-0039: effective attr — @default may be inherited via extends.
-    const hasDefault = field.attr(FIELD_ATTR_DEFAULT) !== undefined;
+    // ADR-0039: effective — either attribute may be inherited via extends.
+    const hasDefault = hasStartingValue(field);
     // An ASSIGNED primary key must be supplied whatever @required says: nothing else can
     // produce the value. That is presence only — the non-empty-string floor below stays
     // tied to a DECLARED required, as in the generated InsertSchema.
     const mustBePresent = required || assignedPk.has(field.name);
     if (mustBePresent && (value === undefined || value === null)) {
       if (opts.partial && !present) continue;
-      // A @default exempts a required field only when it is ABSENT (the DB fills
+      // A default exempts a required field only when it is ABSENT (the DB fills
       // it on insert / an omitted patch key is untouched). It does NOT rescue an
       // EXPLICIT present null — nulling a required field is a deliberate clear the
       // default cannot cover (FR-035 PATCH-2: present-null on @required → error).

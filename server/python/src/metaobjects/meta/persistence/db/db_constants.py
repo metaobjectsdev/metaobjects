@@ -21,6 +21,10 @@ from __future__ import annotations
 # DB_COLUMN_TYPE_UUID / DB_COLUMN_TYPE_JSONB.
 FIELD_ATTR_DB_COLUMN_TYPE = "dbColumnType"
 
+# A SQL expression the database works out for a row that gives this field no value. @default
+# is the plain-value counterpart; a field has one of the two (ERR_DEFAULT_AND_DB_DEFAULT).
+FIELD_ATTR_DB_DEFAULT = "dbDefault"
+
 # ADR-0036 Wave 2: @localTime — a boolean flag on field.timestamp marking the rare
 # naive / wall-clock case. When true the column is Postgres `timestamp without time
 # zone`; absent/false (the default) is an absolute instant → `timestamptz`. This

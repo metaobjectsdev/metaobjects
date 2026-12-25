@@ -22,7 +22,8 @@ umask 077
 mkdir -p "$here/backups"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 out=""
-trap '[ -z "$out" ] || rm -f "$out.partial"' EXIT
+stage=""
+trap '[ -z "$out" ] || rm -f "$out.partial"; [ -z "$stage" ] || rm -rf "$stage"' EXIT
 case "$KIND" in
   postgres)
     out="$here/backups/$DATABASE-$stamp-$label.dump"
@@ -38,7 +39,27 @@ case "$KIND" in
       exit 0
     fi
     out="$here/backups/$FILE-$stamp-$label"
-    sqlite3 "$here/data/$FILE" ".backup '$out.partial'"
+    uid=0
+    [ "$SCOPE" != system ] || uid="$(stat -L -c %u "$here/data/$FILE")"
+    if [ "$uid" != 0 ]; then
+      if ! owner="$(id -nu "$uid" 2>/dev/null)"; then
+        printf '%s: %s belongs to user id %s, which has no name on this host\n' "$NAME" "$here/data/$FILE" "$uid" >&2
+        exit 1
+      fi
+      stage="$(mktemp -d "$here/.backup.XXXXXX")"
+      chown "$owner:" "$stage"
+      runuser -u "$owner" -- sqlite3 "$here/data/$FILE" ".backup '$stage/backup'"
+      chown 0:0 "$stage"
+      if [ -L "$stage/backup" ] || [ ! -f "$stage/backup" ]; then
+        printf '%s: backup did not write a regular file\n' "$NAME" >&2
+        exit 1
+      fi
+      cat "$stage/backup" > "$out.partial"
+      rm -rf "$stage"
+      stage=""
+    else
+      sqlite3 "$here/data/$FILE" ".backup '$out.partial'"
+    fi
     ;;
   volume)
     out="$here/backups/data-$stamp-$label.tar.gz"

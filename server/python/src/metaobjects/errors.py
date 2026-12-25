@@ -220,6 +220,8 @@ class ErrorCode(str, Enum):
     # Cross-language vocabulary for features other ports added (FR-003 storage, FR-004 template);
     # the Python loader does not emit these yet, but the enum tracks the shared corpus codes.
     ERR_INVALID_TEMPLATE = "ERR_INVALID_TEMPLATE"
+    # A template.prompt's @payloadRef object reaches a credential field (@secret / view.password).
+    ERR_PROMPT_PAYLOAD_CREDENTIAL = "ERR_PROMPT_PAYLOAD_CREDENTIAL"
     # Two fields of one stored object resolve to the same PHYSICAL column (snake_case
     # folds `userId` and `userID` together, or two fields share an @column).
     ERR_COLUMN_NAME_COLLISION = "ERR_COLUMN_NAME_COLLISION"
@@ -232,6 +234,8 @@ class ErrorCode(str, Enum):
     ERR_CONSTRAINT_NAME_WITHOUT_CHECK = "ERR_CONSTRAINT_NAME_WITHOUT_CHECK"
     # A cross-field validator (enforced only by its CHECK) sets @dbCheck: false.
     ERR_CROSS_FIELD_WITHOUT_CHECK = "ERR_CROSS_FIELD_WITHOUT_CHECK"
+    # A field sets both @default (a plain value) and @dbDefault (a SQL expression).
+    ERR_DEFAULT_AND_DB_DEFAULT = "ERR_DEFAULT_AND_DB_DEFAULT"
     ERR_FLATTENED_COLUMN_PREFIX_WITHOUT_FLATTENED_STORAGE = (
         "ERR_FLATTENED_COLUMN_PREFIX_WITHOUT_FLATTENED_STORAGE"
     )

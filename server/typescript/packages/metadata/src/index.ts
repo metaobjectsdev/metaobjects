@@ -150,6 +150,18 @@ export * from "./persistence/source/source-constants.js";
 export * from "./persistence/origin/origin-constants.js";
 export * from "./template/template-constants.js";
 export * from "./persistence/db/db-constants.js";
+export {
+  DATABASE_DEFAULT_SPELLINGS,
+  DEFAULT_IS_EXPRESSION_RULE_ID,
+  WARN_DEFAULT_IS_EXPRESSION,
+  databaseDefaultExpression,
+  databaseDefaultSpelling,
+  defaultIsExpressionRule,
+  hasStartingValue,
+  isCurrentTimestampExpression,
+  isParenthesizedSql,
+  plainDefault,
+} from "./persistence/db/default-expression.js";
 export * from "./presentation/view/view-constants.js";
 export * from "./presentation/layout/layout-constants.js";
 
@@ -213,6 +225,7 @@ export type { IdentityPassthroughResolution } from "./core/identity/validate-ide
 // Relationship
 export { MetaRelationship } from "./core/relationship/meta-relationship.js";
 // Cross-entity reference lookup
+export { hasCredentialMark } from "./core/field/credential.js";
 export { resolveFlattenedMember, resolveFieldPathColumn, type FlattenedMember } from "./core/field/flattened-member.js";
 export {
   findReferenceBetween, findReferencesBetween, findReverseReferenceHops, reverseHopName, reverseReferenceHopsOnto, reverseHopHint,
@@ -592,7 +605,7 @@ export {
   contradictionHint,
 } from "./attr-contradictions.js";
 export type { AttrContradiction } from "./attr-contradictions.js";
-export { jsonDeclaredNodes, rewriteDocument } from "./vocabulary-rewrite.js";
+export { databaseDefaultClashes, jsonDeclaredNodes, rewriteDocument } from "./vocabulary-rewrite.js";
 export { valueObjectParts } from "./credential-rewrite.js";
 export type { DeclaredNode, RewriteNotice } from "./credential-rewrite.js";
 export type { RewriteResult, RewriteChange, RewriteRefusal, RewriteOpts } from "./vocabulary-rewrite.js";

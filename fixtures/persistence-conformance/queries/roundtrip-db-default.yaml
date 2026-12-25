@@ -1,0 +1,41 @@
+name: roundtrip-db-default
+description: |
+  A create where the database works out the starting value. `Worksheet` declares both
+  kinds of default side by side:
+
+  - `title` has `@default: "Untitled()"`. `@default` is always a plain value, so the
+    parentheses are part of the text and the row must hold `Untitled()` exactly. A port
+    that reads the spelling as SQL drops the default or sends a function call.
+  - `region` has `@dbDefault: "upper('eu')"` and `priority` has `@dbDefault: "2 + 3"`.
+    Both are SQL expressions, so the row must hold `EU` and 5: neither the text of the
+    expression nor null.
+
+  All three are `@required`. The first insert leaves them out, which proves the port's
+  write codec omits an unset database-filled column rather than sending null or refusing
+  the create. The second insert sets all three, which proves a value the app sends wins.
+engines: [postgres, mysql, sqlite, d1]
+queries:
+  - name: the-database-fills-what-the-insert-leaves-out
+    op: roundtrip
+    entity: Worksheet
+    insert:
+      label: "first"
+    expect:
+      label: "first"
+      title: "Untitled()"
+      region: "EU"
+      priority: 5
+
+  - name: a-value-the-app-sets-is-kept
+    op: roundtrip
+    entity: Worksheet
+    insert:
+      label: "second"
+      title: "Budget"
+      region: "US"
+      priority: 1
+    expect:
+      label: "second"
+      title: "Budget"
+      region: "US"
+      priority: 1

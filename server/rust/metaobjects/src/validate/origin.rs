@@ -295,20 +295,11 @@ struct FromTarget {
     field: NodeId,
 }
 
-/// `resolveFlattenedMember(entity, "head.tail")`.
+/// `resolveFlattenedMember(entity, "head.tail")`: the member alone.
 fn flattened_member(m: &M<'_>, entity: NodeId, path: &str) -> Option<NodeId> {
-    let dot = path.find('.')?;
-    if dot < 1 || dot == path.len() - 1 || path[dot + 1..].contains('.') {
-        return None;
-    }
-    let embedding = m.find_field(entity, &path[..dot])?;
-    if m.tree.node(embedding).sub_type != "object"
-        || m.tree.attr(embedding, "storage").and_then(Value::as_str) != Some("flattened")
-    {
-        return None;
-    }
-    let vo = m.ref_target(embedding, "objectRef")?;
-    m.find_field(vo, &path[dot + 1..])
+    m.index
+        .flattened_member(m.tree, entity, path)
+        .map(|(_, member)| member)
 }
 
 fn validate_from_path(

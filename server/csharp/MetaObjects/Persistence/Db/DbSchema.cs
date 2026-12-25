@@ -41,6 +41,13 @@ public static class DbSchema
         // closed set; ValidateDbColumnType parses the value (DbConstants.ParseDbColumnType).
         Description: "Physical DB column-type override (ADR-0013 escape hatch). Legal values, all on field.string: uuid (a native Postgres uuid column over a string-typed field), jsonb (a genuinely-open JSON column), and the text spellings text, varchar / character varying (unbounded), varchar(n) / character varying(n) and character(n) (rc.21: Postgres's own names, lowercase; a @maxLength over n is refused). The view cast and the column use the spelling; meta migrate treats an unbounded varchar and text as one type. The logical field type and its native binding are unchanged. Native SQL arrays (uuid[]/text[]) are NOT declared here — they are derived from a field subtype + isArray (ADR-0036 Wave 1). The retired timestamp_with_tz value is gone — timezone-awareness lives in field.timestamp (instant by default) + @localTime (the naive opt-out), per ADR-0036 Wave 2.");
 
+    /// <summary><c>@dbDefault</c> — the SQL expression of a field the database fills; on every field subtype.</summary>
+    public static readonly AttrSchema DbDefaultSchema = new AttrSchema(
+        Name: DbConstants.FIELD_ATTR_DB_DEFAULT,
+        ValueType: AttrConstants.ATTR_SUBTYPE_STRING,
+        Required: false,
+        Description: "A SQL expression the database works out when a row is created without a value for this field, written into the column's DEFAULT exactly as given: CURRENT_TIMESTAMP(3), gen_random_uuid(). The field counts as filled by the database, so a create does not require it. A plain starting value is @default; the two may not be set on one field (ERR_DEFAULT_AND_DB_DEFAULT). The expression is in the project's own SQL dialect.");
+
     /// <summary>
     /// ADR-0036 Wave 2: <c>@localTime</c> — the naive-timestamp opt-out on <c>field.timestamp</c>
     /// (boolean, no allowedValues). Registered ONLY on field.timestamp by <see cref="DbMetaDataProvider"/>.

@@ -1,7 +1,7 @@
 """db_provider — the DB-domain MetaDataTypeProvider (cross-port ``metaobjects-db``).
 
-Registers the DB-domain physical field attributes — ``@column`` and ``@dbColumnType``
-— by EXTENDING the core-registered field types via :meth:`TypeRegistry.extend`.
+Registers the DB-domain physical field attributes — ``@column``, ``@dbColumnType`` and
+``@dbDefault`` — by EXTENDING the core-registered field types via :meth:`TypeRegistry.extend`.
 
 These are DB-domain concerns, NOT core field properties, so they live in this domain
 provider rather than on ``core_types._FIELD_COMMON_ATTRS`` — the same end-state as Java
@@ -30,6 +30,7 @@ from ....registry import AttrSchema, TypeRegistry
 from ....shared.base_types import TYPE_FIELD, TYPE_IDENTITY, TYPE_INDEX, TYPE_VALIDATOR
 from .db_constants import (
     FIELD_ATTR_DB_COLUMN_TYPE,
+    FIELD_ATTR_DB_DEFAULT,
     FIELD_ATTR_LOCAL_TIME,
     IDENTITY_PRIMARY_ATTR_SEQUENCE_NAME,
     IDENTITY_PRIMARY_ATTR_SEQUENCE_START,
@@ -42,6 +43,7 @@ from .db_constants import (
     IDENTITY_SECONDARY_ATTR_USING,
     VALID_DB_COLUMN_TYPES,
 )
+from .default_expression import default_is_expression_rule
 
 # Every field subtype the DB-domain attrs apply to: the shared FIELD_SUBTYPES tuple
 # (which deliberately excludes ``enum`` — registered separately in core_types) PLUS
@@ -67,6 +69,10 @@ _DB_COLUMN_TYPE_SCHEMA = AttrSchema(
     required=False,
     # rc.21 part B (U2): no allowed_values — the sized spellings are no closed set.
 )
+
+# @dbDefault — a SQL expression the database works out; its rules are the loader's
+# _validate_db_default. The description is sourced from the embedded spec/metamodel/db.json.
+_DB_DEFAULT_SCHEMA = AttrSchema(name=FIELD_ATTR_DB_DEFAULT, value_type=ATTR_SUBTYPE_STRING, required=False)
 
 # @localTime — boolean opt-out into a naive / wall-clock timestamp (ADR-0036 Wave
 # 2). Registered on field.timestamp only; the description is sourced from the
@@ -236,7 +242,7 @@ def _register(registry: TypeRegistry) -> None:
         registry.extend(
             TYPE_FIELD,
             sub_type,
-            attributes=[_COLUMN_SCHEMA, _DB_COLUMN_TYPE_SCHEMA],
+            attributes=[_COLUMN_SCHEMA, _DB_COLUMN_TYPE_SCHEMA, _DB_DEFAULT_SCHEMA],
         )
     # ADR-0036 Wave 2: @localTime is a field.timestamp-only opt-out (instant by
     # default → naive). Registered on the timestamp subtype only.
@@ -281,6 +287,7 @@ def _register(registry: TypeRegistry) -> None:
         INDEX_SUBTYPE_LOOKUP,
         attributes=[_ORDERS_SCHEMA, _WHERE_SCHEMA, _EXPR_SCHEMA, _USING_SCHEMA],
     )
+    registry.register_model_rule(default_is_expression_rule)
 
 
 def _make_db_provider() -> Provider:

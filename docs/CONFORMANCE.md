@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **53 shared conformance corpora** under
+The MetaObjects standard ships **54 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -26,7 +26,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 634 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (634 / 634, empty ledger) |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 650 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (650 / 650, empty ledger) |
 | [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 19 | 19 / 19 | 19 / 19 | inherits via Java | 18 / 19 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 19 / 19 | 19 / 19 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
@@ -35,7 +35,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/jinja-verify-conformance/`](../fixtures/jinja-verify-conformance/) (ADR-0061 — the payload check over a Jinja body) | 31 | ✓ | refuses Jinja | refuses, via Java | refuses Jinja | ✓ | refuses Jinja |
 | [`fixtures/extract-conformance/`](../fixtures/extract-conformance/) | 58 | ✓ | ✓ | inherits the shared JVM engine | ✓ | ✓ | ✓ |
 | [`fixtures/output-prompt-conformance/`](../fixtures/output-prompt-conformance/) | 17 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [`fixtures/persistence-conformance/`](../fixtures/persistence-conformance/) | 70 (56 query + 14 migration) | all 70; the 24 `report-*` and the `-15` decimal scenarios also on SQLite, MySQL and D1, `decimal-exact` and `guarded-update` also on MySQL (a scenario's `engines:` key is exact) | 55 query (migrations TS-only, ADR-0015; `guarded-update` deferred to L-JV-2); the `report-*` and `engines:` scenarios also on SQLite and MySQL | 55 query (via Exposed; `guarded-update` deferred to L-KT-2); the `report-*` and `engines:` scenarios also on SQLite and MySQL | 55 query (`guarded-update` deferred to L-CS-2); the `report-*` and `engines:` scenarios also on SQLite and MySQL | 55 query (pg8000; `guarded-update` deferred to L-PY-2); the `report-*` and `engines:` scenarios also on SQLite (`sqlite3`) and MySQL (PyMySQL) | 56 query, `guarded-update` included, through the generated `repository` crates on Postgres (migrations TS-only) |
+| [`fixtures/persistence-conformance/`](../fixtures/persistence-conformance/) | 71 (57 query + 14 migration) | all 71; the 24 `report-*` and the `-15` decimal scenarios also on SQLite, MySQL and D1, `decimal-exact` and `guarded-update` also on MySQL (a scenario's `engines:` key is exact) | 56 query (migrations TS-only, ADR-0015; `guarded-update` deferred to L-JV-2); the `report-*` and `engines:` scenarios also on SQLite and MySQL | 56 query (via Exposed; `guarded-update` deferred to L-KT-2); the `report-*` and `engines:` scenarios also on SQLite and MySQL | 56 query (`guarded-update` deferred to L-CS-2); the `report-*` and `engines:` scenarios also on SQLite and MySQL | 56 query (pg8000; `guarded-update` deferred to L-PY-2); the `report-*` and `engines:` scenarios also on SQLite (`sqlite3`) and MySQL (PyMySQL) | 57 query, `guarded-update` included, through the generated `repository` crates on Postgres (migrations TS-only) |
 | [`fixtures/api-contract-conformance/`](../fixtures/api-contract-conformance/) | 258 (35 core + 2 declared-sort + 14 tph + 9 m2m + 6 jsonb + 2 write-through + 4 secret-fields + 3 enum-default + 12 projection + 37 report + 11 decimal + 2 duration + 8 api-settings + 21 list-query + 17 rules + 10 operations + 12 key-types + 12 guarded, generated lane only — all six ports wired + 29 tenant and 12 guarded/row-check, generated lane only — TypeScript) | ✓ (Fastify reference + generated lane; service lanes on Fastify and Hono for the entity, `projection/`, `report/`, `write-through/`, `tph/`, `m2m/`, `decimal/`, `secret-fields/` and `guarded/` sub-corpora, plus flat Fastify and flat Hono on `guarded/`, see the [api-contract README](../fixtures/api-contract-conformance/README.md#ts-lanes-illustrative-detail)); `report/`, `decimal/` and `duration/` also on SQLite, MySQL and D1; `list-query/` runs in full in TypeScript, C# and Rust, and in no other port until that port's 1.3.0 REST-standard work; `rules/` runs in TypeScript and Rust, and in no other port until that port's 1.3.0 service work; `operations/` runs in TypeScript, Java, Kotlin, C# and Python; `tenant/` and `guarded/row-check/` run in TypeScript (the generated service on Fastify and Hono) and in no other port, which refuses the setting; `guarded/` runs in all six ports (TypeScript flat Fastify, flat Hono, service Fastify and service Hono; Rust; C#; Java; Kotlin; Python) | ✓ (embedded HTTP + JDBC); `operations/` over the generated `service-routes`; `guarded/` over the generated guarded controllers + `service`; `report/`, `decimal/` and `duration/` generated controllers over OMDB on Postgres, SQLite and MySQL | ✓ (embedded HTTP + Exposed); `operations/` over the generated `service-routes`; `guarded/` over the generated guarded controllers + `service`; `report/`, `decimal/` and `duration/` also on SQLite and MySQL | ✓ (Kestrel + Npgsql); `operations/` over the generated `service-routes`; `guarded/` over the generated guarded `routes` + `service`; `report/`, `decimal/` and `duration/` also on SQLite and MySQL | ✓ (FastAPI + pg8000); `operations/` over the generated `service-routes`, both output layouts; `guarded/` over the generated `service` + `routes`, both output layouts; `report/`, `decimal/` and `duration/` also on SQLite and MySQL | generated lane only (generated `service-routes` over SQLite): `core`, `write-through`, `secret-fields`, `list-query`, `key-types`, `guarded` and `rules` with its settings variants, 102 scenarios; the other sub-corpora are on the runner's ledger ([Rust port](ports/rust.md#what-does-not-exist-yet)) |
 | [`fixtures/decimal-wire/`](../fixtures/decimal-wire/) | 1 vector file (format, parse, filter operand, 15-digit read) | ✓ (`runtime-ts` and the generated helper) | ✓ (`CanonicalDecimal`) | ✓ (the generated wire file) | ✓ (`DecimalWire`) | ✓ (`decimal_wire`) | ✓ (the generated support crate) |
 | [`fixtures/duration-wire/`](../fixtures/duration-wire/) | 1 vector file: the `wire` vectors (parse, precision, refused) every port passes, and the `codecs` groups (Postgres text read and write, stored microseconds) each port passes only for the codecs it has | ✓ (`metadata` / `runtime-ts` and the generated helper) | ✓ | ✓ | ✓ | ✓ | ✓ (the `wire` vectors) |
@@ -68,6 +68,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/security-tests-conformance/`](../fixtures/security-tests-conformance/) (the generated HTTP security test plan: routes, derived/declared permissions, 401/403/granted cases, `limit_too_large` ceiling and route inventory, ADR-0066 Amendment 1) | 5 cases | ✓ (reference; `security-tests-conformance.test.ts`) | ✓ (`SecurityTestsConformanceTest`) | inherits via Java (`SecurityTestsWalk`); emitted Kotlin suite proved in `KotlinSecurityTestsGeneratorTest` | ✓ (`SecurityTestsConformanceTests.cs`) | ✓ (`test_security_tests_conformance.py`) | ✓ (`security_tests_conformance.rs`; no `route_inventory` on axum) |
 | [`fixtures/rules-check-conformance/`](../fixtures/rules-check-conformance/) (the `verify` business-rules gate, ADR-0066) | 17 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ |
 | [`fixtures/model-rules-conformance/`](../fixtures/model-rules-conformance/) (the `verify` hook that runs the whole-model rules a provider registers, round 2 call 16(a)) | 6 cases | ✓ (reference) | ✓ (`ModelRulesConformanceTest`) | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ (`ModelRulesConformanceTests.cs`) | ✓ (`test_model_rules_conformance.py`) | ✓ (`model_rules_conformance.rs`) |
+| [`fixtures/default-expression-conformance/`](../fixtures/default-expression-conformance/) (which defaults are SQL and which are a plain value, `@dbDefault`) | 23 fields + 9 advisories | ✓ (reference) | ✓ (`DefaultExpressionConformanceTest`) | inherits via `metadata`, plus `KotlinStringDefaultLiteralTest` | ✓ (`DefaultExpressionConformanceTests.cs`) | ✓ (`test_default_expression_conformance.py`) | ✓ (`default_expression_conformance.rs`) |
 | [`fixtures/naming-conformance/`](../fixtures/naming-conformance/) | 8 cases + 23 collection segments (`@collectionName`, `naming.collections`) | ✓ | ✓ | inherits via Java (`RouteNaming.pluralize`, `RouteNaming.collectionSegment`) | ✓ | ✓ | ✓ |
 | [`fixtures/wire-conformance/`](../fixtures/wire-conformance/) (the `wire` setting, ADR-0019 Amendment 2) | 6 cases + 8 refusals | ✓ | ✓ | inherits via Java (one config reader) | ✓ | ✓ | the config blocks (`wire_block_corpus`) |
 | [`fixtures/enum-length-conformance/`](../fixtures/enum-length-conformance/) (a string-stored enum's column length: `@maxLength`, else `enums.maxLength`) | 5 cases + 1 overflow + 5 refusals; run by a port that sizes the column | ✓ | ✓ | inherits via Java (one config reader, one resolver) | ✓ | — (sizes no column: emits no DDL or column type; the config reader accepts and shape-checks the `enums` block) | the config blocks (`enums_block_corpus`) |
@@ -86,7 +87,7 @@ and render ledgers; the api-contract runner's list of sub-corpora not built yet)
 shrink, and the corpora without one assert each case outright. A new fixture that fails in
 Rust and is not on the ledger prints a warning and does not fail the lane; it becomes a hard
 failure when ADR-0065 turns the warning off. A regression still fails: the ledger's
-`minPassing` (634) is the number of fixtures known to pass, and the run fails when fewer do.
+`minPassing` (650) is the number of fixtures known to pass, and the run fails when fewer do.
 Beside the corpora it runs the codegen-compile gate (below) with every shipped generator, a
 scale gate over twenty copies of the fitness model, and `examples/rust-service/`'s HTTP test.
 [The Rust port page](ports/rust.md#conformance) has the detail.
@@ -122,7 +123,8 @@ the contracts and the conformance corpora this repository runs against every por
   `requirement-check-conformance/` (the requirement gate every port's `verify` runs; a
   drift gate is core, and it is not ejectable in any port),
   `rules-check-conformance/` (the business-rules gate every port's `verify` runs, ADR-0066),
-  `model-rules-conformance/` (the hook `verify` runs a provider's whole-model rules through) and
+  `model-rules-conformance/` (the hook `verify` runs a provider's whole-model rules through),
+  `default-expression-conformance/` (how every port reads a field's `@default` and `@dbDefault`) and
   `codegen-skip-conformance/` (ADR-0064: which changes make `gen` render, and what a local `verify --codegen` may answer from the stored key), core for the same reason, and
   `list-query-conformance/` (how a list route reads its query string: the REST wire contract, which is core like the reference-server lane below).
   A red cell here is a MetaObjects bug.
@@ -454,7 +456,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (634)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (650)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -473,7 +475,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 | `enum-*`, `error-enum-*`, `warning-enum-*` | [features/field-types.md](features/field-types.md) (enum) |
 | `source-rdb-*`, `source-db-table-*`, `source-db-view-*`, `source-multi-source-*`, `error-source-*` | [features/source-kinds.md](features/source-kinds.md) |
 | `relationship-*`, `error-unknown-relationship-*` | [features/relationships.md](features/relationships.md) |
-| `template-*`, `error-template-*` | [features/templates-and-payloads.md](features/templates-and-payloads.md) |
+| `template-*`, `error-template-*`, `prompt-payload-*`, `error-prompt-payload-*` | [features/templates-and-payloads.md](features/templates-and-payloads.md) |
 | `origin-*`, `error-origin-*` | [features/templates-and-payloads.md](features/templates-and-payloads.md) (payload origins) |
 | `projection-*`, `error-projection-*`, `field-readonly-on-view-projection` | [features/source-kinds.md](features/source-kinds.md) (projections + the object taxonomy, ADR-0028) |
 | `requirement-*`, `error-unknown-attr-requirement` | [features/requirements.md](features/requirements.md) (vocabulary only — the gate has its own corpus, `requirement-check-conformance/`; see "Split coverage" above) |
@@ -536,15 +538,15 @@ All 45 fixtures → [features/migrations-and-drift.md](features/migrations-and-d
 may carry `"isArray": true`; with `fields` it is a list of objects, without it a list of
 scalars. The six `verify-positional-accessor-*` cases pin where `-last` is available.
 
-### `fixtures/persistence-conformance/` (70 — 56 query + 14 migration)
+### `fixtures/persistence-conformance/` (71 — 57 query + 14 migration)
 
 - `migrations/*` (14) → [features/migrations-and-drift.md](features/migrations-and-drift.md) (schema migration section)
-- `queries/*` (56) → [features/source-kinds.md](features/source-kinds.md) (query semantics against `source.rdb`)
+- `queries/*` (57) → [features/source-kinds.md](features/source-kinds.md) (query semantics against `source.rdb`)
 
 **Engines beyond Postgres (FR-044 reports, decimals).** The twenty-four `queries/report-*.yaml`
 scenarios also run on SQLite and MySQL 8.4 in every port, and on D1's local runtime in
 TypeScript (no cloud account). A scenario that declares `engines:` runs on exactly those engines
-(`decimal-exact-15` on all four, `decimal-exact` and `guarded-update` on Postgres and MySQL). Java reads SQLite
+(`decimal-exact-15`, `roundtrip-int-enum-array` and `roundtrip-db-default` on all four, `decimal-exact` and `guarded-update` on Postgres and MySQL). Java reads SQLite
 through OMDB's `SQLiteDriver`, and Python through `SqliteDriver` (`sqlite3`) and `MySqlDriver`
 (PyMySQL). Each engine executes an artifact
 TypeScript produced (`canonical/schema.sqlite.sql` from `meta migrate --dialect sqlite`;
@@ -982,6 +984,18 @@ and `server/python/tests/conformance/test_rules_check_conformance.py` and
 `server/rust/metaobjects/tests/rules_check_conformance.rs`. Kotlin inherits the Java
 gate through the shared Maven goal.
 
+### `fixtures/default-expression-conformance/` (23 fields, 9 advisories)
+
+How a port reads a field's starting value. `model.json` declares one field per case and
+`expected.json` says, for each, the SQL expression or the plain value it stands for: a plain
+`@default` that looks like a call (`Untitled()`), a `@dbDefault` with an argument
+(`CURRENT_TIMESTAMP(3)`), and every old spelling `@default` still accepts. It also holds that
+list of spellings and the text of the `WARN_DEFAULT_IS_EXPRESSION` advisory each one gets. The
+load error for a field with both attributes is a `fixtures/conformance/` case, and the create that
+comes back filled in is `persistence-conformance/queries/roundtrip-db-default.yaml`. See
+[features/field-types.md](features/field-types.md) and the
+[corpus README](../fixtures/default-expression-conformance/README.md).
+
 ### `fixtures/model-rules-conformance/` (6 cases)
 
 The hook, not any rule: a provider registers whole-model rules (`TypeRegistry.registerModelRule`),
@@ -1059,9 +1073,9 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 634 + yaml 19 + verify 45
-+ render 26 + persistence 70 + api-contract 258 + source-resolution 30 + scope 10 +
-dependency 48) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `model-rules-conformance`, `shared-model-conformance`, the
+The fixtures in the nine corpora mapped above (metamodel 650 + yaml 19 + verify 45
++ render 26 + persistence 71 + api-contract 258 + source-resolution 30 + scope 10 +
+dependency 48) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
 composition, agent context, docs emit) rather than user-facing metamodel behaviour,

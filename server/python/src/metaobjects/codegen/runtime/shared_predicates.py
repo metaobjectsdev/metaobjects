@@ -29,33 +29,13 @@ from metaobjects.codegen.type_map import field_is_array
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.core.object.meta_object import MetaObject
+from metaobjects.meta.persistence.db.default_expression import plain_default
 from metaobjects.meta.persistence.source.source_constants import (
     SOURCE_KIND_MATERIALIZED_VIEW,
     SOURCE_KIND_TABLE,
     SOURCE_KIND_VIEW,
 )
 from metaobjects.source_resolution import primary_rdb_source
-
-
-# SQL expression defaults: anything matching is a SERVER-side default (the DB fills
-# it), NOT a Python literal default — so `@default: gen_random_uuid()` must not emit
-# `id: uuid.UUID = "gen_random_uuid()"`. Mirrors the TS column-mapper's
-# SQL_EXPR_PATTERNS (and migrate-ts EXPR_DEFAULT_PATTERNS) so every port agrees on
-# what counts as an expression.
-SQL_EXPR_DEFAULT_PATTERNS = (
-    re.compile(r"^now$", re.I),
-    re.compile(r"^now\(\)$", re.I),
-    re.compile(r"^current_timestamp$", re.I),
-    re.compile(r"^current_date$", re.I),
-    re.compile(r"^current_time$", re.I),
-    re.compile(r"\(\)$"),  # anything function-like, e.g. gen_random_uuid()
-)
-
-
-def is_sql_expr_default(value: object) -> bool:
-    """True iff *value* is a server-side SQL expression default (DB-filled), not a
-    Python literal. Only string defaults can be expressions."""
-    return isinstance(value, str) and any(p.search(value) for p in SQL_EXPR_DEFAULT_PATTERNS)
 
 
 def _parse_bool_element(raw: object) -> bool:
@@ -138,13 +118,12 @@ def array_default(field: MetaField) -> list[object] | None:
 
 
 def has_literal_default(field: MetaField) -> bool:
-    """True iff the read model gives *field* a Python default: a ``@default`` that is not a
-    server-side SQL expression (nor an array default Python cannot spell). Such a field is
+    """True iff the read model gives *field* a Python default: a plain ``@default``, not one
+    the database works out (nor an array default Python cannot spell). Such a field is
     annotated ``T`` (not ``T | None``) with that default, so code that builds the model
     without a value for it must OMIT the keyword rather than pass ``None`` — the extractor's
     mapper relies on exactly this."""
-    default_raw = field.attrs().get(fc.FIELD_ATTR_DEFAULT)
-    if default_raw is None or is_sql_expr_default(default_raw):
+    if plain_default(field) is None:
         return False
     return not field_is_array(field) or array_default(field) is not None
 

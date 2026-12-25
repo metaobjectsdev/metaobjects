@@ -24,6 +24,7 @@ from .validate_field_mutability import validate_field_mutability
 from .validate_discriminator import validate_discriminator
 from .validate_source_parameter_ref import validate_source_parameter_ref
 from .validate_source_escapes import validate_source_escapes
+from .prompt_payload_credential import credentials_reached_by
 from .validate_credentials import validate_credentials
 from .validate_reporting import validate_reporting
 from .validate_rules import validate_rules
@@ -75,6 +76,7 @@ from ..meta.persistence.db.db_constants import (
     DB_COLUMN_TYPE_JSONB,
     DB_COLUMN_TYPE_UUID,
     FIELD_ATTR_DB_COLUMN_TYPE,
+    FIELD_ATTR_DB_DEFAULT,
     VALID_DB_COLUMN_TYPES,
     DB_COLUMN_TYPE_SIZED_SPELLINGS,
     parse_db_column_type,
@@ -311,6 +313,7 @@ def run_validations(
     _validate_cross_field_validators(root, errors, strict)
     # @dbCheck: false with @constraintName names a CHECK that is never created.
     _validate_db_check(root, errors)
+    _validate_db_default(root, errors)
     # field.map — exactly one of @valueType (scalar) or @objectRef (VO), and
     # @valueType (when set) must name a known scalar subtype.
     _validate_field_map(root, errors)
@@ -4904,6 +4907,46 @@ def _validate_db_check(root: MetaData, errors: list[MetaError]) -> None:
         visit(child, None)
 
 
+# @dbDefault (db provider) is a SQL expression, so a blank one says nothing (ERR_BAD_ATTR_VALUE),
+# and a field has one starting value, so it and @default together are refused
+# (ERR_DEFAULT_AND_DB_DEFAULT). Read RESOLVING (ADR-0039), reported on each field that declares
+# either of the two itself. Mirrors TS validateDbDefault.
+def _validate_db_default(root: MetaData, errors: list[MetaError]) -> None:
+    def visit(node: MetaData, owner: str | None) -> None:
+        if node.type == TYPE_FIELD:
+            label = f'{node.type}.{node.sub_type} "{f"{owner}." if owner is not None else ""}{node.name}"'
+            # ADR-0039 sanctioned own: reported where the node declares either attr itself.
+            own = node.attr(FIELD_ATTR_DB_DEFAULT)
+            if isinstance(own, str) and not own.strip():
+                errors.append(MetaError(
+                    code=ErrorCode.ERR_BAD_ATTR_VALUE,
+                    message=(
+                        f"{label} sets a blank @dbDefault. Write the SQL expression the database works out, "
+                        "or remove it."
+                    ),
+                    envelope=node.source,
+                ))
+            elif (
+                (own is not None or node.attr(FIELD_ATTR_DEFAULT) is not None)
+                and node.get_meta_attr(FIELD_ATTR_DB_DEFAULT) is not None
+                and node.get_meta_attr(FIELD_ATTR_DEFAULT) is not None
+            ):
+                errors.append(MetaError(
+                    code=ErrorCode.ERR_DEFAULT_AND_DB_DEFAULT,
+                    message=(
+                        f"{label} sets both @default and @dbDefault, itself or through extends; a field has one "
+                        "starting value. Keep @default for a plain value, or @dbDefault for a SQL expression."
+                    ),
+                    envelope=node.source,
+                ))
+        nxt = node.name if node.type in (TYPE_OBJECT, TYPE_FIELD) else owner
+        for child in node.own_children():
+            visit(child, nxt)
+
+    for child in root.own_children():
+        visit(child, None)
+
+
 # Cross-field validators (comparison / requiredWhen / presentIff / atLeastOne / exactlyOne), which
 # the database enforces as CHECKs: exactlyOne @fields names two or more fields,
 # every field a @condition names a field of the owning entity, a requiredWhen / presentIff
@@ -5662,6 +5705,19 @@ def _validate_templates(root: MetaData, errors: list[MetaError]) -> None:
 
         # #210 — nested payload targets stay value-only (see the helper's doctrine).
         _check_nested_payload_refs_value_only(payload, root, errors, nested_visited)
+
+        # A prompt sends its payload to an LLM: no field of it may be, or be copied from, a credential.
+        if is_prompt:
+            for path, credential in credentials_reached_by(payload, root):
+                errors.append(MetaError(
+                    code=ErrorCode.ERR_PROMPT_PAYLOAD_CREDENTIAL,
+                    message=(
+                        f'template "{tpl.name}" @payloadRef "{payload_ref}" reaches the credential field '
+                        f'"{credential}" at "{path}": a secret field cannot be sent to an LLM in a declared '
+                        f'prompt. Take "{path}" out of the payload.'
+                    ),
+                    envelope=resolved_source(tpl.source, tpl.fqn(), f"{payload_ref}.{path}"),
+                ))
 
         # ADR-0052 — @responseRef obeys the SAME target rule as @payloadRef. It had no check at
         # all in this port while TypeScript validated it, so a @responseRef naming an

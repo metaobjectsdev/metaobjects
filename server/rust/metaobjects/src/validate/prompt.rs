@@ -8,6 +8,7 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
+use super::prompt_credential::{ReachedCredential, credentials_reached_by};
 use super::util::{ObjectIndex, error_at};
 use super::{Ctx, Findings};
 use crate::errors::MetaError;
@@ -15,6 +16,7 @@ use crate::node::{NodeId, Tree};
 use crate::source::ErrorSource;
 
 pub const ERR_INVALID_TEMPLATE: &str = "ERR_INVALID_TEMPLATE";
+pub const ERR_PROMPT_PAYLOAD_CREDENTIAL: &str = "ERR_PROMPT_PAYLOAD_CREDENTIAL";
 pub const ERR_SUBTYPE_RULE_VIOLATION: &str = "ERR_SUBTYPE_RULE_VIOLATION";
 pub const ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS: &str =
     "ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS";
@@ -211,6 +213,22 @@ pub fn validate_template_payload_refs(ctx: &Ctx<'_>, findings: &mut Findings) {
             continue;
         };
         check_nested_value_only(ctx, index, payload, findings, &mut nested_visited);
+        // A prompt sends its payload to an LLM: no field of it may be, or be copied from, a credential.
+        if node.sub_type == SUBTYPE_PROMPT {
+            for ReachedCredential { path, credential } in
+                credentials_reached_by(tree, index, payload)
+            {
+                findings.errors.push(MetaError::at(
+                    ERR_PROMPT_PAYLOAD_CREDENTIAL,
+                    format!(
+                        "template \"{name}\" @payloadRef \"{payload_ref}\" reaches the credential field \
+                         \"{credential}\" at \"{path}\": a secret field cannot be sent to an LLM in a \
+                         declared prompt. Take \"{path}\" out of the payload."
+                    ),
+                    resolved(tree, tmpl, format!("{payload_ref}.{path}")),
+                ));
+            }
+        }
         if let Some(response_ref) = tree.attr(tmpl, ATTR_RESPONSE_REF).and_then(Value::as_str) {
             match index
                 .resolve(response_ref, &referrer_pkg)
@@ -320,6 +338,7 @@ mod tests {
             serde_json::from_str(include_str!("../../data/ERROR-CODES.json")).unwrap();
         for code in [
             ERR_INVALID_TEMPLATE,
+            ERR_PROMPT_PAYLOAD_CREDENTIAL,
             ERR_SUBTYPE_RULE_VIOLATION,
             ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS,
             ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED,

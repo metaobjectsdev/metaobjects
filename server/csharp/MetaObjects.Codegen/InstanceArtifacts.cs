@@ -87,9 +87,7 @@ public static class InstanceArtifacts
     /// sorted by a generated route. A model question shared by the routes, report-export and
     /// filter-allowlist generators.
     /// </summary>
-    public static bool IsCredentialField(MetaField f) =>
-        f.Attr(MetaObjects.Core.Field.FieldConstants.FIELD_ATTR_SECRET) is true
-        || f.Views().Any(v => v.SubType == MetaObjects.Presentation.View.ViewConstants.VIEW_SUBTYPE_PASSWORD);
+    public static bool IsCredentialField(MetaField f) => MetaObjects.Core.Field.CredentialFields.IsCredential(f);
 
     /// <summary>
     /// True iff <paramref name="field"/> carries <c>@filterable: true</c>, declared or inherited

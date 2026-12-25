@@ -61,7 +61,7 @@ The processes are `web`, `worker`. It needs only bash here, and nothing on the h
 
 ## What is running
 
-`~/apps/beacon-development-api/current/.release/release.env` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (`RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT`, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT`). It also names the deployment (`RELEASE_DEPLOYMENT`) and when `deploy.sh` last started the release (`RELEASE_DEPLOYED`), which `status` prints.
+`~/apps/beacon-development-api/current/.release/release.env` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (`RELEASE_PROJECT`, `RELEASE_APP`, `RELEASE_ENVIRONMENT`, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT`). It also names the deployment (`RELEASE_DEPLOYMENT`) and when `deploy.sh` last deployed this release (`RELEASE_DEPLOYED`), which `status` prints.
 
 `~/apps/beacon-development-api/current/.release/build-info.json` is the record of what it was built from: the system, app and deployment, the repository, commit, version and the commit's time (`created`), and the hash of the model. To see it:
 

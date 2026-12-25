@@ -472,3 +472,25 @@ fn a_secret_attr_without_view_password_is_a_credential_on_entity_and_report() {
         "credential must not be on filter/sort allowlist:\n{repo_acct}"
     );
 }
+
+#[test]
+fn a_required_field_the_database_fills_is_optional_on_create() {
+    let m = model(
+        "ops",
+        r#"{ "object.entity": { "name": "Job", "children": [
+          { "source.rdb": { "@table": "jobs" } },
+          { "field.long": { "name": "id" } },
+          { "field.string": { "name": "region", "@required": true, "@dbDefault": "upper('eu')" } },
+          { "field.string": { "name": "title", "@required": true } },
+          { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+        ] } }"#,
+    );
+    let out = generate(&[("metaobjects/meta.ops.json", &m)]).unwrap();
+    let create = out["ops/src/job.rs"]
+        .split("pub struct JobCreate {")
+        .nth(1)
+        .and_then(|t| t.split("\n}").next())
+        .expect("the create type");
+    assert!(create.contains("pub region: Option<String>"), "{create}");
+    assert!(create.contains("pub title: String"), "{create}");
+}

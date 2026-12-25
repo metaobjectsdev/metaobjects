@@ -172,7 +172,7 @@ makes Compose recreate the app's container.
 **The record is in labels.** Every service says what it is (`dev.metaobjects.system`, `.app`, `.environment`,
 `.deployment`, `.managed-by`), written in the file. The image says what it was built from: `build.sh` gives it
 the standard `org.opencontainers.image.source`, `.revision`, `.version` and `.created`, and
-`dev.metaobjects.model`. To see both for each running container:
+`dev.metaobjects.model`. To see both for each container, running or stopped:
 
 ```
 $ sh deploy/stamp.sh show compose tides-production-harbour-01
@@ -290,6 +290,11 @@ each process it lists what Compose keeps in part or not at all: a health page no
 deployments, a process with no page to ask, old and new running side by side, a restart rule that is
 not kept over a reboot, a port of its own that it could not have, a public app that gets no
 public address, and what a job's process says that a job cannot do.
+
+**Response compression belongs on the proxy.** Neither the generated server nor `compose.yaml`
+includes a reverse proxy or compresses HTTP responses. Enable `gzip` or `br` on the reverse
+proxy, ingress, or host in front of the published port (see
+[Keeping lists and responses small](../../docs/features/keeping-lists-small.md#who-compresses)).
 
 ## Refusals
 

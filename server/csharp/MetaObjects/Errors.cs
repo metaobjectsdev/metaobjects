@@ -144,6 +144,8 @@ public enum ErrorCode
     ERR_OBJECT_FIELD_WITHOUT_OBJECT_REF,
     ERR_STORAGE_FLATTENED_ARRAY,
     ERR_INVALID_TEMPLATE,
+    // A template.prompt's @payloadRef object reaches a credential field (@secret / view.password).
+    ERR_PROMPT_PAYLOAD_CREDENTIAL,
     ERR_SOURCE_NO_PRIMARY,
     ERR_SOURCE_MULTIPLE_PRIMARY,
     // Phase-1 metadata-source-resolution: a path source declared in .metaobjects/config.json does not exist on disk.
@@ -344,6 +346,8 @@ public enum ErrorCode
     ERR_CONSTRAINT_NAME_WITHOUT_CHECK,
     // A cross-field validator (enforced only by its CHECK) sets @dbCheck: false.
     ERR_CROSS_FIELD_WITHOUT_CHECK,
+    // A field sets both @default (a plain value) and @dbDefault (a SQL expression).
+    ERR_DEFAULT_AND_DB_DEFAULT,
     // The reference facet's two default codes (spec/metamodel-definitions.md): a value that
     // names no node, and a value that names a node of the wrong type or subtype.
     ERR_REF_UNRESOLVED,

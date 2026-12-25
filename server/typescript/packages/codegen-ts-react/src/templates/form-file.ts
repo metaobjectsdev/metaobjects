@@ -35,7 +35,9 @@ import { MetaField, MetaObject, MetaView } from "@metaobjectsdev/metadata";
 import {
   IDENTITY_SUBTYPE_PRIMARY,
   IDENTITY_ATTR_FIELDS,
-  FIELD_ATTR_DEFAULT,
+  databaseDefaultExpression,
+  isCurrentTimestampExpression,
+  hasStartingValue,
   FIELD_ATTR_CURRENCY,
   FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_OBJECT,
@@ -102,13 +104,8 @@ function primaryFieldNames(entity: MetaObject): Set<string> {
 }
 
 function isAutoManaged(field: MetaField): boolean {
-  // ADR-0039: resolving — a field may inherit @default via extends.
-  const def = field.attr(FIELD_ATTR_DEFAULT);
-  if (typeof def === "string") {
-    const upper = def.toUpperCase();
-    if (upper === "CURRENT_TIMESTAMP" || upper === "NOW" || upper === "NOW()") return true;
-  }
-  return false;
+  // The database stamps the current time, so the form does not ask for it.
+  return isCurrentTimestampExpression(databaseDefaultExpression(field));
 }
 
 /** Visible form fields = all fields minus PK, DB-auto-defaulted, and (for a TPH
@@ -788,9 +785,9 @@ function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | un
   ];
   if (typeof code === "string") attrs.push(`currency=${str(code)}`);
   if (typeof locale === "string") attrs.push(`locale=${str(locale)}`);
-  // A @default fills a blank on create, so the browser must not refuse the blank first.
+  // A @default or @dbDefault fills a blank on create, so the browser must not refuse the blank first.
   if (field.attr(FIELD_ATTR_REQUIRED) === true) {
-    if (field.attr(FIELD_ATTR_DEFAULT) === undefined) attrs.push("required");
+    if (!hasStartingValue(field)) attrs.push("required");
     else if (editable) attrs.push("required={props.defaultValues !== undefined}");
   }
   if (ui === undefined) attrs.push(`className="metaobjects-field-input"`);

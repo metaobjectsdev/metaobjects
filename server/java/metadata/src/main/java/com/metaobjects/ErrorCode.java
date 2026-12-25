@@ -271,6 +271,9 @@ public enum ErrorCode {
     /** A template declares a @payloadRef that does not resolve, or @requiredSlots that are not fields. */
     ERR_INVALID_TEMPLATE,
 
+    /** A {@code template.prompt}'s @payloadRef object reaches a credential field ({@code @secret} or {@code view.password}). */
+    ERR_PROMPT_PAYLOAD_CREDENTIAL,
+
     /** Build-time verify: a template variable references a field the payload does not declare. */
     ERR_VAR_NOT_ON_PAYLOAD,
 
@@ -315,6 +318,8 @@ public enum ErrorCode {
     ERR_CONSTRAINT_NAME_WITHOUT_CHECK,
     /** A cross-field validator (enforced only by its CHECK) sets @dbCheck: false. */
     ERR_CROSS_FIELD_WITHOUT_CHECK,
+    /** A field sets both @default (a plain value) and @dbDefault (a SQL expression). */
+    ERR_DEFAULT_AND_DB_DEFAULT,
 
     /** @storage was set on a field that has no @objectRef. */
     ERR_STORAGE_WITHOUT_OBJECT_REF,

@@ -13,6 +13,7 @@ pub mod field_policy;
 pub mod origin;
 pub mod persistence;
 pub mod prompt;
+mod prompt_credential;
 pub mod refs;
 pub mod relationships;
 pub mod reporting;
@@ -179,6 +180,7 @@ pub const PASSES: &[(&str, PassFn)] = &[
         field_expr::validate_cross_field_validators,
     ),
     ("db check", field_expr::validate_db_check),
+    ("db default", crate::default_expression::validate_db_default),
     ("source roles", persistence::validate_source_roles),
     ("source escapes", persistence::validate_source_escapes),
     (

@@ -168,10 +168,13 @@ metadata:
               statement: No API returns the hash of a token.
               counterexample: A generated list route for sessions that includes every hash.
               notes: >-
-                No vocabulary marks a field as stored but never served, so a generated read route
-                for these entities returns the hash. The adopter leaves these entities out of the
-                route generator with its filter, and serves an `object.projection` that omits the
-                hash where a list of tokens is needed.
+                `@secret` marks a field as stored but never served, and ignored on generated
+                writes. The `iam` library does not mark its token hashes yet, because a generated
+                create of these entities takes the hash as input, so a generated read route returns
+                the hash. A project that does not create them through generated routes adds
+                `@secret` by overlay; otherwise it leaves these entities out of the route generator
+                with its filter and serves an `object.projection` without the hash where a list of
+                tokens is needed.
               implementedBy: [Invitation, Session, ApiToken]
 
     # ---- architectural: prohibitions in force --------------------------------
