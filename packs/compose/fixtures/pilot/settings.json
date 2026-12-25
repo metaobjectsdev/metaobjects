@@ -1,0 +1,20 @@
+{
+  "targets": {
+    "pilot-01": { "platform": "docker", "host": "pilot-01.pilotage.example", "country": "NL" }
+  },
+  "placement": [
+    { "location": "Coast.North", "target": "pilot-01" }
+  ],
+  "platforms": {
+    "docker": { "emitter": "compose" }
+  },
+  "environments": {
+    "Production": {
+      "apps": {
+        "pilot::Pilot.board": { "tag": "3.0.0" },
+        "pilot::Pilot.gauge": { "tag": "3.0.0" },
+        "pilot::Pilot.log": { "tag": "3.0.0" }
+      }
+    }
+  }
+}

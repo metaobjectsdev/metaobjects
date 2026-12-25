@@ -23,7 +23,7 @@ const root = await loadMemory(collection.configDir, { files: collection.files })
 ## agent-context
 
 `@metaobjectsdev/sdk/agent-context` assembles the downstream AI-assistant context
-(the slim `.metaobjects/AGENTS.md` + the six `metaobjects-*` skills with only the
+(the slim `.metaobjects/AGENTS.md` + the seven `metaobjects-*` skills with only the
 project's language reference fragments, under `.claude/skills/` or a `skillsDir` the caller
 names) from the repo-root
 `agent-context/` source tree. `makeStack`/`detectStack` resolve the project's

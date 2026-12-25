@@ -3,7 +3,7 @@
 This tree is the single source the assembler (`@metaobjectsdev/sdk`,
 `src/agent-context/`) turns into the files scaffolded into a consumer project:
 the slim always-on Markdown (`.metaobjects/AGENTS.md`, imported by the project's root
-`AGENTS.md` / `CLAUDE.md`) and the six `metaobjects-*` skills (each a universal `SKILL.md` plus
+`AGENTS.md` / `CLAUDE.md`) and the seven `metaobjects-*` skills (each a universal `SKILL.md` plus
 the `references/<token>.md` fragments matching the project's resolved stack). The skills
 install under `.claude/skills/` unless `--skills-dir` names another directory (such as
 `.agents/skills/`); the always-on text names the directory through `{{skillsDir}}`.
@@ -44,7 +44,7 @@ guidance-integrity rules (no forbidden route/authorization phrasing and no invis
 bidirectional Unicode). The assembler drops the marker lines from installed skills and keeps the
 block text.
 
-The **scaffolded** set is exactly the six skills in the SDK's `SKILL_NAMES`
+The **scaffolded** set is exactly the seven skills in the SDK's `SKILL_NAMES`
 (`src/agent-context/types.ts`) — the assembler emits only those. `skills/`
 additionally holds **`metaobjects-fit-assessment`**, a *pre-adoption* tool that is
 deliberately **not** in `SKILL_NAMES` and so is never scaffolded (a not-yet-adopted
