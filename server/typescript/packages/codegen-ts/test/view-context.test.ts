@@ -139,6 +139,34 @@ describe("app-owned view classification and draw coverage warnings", () => {
     }
   });
 
+  test("inspectScreensDrawCoverage reads arrow types in type arguments and apostrophes in JSX text", () => {
+    const cov = inspectScreensDrawCoverage(`
+      export const screens = defineScreens<Model<{ load: () => Promise<void> }>>({
+        draw: {
+          badge: (v) => <span>It's {v}</span>,
+          mapPin: PinDrawing,
+        },
+      });
+    `);
+    expect(cov.kind).toBe("literal");
+    if (cov.kind === "literal") {
+      expect([...cov.surfacesByKey.keys()].sort()).toEqual(["badge", "mapPin"]);
+    }
+  });
+
+  test("inspectScreensDrawCoverage reports dynamic when a spread, computed key or method may add a drawing", () => {
+    for (const config of [
+      "{ ...shared }",
+      "{ draw: { ...baseDraw, badge: Badge } }",
+      "{ draw: { [PIN]: PinDrawing } }",
+      "{ draw: { badge(v) { return v; } } }",
+    ]) {
+      expect(inspectScreensDrawCoverage(`defineScreens(${config});`).kind).toBe("dynamic");
+    }
+    const cov = inspectScreensDrawCoverage("defineScreens({ draw: { badge: { ...all } } });");
+    expect(cov.kind === "literal" && cov.surfacesByKey.get("badge")?.size).toBe(3);
+  });
+
   test("warnMissingAppOwnedViewDrawings warns once per app-owned view name", () => {
     const warnings: string[] = [];
     warnMissingAppOwnedViewDrawings(

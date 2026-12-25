@@ -22,7 +22,7 @@
 //                hooks.ts (the query hook a grid usually pairs with),
 //                grid-hook.ts (pass it the SAME `tphSubtypeGrids` predicate).
 
-import { LAYOUT_SUBTYPE_DATA_GRID, LAYOUT_DATA_GRID_ATTR_COLUMNS, type MetaObject } from "@metaobjectsdev/metadata";
+import { type MetaObject } from "@metaobjectsdev/metadata";
 import {
   perEntity,
   type Generator,
@@ -31,34 +31,12 @@ import {
   servesClientTier,
   withClientDirective,
   effectivePackage,
-  flatSurfaceFields,
-  viewForContext,
   VIEW_CONTEXT_GRID,
-  isAppOwnedView,
   warnMissingAppOwnedViewDrawings,
   isTphSubtype,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { hasDataGridLayout, warnMissingDataGridLayout } from "@metaobjectsdev/codegen-ts-tanstack";
-import { renderColumnsFile } from "../templates/columns-file.js";
-
-function gridAppOwnedViews(entity: MetaObject): string[] {
-  const fieldsByName = new Map(flatSurfaceFields(entity).map((f) => [f.name, f] as const));
-  const out: string[] = [];
-  for (const layout of entity.layouts()) {
-    if (layout.subType !== LAYOUT_SUBTYPE_DATA_GRID) continue;
-    const colsAttr = layout.attr(LAYOUT_DATA_GRID_ATTR_COLUMNS);
-    const colNames = Array.isArray(colsAttr)
-      ? (colsAttr as unknown[]).filter((x): x is string => typeof x === "string")
-      : [...fieldsByName.keys()];
-    for (const name of colNames) {
-      const field = fieldsByName.get(name);
-      if (field === undefined) continue;
-      const view = viewForContext(field, VIEW_CONTEXT_GRID);
-      if (view !== undefined && isAppOwnedView(view.subType)) out.push(view.subType);
-    }
-  }
-  return out;
-}
+import { gridViewSubTypes, renderColumnsFile } from "../templates/columns-file.js";
 
 export interface TanstackGridOpts {
   filter?: (entity: MetaObject) => boolean;
@@ -150,7 +128,7 @@ export const tanstackGrid = function tanstackGrid(opts?: TanstackGridOpts): Gene
       const appViews = new Set<string>();
       for (const entity of ctx.entities) {
         if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;
-        for (const name of gridAppOwnedViews(entity)) appViews.add(name);
+        for (const subType of gridViewSubTypes(entity, ctx.loadedRoot)) appViews.add(subType);
       }
       warnMissingAppOwnedViewDrawings(ctx, appViews, VIEW_CONTEXT_GRID, opts?.screens);
       return emit(ctx);

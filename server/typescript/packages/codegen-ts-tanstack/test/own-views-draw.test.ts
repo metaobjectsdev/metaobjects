@@ -510,4 +510,78 @@ export const screens = defineScreens<ScreensModel>({
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("form and grid warnings name only the app-owned views those surfaces render", async () => {
+    const dir = scratchDir("own-views-rendered-");
+    try {
+      const provider: MetaDataTypeProvider = {
+        id: "test-custom-views",
+        dependencies: ["metaobjects-core-types"],
+        registerTypes(registry) {
+          for (const name of ["idLink", "tokenMask", "severityChip"]) {
+            registry.register({
+              typeId: new TypeId(TYPE_VIEW, name),
+              description: name,
+              factory: (t, n) => new MetaView(t, n),
+              childRules: [],
+              attributes: [],
+            });
+          }
+        },
+      };
+      const modelJson = JSON.stringify({
+        "metadata.root": {
+          package: "acme",
+          children: [
+            {
+              "object.entity": {
+                name: "Ticket",
+                "@discriminator": "kind",
+                children: [
+                  { "source.rdb": { "@table": "tickets" } },
+                  { "field.long": { name: "id", children: [{ "view.idLink": {} }] } },
+                  { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                  { "field.enum": { name: "kind", "@values": ["Bug"] } },
+                  { "field.string": { name: "token", "@secret": true, children: [{ "view.tokenMask": {} }] } },
+                  { "layout.dataGrid": { name: "default", "@columns": ["kind", "token"] } },
+                ],
+              },
+            },
+            {
+              "object.entity": {
+                name: "Bug",
+                extends: "Ticket",
+                "@discriminatorValue": "Bug",
+                children: [{ "field.string": { name: "severity", children: [{ "view.severityChip": {} }] } }],
+              },
+            },
+          ],
+        },
+      });
+      const { root, errors } = await new MetaDataLoader({
+        strict: true,
+        registry: composeRegistry([...coreProviders, provider], { validate: true }),
+      }).load([new InMemoryStringSource(modelJson, { id: "ticket.json" })]);
+      expect(errors).toEqual([]);
+
+      const res = await runGen({
+        config: defineConfig({
+          outDir: join(dir, "generated"),
+          extStyle: "none",
+          dbImport: "../db",
+          outputLayout: "flat",
+          dialect: "sqlite",
+          generators: [entityFile({ allowlists: false }), formFile(), tanstackGrid()],
+        }),
+        metadata: root,
+      });
+
+      const warned = (surface: string) =>
+        res.warnings.flatMap((w) => new RegExp(`^.*${surface}: app-owned view "view\\.(\\w+)"`).exec(w)?.[1] ?? []);
+      expect(warned("form")).toEqual(["severityChip"]);
+      expect(warned("grid")).toEqual(["severityChip"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

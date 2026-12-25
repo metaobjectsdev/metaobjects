@@ -432,6 +432,14 @@ export interface FormFileRenderOpts {
   screens?: string | boolean | undefined;
 }
 
+/** The view subtypes the form of `entity` renders, one per field it shows. */
+export function formViewSubTypes(entity: MetaObject): string[] {
+  const editable = !isAppendOnlyObject(entity);
+  return visibleFields(entity, tphDiscriminatorPin(entity)?.fieldName)
+    .filter((f) => editable || takesInput(f, "create", entity))
+    .flatMap((f) => viewForContext(f, VIEW_CONTEXT_FORM)?.subType ?? []);
+}
+
 /** The React form for `entity`, as a file. */
 export function renderFormFile(entity: MetaObject, ctx: RenderContext, opts: FormFileRenderOpts = {}): string {
   const w = new TsWriter();
@@ -548,7 +556,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     : w.use("components", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.componentMap, ctx.extStyle), "ui");
   // Activate `draw` lookup only when the app opted in via `screens` or the entity uses an
   // app-owned `view.<name>` — every other model stays byte-for-byte identical.
-  const useDraw = opts.screens !== undefined || entityAppOwnedViews(entity).length > 0;
+  const useDraw = Boolean(opts.screens) || entityAppOwnedViews(entity).length > 0;
   const appScreens = typeof opts.screens === "string"
     ? w.use("screens", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.screens, ctx.extStyle), "appScreens")
     : undefined;
