@@ -534,8 +534,10 @@ export {
   UNKNOWN_FIELDS_MODES, DEFAULT_UNKNOWN_FIELDS, ERROR_UNKNOWN_FIELDS,
   apiGuardOf, API_KEY_GUARD, API_GUARD_REQUIRED, API_GUARD_OPEN,
   API_GUARD_MODES, DEFAULT_API_GUARD,
+  apiRowCheckOf, API_KEY_ROW_CHECK, API_ROW_CHECK_ON, API_ROW_CHECK_OFF,
+  API_ROW_CHECK_MODES, DEFAULT_API_ROW_CHECK,
 } from "./api-pagination.js";
-export type { ApiGuardMode, ApiPagination, UnknownFieldsMode } from "./api-pagination.js";
+export type { ApiGuardMode, ApiPagination, ApiRowCheckMode, UnknownFieldsMode } from "./api-pagination.js";
 
 // Tenant scoping (ADR-0072): the `tenancy` block of .metaobjects/config.json and the one
 // classification every generator that emits data access reads.

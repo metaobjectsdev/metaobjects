@@ -327,14 +327,26 @@ something else fills the table. A permission longer than the key column stops ge
 
 **What is acted on.** `policy.allows(permission, actor, row, input, tx)` receives the row and the
 input wherever the generated code has them, and reads in the caller's transaction when there is one.
-This policy answers from roles alone. For a finer limit, wrap it, and no caller changes:
+This policy answers from roles alone.
+
+**Your own limit on one record.** Switch on
+[`api.rowCheck`](api-contract.md#one-record-at-a-time-apirowcheck-adr-0073) and pass `allowsRow`. No
+generated file changes:
 
 ```ts
-const limited = {
-  allows: async (...ask: Parameters<typeof policy.allows>) =>
-    (await policy.allows(...ask)) && withinLimit(ask[0], ask[2]),
-};
+const policy = iamPolicy({
+  db, userOf, organisationOf,
+  allowsRow: ({ permission, actor, row }) =>
+    permission !== "acme::notes.Note.update" || (row as Note).authorId === actor.userId,
+});
 ```
+
+It is asked only after a role has allowed the permission, and only when there is a row or an input
+to judge. `true` allows and anything else refuses, so it can narrow what a role gives and never widen
+it. On a create `row` is `undefined` and `input` holds the new values. Leave `allowsRow` out and the
+policy answers as before.
+
+Without `api.rowCheck` the policy has no `allowsRow`, and the derived record routes hand it no row.
 
 **Testing it.** `securityTests()` writes `policy.test.ts` beside the suite. It covers a role with
 and without the permission, a customer's own role, a role held in a team, another organisation's

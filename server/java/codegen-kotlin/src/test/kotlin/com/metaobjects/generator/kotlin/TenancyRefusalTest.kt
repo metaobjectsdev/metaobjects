@@ -13,7 +13,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /** ADR-0072 section 6: this port refuses to generate data access when the project sets `tenancy`,
- * and ADR-0074 when it lists `appendOnly` objects. */
+ * ADR-0074 when it lists `appendOnly` objects, and ADR-0073 when `api.rowCheck` is on. */
 class TenancyRefusalTest {
 
     private val project: Path = Files.createTempDirectory("kotlin-tenancy")
@@ -56,6 +56,13 @@ class TenancyRefusalTest {
         assertRefused(
             load(""""appendOnly": ["acme::shop::Item"]"""),
             "`appendOnly` lists objects in .metaobjects/config.json",
+        )
+
+    @Test
+    fun `refuses every data access generator when the row check is on`() =
+        assertRefused(
+            load(""""api": { "guard": "required", "rowCheck": "on" }"""),
+            "`api.rowCheck` is on in .metaobjects/config.json",
         )
 
     private fun assertRefused(loader: MetaDataLoader, reason: String) {

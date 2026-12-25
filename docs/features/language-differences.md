@@ -17,7 +17,7 @@ migration tool can apply it (EF Core Migrations, Flyway, Liquibase, Alembic, sql
 `meta migrate` is the reference migration helper, one option
 ([ADR-0015](../../spec/decisions/ADR-0015-single-shared-migrate-engine.md)). A .NET, Java, Kotlin or Python
 team generates code with its own build tool (`dotnet meta`, `mvn metaobjects:*`,
-`metaobjects`), but `meta schema`, `meta migrate`, `meta migrate apply-pending`, `meta verify --db` and
+`metaobjects`), but `meta schema`, `meta migrate`, `meta migrate apply-pending`, `meta migrate status`, `meta verify --db` and
 `meta verify --replay` exist only in the Node CLI. So does `meta deps sync`, and so does
 `meta agent-docs`, which writes the agent instructions. Install it per project with
 `npm i -D @metaobjectsdev/cli` and run it as `npx meta`. Node is needed on the machine that
@@ -41,6 +41,7 @@ project.
 | **Largest report page** | 10,000 rows, then 400 `report_too_large` | Same | Same | Same | Same |
 | **`api.pagination`, `api.unknownFields`, the validation `issues` list** | The same in every port; defined once in [api-contract.md](api-contract.md) ([page size](api-contract.md#sort--pagination), [unknown fields](api-contract.md#unknown-request-fields-apiunknownfields), [validation issues](api-contract.md#a-validation-error-lists-every-issue)) | | | | |
 | **Tenant scoping (`tenancy`)** | The generated service keeps each read and write to the actor's tenant ([tenancy.md](tenancy.md)) | Refuses to generate data access while it is set | Same as C# | Same as C# | Same as C# |
+| **Row check (`api.rowCheck`)** | The generated service asks the policy again with the loaded row ([api-contract](api-contract.md#one-record-at-a-time-apirowcheck-adr-0073)) | Refuses to generate data access while it is `"on"` | Same as C# | Same as C# | Same as C# |
 | **Append-only objects (`appendOnly`, preview)** | The generated code offers no update and no delete for a listed object ([audit.md](audit.md#append-only-objects)) | Refuses to generate data access while the list names anything | Same as C# | Same as C# | Same as C# |
 | **Filter and sort errors** | 400 with `field`, plus `op`, `expected` and the allowed fields | 400 with `field` | 400 with `field` | 400 with `field` | 400 with `field` |
 | **`?status=active` (a bare field, not `filter[status][eq]`)** | 400 `filter.bare_field`, naming the form that works | 400 `filter.bare_field`, naming the form that works | Ignored: every row comes back | Ignored | Ignored |

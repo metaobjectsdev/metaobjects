@@ -21,6 +21,7 @@ describe("parseMigrateArgs", () => {
       fromDb: false,
       baseline: false,
       applyPending: false,
+      status: false,
     });
   });
 

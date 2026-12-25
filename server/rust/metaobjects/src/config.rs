@@ -108,6 +108,10 @@ string_enum!(
     ApiGuardMode { Required => "required", Open => "open" }
 );
 string_enum!(
+    /// `api.rowCheck`: whether the policy is asked again with the loaded row (ADR-0073).
+    ApiRowCheckMode { On => "on", Off => "off" }
+);
+string_enum!(
     /// `verify.handEdits`.
     HandEditsPolicy { Fail => "fail", Notice => "notice" }
 );
@@ -197,6 +201,7 @@ pub struct ApiConfig {
     pub pagination: Option<ApiPagination>,
     pub unknown_fields: Option<UnknownFieldsMode>,
     pub guard: Option<ApiGuardMode>,
+    pub row_check: Option<ApiRowCheckMode>,
 }
 
 /// The string-stored enum defaults (`enums`); none when absent.
@@ -418,6 +423,12 @@ impl Config {
     /// `api.guard`; `None` when absent (keeps open behaviour; `verify` advises `WARN_ROUTES_UNGUARDED`).
     pub fn api_guard(&self) -> Option<ApiGuardMode> {
         self.api.and_then(|a| a.guard)
+    }
+
+    /// Whether `api.rowCheck` is `on` (ADR-0073). This port does not ask the policy about the loaded
+    /// row, so its data-access generators refuse to run while it is.
+    pub fn api_row_check_on(&self) -> bool {
+        self.api.and_then(|a| a.row_check) == Some(ApiRowCheckMode::On)
     }
 }
 
@@ -953,12 +964,12 @@ fn parse_api(v: &Value, issues: &mut Issues) -> Option<ApiConfig> {
     };
     if let Some(k) = o
         .keys()
-        .find(|k| !["pagination", "unknownFields", "guard"].contains(&k.as_str()))
+        .find(|k| !["pagination", "unknownFields", "guard", "rowCheck"].contains(&k.as_str()))
     {
         issues.add(
             "api",
             format!(
-                "\"api\" has an unknown key \"{k}\" (expected \"pagination\", \"unknownFields\" or \"guard\")"
+                "\"api\" has an unknown key \"{k}\" (expected \"pagination\", \"unknownFields\", \"guard\" or \"rowCheck\")"
             ),
         );
     }
@@ -1011,6 +1022,23 @@ fn parse_api(v: &Value, issues: &mut Issues) -> Option<ApiConfig> {
         let message = "\"api.guard\" must be \"required\" or \"open\"".to_string();
         cfg.guard = enum_of(g, "api.guard", ApiGuardMode::ALL, Some(message), issues)
             .and_then(|s| ApiGuardMode::parse(&s));
+    }
+    if let Some(r) = o.get("rowCheck") {
+        let message = "\"api.rowCheck\" must be \"on\" or \"off\"".to_string();
+        cfg.row_check = enum_of(
+            r,
+            "api.rowCheck",
+            ApiRowCheckMode::ALL,
+            Some(message),
+            issues,
+        )
+        .and_then(|s| ApiRowCheckMode::parse(&s));
+    }
+    if cfg.row_check == Some(ApiRowCheckMode::On) && cfg.guard != Some(ApiGuardMode::Required) {
+        issues.add(
+            "api.rowCheck",
+            "\"api.rowCheck\": \"on\" needs \"api.guard\": \"required\"",
+        );
     }
     Some(cfg)
 }

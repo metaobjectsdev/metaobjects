@@ -1,0 +1,29 @@
+name: update-judges-row-and-change
+description: >
+  The policy gets the row as it is before the change, and the change beside it. Naming
+  herself the author does not make another person's note hers, and the policy refuses a
+  change that hands her own note away.
+requests:
+  - id: r1
+    method: PATCH
+    path: "/api/notes/2"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    body: { author: "ann" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r2
+    method: PATCH
+    path: "/api/notes/1"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    body: { author: "ben" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r3
+    method: GET
+    path: "/api/notes/1"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    expect:
+      status: 200
+      body: { row: { author: "ann" } }

@@ -1032,8 +1032,9 @@ Teams/Enterprise. Output dir defaults to Flyway's convention
 **Flyway owns apply.** `--apply`, `apply-pending` and `--rollback` are **refused**
 under this format, each naming the Flyway command instead: writing behind Flyway
 desyncs its `flyway_schema_history`. Generate with `meta migrate`, apply with
-`flyway migrate`. `--dialect d1` with `--migration-format flyway` is also refused —
-D1 has its own Wrangler layout and transport.
+`flyway migrate`. `meta migrate status` is refused too (exit 2), naming `flyway validate`.
+`--dialect d1` with `--migration-format flyway` is also refused — D1 has its own Wrangler
+layout and transport.
 
 **Flyway owns `flyway_schema_history`.** Under this format the table is left out of every
 schema comparison: `meta migrate` (live with `--from-db`, and a committed snapshot that

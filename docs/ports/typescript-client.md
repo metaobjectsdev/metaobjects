@@ -801,6 +801,9 @@ export class AppComponent implements OnInit {
 
 - [`docs/features/ui-catalog.md`](../features/ui-catalog.md) — the UI
   catalog, component maps and the record-admin screen
+- [`docs/recipes/screen-events.md`](../recipes/screen-events.md) — order of
+  events and browser tests for hand-written screens around generated lists
+  and forms
 - [`docs/features/api-contract.md`](../features/api-contract.md) — the
   cross-port REST contract this client speaks
 - [`docs/features/field-types.md`](../features/field-types.md) — field

@@ -14,6 +14,9 @@
   package's ``<Stem>Policy`` on every verb (ADR-0066 Amendment 1). Absent behaves as ``"open"``
   with a ``WARN_ROUTES_UNGUARDED`` advisory in ``verify``; ``metaobjects init`` writes
   ``"required"``.
+* ``api.rowCheck`` (``"on"`` | ``"off"``, ADR-0073): whether the policy is asked again with the loaded
+  row. It needs ``guard: "required"``. This port does not generate the check, so while it is ``on``
+  codegen refuses the generators that read and write rows.
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ if TYPE_CHECKING:
 API_KEY_PAGINATION = "pagination"
 API_KEY_UNKNOWN_FIELDS = "unknownFields"
 API_KEY_GUARD = "guard"
+API_KEY_ROW_CHECK = "rowCheck"
 PAGINATION_KEY_DEFAULT_LIMIT = "defaultLimit"
 PAGINATION_KEY_MAX_LIMIT = "maxLimit"
 
@@ -36,6 +40,10 @@ UNKNOWN_FIELDS_MODES = (UNKNOWN_FIELDS_REJECT, UNKNOWN_FIELDS_DROP)
 GUARD_REQUIRED = "required"
 GUARD_OPEN = "open"
 GUARD_MODES = (GUARD_REQUIRED, GUARD_OPEN)
+
+ROW_CHECK_ON = "on"
+ROW_CHECK_OFF = "off"
+ROW_CHECK_MODES = (ROW_CHECK_ON, ROW_CHECK_OFF)
 
 #: Default page size and ceiling when ``api.pagination`` is absent.
 DEFAULT_PAGE_LIMIT = 50
@@ -61,6 +69,8 @@ class ApiSettings:
     unknown_fields: str = UNKNOWN_FIELDS_REJECT
     #: ``"required"``, ``"open"``, or ``None`` when ``api.guard`` was omitted.
     guard: str | None = None
+    #: ``"on"`` or ``"off"`` (the default, also when ``api.rowCheck`` was omitted).
+    row_check: str = ROW_CHECK_OFF
 
     @property
     def guarded(self) -> bool:

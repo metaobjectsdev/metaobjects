@@ -80,19 +80,19 @@ INSERT INTO "shipments" ("id", "trackingNumber", "destination", "status")
   VALUES (1, 'TRK-1', 'Berlin', 'draft');
 `;
 
-const TENANT_SQLITE_DDL = `
+const tenantSqliteDdl = (noteKey = "id") => `
 CREATE TABLE IF NOT EXISTS "orgs" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS "notes" (
-  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "${noteKey}" INTEGER PRIMARY KEY AUTOINCREMENT,
   "org_id" INTEGER NOT NULL,
   "title" TEXT NOT NULL
 );
 INSERT INTO "orgs" ("id", "name") VALUES (1, 'Acme'), (2, 'Globex');
-INSERT INTO "notes" ("id", "org_id", "title") VALUES (1, 1, 'Ours'), (2, 2, 'Theirs');
+INSERT INTO "notes" ("${noteKey}", "org_id", "title") VALUES (1, 1, 'Ours'), (2, 2, 'Theirs');
 `;
 
 /** Two objects under `tenancy`: the tenant itself and one owned entity. */
-async function loadTenantNotes() {
+async function loadTenantNotes(noteKey = "id", declared: readonly unknown[] = []) {
   const pk = { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } };
   const res = await new MetaDataLoader().load([
     new InMemoryStringSource(
@@ -116,14 +116,15 @@ async function loadTenantNotes() {
                 name: "Note",
                 children: [
                   { "source.rdb": { "@table": "notes" } },
-                  { "field.long": { name: "id" } },
+                  { "field.long": { name: noteKey } },
                   { "field.long": { name: "orgId", "@required": true } },
                   { "field.string": { name: "title", "@required": true } },
-                  pk,
+                  { "identity.primary": { name: "pk", "@fields": noteKey, "@generation": "increment" } },
                   { "identity.reference": { name: "fkOrg", "@fields": "orgId", "@references": "Org" } },
                 ],
               },
             },
+            ...declared,
           ],
         },
       }),
@@ -176,6 +177,51 @@ export const harness = {
   },
   as: as(1),
   otherTenant: { as: as(2), rowId: () => "2" },
+};
+`;
+}
+
+/** `ignoresRow` answers from the grants alone, which is the defect the refused-row cases look for. */
+function rowCheckHarness(ignoresRow: boolean): string {
+  return `
+import { Hono, type Context } from "hono";
+import { db } from "../db";
+import { createNotesService } from "../acme/notes/service/index";
+import { notesServiceHonoRoutes } from "../acme/notes/transport/hono";
+
+interface Actor { readonly grants: readonly string[]; }
+const getActor = (c: Context): Actor | undefined => {
+  const raw = c.req.header("x-grants");
+  return raw === undefined ? undefined : { grants: raw.split(",") };
+};
+const service = createNotesService<Actor>({
+  db,
+  bodies: { peekNote: async (_input: unknown, ctx: { row: never }) => ctx.row },
+  policy: {
+    allows: (p, actor, row) =>
+      (actor?.grants.includes(p) ?? false) && (${ignoresRow} || row === undefined || (row as { title?: string }).title !== "Theirs"),
+  },
+});
+
+export const harness = {
+  async createApp() {
+    const app = new Hono();
+    notesServiceHonoRoutes(app, { service, getActor });
+    return {
+      async request({ method, path, headers, body }: { method: string; path: string; headers?: Record<string, string>; body?: unknown }) {
+        const res = await app.request(path, {
+          method,
+          headers: { "content-type": "application/json", ...headers },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        });
+        return { status: res.status, json: () => res.json() };
+      },
+      routes: () => app.routes.map((r) => ({ method: r.method, path: r.path })),
+    };
+  },
+  as: (grants: readonly string[] | null): Record<string, string> => (grants === null ? {} : { "x-grants": grants.join(",") }),
+  // Only a note has a limit; an org's rows are never refused.
+  rowCheck: { refusedRowId: (entity: string) => (entity === "Note" ? "2" : null), allowedRowId: () => "1" },
 };
 `;
 }
@@ -531,7 +577,7 @@ export const harness = {
           metadata: root,
           projectRoot: dir,
         });
-        writeSqliteDb(dir, TENANT_SQLITE_DDL);
+        writeSqliteDb(dir, tenantSqliteDdl());
         writeFileSync(join(dir, "security", "security.harness.ts"), tenantHarness(leak), "utf8");
         const res = runBunTest(join(dir, "security", "security.test.ts"));
         if (!leak) {
@@ -539,6 +585,62 @@ export const harness = {
         } else {
           expect(res.exitCode).not.toBe(0);
           expect(res.output).toMatch(/\(fail\).*GET \/api\/notes\/\{id\} — another tenant's row -> 404/);
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+
+  // ADR-0073: with `api.rowCheck` on the suite asks for a row the policy refuses, and it must be able
+  // to fail: the second run's policy ignores the row.
+  for (const ignoresRow of [false, true]) {
+    test(`the refused-row cases are ${ignoresRow ? "red when the policy ignores the row" : "green when the policy refuses it"}`, async () => {
+      const dir = makeTmpDir("sec-e2e-row-check-");
+      try {
+        const root = await loadTenantNotes("code", [
+          {
+            "object.value": {
+              name: "PeekInput",
+              children: [
+                { "field.long": { name: "noteId", extends: "Note.code" } },
+                { "field.string": { name: "label", "@required": true } },
+              ],
+            },
+          },
+          {
+            "api.operational": {
+              name: "Notes",
+              children: [{ "operation.query": { name: "peekNote", "@inputRef": "PeekInput", "@outputRef": "Note" } }],
+            },
+          },
+        ]);
+        root.tenancy = undefined;
+        root.apiRowCheck = "on";
+        await runGen({
+          config: defineConfig({
+            outDir: dir,
+            extStyle: "none",
+            outputLayout: "flat",
+            dialect: "sqlite",
+            dbImport: "./db",
+            apiPrefix: "/api",
+            generators: [entityFile(), contractTypes(), serviceFile(), serviceRoutesHonoFile(), securityTests({ framework: "bun" })],
+          }),
+          metadata: root,
+          projectRoot: dir,
+        });
+        writeSqliteDb(dir, tenantSqliteDdl("code"));
+        writeFileSync(join(dir, "security", "security.harness.ts"), rowCheckHarness(ignoresRow), "utf8");
+        const res = runBunTest(join(dir, "security", "security.test.ts"));
+        if (!ignoresRow) {
+          expect(res.exitCode, res.output).toBe(0);
+        } else {
+          expect(res.exitCode).not.toBe(0);
+          for (const method of ["GET", "PATCH", "DELETE"]) {
+            expect(res.output).toMatch(new RegExp(`\\(fail\\).*${method} /api/notes/\\{id\\} — a row the policy refuses -> 403`));
+          }
+          expect(res.output).toMatch(/\(fail\).*GET \/api\/notes\/\{code\}\/peekNote — a row the policy refuses -> 403/);
         }
       } finally {
         rmSync(dir, { recursive: true, force: true });

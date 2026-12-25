@@ -135,3 +135,9 @@ every other reference generator.
 
 TypeScript only. The catalog adds no metamodel vocabulary, and no other port reads it. The
 other ports' client tiers are unchanged.
+
+## See also
+
+- [`docs/recipes/screen-events.md`](../recipes/screen-events.md) — order of events and
+  browser tests for hand-written screens around generated lists, forms, and record-admin
+  screens
