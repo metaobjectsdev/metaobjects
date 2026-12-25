@@ -384,15 +384,22 @@ export function PlanForm(props: PlanFormProps): ReactElement {
         )) as never,
       )}
     >
-      <div className="metaobjects-field" key="code">
-        <label className="metaobjects-field-label" htmlFor={Plan.code.name}>{Plan.code.label}</label>
-        <input className="metaobjects-field-input" {...form.input.code} disabled={props.defaultValues !== undefined} />
-        {form.formState.errors.code !== undefined && (
-          <span className="metaobjects-field-error" role="alert">
-            {String(form.formState.errors.code?.message ?? "")}
-          </span>
-        )}
-      </div>
+      {props.defaultValues !== undefined ? (
+        <div className="metaobjects-field" key="code">
+          <span className="metaobjects-field-label">{Plan.code.label}</span>
+          <span className="metaobjects-field-value">{props.defaultValues.code == null ? "" : String(props.defaultValues.code)}</span>
+        </div>
+      ) : (
+        <div className="metaobjects-field" key="code">
+          <label className="metaobjects-field-label" htmlFor={Plan.code.name}>{Plan.code.label}</label>
+          <input className="metaobjects-field-input" {...form.input.code} />
+          {form.formState.errors.code !== undefined && (
+            <span className="metaobjects-field-error" role="alert">
+              {String(form.formState.errors.code?.message ?? "")}
+            </span>
+          )}
+        </div>
+      )}
       <div className="metaobjects-field" key="title">
         <label className="metaobjects-field-label" htmlFor={Plan.title.name}>{Plan.title.label}</label>
         <input className="metaobjects-field-input" {...form.input.title} />
@@ -863,15 +870,25 @@ export function PlanForm(props: PlanFormProps): ReactElement {
         )) as never,
       )}
     >
-      <ui.Field
-        key="code"
-        name="code"
-        label={Plan.code.label}
-        htmlFor={Plan.code.name}
-        error={form.formState.errors.code !== undefined ? String(form.formState.errors.code?.message ?? "") : undefined}
-      >
-        <ui.TextInput {...form.input.code} disabled={props.defaultValues !== undefined} />
-      </ui.Field>
+      {props.defaultValues !== undefined ? (
+        <ui.Field
+          key="code"
+          name="code"
+          label={Plan.code.label}
+        >
+          <span className="metaobjects-field-value">{props.defaultValues.code == null ? "" : String(props.defaultValues.code)}</span>
+        </ui.Field>
+      ) : (
+        <ui.Field
+          key="code"
+          name="code"
+          label={Plan.code.label}
+          htmlFor={Plan.code.name}
+          error={form.formState.errors.code !== undefined ? String(form.formState.errors.code?.message ?? "") : undefined}
+        >
+          <ui.TextInput {...form.input.code} />
+        </ui.Field>
+      )}
       <ui.Field
         key="title"
         name="title"

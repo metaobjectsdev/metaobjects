@@ -480,22 +480,26 @@ public class SimpleMappingHandlerDB implements MappingHandler {
 	}
     
     /**
-     * Retrieves the view name from the MetaObject: the physical name of its primary
-     * read-only {@code source.rdb} child (source-v2 ADR-0007), resolved by the source's own
-     * rule ({@link MetaSource#getPhysicalName()}, ADR-0018): the kind-matching alias
-     * ({@code @view} for a view) first, then the legacy {@code @table}. One rule for a
-     * projection and for a report's read model, and the rule the TypeScript toolchain
-     * creates the view under.
+     * Retrieves the view name from the MetaObject: the physical name of its own read-only
+     * {@code source.rdb} child (source-v2 ADR-0007), resolved by the source's own rule
+     * ({@link MetaSource#getPhysicalName()}, ADR-0018): the kind-matching alias ({@code @view}
+     * for a view) first, then the legacy {@code @table}. Prefers a {@code @role: primary}
+     * read-only source (projections and report read models), then falls back to any own
+     * read-only source (such as a write-through or extended entity's {@code @role: replica}
+     * view). Writes still target the table via {@link #getTableRef(MetaObject)}.
      *
-     * @return the view name, or {@code null} if no primary read-only source
+     * @return the view name, or {@code null} if this object declares no read-only source
      */
     protected String getViewRef( MetaObject mc )
     {
-      // ADR-0039: own — findPrimaryReadOnlySource() reads getSources(false). Sanctioned:
-      // an object is read through the read-only source it declares ITSELF (a projection's
-      // own view; a report read model's one source copy); an inherited writable source is
+      // ADR-0039: own — reads getSources(false). Sanctioned: an object is read through the
+      // read-only view it declares ITSELF (a projection's primary view, a report read model's
+      // view, or an extended/write-through entity's replica view); the writable table is
       // reached through getTableRef below.
-      return mc.findPrimaryReadOnlySource().map( SimpleMappingHandlerDB::qualifiedName ).orElse( null );
+      return mc.findPrimaryReadOnlySource()
+          .or( () -> mc.getSources( false ).stream().filter( MetaSource::isReadOnly ).findFirst() )
+          .map( SimpleMappingHandlerDB::qualifiedName )
+          .orElse( null );
     }
 
     /**

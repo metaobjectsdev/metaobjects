@@ -26,7 +26,8 @@ public static class DbContextAdapter
     /// </summary>
     public static async Task<object?> ExecuteAsync(AppDbContext db, QuerySpec spec)
     {
-        var entityType = ResolveEntityType(spec.Entity);
+        var isRead = spec.Op is "get" or "list" or "count";
+        var entityType = isRead ? ResolveReadEntityType(spec.Entity) : ResolveEntityType(spec.Entity);
         return await (Task<object?>)typeof(DbContextAdapter)
             .GetMethod(nameof(ExecuteGeneric), BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(entityType)
@@ -186,6 +187,32 @@ public static class DbContextAdapter
             throwOnError: false);
         return t ?? throw new InvalidOperationException(
             $"Generated entity type for metadata name '{metadataName}' not found");
+    }
+
+    /// <summary>
+    /// Resolve the read model for <paramref name="metadataName"/>: for a write-through / extended
+    /// entity (one whose generated <c>&lt;Entity&gt;Names</c> declares its own
+    /// <c>SourceReplicaView</c>), return the generated <c>&lt;Entity&gt;View</c> class mapped to
+    /// its replica view; otherwise the entity itself. Checking <c>SourceReplicaView</c> avoids
+    /// colliding with an unrelated <c>object.projection</c> that happens to be named
+    /// <c>&lt;Entity&gt;View</c> (such as <c>ProgramView</c> beside <c>Program</c>).
+    /// </summary>
+    internal static Type ResolveReadEntityType(string metadataName)
+    {
+        var names = typeof(AppDbContext).Assembly.GetType(
+            $"MetaObjects.IntegrationTests.Generated.{metadataName}Names",
+            throwOnError: false);
+        var hasOwnReplicaView = names?.GetField(
+            "SourceReplicaView",
+            BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly) is not null;
+        if (hasOwnReplicaView)
+        {
+            var view = typeof(AppDbContext).Assembly.GetType(
+                $"MetaObjects.IntegrationTests.Generated.{metadataName}View",
+                throwOnError: false);
+            if (view is not null) return view;
+        }
+        return ResolveEntityType(metadataName);
     }
 
     // The C# property name is Pascal-cased from the metadata field name; both happen

@@ -63,6 +63,7 @@ import {
   VIEW_IMAGE_ATTR_STORE,
   VIEW_IMAGE_ATTR_ACCEPT,
   VIEW_IMAGE_ATTR_MAX_BYTES,
+  takesInput,
   tenantOwnerFieldOf,
 } from "@metaobjectsdev/metadata";
 import {
@@ -84,7 +85,6 @@ import { tphDiscriminatorPin } from "@metaobjectsdev/codegen-ts/engine";
 import {
   crossFieldRefinement,
   hasInsertRefinements,
-  insertRequiredPkFieldNames,
   insertSchemaFields,
   writeRefinementBody,
   type RefinementBuild,
@@ -108,12 +108,13 @@ function isAutoManaged(field: MetaField): boolean {
   return isCurrentTimestampExpression(databaseDefaultExpression(field));
 }
 
-/** Visible form fields = all fields minus PK, DB-auto-defaulted, and (for a TPH
- *  subtype) the discriminator — which is implicit (the form is subtype-specific)
- *  and injected server-side, never rendered. A key the caller assigns (no
- *  @generation, no @default) is the exception among PKs: a create must supply it,
- *  so it renders, locked on edit (`assignedKeys`). */
-function visibleFields(entity: MetaObject, assignedKeys: Set<string>, discField?: string): MetaField[] {
+/** Visible form fields = all fields minus always-hidden fields (generated PK, @formExclude,
+ *  tenant owner, credentials, DB-auto-defaulted timestamps, and a TPH subtype's discriminator).
+ *  Each visible field's create/edit control is then decided by `takesInput(field, mode, entity)`:
+ *  fields that take no input (joined `origin.*`, `@autoSet`, `@mutability: readOnly`) are not
+ *  drawn on create and render as read-only values on edit; `@mutability: writeOnce` and assigned
+ *  primary keys take input on create and render as read-only values on edit. */
+function visibleFields(entity: MetaObject, discField?: string): MetaField[] {
   const pkNames = primaryFieldNames(entity);
   const tenantOwner = tenantOwnerFieldOf(entity);
   const out: MetaField[] = [];
@@ -126,7 +127,7 @@ function visibleFields(entity: MetaObject, assignedKeys: Set<string>, discField?
     // A credential is never edited through a generated form: the generated write route
     // strips it, and a form has no way to set one correctly (no hashing seam).
     if (isCredentialField(child)) continue;
-    if (pkNames.has(child.name) && !assignedKeys.has(child.name)) continue;
+    if (pkNames.has(child.name) && !takesInput(child, "create", entity)) continue;
     if (isAutoManaged(child)) continue;
     if (discField !== undefined && child.name === discField) continue;
     out.push(child);
@@ -446,8 +447,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // create schema correspondingly drops the pinned literal so RHF validation
   // doesn't require a field the user never fills.
   const tphPin = tphDiscriminatorPin(entity);
-  const assignedKeys = insertRequiredPkFieldNames(entity);
-  const fields = visibleFields(entity, assignedKeys, tphPin?.fieldName);
+  const fields = visibleFields(entity, tphPin?.fieldName);
   // #227: the resolver must match the MODE. `defaultValues` is what distinguishes
   // edit from create everywhere else in this template, so it selects the schema too.
   // An edit submits a PATCH, so it validates against the PATCH schema: still enforcing
@@ -460,10 +460,10 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // codegen exports that one as `<Entity>InsertBodySchema`. The form sends no explicit null, and
   // its submit value goes to project code, so it reads the insert schema, not the one with nulls.
   const refinedTph = tphPin !== undefined && hasInsertRefinements(entity);
-  // A create is checked against the fields the form holds. A required field it does not show
-  // could never pass here, and its refusal would have no input to appear beside, so it leaves
-  // the form's check; the server's own check still asks for it.
-  const shown = new Set(fields.map((f) => f.name));
+  // A create is checked against the fields the form accepts on create. A required field it does
+  // not draw an input for could never pass here, and its refusal would have no input to appear
+  // beside, so it leaves the form's check; the server's own check still asks for it.
+  const shown = new Set(fields.filter((f) => takesInput(f, "create", entity)).map((f) => f.name));
   if (tphPin !== undefined) shown.add(tphPin.fieldName);
   const notShown = insertSchemaFields(entity).filter((f) => !f.optional && !shown.has(f.name)).map((f) => f.name);
   const shownRules = crossFieldRefinement(entity, shown);
@@ -501,7 +501,8 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   //
   // Emitted only when the entity actually has a blankable optional field, so an
   // all-required form is unchanged.
-  const blankFields = blankableOptionalFields(fields);
+  const inputFields = fields.filter((f) => takesInput(f, "create", entity) || (editable && takesInput(f, "update", entity)));
+  const blankFields = blankableOptionalFields(inputFields);
   if (blankFields.length > 0) writeBlankNormalizer(w, blankFields);
   if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omitted, shownRules);
 
@@ -536,11 +537,39 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const ui = opts.componentMap === undefined
     ? undefined
     : w.use("components", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.componentMap, ctx.extStyle), "ui");
-  const renders: FieldRender[] = fields.map((f) =>
-    resolveValueObject(f, ctx) === undefined
-      ? { write: (fw: TsWriter) => writeFieldControl(fw, f, entityRef, ui, assignedKeys.has(f.name), editable), hooks: [] }
-      : renderNestedField(f, f.name, false, ctx, new Set<string>(), 0, ui),
-  );
+  const renders: FieldRender[] = [];
+  for (const f of fields) {
+    const onCreate = takesInput(f, "create", entity);
+    const onUpdate = editable && takesInput(f, "update", entity);
+    if (!onCreate && !onUpdate) {
+      if (!editable) continue;
+      renders.push({
+        write: (fw: TsWriter) =>
+          fw.block("{props.defaultValues !== undefined && (", () => {
+            writeReadOnlyField(fw, f, entityRef, ui);
+          }, ")}"),
+        hooks: [],
+      });
+      continue;
+    }
+    const inputRender: FieldRender = resolveValueObject(f, ctx) === undefined
+      ? { write: (fw: TsWriter) => writeFieldControl(fw, f, entityRef, ui, editable), hooks: [] }
+      : renderNestedField(f, f.name, false, ctx, new Set<string>(), 0, ui);
+    if (onCreate && editable && !onUpdate) {
+      renders.push({
+        write: (fw: TsWriter) => {
+          fw.open("{props.defaultValues !== undefined ? (");
+          writeReadOnlyField(fw, f, entityRef, ui);
+          fw.reopen(") : (");
+          inputRender.write(fw);
+          fw.close(")}");
+        },
+        hooks: inputRender.hooks,
+      });
+      continue;
+    }
+    renders.push(inputRender);
+  }
   const hooks = renders.flatMap((r) => r.hooks);
 
   w.blank();
@@ -693,20 +722,46 @@ function writeLabelAndError(w: TsWriter, entityRef: string, name: string, contro
   }, "</div>");
 }
 
+/** Display expression for a read-only field on edit (props.defaultValues is narrowed non-undefined). */
+function readOnlyValueExpr(field: MetaField): string {
+  const value = `props.defaultValues.${field.name}`;
+  if (field.subType === FIELD_SUBTYPE_OBJECT || field.resolvedIsArray()) {
+    return `{${value} == null ? "" : JSON.stringify(${value})}`;
+  }
+  return `{${value} == null ? "" : String(${value})}`;
+}
+
+/** A field that takes no input in edit mode: label and value only, no form input control. */
+function writeReadOnlyField(w: TsWriter, field: MetaField, entityRef: string, ui: string | undefined): void {
+  const name = field.name;
+  const valueExpr = readOnlyValueExpr(field);
+  if (ui !== undefined) {
+    w.open(`<${ui}.Field`);
+    w.line(`key=${str(name)}`);
+    w.line(`name=${str(name)}`);
+    w.line(`label={${entityRef}.${name}.label}`);
+    w.reopen(">");
+    w.line(`<span className="metaobjects-field-value">${valueExpr}</span>`);
+    w.close(`</${ui}.Field>`);
+    return;
+  }
+  w.block(`<div className="metaobjects-field" key=${str(name)}>`, () => {
+    w.line(`<span className="metaobjects-field-label">{${entityRef}.${name}.label}</span>`);
+    w.line(`<span className="metaobjects-field-value">${valueExpr}</span>`);
+  }, "</div>");
+}
+
 /**
  * Dispatch a visible scalar field to its control by declared view kind: an
  * explicit view.textarea/checkbox/radio/image child, or an enum defaulting to a
  * dropdown when it carries no explicit view. Everything else is a typed <input>
  * bound via `form.input.<field>`, which carries the field's aria-label.
- * An assigned key (`lockOnEdit`) is disabled when the form edits a row: a PATCH never
- * changes a row's key.
  */
-function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui: string | undefined, lockOnEdit: boolean, editable: boolean): void {
+function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui: string | undefined, editable: boolean): void {
   const name = field.name;
-  const lock = lockOnEdit && editable ? " disabled={props.defaultValues !== undefined}" : "";
   const isEdit = editable ? "props.defaultValues !== undefined" : "false";
   const registerCall = () => `{...form.register(${str(name)}${submitsNumber(field) ? `, ${numberOptions(w, isEdit)}` : ""})}`;
-  const register = () => `${registerCall()}${lock}`;
+  const register = () => registerCall();
   const ariaLabel = `aria-label={${entityRef}.${name}.label}`;
   // #356 + ADR-0039: the view declared for the FORM, resolving through extends.
   const view = viewForContext(field, VIEW_CONTEXT_FORM);
@@ -724,7 +779,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
       return;
     }
     if (ui !== undefined && kind !== VIEW_SUBTYPE_IMAGE) {
-      writeCatalogControl(w, field, kind, view, ui, register, ariaLabel, name, rebind, lock);
+      writeCatalogControl(w, field, kind, view, ui, register, ariaLabel, name, rebind);
       return;
     }
     if (kind === VIEW_SUBTYPE_DROPDOWN) {
@@ -761,7 +816,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
       }, ")} />");
       return;
     }
-    w.line(`<input className="metaobjects-field-input" {...form.input.${name}}${rebind()}${lock} />`);
+    w.line(`<input className="metaobjects-field-input" {...form.input.${name}}${rebind()} />`);
   }, ui);
 }
 
@@ -819,7 +874,6 @@ function writeCatalogControl(
   ariaLabel: string,
   name: string,
   rebind: () => string,
-  lock: string,
 ): void {
   if (kind === VIEW_SUBTYPE_DROPDOWN) {
     const placeholder = field.attr(FIELD_ATTR_REQUIRED) !== true ? ` placeholder="Select…"` : "";
@@ -839,7 +893,7 @@ function writeCatalogControl(
     w.line(`<${ui}.RadioGroup ${register()} ${ariaLabel} options=${optionsProp(field)} />`);
     return;
   }
-  w.line(`<${ui}.TextInput {...form.input.${name}}${rebind()}${lock} />`);
+  w.line(`<${ui}.TextInput {...form.input.${name}}${rebind()} />`);
 }
 
 /**

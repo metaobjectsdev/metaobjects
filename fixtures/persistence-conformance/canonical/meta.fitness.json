@@ -542,6 +542,26 @@
           { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } } ] } },
 
       { "object.entity": {
+        "name": "EnrollmentBase",
+        "abstract": true,
+        "children": [
+          { "field.long":   { "name": "id" } },
+          { "field.long":   { "name": "programId", "@required": true } },
+          { "field.string": { "name": "memberName", "@required": true, "@maxLength": 80 } },
+          { "relationship.association": { "name": "program", "@objectRef": "Program", "@cardinality": "one" } },
+          { "identity.primary":   { "name": "id", "@fields": "id", "@generation": "increment" } },
+          { "identity.reference": { "name": "fkProgram", "@fields": "programId", "@references": "Program" } } ] } },
+
+      { "object.entity": {
+        "name": "EnrollmentExtended",
+        "extends": "EnrollmentBase",
+        "children": [
+          { "source.rdb": { "@role": "primary", "@table": "enrollments" } },
+          { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_enrollment_extended" } },
+          { "field.string": { "name": "programTitle",
+            "children": [ { "origin.passthrough": { "@from": "Program.title", "@via": "EnrollmentExtended.program" } } ] } } ] } },
+
+      { "object.entity": {
         "name": "LedgerEntry",
         "children": [
           { "source.rdb": { "@table": "ledger_entries" } },

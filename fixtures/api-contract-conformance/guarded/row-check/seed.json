@@ -9,5 +9,13 @@
     {"id": 3, "orgId": 2, "author": "ann", "title": "Elsewhere", "status": "draft"},
     {"id": 4, "orgId": 1, "author": "ben", "title": "Closed", "status": "filed"},
     {"id": 5, "orgId": 1, "author": "ann", "title": "Done", "status": "filed"}
+  ],
+  "folders": [
+    {"id": 1, "orgId": 1, "owner": "ann", "name": "Ann's"},
+    {"id": 2, "orgId": 1, "owner": "ben", "name": "Ben's"}
+  ],
+  "cards": [
+    {"id": 1, "orgId": 1, "folderId": 1, "title": "Draft"},
+    {"id": 2, "orgId": 1, "folderId": 2, "title": "Private"}
   ]
 }

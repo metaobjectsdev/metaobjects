@@ -81,9 +81,12 @@ recordAdmin({ componentMap: "./ui/component-map" }),
 ```
 
 With **no** `componentMap`, `formFile()` and `tanstackGrid()` emit what they emitted before
-the catalog existed, with three exceptions. A primary key the caller assigns (no `@generation`
-and no `@default`) now renders in the form, editable on create and disabled on edit, because a
-create must supply it. An int, long, double, float or currency member of a nested value object
+the catalog existed, with four exceptions. Field editability follows `takesInput(field, mode)`:
+fields that take no input (joined `origin.*` fields, `@autoSet` timestamps, and
+`@mutability: "readOnly"` fields) are not drawn on create and render as read-only values
+(`.metaobjects-field-value`, without an input control) on edit; a `@mutability: "writeOnce"`
+field or an assigned primary key (no `@generation` or `@generation: "assigned"`) renders as an
+input on create and as a read-only value on edit. An int, long, double, float or currency member of a nested value object
 now registers with `numberValueAs`, so it submits a number; a decimal member keeps its string.
 A top-level currency field that is not an array now renders `<CurrencyInput>` through react-hook-form's
 `<Controller>`, so it submits integer minor units, and a blank amount is omitted on create and
@@ -106,7 +109,8 @@ list, create and edit screen, derived entirely from metadata the other generator
   first).
 - **New** opens the generated form in a `Panel` and saves with `useCreate<Entity>()`.
 - Clicking a row opens the same form, filled with that row, and saves with
-  `useUpdate<Entity>()`. A key the caller assigns is entered on create and locked on edit.
+  `useUpdate<Entity>()`. A key the caller assigns, a `@mutability: "writeOnce"` field, and any
+  joined, `@autoSet`, or `@mutability: "readOnly"` field render as read-only values on edit.
 - The form's submit button stays disabled while a save is in flight. Every **New** or row
   click opens a fresh form, and a save that finishes after you closed its panel or opened
   another one leaves the open panel alone.

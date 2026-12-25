@@ -28,6 +28,13 @@
 .metaobjects-field-input:focus-visible { border-color: var(--mo-accent, #c9a467); }
 textarea.metaobjects-field-input { resize: vertical; min-height: 6rem; }
 
+.metaobjects-field-value {
+  padding: 0.75rem 0;
+  color: var(--mo-fg, #eae3d3);
+  opacity: 0.85;
+  font: inherit;
+}
+
 .metaobjects-field-checkbox { width: 1rem; height: 1rem; accent-color: var(--mo-accent, #c9a467); }
 .metaobjects-field-radios { display: grid; gap: 0.5rem; border: 0; padding: 0; }
 .metaobjects-field-radio { display: flex; gap: 0.5rem; align-items: center; color: var(--mo-fg, #eae3d3); }
