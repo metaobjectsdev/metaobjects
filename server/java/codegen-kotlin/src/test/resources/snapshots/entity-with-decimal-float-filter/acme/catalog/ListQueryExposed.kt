@@ -69,5 +69,19 @@ internal fun listKeysetWhere(
         parts.add(strict)
         branches.add(parts.compoundAnd())
     }
-    return if (branches.isEmpty()) Op.FALSE else branches.compoundOr()
+    if (branches.isEmpty()) return Op.FALSE
+    val body = branches.compoundOr()
+    if (sorts.size > 1) {
+        val first = sorts[0]
+        val firstVal = values[0]
+        val firstCol = columns.getValue(first.field)
+        val bound: Op<Boolean>? = when {
+            firstVal == null -> if (!first.descending) (with(SqlExpressionBuilder) { firstCol.isNull() }) else null
+            first.descending -> compare(first.field, "lte", firstVal)
+            first.field in nonNullFields -> compare(first.field, "gte", firstVal)
+            else -> null
+        }
+        if (bound != null) return bound and body
+    }
+    return body
 }

@@ -116,15 +116,15 @@ private fun ProductKeysetOp(field: String, op: String, value: Any): Op<Boolean> 
         when (field) {
             "id" -> {
                 val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
-                when (op) { "eq" -> ProductTable.id eq v; "gt" -> ProductTable.id greater v; "lt" -> ProductTable.id less v; else -> error(op) }
+                when (op) { "eq" -> ProductTable.id eq v; "gt" -> ProductTable.id greater v; "gte" -> ProductTable.id greaterEq v; "lt" -> ProductTable.id less v; "lte" -> ProductTable.id lessEq v; else -> error(op) }
             }
             "price" -> {
                 val v = BigDecimal(value.toString())
-                when (op) { "eq" -> ProductTable.price eq v; "gt" -> ProductTable.price greater v; "lt" -> ProductTable.price less v; else -> error(op) }
+                when (op) { "eq" -> ProductTable.price eq v; "gt" -> ProductTable.price greater v; "gte" -> ProductTable.price greaterEq v; "lt" -> ProductTable.price less v; "lte" -> ProductTable.price lessEq v; else -> error(op) }
             }
             "rating" -> {
                 val v = (value as Number).toFloat()
-                when (op) { "eq" -> ProductTable.rating eq v; "gt" -> ProductTable.rating greater v; "lt" -> ProductTable.rating less v; else -> error(op) }
+                when (op) { "eq" -> ProductTable.rating eq v; "gt" -> ProductTable.rating greater v; "gte" -> ProductTable.rating greaterEq v; "lt" -> ProductTable.rating less v; "lte" -> ProductTable.rating lessEq v; else -> error(op) }
             }
             else -> throw IllegalArgumentException("Product: unknown sort key: " + field)
         }

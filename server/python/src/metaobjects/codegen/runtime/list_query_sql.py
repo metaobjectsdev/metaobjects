@@ -58,6 +58,7 @@ def _keyset_condition(
     params: list[Any],
 ) -> str:
     """Disjunctive keyset predicate matching nulls-as-larger (ASC NULLS LAST, DESC NULLS FIRST)."""
+    start = len(params)
     branches: list[str] = []
     for i, (key, val) in enumerate(zip(keys, values)):
         col = _column(columns, key.field)
@@ -91,7 +92,20 @@ def _keyset_condition(
         branches.append("(" + " AND ".join(conjuncts) + ")")
     if not branches:
         return "1 = 0"
-    return "(" + " OR ".join(branches) + ")"
+    body = "(" + " OR ".join(branches) + ")"
+    if len(keys) > 1:
+        first_key, first_val = keys[0], values[0]
+        first_col = _column(columns, first_key.field)
+        if first_val is None:
+            if first_key.order == "asc":
+                return f"({first_col} IS NULL AND {body})"
+        elif first_key.order == "desc":
+            params.insert(start, first_val)
+            return f"({first_col} <= %s AND {body})"
+        elif first_key.field in non_null_fields:
+            params.insert(start, first_val)
+            return f"({first_col} >= %s AND {body})"
+    return body
 
 
 def render_list_sql(

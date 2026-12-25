@@ -1829,7 +1829,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             if (FilterOps.FILTER_OP_LIKE in band) ops += "like"
         }
         if (keysetSpecs.isNotEmpty()) {
-            ops += "greater"; ops += "less"
+            ops += "greater"; ops += "greaterEq"; ops += "less"; ops += "lessEq"
         }
         return ops.toList()
     }
@@ -1973,7 +1973,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (spec.intBackedEnumType != null) {
             w.open("\"${spec.name}\" -> {")
             w.line("val v = ${spec.intBackedEnumType}.entries.firstOrNull { it.name == (value as String) } ?: throw IllegalArgumentException(\"unknown enum\")")
-            w.line("when (op) { \"eq\" -> $column eq v; \"gt\" -> $column greater v; \"lt\" -> $column less v; else -> error(op) }")
+            w.line("when (op) { \"eq\" -> $column eq v; \"gt\" -> $column greater v; \"gte\" -> $column greaterEq v; \"lt\" -> $column less v; \"lte\" -> $column lessEq v; else -> error(op) }")
             w.close("}")
             return
         }
@@ -2000,7 +2000,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.open("\"${spec.name}\" -> {")
         w.line("val v = $conv")
-        w.line("when (op) { \"eq\" -> $col eq v; \"gt\" -> $col greater v; \"lt\" -> $col less v; else -> error(op) }")
+        w.line("when (op) { \"eq\" -> $col eq v; \"gt\" -> $col greater v; \"gte\" -> $col greaterEq v; \"lt\" -> $col less v; \"lte\" -> $col lessEq v; else -> error(op) }")
         w.close("}")
     }
 

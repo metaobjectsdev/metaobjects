@@ -848,7 +848,8 @@ fn check(
                 format!("expected non-empty string next in {body}"),
             ),
             "nextIsNull" => fault(
-                body.as_object().is_some_and(|m| m.get("next") == Some(&Value::Null)),
+                body.as_object()
+                    .is_some_and(|m| m.get("next") == Some(&Value::Null)),
                 format!("expected next=null in {body}"),
             ),
             "error" => fault(
@@ -939,7 +940,8 @@ fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
             (None, Some(b)) => Some(b.to_string()),
             _ => None,
         };
-        let (status, resp_headers, text) = send(&server.addr, method, &path, &headers, body.as_deref());
+        let (status, resp_headers, text) =
+            send(&server.addr, method, &path, &headers, body.as_deref());
         for f in check(status, &resp_headers, &text, &r["expect"]) {
             faults.push(format!("{name} {id} {method} {path}: {f}"));
         }

@@ -1489,6 +1489,31 @@ fn where_keyset(
     if keys.len() != values.len() {
         return Err(bad("after", "marker length does not match sort keys"));
     }
+    let mut has_leading_bound = false;
+    if keys.len() > 1 {
+        let first_key = &keys[0];
+        let first_val = &values[0];
+        let fc = *table.column(&first_key.field)?;
+        let fcol = quote(fc.column);
+        if first_val.is_null() {
+            if !first_key.descending {
+                sql.push(&format!("({fcol} IS NULL AND "));
+                has_leading_bound = true;
+            }
+        } else if first_key.descending {
+            let b = scalar_bind(sql.engine, &first_key.field, fc.kind, first_val)?;
+            sql.push(&format!("({fcol} <= "));
+            sql.param(b, &fc);
+            sql.push(" AND ");
+            has_leading_bound = true;
+        } else if table.key == Some(first_key.field.as_str()) {
+            let b = scalar_bind(sql.engine, &first_key.field, fc.kind, first_val)?;
+            sql.push(&format!("({fcol} >= "));
+            sql.param(b, &fc);
+            sql.push(" AND ");
+            has_leading_bound = true;
+        }
+    }
     let mut branch_count = 0usize;
     sql.push("(");
     for (i, (key, val)) in keys.iter().zip(values.iter()).enumerate() {
@@ -1543,6 +1568,9 @@ fn where_keyset(
         sql.push("1 = 0");
     }
     sql.push(")");
+    if has_leading_bound {
+        sql.push(")");
+    }
     Ok(())
 }
 

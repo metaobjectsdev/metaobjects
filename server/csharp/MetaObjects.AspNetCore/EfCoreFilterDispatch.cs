@@ -576,24 +576,52 @@ public static class EfCoreFilterDispatch
         Expression predicate = disjuncts.Count == 0
             ? Expression.Constant(false)
             : disjuncts.Aggregate(Expression.OrElse);
+        if (disjuncts.Count > 0 && effectiveSort.Count > 1)
+        {
+            var p0 = props[0];
+            var m0 = Expression.Property(x, p0);
+            bool desc0 = effectiveSort[0].Descending;
+            bool nonNull0 = nonNullFields.Contains(effectiveSort[0].Field)
+                || (p0.PropertyType.IsValueType && Nullable.GetUnderlyingType(p0.PropertyType) is null);
+            Expression? bound = null;
+            if (coerced[0] is null)
+            {
+                if (!desc0) bound = Expression.Equal(Expression.Convert(m0, typeof(object)), NullObjectConstant);
+            }
+            else if (desc0)
+            {
+                bound = CompareKeysetValue(m0, p0.PropertyType, coerced[0]!, greater: false, orEqual: true);
+            }
+            else if (nonNull0)
+            {
+                bound = CompareKeysetValue(m0, p0.PropertyType, coerced[0]!, greater: true, orEqual: true);
+            }
+            if (bound is not null) predicate = Expression.AndAlso(bound, predicate);
+        }
         result = source.Where(Expression.Lambda<Func<T, bool>>(predicate, x));
         return true;
     }
 
-    private static Expression CompareKeysetValue(Expression member, Type memberType, object coercedValue, bool greater)
+    private static Expression CompareKeysetValue(Expression member, Type memberType, object coercedValue, bool greater, bool orEqual = false)
     {
         var underlying = Nullable.GetUnderlyingType(memberType) ?? memberType;
         if (underlying == typeof(string))
         {
             var param = ParamExpression(typeof(string), coercedValue);
             var call = Expression.Call(StringCompareMethod, member, param);
-            return greater ? Expression.GreaterThan(call, ZeroInt) : Expression.LessThan(call, ZeroInt);
+            return greater
+                ? (orEqual ? Expression.GreaterThanOrEqual(call, ZeroInt) : Expression.GreaterThan(call, ZeroInt))
+                : (orEqual ? Expression.LessThanOrEqual(call, ZeroInt) : Expression.LessThan(call, ZeroInt));
         }
         if (underlying == typeof(bool))
         {
             bool b = (bool)coercedValue;
             if (greater)
+            {
+                if (orEqual) return b ? Expression.Equal(member, ParamExpression(memberType, true)) : Expression.Constant(true);
                 return b ? Expression.Constant(false) : Expression.Equal(member, ParamExpression(memberType, true));
+            }
+            if (orEqual) return b ? Expression.Constant(true) : Expression.Equal(member, ParamExpression(memberType, false));
             return b ? Expression.Equal(member, ParamExpression(memberType, false)) : Expression.Constant(false);
         }
         if (underlying == typeof(Guid))
@@ -604,11 +632,15 @@ public static class EfCoreFilterDispatch
                 var hasValue = Expression.Property(member, "HasValue");
                 var valExpr = Expression.Property(member, "Value");
                 var call = Expression.Call(valExpr, GuidCompareToMethod, param);
-                var cmp = greater ? Expression.GreaterThan(call, ZeroInt) : Expression.LessThan(call, ZeroInt);
+                var cmp = greater
+                    ? (orEqual ? Expression.GreaterThanOrEqual(call, ZeroInt) : Expression.GreaterThan(call, ZeroInt))
+                    : (orEqual ? Expression.LessThanOrEqual(call, ZeroInt) : Expression.LessThan(call, ZeroInt));
                 return Expression.AndAlso(hasValue, cmp);
             }
             var callNonNull = Expression.Call(member, GuidCompareToMethod, param);
-            return greater ? Expression.GreaterThan(callNonNull, ZeroInt) : Expression.LessThan(callNonNull, ZeroInt);
+            return greater
+                ? (orEqual ? Expression.GreaterThanOrEqual(callNonNull, ZeroInt) : Expression.GreaterThan(callNonNull, ZeroInt))
+                : (orEqual ? Expression.LessThanOrEqual(callNonNull, ZeroInt) : Expression.LessThan(callNonNull, ZeroInt));
         }
         if (underlying.IsEnum)
         {
@@ -618,12 +650,15 @@ public static class EfCoreFilterDispatch
             foreach (var name in Enum.GetNames(underlying))
             {
                 int cmp = string.CompareOrdinal(name, targetName);
-                if (greater ? cmp > 0 : cmp < 0) matched.Add(Enum.Parse(underlying, name, ignoreCase: false));
+                bool ok = greater ? (orEqual ? cmp >= 0 : cmp > 0) : (orEqual ? cmp <= 0 : cmp < 0);
+                if (ok) matched.Add(Enum.Parse(underlying, name, ignoreCase: false));
             }
             if (matched.Count == 0) return Expression.Constant(false);
             return Expression.Call(helpers.MakeListParam(matched), helpers.ListContains, member);
         }
         var p = ParamExpression(memberType, coercedValue);
-        return greater ? Expression.GreaterThan(member, p) : Expression.LessThan(member, p);
+        return greater
+            ? (orEqual ? Expression.GreaterThanOrEqual(member, p) : Expression.GreaterThan(member, p))
+            : (orEqual ? Expression.LessThanOrEqual(member, p) : Expression.LessThan(member, p));
     }
 }

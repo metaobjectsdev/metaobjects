@@ -87,7 +87,7 @@ private fun AuthLineKeysetOp(field: String, op: String, value: Any): Op<Boolean>
         when (field) {
             "id" -> {
                 val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
-                when (op) { "eq" -> AuthLineTable.id eq v; "gt" -> AuthLineTable.id greater v; "lt" -> AuthLineTable.id less v; else -> error(op) }
+                when (op) { "eq" -> AuthLineTable.id eq v; "gt" -> AuthLineTable.id greater v; "gte" -> AuthLineTable.id greaterEq v; "lt" -> AuthLineTable.id less v; "lte" -> AuthLineTable.id lessEq v; else -> error(op) }
             }
             else -> throw IllegalArgumentException("AuthLine: unknown sort key: " + field)
         }

@@ -138,15 +138,15 @@ private fun AuthKeysetOp(field: String, op: String, value: Any): Op<Boolean> {
         when (field) {
             "id" -> {
                 val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
-                when (op) { "eq" -> AuthTable.id eq v; "gt" -> AuthTable.id greater v; "lt" -> AuthTable.id less v; else -> error(op) }
+                when (op) { "eq" -> AuthTable.id eq v; "gt" -> AuthTable.id greater v; "gte" -> AuthTable.id greaterEq v; "lt" -> AuthTable.id less v; "lte" -> AuthTable.id lessEq v; else -> error(op) }
             }
             "type" -> {
                 val v = value as String
-                when (op) { "eq" -> AuthTable.type.castTo<String>(TextColumnType()) eq v; "gt" -> AuthTable.type.castTo<String>(TextColumnType()) greater v; "lt" -> AuthTable.type.castTo<String>(TextColumnType()) less v; else -> error(op) }
+                when (op) { "eq" -> AuthTable.type.castTo<String>(TextColumnType()) eq v; "gt" -> AuthTable.type.castTo<String>(TextColumnType()) greater v; "gte" -> AuthTable.type.castTo<String>(TextColumnType()) greaterEq v; "lt" -> AuthTable.type.castTo<String>(TextColumnType()) less v; "lte" -> AuthTable.type.castTo<String>(TextColumnType()) lessEq v; else -> error(op) }
             }
             "reference" -> {
                 val v = value as String
-                when (op) { "eq" -> AuthTable.reference eq v; "gt" -> AuthTable.reference greater v; "lt" -> AuthTable.reference less v; else -> error(op) }
+                when (op) { "eq" -> AuthTable.reference eq v; "gt" -> AuthTable.reference greater v; "gte" -> AuthTable.reference greaterEq v; "lt" -> AuthTable.reference less v; "lte" -> AuthTable.reference lessEq v; else -> error(op) }
             }
             else -> throw IllegalArgumentException("Auth: unknown sort key: " + field)
         }

@@ -69,6 +69,7 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
                                           Map<String, Function<Object, Object>> stored,
                                           java.util.Set<String> nonNullFields,
                                           List<Object> params) {
+        int start = params.size();
         List<String> disjuncts = new ArrayList<>();
         for (int i = 0; i < sort.size(); i++) {
             ListQuery.Sort key = sort.get(i);
@@ -108,7 +109,26 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
             }
             disjuncts.add("(" + String.join(" AND ", parts) + ")");
         }
-        return disjuncts.isEmpty() ? "FALSE" : "(" + String.join(" OR ", disjuncts) + ")";
+        if (disjuncts.isEmpty()) return "FALSE";
+        String body = "(" + String.join(" OR ", disjuncts) + ")";
+        if (sort.size() > 1) {
+            ListQuery.Sort first = sort.get(0);
+            boolean firstDesc = ListQuery.DESC.equals(first.order());
+            Object firstVal = values.get(0);
+            String firstCol = column(columns, first.field());
+            if (firstVal == null) {
+                if (!firstDesc) {
+                    return "(" + firstCol + " IS NULL AND " + body + ")";
+                }
+            } else if (firstDesc) {
+                params.add(start, stored.getOrDefault(first.field(), Function.identity()).apply(firstVal));
+                return "(" + firstCol + " <= ? AND " + body + ")";
+            } else if (nonNullFields != null && nonNullFields.contains(first.field())) {
+                params.add(start, stored.getOrDefault(first.field(), Function.identity()).apply(firstVal));
+                return "(" + firstCol + " >= ? AND " + body + ")";
+            }
+        }
+        return body;
     }
 
     /**

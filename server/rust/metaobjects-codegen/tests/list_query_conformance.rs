@@ -120,7 +120,10 @@ fn neutral(q: &ListQuery) -> Value {
     if !q.sorts.is_empty() {
         let first = &q.sorts[0];
         let order = if first.descending { "desc" } else { "asc" };
-        out.insert("sort".into(), json!({ "field": first.field, "order": order }));
+        out.insert(
+            "sort".into(),
+            json!({ "field": first.field, "order": order }),
+        );
         if q.sorts.len() > 1 {
             let then_by: Vec<Value> = q.sorts[1..]
                 .iter()

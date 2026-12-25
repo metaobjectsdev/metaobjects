@@ -260,12 +260,33 @@ fn list_export_columns_uses_datagrid_columns_and_excludes_credentials() {
     let p = project("routes-export-cols", model);
     gen_run(&p).unwrap_or_else(|e| panic!("gen failed: {e}"));
     let item = p.read("generated/exp_http/src/item.rs");
-    assert!(item.contains("name: \"name\""), "grid column included:\n{item}");
-    assert!(item.contains("name: \"stock\""), "grid column included:\n{item}");
-    assert!(!item.contains("name: \"id\""), "non-grid column omitted when dataGrid declares columns:\n{item}");
-    assert!(!item.contains("name: \"apiKey\""), "@secret column never exported:\n{item}");
-    assert!(!item.contains("name: \"password\""), "view.password column never exported:\n{item}");
+    assert!(
+        item.contains("name: \"name\""),
+        "grid column included:\n{item}"
+    );
+    assert!(
+        item.contains("name: \"stock\""),
+        "grid column included:\n{item}"
+    );
+    assert!(
+        !item.contains("name: \"id\""),
+        "non-grid column omitted when dataGrid declares columns:\n{item}"
+    );
+    assert!(
+        !item.contains("name: \"apiKey\""),
+        "@secret column never exported:\n{item}"
+    );
+    assert!(
+        !item.contains("name: \"password\""),
+        "view.password column never exported:\n{item}"
+    );
     let note = p.read("generated/exp_http/src/note.rs");
-    assert!(note.contains("name: \"id\"") && note.contains("name: \"body\""), "fallback includes non-secret fields:\n{note}");
-    assert!(!note.contains("name: \"token\""), "@secret column never exported in fallback:\n{note}");
+    assert!(
+        note.contains("name: \"id\"") && note.contains("name: \"body\""),
+        "fallback includes non-secret fields:\n{note}"
+    );
+    assert!(
+        !note.contains("name: \"token\""),
+        "@secret column never exported in fallback:\n{note}"
+    );
 }

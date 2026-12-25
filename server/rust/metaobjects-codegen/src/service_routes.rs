@@ -668,7 +668,9 @@ pub fn entity_file(r: &RoutesPackage, e: &RoutesEntity) -> String {
     let segment = e.path.rsplit('/').next().unwrap_or(&e.path);
     items.push(
         item(|w| {
-            w.line(format!("/// CSV export columns for `GET /{path}?format=csv`."));
+            w.line(format!(
+                "/// CSV export columns for `GET /{path}?format=csv`."
+            ));
             w.assign(
                 "pub static EXPORT: CsvSpec =",
                 padded(

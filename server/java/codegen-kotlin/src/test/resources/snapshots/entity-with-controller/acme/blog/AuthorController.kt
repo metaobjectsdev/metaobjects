@@ -87,11 +87,11 @@ private fun AuthorKeysetOp(field: String, op: String, value: Any): Op<Boolean> {
         when (field) {
             "id" -> {
                 val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
-                when (op) { "eq" -> AuthorTable.id eq v; "gt" -> AuthorTable.id greater v; "lt" -> AuthorTable.id less v; else -> error(op) }
+                when (op) { "eq" -> AuthorTable.id eq v; "gt" -> AuthorTable.id greater v; "gte" -> AuthorTable.id greaterEq v; "lt" -> AuthorTable.id less v; "lte" -> AuthorTable.id lessEq v; else -> error(op) }
             }
             "name" -> {
                 val v = value as String
-                when (op) { "eq" -> AuthorTable.name eq v; "gt" -> AuthorTable.name greater v; "lt" -> AuthorTable.name less v; else -> error(op) }
+                when (op) { "eq" -> AuthorTable.name eq v; "gt" -> AuthorTable.name greater v; "gte" -> AuthorTable.name greaterEq v; "lt" -> AuthorTable.name less v; "lte" -> AuthorTable.name lessEq v; else -> error(op) }
             }
             else -> throw IllegalArgumentException("Author: unknown sort key: " + field)
         }
