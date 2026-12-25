@@ -17,7 +17,7 @@ migration tool can apply it (EF Core Migrations, Flyway, Liquibase, Alembic, sql
 `meta migrate` is the reference migration helper, one option
 ([ADR-0015](../../spec/decisions/ADR-0015-single-shared-migrate-engine.md)). A .NET, Java, Kotlin or Python
 team generates code with its own build tool (`dotnet meta`, `mvn metaobjects:*`,
-`metaobjects`), but `meta schema`, `meta migrate`, `meta migrate apply-pending`, `meta verify --db` and
+`metaobjects`), but `meta schema`, `meta migrate`, `meta migrate apply-pending`, `meta migrate status`, `meta verify --db` and
 `meta verify --replay` exist only in the Node CLI. So does `meta deps sync`, and so does
 `meta agent-docs`, which writes the agent instructions. Install it per project with
 `npm i -D @metaobjectsdev/cli` and run it as `npx meta`. Node is needed on the machine that

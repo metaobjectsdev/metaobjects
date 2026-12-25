@@ -102,6 +102,16 @@ describe("migrate --migration-format flyway — detect-and-refuse", () => {
     expect(stderr).toContain("apply-pending is not supported with --migration-format flyway");
   });
 
+  test("status is refused, pointing at flyway validate", async () => {
+    const root = await project('[{"field.string":{"name":"ref"}}]');
+    const { code, stderr } = await captureStderr(() => run([
+      "migrate", "status", "--cwd", root, "--dialect", "sqlite", "--migration-format", "flyway",
+    ]));
+    expect(code).toBe(2);
+    expect(stderr).toContain("migrate status is not supported with --migration-format flyway");
+    expect(stderr).toContain("flyway validate");
+  });
+
   test("--rollback is refused, pointing at flyway undo", async () => {
     const root = await project('[{"field.string":{"name":"ref"}}]');
     const { code, stderr } = await captureStderr(() => run([
