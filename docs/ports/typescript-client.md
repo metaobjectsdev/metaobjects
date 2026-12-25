@@ -505,11 +505,13 @@ whatever it is named (or unnamed), so existing models need no edit. A `name` is
 also how a view is ADDRESSED by `extends` (`Customer.priceCents.display`), and a
 lone view keeps working as both.
 
-**Declaring several views and naming none for a surface fails `meta gen`**, naming
-the field, the views it found and the surface it wanted. That is deliberate: with
-several views the generator has no basis to choose, and picking the first one
-declared is the defect this replaced — reordering two lines of JSON silently moved
-the dropdown to the grid and degraded the form to an `<input>`.
+**Declaring several views and naming none for a surface fails `meta gen` only when at
+least one view is unnamed**, naming the field, the views it found and the surface it
+wanted. An unnamed view leaves the generator no basis to choose. When every view is
+named (such as `plain` and `link` on an abstract base's `id`), the first declared view
+applies to the surface. A misspelled surface name next to a correct one (for example
+`forms` beside `grid`) is therefore not an error: it passes silently, and declaration
+order decides the form control. Surface names are `form`, `grid` and `record`.
 
 An owned generator (`meta eject`, see
 [own-your-codegen.md](../features/own-your-codegen.md)) that renders a surface of its

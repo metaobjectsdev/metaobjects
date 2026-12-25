@@ -1,10 +1,18 @@
-import type { MetaObject } from "@metaobjectsdev/metadata";
-import { perEntity, type Generator, type GeneratorFactory, entityOutputPath, servesClientTier, isTphSubtype,
+import { type MetaObject } from "@metaobjectsdev/metadata";
+import {
+  perEntity,
+  type Generator,
+  type GeneratorFactory,
+  entityOutputPath,
+  servesClientTier,
+  isTphSubtype,
   withClientDirective,
   effectivePackage,
+  VIEW_CONTEXT_GRID,
+  warnMissingAppOwnedViewDrawings,
 } from "@metaobjectsdev/codegen-ts";
 import { hasDataGridLayout, warnMissingDataGridLayout } from "./data-grid-gate.js";
-import { renderColumnsFile } from "./templates/columns-file.js";
+import { gridViewSubTypes, renderColumnsFile } from "./templates/columns-file.js";
 
 export interface TanstackGridOpts {
   filter?: (entity: MetaObject) => boolean;
@@ -33,6 +41,11 @@ export interface TanstackGridOpts {
    * specifier is relative to the output root.
    */
   componentMap?: string;
+  /**
+   * The app's shared screens module (`defineScreens({ draw, ... })`, exporting `screens`),
+   * or `true` to rely on `<ScreensProvider>` / `draw` prop without importing a module.
+   */
+  screens?: string | boolean;
 }
 
 /**
@@ -71,7 +84,10 @@ export const tanstackGrid = function tanstackGrid(opts?: TanstackGridOpts): Gene
     return {
       path: entityOutputPath(ctx.renderContext.outputLayout, effectivePackage(entity), `${entity.name}.columns.tsx`),
       content: withClientDirective(
-        renderColumnsFile(entity, ctx.renderContext, { componentMap: opts?.componentMap }),
+        renderColumnsFile(entity, ctx.renderContext, {
+          componentMap: opts?.componentMap,
+          screens: opts?.screens,
+        }),
         ctx.renderContext.clientDirective,
       ),
     };
@@ -85,6 +101,12 @@ export const tanstackGrid = function tanstackGrid(opts?: TanstackGridOpts): Gene
     filter: (e: MetaObject) => passesOtherGates(e) && hasDataGridLayout(e),
     generate: async (ctx) => {
       warnMissingDataGridLayout(ctx, passesOtherGates, "<Entity>.columns.tsx");
+      const appViews = new Set<string>();
+      for (const entity of ctx.entities) {
+        if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;
+        for (const subType of gridViewSubTypes(entity, ctx.loadedRoot)) appViews.add(subType);
+      }
+      warnMissingAppOwnedViewDrawings(ctx, appViews, VIEW_CONTEXT_GRID, opts?.screens);
       return emit(ctx);
     },
   };

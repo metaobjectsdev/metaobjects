@@ -235,6 +235,23 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo): Gr
   return grids;
 }
 
+/** The polymorphic-grid context of a TPH discriminator base, else undefined. */
+function tphGridInfo(entity: MetaObject, root: MetaRoot): TphGridInfo | undefined {
+  if (!isTphDiscriminatorBase(entity, root)) return undefined;
+  return {
+    // ADR-0039: own — @discriminator is read own to identify the TPH base level
+    // (this entity is the base, guarded by isTphDiscriminatorBase above).
+    discField: (entity.ownAttr(OBJECT_ATTR_DISCRIMINATOR) as string) ?? "",
+    subtypeFields: collectTphSubtypeFields(entity, root),
+  };
+}
+
+/** The view subtypes the grids of `entity` render, one per column. */
+export function gridViewSubTypes(entity: MetaObject, root: MetaRoot): string[] {
+  return extractGrids(entity, root, tphGridInfo(entity, root))
+    .flatMap((grid) => grid.columns.map((col) => col.viewKind));
+}
+
 /** One column definition: `{ id, accessorKey, header, meta: { view, ... } }`. */
 function columnDef(col: ColumnSpec): Props {
   const meta = props().set("view", str(col.viewKind));
@@ -256,6 +273,13 @@ export interface ColumnsFileRenderOpts {
    * `DataGrid`. A relative specifier is relative to the output root, like `dbImport`.
    */
   componentMap?: string | undefined;
+  /**
+   * The application's shared screens module (`defineScreens({ draw, ... })`, exporting
+   * `screens`), or `true` to rely on `<ScreensProvider>` / `draw` prop without importing a
+   * module. When a module specifier is given, each grid gets a `<Entity><Grid>DataGrid`
+   * component that forwards `screens.draw`.
+   */
+  screens?: string | boolean | undefined;
 }
 
 /** The grid columns module for `entity`, as a file. */
@@ -272,15 +296,7 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
   // FR-017: a TPH discriminator base emits a polymorphic grid typed against the
   // raw single-table row (<Base>Row — all columns, subtype-only nullable),
   // NOT the discriminated union (whose members lack the other subtypes' fields).
-  const tphBase = isTphDiscriminatorBase(entity, ctx.loadedRoot);
-  const tph: TphGridInfo | undefined = tphBase
-    ? {
-        // ADR-0039: own — @discriminator is read own to identify the TPH base level
-        // (this entity is the base, guarded by isTphDiscriminatorBase above).
-        discField: (entity.ownAttr(OBJECT_ATTR_DISCRIMINATOR) as string) ?? "",
-        subtypeFields: collectTphSubtypeFields(entity, ctx.loadedRoot),
-      }
-    : undefined;
+  const tph = tphGridInfo(entity, ctx.loadedRoot);
   const grids      = extractGrids(entity, ctx.loadedRoot, tph);
 
   w.header(
@@ -300,13 +316,16 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
   // TPH base: <Base>Row is a distinct export (the all-columns row); import it
   // directly. Non-TPH: the entity type IS the row, imported under the Row alias.
   // <Entity>Filter is imported only by a grid that emits a filter const.
-  const row = tphBase
+  const row = tph
     ? w.useType(`${entityName}Row`, entityModule)
     : w.useType(entityName, entityModule, `${entityName}Row`);
   const columnDefType = w.useType("ColumnDef", "@tanstack/react-table");
   const ui = opts.componentMap === undefined
     ? undefined
     : w.use("components", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.componentMap, ctx.extStyle), "ui");
+  const appScreens = typeof opts.screens === "string"
+    ? w.use("screens", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.screens, ctx.extStyle), "appScreens")
+    : undefined;
 
   for (const grid of grids) {
     const gridConst = props()
@@ -329,14 +348,17 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       w.blank();
       w.line(`export const ${lcEntity}${capitalize(grid.name)}Filter: ${filterType} = `, json(grid.filter), ";");
     }
-    if (ui !== undefined) writeDataGridComponent(w, entityName, lcEntity, grid.name, row, columnDefType, ui);
+    if (ui !== undefined || appScreens !== undefined) {
+      writeDataGridComponent(w, entityName, lcEntity, grid.name, row, columnDefType, ui, appScreens);
+    }
   }
 }
 
 /**
- * The grid through the app's component map: the catalog `DataGrid` with this grid's
- * columns and config applied, taking the rest (the generated grid hook's result, a row
- * click) as props. `const grid = useXDefaultGrid(); <XDefaultDataGrid {...grid} />`.
+ * The grid through the app's component map (or `defaultDataGrid` when `screens` is
+ * configured without a map): the catalog `DataGrid` with this grid's columns and config
+ * applied, taking the rest (the generated grid hook's result, a row click) as props.
+ * `const grid = useXDefaultGrid(); <XDefaultDataGrid {...grid} />`.
  */
 function writeDataGridComponent(
   w: TsWriter,
@@ -345,17 +367,38 @@ function writeDataGridComponent(
   gridName: string,
   row: string,
   columnDefType: string,
-  ui: string,
+  ui: string | undefined,
+  appScreens: string | undefined,
 ): void {
   const cap = capitalize(gridName);
   const propsType = w.useType("UiDataGridProps", "@metaobjectsdev/runtime-web");
   const reactNode = w.useType("ReactNode", "react");
   const reactElement = w.useType("ReactElement", "react");
+  const gridTag = ui !== undefined
+    ? `${ui}.DataGrid`
+    : w.use("defaultDataGrid", "@metaobjectsdev/tanstack", "DefaultDataGrid");
+  const drawType = appScreens === undefined
+    ? undefined
+    : `${w.useType("ScreenDraw", "@metaobjectsdev/runtime-web")}<string, ${w.useType("DrawRenderer", "@metaobjectsdev/runtime-web")}<any, ${reactNode}>> | undefined`;
+  const useOptionalScreens = appScreens === undefined
+    ? undefined
+    : w.use("useOptionalScreens", "@metaobjectsdev/tanstack");
   w.blank();
-  w.doc(`The ${gridName} grid of ${entityName}, rendered by the component map's \`DataGrid\`.`);
+  w.doc(`The ${gridName} grid of ${entityName}, rendered by ${ui !== undefined ? "the component map's `DataGrid`" : "`defaultDataGrid`"}.`);
   w.block(
     `export function ${entityName}${cap}DataGrid(props: Omit<${propsType}<${row}, ${columnDefType}<${row}>, ${reactNode}>, "columns" | "grid">): ${reactElement} {`,
-    () => w.line(`return <${ui}.DataGrid {...props} columns={${lcEntity}${cap}Columns} grid={${lcEntity}${cap}Grid} />;`),
+    () => {
+      if (useOptionalScreens !== undefined && drawType !== undefined) {
+        w.line(`const screens = ${useOptionalScreens}();`);
+        w.line(`const draw = props.draw ?? (screens?.draw as ${drawType}) ?? (${appScreens}.draw as ${drawType});`);
+      }
+      const drawAttr = appScreens === undefined ? "" : " draw={draw}";
+      if (ui !== undefined) {
+        w.line(`return <${gridTag} {...props} columns={${lcEntity}${cap}Columns} grid={${lcEntity}${cap}Grid}${drawAttr} />;`);
+        return;
+      }
+      w.line(`return <${gridTag} {...(props as unknown as ${propsType}<object, unknown, ${reactNode}>)} columns={${lcEntity}${cap}Columns} grid={${lcEntity}${cap}Grid}${drawAttr} /> as ${reactElement};`);
+    },
   );
 }
 

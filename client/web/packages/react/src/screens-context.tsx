@@ -7,6 +7,7 @@
 import { createContext, useContext, type ReactElement, type ReactNode } from "react";
 import {
   scopeOpen,
+  sharedScreensContext,
   type OpenFn,
   type OpensMap,
   type ScopedOpen,
@@ -15,7 +16,7 @@ import {
   type UseOpenHook,
 } from "@metaobjectsdev/runtime-web";
 
-const ScreensContext = createContext<ScreensConfig<any> | null>(null);
+const ScreensContext = sharedScreensContext(() => createContext<ScreensConfig<any> | null>(null));
 
 export interface ScreensProviderProps<M extends ScreenModelSpec = ScreenModelSpec> {
   readonly screens: ScreensConfig<M>;
@@ -36,6 +37,11 @@ export function useScreens<M extends ScreenModelSpec = ScreenModelSpec>(): Scree
     throw new Error("useScreens() requires a <ScreensProvider> ancestor.");
   }
   return ctx as ScreensConfig<M>;
+}
+
+/** Read the nearest `ScreensProvider` value, or `undefined` when none is mounted. */
+export function useOptionalScreens<M extends ScreenModelSpec = ScreenModelSpec>(): ScreensConfig<M> | undefined {
+  return (useContext(ScreensContext) ?? undefined) as ScreensConfig<M> | undefined;
 }
 
 /**

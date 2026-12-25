@@ -9,7 +9,15 @@
 import { describe, test, expect } from "bun:test";
 import type { MetaField } from "@metaobjectsdev/metadata";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
-import { viewForContext, VIEW_CONTEXT_FORM, VIEW_CONTEXT_GRID } from "../src/view-context.js";
+import {
+  viewForContext,
+  VIEW_CONTEXT_FORM,
+  VIEW_CONTEXT_GRID,
+  VIEW_CONTEXT_RECORD,
+  isAppOwnedView,
+  inspectScreensDrawCoverage,
+  warnMissingAppOwnedViewDrawings,
+} from "../src/view-context.js";
 
 async function fieldWithViews(views: unknown[]): Promise<MetaField> {
   const json = JSON.stringify({
@@ -90,5 +98,85 @@ describe("viewForContext — several views select by name", () => {
     expect(message).toContain('view.text name="compact"');
     expect(message).toContain("view.textarea (no name)");
     expect(message).toContain('Name one of them "grid"');
+  });
+
+  test("several explicitly named non-surface views (e.g. plain and link) select the first declared view", async () => {
+    const f = await fieldWithViews([
+      { "view.text": { name: "plain" } },
+      { "view.hotlink": { name: "link" } },
+    ]);
+    expect(viewForContext(f, VIEW_CONTEXT_FORM)?.subType).toBe("text");
+    expect(viewForContext(f, VIEW_CONTEXT_GRID)?.subType).toBe("text");
+    expect(viewForContext(f, VIEW_CONTEXT_RECORD)?.subType).toBe("text");
+  });
+});
+
+describe("app-owned view classification and draw coverage warnings", () => {
+  test("isAppOwnedView distinguishes core view subtypes from app-owned view names", () => {
+    expect(isAppOwnedView("text")).toBe(false);
+    expect(isAppOwnedView("hotlink")).toBe(false);
+    expect(isAppOwnedView("image")).toBe(false);
+    expect(isAppOwnedView("badge")).toBe(true);
+    expect(isAppOwnedView("mapPin")).toBe(true);
+  });
+
+  test("inspectScreensDrawCoverage detects single-function and per-surface draw entries", () => {
+    const cov = inspectScreensDrawCoverage(`
+      export const screens = defineScreens<ScreensModel>({
+        fetcher,
+        draw: {
+          badge: (v) => <span>{v}</span>,
+          mapPin: { cell: PinCell, record: PinRecord, form: undefined },
+          unset: undefined,
+        },
+      });
+    `);
+    expect(cov.kind).toBe("literal");
+    if (cov.kind === "literal") {
+      expect([...(cov.surfacesByKey.get("badge") ?? [])].sort()).toEqual(["form", "grid", "record"]);
+      expect([...(cov.surfacesByKey.get("mapPin") ?? [])].sort()).toEqual(["grid", "record"]);
+      expect(cov.surfacesByKey.has("unset")).toBe(false);
+    }
+  });
+
+  test("inspectScreensDrawCoverage reads arrow types in type arguments and apostrophes in JSX text", () => {
+    const cov = inspectScreensDrawCoverage(`
+      export const screens = defineScreens<Model<{ load: () => Promise<void> }>>({
+        draw: {
+          badge: (v) => <span>It's {v}</span>,
+          mapPin: PinDrawing,
+        },
+      });
+    `);
+    expect(cov.kind).toBe("literal");
+    if (cov.kind === "literal") {
+      expect([...cov.surfacesByKey.keys()].sort()).toEqual(["badge", "mapPin"]);
+    }
+  });
+
+  test("inspectScreensDrawCoverage reports dynamic when a spread, computed key or method may add a drawing", () => {
+    for (const config of [
+      "{ ...shared }",
+      "{ draw: { ...baseDraw, badge: Badge } }",
+      "{ draw: { [PIN]: PinDrawing } }",
+      "{ draw: { badge(v) { return v; } } }",
+    ]) {
+      expect(inspectScreensDrawCoverage(`defineScreens(${config});`).kind).toBe("dynamic");
+    }
+    const cov = inspectScreensDrawCoverage("defineScreens({ draw: { badge: { ...all } } });");
+    expect(cov.kind === "literal" && cov.surfacesByKey.get("badge")?.size).toBe(3);
+  });
+
+  test("warnMissingAppOwnedViewDrawings warns once per app-owned view name", () => {
+    const warnings: string[] = [];
+    warnMissingAppOwnedViewDrawings(
+      { warn: (m) => warnings.push(m), config: { outDir: "/tmp" } as never },
+      ["badge", "badge", "text", "mapPin"],
+      VIEW_CONTEXT_FORM,
+      undefined,
+    );
+    expect(warnings.length).toBe(2);
+    expect(warnings[0]).toContain("view.badge");
+    expect(warnings[1]).toContain("view.mapPin");
   });
 });

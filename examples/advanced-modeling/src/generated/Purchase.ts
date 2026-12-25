@@ -10,6 +10,8 @@ import { programs } from "./Program";
 
 export const purchases = pgTable("purchases", {
   id: uuid("id").primaryKey().defaultRandom(),
+  createdAt: timestamp("created_at", { mode: "string", withTimezone: true }).$defaultFn(() => new Date().toISOString()),
+  updatedAt: timestamp("updated_at", { mode: "string", withTimezone: true }).$defaultFn(() => new Date().toISOString()),
   programId: uuid("program_id").notNull().references((): AnyPgColumn => programs.id),
   amountCents: bigint("amount_cents", { mode: "number" }),
   status: text("status", { enum: ["pending", "completed", "refunded"] as const }),
@@ -44,6 +46,8 @@ function utcIsoTimestamp(v: string): string {
 }
 
 export const PurchaseInsertSchema = z.object({
+  createdAt: z.string().optional().transform(() => new Date().toISOString()),
+  updatedAt: z.string().optional().transform(() => new Date().toISOString()),
   programId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid"),
   amountCents: z.number().int().optional(),
   status: z.enum(["pending", "completed", "refunded"]).optional(),
@@ -52,12 +56,15 @@ export const PurchaseInsertSchema = z.object({
 
 /** What a create of Purchase accepts: PurchaseInsertSchema, and an explicit null where the column may hold none. */
 export const PurchaseInsertWithNullsSchema = PurchaseInsertSchema.extend({
+  createdAt: z.string().optional().nullable().transform(() => new Date().toISOString()),
+  updatedAt: z.string().optional().nullable().transform(() => new Date().toISOString()),
   amountCents: PurchaseInsertSchema.shape.amountCents.nullable(),
   status: PurchaseInsertSchema.shape.status.nullable(),
   purchasedAt: PurchaseInsertSchema.shape.purchasedAt.nullable(),
 });
 
 export const PurchaseUpdateSchema = z.object({
+  updatedAt: z.string().optional().transform(() => new Date().toISOString()),
   programId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid").optional(),
   amountCents: z.number().int().optional().nullable(),
   status: z.enum(["pending", "completed", "refunded"]).optional().nullable(),
@@ -76,6 +83,34 @@ export type PurchaseCreate = z.input<typeof PurchaseInsertSchema>;
  * renamed/dropped field is a compile error at every `updatePurchase` call site.
  */
 export type PurchasePatch = z.input<typeof PurchaseUpdateSchema>;
+
+/**
+ * Insert-shape for import / restore / replication of Purchase: identical to
+ * PurchaseInsertSchema, but the @autoSet timestamp columns are written VERBATIM
+ * (no create-time now() stamp) so the caller's original values are preserved.
+ */
+export const PurchaseInsertPreservingSchema = z.object({
+  createdAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
+  updatedAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
+  programId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid"),
+  amountCents: z.number().int().optional(),
+  status: z.enum(["pending", "completed", "refunded"]).optional(),
+  purchasedAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
+});
+
+/**
+ * What `insertPreservingPurchase` accepts: PurchaseInsertPreservingSchema, and an explicit null where the column may hold none.
+ */
+export const PurchaseInsertPreservingWithNullsSchema = PurchaseInsertPreservingSchema.extend({
+  createdAt: PurchaseInsertPreservingSchema.shape.createdAt.nullable().transform((value) => value ?? undefined),
+  updatedAt: PurchaseInsertPreservingSchema.shape.updatedAt.nullable().transform((value) => value ?? undefined),
+  amountCents: PurchaseInsertPreservingSchema.shape.amountCents.nullable(),
+  status: PurchaseInsertPreservingSchema.shape.status.nullable(),
+  purchasedAt: PurchaseInsertPreservingSchema.shape.purchasedAt.nullable(),
+});
+
+/** Typed input of `insertPreservingPurchase` — PurchaseInsertPreservingSchema's pre-transform shape. */
+export type PurchaseCreatePreserving = z.input<typeof PurchaseInsertPreservingSchema>;
 
 /**
  * Metadata constants for Purchase.
@@ -109,6 +144,18 @@ export const Purchase = {
     view: "text",
     htmlType: "text",
   },
+  createdAt: {
+    name: "createdAt",
+    label: "Created At",
+    view: "date",
+    htmlType: "datetime-local",
+  },
+  updatedAt: {
+    name: "updatedAt",
+    label: "Updated At",
+    view: "date",
+    htmlType: "datetime-local",
+  },
   programId: {
     name: "programId",
     label: "Program Id",
@@ -126,7 +173,7 @@ export const Purchase = {
   status: {
     name: "status",
     label: "Status",
-    view: "dropdown",
+    view: "badge",
     options: ["pending", "completed", "refunded"] as const,
   },
   purchasedAt: {

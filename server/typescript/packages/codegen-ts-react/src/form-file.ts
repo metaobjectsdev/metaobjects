@@ -1,8 +1,17 @@
 import type { MetaObject } from "@metaobjectsdev/metadata";
-import { perEntity, type Generator, type GeneratorFactory, DEFAULT_OUTPUT_LAYOUT, entityOutputPath, hasGeneratedForm, withClientDirective,
+import {
+  perEntity,
+  type Generator,
+  type GeneratorFactory,
+  DEFAULT_OUTPUT_LAYOUT,
+  entityOutputPath,
+  hasGeneratedForm,
+  withClientDirective,
   effectivePackage,
+  VIEW_CONTEXT_FORM,
+  warnMissingAppOwnedViewDrawings,
 } from "@metaobjectsdev/codegen-ts";
-import { renderFormFile } from "./templates/form-file.js";
+import { formViewSubTypes, renderFormFile } from "./templates/form-file.js";
 
 export interface FormFileOpts {
   filter?: (entity: MetaObject) => boolean;
@@ -13,6 +22,12 @@ export interface FormFileOpts {
    * form is plain markup. A relative specifier is relative to the output root.
    */
   componentMap?: string;
+  /**
+   * The app's shared screens module (`defineScreens({ draw, ... })`, exporting `screens`),
+   * or `true` to read `draw` from `<ScreensProvider>` / the `draw` prop without importing a
+   * module. A relative specifier is relative to the output root.
+   */
+  screens?: string | boolean;
 }
 
 /**
@@ -25,6 +40,21 @@ export interface FormFileOpts {
  */
 export const formFile = function formFile(opts?: FormFileOpts): Generator {
   const userFilter = opts?.filter ?? (() => true);
+  const emit = perEntity((entity, ctx) => {
+    if (!ctx.renderContext) {
+      throw new Error("form-file: renderContext is required (provided by runGen)");
+    }
+    return {
+      path: entityOutputPath(ctx.config.outputLayout ?? DEFAULT_OUTPUT_LAYOUT, effectivePackage(entity), `${entity.name}.form.tsx`),
+      content: withClientDirective(
+        renderFormFile(entity, ctx.renderContext, {
+          componentMap: opts?.componentMap,
+          screens: opts?.screens,
+        }),
+        ctx.renderContext.clientDirective,
+      ),
+    };
+  });
   const generator: Generator = {
     name: "form-file",
     // Marks this generator as part of the CLIENT UI tier — the runner aggregates it
@@ -46,18 +76,15 @@ export const formFile = function formFile(opts?: FormFileOpts): Generator {
       // `servesWriteApi` there instead announced a form for every discriminator base.
       return userFilter(e) && hasGeneratedForm(e);
     },
-    generate: perEntity((entity, ctx) => {
-      if (!ctx.renderContext) {
-        throw new Error("form-file: renderContext is required (provided by runGen)");
+    generate: async (ctx) => {
+      const appViews = new Set<string>();
+      for (const entity of ctx.entities) {
+        if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;
+        for (const subType of formViewSubTypes(entity)) appViews.add(subType);
       }
-      return {
-        path: entityOutputPath(ctx.config.outputLayout ?? DEFAULT_OUTPUT_LAYOUT, effectivePackage(entity), `${entity.name}.form.tsx`),
-        content: withClientDirective(
-          renderFormFile(entity, ctx.renderContext, { componentMap: opts?.componentMap }),
-          ctx.renderContext.clientDirective,
-        ),
-      };
-    }),
+      warnMissingAppOwnedViewDrawings(ctx, appViews, VIEW_CONTEXT_FORM, opts?.screens);
+      return emit(ctx);
+    },
   };
   if (opts?.target) {
     generator.target = opts.target;

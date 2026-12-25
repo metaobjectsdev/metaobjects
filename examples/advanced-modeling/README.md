@@ -4,7 +4,7 @@
 `docs/superpowers/plans/2026-07-19-advanced-modeling-series-plan.md` and the
 design doc at `docs/superpowers/specs/2026-07-19-advanced-modeling-series-design.md`).
 A course/program publishing platform (package root `acme::learn`) that exercises
-four advanced metadata patterns **together, in one model** — the interaction
+five advanced metadata patterns **together, in one model** — the interaction
 between them is the thing the rest of the series teaches. This is the index
 Units 2–4 (developer deep-dives, agent-context decision rules, video scripts)
 all cite.
@@ -22,12 +22,12 @@ fraction of the upkeep.
 
 **The drift gate is a freshness + CLI-composition smoke check, not a
 correctness gate.** It proves the committed output still matches what
-`meta gen` produces right now, and that all four patterns still compose
+`meta gen` produces right now, and that all five patterns still compose
 through the real CLI path. It does **not** re-prove the patterns' *behavior*
 — that is owned by `fixtures/*-conformance/` and the codegen golden tests in
 `server/typescript/packages/codegen-ts/test/`. Do not describe it otherwise.
 
-## The four patterns, and where to find them
+## The five patterns, and where to find them
 
 | # | Pattern | Metadata | Generated output |
 |---|---|---|---|
@@ -35,9 +35,12 @@ through the real CLI path. It does **not** re-prove the patterns' *behavior*
 | 2 | **Entity views** (`view.*` control family) | `metaobjects/meta.catalog.yaml:25-93` — `Program`: `field.enum` (`:31-33`, → `<select>`), `view.textarea @rows` (`:40`), `field.currency` + `view.currency` (`:41-45`), `view.image` — all five attrs (`:53-58`) | `src/generated/Program.form.tsx` (select / `<textarea rows={6}>` / `<ImageUpload>` wrapped in `<Controller>`) |
 | 3 | **Value objects as jsonb columns** | `metaobjects/meta.catalog.yaml:80-92` — `Program.syllabus` (array-of-VO, `isArray: true` + `storage: jsonb`) and `Program.instructorProfile` (single VO); the VOs themselves in `metaobjects/meta.content.yaml:27-47` (`SyllabusSection`, `InstructorProfile` — pure `object.value`, ADR-0028: no identity, no source) | `src/generated/Program.ts` (`jsonb("syllabus").$type<SyllabusSection[]>()`, `jsonb("instructor_profile").$type<InstructorProfile>()`); `src/generated/Program.form.tsx` (a repeatable `useFieldArray` sub-form for `syllabus`, an embedded fieldset for `instructorProfile`) |
 | 4 | **Sourceless projections as LLM/document payloads** | `metaobjects/meta.prompts.yaml` — `ProgramDescriptionPayload` (a SOURCELESS `object.projection` projecting `Program`/`Author`/`Lesson` via `origin.passthrough`/`origin.aggregate`, no source — #210: assembly origins live on projections, and a template-level `payloadRef` may target a sourceless projection) + `template.output` | `src/generated/ProgramDescriptionPayload.ts` (the payload shape), `src/generated/ProgramDescriptionOutput.render.ts` (typed `render<Name>()` wrapper); the mustache text lives at `templates/learn/program-description.mustache`. No parser is generated — ADR-0052: a `template.output` renders OUTBOUND and reads no reply |
+| 5 | **Abstract `Tracked` base + app-owned view (`view.badge`) + shared `draw`** | `metaobjects/meta.screens.yaml` — abstract `Tracked` (`id` with views `plain` and `link`, plus `createdAt` / `updatedAt`), extended by `Purchase` (`meta.catalog.yaml`), with `view.badge` registered by `src/views-provider.ts` on `Purchase.status` and drawn once by `StatusBadge` in `src/screens.tsx` | `src/generated/screens-model.ts` (`AppViewKey = "badge"`, `ScreensModel`), `src/generated/Purchase.columns.tsx` (list), `src/generated/Purchase.form.tsx` (form), `src/generated/Purchase.record.tsx` (record) — all three read `draw.badge` |
+
+**Which `id` view draws (pattern 5):** `Tracked.id` declares both `plain` and `link`. Until view-group screens exist, generated screens draw the first declared view, `plain`, for `id` on every surface. Nothing here selects `link` yet. `metaobjects/meta.screens.yaml` does not author view groups yet. Once they land, `Purchase` is to declare `group: { name: list, views: [id, id.link, amountCents, status, purchasedAt] }` to render `id` twice (first with its `plain` view, then with `id.link`), and `Tracked` is to declare `group: { name: stamps, views: [createdAt, updatedAt] }` for its timestamps.
 
 `metaobjects/meta.catalog.yaml` also declares `Author` and `Purchase` — the
-minimal supporting entities the four patterns above need (an FK to join
+minimal supporting entities the patterns above need (an FK to join
 across for pattern 1; a transactional record with its own currency/enum
 fields, structurally independent of `Program`'s `relationship.composition`
 lessons). `metaobjects/meta.content.yaml` declares `Lesson` (the
