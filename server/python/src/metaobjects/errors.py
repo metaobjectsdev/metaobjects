@@ -222,11 +222,11 @@ class ErrorCode(str, Enum):
     ERR_INVALID_TEMPLATE = "ERR_INVALID_TEMPLATE"
     # A template.prompt's @payloadRef object reaches a credential field (@secret / view.password).
     ERR_PROMPT_PAYLOAD_CREDENTIAL = "ERR_PROMPT_PAYLOAD_CREDENTIAL"
-    # ADR-0075 — field groups (`group.members` / `member.field`).
-    ERR_GROUP_MEMBER_UNRESOLVED = "ERR_GROUP_MEMBER_UNRESOLVED"
+    # ADR-0075 — view groups (`group.views`).
+    ERR_GROUP_VIEW_UNRESOLVED = "ERR_GROUP_VIEW_UNRESOLVED"
+    ERR_GROUP_VIEW_AMBIGUOUS = "ERR_GROUP_VIEW_AMBIGUOUS"
     ERR_GROUP_EXTENDS_NOT_GROUP = "ERR_GROUP_EXTENDS_NOT_GROUP"
     ERR_GROUP_EXTENDS_CYCLE = "ERR_GROUP_EXTENDS_CYCLE"
-    ERR_GROUP_MEMBER_FORM_EXCLUDED = "ERR_GROUP_MEMBER_FORM_EXCLUDED"
     # Two fields of one stored object resolve to the same PHYSICAL column (snake_case
     # folds `userId` and `userID` together, or two fields share an @column).
     ERR_COLUMN_NAME_COLLISION = "ERR_COLUMN_NAME_COLLISION"

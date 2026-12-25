@@ -517,12 +517,17 @@
     {
       "id": "metaobjects-screens",
       "hasDescription": true,
-      "description": "Screens (ADR-0075): named, ordered field groups (`group.members`) and their field entries (`member.field`) on any `object.*`.",
+      "description": "Screens (ADR-0075): named, ordered view groups (`group.views`) on any `object.*`, and validators (`validator.*`) allowed under any `view.*`.",
       "hasOwns": true,
-      "owns": "`group.members`, `member.field`",
+      "owns": "`group.views`",
       "hasUniversal": false,
-      "hasContributes": false,
-      "contributes": []
+      "hasContributes": true,
+      "contributes": [
+        {
+          "typeSubType": "group.views",
+          "attrs": "`@views`"
+        }
+      ]
     },
     {
       "id": "metaobjects-systems-core",

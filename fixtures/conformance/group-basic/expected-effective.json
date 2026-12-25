@@ -1,14 +1,26 @@
 {
   "metadata.root": {
-    "package": "demo",
+    "package": "shop",
     "children": [
       {
         "object.entity": {
-          "name": "Client",
+          "name": "Order",
           "children": [
             {
-              "field.uuid": {
-                "name": "id"
+              "field.long": {
+                "name": "id",
+                "children": [
+                  {
+                    "view.text": {
+                      "name": "plain"
+                    }
+                  },
+                  {
+                    "view.hotlink": {
+                      "name": "link"
+                    }
+                  }
+                ]
               }
             },
             {
@@ -17,33 +29,53 @@
                 "@fields": [
                   "id"
                 ],
-                "@generation": "uuid"
+                "@generation": "increment"
               }
             },
             {
               "field.string": {
-                "name": "name"
+                "name": "orderNumber"
               }
             },
             {
               "field.string": {
-                "name": "site"
-              }
-            },
-            {
-              "group.members": {
-                "name": "create",
+                "name": "email",
                 "children": [
                   {
-                    "member.field": {
-                      "name": "name"
-                    }
-                  },
-                  {
-                    "member.field": {
-                      "name": "site"
+                    "view.text": {
+                      "name": "entry",
+                      "children": [
+                        {
+                          "validator.regex": {
+                            "name": "looksLikeEmail",
+                            "@pattern": "^[^@ ]+@[^@ ]+$"
+                          }
+                        }
+                      ]
                     }
                   }
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@description": "Shows id twice: as plain text and as a link.",
+                "@title": "Orders",
+                "@views": [
+                  "id",
+                  "id.link",
+                  "orderNumber",
+                  "email"
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "update",
+                "@views": [
+                  "orderNumber",
+                  "email.entry"
                 ]
               }
             }

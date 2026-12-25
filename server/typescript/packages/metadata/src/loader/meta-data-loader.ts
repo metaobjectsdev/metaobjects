@@ -797,7 +797,7 @@ export class MetaDataLoader {
       // cross-attribute validation.
       errors.push(...validateDiscriminator(root));
 
-      // ADR-0075 — field groups (`group.members` / `member.field`): extends target,
+      // ADR-0075 — view groups (`group.views`): extends target,
       // extends cycle, unresolved members, and @formExclude in create/update.
       errors.push(...validateGroups(root));
 

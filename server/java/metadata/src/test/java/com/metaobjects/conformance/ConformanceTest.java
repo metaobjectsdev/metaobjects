@@ -162,7 +162,7 @@ public class ConformanceTest {
             java.util.Map.entry("metaobjects-systems-core", List.of(
                 "systems-types"
             )),
-            // The screens vocabulary (ADR-0075: group.members / member.field).
+            // The screens vocabulary (ADR-0075: group.views and validators under view.*).
             java.util.Map.entry("metaobjects-screens", List.of(
                 "screens-types"
             )),

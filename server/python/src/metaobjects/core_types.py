@@ -1056,7 +1056,7 @@ core_providers: list[Provider] = [
     requirements_provider,
     # Systems (ADR-0070): organization, system, app, build, resource, role, grant, credential.
     systems_provider,
-    # Screens (ADR-0075): field groups (`group.members`) and field entries (`member.field`).
+    # Screens (ADR-0075): view groups (`group.views`) and validators under `view.*`.
     screens_provider,
 ]
 

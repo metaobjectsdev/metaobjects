@@ -22,14 +22,16 @@
               }
             },
             {
-              "group.members": {
+              "field.string": {
+                "name": "name"
+              }
+            },
+            {
+              "group.views": {
                 "name": "list",
-                "children": [
-                  {
-                    "member.field": {
-                      "name": "id"
-                    }
-                  }
+                "@views": [
+                  "id",
+                  "name"
                 ]
               }
             }
@@ -43,28 +45,15 @@
           "children": [
             {
               "field.string": {
-                "name": "name"
-              }
-            },
-            {
-              "field.string": {
                 "name": "site"
               }
             },
             {
-              "group.members": {
+              "group.views": {
                 "name": "list",
-                "children": [
-                  {
-                    "member.field": {
-                      "name": "name"
-                    }
-                  },
-                  {
-                    "member.field": {
-                      "name": "site"
-                    }
-                  }
+                "@views": [
+                  "id",
+                  "site"
                 ]
               }
             }

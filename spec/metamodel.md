@@ -13,7 +13,7 @@ The MetaObjects metamodel is built from 11 base types:
 - `relationship` — associations between objects (subtypes: `association`, `composition`, etc.)
 - `source` — storage backend (subtype: `rdb`, with `@kind`: `table` | `view` | `materializedView` | `storedProc` | `tableFunction`; read-only-ness is derived from `@kind`)
 - `origin` — field provenance (subtypes: `passthrough`, `aggregate`)
-- `group` / `member` (`metaobjects-screens`, ADR-0075) — named, ordered field groups on an `object.*` (`group.members`, default `group`) holding field entries (`member.field`, default `member`), composed with standard `extends`
+- `group` (`metaobjects-screens`, ADR-0075) — named, ordered view groups on an `object.*` (`group.views`, default `group`) with `@views` entries naming `field` or `field.view`, composed with standard `extends`; `metaobjects-screens` also admits `validator.*` under `view.*` (loaded and exported today; enforced by forms and routes in follow-up builds)
 
 Each type has subtype-specific child rules + attrs.
 

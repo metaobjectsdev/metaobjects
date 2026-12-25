@@ -26,7 +26,7 @@
               }
             },
             {
-              "group.members": {
+              "group.views": {
                 "name": "create",
                 "@add": [
                   "name"

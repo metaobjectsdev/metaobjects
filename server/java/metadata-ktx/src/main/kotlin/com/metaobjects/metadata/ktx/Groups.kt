@@ -1,25 +1,26 @@
 package com.metaobjects.metadata.ktx
 
 import com.metaobjects.MetaData
+import com.metaobjects.screens.GroupViewEntry
 import com.metaobjects.screens.MetaGroup
 import com.metaobjects.screens.MetaGroups
 
 /**
- * Idiomatic Kotlin helpers for field groups (`group.members` / `member.field`, ADR-0075).
+ * Idiomatic Kotlin helpers for view groups (`group.views`, ADR-0075).
  *
  * Delegates to [MetaGroups] so Java and Kotlin share the exact same resolving accessors and
- * section 3 defaults.
+ * section 3.3 defaults.
  */
 
-/** Return the ordered field names of group [name] on [obj], applying the ADR-0075 defaults. */
-fun groupMembers(obj: MetaData, name: String): List<String> = MetaGroups.groupMembers(obj, name)
+/** Return the ordered view entries of group [name] on [obj], applying the ADR-0075 defaults. */
+fun groupViews(obj: MetaData, name: String): List<GroupViewEntry> = MetaGroups.groupViews(obj, name)
 
-/** Return the ordered field names of group [name] on this object, applying the ADR-0075 defaults. */
-@JvmName("groupMembersExt")
-fun MetaData.groupMembers(name: String): List<String> = MetaGroups.groupMembers(this, name)
+/** Return the ordered view entries of group [name] on this object, applying the ADR-0075 defaults. */
+@JvmName("groupViewsExt")
+fun MetaData.groupViews(name: String): List<GroupViewEntry> = MetaGroups.groupViews(this, name)
 
-/** All effective `group.members` groups on this object, in effective order. */
+/** All effective `group.views` groups on this object, in effective order. */
 fun MetaData.groups(): List<MetaGroup> = MetaGroups.groups(this)
 
-/** Find an effective `group.members` group on this object by [name], or null. */
+/** Find an effective `group.views` group on this object by [name], or null. */
 fun MetaData.group(name: String): MetaGroup? = MetaGroups.group(this, name)

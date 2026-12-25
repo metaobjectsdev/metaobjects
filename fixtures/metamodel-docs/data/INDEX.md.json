@@ -286,9 +286,9 @@
       "page": "types/grant.md#grantstream"
     },
     {
-      "typeSubType": "group.members",
-      "description": "A named, ordered set of an object's members for one use: the fields a form collects, the fields a record shows, or the columns of a list.",
-      "page": "types/group.md#groupmembers"
+      "typeSubType": "group.views",
+      "description": "A named, ordered list of views for one use of an object: the columns of a list, the entries of a record, the inputs of a form, or the summary of a picker.",
+      "page": "types/group.md#groupviews"
     },
     {
       "typeSubType": "identity.primary",
@@ -334,11 +334,6 @@
       "typeSubType": "measure.ratio",
       "description": "A named quotient of two numeric measure.aggregate siblings (FR-044), lowered as numerator / NULLIF(denominator, 0) and typed decimal. A zero denominator yields null.",
       "page": "types/measure.md#measureratio"
-    },
-    {
-      "typeSubType": "member.field",
-      "description": "One entry of a group, naming a field of the owning object by its name.",
-      "page": "types/member.md#memberfield"
     },
     {
       "typeSubType": "metadata.root",

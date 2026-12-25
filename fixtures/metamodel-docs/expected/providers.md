@@ -177,9 +177,13 @@ Business rules (ADR-0066, experimental): the declared API surface (api / operati
 
 ## metaobjects-screens
 
-Screens (ADR-0075): named, ordered field groups (`group.members`) and their field entries (`member.field`) on any `object.*`.
+Screens (ADR-0075): named, ordered view groups (`group.views`) on any `object.*`, and validators (`validator.*`) allowed under any `view.*`.
 
-**Owns (registers):** `group.members`, `member.field`
+**Owns (registers):** `group.views`
+
+**Contributes attributes:**
+
+- `group.views`: `@views`
 
 ## metaobjects-systems-core
 

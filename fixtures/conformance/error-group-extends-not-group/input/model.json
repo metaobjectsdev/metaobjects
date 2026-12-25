@@ -48,15 +48,11 @@
               }
             },
             {
-              "group.members": {
+              "group.views": {
                 "name": "create",
                 "extends": "Tracked",
-                "children": [
-                  {
-                    "member.field": {
-                      "name": "name"
-                    }
-                  }
+                "@views": [
+                  "name"
                 ]
               }
             }

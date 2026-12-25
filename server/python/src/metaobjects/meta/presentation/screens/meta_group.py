@@ -1,30 +1,16 @@
-"""Concrete node classes for ``group.members`` and ``member.field`` (ADR-0075)."""
+"""Concrete node class for ``group.views`` (ADR-0075)."""
 from __future__ import annotations
 
 from ...meta_data import MetaData
-from ....shared.base_types import TYPE_MEMBER
-from .screens_constants import MEMBER_SUBTYPE_FIELD
+from .screens_constants import GROUP_ATTR_VIEWS
 
 
 class MetaGroup(MetaData):
-    """A named, ordered group of an object's members (``group.members``)."""
+    """A named, ordered view group (``group.views``) on an ``object.*``."""
 
-    def members(self) -> list[MetaMember]:
-        """Effective ``member.field`` children in display order (ADR-0039: resolving)."""
-        return [
-            c
-            for c in self.children()
-            if c.type == TYPE_MEMBER and c.sub_type == MEMBER_SUBTYPE_FIELD and isinstance(c, MetaMember)
-        ]
-
-    def member_names(self) -> list[str]:
-        """Effective member names in display order (ADR-0039: resolving)."""
-        return [
-            c.name
-            for c in self.children()
-            if c.type == TYPE_MEMBER and c.sub_type == MEMBER_SUBTYPE_FIELD
-        ]
-
-
-class MetaMember(MetaData):
-    """One field entry inside a ``group.members`` (``member.field``)."""
+    def views(self) -> list[str]:
+        """Effective ``@views`` entries in display order (ADR-0039: resolving)."""
+        raw = self.get_meta_attr(GROUP_ATTR_VIEWS)
+        if not isinstance(raw, (list, tuple)):
+            return []
+        return [v for v in raw if isinstance(v, str)]

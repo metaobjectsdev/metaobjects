@@ -1,19 +1,40 @@
 {
   "metadata.root": {
-    "package": "demo",
+    "package": "shop",
     "children": [
       {
         "object.entity": {
-          "name": "Client",
+          "name": "Order",
           "children": [
             {
               "source.rdb": {
-                "@table": "client"
+                "@table": "orders"
               }
             },
             {
-              "field.uuid": {
-                "name": "id"
+              "field.long": {
+                "name": "id",
+                "children": [
+                  {
+                    "view.text": {
+                      "name": "plain"
+                    }
+                  },
+                  {
+                    "view.hotlink": {
+                      "name": "link"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
               }
             },
             {
@@ -23,56 +44,49 @@
             },
             {
               "field.string": {
-                "name": "site"
-              }
-            },
-            {
-              "identity.primary": {
-                "name": "pk",
-                "@fields": [
-                  "id"
-                ],
-                "@generation": "uuid"
-              }
-            },
-            {
-              "group.members": {
-                "name": "create",
+                "name": "email",
                 "children": [
                   {
-                    "member.field": {
-                      "name": "name"
-                    }
-                  },
-                  {
-                    "member.field": {
-                      "name": "site"
+                    "view.text": {
+                      "name": "entry",
+                      "children": [
+                        {
+                          "validator.regex": {
+                            "name": "looksLikeEmail",
+                            "@pattern": "^[^@ ]+@[^@ ]+$"
+                          }
+                        }
+                      ]
                     }
                   }
                 ]
               }
             },
             {
-              "group.members": {
-                "name": "update",
-                "extends": "demo::Client.create"
-              }
-            },
-            {
-              "group.members": {
+              "group.views": {
                 "name": "list",
-                "children": [
-                  {
-                    "member.field": {
-                      "name": "id"
-                    }
-                  },
-                  {
-                    "member.field": {
-                      "name": "name"
-                    }
-                  }
+                "@title": "Orders",
+                "@views": [
+                  "id",
+                  "id.link",
+                  "name",
+                  "email"
                 ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "create",
+                "@views": [
+                  "name",
+                  "email.entry"
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "update",
+                "extends": "shop::Order.create"
               }
             }
           ]
@@ -81,3 +95,4 @@
     ]
   }
 }
+

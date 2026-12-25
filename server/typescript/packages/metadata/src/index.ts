@@ -610,21 +610,21 @@ export { valueObjectParts } from "./credential-rewrite.js";
 export type { DeclaredNode, RewriteNotice } from "./credential-rewrite.js";
 export type { RewriteResult, RewriteChange, RewriteRefusal, RewriteOpts } from "./vocabulary-rewrite.js";
 
-// Screens vocabulary (ADR-0075): field groups (`group.members`) and field entries (`member.field`).
-export { TYPE_GROUP, TYPE_MEMBER } from "./shared/base-types.js";
+// Screens vocabulary (ADR-0075): view groups (`group.views`) and validators under `view.*`.
+export { TYPE_GROUP } from "./shared/base-types.js";
 export {
   SCREENS_PROVIDER_ID,
-  GROUP_SUBTYPE_MEMBERS,
-  MEMBER_SUBTYPE_FIELD,
+  GROUP_SUBTYPE_VIEWS,
+  GROUP_ATTR_VIEWS,
+  GROUP_NAME_LIST,
+  GROUP_NAME_VIEW,
   GROUP_NAME_CREATE,
   GROUP_NAME_UPDATE,
-  GROUP_NAME_VIEW,
-  GROUP_NAME_LIST,
   GROUP_NAME_CHOICE,
   STANDARD_GROUP_NAMES,
 } from "./presentation/screens/screens-constants.js";
-export { MetaGroup, MetaMember } from "./presentation/screens/meta-group.js";
-export { groupMembers } from "./presentation/screens/group-members.js";
+export { MetaGroup } from "./presentation/screens/meta-group.js";
+export { groupViews, type GroupViewEntry } from "./presentation/screens/group-views.js";
 export { validateGroups } from "./presentation/screens/validate-groups.js";
 export {
   WARN_GROUP_REPLACES_BASE,

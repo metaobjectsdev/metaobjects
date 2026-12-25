@@ -16,17 +16,17 @@
 package com.metaobjects.screens;
 
 import com.metaobjects.attr.MetaAttribute;
+import com.metaobjects.attr.StringAttribute;
 import com.metaobjects.registry.MetaDataRegistry;
 import com.metaobjects.registry.MetaDataTypeProvider;
 import com.metaobjects.registry.spec.SpecMetamodelReader;
 
-import java.util.List;
 import java.util.Map;
 
 /**
- * Screens pack ({@code metaobjects-screens}, ADR-0075): registers {@code group.members}
- * (default subtype {@code group}) and {@code member.field} (default subtype {@code member}),
- * and admits {@code group.*} under every {@code object.*}, single-sourced from
+ * Screens pack ({@code metaobjects-screens}, ADR-0075): registers {@code group.views}
+ * (default subtype {@code group}), admits {@code group.*} under every {@code object.*},
+ * and admits {@code validator.*} under every {@code view.*}, single-sourced from
  * {@code spec/metamodel/screens.json}.
  */
 public class ScreensTypesMetaDataProvider implements MetaDataTypeProvider {
@@ -38,24 +38,17 @@ public class ScreensTypesMetaDataProvider implements MetaDataTypeProvider {
     public void registerTypes(MetaDataRegistry registry) {
         registry.registerType(MetaGroup.class, d -> {
             d.type(MetaGroup.TYPE_GROUP)
-                .subType(MetaGroup.SUBTYPE_MEMBERS)
-                .description("A named, ordered set of an object's members for one use.")
-                .optionalChild(MetaAttribute.TYPE_ATTR, "*", "*")
-                .optionalChild(MetaMember.TYPE_MEMBER, "*", "*");
-        });
-
-        registry.registerType(MetaMember.class, d -> {
-            d.type(MetaMember.TYPE_MEMBER)
-                .subType(MetaMember.SUBTYPE_FIELD)
-                .description("One entry of a group, naming a field of the owning object by its name.")
-                .optionalChild(MetaAttribute.TYPE_ATTR, "*", "*")
-                .parents(List.of(MetaGroup.TYPE_GROUP + "." + MetaGroup.SUBTYPE_MEMBERS));
+                .subType(MetaGroup.SUBTYPE_VIEWS)
+                .description("A named, ordered list of views for one use of an object.")
+                .optionalChild(MetaAttribute.TYPE_ATTR, "*", "*");
+            d.optionalAttributeWithConstraints(MetaGroup.ATTR_VIEWS)
+                .ofType(StringAttribute.SUBTYPE_STRING)
+                .asArray();
         });
 
         registry.applyProviderExtends(SpecMetamodelReader.load(), LOGICAL_ID, Map.of());
 
-        registry.setDefaultSubType(MetaGroup.TYPE_GROUP, MetaGroup.SUBTYPE_MEMBERS);
-        registry.setDefaultSubType(MetaMember.TYPE_MEMBER, MetaMember.SUBTYPE_FIELD);
+        registry.setDefaultSubType(MetaGroup.TYPE_GROUP, MetaGroup.SUBTYPE_VIEWS);
     }
 
     @Override
@@ -65,11 +58,11 @@ public class ScreensTypesMetaDataProvider implements MetaDataTypeProvider {
 
     @Override
     public String[] getDependencies() {
-        return new String[]{"core-types", "object-types"};
+        return new String[]{"core-types", "object-types", "view-types"};
     }
 
     @Override
     public String getDescription() {
-        return "Screens (ADR-0075): named, ordered field groups (group.members) and their field entries (member.field) on any object.*.";
+        return "Screens (ADR-0075): named, ordered view groups (group.views) on any object.*, and validators (validator.*) allowed under any view.*.";
     }
 }

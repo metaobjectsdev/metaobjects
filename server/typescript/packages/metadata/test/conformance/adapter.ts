@@ -120,8 +120,8 @@ const exampleCustomVocabularyProvider: MetaDataTypeProvider = {
 /**
  * Downstream project vocabulary case (ADR-0075 / group-beside-app-own-words):
  * registers `group.fields` (with `@fields` string array) and `action.delete`
- * (with `@confirm` string) on `object.*`, proving core's `group.members` /
- * `member.field` coexist cleanly beside an application's own `group.fields` and `action.*`.
+ * (with `@confirm` string) on `object.*`, proving core's `group.views`
+ * coexists cleanly beside an application's own `group.fields` and `action.*`.
  */
 const exampleAppOwnGroupsProvider: MetaDataTypeProvider = {
   id: "example-app-own-groups",
@@ -216,7 +216,7 @@ export const PROVIDERS: Readonly<Record<string, MetaDataTypeProvider>> = {
   [reportingProvider.id]: reportingProvider, // "metaobjects-reporting" (object.report, dimension/measure/segment)
   [requirementsProvider.id]: requirementsProvider, // "metaobjects-requirements" (requirement.*)
   [systemsCoreProvider.id]: systemsCoreProvider, // "metaobjects-systems-core" (organization/system/app/build/resource/role)
-  [screensProvider.id]: screensProvider, // "metaobjects-screens" (group.members / member.field)
+  [screensProvider.id]: screensProvider, // "metaobjects-screens" (group.views and validators under view.*)
   // Test-only — provider-extension-* fixtures.
   "example-template-briefing": exampleTemplateBriefingProvider,
   "example-custom-vocabulary": exampleCustomVocabularyProvider,

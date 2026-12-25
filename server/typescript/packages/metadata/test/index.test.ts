@@ -145,8 +145,8 @@ describe("Public API surface — @metaobjectsdev/metadata index", () => {
       if (t === "dimension" || t === "measure" || t === "segment" || t === "requirement") continue;
       // The systems provider (metaobjects-systems-core) owns these; core alone has none.
       if (t === "organization" || t === "system" || t === "app" || t === "build" || t === "resource" || t === "role" || t === "grant" || t === "credential") continue;
-      // The screens provider (metaobjects-screens) owns these; core alone has none.
-      if (t === "group" || t === "member") continue;
+      // The screens provider (metaobjects-screens) owns `group`; core alone has none.
+      if (t === "group") continue;
       const subs = registry.allSubTypesOf(t);
       expect(subs.length).toBeGreaterThan(0);
     }
@@ -321,7 +321,7 @@ describe("Public API surface — @metaobjectsdev/metadata index", () => {
   });
 
   test("BASE_TYPES array is exported and correct length", () => {
-    expect(BASE_TYPES).toHaveLength(31);
+    expect(BASE_TYPES).toHaveLength(30);
     expect(BASE_TYPES).toContain(TYPE_OBJECT);
     expect(BASE_TYPES).toContain(TYPE_FIELD);
     expect(BASE_TYPES).toContain(TYPE_LAYOUT);

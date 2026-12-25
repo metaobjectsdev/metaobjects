@@ -17,19 +17,22 @@ package com.metaobjects.screens;
 
 import com.metaobjects.MetaData;
 
+import java.util.List;
+
 /**
- * A named, ordered group of an object's members ({@code group.members}, ADR-0075).
+ * A named, ordered view group ({@code group.views}, ADR-0075) declared on an {@code object.*}.
  */
 @SuppressWarnings("serial")
 public class MetaGroup extends MetaData {
 
     public static final String TYPE_GROUP = "group";
-    public static final String SUBTYPE_MEMBERS = "members";
+    public static final String SUBTYPE_VIEWS = "views";
+    public static final String ATTR_VIEWS = "views";
 
+    public static final String NAME_LIST = "list";
+    public static final String NAME_VIEW = "view";
     public static final String NAME_CREATE = "create";
     public static final String NAME_UPDATE = "update";
-    public static final String NAME_VIEW = "view";
-    public static final String NAME_LIST = "list";
     public static final String NAME_CHOICE = "choice";
 
     public MetaGroup(String type, String subType, String name) {
@@ -38,5 +41,10 @@ public class MetaGroup extends MetaData {
 
     public MetaGroup(String subType, String name) {
         super(TYPE_GROUP, subType, name);
+    }
+
+    /** Effective {@code @views} entry strings in display order (ADR-0039: resolving). */
+    public List<String> views() {
+        return MetaGroups.effectiveViews(this);
     }
 }

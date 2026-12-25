@@ -11,29 +11,20 @@ export const SCREENS_DEFINITION: ProviderDefinition = {
   "types": [
     {
       "type": "group",
-      "subType": "members",
-      "description": "A named, ordered set of an object's members for one use: the fields a form collects, the fields a record shows, or the columns of a list.",
-      "whenToUse": "When a form, a record or a list should show a chosen subset of an object's fields, or show them in a chosen order, instead of taking every field by default. Five names have generator defaults: create, update, view, list and choice; any other name is the application's own.",
-      "rules": "Lives under any object.* (entity, value, projection, report). Written as `group` via the default subtype. Extends another group by dotted name (`Base.list`, `Client.create`); extending a non-group is ERR_GROUP_EXTENDS_NOT_GROUP and an extends cycle is ERR_GROUP_EXTENDS_CYCLE. A member naming no effective field of the owning object is ERR_GROUP_MEMBER_UNRESOLVED. A `create` or `update` group naming a field with effective `@formExclude: true` is ERR_GROUP_MEMBER_FORM_EXCLUDED.",
+      "subType": "views",
+      "description": "A named, ordered list of views for one use of an object: the columns of a list, the entries of a record, the inputs of a form, or the summary of a picker.",
+      "whenToUse": "When a list, record, form or picker should show a chosen set of views in a chosen order — including the same field twice under different views (for example, `id` as text and `id.link` as a link) — instead of taking the object's default fields. Five names are reserved with defaults: list, view, create, update and choice; any other name is a section or an application-defined group.",
+      "rules": "Lives under any object.* (entity, value, projection, report). Written as `group` via the default subtype. `@views` lists entries in display order: in this build each entry names `field` (that field with its first declared view, else derived from its type) or `field.view` (that named view on that field); relationship, nested group, action and place entries are added in follow-up builds and are refused as ERR_GROUP_VIEW_UNRESOLVED until then. An entry matching more than one target on the object is ERR_GROUP_VIEW_AMBIGUOUS. Extends another group by dotted name (`Base.list`, `Order.create`): `@views` is inherited whole or replaced whole, with no merge of entries. Extending a non-group is ERR_GROUP_EXTENDS_NOT_GROUP and an extends cycle is ERR_GROUP_EXTENDS_CYCLE.",
       "children": [
         {
-          "type": "member",
-          "subType": "*",
-          "name": "*",
+          "type": "attr",
+          "subType": "string",
+          "name": "views",
+          "isArray": true,
           "min": 0,
-          "max": null,
-          "description": "The members of this group, in display order."
+          "max": 1,
+          "description": "Ordered list of view entries for this group (each entry names `field` or `field.view` in this build; inherited whole or replaced whole on `extends`)."
         }
-      ]
-    },
-    {
-      "type": "member",
-      "subType": "field",
-      "description": "One entry of a group, naming a field of the owning object by its name.",
-      "whenToUse": "One line per field in a group, written as `member: <fieldName>` via the default subtype, so `extends` can add to a group or replace a member in place.",
-      "rules": "Lives only under `group.members`. Its name must match an effective field of the owning object (ERR_GROUP_MEMBER_UNRESOLVED).",
-      "parents": [
-        "group.members"
       ]
     }
   ],
@@ -48,7 +39,21 @@ export const SCREENS_DEFINITION: ProviderDefinition = {
           "name": "*",
           "min": 0,
           "max": null,
-          "description": "Named, ordered sets of this object's members for forms, records, lists or application-defined uses."
+          "description": "Named, ordered lists of views of this object's fields for lists, records, forms, pickers or application-defined uses."
+        }
+      ]
+    },
+    {
+      "type": "view",
+      "subType": "*",
+      "children": [
+        {
+          "type": "validator",
+          "subType": "*",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "Validators attached to this view, holding when the field is entered through this view. Loaded, exported and documented today; form and create/update route enforcement lands in follow-up builds."
         }
       ]
     }

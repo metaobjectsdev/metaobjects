@@ -1,37 +1,29 @@
-//! Load-time validation for `group.members` and `member.field` (ADR-0075).
+//! Load-time validation for `group.views` (ADR-0075).
 //!
-//! Runs once after `extends` is resolved, on effective members, with the same codes,
-//! source locations and wording as every other port.
+//! Runs once after `extends` is resolved, on effective nodes read through resolving
+//! accessors (ADR-0039), with the same codes, source locations and wording as every port.
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
 use crate::errors::{
-    ERR_GROUP_EXTENDS_CYCLE, ERR_GROUP_EXTENDS_NOT_GROUP, ERR_GROUP_MEMBER_FORM_EXCLUDED,
-    ERR_GROUP_MEMBER_UNRESOLVED, MetaError,
+    ERR_GROUP_EXTENDS_CYCLE, ERR_GROUP_EXTENDS_NOT_GROUP, ERR_GROUP_VIEW_AMBIGUOUS,
+    ERR_GROUP_VIEW_UNRESOLVED, MetaError,
 };
-use crate::groups::{
-    GROUP_NAME_CREATE, GROUP_NAME_UPDATE, GROUP_SUBTYPE_MEMBERS, MEMBER_SUBTYPE_FIELD, TYPE_GROUP,
-    TYPE_MEMBER,
-};
+use crate::groups::{GROUP_ATTR_VIEWS, GROUP_SUBTYPE_VIEWS, TYPE_GROUP};
 use crate::node::{NodeId, Tree};
 use crate::report_shape::report_shape;
 use crate::validate::util::ObjectIndex;
 use crate::validate::{Ctx, Findings};
 
 const TYPE_FIELD: &str = "field";
+const TYPE_VIEW: &str = "view";
 const OBJECT_SUBTYPE_REPORT: &str = "report";
-const FIELD_ATTR_FORM_EXCLUDE: &str = "formExclude";
 
-fn is_members_group(tree: &Tree, id: NodeId) -> bool {
+fn is_views_group(tree: &Tree, id: NodeId) -> bool {
     let n = tree.node(id);
-    n.type_name == TYPE_GROUP && n.sub_type == GROUP_SUBTYPE_MEMBERS
-}
-
-fn is_field_member(tree: &Tree, id: NodeId) -> bool {
-    let n = tree.node(id);
-    n.type_name == TYPE_MEMBER && n.sub_type == MEMBER_SUBTYPE_FIELD
+    n.type_name == TYPE_GROUP && n.sub_type == GROUP_SUBTYPE_VIEWS
 }
 
 fn owner_name(tree: &Tree, id: NodeId) -> &str {
@@ -39,6 +31,17 @@ fn owner_name(tree: &Tree, id: NodeId) -> &str {
         .parent
         .map(|p| tree.node(p).name.as_str())
         .unwrap_or("")
+}
+
+fn effective_views(tree: &Tree, group: NodeId) -> Vec<String> {
+    let Some(items) = tree.attr(group, GROUP_ATTR_VIEWS).and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect()
 }
 
 fn effective_field_map(
@@ -62,6 +65,37 @@ fn effective_field_map(
         }
     }
     Some(map)
+}
+
+fn resolve_entry_candidates(
+    tree: &Tree,
+    field_map: &HashMap<String, Option<NodeId>>,
+    entry: &str,
+) -> Vec<String> {
+    let mut candidates = Vec::new();
+    if entry.is_empty() {
+        return candidates;
+    }
+    if let Some(dot_idx) = entry.find('.') {
+        let field_name = &entry[..dot_idx];
+        let view_name = &entry[dot_idx + 1..];
+        if !field_name.is_empty()
+            && !view_name.is_empty()
+            && !view_name.contains('.')
+            && let Some(Some(field_id)) = field_map.get(field_name)
+        {
+            // ADR-0039: resolving — views inherited via object or field `extends` belong to the field.
+            for &child in tree.children(*field_id).iter() {
+                let cn = tree.node(child);
+                if cn.type_name == TYPE_VIEW && cn.name == view_name {
+                    candidates.push(format!("view \"{field_name}.{view_name}\""));
+                }
+            }
+        }
+    } else if field_map.contains_key(entry) {
+        candidates.push(format!("field \"{entry}\""));
+    }
+    candidates
 }
 
 fn find_super_cycle(tree: &Tree, group: NodeId) -> (Vec<NodeId>, bool) {
@@ -91,11 +125,11 @@ pub fn validate_groups(ctx: &Ctx<'_>, findings: &mut Findings) {
     let mut reported_cycle_ids: HashSet<NodeId> = HashSet::new();
     let mut broken_group_ids: HashSet<NodeId> = HashSet::new();
 
-    // Pass 1: Checks 2 & 3 on declared groups before reading effective members.
+    // Pass 1: Checks on declared group `extends` before reading effective `@views`.
     for &obj in objects {
         // ADR-0039 sanctioned own: inspect each declared group once at its declaration site.
         for &child in tree.own_children(obj) {
-            if !is_members_group(tree, child) {
+            if !is_views_group(tree, child) {
                 continue;
             }
             if let Some(sup) = tree.node(child).super_node
@@ -122,132 +156,92 @@ pub fn validate_groups(ctx: &Ctx<'_>, findings: &mut Findings) {
                 broken_group_ids.insert(child);
                 let start = cycle[0];
                 if !reported_cycle_ids.contains(&start) {
-                    for &n in &cycle {
-                        reported_cycle_ids.insert(n);
+                    for &node in &cycle {
+                        reported_cycle_ids.insert(node);
                     }
                     let chain = cycle
                         .iter()
                         .map(|&n| format!("{}.{}", owner_name(tree, n), tree.node(n).name))
                         .collect::<Vec<_>>()
                         .join(" -> ");
-                    let s = tree.node(start);
                     findings.errors.push(MetaError::at(
                         ERR_GROUP_EXTENDS_CYCLE,
                         format!(
                             "group \"{}\" on \"{}\" has an extends cycle: {chain}",
-                            s.name,
+                            tree.node(start).name,
                             owner_name(tree, start)
                         ),
-                        s.source.clone(),
+                        tree.node(start).source.clone(),
                     ));
                 }
             }
         }
     }
 
-    // Pass 2: Checks 1 & 4 on effective members of valid groups.
+    // Pass 2: Entry resolution on effective `group.views` and effective `@views` (ADR-0039).
     for &obj in objects {
         let Some(field_map) = effective_field_map(tree, ctx.objects, obj) else {
             continue;
         };
         let obj_name = &tree.node(obj).name;
 
-        // ADR-0039 sanctioned own: declared groups on this object (members are read resolving).
-        for &group in tree.own_children(obj) {
-            if !is_members_group(tree, group) || broken_group_ids.contains(&group) {
-                continue;
-            }
-            let g_node = tree.node(group);
-            let check_form_exclude =
-                g_node.name == GROUP_NAME_CREATE || g_node.name == GROUP_NAME_UPDATE;
-            // ADR-0039: resolving — inspect effective members of the group.
-            for &member in tree.children(group).iter() {
-                if !is_field_member(tree, member) {
-                    continue;
-                }
-                let m_node = tree.node(member);
-                let member_source = if m_node.parent == Some(group) {
-                    m_node.source.clone()
-                } else {
-                    g_node.source.clone()
-                };
-                let Some(field_opt) = field_map.get(&m_node.name) else {
-                    findings.errors.push(MetaError::at(
-                        ERR_GROUP_MEMBER_UNRESOLVED,
-                        format!(
-                            "group \"{}\" on \"{}\" names member \"{}\", which is not a field of \"{}\"",
-                            g_node.name, obj_name, m_node.name, obj_name
-                        ),
-                        member_source,
-                    ));
-                    continue;
-                };
-                if check_form_exclude
-                    && let Some(field) = *field_opt
-                    && tree
-                        .attr(field, FIELD_ATTR_FORM_EXCLUDE)
-                        .and_then(Value::as_bool)
-                        == Some(true)
-                {
-                    findings.errors.push(MetaError::at(
-                        ERR_GROUP_MEMBER_FORM_EXCLUDED,
-                        format!(
-                            "group \"{}\" on \"{}\" includes field \"{}\", which has @formExclude: true — remove the member from the group or drop @formExclude",
-                            g_node.name, obj_name, m_node.name
-                        ),
-                        member_source,
-                    ));
-                }
-            }
-        }
-
-        // Check 4 edge case: inherited create/update group where this child newly sets @formExclude.
         for &group in tree.children(obj).iter() {
-            if !is_members_group(tree, group)
-                || tree.node(group).parent == Some(obj)
-                || broken_group_ids.contains(&group)
-            {
+            if !is_views_group(tree, group) || broken_group_ids.contains(&group) {
                 continue;
             }
-            let g_node = tree.node(group);
-            if g_node.name != GROUP_NAME_CREATE && g_node.name != GROUP_NAME_UPDATE {
+            let entries = effective_views(tree, group);
+            if entries.is_empty() {
                 continue;
             }
-            let base_fields = g_node
-                .parent
-                .and_then(|p| effective_field_map(tree, ctx.objects, p));
-            for &member in tree.children(group).iter() {
-                if !is_field_member(tree, member) {
-                    continue;
+            let group_parent = tree.node(group).parent;
+            let is_inherited = group_parent != Some(obj);
+            let base_field_map = if is_inherited {
+                group_parent.and_then(|p| effective_field_map(tree, ctx.objects, p))
+            } else {
+                None
+            };
+            let err_source = if is_inherited {
+                tree.node(obj).source.clone()
+            } else {
+                tree.node(group).source.clone()
+            };
+            let group_name = &tree.node(group).name;
+
+            for entry in &entries {
+                let candidates = resolve_entry_candidates(tree, &field_map, entry);
+                if candidates.is_empty() {
+                    if is_inherited
+                        && let Some(ref bfm) = base_field_map
+                        && resolve_entry_candidates(tree, bfm, entry).is_empty()
+                    {
+                        continue;
+                    }
+                    findings.errors.push(MetaError::at(
+                        ERR_GROUP_VIEW_UNRESOLVED,
+                        format!(
+                            "group \"{group_name}\" on \"{obj_name}\" names view entry \"{entry}\", \
+                             which does not resolve — an entry must name a field of \"{obj_name}\" \
+                             or a \"<field>.<view>\" declared on one of its fields"
+                        ),
+                        err_source.clone(),
+                    ));
+                } else if candidates.len() > 1 {
+                    if is_inherited
+                        && let Some(ref bfm) = base_field_map
+                        && resolve_entry_candidates(tree, bfm, entry).len() > 1
+                    {
+                        continue;
+                    }
+                    findings.errors.push(MetaError::at(
+                        ERR_GROUP_VIEW_AMBIGUOUS,
+                        format!(
+                            "group \"{group_name}\" on \"{obj_name}\" names view entry \"{entry}\", \
+                             which is ambiguous ({})",
+                            candidates.join(", ")
+                        ),
+                        err_source.clone(),
+                    ));
                 }
-                let m_name = &tree.node(member).name;
-                let Some(Some(field)) = field_map.get(m_name) else {
-                    continue;
-                };
-                if tree
-                    .attr(*field, FIELD_ATTR_FORM_EXCLUDE)
-                    .and_then(Value::as_bool)
-                    != Some(true)
-                {
-                    continue;
-                }
-                if let Some(Some(Some(base_field))) =
-                    base_fields.as_ref().map(|bf| bf.get(m_name))
-                    && tree
-                        .attr(*base_field, FIELD_ATTR_FORM_EXCLUDE)
-                        .and_then(Value::as_bool)
-                        == Some(true)
-                {
-                    continue;
-                }
-                findings.errors.push(MetaError::at(
-                    ERR_GROUP_MEMBER_FORM_EXCLUDED,
-                    format!(
-                        "group \"{}\" on \"{}\" includes field \"{}\", which has @formExclude: true — remove the member from the group or drop @formExclude",
-                        g_node.name, obj_name, m_name
-                    ),
-                    tree.node(*field).source.clone(),
-                ));
             }
         }
     }

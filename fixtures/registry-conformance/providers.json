@@ -80,7 +80,8 @@
     "metaobjects-screens": {
       "declaresTypes": true,
       "projectsOnto": [
-        "object.*"
+        "object.*",
+        "view.*"
       ]
     },
     "metaobjects-systems-core": {

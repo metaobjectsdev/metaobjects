@@ -50,17 +50,36 @@ the subtype&#39;s own + concern-contributed attributes (provider-tagged); univer
 documentation attributes are omitted here (see <a href="../providers.html">providers.md</a>).
 <strong>Allowed children</strong> lists the structural child rules with their cardinality
 (<code>min..max</code>, <code>*</code> = unbounded).</p>
-<h3>group.members</h3>
-<p>A named, ordered set of an object&#39;s members for one use: the fields a form collects, the fields a record shows, or the columns of a list.</p>
+<h3>group.views</h3>
+<p>A named, ordered list of views for one use of an object: the columns of a list, the entries of a record, the inputs of a form, or the summary of a picker.</p>
 <p><strong>Owning provider:</strong> metaobjects-screens</p>
-<p><strong>Rules:</strong> Lives under any object.* (entity, value, projection, report). Written as <code>group</code> via the default subtype. Extends another group by dotted name (<code>Base.list</code>, <code>Client.create</code>); extending a non-group is ERR_GROUP_EXTENDS_NOT_GROUP and an extends cycle is ERR_GROUP_EXTENDS_CYCLE. A member naming no effective field of the owning object is ERR_GROUP_MEMBER_UNRESOLVED. A <code>create</code> or <code>update</code> group naming a field with effective <code>@formExclude: true</code> is ERR_GROUP_MEMBER_FORM_EXCLUDED.</p>
-<p><strong>When to use:</strong> When a form, a record or a list should show a chosen subset of an object&#39;s fields, or show them in a chosen order, instead of taking every field by default. Five names have generator defaults: create, update, view, list and choice; any other name is the application&#39;s own.</p>
+<p><strong>Rules:</strong> Lives under any object.* (entity, value, projection, report). Written as <code>group</code> via the default subtype. <code>@views</code> lists entries in display order: in this build each entry names <code>field</code> (that field with its first declared view, else derived from its type) or <code>field.view</code> (that named view on that field); relationship, nested group, action and place entries are added in follow-up builds and are refused as ERR_GROUP_VIEW_UNRESOLVED until then. An entry matching more than one target on the object is ERR_GROUP_VIEW_AMBIGUOUS. Extends another group by dotted name (<code>Base.list</code>, <code>Order.create</code>): <code>@views</code> is inherited whole or replaced whole, with no merge of entries. Extending a non-group is ERR_GROUP_EXTENDS_NOT_GROUP and an extends cycle is ERR_GROUP_EXTENDS_CYCLE.</p>
+<p><strong>When to use:</strong> When a list, record, form or picker should show a chosen set of views in a chosen order — including the same field twice under different views (for example, <code>id</code> as text and <code>id.link</code> as a link) — instead of taking the object&#39;s default fields. Five names are reserved with defaults: list, view, create, update and choice; any other name is a section or an application-defined group.</p>
 <p><strong>Attributes</strong></p>
-<p><em>No subtype-specific attributes.</em></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@views</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-screens</td>
+<td>Ordered list of view entries for this group (each entry names <code>field</code> or <code>field.view</code> in this build; inherited whole or replaced whole on <code>extends</code>).</td>
+</tr>
+</tbody></table>
 <p><strong>Allowed children</strong></p>
-<ul>
-<li><code>member.*</code> — 0..*</li>
-</ul>
+<p><em>No structural children.</em></p>
 
   </main>
   <footer class="site-footer">

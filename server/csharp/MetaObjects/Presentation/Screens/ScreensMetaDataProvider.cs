@@ -1,5 +1,5 @@
-// The metaobjects-screens provider (ADR-0075): field groups (`group.members`, default `group`)
-// and field entries (`member.field`, default `member`), single-sourced from embedded screens.json.
+// The metaobjects-screens provider (ADR-0075): view groups (`group.views`, default `group`)
+// on any `object.*`, and `validator.*` admitted under any `view.*`, single-sourced from embedded screens.json.
 
 using MetaObjects.Meta;
 using MetaObjects.Registry.Spec;
@@ -20,7 +20,7 @@ public sealed class ScreensMetaDataProvider : IMetaDataTypeProvider
     public string Id => ProviderId;
 
     public string? Description =>
-        "Screens (ADR-0075): named, ordered field groups (group.members) and their field entries (member.field) on any object.*.";
+        "Screens (ADR-0075): named, ordered view groups (group.views) on any object.*, and validators (validator.*) allowed under any view.*.";
 
     public IReadOnlyList<string> Dependencies => ["metaobjects-core-types"];
 
@@ -47,7 +47,6 @@ public sealed class ScreensMetaDataProvider : IMetaDataTypeProvider
             Func<TypeId, string, MetaData> factory = type switch
             {
                 TYPE_GROUP => (tid, n) => new MetaGroup(tid, n),
-                TYPE_MEMBER => (tid, n) => new MetaMember(tid, n),
                 _ => throw new InvalidOperationException($"Unexpected screens type: {type}.{subType}"),
             };
             registry.Register(new TypeDefinition(
@@ -64,7 +63,6 @@ public sealed class ScreensMetaDataProvider : IMetaDataTypeProvider
             ProviderId,
             new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal));
 
-        registry.SetDefaultSubType(TYPE_GROUP, GROUP_SUBTYPE_MEMBERS);
-        registry.SetDefaultSubType(TYPE_MEMBER, MEMBER_SUBTYPE_FIELD);
+        registry.SetDefaultSubType(TYPE_GROUP, GROUP_SUBTYPE_VIEWS);
     }
 }

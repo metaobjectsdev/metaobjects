@@ -22,14 +22,17 @@
               }
             },
             {
-              "group.members": {
+              "field.string": {
+                "name": "name"
+              }
+            },
+            {
+              "group.views": {
                 "name": "list",
-                "children": [
-                  {
-                    "member.field": {
-                      "name": "id"
-                    }
-                  }
+                "@title": "Records",
+                "@views": [
+                  "id",
+                  "name"
                 ]
               }
             }
@@ -43,29 +46,23 @@
           "children": [
             {
               "field.string": {
-                "name": "name"
-              }
-            },
-            {
-              "field.string": {
                 "name": "site"
               }
             },
             {
-              "group.members": {
+              "group.views": {
                 "name": "list",
                 "extends": "demo::Base.list",
-                "children": [
-                  {
-                    "member.field": {
-                      "name": "name"
-                    }
-                  },
-                  {
-                    "member.field": {
-                      "name": "site"
-                    }
-                  }
+                "@title": "Clients"
+              }
+            },
+            {
+              "group.views": {
+                "name": "brief",
+                "extends": "demo::Base.list",
+                "@views": [
+                  "name",
+                  "site"
                 ]
               }
             }

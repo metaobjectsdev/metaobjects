@@ -32,7 +32,7 @@ _DEFAULT_PROVIDERS: tuple[str, ...] = (
     "metaobjects-requirements",
     # The systems vocabulary (ADR-0070) is in the default bundle.
     "metaobjects-systems-core",
-    # The screens vocabulary (ADR-0075): field groups (group.members / member.field).
+    # The screens vocabulary (ADR-0075): view groups (group.views and validators under view.*).
     "metaobjects-screens",
 )
 

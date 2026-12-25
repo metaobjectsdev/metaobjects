@@ -23,18 +23,22 @@ import com.metaobjects.identity.MetaIdentity;
 import com.metaobjects.layout.DataGridLayout;
 import com.metaobjects.layout.MetaLayout;
 import com.metaobjects.origin.MetaOrigin;
+import com.metaobjects.validator.MetaValidator;
+import com.metaobjects.view.MetaView;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * {@link #groupMembers(MetaData, String)} — returns the ordered field names of a named group
- * on an object, with the ADR-0075 section 3 defaults when the group is not explicitly declared.
+ * {@link #groupViews(MetaData, String)} — returns the ordered view entries of a named group
+ * on an object, with the ADR-0075 section 3.3 defaults when the group is not explicitly declared.
  *
  * <p>ADR-0039: resolving throughout. Effective children follow the cross-port inherited-first,
  * in-place-override order (super's children first, own children replacing by (type, name) in
@@ -46,12 +50,16 @@ public final class MetaGroups {
     private static final String ATTR_FORM_EXCLUDE = "formExclude";
     private static final String ATTR_MUTABILITY = "mutability";
     private static final String MUTABILITY_READ_ONLY = "readOnly";
+    private static final String MUTABILITY_WRITE_ONCE = "writeOnce";
     private static final String ATTR_AUTO_SET = "autoSet";
     private static final String ATTR_DEFAULT = "default";
+    private static final String ATTR_REQUIRED = "required";
     private static final String ATTR_GENERATION = "generation";
     private static final String GENERATION_ASSIGNED = "assigned";
     private static final String ATTR_FIELDS = "fields";
     private static final String ATTR_COLUMNS = "columns";
+    private static final String FIELD_SUBTYPE_STRING = "string";
+    private static final String VALIDATOR_SUBTYPE_REQUIRED = "required";
 
     private MetaGroups() {}
 
@@ -110,12 +118,17 @@ public final class MetaGroups {
         return s == null ? "" : s;
     }
 
-    /** Effective {@code group.members} children of {@code object}, in effective order. */
+    /** Effective {@code @views} entry strings on {@code group}, in display order (ADR-0039). */
+    public static List<String> effectiveViews(MetaData group) {
+        return stringArrayAttr(group, MetaGroup.ATTR_VIEWS);
+    }
+
+    /** Effective {@code group.views} children of {@code object}, in effective order. */
     public static List<MetaGroup> groups(MetaData object) {
         List<MetaGroup> out = new ArrayList<>();
         for (MetaData c : effectiveChildrenInOrder(object)) {
             if (MetaGroup.TYPE_GROUP.equals(c.getType())
-                    && MetaGroup.SUBTYPE_MEMBERS.equals(c.getSubType())
+                    && MetaGroup.SUBTYPE_VIEWS.equals(c.getSubType())
                     && c instanceof MetaGroup g) {
                 out.add(g);
             }
@@ -123,7 +136,7 @@ public final class MetaGroups {
         return out;
     }
 
-    /** Find an effective {@code group.members} child by name, or {@code null}. */
+    /** Find an effective {@code group.views} child by name, or {@code null}. */
     public static MetaGroup group(MetaData object, String name) {
         for (MetaGroup g : groups(object)) {
             if (name.equals(g.getShortName())) {
@@ -134,40 +147,77 @@ public final class MetaGroups {
     }
 
     /**
-     * Return the ordered field names of group {@code name} on {@code object}, applying the
-     * ADR-0075 defaults when the group is not explicitly declared.
+     * Return the ordered view entries of group {@code name} on {@code object}, applying the
+     * ADR-0075 section 3.3 defaults when the group is not explicitly declared.
      */
-    public static List<String> groupMembers(MetaData object, String name) {
+    public static List<GroupViewEntry> groupViews(MetaData object, String name) {
+        List<MetaData> fields = effectiveFields(object);
+        Map<String, MetaData> fieldMap = new HashMap<>();
+        for (MetaData f : fields) {
+            fieldMap.put(f.getShortName(), f);
+        }
+
         MetaData g = effectiveGroupNode(object, name);
         if (g != null) {
-            List<String> out = new ArrayList<>();
-            for (MetaData c : effectiveChildrenInOrder(g)) {
-                if (MetaMember.TYPE_MEMBER.equals(c.getType())
-                        && MetaMember.SUBTYPE_FIELD.equals(c.getSubType())) {
-                    out.add(c.getShortName());
+            List<GroupViewEntry> out = new ArrayList<>();
+            for (String entry : effectiveViews(g)) {
+                out.add(resolveEntry(fieldMap, entry));
+            }
+            return out;
+        }
+        if (MetaGroup.NAME_LIST.equals(name)) {
+            List<String> cols = dataGridColumns(object);
+            if (cols != null) {
+                List<GroupViewEntry> out = new ArrayList<>(cols.size());
+                for (String col : cols) {
+                    out.add(resolveEntry(fieldMap, col));
+                }
+                return out;
+            }
+            return fieldDefaultEntries(fields);
+        }
+        if (MetaGroup.NAME_VIEW.equals(name)) {
+            return fieldDefaultEntries(fields);
+        }
+        if (MetaGroup.NAME_CREATE.equals(name)) {
+            Set<String> generatedPks = generatedPrimaryKeyFields(object);
+            List<GroupViewEntry> out = new ArrayList<>();
+            for (MetaData f : fields) {
+                if (isSettable(f, generatedPks, false)) {
+                    out.add(fieldDefaultEntry(f));
                 }
             }
             return out;
         }
         if (MetaGroup.NAME_UPDATE.equals(name)) {
-            return groupMembers(object, MetaGroup.NAME_CREATE);
-        }
-        if (MetaGroup.NAME_CREATE.equals(name)) {
             Set<String> generatedPks = generatedPrimaryKeyFields(object);
-            List<String> out = new ArrayList<>();
-            for (MetaData f : effectiveFields(object)) {
-                if (!isServerSetForCreate(f, generatedPks)) {
-                    out.add(f.getShortName());
+            List<GroupViewEntry> out = new ArrayList<>();
+            for (MetaData f : fields) {
+                if (isSettable(f, generatedPks, true)) {
+                    out.add(fieldDefaultEntry(f));
                 }
             }
             return out;
         }
-        if (MetaGroup.NAME_VIEW.equals(name)) {
-            return fieldNames(object);
-        }
-        if (MetaGroup.NAME_LIST.equals(name)) {
-            List<String> cols = dataGridColumns(object);
-            return cols != null ? cols : fieldNames(object);
+        if (MetaGroup.NAME_CHOICE.equals(name)) {
+            for (MetaData f : fields) {
+                if (isTextFieldForChoice(f) && isFieldRequired(f)) {
+                    return List.of(fieldDefaultEntry(f));
+                }
+            }
+            for (MetaData f : fields) {
+                if (isTextFieldForChoice(f)) {
+                    return List.of(fieldDefaultEntry(f));
+                }
+            }
+            List<GroupViewEntry> pkEntries = new ArrayList<>();
+            for (String pkName : primaryKeyFieldNames(object)) {
+                MetaData f = fieldMap.get(pkName);
+                if (f != null) {
+                    pkEntries.add(fieldDefaultEntry(f));
+                }
+            }
+            return pkEntries;
         }
         return Collections.emptyList();
     }
@@ -175,7 +225,7 @@ public final class MetaGroups {
     private static MetaData effectiveGroupNode(MetaData object, String name) {
         for (MetaData c : effectiveChildrenInOrder(object)) {
             if (MetaGroup.TYPE_GROUP.equals(c.getType())
-                    && MetaGroup.SUBTYPE_MEMBERS.equals(c.getSubType())
+                    && MetaGroup.SUBTYPE_VIEWS.equals(c.getSubType())
                     && name.equals(c.getShortName())) {
                 return c;
             }
@@ -193,12 +243,50 @@ public final class MetaGroups {
         return out;
     }
 
-    private static List<String> fieldNames(MetaData object) {
-        List<String> out = new ArrayList<>();
-        for (MetaData f : effectiveFields(object)) {
-            out.add(f.getShortName());
+    private static MetaData defaultViewForField(MetaData field) {
+        for (MetaData c : effectiveChildrenInOrder(field)) {
+            if (MetaView.TYPE_VIEW.equals(c.getType())) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private static GroupViewEntry fieldDefaultEntry(MetaData field) {
+        return new GroupViewEntry(field.getShortName(), field, defaultViewForField(field));
+    }
+
+    private static List<GroupViewEntry> fieldDefaultEntries(List<MetaData> fields) {
+        List<GroupViewEntry> out = new ArrayList<>(fields.size());
+        for (MetaData f : fields) {
+            out.add(fieldDefaultEntry(f));
         }
         return out;
+    }
+
+    private static GroupViewEntry resolveEntry(Map<String, MetaData> fieldMap, String text) {
+        int dotIdx = text.indexOf('.');
+        if (dotIdx == -1) {
+            MetaData field = fieldMap.get(text);
+            return new GroupViewEntry(text, field, field != null ? defaultViewForField(field) : null);
+        }
+        String fieldName = text.substring(0, dotIdx);
+        String viewName = text.substring(dotIdx + 1);
+        if (fieldName.isEmpty() || viewName.isEmpty() || viewName.indexOf('.') >= 0) {
+            return new GroupViewEntry(text, null, null);
+        }
+        MetaData field = fieldMap.get(fieldName);
+        if (field == null) {
+            return new GroupViewEntry(text, null, null);
+        }
+        MetaData view = null;
+        for (MetaData c : effectiveChildrenInOrder(field)) {
+            if (MetaView.TYPE_VIEW.equals(c.getType()) && viewName.equals(c.getShortName())) {
+                view = c;
+                break;
+            }
+        }
+        return new GroupViewEntry(text, field, view);
     }
 
     private static boolean hasBoolTrueAttr(MetaData node, String attr) {
@@ -233,6 +321,21 @@ public final class MetaGroups {
         return out;
     }
 
+    private static List<String> primaryKeyFieldNames(MetaData object) {
+        List<String> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (MetaData c : effectiveChildrenInOrder(object)) {
+            if (!MetaIdentity.TYPE_IDENTITY.equals(c.getType())
+                    || !MetaIdentity.SUBTYPE_PRIMARY.equals(c.getSubType())) {
+                continue;
+            }
+            for (String f : stringArrayAttr(c, ATTR_FIELDS)) {
+                if (seen.add(f)) out.add(f);
+            }
+        }
+        return out;
+    }
+
     private static Set<String> generatedPrimaryKeyFields(MetaData object) {
         Set<String> out = new HashSet<>();
         for (MetaData c : effectiveChildrenInOrder(object)) {
@@ -260,18 +363,36 @@ public final class MetaGroups {
         return "CURRENT_TIMESTAMP".equals(upper) || "NOW".equals(upper) || "NOW()".equals(upper);
     }
 
-    private static boolean isServerSetForCreate(MetaData field, Set<String> generatedPks) {
-        if (hasBoolTrueAttr(field, ATTR_FORM_EXCLUDE)) return true;
-        if (CredentialFields.isCredential(field)) return true;
-        if (MUTABILITY_READ_ONLY.equals(stringAttr(field, ATTR_MUTABILITY))) return true;
+    private static boolean isSettable(MetaData field, Set<String> generatedPks, boolean isUpdate) {
+        if (hasBoolTrueAttr(field, ATTR_FORM_EXCLUDE)) return false;
+        if (CredentialFields.isCredential(field)) return false;
+        String mut = stringAttr(field, ATTR_MUTABILITY);
+        if (MUTABILITY_READ_ONLY.equals(mut)) return false;
+        if (isUpdate && MUTABILITY_WRITE_ONCE.equals(mut)) return false;
         String autoSet = stringAttr(field, ATTR_AUTO_SET);
-        if (autoSet != null && !autoSet.isEmpty()) return true;
+        if (autoSet != null && !autoSet.isEmpty()) return false;
         for (MetaData c : effectiveChildrenInOrder(field)) {
-            if (MetaOrigin.TYPE_ORIGIN.equals(c.getType())) return true;
+            if (MetaOrigin.TYPE_ORIGIN.equals(c.getType())) return false;
         }
-        if (generatedPks.contains(field.getShortName())) return true;
-        if (isDbAutoDefault(field)) return true;
+        if (generatedPks.contains(field.getShortName())) return false;
+        return !isDbAutoDefault(field);
+    }
+
+    private static boolean isFieldRequired(MetaData field) {
+        if (hasBoolTrueAttr(field, ATTR_REQUIRED)) return true;
+        for (MetaData c : effectiveChildrenInOrder(field)) {
+            if (MetaValidator.TYPE_VALIDATOR.equals(c.getType())
+                    && VALIDATOR_SUBTYPE_REQUIRED.equals(c.getSubType())) {
+                return true;
+            }
+        }
         return false;
+    }
+
+    private static boolean isTextFieldForChoice(MetaData field) {
+        if (!FIELD_SUBTYPE_STRING.equals(field.getSubType())) return false;
+        if (field instanceof MetaField<?> mf && mf.isArrayType()) return false;
+        return !CredentialFields.isCredential(field);
     }
 
     private static List<String> dataGridColumns(MetaData object) {

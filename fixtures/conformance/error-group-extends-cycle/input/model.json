@@ -26,13 +26,13 @@
               }
             },
             {
-              "group.members": {
+              "group.views": {
                 "name": "a",
                 "extends": "Client.b"
               }
             },
             {
-              "group.members": {
+              "group.views": {
                 "name": "b",
                 "extends": "Client.a"
               }

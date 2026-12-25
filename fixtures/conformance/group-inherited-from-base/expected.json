@@ -1,6 +1,6 @@
 {
   "metadata.root": {
-    "package": "demo",
+    "package": "shop",
     "children": [
       {
         "object.entity": {
@@ -8,8 +8,20 @@
           "abstract": true,
           "children": [
             {
-              "field.uuid": {
-                "name": "id"
+              "field.long": {
+                "name": "id",
+                "children": [
+                  {
+                    "view.text": {
+                      "name": "plain"
+                    }
+                  },
+                  {
+                    "view.hotlink": {
+                      "name": "link"
+                    }
+                  }
+                ]
               }
             },
             {
@@ -18,38 +30,28 @@
                 "@fields": [
                   "id"
                 ],
-                "@generation": "uuid"
+                "@generation": "increment"
               }
             },
             {
               "field.timestamp": {
-                "name": "createdAt"
+                "name": "createdAt",
+                "@autoSet": "onCreate"
               }
             },
             {
               "field.timestamp": {
-                "name": "updatedAt"
+                "name": "updatedAt",
+                "@autoSet": "onUpdate"
               }
             },
             {
-              "group.members": {
+              "group.views": {
                 "name": "stamps",
-                "children": [
-                  {
-                    "member.field": {
-                      "name": "id"
-                    }
-                  },
-                  {
-                    "member.field": {
-                      "name": "createdAt"
-                    }
-                  },
-                  {
-                    "member.field": {
-                      "name": "updatedAt"
-                    }
-                  }
+                "@title": "Timestamps",
+                "@views": [
+                  "createdAt",
+                  "updatedAt"
                 ]
               }
             }
@@ -58,12 +60,22 @@
       },
       {
         "object.entity": {
-          "name": "Client",
-          "extends": "demo::Tracked",
+          "name": "Order",
+          "extends": "shop::Tracked",
           "children": [
             {
               "field.string": {
-                "name": "name"
+                "name": "orderNumber"
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": [
+                  "id",
+                  "id.link",
+                  "orderNumber"
+                ]
               }
             }
           ]

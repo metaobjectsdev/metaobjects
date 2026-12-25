@@ -45,7 +45,7 @@ pub mod validate;
 pub mod yaml;
 
 pub use errors::MetaError;
-pub use groups::group_members;
+pub use groups::{GroupViewEntry, group_views};
 pub use loader::{LoadResult, Loader};
 pub use node::{Attr, Node, NodeId, Tree};
 pub use providers::{Provider, compose_registry, core_providers, default_registry};

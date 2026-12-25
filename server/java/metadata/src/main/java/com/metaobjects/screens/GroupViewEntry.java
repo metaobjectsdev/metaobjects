@@ -18,19 +18,11 @@ package com.metaobjects.screens;
 import com.metaobjects.MetaData;
 
 /**
- * One field entry inside a {@code group.members} ({@code member.field}, ADR-0075).
+ * One resolved entry of a view group ({@link MetaGroups#groupViews(MetaData, String)}).
+ *
+ * @param text  the entry text ({@code "id"}, {@code "id.link"}, {@code "orderNumber"})
+ * @param field the resolved effective {@code field.*} node, or {@code null} when none exists
+ * @param view  the resolved effective {@code view.*} node (explicitly named or the field's first
+ *              declared view), or {@code null} meaning derived from the field's type
  */
-@SuppressWarnings("serial")
-public class MetaMember extends MetaData {
-
-    public static final String TYPE_MEMBER = "member";
-    public static final String SUBTYPE_FIELD = "field";
-
-    public MetaMember(String type, String subType, String name) {
-        super(type, subType, name);
-    }
-
-    public MetaMember(String subType, String name) {
-        super(TYPE_MEMBER, subType, name);
-    }
-}
+public record GroupViewEntry(String text, MetaData field, MetaData view) {}

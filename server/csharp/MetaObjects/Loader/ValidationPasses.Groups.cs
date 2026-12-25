@@ -1,9 +1,8 @@
-// Load-time validation for `group.members` and `member.field` (ADR-0075).
+// Load-time validation for `group.views` (ADR-0075).
 // Mirrors TypeScript `presentation/screens/validate-groups.ts`.
 
 using MetaObjects.Core.Reporting;
 using MetaObjects.Meta;
-using static MetaObjects.Core.Field.FieldConstants;
 using static MetaObjects.Core.Object.ObjectConstants;
 using static MetaObjects.Presentation.Screens.ScreensConstants;
 using static MetaObjects.Shared.BaseTypes;
@@ -12,13 +11,18 @@ namespace MetaObjects.Loader;
 
 public static partial class ValidationPasses
 {
-    private static bool IsMembersGroup(MetaData node) =>
-        node.Type == TYPE_GROUP && node.SubType == GROUP_SUBTYPE_MEMBERS;
-
-    private static bool IsFieldMember(MetaData node) =>
-        node.Type == TYPE_MEMBER && node.SubType == MEMBER_SUBTYPE_FIELD;
+    private static bool IsViewsGroup(MetaData node) =>
+        node.Type == TYPE_GROUP && node.SubType == GROUP_SUBTYPE_VIEWS;
 
     private static string GroupOwnerName(MetaData node) => node.Parent?.Name ?? "";
+
+    private static List<string> EffectiveGroupViews(MetaData group)
+    {
+        var raw = group.Attr(GROUP_ATTR_VIEWS);
+        if (raw is IEnumerable<string> sl) return sl.ToList();
+        if (raw is IEnumerable<object?> ol) return ol.OfType<string>().ToList();
+        return [];
+    }
 
     private static Dictionary<string, MetaData?>? EffectiveFieldMapForGroups(MetaData obj, MetaRoot? root)
     {
@@ -44,6 +48,37 @@ public static partial class ValidationPasses
             if (child.Type == TYPE_FIELD) map[child.Name] = child;
         }
         return map;
+    }
+
+    private static List<string> ResolveGroupEntryCandidates(
+        Dictionary<string, MetaData?> fieldMap,
+        string entry)
+    {
+        var candidates = new List<string>();
+        if (entry.Length == 0) return candidates;
+        int dotIdx = entry.IndexOf('.');
+        if (dotIdx == -1)
+        {
+            if (fieldMap.ContainsKey(entry)) candidates.Add($"field \"{entry}\"");
+        }
+        else
+        {
+            string fieldName = entry[..dotIdx];
+            string viewName = entry[(dotIdx + 1)..];
+            if (fieldName.Length > 0 && viewName.Length > 0 && !viewName.Contains('.')
+                && fieldMap.TryGetValue(fieldName, out MetaData? field) && field is not null)
+            {
+                // ADR-0039: resolving — views inherited via object or field `extends` belong to the field.
+                foreach (var child in field.Children())
+                {
+                    if (child.Type == TYPE_VIEW && child.Name == viewName)
+                    {
+                        candidates.Add($"view \"{fieldName}.{viewName}\"");
+                    }
+                }
+            }
+        }
+        return candidates;
     }
 
     private static (List<MetaData> Cycle, bool BadTarget) FindGroupSuperCycle(MetaData group)
@@ -77,12 +112,12 @@ public static partial class ValidationPasses
         // ADR-0039 sanctioned own: root has no super chain.
         var objects = root.OwnChildren().Where(c => c.Type == TYPE_OBJECT).ToList();
 
-        // Pass 1: Checks 2 & 3 on declared (`OwnChildren`) groups before reading effective members.
+        // Pass 1: Checks on declared (`OwnChildren`) group `extends` before reading effective `@views`.
         foreach (var obj in objects)
         {
             foreach (var child in obj.OwnChildren())
             {
-                if (!IsMembersGroup(child)) continue;
+                if (!IsViewsGroup(child)) continue;
                 MetaData? sup = child.SuperData;
                 if (sup is not null && sup.Type != TYPE_GROUP)
                 {
@@ -117,62 +152,54 @@ public static partial class ValidationPasses
             }
         }
 
-        // Pass 2: Checks 1 & 4 on effective members of valid groups.
+        // Pass 2: Entry resolution on effective `group.views` and effective `@views` (ADR-0039).
         foreach (var obj in objects)
         {
             var fieldMap = EffectiveFieldMapForGroups(obj, metaRoot);
             if (fieldMap is null) continue;
 
-            foreach (var group in obj.OwnChildren())
-            {
-                if (!IsMembersGroup(group) || brokenGroups.Contains(group)) continue;
-                bool checkFormExclude = group.Name is GROUP_NAME_CREATE or GROUP_NAME_UPDATE;
-                // ADR-0039: resolving — inspect effective members.
-                foreach (var member in group.Children())
-                {
-                    if (!IsFieldMember(member)) continue;
-                    var memberSource = ReferenceEquals(member.Parent, group) ? member.Source : group.Source;
-                    if (!fieldMap.TryGetValue(member.Name, out MetaData? field))
-                    {
-                        errors.Add(new MetaError(
-                            $"group \"{group.Name}\" on \"{obj.Name}\" names member \"{member.Name}\", " +
-                            $"which is not a field of \"{obj.Name}\"",
-                            ErrorCode.ERR_GROUP_MEMBER_UNRESOLVED,
-                            Envelope: memberSource));
-                        continue;
-                    }
-                    if (checkFormExclude && field is not null && field.Attr(FIELD_ATTR_FORM_EXCLUDE) is true)
-                    {
-                        errors.Add(new MetaError(
-                            $"group \"{group.Name}\" on \"{obj.Name}\" includes field \"{member.Name}\", " +
-                            "which has @formExclude: true — remove the member from the group or drop @formExclude",
-                            ErrorCode.ERR_GROUP_MEMBER_FORM_EXCLUDED,
-                            Envelope: memberSource));
-                    }
-                }
-            }
-
-            // Check 4 edge case: inherited create/update group where this child newly sets @formExclude.
             foreach (var group in obj.Children())
             {
-                if (!IsMembersGroup(group) || ReferenceEquals(group.Parent, obj) || brokenGroups.Contains(group)) continue;
-                if (group.Name is not (GROUP_NAME_CREATE or GROUP_NAME_UPDATE)) continue;
-                var baseFields = group.Parent is not null ? EffectiveFieldMapForGroups(group.Parent, metaRoot) : null;
-                foreach (var member in group.Children())
+                if (!IsViewsGroup(group) || brokenGroups.Contains(group)) continue;
+                var entries = EffectiveGroupViews(group);
+                if (entries.Count == 0) continue;
+
+                bool isInherited = !ReferenceEquals(group.Parent, obj);
+                var baseFieldMap = isInherited && group.Parent is not null
+                    ? EffectiveFieldMapForGroups(group.Parent, metaRoot)
+                    : null;
+                var errSource = isInherited ? obj.Source : group.Source;
+
+                foreach (var entry in entries)
                 {
-                    if (!IsFieldMember(member)) continue;
-                    if (!fieldMap.TryGetValue(member.Name, out MetaData? field) || field is null) continue;
-                    if (field.Attr(FIELD_ATTR_FORM_EXCLUDE) is not true) continue;
-                    if (baseFields is not null && baseFields.TryGetValue(member.Name, out MetaData? baseField)
-                        && baseField is not null && baseField.Attr(FIELD_ATTR_FORM_EXCLUDE) is true)
+                    var candidates = ResolveGroupEntryCandidates(fieldMap, entry);
+                    if (candidates.Count == 0)
                     {
-                        continue;
+                        if (isInherited && baseFieldMap is not null
+                            && ResolveGroupEntryCandidates(baseFieldMap, entry).Count == 0)
+                        {
+                            continue;
+                        }
+                        errors.Add(new MetaError(
+                            $"group \"{group.Name}\" on \"{obj.Name}\" names view entry \"{entry}\", " +
+                            $"which does not resolve — an entry must name a field of \"{obj.Name}\" " +
+                            "or a \"<field>.<view>\" declared on one of its fields",
+                            ErrorCode.ERR_GROUP_VIEW_UNRESOLVED,
+                            Envelope: errSource));
                     }
-                    errors.Add(new MetaError(
-                        $"group \"{group.Name}\" on \"{obj.Name}\" includes field \"{member.Name}\", " +
-                        "which has @formExclude: true — remove the member from the group or drop @formExclude",
-                        ErrorCode.ERR_GROUP_MEMBER_FORM_EXCLUDED,
-                        Envelope: field.Source));
+                    else if (candidates.Count > 1)
+                    {
+                        if (isInherited && baseFieldMap is not null
+                            && ResolveGroupEntryCandidates(baseFieldMap, entry).Count > 1)
+                        {
+                            continue;
+                        }
+                        errors.Add(new MetaError(
+                            $"group \"{group.Name}\" on \"{obj.Name}\" names view entry \"{entry}\", " +
+                            $"which is ambiguous ({string.Join(", ", candidates)})",
+                            ErrorCode.ERR_GROUP_VIEW_AMBIGUOUS,
+                            Envelope: errSource));
+                    }
                 }
             }
         }

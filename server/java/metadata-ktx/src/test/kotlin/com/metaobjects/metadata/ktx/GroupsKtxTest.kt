@@ -1,8 +1,8 @@
 package com.metaobjects.metadata.ktx
 
+import com.metaobjects.loader.InMemoryStringSource
 import com.metaobjects.loader.LoaderOptions
 import com.metaobjects.loader.MetaDataLoader
-import com.metaobjects.loader.InMemoryStringSource
 import com.metaobjects.loader.MetaDataSource
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test
 
 class GroupsKtxTest {
     @Test
-    fun `groupMembers extension and top-level helper resolve declared and default groups`() {
+    fun `groupViews extension and top-level helper resolve declared, same-field-twice, and default groups`() {
         val opts = LoaderOptions.create(false, false, true)
         val loader = MetaDataLoader(opts, MetaDataLoader.SUBTYPE_MANUAL, "groups-ktx-test")
         loader.init()
@@ -19,44 +19,43 @@ class GroupsKtxTest {
             listOf(
                 InMemoryStringSource(
                     """
-                    {
-                      "metadata.root": {
-                        "package": "demo",
-                        "children": [
-                          {
-                            "object.entity": {
-                              "name": "Client",
-                              "children": [
-                                { "field.uuid": { "name": "id" } },
-                                { "field.string": { "name": "name" } },
-                                { "field.string": { "name": "site" } },
-                                { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "uuid" } },
-                                { "group.members": { "name": "create", "children": [
-                                  { "member.field": { "name": "name" } },
-                                  { "member.field": { "name": "site" } }
-                                ] } },
-                                { "group.members": { "name": "view", "extends": "Client.create", "children": [
-                                  { "member.field": { "name": "id" } }
-                                ] } }
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    }
+                    metadata.root:
+                      package: shop
+                      children:
+                        - object.entity:
+                            name: Order
+                            children:
+                              - field.long:
+                                  name: id
+                                  children:
+                                    - view.text: { name: plain }
+                                    - view.hotlink: { name: link }
+                              - identity.primary: { name: pk, fields: [id], generation: increment }
+                              - field.string: { name: orderNumber, required: true, mutability: writeOnce }
+                              - field.string: { name: notes }
+                              - group: { name: list, views: [id, id.link, orderNumber] }
                     """.trimIndent(),
-                    "model.json",
-                    MetaDataSource.MetaDataFormat.JSON,
+                    "model.yaml",
+                    MetaDataSource.MetaDataFormat.YAML,
                 ),
             ),
         )
-        val client = loader.metaObjectOrNull("demo::Client")!!
-        assertNotNull(client.group("create"))
-        assertNull(client.group("missing"))
-        assertEquals(listOf("create", "view"), client.groups().map { it.shortName })
-        assertEquals(listOf("name", "site"), groupMembers(client, "create"))
-        assertEquals(listOf("name", "site"), client.groupMembers("update"))
-        assertEquals(listOf("name", "site", "id"), client.groupMembers("view"))
-        assertEquals(listOf("id", "name", "site"), client.groupMembers("list"))
+        val order = loader.metaObjectOrNull("shop::Order")!!
+        assertNotNull(order.group("list"))
+        assertNull(order.group("missing"))
+        assertEquals(listOf("list"), order.groups().map { it.shortName })
+
+        val listEntries = groupViews(order, "list")
+        assertEquals(
+            listOf(
+                Triple("id", "id", "plain"),
+                Triple("id.link", "id", "link"),
+                Triple("orderNumber", "orderNumber", null),
+            ),
+            listEntries.map { Triple(it.text(), it.field()?.shortName, it.view()?.shortName) },
+        )
+        assertEquals(listOf("orderNumber", "notes"), order.groupViews("create").map { it.text() })
+        assertEquals(listOf("notes"), order.groupViews("update").map { it.text() })
+        assertEquals(listOf("orderNumber"), order.groupViews("choice").map { it.text() })
     }
 }

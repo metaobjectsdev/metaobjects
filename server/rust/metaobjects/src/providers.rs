@@ -898,17 +898,16 @@ pub fn ui_web_provider() -> Provider {
     )
 }
 
-/// The screens pack (ADR-0075): `group.members` (default subtype `group`), `member.field`
-/// (default subtype `member`), and admitting `group.*` on every `object.*`.
+/// The screens pack (ADR-0075): `group.views` (default subtype `group`), admitting `group.*`
+/// on every `object.*`, and admitting `validator.*` under every `view.*`.
 pub fn screens_provider() -> Provider {
     Provider::new(
         SCREENS_ID,
         &[CORE_TYPES_ID],
-        "Screens: named field groups (group.members) and field entries (member.field) on objects.",
+        "Screens: named view groups (group.views) on objects and validators under views.",
         |r| {
             apply_definition(r, &definitions().screens)?;
-            r.set_default_sub_type("group", "members")?;
-            r.set_default_sub_type("member", "field")?;
+            r.set_default_sub_type("group", "views")?;
             Ok(())
         },
     )

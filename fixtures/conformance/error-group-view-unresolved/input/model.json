@@ -1,0 +1,178 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Customer",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.long": {
+                "name": "customerId"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkCustomer",
+                "@fields": [
+                  "customerId"
+                ],
+                "@references": "Customer"
+              }
+            },
+            {
+              "relationship.association": {
+                "name": "customer",
+                "@objectRef": "Customer",
+                "@cardinality": "one"
+              }
+            },
+            {
+              "field.string": {
+                "name": "status",
+                "children": [
+                  {
+                    "view.text": {
+                      "name": "plain"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "stamps",
+                "@views": [
+                  "id"
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": [
+                  "missingField",
+                  "status.noSuchView",
+                  "customer",
+                  "stamps"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "SourceObj",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.string": {
+                "name": "a"
+              }
+            },
+            {
+              "field.string": {
+                "name": "b"
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": [
+                  "a",
+                  "b"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "TargetObj",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.string": {
+                "name": "a"
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "extends": "SourceObj.list"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

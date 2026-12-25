@@ -19,14 +19,13 @@ import com.metaobjects.ErrorCode;
 import com.metaobjects.MetaData;
 import com.metaobjects.MetaDataException;
 import com.metaobjects.MetaRoot;
-import com.metaobjects.attr.MetaAttribute;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.object.ReportMetaObject;
 import com.metaobjects.reporting.ReportShape;
 import com.metaobjects.screens.MetaGroup;
 import com.metaobjects.screens.MetaGroups;
-import com.metaobjects.screens.MetaMember;
+import com.metaobjects.view.MetaView;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,36 +36,21 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Load-time validation for {@code group.members} and {@code member.field} (ADR-0075).
+ * Load-time validation for {@code group.views} (ADR-0075).
  * Mirrors TypeScript {@code presentation/screens/validate-groups.ts}.
  */
 final class GroupsValidation {
 
-    private static final String ATTR_FORM_EXCLUDE = "formExclude";
-
     private GroupsValidation() {}
 
-    private static boolean isMembersGroup(MetaData node) {
+    private static boolean isViewsGroup(MetaData node) {
         return MetaGroup.TYPE_GROUP.equals(node.getType())
-                && MetaGroup.SUBTYPE_MEMBERS.equals(node.getSubType());
-    }
-
-    private static boolean isFieldMember(MetaData node) {
-        return MetaMember.TYPE_MEMBER.equals(node.getType())
-                && MetaMember.SUBTYPE_FIELD.equals(node.getSubType());
+                && MetaGroup.SUBTYPE_VIEWS.equals(node.getSubType());
     }
 
     private static String ownerName(MetaData node) {
         MetaData p = node.getParent();
         return p != null && p.getShortName() != null ? p.getShortName() : "";
-    }
-
-    private static boolean isFormExcluded(MetaData field) {
-        if (field == null || !field.hasMetaAttr(ATTR_FORM_EXCLUDE, true)) return false;
-        MetaAttribute a = field.getMetaAttr(ATTR_FORM_EXCLUDE, true);
-        Object v = a.getValue();
-        if (v instanceof Boolean b) return b;
-        return "true".equalsIgnoreCase(a.getValueAsString());
     }
 
     private static Map<String, MetaData> effectiveFieldMap(MetaData obj, MetaRoot root) {
@@ -91,6 +75,34 @@ final class GroupsValidation {
             }
         }
         return map;
+    }
+
+    private static List<String> resolveEntryCandidates(
+            Map<String, MetaData> fieldMap, String entry) {
+        List<String> candidates = new ArrayList<>();
+        if (entry == null || entry.isEmpty()) return candidates;
+        int dotIdx = entry.indexOf('.');
+        if (dotIdx == -1) {
+            if (fieldMap.containsKey(entry)) {
+                candidates.add("field \"" + entry + "\"");
+            }
+        } else {
+            String fieldName = entry.substring(0, dotIdx);
+            String viewName = entry.substring(dotIdx + 1);
+            if (!fieldName.isEmpty() && !viewName.isEmpty() && viewName.indexOf('.') < 0) {
+                MetaData field = fieldMap.get(fieldName);
+                if (field != null) {
+                    // ADR-0039: resolving — views inherited via object or field `extends` belong to the field.
+                    for (MetaData child : MetaGroups.effectiveChildrenInOrder(field)) {
+                        if (MetaView.TYPE_VIEW.equals(child.getType())
+                                && viewName.equals(child.getShortName())) {
+                            candidates.add("view \"" + fieldName + "." + viewName + "\"");
+                        }
+                    }
+                }
+            }
+        }
+        return candidates;
     }
 
     private record CycleCheck(List<MetaData> cycle, boolean badTarget) {}
@@ -120,116 +132,102 @@ final class GroupsValidation {
 
     static List<MetaDataException> validate(MetaRoot root) {
         List<MetaDataException> errors = new ArrayList<>();
+        MetaRoot metaRoot = root;
         Set<MetaData> reportedCycleGroups = Collections.newSetFromMap(new IdentityHashMap<>());
         Set<MetaData> brokenGroups = Collections.newSetFromMap(new IdentityHashMap<>());
 
-        // ADR-0039 sanctioned own: root has no super chain.
         List<MetaData> objects = new ArrayList<>();
-        for (MetaData child : root.getChildren(MetaData.class, false)) {
-            if (MetaObject.TYPE_OBJECT.equals(child.getType())) {
-                objects.add(child);
+        for (MetaData c : root.getChildren(MetaData.class, false)) {
+            if (MetaObject.TYPE_OBJECT.equals(c.getType())) {
+                objects.add(c);
             }
         }
 
-        // Pass 1: Checks 2 & 3 on declared (`own`) groups before reading effective members.
+        // Pass 1: Checks on declared group `extends` before reading effective `@views`.
         for (MetaData obj : objects) {
             for (MetaData child : obj.getChildren(MetaData.class, false)) {
-                if (!isMembersGroup(child)) continue;
+                if (!isViewsGroup(child)) continue;
                 MetaData sup = child.hasSuperData() ? child.getSuperData() : null;
                 if (sup != null && !MetaGroup.TYPE_GROUP.equals(sup.getType())) {
                     brokenGroups.add(child);
                     errors.add(new MetaDataException(
-                        "group \"" + child.getShortName() + "\" on \"" + obj.getShortName()
-                            + "\" extends " + sup.getType() + "." + sup.getSubType()
-                            + " \"" + sup.getShortName()
-                            + "\", which is not a group — a group may only extend another group.",
-                        ErrorCode.ERR_GROUP_EXTENDS_NOT_GROUP,
-                        child.getSource()));
+                            "group \"" + child.getShortName() + "\" on \"" + obj.getShortName()
+                                    + "\" extends " + sup.getType() + "." + sup.getSubType()
+                                    + " \"" + sup.getShortName()
+                                    + "\", which is not a group — a group may only extend another group.",
+                            ErrorCode.ERR_GROUP_EXTENDS_NOT_GROUP,
+                            child.getSource()));
                     continue;
                 }
-                CycleCheck check = findSuperCycle(child);
-                if (check.badTarget()) {
+                CycleCheck cc = findSuperCycle(child);
+                if (cc.badTarget()) {
                     brokenGroups.add(child);
                     continue;
                 }
-                if (!check.cycle().isEmpty()) {
+                if (!cc.cycle().isEmpty()) {
                     brokenGroups.add(child);
-                    MetaData start = check.cycle().get(0);
+                    MetaData start = cc.cycle().get(0);
                     if (!reportedCycleGroups.contains(start)) {
-                        reportedCycleGroups.addAll(check.cycle());
-                        StringBuilder sb = new StringBuilder();
-                        for (int i = 0; i < check.cycle().size(); i++) {
-                            if (i > 0) sb.append(" -> ");
-                            MetaData n = check.cycle().get(i);
-                            sb.append(ownerName(n)).append('.').append(n.getShortName());
+                        reportedCycleGroups.addAll(cc.cycle());
+                        StringBuilder chain = new StringBuilder();
+                        for (int i = 0; i < cc.cycle().size(); i++) {
+                            if (i > 0) chain.append(" -> ");
+                            MetaData n = cc.cycle().get(i);
+                            chain.append(ownerName(n)).append('.').append(n.getShortName());
                         }
                         errors.add(new MetaDataException(
-                            "group \"" + start.getShortName() + "\" on \"" + ownerName(start)
-                                + "\" has an extends cycle: " + sb,
-                            ErrorCode.ERR_GROUP_EXTENDS_CYCLE,
-                            start.getSource()));
+                                "group \"" + start.getShortName() + "\" on \"" + ownerName(start)
+                                        + "\" has an extends cycle: " + chain,
+                                ErrorCode.ERR_GROUP_EXTENDS_CYCLE,
+                                start.getSource()));
                     }
                 }
             }
         }
 
-        // Pass 2: Checks 1 & 4 on effective members of valid groups.
+        // Pass 2: Entry resolution on effective `group.views` and effective `@views` (ADR-0039).
         for (MetaData obj : objects) {
-            Map<String, MetaData> fieldMap = effectiveFieldMap(obj, root);
+            Map<String, MetaData> fieldMap = effectiveFieldMap(obj, metaRoot);
             if (fieldMap == null) continue;
 
-            for (MetaData group : obj.getChildren(MetaData.class, false)) {
-                if (!isMembersGroup(group) || brokenGroups.contains(group)) continue;
-                boolean checkFormExclude = MetaGroup.NAME_CREATE.equals(group.getShortName())
-                        || MetaGroup.NAME_UPDATE.equals(group.getShortName());
-                for (MetaData member : MetaGroups.effectiveChildrenInOrder(group)) {
-                    if (!isFieldMember(member)) continue;
-                    var memberSource = member.getParent() == group ? member.getSource() : group.getSource();
-                    if (!fieldMap.containsKey(member.getShortName())) {
-                        errors.add(new MetaDataException(
-                            "group \"" + group.getShortName() + "\" on \"" + obj.getShortName()
-                                + "\" names member \"" + member.getShortName()
-                                + "\", which is not a field of \"" + obj.getShortName() + "\"",
-                            ErrorCode.ERR_GROUP_MEMBER_UNRESOLVED,
-                            memberSource));
-                        continue;
-                    }
-                    if (checkFormExclude) {
-                        MetaData field = fieldMap.get(member.getShortName());
-                        if (isFormExcluded(field)) {
-                            errors.add(new MetaDataException(
-                                "group \"" + group.getShortName() + "\" on \"" + obj.getShortName()
-                                    + "\" includes field \"" + member.getShortName()
-                                    + "\", which has @formExclude: true — remove the member from the group or drop @formExclude",
-                                ErrorCode.ERR_GROUP_MEMBER_FORM_EXCLUDED,
-                                memberSource));
-                        }
-                    }
-                }
-            }
-
-            // Check 4 edge case: inherited create/update group where this child newly sets @formExclude.
             for (MetaData group : MetaGroups.effectiveChildrenInOrder(obj)) {
-                if (!isMembersGroup(group) || group.getParent() == obj || brokenGroups.contains(group)) continue;
-                if (!MetaGroup.NAME_CREATE.equals(group.getShortName())
-                        && !MetaGroup.NAME_UPDATE.equals(group.getShortName())) {
-                    continue;
-                }
-                Map<String, MetaData> baseFields = group.getParent() != null
-                        ? effectiveFieldMap(group.getParent(), root)
+                if (!isViewsGroup(group) || brokenGroups.contains(group)) continue;
+                List<String> entries = MetaGroups.effectiveViews(group);
+                if (entries.isEmpty()) continue;
+
+                boolean isInherited = group.getParent() != obj;
+                Map<String, MetaData> baseFieldMap = isInherited && group.getParent() != null
+                        ? effectiveFieldMap(group.getParent(), metaRoot)
                         : null;
-                for (MetaData member : MetaGroups.effectiveChildrenInOrder(group)) {
-                    if (!isFieldMember(member)) continue;
-                    MetaData field = fieldMap.get(member.getShortName());
-                    if (!isFormExcluded(field)) continue;
-                    MetaData baseField = baseFields != null ? baseFields.get(member.getShortName()) : null;
-                    if (isFormExcluded(baseField)) continue;
-                    errors.add(new MetaDataException(
-                        "group \"" + group.getShortName() + "\" on \"" + obj.getShortName()
-                            + "\" includes field \"" + member.getShortName()
-                            + "\", which has @formExclude: true — remove the member from the group or drop @formExclude",
-                        ErrorCode.ERR_GROUP_MEMBER_FORM_EXCLUDED,
-                        field.getSource()));
+                MetaData errNode = isInherited ? obj : group;
+
+                for (String entry : entries) {
+                    List<String> candidates = resolveEntryCandidates(fieldMap, entry);
+                    if (candidates.isEmpty()) {
+                        if (isInherited && baseFieldMap != null
+                                && resolveEntryCandidates(baseFieldMap, entry).isEmpty()) {
+                            continue;
+                        }
+                        errors.add(new MetaDataException(
+                                "group \"" + group.getShortName() + "\" on \"" + obj.getShortName()
+                                        + "\" names view entry \"" + entry
+                                        + "\", which does not resolve — an entry must name a field of \""
+                                        + obj.getShortName()
+                                        + "\" or a \"<field>.<view>\" declared on one of its fields",
+                                ErrorCode.ERR_GROUP_VIEW_UNRESOLVED,
+                                errNode.getSource()));
+                    } else if (candidates.size() > 1) {
+                        if (isInherited && baseFieldMap != null
+                                && resolveEntryCandidates(baseFieldMap, entry).size() > 1) {
+                            continue;
+                        }
+                        errors.add(new MetaDataException(
+                                "group \"" + group.getShortName() + "\" on \"" + obj.getShortName()
+                                        + "\" names view entry \"" + entry
+                                        + "\", which is ambiguous (" + String.join(", ", candidates) + ")",
+                                ErrorCode.ERR_GROUP_VIEW_AMBIGUOUS,
+                                errNode.getSource()));
+                    }
                 }
             }
         }
