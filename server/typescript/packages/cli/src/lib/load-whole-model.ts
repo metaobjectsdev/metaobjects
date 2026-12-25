@@ -1,18 +1,20 @@
 import { FileSource } from "@metaobjectsdev/metadata/core";
 import {
-  composeRegistry, MetaDataLoader, type MetaDataTypeProvider, type MetaRoot, type TypeRegistry,
+  composeRegistry, MetaDataLoader, type MetaDataTypeProvider, type LoaderWarning, type MetaRoot, type TypeRegistry,
 } from "@metaobjectsdev/metadata";
 import { resolveCollection, type Collection } from "@metaobjectsdev/sdk";
 import { collectionLoadOptions } from "./collection-load-options.js";
 import { describeError } from "./error-text.js";
 import { loadProjectProviders } from "./load-metaobjects-config.js";
 import { log } from "./log.js";
+import { relPosix } from "./rel-posix.js";
 
 /** A project's whole model, loaded without an error, and what it was loaded with. */
 export interface WholeModel {
   collection: Collection;
   registry: TypeRegistry;
   root: MetaRoot;
+  warnings: readonly LoaderWarning[];
 }
 
 export interface LoadWholeModelOptions {
@@ -20,6 +22,16 @@ export interface LoadWholeModelOptions {
   base: readonly MetaDataTypeProvider[];
   /** Refuse an attribute no provider declares, as a strict reader of the written file will. */
   strict?: boolean;
+  /**
+   * Load each of the project's files under {@link fileIdOf}, not its base name, so that two
+   * files of one name stay two files in each node's `source`.
+   */
+  uniqueFileIds?: boolean;
+}
+
+/** The id a file loads under with `uniqueFileIds`: its own, or its path from the project. */
+export function fileIdOf(collection: Collection, file: string): string {
+  return collection.fileIds.get(file) ?? relPosix(collection.configDir, file);
 }
 
 /**
@@ -54,7 +66,7 @@ export async function loadWholeModel(cwd: string, opts: LoadWholeModelOptions): 
   const { root, errors, warnings } = await new MetaDataLoader({ registry, strict: opts.strict === true }).load([
     ...libSources,
     ...load.files.map((f) => {
-      const id = load.fileIds.get(f);
+      const id = opts.uniqueFileIds === true ? fileIdOf(collection, f) : load.fileIds.get(f);
       return id === undefined ? new FileSource(f) : new FileSource(f, { id });
     }),
   ]);
@@ -64,5 +76,5 @@ export async function loadWholeModel(cwd: string, opts: LoadWholeModelOptions): 
     for (const err of errors) log.error(err.message);
     return undefined;
   }
-  return { collection, registry, root };
+  return { collection, registry, root, warnings };
 }
