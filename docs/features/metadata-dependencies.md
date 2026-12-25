@@ -754,7 +754,7 @@ that `extends` an imported concrete entity in a table-per-hierarchy mapping is n
 | Drift detection | none — the copy is whatever you last copied | `meta deps check` / `verify --deps` compare against the lock |
 | Versioning | none | `version` + `metamodelVersion` recorded per sync |
 | Declaring a new node into the shared package | not meaningful — there is no "owned by" concept | refused (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`) unless it's an overlay |
-| Excluded from your own codegen/schema by default | no — everything you vendor loads exactly as your own metadata does | yes, unless `scope.include` / `migrate.scope` names the package |
+| Excluded from your own codegen/schema by default | no — everything you vendor loads exactly as your own metadata does | yes, unless `scope.include` / `migrate.scope` names the package (a dependency value object your code reaches is generated anyway; see [Reached dependency value objects](#whats-excluded-by-default-and-how-to-opt-a-package-back-in)) |
 
 Use plain vendoring for a quick, single-repo or monorepo copy with no separate
 publish step. Reach for `dependencies` once more than one consuming project needs
