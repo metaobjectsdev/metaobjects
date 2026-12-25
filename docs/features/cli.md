@@ -32,7 +32,7 @@ command surface splits in two:
 | **Schema drift** (`verify --db`) | **Node `meta`** | `meta verify --db` | **any backend** — live-DB drift, run by the Node CLI whichever tool built the schema (ADR-0015 Amendment 2) |
 | **Codegen drift** (`verify --codegen`) | **Node `meta`** | `meta verify --codegen` | TS reference (ADR-0021 D2) — regen-to-temp + diff committed output |
 | **Template/prompt drift** (`verify --templates`) | **Node `meta`** | `meta verify --templates` | TS reference (ADR-0021 D2) — `{{field}}`↔payload; part of the bare-`verify` default |
-| **Vocabulary upgrade** (`upgrade`) | **Node `meta`** | `meta upgrade [--to <version>] [--apply]` | **any backend** — rewrites RETIRED metadata vocabulary (`@violation` → `@counterexample`, `@readOnly` → `@mutability`, dropping `@verifiedBy`), adds `@secret: true` / `secret: true` beside deprecated credential-by-view `view.password`, and resolves ATTRIBUTE CONTRADICTIONS (`@fields` beside `@expr` on an index key). Node-only because it edits the metadata documents themselves, which every port shares; a non-TS project runs `npx meta upgrade` against its own `metaobjects/`. **Canonical JSON and YAML alike.** Previews by default. Retirements needing a human decision are refused and the run exits non-zero, so CI cannot record a partial migration as finished |
+| **Vocabulary upgrade** (`upgrade`) | **Node `meta`** | `meta upgrade [--to <version>] [--apply]` | **any backend** — rewrites RETIRED metadata vocabulary (`@violation` → `@counterexample`, `@readOnly` → `@mutability`, dropping `@verifiedBy`), adds `@secret: true` / `secret: true` beside deprecated credential-by-view `view.password`, moves a SQL expression from `@default` to `@dbDefault`, and resolves ATTRIBUTE CONTRADICTIONS (`@fields` beside `@expr` on an index key). Node-only because it edits the metadata documents themselves, which every port shares; a non-TS project runs `npx meta upgrade` against its own `metaobjects/`. **Canonical JSON and YAML alike.** Previews by default. Retirements needing a human decision are refused and the run exits non-zero, so CI cannot record a partial migration as finished |
 | **Model export** (`export`) | **Node `meta`** | `meta export [--effective] [--out <file>]` | the loaded model, overlays merged, as one canonical JSON document. `--effective` also writes every inherited field, child and attribute onto the node that inherits it. The docs view does not read it (see [explorer-data.md](explorer-data.md)). The output is for reading: loading an effective document back would declare each inherited member twice |
 | **Metadata snapshot** (`metadata-snapshot`) | **Node `meta`** | `meta metadata-snapshot [--application <name>] [--organization <name>] [--environment <name>] [--repository <name>] [--repository-root <dir>] [--checks <file>] [--out <file>]` | **any backend** whose model loads in the Node tool — the model, the definition of every type the build knows and the build's facts, in one JSON file for a server that reads snapshots. It sends nothing ([how to send it](metadata-snapshot-format.md#sending-a-snapshot)). Exits 0 written, 1 when the model has errors or a `@secret` field has a literal `@default`, 2 on a bad flag, a missing name, or an `--environment` that matches none of the environments the project declares (a project that declares none accepts any name). Every flag: [metadata-snapshot-format.md](metadata-snapshot-format.md#writing-a-snapshot) |
 | **JSON document check** (`validate`, preview) | Node `meta` only | `meta validate <Object> [file] [--jsonl]` | checks a JSON document, from a file or stdin (`--jsonl`: one per line), against the rules the model declares for one object. It checks the TypeScript wire form, so for JSON another port writes use JSON Schema. Exits 0 valid, 1 invalid, 2 when nothing was checked. An empty `--jsonl` input is valid and exits 0. See [business-rules.md](business-rules.md#the-same-rules-from-a-shell-script) |
@@ -214,17 +214,18 @@ Rules of the contract:
   `dotnet meta verify`, Python's `metaobjects verify` and a bare `cargo meta verify` print the
   same summary line and findings on stderr, and `metaobjects:verify` logs them and fails the build on an `error` finding. It is gated by
   [`fixtures/model-rules-conformance/`](../../fixtures/model-rules-conformance/README.md). Since
-  1.4.0 core registers five rules across two providers: `credential-by-view` on
-  `metaobjects-core-types`, and four over the systems vocabulary (`apis`, `extracts`, `schedules`,
+  1.4.0 core registers six rules across three providers: `credential-by-view` on
+  `metaobjects-core-types`, `default-is-expression` on `metaobjects-db`, and four over the systems vocabulary (`apis`, `extracts`, `schedules`,
   `security`;
   [ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules),
   and the `security` rule in [ADR-0070 Amendment 8](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-8-2026-12-23-the-security-rules)) on
-  `metaobjects-systems-core`. So every project gets the gate row; a model that declares no system and
-  no `view.password` without `@secret` finds nothing:
+  `metaobjects-systems-core`. So every project gets the gate row; a model that declares no system,
+  no `view.password` without `@secret` and no SQL expression in `@default` finds nothing:
 
   | Rule | Code |
   |---|---|
   | A field that carries `view.password` without effective `@secret: true` (advisory; marking a credential through a UI view is deprecated — add `@secret: true` or run `meta upgrade --apply`. On a value object's member the message says that the value **is sent**, and to move the secret to the entity) | `WARN_CREDENTIAL_BY_VIEW` |
+  | A field whose `@default` is one of the [old spellings of a SQL expression](field-types.md#default-values--default-and-dbdefault) (advisory; run `meta upgrade --apply` to write it as `@dbDefault`) | `WARN_DEFAULT_IS_EXPRESSION` |
   | An API declared in the project's own sources (not a dependency's) is named in the `@provides` of exactly one app. Runs only when the own sources declare a `system.software` | `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS` |
   | An `api.eventing` or `api.batch` an app provides is in the `@carries` of exactly one resource of the app's system. A system that declares no resource is known only by its contract, and is not judged | `ERR_API_NOT_CARRIED` |
   | A job with `@extracts` runs as a role that holds a grant on the resource (and schema) the extracted object's source names, directly or through a role group it is a `@memberOf` (transitively) | `ERR_EXTRACT_NOT_GRANTED` |
@@ -911,6 +912,8 @@ Four properties worth knowing before you wire it into CI:
   input. A value object's member is reported and left as it is: with `@secret` there, the
   generated routes that send the object
   [would refuse to generate](api-contract.md#a-secret-inside-a-value-object).
+  And a `@default` that holds an [old spelling of a SQL expression](field-types.md#default-values--default-and-dbdefault)
+  (advised by `WARN_DEFAULT_IS_EXPRESSION`) becomes a `@dbDefault` with the same expression.
 
 ## `meta fmt` — canonical formatting (#304)
 

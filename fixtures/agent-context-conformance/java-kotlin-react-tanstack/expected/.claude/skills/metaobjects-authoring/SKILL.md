@@ -187,7 +187,8 @@ declaration.
 | `field.map` | dynamic keys over a TYPED value | one jsonb column; string keys; exactly one of `@valueType` (scalar) / `@objectRef` (value object); `isArray` does not apply. The typed form of "a dict column" — NOT the open bag (see "A JSON column") |
 
 Common field attributes: `@required`, `@maxLength`, `@column` (physical column
-name), `@default`, `@filterable`, `@sortable`. On temporal fields
+name), `@default` (a plain value, never SQL) or `@dbDefault` (a SQL expression the database works
+out, such as `now()`; never both), `@filterable`, `@sortable`. On temporal fields
 (`field.date`/`field.time`/`field.timestamp`) `@autoSet` stamps the value
 automatically (`references/choosing-a-shape.md`).
 
