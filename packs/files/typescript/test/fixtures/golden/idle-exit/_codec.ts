@@ -430,11 +430,11 @@ export function parseKvList<T>(
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
-    } catch (err) {
+    } catch {
       issues.push({
         path,
         code: "bad_json",
-        message: err instanceof Error ? err.message : `${path} must be a JSON array`,
+        message: `${path} must be a JSON array`,
       });
       return undefined;
     }
@@ -693,12 +693,12 @@ function decodeOneLine<T>(
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawLine);
-  } catch (err) {
+  } catch {
     issues.push({
       line: lineNo,
       path: "",
       code: "bad_json",
-      message: err instanceof Error ? err.message : "invalid JSON",
+      message: "invalid JSON",
     });
     return;
   }

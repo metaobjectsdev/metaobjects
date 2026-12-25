@@ -143,6 +143,10 @@ private val DURATION_WIRE_EMIT: List<String> = listOf(KotlinDurationWireEmitter:
 private val VALIDATION_ISSUES_EMIT: List<String> =
     listOf(KotlinValidationIssuesEmitter::class.java.name, KotlinUnknownBodyKeysEmitter::class.java.name)
 
+/** How `routes` and `service-routes` leave credentials out of the rows they send, and the credential-free
+ *  `toString` that `entity` and the extraction mirror write. */
+private val REDACTION_EMIT: List<String> = listOf(KotlinRedaction::class.java.name)
+
 /** The rest of `api-docs`: the page IR (one file, `KotlinApiModel.kt`, which also holds the unit, symbol, field
  *  and kind types), the builder that fills it, the renderer and the page paths. */
 private val API_DOCS_EMIT: List<String> = listOf(
@@ -152,9 +156,10 @@ private val API_DOCS_EMIT: List<String> = listOf(
 
 /** The extraction-mirror writer `output-parser` calls, and the prompt-format-spec writer `output-prompt`
  *  calls (which delegates its literals to the mirror writer). */
-private val PARSER_EMIT: List<String> = listOf(KotlinExtractSchemaEmitter::class.java.name)
+private val PARSER_EMIT: List<String> =
+    listOf(KotlinExtractSchemaEmitter::class.java.name) + REDACTION_EMIT
 private val PROMPT_EMIT: List<String> =
-    listOf(KotlinOutputFormatSpecEmitter::class.java.name, KotlinExtractSchemaEmitter::class.java.name)
+    listOf(KotlinOutputFormatSpecEmitter::class.java.name) + PARSER_EMIT
 
 /**
  * The stable-name generator registry. Registers every Kotlin generator that
@@ -173,7 +178,7 @@ val GENERATOR_REGISTRY: Map<String, GeneratorInfo> = linkedMapOf(
         layer = GeneratorLayer.MODEL,
         factory = ::KotlinEntityGenerator,
         ejectResourcePath = ejectPath("KotlinEntityGenerator"),
-        ejectWith = ENUM_EMIT + DECIMAL_WIRE_EMIT + CROSS_FIELD_EMIT + DURATION_WIRE_EMIT,
+        ejectWith = ENUM_EMIT + DECIMAL_WIRE_EMIT + CROSS_FIELD_EMIT + DURATION_WIRE_EMIT + REDACTION_EMIT,
     ),
     "routes" to GeneratorInfo(
         name = "routes",
@@ -182,7 +187,7 @@ val GENERATOR_REGISTRY: Map<String, GeneratorInfo> = linkedMapOf(
         layer = GeneratorLayer.API,
         factory = ::KotlinSpringControllerGenerator,
         ejectResourcePath = ejectPath("KotlinSpringControllerGenerator"),
-        ejectWith = DECIMAL_WIRE_EMIT + CROSS_FIELD_EMIT + DURATION_WIRE_EMIT + VALIDATION_ISSUES_EMIT,
+        ejectWith = DECIMAL_WIRE_EMIT + CROSS_FIELD_EMIT + DURATION_WIRE_EMIT + VALIDATION_ISSUES_EMIT + REDACTION_EMIT,
         requires = listOf("entity", "exposed-table", "filter-allowlist", "relations"),
     ),
     "service" to GeneratorInfo(
@@ -206,7 +211,7 @@ val GENERATOR_REGISTRY: Map<String, GeneratorInfo> = linkedMapOf(
         layer = GeneratorLayer.API,
         factory = ::KotlinServiceRoutesGenerator,
         ejectResourcePath = ejectPath("KotlinServiceRoutesGenerator"),
-        ejectWith = DECIMAL_WIRE_EMIT + VALIDATION_ISSUES_EMIT,
+        ejectWith = DECIMAL_WIRE_EMIT + VALIDATION_ISSUES_EMIT + REDACTION_EMIT,
         requires = listOf("service"),
     ),
     "repository" to GeneratorInfo(

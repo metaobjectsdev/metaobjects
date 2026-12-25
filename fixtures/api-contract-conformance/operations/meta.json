@@ -10,7 +10,8 @@
             { "field.long": { "name": "id" } },
             { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
             { "field.string": { "name": "title", "@maxLength": 80, "@required": true } },
-            { "field.boolean": { "name": "pinned", "@required": true } }
+            { "field.boolean": { "name": "pinned", "@required": true } },
+            { "field.string": { "name": "editKey", "@maxLength": 40, "@secret": true } }
           ]
         }
       },
@@ -131,6 +132,23 @@
                 "@inputRef": "NoteRef",
                 "@outputRef": "NoteDigest",
                 "@permission": "notes.read"
+              }
+            },
+            {
+              "operation.query": {
+                "name": "noteRecord",
+                "@inputRef": "NoteRef",
+                "@outputRef": "Note",
+                "@permission": "notes.read"
+              }
+            },
+            {
+              "operation.query": {
+                "name": "noteRecords",
+                "@outputRef": "Note",
+                "@many": true,
+                "@public": true,
+                "children": [{ "binding.rest": { "@method": "GET", "@path": "/note-records" } }]
               }
             }
           ]

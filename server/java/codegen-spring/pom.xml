@@ -244,6 +244,7 @@
                                         <include>Fr019SharedEnum.java</include>
                                         <include>SpringEnumWriter.java</include>
                                         <include>SpringRecordBuilder.java</include>
+                                        <include>SpringRedaction.java</include>
                                         <include>OutputFormatSpecEmitter.java</include>
                                     </includes>
                                 </resource>

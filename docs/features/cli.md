@@ -224,7 +224,7 @@ Rules of the contract:
 
   | Rule | Code |
   |---|---|
-  | A field that carries `view.password` without effective `@secret: true` (advisory; marking a credential through a UI view is deprecated — add `@secret: true` or run `meta upgrade --apply`) | `WARN_CREDENTIAL_BY_VIEW` |
+  | A field that carries `view.password` without effective `@secret: true` (advisory; marking a credential through a UI view is deprecated — add `@secret: true` or run `meta upgrade --apply`. On a value object's member the message says that the value **is sent**, and to move the secret to the entity) | `WARN_CREDENTIAL_BY_VIEW` |
   | An API declared in the project's own sources (not a dependency's) is named in the `@provides` of exactly one app. Runs only when the own sources declare a `system.software` | `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS` |
   | An `api.eventing` or `api.batch` an app provides is in the `@carries` of exactly one resource of the app's system. A system that declares no resource is known only by its contract, and is not judged | `ERR_API_NOT_CARRIED` |
   | A job with `@extracts` runs as a role that holds a grant on the resource (and schema) the extracted object's source names, directly or through a role group it is a `@memberOf` (transitively) | `ERR_EXTRACT_NOT_GRANTED` |
@@ -902,7 +902,9 @@ Four properties worth knowing before you wire it into CI:
   Similarly, for any field carrying `view.password` without `@secret` (advised by
   `WARN_CREDENTIAL_BY_VIEW`), `upgrade --apply` adds `@secret: true` (JSON) or `secret: true`
   (YAML) beside `view.password`, leaving `view.password` in place so UI forms keep masking the
-  input.
+  input. A value object's member is reported and left as it is: with `@secret` there, the
+  generated routes that send the object
+  [would refuse to generate](api-contract.md#a-secret-inside-a-value-object).
 
 ## `meta fmt` — canonical formatting (#304)
 

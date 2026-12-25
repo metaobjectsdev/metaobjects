@@ -760,7 +760,8 @@ Declare credentials on the field with `@secret: true`; keep `view.password` only
 mask an input. Marking a credential through `view.password` alone still works during the deprecation window,
 but every port's `verify` advises `WARN_CREDENTIAL_BY_VIEW` on any field with `view.password` and no
 `@secret: true`, and `meta upgrade --apply` adds `@secret: true` (JSON) / `secret: true` (YAML) beside each
-`view.password`.
+`view.password`, except on a value object's member, which it reports instead (see
+[value objects](#a-secret-inside-a-value-object)).
 
 A value for an ignored field is dropped, never rejected: the request answers `200` or `201` as if the key
 were absent, and a present `null` does not clear it. That is the rule for every key outside the settable
@@ -839,16 +840,44 @@ and its order leaks it): the allowlist is built without it, so a request that na
 the allowlist does not hold (`400` `invalid_filter_field` or `invalid_sort`, naming the field). On a single-table (TPH) hierarchy the mark holds for the shared column: a column one subtype marks as a credential is on no allowlist of the base or of any subtype. A generated route will not return a credential. If the
 design needs one, record the need as a requirement with a test before you add any route for it. Generated forms and the api docs omit both kinds of field as well.
 
-**Known limit:** a credential (`@secret: true` or deprecated `view.password`) declared on a value-object member is not listed, checked or
-stripped. Only an entity's top-level fields count, and stripping does not recurse into nested objects. Declare
-credentials as top-level entity fields.
+A declared operation is held to the same rule. When its `@outputRef` is an entity, a projection or a report, the
+generated operation route leaves that object's credentials out of the answer, for each row of a `@many` answer.
+
+#### A secret inside a value object
+
+Generated routes leave credentials out of the row's own fields. An object nested in the row, or a value object an
+operation answers with, is sent whole. So every port **refuses to generate** a route whose answer would carry a
+`@secret` member of such an object, at any depth and inside arrays and maps too:
+
+```
+Account would send the @secret member "pin" of "Settings" (settings.pin): an object inside an
+answer, or a value object, is sent whole. Move the secret to the entity, as a field of its own,
+where the generated routes leave it out.
+```
+
+Two ways out: move the secret to the entity, or mark the whole object field `@secret: true` on the entity, which
+leaves the object out. Loading such a model, and generating anything that sends no answer (the entity, its DTO, the
+queries, the `service` shells), stay allowed.
+
+The deprecated mark does not do this. A `view.password` on a value object's member still generates, and **its value
+is sent**: the view only masks a form input. `verify` says so under `WARN_CREDENTIAL_BY_VIEW`, and
+`meta upgrade --apply` does not add `@secret` there, because that would turn a working build into a refusal; it
+names the member so that you can move it.
+
+#### Logs and text
+
+A database error that a generated route or the runtime logs carries the kind of error and the names of the
+constraint, table and column where the driver gives them, never the row's values. The generated types leave
+credentials out of their text form (Java, Kotlin and C# records, Python models, Rust `Debug`), so a logged object
+does not show one.
 
 A served report is covered too. A report column is derived from its `@of` field, and a derived column keeps
 that field's credential mark, so a report that groups by a credential (or takes its `min` or `max`) never
 returns the column, its `report-export` output has no column for it, and it is neither filterable nor sortable
 (a report's other columns all are, so this one is taken out). `count` over a credential is a number and is returned.
 
-`fixtures/api-contract-conformance/secret-fields/` pins this in the generated lane of every port.
+`fixtures/api-contract-conformance/secret-fields/` pins this in the generated lane of every port, and
+`operations/secret-left-out` pins the operation answers.
 
 ## Defaults on create
 

@@ -1,5 +1,7 @@
 package com.metaobjects.generator.spring;
 
+import com.metaobjects.generator.spring.SpringJavaWriter;
+import com.metaobjects.generator.spring.SpringNaming;
 import java.util.Collection;
 import java.util.List;
 

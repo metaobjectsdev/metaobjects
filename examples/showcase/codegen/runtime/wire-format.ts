@@ -54,7 +54,12 @@ export interface WireOptions {
 /** Remove `hidden` keys from a row. `undefined` when there is nothing to hide. */
 export function hiddenColumnsWire(hidden: readonly string[] | undefined): ((row: unknown) => unknown) | undefined {
   if (hidden === undefined || hidden.length === 0) return undefined;
-  return (row) => (isPlainObject(row) ? omitKeys(row, hidden) : row);
+  return (row) => omitCredentials(row, hidden);
+}
+
+/** `row` without its credential fields: what a declared operation's route sends of an entity its body returned. */
+export function omitCredentials(row: unknown, hidden: readonly string[]): unknown {
+  return isPlainObject(row) ? omitKeys(row, hidden) : row;
 }
 
 /**

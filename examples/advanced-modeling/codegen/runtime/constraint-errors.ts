@@ -100,13 +100,13 @@ export function classifyConstraintError(err: unknown): ConstraintFailure | undef
  * Run a write and convert any database failure into a safe response.
  *
  * `onFailure` receives the status + body to send. An UNRECOGNISED error is rethrown as a
- * redacted `Error` after being handed to `logError`, so the operator keeps the full
- * diagnostic and the client gets none of it.
+ * redacted `Error` after being handed to `logError`. The default logs {@link errorSummary}: the
+ * kind and place of the failure, never a value. A `logError` of your own receives the raw error.
  */
 export async function withConstraintMapping<T>(
   write: () => Promise<T>,
   onFailure: (f: ConstraintFailure) => T,
-  logError: (err: unknown) => void = (e) => console.error(e),
+  logError: (err: unknown) => void = logAndRedact,
 ): Promise<T> {
   try {
     return await write();
@@ -131,21 +131,101 @@ export async function withConstraintMapping<T>(
  * matched text can never contain user data.
  */
 function errorChainText(err: unknown): string {
-  const parts: string[] = [];
-  let cur: unknown = err;
-  for (let depth = 0; depth < 8 && typeof cur === "object" && cur !== null; depth++) {
-    const o = cur as { code?: unknown; message?: unknown; cause?: unknown };
-    if (o.code !== undefined) parts.push(String(o.code));
-    if (o.message !== undefined) parts.push(String(o.message));
-    if (o.cause === cur) break;
-    cur = o.cause;
-  }
-  return parts.join(" ").toUpperCase();
+  return errorChain(err)
+    .flatMap((e) => [e.code, e.message])
+    .filter((v) => v !== undefined)
+    .map(String)
+    .join(" ")
+    .toUpperCase();
 }
 
-/** Log the operator-facing detail before the caller raises the redacted error. */
+/** What an operator may read of a failure: its kind and place, never a value a row or a request carried. */
+export interface ErrorSummary {
+  readonly name: string;
+  /** The error's own text; absent when it may quote a value (see {@link errorSummary}). */
+  readonly message?: string;
+  readonly [detail: string]: unknown;
+}
+
+/**
+ * The driver properties that name a place in the schema or the kind of failure. `detail`, `where`
+ * and `hint` (Postgres), `sql` and `sqlMessage` (MySQL) and `params` (Drizzle) carry row values, so
+ * they are never read.
+ */
+const SAFE_DETAILS = [
+  "code", "errno", "sqlState", "severity", "schema", "table", "column", "dataType", "constraint", "routine", "syscall",
+] as const;
+
+/** Built-in errors whose text quotes the value they refused (`Cannot convert hunter2 to a BigInt`). */
+const VALUE_QUOTING_ERRORS: ReadonlySet<string> = new Set(["SyntaxError", "RangeError"]);
+
+/** A driver message that names only a missing column or table: a bound value is never one. */
+const MISSING_NAME = new RegExp(
+  "^(?:[A-Z0-9_]+: )?(?:" +
+    [
+      "no such (?:column|table): \\S+",
+      "table \\S+ has no column named \\S+",
+      "(?:column|relation) \\S+(?: of relation \\S+)? does not exist",
+      "Unknown column '\\S+' in '[a-z ]+'",
+      "Table '\\S+' doesn't exist",
+    ].join("|") +
+    ")$",
+);
+
+const MAX_CAUSE_DEPTH = 8;
+
+/** The error and everything in its `cause` chain, depth-bounded: a malformed `cause` can be self-referential. */
+function errorChain(err: unknown): Record<string, unknown>[] {
+  const chain: Record<string, unknown>[] = [];
+  let cur: unknown = err;
+  while (chain.length < MAX_CAUSE_DEPTH && typeof cur === "object" && cur !== null && !chain.includes(cur as Record<string, unknown>)) {
+    chain.push(cur as Record<string, unknown>);
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return chain;
+}
+
+/** True when the text of `e` may quote a value: a driver's or a validator's error, or a built-in that quotes. */
+function mayQuoteValue(e: Record<string, unknown>): boolean {
+  return "code" in e || "errno" in e || "query" in e || "params" in e || "issues" in e || VALUE_QUOTING_ERRORS.has(String(e.name));
+}
+
+/** The stack's frames, without the message a stack starts with. */
+function stackFrames(e: Record<string, unknown>): string[] {
+  const stack = typeof e.stack === "string" ? e.stack : "";
+  const message = typeof e.message === "string" ? e.message : "";
+  const at = message === "" ? -1 : stack.indexOf(message);
+  const frames = at === -1 ? stack : stack.slice(at + message.length);
+  return frames.split("\n").filter((l) => /^\s*at /.test(l)).map((l) => l.trim());
+}
+
+/**
+ * What to log of an unexpected error: the kind of each error in its cause chain, the table, column
+ * and constraint the driver named, Drizzle's statement (its values are placeholders) and where it was
+ * thrown. A driver's message quotes the value it refused, and the row being written may hold a
+ * `@secret`, so no message is kept once anything in the chain is a driver's or a validator's error.
+ * A message that names only a missing column or table is kept, as is an application's own plain error's.
+ */
+export function errorSummary(err: unknown): ErrorSummary {
+  const chain = errorChain(err);
+  if (chain.length === 0) return { name: `a thrown ${err === null ? "null" : typeof err}` };
+  const quotes = chain.some(mayQuoteValue);
+  const links = chain.map((e) => {
+    const out: Record<string, unknown> = { name: typeof e.name === "string" ? e.name : "Error" };
+    const message = typeof e.message === "string" ? e.message : undefined;
+    if (message !== undefined && (!quotes || MISSING_NAME.test(message))) out.message = message;
+    else if (quotes) out.messageOmitted = "it may quote a value";
+    for (const key of SAFE_DETAILS) if (typeof e[key] === "string" || typeof e[key] === "number") out[key] = e[key];
+    if (typeof e.query === "string") out.query = e.query;
+    out.stack = stackFrames(e);
+    return out;
+  });
+  return links.reduceRight((cause, link) => ({ ...link, cause })) as ErrorSummary;
+}
+
+/** Log the operator-facing summary before the caller raises the redacted error. */
 export function logAndRedact(err: unknown): void {
-  console.error(err);
+  console.error(errorSummary(err));
 }
 
 /**
