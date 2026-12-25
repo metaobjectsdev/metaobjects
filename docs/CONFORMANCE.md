@@ -540,7 +540,7 @@ All 45 fixtures → [features/migrations-and-drift.md](features/migrations-and-d
 may carry `"isArray": true`; with `fields` it is a list of objects, without it a list of
 scalars. The six `verify-positional-accessor-*` cases pin where `-last` is available.
 
-### `fixtures/persistence-conformance/` (71 — 57 query + 14 migration)
+### `fixtures/persistence-conformance/` (72 — 58 query + 14 migration)
 
 - `migrations/*` (14) → [features/migrations-and-drift.md](features/migrations-and-drift.md) (schema migration section)
 - `queries/*` (57) → [features/source-kinds.md](features/source-kinds.md) (query semantics against `source.rdb`)
