@@ -1,0 +1,39 @@
+{
+  "metadata.root": {
+    "package": "acme::defaults",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Note",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "createdAt",
+                "@dbDefault": "  "
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "source.rdb": {
+                "@table": "notes"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

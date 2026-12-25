@@ -57,29 +57,29 @@ Core metaobjects metamodel types and subtypes.
 
 ## metaobjects-db
 
-DB-domain attributes — @column / @db.indexed / @dbColumnType on every field, @storage on field.object, @autoSet on temporal fields, @table/@kind/@role/@schema on source.rdb.
+DB-domain attributes — @column / @db.indexed / @dbColumnType / @dbDefault on every field, @storage on field.object, @autoSet on temporal fields, @table/@kind/@role/@schema on source.rdb.
 
 **Contributes attributes:**
 
-- `field.base`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.boolean`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.currency`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.date`: `@autoSet`, `@column`, `@db.indexed`, `@dbColumnType`
-- `field.decimal`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.double`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.duration`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.enum`: `@column`, `@constraintName`, `@db.indexed`, `@dbCheck`, `@dbColumnType`
-- `field.float`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.inet`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.int`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.long`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.map`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.object`: `@column`, `@db.indexed`, `@dbColumnType`, `@flattenedColumnPrefix`, `@storage`
-- `field.string`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.time`: `@autoSet`, `@column`, `@db.indexed`, `@dbColumnType`
-- `field.timestamp`: `@autoSet`, `@column`, `@db.indexed`, `@dbColumnType`, `@localTime`
-- `field.uri`: `@column`, `@db.indexed`, `@dbColumnType`
-- `field.uuid`: `@column`, `@db.indexed`, `@dbColumnType`
+- `field.base`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.boolean`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.currency`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.date`: `@autoSet`, `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.decimal`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.double`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.duration`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.enum`: `@column`, `@constraintName`, `@db.indexed`, `@dbCheck`, `@dbColumnType`, `@dbDefault`
+- `field.float`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.inet`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.int`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.long`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.map`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.object`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`, `@flattenedColumnPrefix`, `@storage`
+- `field.string`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.time`: `@autoSet`, `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.timestamp`: `@autoSet`, `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`, `@localTime`
+- `field.uri`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
+- `field.uuid`: `@column`, `@db.indexed`, `@dbColumnType`, `@dbDefault`
 - `identity.primary`: `@sequenceName`, `@sequenceStart`
 - `identity.reference`: `@constraintName`, `@onDelete`, `@onUpdate`
 - `identity.secondary`: `@expr`, `@orders`, `@using`, `@where`

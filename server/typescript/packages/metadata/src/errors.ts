@@ -164,6 +164,7 @@ export const ERROR_CODES = [
   "ERR_CONSTRAINT_NAME_WITHOUT_CHECK",
   // A cross-field validator (enforced only by its CHECK) sets @dbCheck: false.
   "ERR_CROSS_FIELD_WITHOUT_CHECK",
+  "ERR_DEFAULT_AND_DB_DEFAULT",
   "ERR_STORAGE_WITHOUT_OBJECT_REF",
   // ADR-0013 — a field.object REQUIRES @objectRef (open/untyped JSON uses
   // the physical @dbColumnType: jsonb escape hatch on field.string instead).

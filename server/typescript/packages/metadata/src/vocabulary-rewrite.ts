@@ -54,6 +54,10 @@
 
 import { ATTR_CONTRADICTIONS, contradictionScopeMatches } from "./attr-contradictions.js";
 import type { AttrContradiction } from "./attr-contradictions.js";
+import { FIELD_ATTR_DEFAULT, FIELD_SUBTYPE_ENUM } from "./core/field/field-constants.js";
+import { FIELD_ATTR_DB_DEFAULT } from "./persistence/db/db-constants.js";
+import { databaseDefaultSpelling } from "./persistence/db/default-expression.js";
+import { TYPE_FIELD } from "./shared/base-types.js";
 import {
   RETIRED_VOCABULARY,
   note,
@@ -183,6 +187,27 @@ function maskComments(text: string): string {
     }
   }
   return out.join("");
+}
+
+/** The release `@dbDefault` arrived in, for a run capped below it. */
+const DB_DEFAULT_SINCE = "1.4.0";
+
+export function defaultExpressionInWindow(opts: RewriteOpts): boolean {
+  return opts.maxVersion === undefined || atOrBefore(DB_DEFAULT_SINCE, opts.maxVersion);
+}
+
+/** Every field but an enum, whose `@default` names a member. */
+export function hasDefaultExpressionScope(typeKey: string): boolean {
+  return typeKey.startsWith(`${TYPE_FIELD}.`) && typeKey !== `${TYPE_FIELD}.${FIELD_SUBTYPE_ENUM}`;
+}
+
+function jsonString(raw: string): string | undefined {
+  try {
+    const v: unknown = JSON.parse(raw);
+    return typeof v === "string" ? v : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** 1-indexed line of `index` in `text`. */
@@ -552,6 +577,29 @@ export function rewriteDocument(original: string, opts: RewriteOpts = {}): Rewri
       // which, and the type makes saying it mandatory.
       else if (rw.otherwise === "drop") drop();
       else refuse();
+    }
+  }
+
+  // A database expression written as @default, before @dbDefault existed.
+  if (defaultExpressionInWindow(opts)) {
+    for (const range of ranges) {
+      if (!hasDefaultExpressionScope(range.typeKey)) continue;
+      if (ownKeys(source, ranges, range, FIELD_ATTR_DB_DEFAULT).length > 0) continue;
+      for (const site of ownKeys(source, ranges, range, FIELD_ATTR_DEFAULT)) {
+        const span = valueSpan(source, site.afterKey);
+        const value = span === undefined ? undefined : jsonString(span.raw);
+        const expression = databaseDefaultSpelling(value);
+        if (span === undefined || expression === undefined) continue;
+        const keyEnd = source.indexOf('"', site.keyStart + 1) + 1;
+        edits.push({ start: site.keyStart, end: keyEnd, text: `"@${FIELD_ATTR_DB_DEFAULT}"` });
+        if (expression !== value) edits.push({ start: span.start, end: span.end, text: JSON.stringify(expression) });
+        changes.push({
+          attr: FIELD_ATTR_DEFAULT,
+          from: `${FIELD_ATTR_DEFAULT}: ${value}`,
+          to: `${FIELD_ATTR_DB_DEFAULT}: ${expression}`,
+          line: lineAt(source, site.keyStart),
+        });
+      }
     }
   }
 

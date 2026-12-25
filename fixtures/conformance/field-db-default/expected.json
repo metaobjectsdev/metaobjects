@@ -1,0 +1,51 @@
+{
+  "metadata.root": {
+    "package": "acme::defaults",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Note",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "title",
+                "@default": "Untitled()"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "createdAt",
+                "@dbDefault": "CURRENT_TIMESTAMP(3)"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "updatedAt",
+                "@default": "now()"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "source.rdb": {
+                "@table": "notes"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

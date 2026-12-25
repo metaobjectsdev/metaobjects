@@ -9,10 +9,13 @@ import { coreProviders } from "../src/core-types.js";
 import { MetaDataLoader } from "../src/loader/meta-data-loader.js";
 import { InMemoryStringSource } from "../src/loader/meta-data-source.js";
 import { modelRulesOf, type ModelRule, type RegisteredModelRule } from "../src/model-rules.js";
+import { DEFAULT_IS_EXPRESSION_RULE_ID } from "../src/persistence/db/default-expression.js";
 import { SYSTEMS_CORE_PROVIDER_ID } from "../src/core/systems/systems-provider.js";
 
-/** The systems provider's own rules (systems-rules.ts), which every core registry carries. */
+/** The rules every core registry carries: the db provider's (default-expression.ts), then the
+ *  systems provider's (systems-rules.ts). */
 const CORE_RULES = [
+  [DEFAULT_IS_EXPRESSION_RULE_ID, "metaobjects-db"],
   ["apis", SYSTEMS_CORE_PROVIDER_ID],
   ["extracts", SYSTEMS_CORE_PROVIDER_ID],
   ["schedules", SYSTEMS_CORE_PROVIDER_ID],
@@ -62,7 +65,7 @@ describe("TypeRegistry.registerModelRule", () => {
     expect(registry.modelRules()).toEqual([{ rule: expect.objectContaining({ id: "loose" }), providerId: undefined }]);
   });
 
-  test("of the bundled providers, only the systems provider registers rules: apis, extracts, schedules, security", () => {
+  test("of the bundled providers, only db (default-is-expression) and systems (apis, extracts, schedules, security) register rules", () => {
     expect(ids(composeRegistry(coreProviders).modelRules())).toEqual(CORE_RULES);
   });
 

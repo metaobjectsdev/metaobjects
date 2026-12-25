@@ -150,6 +150,17 @@ export * from "./persistence/source/source-constants.js";
 export * from "./persistence/origin/origin-constants.js";
 export * from "./template/template-constants.js";
 export * from "./persistence/db/db-constants.js";
+export {
+  DATABASE_DEFAULT_SPELLINGS,
+  DEFAULT_IS_EXPRESSION_RULE_ID,
+  WARN_DEFAULT_IS_EXPRESSION,
+  databaseDefaultExpression,
+  databaseDefaultSpelling,
+  defaultIsExpressionRule,
+  hasStartingValue,
+  isCurrentTimestampExpression,
+  plainDefault,
+} from "./persistence/db/default-expression.js";
 export * from "./presentation/view/view-constants.js";
 export * from "./presentation/layout/layout-constants.js";
 
