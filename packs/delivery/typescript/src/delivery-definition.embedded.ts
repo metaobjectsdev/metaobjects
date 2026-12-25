@@ -278,6 +278,14 @@ export const DELIVERY_DEFINITION: ProviderDefinition = {
             "never"
           ],
           "description": "When the platform restarts the process after it exits: always, onFailure (a non-zero exit) or never."
+        },
+        {
+          "type": "attr",
+          "subType": "boolean",
+          "name": "pausable",
+          "min": 0,
+          "max": 1,
+          "description": "True marks a process that the pause command holds until resume: a long-running process is stopped once it has finished the work in hand (see @drainSeconds); under a scheduled app.job no new run is started. Absent means pause leaves it running. A deploy, a rollback and a reboot keep the pause. A host that cannot hold it says so."
         }
       ]
     },

@@ -46,6 +46,7 @@ sh ../../../../stamp.sh show compose pilot-production-pilot-01
 ```bash
 bash control.sh status             # each process, its health and the release
 bash control.sh stop               # start and restart too; add a process name for one
+bash control.sh pause              # hold what is marked @pausable, until resume
 bash control.sh logs [--follow]
 ```
 
@@ -54,6 +55,12 @@ The processes are `board`, `board-worker`, `gauge`, `log`: this project's servic
 `stop` gives each process its `@drainSeconds`, or Docker's own 10 seconds, to finish what it has in hand, says how long it took, and ends it after that. It stays stopped, also after a reboot, until "start" or the next deploy.
 
 Nothing here starts a job, so `start` and `restart` leave it alone and `stop` ends a run in hand. A timer of your own is not held back by `stop`: let it run `bash control.sh status board && docker compose run --rm log`, and it starts nothing while the app is stopped.
+
+`pause` stops `board-worker` as `stop` does and leaves `board`, `gauge` running. The pause is the empty volume `pilot-production-pilot-01-paused` on the Docker host, so `deploy.sh` from any checkout and a reboot keep it: a deploy gives a held process its new container and leaves it stopped, and no health check asks it. `start` and `restart` leave what is held alone, and `status` shows it as `paused` and still exits 0. `resume` starts it on the release that is current then, and exits 1 when it is not healthy. A queue is left alone: messages wait in it until its reader is back.
+
+Two things get past it: `docker compose up` by hand starts what is held, which `status` then reports with exit 1, and `docker volume prune --all` removes the pause itself, after which the next deploy starts everything.
+
+`log` is marked too, and `pause` cannot hold it: nothing here starts it on its schedule. `pause` says so and exits 1. Stop whatever starts it by hand.
 
 ## Variables
 

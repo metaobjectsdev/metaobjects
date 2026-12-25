@@ -1097,6 +1097,7 @@ def _run_suite(
     refused_out: list[str] | None = None,
     select: Callable[[str], bool] | None = None,
     imported: Callable[[str], bool] | None = None,
+    excluded_by_scope: Callable[[str], bool] | None = None,
     in_ledger: Callable[[str], bool] | None = None,
     api_prefix: str = DEFAULT_API_PREFIX,
     output_layout: str = "flat",
@@ -1172,7 +1173,8 @@ def _run_suite(
     suite = generators
     result = run_gen(
         config, root, generators=suite, entity_filter=entity_filter, select=select,
-        imported=imported, in_ledger=in_ledger, entity_scope=entity_scope,
+        imported=imported, excluded_by_scope=excluded_by_scope, in_ledger=in_ledger,
+        entity_scope=entity_scope,
     )
     if overwrite_paths_out is not None:
         overwrite_paths_out.update(
@@ -1822,6 +1824,7 @@ def _run_gen_targets(
     refused_out: list[str] | None = None,
     select: Callable[[str], bool] | None = None,
     imported: Callable[[str], bool] | None = None,
+    excluded_by_scope: Callable[[str], bool] | None = None,
     in_ledger: Callable[[str], bool] | None = None,
     build_ctx: GeneratorBuildContext | None = None,
     column_naming: str = DEFAULT_COLUMN_NAMING,
@@ -1983,7 +1986,7 @@ def _run_gen_targets(
             config, plan, root, seen, all_written, errors, session, template_root,
             gen_state_dir, project_root, baseline, refused_out, select, column_naming,
             targeted_out, overwrite_paths_out, emitted_out, record, sink, in_ledger, capture_for,
-            imported,
+            imported, excluded_by_scope,
         )
     finally:
         if session is not None:
@@ -2013,6 +2016,7 @@ def _run_plan(
     in_ledger: Callable[[str], bool] | None = None,
     capture_for: Callable[[str], CaptureKeys] | None = None,
     imported: Callable[[str], bool] | None = None,
+    excluded_by_scope: Callable[[str], bool] | None = None,
 ) -> tuple[list[str], list[str]]:
     from metaobjects.render.renderer import RenderError
 
@@ -2037,7 +2041,7 @@ def _run_plan(
                     root, out_dir, gens, t.written_entities, gen_state_dir=gen_state_dir,
                     column_naming=column_naming, project_root=project_root, baseline=baseline,
                     refused_out=refused_out, select=select, imported=imported,
-                    in_ledger=in_ledger,
+                    excluded_by_scope=excluded_by_scope, in_ledger=in_ledger,
                     api_prefix=config.api_prefix, output_layout=config.output_layout,
                     overwrite_hand_edits=overwrite, overwrite_paths_out=overwrite_paths_out,
                     manifest=session, sink=sink, entity_scope=t.entities, capture_keys=capture,
@@ -2048,7 +2052,8 @@ def _run_plan(
                     root, out_dir, spec_gens, t.written_entities, emit_package_init=False,
                     gen_state_dir=gen_state_dir, column_naming=column_naming,
                     project_root=project_root, baseline=baseline, refused_out=refused_out,
-                    select=select, imported=imported, in_ledger=in_ledger,
+                    select=select, imported=imported, excluded_by_scope=excluded_by_scope,
+                    in_ledger=in_ledger,
                     api_prefix=config.api_prefix,
                     output_layout=config.output_layout, manifest=session, sink=sink,
                     entity_scope=t.entities, capture_keys=capture, plan=record,
@@ -2362,6 +2367,7 @@ def _cmd_gen_config_run(args: argparse.Namespace, state: _SkipState) -> int:
             refused_out=refused,
             select=collection.in_scope,
             imported=collection.imported,
+            excluded_by_scope=collection.excluded_by_scope,
             in_ledger=collection.in_ledger,
             build_ctx=_build_context_for_project(template_root, config, collection, providers),
             column_naming=column_naming,
@@ -2801,6 +2807,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
         regen = dict(
             select=collection.in_scope,
             imported=collection.imported,
+            excluded_by_scope=collection.excluded_by_scope,
             in_ledger=collection.in_ledger,
             build_ctx=_build_context_for_project(template_root, config, collection, providers),
             # R31: the `names` generator's constants are strategy-dependent, so the regen

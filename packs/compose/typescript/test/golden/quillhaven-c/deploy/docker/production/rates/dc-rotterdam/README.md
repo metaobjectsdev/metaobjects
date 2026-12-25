@@ -35,12 +35,15 @@ sh ../../../../stamp.sh show compose rates-production-dc-rotterdam
 ```bash
 bash control.sh status             # each process, its health and the release
 bash control.sh stop               # start and restart too; add a process name for one
+bash control.sh pause              # hold what is marked @pausable, until resume
 bash control.sh logs [--follow]
 ```
 
 The processes are `api`: this project's services, without its databases and caches, which no word touches. It needs only bash and docker, and none of the variables below. `status` and `logs` only read. It exits 0 when the apps run and are healthy or the word worked, 1 when not, 2 for wrong use.
 
 `stop` gives each process its `@drainSeconds`, or Docker's own 10 seconds, to finish what it has in hand, says how long it took, and ends it after that. It stays stopped, also after a reboot, until "start" or the next deploy.
+
+Nothing here is marked @pausable, so pause holds nothing.
 
 ## Variables
 

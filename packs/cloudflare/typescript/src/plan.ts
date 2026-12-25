@@ -41,10 +41,12 @@ import {
   envRef,
   estateTargets,
   grantResource,
+  isExistingResource,
   namesContract,
   nodeAddress,
   providers,
   publicHosts,
+  publicPaths,
   readBuild,
   readCron,
   readProcesses,
@@ -61,7 +63,21 @@ import {
   SETTING_REQUIRE_IMAGE_DIGEST,
   SETTING_REQUIRE_RELEASE_TAG,
 } from "@metaobjectsdev/pack-delivery";
-import { resolveAdoptedStore, resolveApp, resolveCredentialStore, resolveDefaultStore, resolveGeneratedStore, resolveResource, resolveTarget, type Resolved, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
+import {
+  SETTING_CONSUMER_GROUP,
+  SETTING_PROVISION,
+  SETTING_RESOURCE_NAME,
+  resolveAdoptedStore,
+  resolveApp,
+  resolveCredentialStore,
+  resolveDefaultStore,
+  resolveGeneratedStore,
+  resolveResource,
+  resolveTarget,
+  type Resolved,
+  type ResolvedStore,
+  type Settings,
+} from "@metaobjectsdev/sdk";
 import {
   APP_PRODUCTS,
   CLOUDFLARE_EMITTER,
@@ -150,6 +166,14 @@ export type Binding = BindingBase &
   | { readonly kind: "queue"; readonly queue: string; readonly consumes: boolean; readonly publishes: boolean }
   );
 
+/** What control.sh pause can hold of an environment, and what the model marks @pausable that it cannot. */
+export interface Pause {
+  /** The queues whose delivery is paused. */
+  readonly queues: string[];
+  /** One sentence each. */
+  readonly notHeld: string[];
+}
+
 export interface Cron {
   readonly schedule: string;
   readonly from: string;
@@ -178,6 +202,7 @@ export interface SiteEnvironment {
   readonly healthPath: string;
   readonly crons: Cron[];
   readonly bindings: Binding[];
+  readonly pause: Pause;
   /** Plain values: a Worker's `vars`, a Pages build's environment. */
   readonly vars: Variable[];
   readonly secrets: Variable[];
@@ -225,6 +250,12 @@ export function local(node: MetaData): string {
   for (let n: MetaData | undefined = node; n?.parent !== undefined; n = n.parent) names.unshift(n.name);
   return names.join(".");
 }
+
+/** Whether an app has a process the model marks @pausable. */
+const marked = (app: MetaData): boolean => readProcesses(app).some((x) => x.pausable === true);
+
+/** The queue grants an app's role effectively holds: ADR-0039, resolving. */
+const queueGrants = (app: MetaData): MetaData[] => (roleOf(app)?.children() ?? []).filter((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_QUEUE && grantResource(g) !== undefined);
 
 const what = (node: MetaData): string => `${node.type}.${node.subType} ${local(node)}`;
 
@@ -487,7 +518,7 @@ class Planner {
 
   // ── a Pages project ────────────────────────────────────────────────────────────────────────
 
-  private common(p: Placed, used: string[]): Omit<SiteEnvironment, "main" | "compatibilityDate" | "compatibilityFlags" | "assets" | "crons" | "bindings" | "branch" | "pagesEnvironment" | "workersDev"> | undefined {
+  private common(p: Placed, used: string[]): Omit<SiteEnvironment, "main" | "compatibilityDate" | "compatibilityFlags" | "assets" | "crons" | "bindings" | "pause" | "branch" | "pagesEnvironment" | "workersDev"> | undefined {
     const account = this.account(p.target);
     if (account === undefined) return undefined;
     const build = readBuild(p.app);
@@ -496,6 +527,8 @@ class Planner {
     const hosts = publicHosts(this.settings, p.env, p.app, locations);
     if (hosts.length === 0 && p.app.attr(APP_ATTR_PUBLIC) === true) facts.push(`${what(p.app)} is public, and the settings give it no host name here: it answers on Cloudflare's own name only. Set environments.${p.env.name}.hosts.${nodeAddress(p.app)}.`);
     if (hosts.length > 0 && guarded(p.app)) facts.push(this.access(p.app, hosts));
+    const routePaths = publicPaths(this.settings, p.env, p.app);
+    if (routePaths.length > 0) facts.push(`${what(p.app)} has route paths (${routePaths.join(", ")}) in the settings: custom domain routes cover a whole host; add path route patterns by hand in wrangler.jsonc.`);
     used.push(SETTING_PRODUCT, SETTING_NAME);
     return {
       node: p.env,
@@ -530,10 +563,11 @@ class Planner {
       this.problem(ERR_CLOUDFLARE_SETTING, `${what(p.app)}: a Pages project uploads a directory of files, so the app needs a build.static with @directory`);
       return undefined;
     }
-    const e: SiteEnvironment = { ...base, compatibilityFlags: [], crons: [], bindings: [], ...(branch !== undefined ? { branch } : {}), pagesEnvironment };
+    const e: SiteEnvironment = { ...base, compatibilityFlags: [], crons: [], bindings: [], pause: { queues: [], notHeld: [] }, ...(branch !== undefined ? { branch } : {}), pagesEnvironment };
     e.facts.push(`${what(p.app)} deploys to the ${pagesEnvironment} environment of Pages project \`${p.cfName}\`${branch === undefined ? "" : `, branch \`${branch}\``}, from deploy.sh: a push to the branch deploys nothing unless the project is connected to git, which is set in Cloudflare by hand.`);
     if (base.hosts.length > 0) e.facts.push(pagesDomain(p, base.hosts, pagesEnvironment, branch));
     for (const proc of readProcesses(p.app)) e.facts.push(`${what(p.app)} declares process ${proc.name}: a Pages project serves files, so it is not run. Make it a Worker with ${at}.${SETTING_PRODUCT} "${PRODUCT_WORKERS}".`);
+    if (marked(p.app)) e.pause.notHeld.push(`${what(p.app)} is not held: a Pages project serves files, and Cloudflare has no switch for that.`);
     this.variables(e, p, []);
     this.unused(e, what(p.app), p.values, used);
     this.release(e, p);
@@ -588,6 +622,7 @@ class Planner {
         : {}),
       crons: [],
       bindings: [],
+      pause: { queues: [], notHeld: [] },
     };
     if (e.hosts.length > 0) {
       e.facts.push(`${what(head.app)} answers at ${e.hosts.join(", ")}: each is a custom domain route, whose DNS record and certificate Cloudflare makes on deploy. The domain's zone must be on the same account.`);
@@ -606,6 +641,7 @@ class Planner {
       if (m !== head) this.unused(e, what(m.app), m.values, [SETTING_PRODUCT, SETTING_NAME]);
     }
     this.bind(e, members);
+    this.pause(e, members);
     this.variables(e, head, members.filter((m) => m !== head));
     this.unused(e, what(head.app), v, used);
     this.release(e, head);
@@ -645,6 +681,33 @@ class Planner {
     );
   }
 
+  /** Splits what the model marks @pausable into the queues whose delivery Cloudflare can pause and the rest. */
+  private pause(e: SiteEnvironment, members: readonly Placed[]): void {
+    const reading = new Set<Placed>();
+    for (const b of e.bindings) {
+      if (b.kind !== "queue" || !b.consumes) continue;
+      const readers = members.filter((m) => queueGrants(m.app).some((g) => nodeAddress(grantResource(g)!) === b.of && g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME));
+      const free = readers.filter((m) => !marked(m.app));
+      if (free.length === readers.length) continue;
+      for (const m of readers) reading.add(m);
+      if (free.length === 0) e.pause.queues.push(b.queue);
+      else e.pause.notHeld.push(`queue ${b.queue} is not held: ${free.map((m) => what(m.app)).join(" and ")} reads it too and is not marked.`);
+    }
+    for (const { app } of members.filter((m) => marked(m.app))) {
+      if (app.subType === APP_SUBTYPE_JOB && stringAttr(app, APP_ATTR_SCHEDULE) !== undefined) {
+        e.pause.notHeld.push(`${what(app)} is not held: Cloudflare cannot switch a Cron Trigger off without a deploy that removes it.`);
+      } else if (![...reading].some((m) => m.app === app)) {
+        e.pause.notHeld.push(`${what(app)} is not held: it reads no queue here, and a queue's delivery is all that Cloudflare can pause.`);
+      }
+    }
+    if (e.pause.queues.length > 0) {
+      e.facts.push(
+        `${e.pause.queues.map((q) => `Queue \`${q}\``).join(", ")} is read only by what is @pausable: \`control.sh pause\` pauses its delivery, and \`resume\` starts it again. Messages wait in it no longer than its retention time, and wrangler has no command that shows a pause: the dashboard does.`,
+      );
+    }
+    for (const line of e.pause.notHeld) e.facts.push(`\`control.sh pause\`: ${line}`);
+  }
+
   /** The resources the Worker's apps use through their roles' grants, bound where the settings keep them in a Cloudflare product. */
   private bind(e: SiteEnvironment, members: readonly Placed[]): void {
     const seen = new Set<MetaData>();
@@ -669,31 +732,47 @@ class Planner {
         const of = nodeAddress(resource);
         const from = `${r}${kept?.provision === undefined ? "" : `, provision ${kept.provision.node.name}`}`;
         const kind = resource.subType;
-        let used: string[] = [SETTING_RESOURCE_PRODUCT];
+        const existing = isExistingResource(values);
+        const physicalName = text(SETTING_RESOURCE_NAME, "the resource's physical name");
+        let used: string[] = [SETTING_RESOURCE_PRODUCT, SETTING_RESOURCE_NAME, SETTING_PROVISION];
         if (kind === RESOURCE_SUBTYPE_RDB && product === PRODUCT_D1) {
           const databaseId = text(SETTING_DATABASE_ID, "the D1 database's id");
           const migrationsDir = text(SETTING_MIGRATIONS_DIR, "the directory of its migrations, from the repository's root");
-          e.bindings.push({ kind: "d1", binding, from, of, databaseName: text(SETTING_DATABASE_NAME, "the D1 database's name") ?? names?.database ?? kebab(resource.name), ...(databaseId !== undefined ? { databaseId } : {}), ...(migrationsDir !== undefined ? { migrationsDir } : {}) });
-          if (databaseId === undefined) e.facts.push(`${r} has no ${SETTING_DATABASE_ID} in the settings: wrangler makes the D1 database on the first deploy and writes its id into wrangler.jsonc, a hand edit meta gen keeps. Copy it into the settings so the file says it.`);
+          e.bindings.push({ kind: "d1", binding, from, of, databaseName: physicalName ?? text(SETTING_DATABASE_NAME, "the D1 database's name") ?? names?.database ?? kebab(resource.name), ...(databaseId !== undefined ? { databaseId } : {}), ...(migrationsDir !== undefined ? { migrationsDir } : {}) });
+          if (existing) {
+            if (databaseId === undefined) this.problem(ERR_CLOUDFLARE_SETTING, `${r} in ${e.node.name} is marked provision: "existing": give ${SETTING_DATABASE_ID} so wrangler binds the existing D1 database instead of creating a new one`);
+            else e.facts.push(`${r} is marked provision: "existing": bound by database_id, not created, backed up or removed.`);
+          } else if (databaseId === undefined) {
+            e.facts.push(`${r} has no ${SETTING_DATABASE_ID} in the settings: wrangler makes the D1 database on the first deploy and writes its id into wrangler.jsonc, a hand edit meta gen keeps. Copy it into the settings so the file says it.`);
+          }
           used = [...used, SETTING_DATABASE_NAME, SETTING_DATABASE_ID, SETTING_MIGRATIONS_DIR];
         } else if (kind === RESOURCE_SUBTYPE_KEY_VALUE && product === PRODUCT_KV) {
           const namespaceId = text(SETTING_NAMESPACE_ID, "the KV namespace's id");
           e.bindings.push({ kind: "kv", binding, from, of, ...(namespaceId !== undefined ? { namespaceId } : {}) });
-          if (namespaceId === undefined) e.facts.push(`${r} has no ${SETTING_NAMESPACE_ID} in the settings: wrangler makes the KV namespace on the first deploy and writes its id into wrangler.jsonc, a hand edit meta gen keeps. Copy it into the settings so the file says it.`);
+          if (existing) {
+            if (namespaceId === undefined) this.problem(ERR_CLOUDFLARE_SETTING, `${r} in ${e.node.name} is marked provision: "existing": give ${SETTING_NAMESPACE_ID} so wrangler binds the existing KV namespace instead of creating a new one`);
+            else e.facts.push(`${r} is marked provision: "existing": bound by id, not created, backed up or removed.`);
+          } else if (namespaceId === undefined) {
+            e.facts.push(`${r} has no ${SETTING_NAMESPACE_ID} in the settings: wrangler makes the KV namespace on the first deploy and writes its id into wrangler.jsonc, a hand edit meta gen keeps. Copy it into the settings so the file says it.`);
+          }
           used = [...used, SETTING_NAMESPACE_ID];
         } else if (kind === RESOURCE_SUBTYPE_OBJECT_STORE && product === PRODUCT_R2) {
-          e.bindings.push({ kind: "r2", binding, from, of, bucket: text(SETTING_BUCKET, "the R2 bucket's name") ?? names?.bucket ?? kebab(resource.name) });
+          e.bindings.push({ kind: "r2", binding, from, of, bucket: physicalName ?? text(SETTING_BUCKET, "the R2 bucket's name") ?? names?.bucket ?? kebab(resource.name) });
+          if (existing) e.facts.push(`${r} is marked provision: "existing": bound by bucket_name, not created, backed up or removed.`);
           used = [...used, SETTING_BUCKET];
         } else if (kind === RESOURCE_SUBTYPE_QUEUE && product === PRODUCT_QUEUES) {
-          // ADR-0039: resolving, the grants the roles effectively hold: every app of the Worker's, a job's included.
-          const grants = members
-            .flatMap((x) => roleOf(x.app)?.children() ?? [])
-            .filter((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_QUEUE && grantResource(g) === resource);
+          // Every app of the Worker's, a job's included.
+          const grants = members.flatMap((x) => queueGrants(x.app)).filter((g) => grantResource(g) === resource);
           const consumes = grants.some((g) => g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME);
-          e.bindings.push({ kind: "queue", binding, from, of, queue: text(SETTING_QUEUE, "the queue's name") ?? names?.queue ?? kebab(resource.name), consumes, publishes: grants.some((g) => g.attr(GRANT_ATTR_ACCESS) !== GRANT_ACCESS_CONSUME) });
+          e.bindings.push({ kind: "queue", binding, from, of, queue: physicalName ?? text(SETTING_QUEUE, "the queue's name") ?? names?.queue ?? kebab(resource.name), consumes, publishes: grants.some((g) => g.attr(GRANT_ATTR_ACCESS) !== GRANT_ACCESS_CONSUME) });
+          if (existing) e.facts.push(`${r} is marked provision: "existing": bound by queue name, not created, backed up or removed.`);
           used = [...used, SETTING_QUEUE];
         } else {
-          const why = product === undefined ? "the settings name no product for it (meta verify reports ERR_PRODUCT_UNSET)" : `the settings keep it in ${String(product)}, which a Worker has no binding for`;
+          const why = existing
+            ? 'the settings mark it provision: "existing" and it is not a Cloudflare binding'
+            : product === undefined
+              ? "the settings name no product for it (meta verify reports ERR_PRODUCT_UNSET)"
+              : `the settings keep it in ${String(product)}, which a Worker has no binding for`;
           e.facts.push(`${r} is not bound to Worker \`${e.cfName}\`: ${why}. Its variables are listed below.`);
           continue;
         }
@@ -711,8 +790,13 @@ class Planner {
     const bound = new Map(e.bindings.map((b) => [b.of, b] as const));
     const throughBinding = new Map<string, { consumeOnly: boolean; vars: Set<string> }>();
     const taken = new Map<string, { read: Variable; app: MetaData }>();
+    const provisions = new Map(
+      this.estate.resources
+        .filter((k) => k.environment === e.node && k.target === e.target && k.provision !== undefined)
+        .map((k) => [nodeAddress(k.resource), k.provision!.node.name] as const),
+    );
     for (const m of [head, ...others]) {
-      for (const v of appVariables(this.settings, e.node, m.app, this.contract.get(nodeAddress(m.app)) ?? [])) {
+      for (const v of appVariables(this.settings, e.node, m.app, this.contract.get(nodeAddress(m.app)) ?? [], { provisions })) {
         const binding = bound.get(v.of);
         if (binding !== undefined) {
           const through = throughBinding.get(binding.binding) ?? { consumeOnly: binding.kind === "queue" && !binding.publishes, vars: new Set<string>() };
@@ -797,7 +881,7 @@ class Planner {
 
   /** The settings no file here carries, as facts about `subject`. */
   private unused(e: SiteEnvironment, subject: string, values: Values, used: readonly string[]): void {
-    const rest = [...values.entries()].filter(([k, v]) => !used.includes(k) && k !== SETTING_REQUIRE_RELEASE_TAG && k !== SETTING_REQUIRE_IMAGE_DIGEST && v.layer !== "generator").sort(([a], [b]) => cmp(a, b));
+    const rest = [...values.entries()].filter(([k, v]) => !used.includes(k) && k !== SETTING_REQUIRE_RELEASE_TAG && k !== SETTING_REQUIRE_IMAGE_DIGEST && k !== SETTING_CONSUMER_GROUP && v.layer !== "generator").sort(([a], [b]) => cmp(a, b));
     if (rest.length > 0) {
       e.facts.push(`${subject} has ${rest.map(([k, v]) => `\`${k}\` ${JSON.stringify(v.value)}`).join(", ")} in the settings, and the files have no place for ${rest.length === 1 ? "it" : "them"}. Set ${rest.length === 1 ? "it" : "them"} in Cloudflare by hand, where Cloudflare has such a setting.`);
     }

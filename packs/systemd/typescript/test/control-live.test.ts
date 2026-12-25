@@ -1,146 +1,21 @@
 // control.sh run for real when MO_SYSTEMD_LIVE=1 (the `estate` lane), against the throwaway container
 // of host.ts and never against this machine: every word, one process by name, a stop that waits for
 // work and one that cuts it off, and a stop that outlives a reboot, which is a restart of the container.
-//
-// The apps are this file's own small estate, because the golden one needs a database. Everything the
-// scripts printed is appended to the file MO_CONTROL_TRANSCRIPT names, when it is set.
+// A pause has a file of its own, pause-live.test.ts.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { systemdTree } from "../src/index.js";
+import { LIGHT, SWEEP, buoy } from "./buoy.js";
 import { LIVE } from "./golden.js";
-import { hostUp, ok, run, startHost, type Result } from "./host.js";
-import { YAML, lighthouse, settingsFrom } from "./lighthouse.js";
+import { ok, run, type Result } from "./host.js";
 
-const container = `${process.env["MO_SYSTEMD_LIVE_PREFIX"] ?? `mo-systemd-live-${process.pid}`}-control`;
-const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-systemd-control-"));
-const repo = join(scratch, "repo");
-
-// The lighthouse's places and environments, with a system of its own.
-const ESTATE = `${YAML.slice(0, YAML.indexOf("    - system.software:"))}    - system.software:
-        name: Buoy
-        owner: Lighthouse
-        children:
-          - app.service:
-              name: light
-              children:
-                - build.command:
-                    command: cp -r app dist
-                - runtime.process:
-                    name: web
-                    command: exec python3 -u dist/web.py
-                    port: 8070
-                    healthPath: /health
-                    healthTimeoutSeconds: 5
-                    drainSeconds: 5
-                - runtime.process:
-                    name: worker
-                    command: exec python3 -u dist/worker.py
-                    drainSeconds: 5
-                    restart: onFailure
-          - app.job:
-              name: sweep
-              schedule: "* * * * *"
-              children:
-                - build.command:
-                    command: cp -r app dist
-                - runtime.process:
-                    name: run
-                    command: exec python3 -u dist/sweep.py
-                    drainSeconds: 5
-    - object.value:
-        name: Lamp
-        children:
-          - field.string:
-              name: name
-    - deployment.system:
-        name: buoy-production
-        system: Buoy
-        environment: Production
-        locations:
-          - Coast.North
-`;
-const SETTINGS = JSON.stringify({
-  targets: { "beacon-01": { platform: "host", host: "deploy@beacon-01.lighthouse.example", scope: "system", installRoot: "/opt/apps", country: "NL" } },
-  placement: [{ purpose: "production", location: "Coast.North", target: "beacon-01" }],
-  platforms: { host: { emitter: "systemd" } },
-  environments: { Production: { apps: { "lighthouse::Buoy.light": { user: "beacon" }, "lighthouse::Buoy.sweep": { user: "beacon" } } } },
-});
-// /srv/buoy holds what a test changes: the health answer, and how long the work in hand takes.
-const APP: Record<string, string> = {
-  "web.py": `import http.server
-class H(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(int(open("/srv/buoy/health").read()))
-        self.end_headers()
-    def log_message(self, *a): pass
-print("web is up", flush=True)
-http.server.HTTPServer(("127.0.0.1", 8070), H).serve_forever()
-`,
-  "worker.py": `import signal, sys, time
-def stop(*a):
-    print("stop asked", flush=True)
-    time.sleep(float(open("/srv/buoy/work").read()))
-    print("work finished", flush=True)
-    sys.exit(0)
-signal.signal(signal.SIGTERM, stop)
-print("worker is up", flush=True)
-while True: signal.pause()
-`,
-  "sweep.py": `import time
-open("/srv/buoy/swept", "a").write("x")
-print("sweeping", flush=True)
-time.sleep(600)
-`,
-};
-
-const viaSsh = (): NodeJS.ProcessEnv => ({ PATH: `${join(scratch, "bin")}:${process.env["PATH"]}`, HOME: scratch, TMPDIR: scratch });
-const note = (text: string): void => {
-  const file = process.env["MO_CONTROL_TRANSCRIPT"];
-  if (file !== undefined) appendFileSync(file, text);
-};
-function script(app: string, name: string, ...args: string[]): Result {
-  const r = run("bash", [join(repo, `deploy/host/production/buoy/beacon-01/${app}/${name}`), ...args], { env: viaSsh() });
-  note(`$ bash ${app}/${name} ${args.map((a) => (/^[\w-]+$/.test(a) ? a : `'${a}'`)).join(" ")}\n${r.out}[exit ${r.status}]\n\n`);
-  return r;
-}
-const control = (app: string, ...args: string[]): Result => script(app, "control.sh", ...args);
-const inHost = (cmd: string): string => ok(run("docker", ["exec", "-i", container, "bash", "-c", cmd]));
-const active = (unit: string): string => run("docker", ["exec", container, "systemctl", "is-active", unit]).out.trim();
-async function reboot(): Promise<void> {
-  ok(run("docker", ["restart", "--time", "20", container]));
-  await hostUp(container);
-  note("# the host was restarted\n\n");
-}
-
-const LIGHT = "buoy-production-light";
-const SWEEP = "buoy-production-sweep";
-const STAYS = 'It stays stopped, also after a reboot, until "start" or the next deploy.';
-
+const { container, script, control, inHost, active, reboot, pastTheMinute, up, down } = buoy("control");
 beforeAll(async () => {
-  if (!LIVE) return;
-  // /opt is the container's own layer here, not a tmpfs: an app has to be there after the reboot.
-  await startHost(container, scratch, []);
-  inHost("mkdir /srv/buoy && echo 200 > /srv/buoy/health && echo 2 > /srv/buoy/work && chmod 777 /srv/buoy");
-  const files = [...(await systemdTree(await lighthouse(ESTATE), await settingsFrom(SETTINGS), "ab".repeat(32))).map((f) => [f.path, f.content] as const), ...Object.entries(APP).map(([n, c]) => [`app/${n}`, c] as const)];
-  for (const [path, content] of files) {
-    mkdirSync(dirname(join(repo, path)), { recursive: true });
-    writeFileSync(join(repo, path), content);
-  }
-  const git = (...args: string[]) => ok(run("git", ["-c", "user.name=test", "-c", "user.email=test@lighthouse.example", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", repo, ...args]));
-  git("init", "--quiet");
-  git("add", "-A");
-  git("commit", "--quiet", "-m", "one");
-  git("tag", "v1.0.0");
+  if (LIVE) await up();
 }, 300_000);
-
-afterAll(() => {
-  if (LIVE) run("docker", ["rm", "--force", "--volumes", container]);
-  rmSync(scratch, { recursive: true, force: true });
-});
+afterAll(down);
 
 const live = test.skipIf(!LIVE);
+
+const STAYS = 'It stays stopped, also after a reboot, until "start" or the next deploy.';
 
 live("before a deploy there is nothing to start, and the script says so", () => {
   expect(inHost("command -v node bun meta || echo none")).toBe("none");
@@ -200,7 +75,7 @@ live("stop and start keep the release and its record, and share one lock with de
 }, 90_000);
 
 live("a wrong word, an unknown process and one that would be a command are refused", () => {
-  for (const args of [[], ["pause"], ["stop", "web", "worker"], ["status", "--follow"], ["stop", "nobody"], ["stop", "$(touch /srv/buoy/x)"], ["stop", "web; touch /srv/buoy/x"], ["stop", "*"]]) {
+  for (const args of [[], ["hold"], ["pause", "worker"], ["resume", "worker"], ["stop", "web", "worker"], ["status", "--follow"], ["stop", "nobody"], ["stop", "$(touch /srv/buoy/x)"], ["stop", "web; touch /srv/buoy/x"], ["stop", "*"]]) {
     expect({ args, status: control("light", ...args).status }).toEqual({ args, status: 2 });
   }
   expect(inHost("test ! -e /srv/buoy/x && systemctl is-active buoy-production-light buoy-production-light-worker")).toBe("active\nactive");
@@ -251,7 +126,7 @@ live("a stopped app and a stopped job stay stopped after a reboot, until start o
   for (const app of ["light", "sweep"]) expect(control(app, "status").status).toBe(1);
   expect([LIGHT, `${LIGHT}-worker`, `${SWEEP}.timer`, `${SWEEP}.service`].map(active)).toEqual(["inactive", "inactive", "inactive", "inactive"]);
   // A whole minute passes, in which the schedule would have started the job.
-  await Bun.sleep(62_000);
+  await pastTheMinute();
   expect(inHost("wc -c < /srv/buoy/swept")).toBe(runs);
 
   expect(control("light", "start").status).toBe(0);

@@ -17,6 +17,7 @@ import {
   RUNTIME_ATTR_DRAIN_SECONDS,
   RUNTIME_ATTR_HEALTH_PATH,
   RUNTIME_ATTR_HEALTH_TIMEOUT_SECONDS,
+  RUNTIME_ATTR_PAUSABLE,
   RUNTIME_ATTR_PORT,
   RUNTIME_ATTR_RESTART,
   TYPE_BUILD,
@@ -45,6 +46,8 @@ export interface Process {
   readonly drainSeconds?: number;
   /** always, onFailure or never. */
   readonly restart?: string;
+  /** `control.sh pause` holds it until resume. Never `false`: unmarked and `false` are the same. */
+  readonly pausable?: true;
 }
 
 function text(v: unknown): string | undefined {
@@ -97,6 +100,7 @@ export function readProcesses(app: MetaData): Process[] {
         healthTimeoutSeconds: int(p.attr(RUNTIME_ATTR_HEALTH_TIMEOUT_SECONDS)),
         drainSeconds: int(p.attr(RUNTIME_ATTR_DRAIN_SECONDS)),
         restart: text(p.attr(RUNTIME_ATTR_RESTART)),
+        pausable: p.attr(RUNTIME_ATTR_PAUSABLE) === true ? (true as const) : undefined,
       }),
     );
 }

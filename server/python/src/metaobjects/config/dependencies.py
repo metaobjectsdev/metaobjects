@@ -723,6 +723,13 @@ class Collection:
     #: FR-023 — the declared `requirements.inherit` patterns, for `in_ledger`.
     requirements_inherit: tuple[str, ...] = ()
 
+    #: FR-023 — the declared `scope.exclude` patterns, read only to stop codegen
+    #: when they rule out a dependency's value object that generated code reaches.
+    scope_exclude: tuple[str, ...] = ()
+
+    #: Compiled predicate for `scope_exclude` (true when an FQN matches `scope.exclude`).
+    excluded_by_scope_fn: Callable[[str], bool] | None = None
+
     #: The `FileSource` ids of this project's REFERENCE files (`{"path": ..., "reference":
     #: true}` sources): `ref:<config-relative path>`, also keys of `file_ids`. A top-level node
     #: every one of whose declarations came from these ids is a reference node (`MetaRoot.
@@ -743,6 +750,10 @@ class Collection:
         if pkg not in self.imported_packages:
             return True
         return explicitly_includes(self.requirements_inherit, pkg)
+
+    def excluded_by_scope(self, fqn: str) -> bool:
+        """Does `scope.exclude` match `fqn`?"""
+        return self.excluded_by_scope_fn is not None and self.excluded_by_scope_fn(fqn)
 
     def in_scope(self, fqn: str) -> bool:
         """Output filter for codegen (`run_gen`'s `select`) and `verify --codegen`, and the

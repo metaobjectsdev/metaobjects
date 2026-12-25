@@ -3,22 +3,23 @@
 # Worker trips (app.service Trips.api, platform cloudflare), from the model and .metaobjects/settings.json.
 #
 # Looks at what deploy.sh deployed, through wrangler. A Worker has no process: Cloudflare runs it
-# when a request or a schedule calls it, so start, stop and restart say so and exit 2. `status` and
+# when a request or a schedule calls it, so start, stop and restart say so and exit 2.
+# `pause` stops the delivery of the queues that only @pausable parts read, and `resume` starts it. `status` and
 # `logs --follow` only read. Exit 0: deployed and healthy, or the word worked. 1: not. 2: wrong use, or
 # Cloudflare cannot do it. These commands follow Cloudflare's documentation and have not been tried there.
 #
 # Needs: jq, curl, and what deploy/cloudflare/trips-api/wrangler.sh needs.
 #
-#   bash deploy/cloudflare/trips-api/control.sh <environment> start|stop|restart|status|logs [<Worker>] [--follow]
+#   bash deploy/cloudflare/trips-api/control.sh <environment> start|stop|restart|pause|resume|status|logs [<Worker>] [--follow]
 set -uo pipefail
 cd "$(dirname "$0")/../../.." || exit 2
 
 ENVIRONMENT="${1:-}"
-usage() { echo 'usage: bash deploy/cloudflare/trips-api/control.sh <environment> start|stop|restart|status|logs [<Worker>] [--follow]' >&2; exit 2; }
+usage() { echo 'usage: bash deploy/cloudflare/trips-api/control.sh <environment> start|stop|restart|pause|resume|status|logs [<Worker>] [--follow]' >&2; exit 2; }
 [ "$#" -gt 0 ] || usage
 shift
 verb="${1:-}" process="" follow=""
-case "$verb" in start|stop|restart|status|logs) shift ;; *) usage ;; esac
+case "$verb" in start|stop|restart|pause|resume|status|logs) shift ;; *) usage ;; esac
 while [ $# -gt 0 ]; do
   case "$1" in
     --follow) [ "$verb" = logs ] || usage; follow=1 ;;
@@ -27,17 +28,24 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# A pause holds every process the model marks @pausable: it takes no name.
+case "$verb" in pause | resume) [ -z "$process" ] || usage ;; esac
 
 case "$ENVIRONMENT" in
   production)
     NAME=trips
     ON=(--config deploy/cloudflare/trips-api/wrangler.jsonc)
     PAGES=(https://trips.example.com/health)
+    QUEUES=(trips-events)
+    NOT_HELD='app.job Trips.sweep is not held: Cloudflare cannot switch a Cron Trigger off without a deploy that removes it.'
     ;;
-  *) echo 'usage: bash deploy/cloudflare/trips-api/control.sh <environment> start|stop|restart|status|logs [<Worker>] [--follow] (environments: production)' >&2; exit 2 ;;
+  *) echo 'usage: bash deploy/cloudflare/trips-api/control.sh <environment> start|stop|restart|pause|resume|status|logs [<Worker>] [--follow] (environments: production)' >&2; exit 2 ;;
 esac
 if [ -n "$process" ] && [ "$process" != "$NAME" ]; then echo "control: there is no $process here: $NAME" >&2; exit 2; fi
 width="${#NAME}"
+if [ "${#QUEUES[@]}" -gt 0 ]; then
+  for queue in "${QUEUES[@]}"; do [ "${#queue}" -le "$width" ] || width="${#queue}"; done
+fi
 row() { # <process> <state> <detail>
   printf '  %-*s  %-9s  %s\n' "$width" "$1" "$2" "$3" | sed 's/ *$//'
 }
@@ -46,6 +54,26 @@ case "$verb" in
   start | stop | restart)
     echo "control: Cloudflare does this itself: $NAME has no process to $verb, it runs when it is called for as long as it is deployed" >&2
     exit 2
+    ;;
+  pause | resume)
+    if [ "${#QUEUES[@]}" -eq 0 ]; then
+      if [ -z "$NOT_HELD" ]; then echo 'control: Nothing here is marked @pausable, so pause holds nothing.' >&2; else printf '%s\n' "$NOT_HELD" "Nothing was changed." | sed "s/^/control: /" >&2; fi
+      exit 2
+    fi
+    printf '%s on Cloudflare, %s\n' "$NAME" "$ENVIRONMENT"
+    code=0
+    for queue in "${QUEUES[@]}"; do
+      if [ "$verb" = pause ]; then
+        if bash deploy/cloudflare/trips-api/wrangler.sh "$ENVIRONMENT" queues pause-delivery "$queue" >/dev/null; then row "$queue" paused "queue delivery held: messages wait in the queue"; else row "$queue" unknown "wrangler did not pause its delivery"; code=1; fi
+      else
+        if bash deploy/cloudflare/trips-api/wrangler.sh "$ENVIRONMENT" queues resume-delivery "$queue" >/dev/null; then row "$queue" running "queue delivery resumed"; else row "$queue" unknown "wrangler did not resume its delivery"; code=1; fi
+      fi
+    done
+    if [ "$verb" = pause ]; then
+      if [ -n "$NOT_HELD" ]; then while IFS= read -r line; do echo "control: $line"; done <<<"$NOT_HELD" >&2; code=1; fi
+      echo "To continue: bash $0 $ENVIRONMENT resume"
+    fi
+    exit "$code"
     ;;
   logs)
     [ -n "$follow" ] || { echo "control: wrangler shows a log only while it is written: use logs --follow" >&2; exit 2; }
@@ -64,4 +92,7 @@ for url in "${PAGES[@]}"; do
   if curl -fsS -o /dev/null --max-time 10 "$url" 2>/dev/null; then detail="${detail:+$detail  }$url answers"; else detail="${detail:+$detail  }$url does not answer 2xx" code=1; fi
 done
 row "$NAME" deployed "$detail"
+if [ "${#QUEUES[@]}" -gt 0 ]; then
+  for queue in "${QUEUES[@]}"; do row "$queue" unknown "wrangler does not show whether its delivery is paused: the dashboard does"; done
+fi
 exit "$code"

@@ -49,12 +49,15 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 ```bash
 bash control.sh status             # each process, its health and the release
 bash control.sh stop               # start and restart too; add a process name for one
+bash control.sh pause              # hold what is marked @pausable, until resume
 bash control.sh logs [--follow]
 ```
 
 The processes are `web`, `worker`. It needs only bash and ssh here, and nothing on the host that deploy.sh did not. `status` and `logs` only read. It exits 0 when the app runs and is healthy or the word worked, 1 when not, 2 for wrong use.
 
 `stop` gives each process its `@drainSeconds` to finish what it has in hand, says how long it took, and ends it after that. It stays stopped, also after a reboot, until "start" or the next deploy.
+
+`pause` stops `worker` as `stop` does and leaves `web` running. The pause is the file `/opt/apps/beacon-production-api/paused` on the host, so a deploy, a rollback and a reboot all keep it. `start` and `restart` leave what is held alone, and `status` shows it as `paused` and still exits 0. No health check asks a held process. `resume` starts it on the release that is current then, and exits 1 when it is not healthy. A queue is left alone: messages wait in it until its reader is back.
 
 ## What is running
 

@@ -17,4 +17,5 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - app.service Pilot.gauge has a process, listen, with no @healthPath: a deployment checks only that it stays up for 5 seconds. With a port and a health page, its answer is checked too.
 - app.service Pilot.gauge has a process, listen, with @restart never: Docker keeps that while it runs, and does not start the process again after a reboot or its own restart. Run `bash control.sh start` then.
 - app.job Pilot.log has @restart onFailure on its process: `docker compose run` runs a job once and Compose starts it no second time. Whatever starts it has to start it again.
+- app.job Pilot.log is @pausable: `control.sh pause` cannot hold it, since this Compose project does not start it on its schedule, and says so. Stop whatever starts it by hand.
 - app.job Pilot.log runs on "0 4 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm log`.

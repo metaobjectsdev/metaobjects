@@ -156,4 +156,54 @@ describe("meta verify hands a rule the project's settings", () => {
     const rows = (JSON.parse(out) as { modelRules: { rows: Record<string, unknown>[] } }).modelRules.rows;
     expect(rows).toContainEqual(expect.objectContaining({ severity: "error", code: "ERR_SETTINGS_UNKNOWN_PLATFORM" }));
   });
+
+  test("meta verify hands installed generators' settingsKeys to model rules so unread keys are reported", async () => {
+    const cfg = [
+      `import { defineConfig } from "@metaobjectsdev/codegen-ts";`,
+      `const probePack = {`,
+      `  id: "settings-keys-probe",`,
+      `  dependencies: ["metaobjects-core-types"],`,
+      `  registerTypes(registry) {`,
+      `    registry.registerModelRule({ id: "keys", check: (_root, context) => {`,
+      `      const ks = Array.isArray(context?.settingsKeys) ? context.settingsKeys : [];`,
+      `      const known = new Set(ks.flatMap((k) => k.app ?? []));`,
+      `      const apps = context?.settings?.data?.apps ?? {};`,
+      `      const out = [];`,
+      `      for (const [app, vals] of Object.entries(apps)) {`,
+      `        for (const key of Object.keys(vals)) {`,
+      `          if (!known.has(key)) out.push({ severity: "warn", code: "WARN_SETTING_UNREAD", path: \`/apps/\${app}/\${key}\`, message: \`\${context.settings.originOf(["apps", app, key])}: unread "\${key}"\` });`,
+      `        }`,
+      `      }`,
+      `      return out;`,
+      `    } });`,
+      `  },`,
+      `};`,
+      `const fakeGen = { name: "fake-deploy", settingsKeys: { emitter: "compose", app: ["replicas"] }, generate: () => [] };`,
+      `export default defineConfig({ outDir: "out", dialect: "postgres", generators: [fakeGen], providers: [probePack] });`,
+    ].join("\n");
+    const root = await project(cfg, model([note]));
+    await mkdir(join(root, ".metaobjects"), { recursive: true });
+    const settingsPath = join(root, ".metaobjects", "settings.json");
+    await writeFile(
+      settingsPath,
+      JSON.stringify({
+        platforms: { docker: { emitter: "compose" } },
+        targets: { lab: { platform: "docker", country: "NL" } },
+        apps: { "acme::Shop.api": { replicas: 2, replica: 3 } },
+      }),
+      "utf8",
+    );
+    const { code, out } = await verify(root, ["--format", "json"]);
+    expect(code).toBe(0);
+    const rows = (JSON.parse(out) as { modelRules: { rows: Record<string, unknown>[] } }).modelRules.rows;
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        severity: "warn",
+        code: "WARN_SETTING_UNREAD",
+        path: "/apps/acme::Shop.api/replica",
+        message: expect.stringContaining(settingsPath),
+      }),
+    );
+    expect(rows.some((r) => r.path === "/apps/acme::Shop.api/replicas")).toBe(false);
+  });
 });

@@ -64,6 +64,11 @@ import {
   type ModelRuleFinding,
 } from "@metaobjectsdev/metadata";
 import {
+  SETTING_BACKUP_DAYS,
+  SETTING_BACKUP_SCHEDULE,
+  SETTING_CONSUMER_GROUP,
+  SETTING_PROVISION,
+  SETTING_RESOURCE_NAME,
   resolveAdoptedStore,
   resolveApp,
   resolveGeneratedStore,
@@ -71,6 +76,7 @@ import {
   type EnvironmentRef,
   type PlacementRule,
   type Settings,
+  type SettingsKeys,
   type SettingsPurpose,
 } from "@metaobjectsdev/sdk";
 import { credentialSetting, grantOwnCredential, roleCredential } from "./credentials.js";
@@ -103,13 +109,14 @@ import {
   TYPE_PROVISION,
   WARN_IMAGE_NOT_PINNED,
   WARN_PRODUCT_LIMITATION,
+  WARN_SETTING_UNREAD,
   WARN_TARGET_NO_ZONES,
 } from "./constants.js";
 import { Estate, nodeAddress, regionOf, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
 import { variableClashes } from "./app-settings.js";
 import { contractVariables } from "./names.js";
 import { readBuild } from "./readers.js";
-import { SETTING_DIGEST, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_TAG, isOn } from "./stamp.js";
+import { SETTING_DIGEST, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_REQUIRE_RELEASE_TAG, SETTING_TAG, isOn } from "./stamp.js";
 import { CAPABILITY_TEXT, productFacts, type ProductCapability } from "./products.js";
 
 /** The purpose whose images are to be pinned. */
@@ -119,6 +126,12 @@ const ANY_COUNTRY = "any";
 /** The purposes a laptop may serve: a target of country `any`, and every region on one target. */
 const ANY_COUNTRY_PURPOSES: readonly SettingsPurpose[] = ["development", "test"];
 
+/** The open settings keys the delivery pack itself reads across every platform. */
+export const DELIVERY_SETTINGS_KEYS: SettingsKeys = {
+  app: [SETTING_TAG, SETTING_DIGEST, SETTING_REQUIRE_RELEASE_TAG, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_CONSUMER_GROUP],
+  resource: ["product", "version", SETTING_RESOURCE_NAME, SETTING_PROVISION, SETTING_BACKUP_SCHEDULE, SETTING_BACKUP_DAYS],
+};
+
 /** `context.settings` when it is the sdk's loaded settings. */
 function settingsOf(context: ModelRuleContext | undefined): Settings | undefined {
   const s = context?.settings;
@@ -127,6 +140,13 @@ function settingsOf(context: ModelRuleContext | undefined): Settings | undefined
   return typeof data === "object" && data !== null && typeof (s as { originOf?: unknown }).originOf === "function"
     ? (s as Settings)
     : undefined;
+}
+
+/** `context.settingsKeys` when it is an array of installed generators' settings-key declarations. */
+function settingsKeysOf(context: ModelRuleContext | undefined): readonly SettingsKeys[] | undefined {
+  const k = context?.settingsKeys;
+  if (!Array.isArray(k)) return undefined;
+  return k.filter((x): x is SettingsKeys => typeof x === "object" && x !== null);
 }
 
 /** A JSON Pointer (RFC 6901) into the merged settings. */
@@ -286,6 +306,9 @@ function* checkNames(model: Model, settings: Settings): Iterable<ModelRuleFindin
     for (const app of Object.keys(env.apps ?? {})) {
       if (!model.apps.has(app)) yield nothing(["environments", envName, "apps", app], "an app", app);
     }
+    for (const resource of Object.keys(env.resources ?? {})) {
+      if (!model.resources.has(resource)) yield nothing(["environments", envName, "resources", resource], "a resource", resource);
+    }
     for (const name of Object.keys(env.provisions ?? {})) {
       const inEnv = (model.provisions.get(name) ?? []).filter((p) =>
         model.estate.provisions.some((v) => v.node === p && envs.includes(v.environment)),
@@ -299,6 +322,9 @@ function* checkNames(model: Model, settings: Settings): Iterable<ModelRuleFindin
           if (!model.jurisdictions.has(j)) yield nothing(["environments", envName, "hosts", app, j], "a jurisdiction", j);
         }
       }
+    }
+    for (const app of Object.keys(env.paths ?? {})) {
+      if (!model.apps.has(app)) yield nothing(["environments", envName, "paths", app], "an app", app);
     }
     for (const app of Object.keys(env.variables ?? {})) {
       if (!model.apps.has(app)) yield nothing(["environments", envName, "variables", app], "an app", app);
@@ -316,6 +342,9 @@ function* checkNames(model: Model, settings: Settings): Iterable<ModelRuleFindin
       yield nothing(["placement", i, "environment"], "an environment", rule.environment);
     }
     if (rule.system !== undefined && !model.systems.has(rule.system)) yield nothing(["placement", i, "system"], "a system", rule.system);
+  }
+  for (const app of Object.keys(d.apps ?? {})) {
+    if (!model.apps.has(app)) yield nothing(["apps", app], "an app", app);
   }
   for (const resource of Object.keys(d.resources ?? {})) {
     if (!model.resources.has(resource)) yield nothing(["resources", resource], "a resource", resource);
@@ -825,8 +854,236 @@ export function estateTargets(root: MetaRoot, settings: Settings): EstateTargets
   return { apps, resources: keptOf(model, placements) };
 }
 
-/** Every settings finding over `root`, in order: names, placement, products, secret stores. Empty without settings. */
-export function settingsFindings(root: MetaRoot, settings: Settings | undefined): ModelRuleFinding[] {
+// ---------------------------------------------------------------------------------------------
+// WARN_SETTING_UNREAD: every key in open blocks must be read by delivery or an installed generator.
+// ---------------------------------------------------------------------------------------------
+
+const FIXED_TARGET_KEYS = ["platform", "country", "region", "zones"] as const;
+const FIXED_PLATFORM_KEYS = ["emitter"] as const;
+const FIXED_STORE_KEYS = ["product"] as const;
+
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const curr = [i];
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr.push(Math.min(prev[j]! + 1, curr[j - 1]! + 1, prev[j - 1]! + cost));
+    }
+    prev = curr;
+  }
+  return prev[n]!;
+}
+
+/** The closest key in `known` to `key` (case-insensitive distance, then exact, then name order). */
+function nearestKey(key: string, known: readonly string[]): string | undefined {
+  if (known.length === 0) return undefined;
+  const lower = key.toLowerCase();
+  let best: string | undefined;
+  let bestLowerDist = Infinity;
+  let bestExactDist = Infinity;
+  for (const candidate of [...new Set(known)].sort()) {
+    const ld = levenshtein(lower, candidate.toLowerCase());
+    const ed = levenshtein(key, candidate);
+    if (ld < bestLowerDist || (ld === bestLowerDist && ed < bestExactDist)) {
+      best = candidate;
+      bestLowerDist = ld;
+      bestExactDist = ed;
+    }
+  }
+  return best;
+}
+
+function* checkUnreadKeys(
+  model: Model,
+  settings: Settings,
+  placements: Placements,
+  installed: readonly SettingsKeys[],
+): Iterable<ModelRuleFinding> {
+  const d = settings.data;
+  const emitterOfTarget = (t: string): string | undefined => {
+    const p = d.targets?.[t]?.platform;
+    return p === undefined ? undefined : d.platforms?.[p]?.emitter;
+  };
+  const matching = (emitters: ReadonlySet<string>): readonly SettingsKeys[] =>
+    installed.filter((g) => g.emitter === undefined || emitters.has(g.emitter));
+  const bySingleEmitter = (emitter: string | undefined): readonly SettingsKeys[] =>
+    installed.filter((g) => g.emitter === undefined || (emitter !== undefined && g.emitter === emitter));
+
+  const appEmitters = new Map<MetaData, Set<string>>();
+  const appEnvEmitters = new Map<string, Set<string>>();
+  const purposeAppEmitters = new Map<SettingsPurpose, Set<string>>();
+  for (const pl of model.estate.placements()) {
+    const byLoc = placements.target.get(pl.deployment.node);
+    if (byLoc === undefined) continue;
+    const env = pl.deployment.environment;
+    const purpose = purposeOf(env);
+    for (const [loc, t] of byLoc) {
+      if (!pl.regions.includes(regionOf(loc))) continue;
+      const em = emitterOfTarget(t);
+      if (em === undefined) continue;
+      let s = appEmitters.get(pl.app);
+      if (s === undefined) appEmitters.set(pl.app, (s = new Set()));
+      s.add(em);
+      const ek = `${env.name}\u0000${nodeAddress(pl.app)}`;
+      let se = appEnvEmitters.get(ek);
+      if (se === undefined) appEnvEmitters.set(ek, (se = new Set()));
+      se.add(em);
+      if (purpose !== undefined) {
+        let sp = purposeAppEmitters.get(purpose);
+        if (sp === undefined) purposeAppEmitters.set(purpose, (sp = new Set()));
+        sp.add(em);
+      }
+    }
+  }
+
+  const resEmitters = new Map<MetaData, Set<string>>();
+  const resEnvEmitters = new Map<string, Set<string>>();
+  const provEmitters = new Map<string, Set<string>>();
+  const purposeKindEmitters = new Map<string, Set<string>>();
+  for (const use of keptOf(model, placements)) {
+    const em = emitterOfTarget(use.target);
+    if (em === undefined) continue;
+    let sr = resEmitters.get(use.resource);
+    if (sr === undefined) resEmitters.set(use.resource, (sr = new Set()));
+    sr.add(em);
+    const rk = `${use.environment.name}\u0000${nodeAddress(use.resource)}`;
+    let sre = resEnvEmitters.get(rk);
+    if (sre === undefined) resEnvEmitters.set(rk, (sre = new Set()));
+    sre.add(em);
+    if (use.provision !== undefined) {
+      const pk = `${use.environment.name}\u0000${use.provision.node.name}`;
+      let sp = provEmitters.get(pk);
+      if (sp === undefined) provEmitters.set(pk, (sp = new Set()));
+      sp.add(em);
+    }
+    const purpose = purposeOf(use.environment);
+    if (purpose !== undefined) {
+      const pkk = `${purpose}\u0000${use.resource.subType}`;
+      let spk = purposeKindEmitters.get(pkk);
+      if (spk === undefined) purposeKindEmitters.set(pkk, (spk = new Set()));
+      spk.add(em);
+    }
+  }
+
+  const checkBlock = (
+    record: Record<string, unknown> | undefined,
+    basePath: readonly string[],
+    known: readonly string[],
+  ): ModelRuleFinding[] => {
+    if (record === undefined) return [];
+    const allowed = new Set(known);
+    const out: ModelRuleFinding[] = [];
+    for (const key of Object.keys(record).sort()) {
+      if (allowed.has(key)) continue;
+      const at = [...basePath, key];
+      const file = settings.originOf(at) ?? settings.files[0] ?? "(settings)";
+      const nearest = nearestKey(key, known);
+      const hint = nearest === undefined ? "" : `; nearest known key: "${nearest}"`;
+      out.push(
+        warn(
+          WARN_SETTING_UNREAD,
+          `${file}: ${pointer(at)} sets "${key}", which no installed generator reads${hint}.`,
+          { path: pointer(at) },
+        ),
+      );
+    }
+    return out;
+  };
+
+  const appKnown = (emitters: ReadonlySet<string>): string[] => [
+    ...(DELIVERY_SETTINGS_KEYS.app ?? []),
+    ...matching(emitters).flatMap((g) => g.app ?? []),
+  ];
+  const resKnown = (emitters: ReadonlySet<string>): string[] => [
+    ...(DELIVERY_SETTINGS_KEYS.resource ?? []),
+    ...matching(emitters).flatMap((g) => g.resource ?? []),
+  ];
+  const allInstalledEmitters = new Set(installed.flatMap((g) => (g.emitter === undefined ? [] : [g.emitter])));
+
+  for (const [name, target] of Object.entries(d.targets ?? {})) {
+    const em = d.platforms?.[target.platform]?.emitter;
+    const known = [...FIXED_TARGET_KEYS, ...bySingleEmitter(em).flatMap((g) => g.target ?? [])];
+    yield* checkBlock(target, ["targets", name], known);
+  }
+  for (const [name, platform] of Object.entries(d.platforms ?? {})) {
+    const known = [...FIXED_PLATFORM_KEYS, ...bySingleEmitter(platform.emitter).flatMap((g) => g.platform ?? [])];
+    yield* checkBlock(platform, ["platforms", name], known);
+  }
+  for (const [platform, kinds] of Object.entries(d.resourceDefaults ?? {})) {
+    const em = d.platforms?.[platform]?.emitter;
+    const known = [...(DELIVERY_SETTINGS_KEYS.resource ?? []), ...bySingleEmitter(em).flatMap((g) => g.resource ?? [])];
+    for (const [kind, block] of Object.entries(kinds)) {
+      yield* checkBlock(block, ["resourceDefaults", platform, kind], known);
+    }
+  }
+  for (const [appAddr, block] of Object.entries(d.apps ?? {})) {
+    const node = model.apps.get(appAddr)[0];
+    if (node === undefined) continue;
+    yield* checkBlock(block, ["apps", appAddr], appKnown(appEmitters.get(node) ?? new Set()));
+  }
+  for (const [resAddr, block] of Object.entries(d.resources ?? {})) {
+    const node = model.resources.get(resAddr)[0];
+    if (node === undefined) continue;
+    yield* checkBlock(block, ["resources", resAddr], resKnown(resEmitters.get(node) ?? new Set()));
+  }
+  for (const [purpose, block] of Object.entries(d.purposes ?? {})) {
+    if (block === undefined) continue;
+    const p = purpose as SettingsPurpose;
+    const appPlain: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(block)) {
+      if (typeof v === "object" && v !== null) {
+        const emitters = purposeKindEmitters.get(`${p}\u0000${k}`) ?? allInstalledEmitters;
+        yield* checkBlock(v as Record<string, unknown>, ["purposes", purpose, k], resKnown(emitters));
+      } else {
+        appPlain[k] = v;
+      }
+    }
+    const emitters = purposeAppEmitters.get(p) ?? allInstalledEmitters;
+    yield* checkBlock(appPlain, ["purposes", purpose], appKnown(emitters));
+  }
+  for (const [envName, env] of Object.entries(d.environments ?? {})) {
+    if (!model.environmentBlocks.has(envName)) continue;
+    for (const [appAddr, block] of Object.entries(env.apps ?? {})) {
+      if (!model.apps.has(appAddr)) continue;
+      yield* checkBlock(block, ["environments", envName, "apps", appAddr], appKnown(appEnvEmitters.get(`${envName}\u0000${appAddr}`) ?? new Set()));
+    }
+    for (const [resAddr, block] of Object.entries(env.resources ?? {})) {
+      if (!model.resources.has(resAddr)) continue;
+      yield* checkBlock(block, ["environments", envName, "resources", resAddr], resKnown(resEnvEmitters.get(`${envName}\u0000${resAddr}`) ?? new Set()));
+    }
+    for (const [provName, block] of Object.entries(env.provisions ?? {})) {
+      if (!model.provisions.has(provName)) continue;
+      yield* checkBlock(block, ["environments", envName, "provisions", provName], resKnown(provEmitters.get(`${envName}\u0000${provName}`) ?? new Set()));
+    }
+  }
+  const declaredStoreProducts = new Map<string, Set<string>>();
+  for (const g of installed) {
+    for (const [product, keys] of Object.entries(g.stores ?? {})) {
+      let s = declaredStoreProducts.get(product);
+      if (s === undefined) declaredStoreProducts.set(product, (s = new Set()));
+      for (const k of keys) s.add(k);
+    }
+  }
+  for (const [storeName, store] of Object.entries(d.secrets?.stores ?? {})) {
+    const productKeys = declaredStoreProducts.get(store.product);
+    if (productKeys === undefined) continue;
+    yield* checkBlock(store, ["secrets", "stores", storeName], [...FIXED_STORE_KEYS, ...productKeys]);
+  }
+}
+
+/**
+ * Every settings finding over `root`, in order: names, variables, placement, products, secret
+ * stores, pinned images, and (when installed generators' `settingsKeys` are provided) keys no
+ * installed generator reads. Empty without settings.
+ */
+export function settingsFindings(
+  root: MetaRoot,
+  settings: Settings | undefined,
+  settingsKeys?: readonly SettingsKeys[],
+): ModelRuleFinding[] {
   if (settings === undefined) return [];
   const model = new Model(root, new Estate(root));
   const placements = place(model, settings);
@@ -837,6 +1094,7 @@ export function settingsFindings(root: MetaRoot, settings: Settings | undefined)
     ...checkProducts(model, settings, placements),
     ...checkSecrets(model, settings, placements),
     ...checkPinned(model, settings),
+    ...(settingsKeys === undefined ? [] : checkUnreadKeys(model, settings, placements, settingsKeys)),
   ];
 }
 
@@ -844,6 +1102,6 @@ export function settingsFindings(root: MetaRoot, settings: Settings | undefined)
 export const settingsRule: ModelRule = {
   id: "settings",
   description:
-    "ADR-0070's settings rules: keys that name nothing, locations with no target or two, regions sharing a target, targets outside their jurisdiction, products that are unset, cannot do what a provision asks or do not speak a pinned protocol, secret stores that are unset, and production images run by a tag.",
-  check: (root, context) => settingsFindings(root, settingsOf(context)),
+    "ADR-0070's settings rules: keys that name nothing, locations with no target or two, regions sharing a target, targets outside their jurisdiction, products that are unset, cannot do what a provision asks or do not speak a pinned protocol, secret stores that are unset, production images run by a tag, and settings keys no installed generator reads.",
+  check: (root, context) => settingsFindings(root, settingsOf(context), settingsKeysOf(context)),
 };
