@@ -21,8 +21,10 @@ here.**
   entity, projection and many-to-many lists now includes a `message` naming the maximum, `?limit=`
   and `?offset=`, and `api.pagination.maxLimit`. Generated TypeScript TanStack M:N hooks
   (`use<Source><Relation>`) now accept `page?: { limit?: number; offset?: number }` before `opts`
-  and include it in the query key; generated Java, Python and Rust M:N repository/service seams now
-  take `limit` and `offset`. Two rules now stand in `docs/features/api-contract.md` and are held by
+  and include it in the query key; generated Rust HTTP clients (`<relation>_of(id, &query)`) now
+  take a `meta_client::RelatedQuery` with optional `.limit(n)` and `.offset(n)` (and generated
+  Rust CLI M:N commands accept `--limit` and `--offset`); generated Java, Python and Rust M:N
+  repository/service seams now take `limit` and `offset`. Two rules now stand in `docs/features/api-contract.md` and are held by
   the shared API conformance suite in every language: every list has a limit, and no list is cut
   without a sign. Upgrade guide:
   [m2m-list-limit-of-thousand](docs/features/migrations/m2m-list-limit-of-thousand.md).

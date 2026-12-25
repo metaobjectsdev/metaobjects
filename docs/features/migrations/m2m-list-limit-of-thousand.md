@@ -53,9 +53,13 @@ entire related set:
 - **Python (`router-generator`):** `find_related_<relation>(self, [subtype,] id, [target_subtype,] limit: int, offset: int)`.
   Update your repository implementations to order by target PK ascending and slice or apply
   `LIMIT` / `OFFSET`.
-- **Rust (`repository`, `service`):** `<relation>_of(c, id, limit: Option<u64>, offset: Option<u64>)`
-  and `service.<relation>_of_<entity>([actor,] id, limit, offset)`. Regenerate the store, service and
-  http crates together.
+- **Rust (`repository`, `service`, `client`, `commands`):**
+  `<relation>_of(c, id, limit: Option<u64>, offset: Option<u64>)` on the store,
+  `service.<relation>_of_<entity>([actor,] id, limit, offset)` on the service,
+  `client.<relation>_of(id, &meta_client::RelatedQuery::new())` on the generated HTTP client
+  (pass `.limit(n)` / `.offset(n)` to page; leaving both unset sends no query string), and
+  optional `--limit` / `--offset` flags on the generated CLI M:N subcommands. Regenerate the
+  store, service, http, client and cli crates together.
 
 **Owned / ejected copies.** An owned copy of a routes, controller, router or runtime file keeps the
 behaviour of the copy you took. Re-eject with `--force` or port the `maxLimit + 1` fetch and

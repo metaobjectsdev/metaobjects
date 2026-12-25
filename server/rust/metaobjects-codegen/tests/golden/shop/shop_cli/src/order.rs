@@ -96,6 +96,12 @@ pub enum OrderCommand {
     RelatedCategories {
         /// The row's `id`.
         id: i64,
+        /// Return at most this many rows.
+        #[arg(long)]
+        limit: Option<u64>,
+        /// Skip this many rows.
+        #[arg(long)]
+        offset: Option<u64>,
     },
 }
 
@@ -189,8 +195,15 @@ pub async fn run(command: OrderCommand, client: &meta_client::Client) -> meta_cl
             api.delete(id).await?;
             Ok(serde_json::Value::Null)
         }
-        OrderCommand::RelatedCategories { id } => {
-            let found = api.categories_of(id).await?;
+        OrderCommand::RelatedCategories { id, limit, offset } => {
+            let mut query = meta_client::RelatedQuery::new();
+            if let Some(rows) = limit {
+                query = query.limit(rows);
+            }
+            if let Some(rows) = offset {
+                query = query.offset(rows);
+            }
+            let found = api.categories_of(id, &query).await?;
             meta_cli::answer(&found)
         }
     }

@@ -814,12 +814,9 @@ fn check(status: u16, text: &str, expect: &Value) -> Vec<String> {
 
 fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
     let empty = doc["setup"]["truncate"] == Value::Bool(true);
-    let extra = doc["setup"]["extraPostTags"].as_object().map(|m| {
-        (
-            m["postId"].as_i64().unwrap(),
-            m["count"].as_i64().unwrap(),
-        )
-    });
+    let extra = doc["setup"]["extraPostTags"]
+        .as_object()
+        .map(|m| (m["postId"].as_i64().unwrap(), m["count"].as_i64().unwrap()));
     let server = Server::start(binary, empty, extra);
     let mut faults = Vec::new();
     for r in doc["requests"].as_array().unwrap() {
@@ -965,12 +962,11 @@ fn the_generated_transport_answers_the_m2m_limit_and_traversal_scenarios() {
         !TPH_ONLY.contains(&name)
     });
     for entry in children.iter_mut() {
-        if entry["object.entity"]["name"].as_str() == Some("Post") {
-            if let Some(post_children) = entry["object.entity"]["children"].as_array_mut() {
-                post_children.retain(|c| {
-                    c["relationship.association"]["name"].as_str() != Some("reviewers")
-                });
-            }
+        if entry["object.entity"]["name"].as_str() == Some("Post")
+            && let Some(post_children) = entry["object.entity"]["children"].as_array_mut()
+        {
+            post_children
+                .retain(|c| c["relationship.association"]["name"].as_str() != Some("reviewers"));
         }
     }
     let meta_text = serde_json::to_string_pretty(&meta).unwrap();
@@ -1020,11 +1016,7 @@ pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
         ],
     };
     let deps = probe_dependencies(&c);
-    let ws = generated_workspace(
-        "api-m2m-non-tph-ws",
-        &project,
-        Some((&deps, PROBE_MAIN)),
-    );
+    let ws = generated_workspace("api-m2m-non-tph-ws", &project, Some((&deps, PROBE_MAIN)));
     let package = "probe_m2m_non_tph";
     ws.write(
         "probe/Cargo.toml",

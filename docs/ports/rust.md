@@ -220,7 +220,8 @@ let one = orders.get(7).await?;
   entity with a composite key is listed and created only.
 - A view-backed entity gets reads only. A subtype of a single-table hierarchy is reached under its
   base, at its discriminator value (`auths/bridge`). A many-to-many relationship gets
-  `<relation>_of(id)`.
+  `<relation>_of(id, &query)`, taking a `meta_client::RelatedQuery` with optional `.limit(n)` and
+  `.offset(n)` (leaving both unset sends no page query).
 - An error is `meta_client::Error`: `Transport`, `Api` (the status and the contract's
   `{error, message}` body) or `Decode`.
 

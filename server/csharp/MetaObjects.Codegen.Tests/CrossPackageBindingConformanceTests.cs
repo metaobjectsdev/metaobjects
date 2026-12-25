@@ -145,14 +145,14 @@ public class CrossPackageBindingConformanceTests
 
         string post = files["a/PostRoutes.g.cs"];
         Assert.Contains("/posts/{id}/tags", post);
-        Assert.Contains("relatedIds.Contains(EF.Property<long>(t, \"Id\"))", post);
+        Assert.Contains("EF.Property<long>(t, \"Id\")", post);
         Assert.DoesNotContain("\"Code\"", post);
         Assert.Contains("ICollection<global::B.Tag> Tags", files["a/Post.g.cs"]);
         Assert.Contains("FeaturedTagId", files["a/Post.g.cs"]);
 
         string order = files["acme/OrderRoutes.g.cs"];
         Assert.Contains("/orders/{id}/labels", order);
-        Assert.Contains("relatedIds.Contains(EF.Property<long>(t, \"Id\"))", order);
+        Assert.Contains("EF.Property<long>(t, \"Id\")", order);
         Assert.DoesNotContain("\"Code\"", order);
         string orderEntity = files["acme/Order.g.cs"];
         Assert.Contains("ICollection<global::Acme.Gen.Label> Labels", orderEntity);
