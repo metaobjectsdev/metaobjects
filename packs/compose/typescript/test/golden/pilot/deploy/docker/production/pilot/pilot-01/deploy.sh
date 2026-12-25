@@ -3,22 +3,23 @@
 # System pilot::Pilot, environment Production, target pilot-01 (platform docker), from the model and .metaobjects/settings.json.
 #
 # Deploys the project, with the release variables of compose.yaml set from the checkout it is run in:
-#   1. docker compose up: starts the apps, and stops with its exit status when Docker cannot,
-#   2. checks each process the model declares: its health page answers, or it stays up; one that does not in time is named and ends the script.
+#   1. finds the exact image of each app, by its digest, and checks what its labels say it was built from,
+#   2. docker compose up: starts the apps, and stops with its exit status when Docker cannot,
+#   3. checks each process the model declares: its health page answers, or it stays up; one that does not in time is named and ends the script.
 # Every variable README.md lists must be set. Each step also runs by hand.
 #
 # Needs: docker and git, and curl on the machine Docker runs on.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# The release: the checkout's commit, and its remote with any login dropped.
-RELEASE_COMMIT=$(git rev-parse HEAD)
+# The release: the checkout's commit, its version and its remote with any login dropped. Uncommitted changes never go to production.
+stamp=$(sh ../../../../stamp.sh --check production)
+eval "$stamp"
 RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"
-RELEASE_VERSION=$(git describe --tags --always --dirty)
-RELEASE_REPOSITORY=$(git remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\1#' || true)
 export RELEASE_VERSION RELEASE_COMMIT RELEASE_REPOSITORY RELEASE_DEPLOY_COMMIT
 
 name=pilot-production-pilot-01
+compose() { docker compose "$@"; }
 
 # A health page is asked on the machine Docker runs on, where its port is open on 127.0.0.1: this one, or the one
 # Docker is reached on over ssh. The image needs no program for it.
@@ -44,7 +45,7 @@ on_docker_host sh -c 'command -v curl' >/dev/null || {
 
 # Each running copy of a service, one a line: its container and when that started.
 running() { # <service>
-  docker compose ps --quiet "$1" | while read -r id; do
+  compose ps --quiet "$1" | while read -r id; do
     docker inspect --format '{{if eq .State.Status "running"}}{{.Id}} {{.State.StartedAt}}{{end}}' "$id" 2>/dev/null || true
   done | sed '/^$/d'
 }
@@ -84,14 +85,24 @@ healthy() { # <service> <copies> <seconds it may take> <port or -> <path>
       else
         echo "$name: service $1 was not healthy within $3 seconds (GET $5 on port $4: ${code:-no answer})" >&2
       fi
-      docker compose logs --no-color --tail 20 "$1" >&2 || true
+      compose logs --no-color --tail 20 "$1" >&2 || true
       return 1
     fi
     sleep 1
   done
 }
 
+# The images: what each tag names now, held by its digest for the rest of this script.
+PILOT_BOARD_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pilotage.example/pilot/board:3.0.0")
+export PILOT_BOARD_IMAGE
+PILOT_GAUGE_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pilotage.example/pilot/gauge:3.0.0")
+export PILOT_GAUGE_IMAGE
+PILOT_LOG_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pilotage.example/pilot/log:3.0.0")
+export PILOT_LOG_IMAGE
+
 docker compose up -d
+# control.sh stop turns these restart rules off, and Compose does not put one back on a container it keeps.
+docker compose ps --all --quiet board-worker | while read -r id; do docker update --restart on-failure "$id"; done >/dev/null
 healthy board 1 10 8080 /health
 healthy board-worker 1 60 -
 healthy gauge 1 60 -

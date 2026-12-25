@@ -12,8 +12,8 @@
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
-import { snapshotStep, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
-import type { Settings } from "@metaobjectsdev/sdk";
+import { CONTROL_ARGS_SH, CONTROL_ROW_SH, FILE_CONTROL, envRef, nodeAddress, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
+import { resolveApp, type Settings } from "@metaobjectsdev/sdk";
 import {
   ACCOUNT_ID_VARIABLE,
   API_TOKEN_VARIABLE,
@@ -29,6 +29,7 @@ import {
   PRODUCT_PAGES,
   SETTINGS_INPUT,
   WRANGLER_VERSION,
+  VERSION_TAG_BYTES,
 } from "./constants.js";
 import { cloudflareSites, cmp, local, shellWord as sh, skillName, type Site, type SiteEnvironment } from "./plan.js";
 import { renderWrangler } from "./wrangler.js";
@@ -48,12 +49,15 @@ const names = (s: Site): string => [...new Set(s.environments.map((e) => e.cfNam
 
 /** Where one site's files are, relative to the output directory (the repository's root). */
 interface Paths {
+  /** The one script that says which release this is. */
+  readonly stamp: string;
   readonly dir: string;
   readonly config: string;
   readonly runner: string;
   readonly deploy: string;
   readonly syncSecrets: string;
   readonly doctor: string;
+  readonly control: string;
 }
 
 function header(s: Site, file: string, comment: string): string[] {
@@ -210,18 +214,23 @@ function syncSecretsSh(s: Site, p: Paths): string {
 
 /** The release, read from the checkout: what the systemd and Railway packs tell an app. */
 const RELEASE = [
-  'COMMIT="$(git rev-parse HEAD)"',
-  'VERSION="$(git describe --tags --always "$COMMIT")"',
-  "REPOSITORY=\"$(git remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\\1#' || true)\"",
+  'eval "$stamp"',
+  'RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"',
 ];
+const RELEASE_VARIABLES = ["RELEASE_VERSION", "RELEASE_COMMIT", "RELEASE_CREATED", "RELEASE_REPOSITORY", "RELEASE_MODEL", "RELEASE_DEPLOY_COMMIT"];
 
-function deploySh(s: Site, p: Paths, send: SnapshotStep | undefined, projectDir: string): string {
+function deploySh(s: Site, p: Paths, send: SnapshotStep | undefined, projectDir: string, settings: Settings): string {
   const isPages = pages(s);
   const build = s.environments.find((e) => e.build?.command !== undefined)?.build;
   const usage = `bash ${p.deploy} <environment>${build !== undefined ? " [--no-build]" : ""}${copies(s) ? " [--no-secrets]" : ""}`;
   const sync = copies(s);
   const exported = (e: SiteEnvironment): string[] => e.vars.flatMap((v) => [`# ${v.from}`, `[ -n "\${${v.name}:-}" ] || export ${v.name}=${sh(v.value ?? "")}`]);
+  const checks = (e: SiteEnvironment): string => {
+    const ref = envRef(e.node);
+    return stampChecks(e.node, e.apps.map((a) => resolveApp(settings, { app: nodeAddress(a), ...(ref !== undefined ? { environment: ref } : {}) })));
+  };
   const steps = [
+    `reads the release from the checkout (${STAMP_FILE}), which refuses production a checkout with uncommitted changes,`,
     ...(build?.command === undefined ? [] : [`builds it (\`${build.command}\`, skipped with --no-build),`]),
     ...(sync ? [`copies its secrets from their store (${FILE_SYNC_SECRETS}, skipped with --no-secrets),`] : []),
     isPages ? "uploads the build to the environment's Pages project and branch, recording the commit." : `runs \`wrangler deploy\` with the environment's block of ${FILE_WRANGLER}, telling the Worker its release.`,
@@ -245,10 +254,15 @@ function deploySh(s: Site, p: Paths, send: SnapshotStep | undefined, projectDir:
     ...(build !== undefined || sync
       ? [[...(build !== undefined ? ["BUILD=1"] : []), ...(sync ? ["SECRETS=1"] : [])].join("; "), ...flags(usage, { ...(build !== undefined ? { "--no-build": "BUILD=0" } : {}), ...(sync ? { "--no-secrets": "SECRETS=0" } : {}) })]
       : flags(usage, {})),
+    ...perEnvironment(s, usage, (e) => [`stamp="$(sh ${sh(p.stamp)}${checks(e)})"`]),
     ...RELEASE,
     ...(isPages
-      ? ['export RELEASE_VERSION="$VERSION" RELEASE_COMMIT="$COMMIT" RELEASE_REPOSITORY="$REPOSITORY" RELEASE_DEPLOY_COMMIT="$COMMIT"', ...perEnvironment(s, usage, exported)]
-      : [`case "$ENVIRONMENT" in ${s.environments.map((e) => sh(e.name)).join("|")}) ;; *) echo ${sh(`usage: ${usage} (environments: ${s.environments.map((e) => e.name).join(", ")})`)} >&2; exit 2 ;; esac`]),
+      ? [`export ${RELEASE_VARIABLES.join(" ")}`, ...perEnvironment(s, usage, exported)]
+      : [
+          `# Cloudflare keeps a version's tag up to ${VERSION_TAG_BYTES} bytes: past that, the commit is the tag.`,
+          'TAG="$RELEASE_VERSION"',
+          `[ "$(printf '%s' "$TAG" | wc -c)" -le ${VERSION_TAG_BYTES} ] || TAG="$RELEASE_COMMIT"`,
+        ]),
     "",
     ...(build?.command === undefined ? [] : ['if [ "$BUILD" = 1 ]; then', `  # ${local(s.app)}'s build @command`, `  ${build.command}`, "fi"]),
     ...(sync ? [`if [ "$SECRETS" = 1 ]; then bash ${sh(p.syncSecrets)} "$ENVIRONMENT"; fi`, ""] : []),
@@ -256,13 +270,13 @@ function deploySh(s: Site, p: Paths, send: SnapshotStep | undefined, projectDir:
     ...perEnvironment(s, usage, (e) => [
       ...(isPages
         ? [
-            `bash ${sh(p.runner)} "$ENVIRONMENT" pages deploy ${sh(e.build!.directory!)} --project-name=${sh(e.cfName)}${e.branch === undefined ? "" : ` --branch=${sh(e.branch)}`} --commit-hash="$COMMIT" --commit-message="$VERSION"`,
+            `bash ${sh(p.runner)} "$ENVIRONMENT" pages deploy ${sh(e.build!.directory!)} --project-name=${sh(e.cfName)}${e.branch === undefined ? "" : ` --branch=${sh(e.branch)}`} --commit-hash="$RELEASE_COMMIT" --commit-message="$RELEASE_VERSION"`,
           ]
         : [
-            `bash ${sh(p.runner)} "$ENVIRONMENT" deploy ${workerTarget(s, e, p)} --message "$VERSION" \\`,
-            '  --var "RELEASE_VERSION:$VERSION" --var "RELEASE_COMMIT:$COMMIT" --var "RELEASE_REPOSITORY:$REPOSITORY" --var "RELEASE_DEPLOY_COMMIT:$COMMIT"',
+            `bash ${sh(p.runner)} "$ENVIRONMENT" deploy ${workerTarget(s, e, p)} --tag "$TAG" --message "$RELEASE_COMMIT" \\`,
+            `  ${RELEASE_VARIABLES.map((v) => `--var "${v}:$${v}"`).join(" ")}`,
           ]),
-      ...(send?.calls({ root: sh(projectDir), deployed: e.apps, environment: e.node, commit: '"$COMMIT"', version: '"$VERSION"' }) ?? []),
+      ...(send?.calls({ root: sh(projectDir), deployed: e.apps, environment: e.node, commit: '"$RELEASE_COMMIT"', version: '"$RELEASE_VERSION"' }) ?? []),
     ]),
   ]);
 }
@@ -370,6 +384,73 @@ function doctorSh(s: Site, p: Paths): string {
   ]);
 }
 
+// ── control.sh ───────────────────────────────────────────────────────────────
+
+function controlSh(s: Site, p: Paths): string {
+  const usage = `bash ${p.control} <environment> start|stop|restart|status|logs [<${pages(s) ? "Pages project" : "Worker"}>] [--follow]`;
+  const isPages = pages(s);
+  const anyDomain = s.environments.some((e) => e.hosts.length > 0);
+  const run = `bash ${sh(p.runner)} "$ENVIRONMENT"`;
+  return text([
+    ...head(
+      s,
+      FILE_CONTROL,
+      [
+        `Looks at what deploy.sh deployed, through wrangler. ${isPages ? "A Pages project" : "A Worker"} has no process: Cloudflare runs it`,
+        "when a request or a schedule calls it, so start, stop and restart say so and exit 2. `status` and",
+        "`logs --follow` only read. Exit 0: deployed and healthy, or the word worked. 1: not. 2: wrong use, or",
+        "Cloudflare cannot do it. These commands follow Cloudflare's documentation and have not been tried there.",
+        "",
+        `Needs: ${anyDomain ? "jq, curl" : "jq"}, and what ${p.runner} needs.`,
+      ],
+      usage,
+      "set -uo pipefail",
+      p.control,
+    ),
+    `usage() { echo ${sh(`usage: ${usage}`)} >&2; exit 2; }`,
+    '[ "$#" -gt 0 ] || usage',
+    "shift",
+    ...CONTROL_ARGS_SH,
+    "",
+    ...perEnvironment(s, usage, (e) => [
+      `NAME=${sh(e.cfName)}`,
+      `ON=(${isPages ? `--project-name ${sh(e.cfName)} --environment ${e.pagesEnvironment!}` : workerTarget(s, e, p)})`,
+      ...(anyDomain ? [`PAGES=(${e.hosts.map((host) => sh(`https://${host}${e.healthPath}`)).join(" ")})`] : []),
+    ]),
+    'if [ -n "$process" ] && [ "$process" != "$NAME" ]; then echo "control: there is no $process here: $NAME" >&2; exit 2; fi',
+    'width="${#NAME}"',
+    ...CONTROL_ROW_SH,
+    "",
+    'case "$verb" in',
+    "  start | stop | restart)",
+    `    echo "control: Cloudflare does this itself: $NAME has no process to $verb, it runs when it is called for as long as it is deployed" >&2`,
+    "    exit 2",
+    "    ;;",
+    "  logs)",
+    `    [ -n "$follow" ] || { echo "control: wrangler shows a log only while it is written: use logs --follow" >&2; exit 2; }`,
+    `    ${run} ${isPages ? "pages deployment tail" : "tail"} "\${ON[@]}"`,
+    "    exit",
+    "    ;;",
+    "esac",
+    "",
+    ...["jq", ...(anyDomain ? ["curl"] : [])].map((tool) => `command -v ${tool} >/dev/null || { echo "control: ${tool} is not installed" >&2; exit 2; }`),
+    `printf '%s on Cloudflare, %s\\n' "$NAME" "$ENVIRONMENT"`,
+    ...(isPages
+      ? [`found="$(${run} pages deployment list "\${ON[@]}" --json)" || { row "$NAME" unknown "wrangler did not list its deployments"; exit 1; }`, `if ! jq -e 'length > 0' <<<"$found" >/dev/null; then row "$NAME" stopped "it has no deployment: run deploy.sh"; exit 1; fi`, 'detail=""']
+      : [`found="$(${run} deployments status "\${ON[@]}" --json)" || { row "$NAME" unknown "wrangler gave no deployment: run deploy.sh if there was none"; exit 1; }`, `detail="$(jq -r '.created_on // empty | "since " + .' <<<"$found")" || detail=""`]),
+    "code=0",
+    ...(anyDomain
+      ? [
+          'for url in "${PAGES[@]}"; do',
+          '  if curl -fsS -o /dev/null --max-time 10 "$url" 2>/dev/null; then detail="${detail:+$detail  }$url answers"; else detail="${detail:+$detail  }$url does not answer 2xx" code=1; fi',
+          "done",
+        ]
+      : []),
+    'row "$NAME" deployed "$detail"',
+    'exit "$code"',
+  ]);
+}
+
 // ── the deploy skill ─────────────────────────────────────────────────────────
 
 function skillMd(s: Site, p: Paths, platformDir: string, send: SnapshotStep | undefined): string {
@@ -411,6 +492,11 @@ function skillMd(s: Site, p: Paths, platformDir: string, send: SnapshotStep | un
     `${sync ? 3 : 2}. \`bash ${p.deploy} <environment>\`.`,
     `${sync ? 4 : 3}. \`bash ${p.doctor} <environment>\` again. Every line should be \`ok\`.`,
     "",
+    "## Look",
+    "",
+    `\`bash ${p.control} <environment> status\` says whether it is deployed and its domains answer; \`logs --follow\` shows`,
+    `its log as it is written. Both only read. There is nothing to start or stop: Cloudflare runs it when it is called, for as long as it is deployed.`,
+    "",
     "## Rules",
     "",
     "- Never print a secret value, put one on a command line, or paste one into a file.",
@@ -451,27 +537,30 @@ function workerFacts(s: Site, p: Paths): void {
  * no target's platform names this pack's emitter. Throws one CloudflareError listing every
  * setting, schedule and name Cloudflare would refuse, and whatever the names contract throws.
  */
-export function cloudflareTree(root: MetaRoot, settings: Settings, prefix = "", project = "."): CloudflareFile[] {
+export function cloudflareTree(root: MetaRoot, settings: Settings, modelHash: string, prefix = "", project = "."): CloudflareFile[] {
   const sites = cloudflareSites(root, settings);
   const send = sites.length === 0 ? undefined : snapshotStep(settings);
-  const files: CloudflareFile[] = [];
+  const files: CloudflareFile[] = sites.length === 0 ? [] : stampFiles(modelHash).map((f) => ({ ...f, path: `${prefix}${f.path}` }));
   for (const s of sites) {
     const dir = `${prefix}deploy/${s.platform}/${s.slug}`;
     const p: Paths = {
       dir,
       config: `${dir}/${FILE_WRANGLER}`,
+      stamp: `${prefix}${STAMP_FILE}`,
       runner: `${dir}/${FILE_RUNNER}`,
       deploy: `${dir}/${FILE_DEPLOY}`,
       syncSecrets: `${dir}/${FILE_SYNC_SECRETS}`,
       doctor: `${dir}/${FILE_DOCTOR}`,
+      control: `${dir}/${FILE_CONTROL}`,
     };
     if (!pages(s)) {
       workerFacts(s, p);
       files.push({ path: p.config, content: renderWrangler(s, header(s, FILE_WRANGLER, "//"), p.config) });
     }
     files.push({ path: p.runner, content: runnerSh(s, p) });
-    files.push({ path: p.deploy, content: deploySh(s, p, send, project) });
+    files.push({ path: p.deploy, content: deploySh(s, p, send, project, settings) });
     files.push({ path: p.doctor, content: doctorSh(s, p) });
+    files.push({ path: p.control, content: controlSh(s, p) });
     if (copies(s)) files.push({ path: p.syncSecrets, content: syncSecretsSh(s, p) });
     files.push({ path: `.claude/skills/${skillName(s)}/SKILL.md`, content: skillMd(s, p, `${prefix}deploy/${s.platform}`, send) });
   }

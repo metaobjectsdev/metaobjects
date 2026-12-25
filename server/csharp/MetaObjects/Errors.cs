@@ -144,6 +144,8 @@ public enum ErrorCode
     ERR_OBJECT_FIELD_WITHOUT_OBJECT_REF,
     ERR_STORAGE_FLATTENED_ARRAY,
     ERR_INVALID_TEMPLATE,
+    // A template.prompt's @payloadRef object reaches a credential field (@secret / view.password).
+    ERR_PROMPT_PAYLOAD_CREDENTIAL,
     ERR_SOURCE_NO_PRIMARY,
     ERR_SOURCE_MULTIPLE_PRIMARY,
     // Phase-1 metadata-source-resolution: a path source declared in .metaobjects/config.json does not exist on disk.

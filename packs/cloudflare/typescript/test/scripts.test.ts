@@ -6,13 +6,14 @@
 //             `--only` name a value of its own (`value-of-<NAME>`; empty for $STUB_EMPTY), but
 //             $STUB_MISSING, then runs the command
 //   npx       logs its arguments, its environment and its stdin; `secret list` and
-//             `pages secret list` list the names as wrangler prints them
+//             `pages secret list` list the names as wrangler prints them; `deployments status` and
+//             `pages deployment list` say there is one (the latter prints $STUB_DEPLOYMENTS)
 //   curl      fails when $STUB_CURL_FAIL is 1
 //   npm       logs its arguments and the environment it builds in
 // jq is the real one: the doctor reads the stubs' JSON through it.
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GOLDEN } from "./golden.js";
@@ -57,6 +58,8 @@ echo "npx $*" >> "$STUB_DIR/npx.log"
 env | sort > "$STUB_DIR/npx.env"
 cat >> "$STUB_DIR/npx.stdin"
 case "$*" in
+  *" deployments status "*) printf '{"created_on":"2026-01-02T03:04:05Z"}' ;;
+  *" pages deployment list "*) printf '%s' "\${STUB_DEPLOYMENTS:-[1]}" ;;
   *" secret list"*" --format json")
     out="[" sep=""
     one() { out="$out$sep{\\"name\\":\\"$n\\",\\"type\\":\\"secret\\"}"; sep=","; }
@@ -112,6 +115,7 @@ function stage(estate: string, names: readonly string[]): string {
   cpSync(join(GOLDEN, estate), dir, { recursive: true });
   const git = (...args: string[]): void => void spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" });
   git("init", "-q");
+  writeFileSync(join(dir, ".git/info/exclude"), "/bin/\n/stub/\n/tmp/\n/names\n/.npm/\n");
   git("remote", "add", "origin", "https://someone:secret@git.example.com/waypost/site.git");
   git("add", "-A");
   git("commit", "-qm", "the release");
@@ -186,6 +190,9 @@ const doctorTest = HAS_JQ ? test : test.skip;
 const findings = (r: Run): string[] => r.stdout.split("\n").filter((l) => l.startsWith("FAIL"));
 const head = (dir: string): string => spawnSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
 
+const createdAt = (dir: string): string => spawnSync("git", ["-C", dir, "log", "-1", "--format=%cd", "--date=format-local:%Y-%m-%dT%H:%M:%SZ"], { encoding: "utf8", env: { ...process.env, TZ: "UTC" } }).stdout.trim();
+const modelOf = (dir: string): string => /^model=(.+)$/m.exec(readFileSync(join(dir, "deploy/stamp.model"), "utf8"))![1]!;
+
 describe("wrangler.sh", () => {
   test("runs the pinned wrangler as the store's token and the settings' account, with the global key and the shell's token gone", () => {
     const dir = stage("quizbowl", [QUIZ_TOKEN]);
@@ -256,15 +263,45 @@ describe("a Worker's sync-secrets.sh and deploy.sh", () => {
     const commit = head(dir);
     expect(r.calls("npx")).toEqual([
       ...TRIPS_SECRETS.map(([, name]) => `npx --yes wrangler@${W} secret put ${name} --config ${TRIPS}/wrangler.jsonc`),
-      `npx --yes wrangler@${W} deploy --config ${TRIPS}/wrangler.jsonc --message v1.2.3 --var RELEASE_VERSION:v1.2.3 --var RELEASE_COMMIT:${commit} --var RELEASE_REPOSITORY:https://git.example.com/waypost/site.git --var RELEASE_DEPLOY_COMMIT:${commit}`,
+      `npx --yes wrangler@${W} deploy --config ${TRIPS}/wrangler.jsonc --tag 1.2.3 --message ${commit} --var RELEASE_VERSION:1.2.3 --var RELEASE_COMMIT:${commit} --var RELEASE_CREATED:${createdAt(dir)} --var RELEASE_REPOSITORY:https://git.example.com/waypost/site.git --var RELEASE_MODEL:${modelOf(dir)} --var RELEASE_DEPLOY_COMMIT:${commit}`,
     ]);
+  });
+
+  test("deploy.sh refuses production a checkout with uncommitted changes before it builds, and lets staging have one", () => {
+    const dir = stage("waypost", [TRIPS_TOKEN, ...TRIPS_SECRETS.map(([key]) => key)]);
+    writeFileSync(join(dir, "notes.txt"), "not committed\n");
+    const r = run(dir, `${TRIPS}/deploy.sh`, ["production"]);
+    expect({ status: r.status === 0, npm: r.calls("npm"), npx: r.calls("npx") }).toEqual({ status: false, npm: [], npx: [] });
+    expect(r.stderr).toContain("this checkout has uncommitted changes (version 1.2.3-dirty): that never goes to production");
+
+    const quiz = stage("quizbowl", [QUIZ_TOKEN]);
+    writeFileSync(join(quiz, "notes.txt"), "not committed\n");
+    const s = run(quiz, `${QUIZ}/deploy.sh`, ["staging", "--no-secrets"]);
+    expect(s.status).toBe(0);
+    expect(s.calls("npx")[0]).toContain("--tag 1.2.3-dirty --message ");
+  });
+
+  test("deploy.sh gives the commit as the tag when the version is longer than Cloudflare keeps, and a hostile tag as it is", () => {
+    const deployed = (tag: string): string => {
+      const dir = stage("quizbowl", [QUIZ_TOKEN]);
+      spawnSync("git", ["-C", dir, "tag", "-d", "v1.2.3"]);
+      spawnSync("git", ["-C", dir, "tag", tag]);
+      const r = run(dir, `${QUIZ}/deploy.sh`, ["staging", "--no-secrets"]);
+      expect(r.status).toBe(0);
+      expect(existsSync(join(dir, "pwned"))).toBe(false);
+      return r.calls("npx")[0]!.replaceAll(head(dir), "<commit>");
+    };
+    const long = `v${"9".repeat(101)}`;
+    expect(deployed(long)).toContain(`--tag <commit> --message <commit> --var RELEASE_VERSION:${long.slice(1)} `);
+    const hostile = `x$(touch\${IFS}pwned)'"\`id\``;
+    expect(deployed(hostile)).toContain(`--tag ${hostile} --message <commit> `);
   });
 
   test("deploy.sh deploys a non-top environment with --env, and skips what it is told to", () => {
     const r = run(stage("quizbowl", [QUIZ_TOKEN]), `${QUIZ}/deploy.sh`, ["staging", "--no-secrets"]);
     expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
     expect(r.calls("npx")).toHaveLength(1);
-    expect(r.calls("npx")[0]).toStartWith(`npx --yes wrangler@${W} deploy --config ${QUIZ}/wrangler.jsonc --env staging --message `);
+    expect(r.calls("npx")[0]).toStartWith(`npx --yes wrangler@${W} deploy --config ${QUIZ}/wrangler.jsonc --env staging --tag `);
   });
 });
 
@@ -288,10 +325,10 @@ describe("a Pages project's scripts", () => {
       RELEASE_APP: "set-by-the-caller",
       RELEASE_ENVIRONMENT: "Staging",
       RELEASE_PROJECT: "waypost::Docs",
-      RELEASE_VERSION: "v1.2.3",
+      RELEASE_VERSION: "1.2.3",
       RELEASE_COMMIT: commit,
     });
-    expect(r.calls("npx")).toEqual([`npx --yes wrangler@${W} pages deploy docs/dist --project-name=docs --branch=staging --commit-hash=${commit} --commit-message=v1.2.3`]);
+    expect(r.calls("npx")).toEqual([`npx --yes wrangler@${W} pages deploy docs/dist --project-name=docs --branch=staging --commit-hash=${commit} --commit-message=1.2.3`]);
   });
 
   test.each([
@@ -352,5 +389,47 @@ describe("a Worker's doctor.sh", () => {
     ]);
     const down = run(dir, `${TRIPS}/doctor.sh`, ["production"], { STUB_CURL_FAIL: "1" });
     expect({ status: down.status, findings: findings(down) }).toEqual({ status: 1, findings: ["FAIL https://trips.example.com/health does not answer 2xx"] });
+  });
+});
+
+describe("control.sh", () => {
+  test("start, stop and restart are Cloudflare's own, wrong use is refused, and nothing is called", () => {
+    const dir = stage("waypost", [TRIPS_TOKEN]);
+    for (const args of [["production", "start"], ["production", "stop"], ["production", "restart"]]) {
+      const r = run(dir, `${TRIPS}/control.sh`, args);
+      expect({ status: r.status, npx: r.calls("npx") }).toEqual({ status: 2, npx: [] });
+      expect(r.stderr).toContain("Cloudflare does this itself");
+    }
+    for (const args of [[], ["production"], ["production", "pause"], ["elsewhere", "status"], ["production", "status", "$(touch pwned)"], ["production", "logs"]]) {
+      const r = run(dir, `${TRIPS}/control.sh`, args);
+      expect({ args, status: r.status, npx: r.calls("npx") }).toEqual({ args, status: 2, npx: [] });
+    }
+  });
+
+  doctorTest("status of a Worker reads its deployment and asks its domain", () => {
+    const dir = stage("waypost", [TRIPS_TOKEN]);
+    const ok = run(dir, `${TRIPS}/control.sh`, ["production", "status"]);
+    expect({ status: ok.status, stderr: ok.stderr }).toEqual({ status: 0, stderr: "" });
+    expect(ok.stdout).toContain("since 2026-01-02T03:04:05Z  https://trips.example.com/health answers");
+    expect(ok.calls("npx")).toEqual([`npx --yes wrangler@${W} deployments status --config ${TRIPS}/wrangler.jsonc --json`]);
+    const down = run(dir, `${TRIPS}/control.sh`, ["production", "status"], { STUB_CURL_FAIL: "1" });
+    expect(down.status).toBe(1);
+    expect(down.stdout).toContain("https://trips.example.com/health does not answer 2xx");
+  });
+
+  doctorTest("status of a Pages project is 1 when nothing is deployed", () => {
+    const dir = stage("waypost", [TRIPS_TOKEN]);
+    const ok = run(dir, `${DOCS}/control.sh`, ["production", "status"]);
+    expect({ status: ok.status, stderr: ok.stderr }).toEqual({ status: 0, stderr: "" });
+    expect(ok.calls("npx")).toEqual([`npx --yes wrangler@${W} pages deployment list --project-name docs --environment production --json`]);
+    const none = run(dir, `${DOCS}/control.sh`, ["production", "status"], { STUB_DEPLOYMENTS: "[]" });
+    expect(none.status).toBe(1);
+    expect(none.stdout).toContain("it has no deployment: run deploy.sh");
+  });
+
+  test("logs --follow tails", () => {
+    const dir = stage("waypost", [TRIPS_TOKEN]);
+    expect(run(dir, `${TRIPS}/control.sh`, ["production", "logs", "--follow"]).calls("npx")).toEqual([`npx --yes wrangler@${W} tail --config ${TRIPS}/wrangler.jsonc`]);
+    expect(run(dir, `${DOCS}/control.sh`, ["production", "logs", "--follow"]).calls("npx")).toEqual([`npx --yes wrangler@${W} pages deployment tail --project-name docs --environment production`]);
   });
 });

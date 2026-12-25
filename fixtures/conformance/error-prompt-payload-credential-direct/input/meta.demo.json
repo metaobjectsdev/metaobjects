@@ -1,0 +1,32 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.value": {
+          "name": "SupportPayload",
+          "children": [
+            {
+              "field.string": {
+                "name": "question"
+              }
+            },
+            {
+              "field.string": {
+                "name": "apiKey",
+                "@secret": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "supportPrompt",
+          "@payloadRef": "demo::SupportPayload",
+          "@textRef": "prompt/support"
+        }
+      }
+    ]
+  }
+}

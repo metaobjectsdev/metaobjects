@@ -47,7 +47,7 @@ function healthy(call: string, env: Record<string, string> = {}): Promise<Result
   mkdirSync(join(dir, "bin"));
   for (const [name, text] of [["docker", DOCKER], ["curl", CURL], ["ssh", SSH]] as const) writeFileSync(join(dir, "bin", name), text, { mode: 0o755 });
   const log = join(dir, "log");
-  const script = ["set -euo pipefail", "name=pilot", ...DOCKER_HOST_SH, ...HEALTHY_SH, call, ""].join("\n");
+  const script = ["set -euo pipefail", "name=pilot", 'compose() { docker compose "$@"; }', ...DOCKER_HOST_SH, ...HEALTHY_SH, call, ""].join("\n");
   const read = (f: string): string[] => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n") : []);
   return new Promise((done) => {
     const child = spawn("bash", ["-c", script], { env: { PATH: `${join(dir, "bin")}:${process.env.PATH ?? ""}`, STUB_LOG: log, ...env }, stdio: ["ignore", "ignore", "pipe"] });

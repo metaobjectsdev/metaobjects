@@ -22,14 +22,14 @@ describe("an app of Tollbridge reads the same names on every platform", () => {
     const wanted = contract.systems.flatMap((s) => s.apps).find((a) => a.app === `tollbridge::Tolls.${app}`)!.variables.map((v) => v.name).sort();
     expect(wanted.length).toBeGreaterThan(0);
 
-    const file = railwayTree(root, await settingsFrom(tollbridgeSettings())).find((f) => f.path === "deploy/railway/tolls/.railway/railway.ts")!.content;
+    const file = railwayTree(root, await settingsFrom(tollbridgeSettings()), "ab".repeat(32)).find((f) => f.path === "deploy/railway/tolls/.railway/railway.ts")!.content;
     const service = file.slice(file.indexOf(`service("tolls-${app}"`));
     const onRailway = [...service.slice(0, service.indexOf("\n        }),")).matchAll(/^ {12}([A-Z_]+): /gm)].map((m) => m[1]!);
     expect(onRailway.filter((n) => !n.startsWith("RELEASE_") && n !== "PORT").sort()).toEqual(wanted);
 
-    const compose = composeTree(root, await settingsFrom(tollbridgeSettings("compose"))).map((f) => f.content).join("\n");
+    const compose = composeTree(root, await settingsFrom(tollbridgeSettings("compose")), "ab".repeat(32)).map((f) => f.content).join("\n");
     // systemd deploys a build.command or a build.image, which only ledger declares.
-    const onHosts = systemdTree(root, await settingsFrom(tollbridgeSettings("systemd"))).filter((f) => f.path.includes(`/${app}/`)).map((f) => f.content).join("\n");
+    const onHosts = systemdTree(root, await settingsFrom(tollbridgeSettings("systemd")), "ab".repeat(32)).filter((f) => f.path.includes(`/${app}/`)).map((f) => f.content).join("\n");
     expect(onHosts === "").toBe(app !== "ledger");
     for (const name of wanted) {
       expect(compose).toMatch(new RegExp(`\\b${name}\\b`));

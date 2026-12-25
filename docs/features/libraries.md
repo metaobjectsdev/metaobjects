@@ -399,10 +399,12 @@ an accepted gap:
 - `organisationId` must name an organisation, a group that names itself, and not a team. A role
   an invitation grants must be built in or belong to that organisation, and a sign-in or a
   provisioning call may only touch its connection's organisation.
-- **A generated read route returns every field, `tokenHash` included**, because no vocabulary marks
-  a field as stored but never served. Leave `Invitation`, `Session` and `ApiToken` out of your route
-  generator with its `filter`, and serve an `object.projection` without the hash where a screen
-  needs the list.
+- **A generated read route returns every unmarked field, `tokenHash` included.** `@secret` marks a
+  field as stored but never served (and ignored on generated writes). The `iam` library does not
+  mark its token hashes yet, because a generated create of `Invitation`, `Session` or `ApiToken`
+  takes the hash as input. A project that does not create them through generated routes can add
+  `@secret` by overlay; otherwise leave them out of your route generator with its `filter`, and
+  serve an `object.projection` without the hash where a screen needs the list.
 
 **One organisation holds a domain verified.** Any organisation may claim a domain, or the first to
 type it would block its real owner. `iam/signin-db` adds a partial unique key over verified rows,

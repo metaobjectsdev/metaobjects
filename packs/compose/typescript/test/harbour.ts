@@ -5,7 +5,10 @@ import { join, resolve } from "node:path";
 import { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders, type MetaRoot } from "@metaobjectsdev/metadata";
 import { provider as deliveryProvider } from "@metaobjectsdev/pack-delivery";
 import { loadSettingsFile, type Settings } from "@metaobjectsdev/sdk";
-import { provider as composeProvider } from "../src/index.js";
+import { composeTree as tree, provider as composeProvider, type ComposeFile } from "../src/index.js";
+
+/** The tree with a model hash of the tests' own: the generator passes the generator fingerprint's. */
+export const composeTree = (root: MetaRoot, settings: Settings): ComposeFile[] => tree(root, settings, "ab".repeat(32));
 
 export const HARBOUR = resolve(import.meta.dir, "../../fixtures/harbour");
 /** The estate whose apps declare processes. */

@@ -25,10 +25,10 @@ on_docker_host sh -c 'command -v curl' >/dev/null || {
   exit 1
 }`.split("\n");
 
-/** Waits for one service, and names it when it does not come up in time. */
+/** Waits for one service, and names it when it does not come up in time. The script gives `name` and `compose`, which runs docker compose on its project. */
 export const HEALTHY_SH: readonly string[] = `# Each running copy of a service, one a line: its container and when that started.
 running() { # <service>
-  docker compose ps --quiet "$1" | while read -r id; do
+  compose ps --quiet "$1" | while read -r id; do
     docker inspect --format '{{if eq .State.Status "running"}}{{.Id}} {{.State.StartedAt}}{{end}}' "$id" 2>/dev/null || true
   done | sed '/^$/d'
 }
@@ -68,7 +68,7 @@ healthy() { # <service> <copies> <seconds it may take> <port or -> <path>
       else
         echo "$name: service $1 was not healthy within $3 seconds (GET $5 on port $4: \${code:-no answer})" >&2
       fi
-      docker compose logs --no-color --tail 20 "$1" >&2 || true
+      compose logs --no-color --tail 20 "$1" >&2 || true
       return 1
     fi
     sleep 1

@@ -14,7 +14,7 @@ export const COMPOSE_EMITTER = "compose";
 /** The settings file, relative to the project root: a generator input and the files' named source. */
 export const SETTINGS_INPUT = `${DEFAULT_METAOBJECTS_DIR}/${SETTINGS_FILE}`;
 
-/** Compose projects would clash: two services of one project sharing a name, two projects sharing a directory, or one variable holding two values. */
+/** Compose projects would clash: two services of one project sharing a name, two projects sharing a directory, or one variable holding two values. Also a name no service or script can carry. */
 export const ERR_COMPOSE_SERVICE_CLASH = "ERR_COMPOSE_SERVICE_CLASH";
 
 /** The products this pack starts, by kind: the settings name one (`resourceDefaults.<platform>.<kind>.product`). */

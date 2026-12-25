@@ -3,9 +3,10 @@
 # Worker trips (app.service Trips.api, platform cloudflare), from the model and .metaobjects/settings.json.
 #
 # Deploys Worker trips to one environment, from the model:
-#   1. builds it (`npm run build`, skipped with --no-build),
-#   2. copies its secrets from their store (sync-secrets.sh, skipped with --no-secrets),
-#   3. runs `wrangler deploy` with the environment's block of wrangler.jsonc, telling the Worker its release.
+#   1. reads the release from the checkout (deploy/stamp.sh), which refuses production a checkout with uncommitted changes,
+#   2. builds it (`npm run build`, skipped with --no-build),
+#   3. copies its secrets from their store (sync-secrets.sh, skipped with --no-secrets),
+#   4. runs `wrangler deploy` with the environment's block of wrangler.jsonc, telling the Worker its release.
 #
 # Needs: git, and what deploy/cloudflare/trips-api/wrangler.sh needs.
 #
@@ -22,10 +23,17 @@ for arg in "${@:2}"; do
     *) echo 'usage: bash deploy/cloudflare/trips-api/deploy.sh <environment> [--no-build] [--no-secrets]' >&2; exit 2 ;;
   esac
 done
-COMMIT="$(git rev-parse HEAD)"
-VERSION="$(git describe --tags --always "$COMMIT")"
-REPOSITORY="$(git remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\1#' || true)"
-case "$ENVIRONMENT" in production) ;; *) echo 'usage: bash deploy/cloudflare/trips-api/deploy.sh <environment> [--no-build] [--no-secrets] (environments: production)' >&2; exit 2 ;; esac
+case "$ENVIRONMENT" in
+  production)
+    stamp="$(sh deploy/stamp.sh --check production)"
+    ;;
+  *) echo 'usage: bash deploy/cloudflare/trips-api/deploy.sh <environment> [--no-build] [--no-secrets] (environments: production)' >&2; exit 2 ;;
+esac
+eval "$stamp"
+RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"
+# Cloudflare keeps a version's tag up to 100 bytes: past that, the commit is the tag.
+TAG="$RELEASE_VERSION"
+[ "$(printf '%s' "$TAG" | wc -c)" -le 100 ] || TAG="$RELEASE_COMMIT"
 
 if [ "$BUILD" = 1 ]; then
   # Trips.api's build @command
@@ -35,8 +43,8 @@ if [ "$SECRETS" = 1 ]; then bash deploy/cloudflare/trips-api/sync-secrets.sh "$E
 
 case "$ENVIRONMENT" in
   production)
-    bash deploy/cloudflare/trips-api/wrangler.sh "$ENVIRONMENT" deploy --config deploy/cloudflare/trips-api/wrangler.jsonc --message "$VERSION" \
-      --var "RELEASE_VERSION:$VERSION" --var "RELEASE_COMMIT:$COMMIT" --var "RELEASE_REPOSITORY:$REPOSITORY" --var "RELEASE_DEPLOY_COMMIT:$COMMIT"
+    bash deploy/cloudflare/trips-api/wrangler.sh "$ENVIRONMENT" deploy --config deploy/cloudflare/trips-api/wrangler.jsonc --tag "$TAG" --message "$RELEASE_COMMIT" \
+      --var "RELEASE_VERSION:$RELEASE_VERSION" --var "RELEASE_COMMIT:$RELEASE_COMMIT" --var "RELEASE_CREATED:$RELEASE_CREATED" --var "RELEASE_REPOSITORY:$RELEASE_REPOSITORY" --var "RELEASE_MODEL:$RELEASE_MODEL" --var "RELEASE_DEPLOY_COMMIT:$RELEASE_DEPLOY_COMMIT"
     ;;
   *) echo 'usage: bash deploy/cloudflare/trips-api/deploy.sh <environment> [--no-build] [--no-secrets] (environments: production)' >&2; exit 2 ;;
 esac

@@ -37,7 +37,8 @@ export default defineConfig({ providers: [deliveryProvider, systemdProvider], ge
 | app `migrate` | The command that migrates the schema, run in the new release before the swap. None: nothing is migrated, and an app that uses a database is listed as unexpressed |
 | app `user` | The account a system unit runs as. None: `DynamicUser=`, an unprivileged account systemd makes. Not used for a `build.image`: its units only run the docker client, and the image sets the account |
 | app `keepReleases` | How many releases the host keeps: 5 unless set, 2 at least |
-| app `tag` | The image's tag, for a `build.image` |
+| app `tag`, `digest` | The image's tag, or its exact digest (`sha256:…`), for a `build.image`. The digest wins |
+| app `requireReleaseTag`, `requireImageDigest` | Stricter rules for production: [what production refuses](../delivery/README.md#what-production-refuses) |
 
 `host`, `scope` and `installRoot` have no default: a target without one is refused
 (`ERR_SYSTEMD_SETTING`).
@@ -68,7 +69,7 @@ A resource is kept on a target when an app deployed there uses it (a `grant.*`),
 | The schedule | `app.job @schedule` |
 | The store each key is read from | the settings' secret stores, and a declared credential's own (`credentials`) |
 | A database's roles, schemas and grants | the delivery pack's provisioning script (`provisioningSql`), copied byte for byte |
-| Version, commit and repository of a release | git; for an image, its tag and its `org.opencontainers.image.revision` and `.source` labels |
+| Version, commit, commit time and repository of a release | git, read by `deploy/stamp.sh`; for an image, its `org.opencontainers.image.version` (else its tag), `.revision`, `.created` and `.source` labels |
 
 ## What is written
 
@@ -77,10 +78,12 @@ deploy/<platform>/
 ├── unexpressed.md                               what the files do not carry, with the manual step
 └── <environment>/<system>/<target>/<app>/
     ├── deploy.sh                                run it where the repository is: bash deploy.sh [<commit>]
-    ├── host.sh                                  its half on the host, sent over ssh
+    ├── control.sh                               starts, stops, restarts and shows what deploy.sh deployed
+    ├── host.sh                                  their half on the host, sent over ssh
     ├── README.md                                the steps, every variable with its store, the checks
     └── release/                                 goes into each release as .release/
         ├── health                               what each service has to answer, and by when
+        ├── processes                            each process with its unit and stop time, for control.sh
         ├── migrate.names                        for a build.image that migrates: the variables Docker passes on
         └── units/                               <system>-<environment>-<app>.service, .timer, -migrate@.service
 └── <environment>/<system>/<target>/<resource>/
@@ -90,6 +93,7 @@ deploy/<platform>/
     ├── README.md                                the steps, each login and where its password comes from, how to restore
     ├── <database>.sql                           for postgres: the delivery pack's provisioning script
     └── units/                                   for a file or a volume: <system>-<environment>-<resource>-backup.service and .timer
+deploy/stamp.sh, deploy/stamp.model              say which release it is, for every platform's scripts
 ```
 
 On the host:
@@ -100,7 +104,7 @@ On the host:
 ├── migrate.env                                  what only the migration reads; a build.image that migrates needs it, even empty
 ├── current -> releases/<commit>
 ├── previous -> releases/<commit>                the release the running one replaced
-└── releases/<commit>/                           the built files, and .release/release.env
+└── releases/<commit>/                           the built files, .release/release.env and .release/build-info.json
 <install root>/<system>-<environment>-<resource>/
 ├── backup.sh
 ├── backups/                                     mode 700: the newest keepBackups backups
@@ -115,16 +119,26 @@ systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.
   stops there. A failure after the swap brings back the previous release's directory and units, checks
   them, and exits with an error.
 - **The port is closed for a moment.** One unit runs one process, so the old one stops before the new
-  one starts. `@drainSeconds` becomes `TimeoutStopSec=`, and the overlap it asks for is unexpressed.
+  one starts. `@drainSeconds` becomes `TimeoutStopSec=`: how long the process has to finish its work at
+  any stop, whether by hand, at a restart or at a deployment.
 - **A rollback swaps code only.** The schema stays as the migration left it; `deploy.sh` and the
   generated README say so. Write migrations the previous release can run on.
 - **Every release says what it is.** `release.env` holds the project, app, environment, version, git
-  commit and repository, and each process has them in its environment. An image with no revision
-  label is refused.
+  commit and repository, and each process has them in its environment. It also holds the deployment and when
+  `deploy.sh` last started the release, which `control.sh status` prints. An image with no revision
+  label is refused. `build-info.json` beside it is [the record](../delivery/README.md#the-record-of-what-is-deployed):
+  the system, app, deployment and owner, the repository, commit, version, commit time (`created`) and model hash. Each app's README has the
+  command that shows it for the running release, which copies nothing to the host:
+  `ssh <host> sh -s -- show file <install root>/<app>/current/.release < deploy/stamp.sh`.
+- **A production release has no uncommitted changes.** `deploy.sh` builds a commit, never the working tree, and
+  refuses an image whose version ends in `-dirty`. With `requireReleaseTag` it refuses a commit no tag names.
 - **Schedules are exact or refused.** A five-field cron expression in UTC becomes `OnCalendar=`
   values that elapse at the same minutes; when both day fields are restricted cron runs on either, so
   there are two. What has no one meaning in cron (`5/15`, `22-2`, `0 0 */2 * 1`) is refused
   (`ERR_SYSTEMD_SCHEDULE`).
+- **A name can never be a command.** Units and scripts carry the names of the model, so a system,
+  environment, app, resource or process whose name holds anything but letters, digits, `.`, `_` and `-` is refused
+  (`ERR_SYSTEMD_NAME`).
 - **Two apps never share a unit on a host** (`ERR_SYSTEMD_UNIT_CLASH`), and no resource's directory
   or backup unit shares an app's name.
 
@@ -133,6 +147,37 @@ When the settings name a `snapshotServer`, `deploy.sh` ends by sending the
 to it. A failure there is a warning and never a failed deployment. It sends only when the
 checkout is the deployed commit and has no changes, because the model is read from the checkout; a
 rollback to an older commit therefore warns and sends nothing.
+
+## Start, stop and look
+
+`control.sh` runs an app that `deploy.sh` deployed. It reaches the host as `deploy.sh` does, needs only
+bash and `ssh` where you run it, and needs neither MetaObjects nor Node on the host.
+
+```bash
+bash control.sh status                # each process, its health and the release
+bash control.sh stop [<process>]      # start and restart too; every process when none is named
+bash control.sh logs [<process>] [--follow]
+```
+
+| Exit | Means |
+|---|---|
+| 0 | It runs and is healthy, or the word worked |
+| 1 | It does not, or the word failed |
+| 2 | Wrong use, or this host cannot do it |
+
+The words, answers and exit codes are the [compose pack's](../compose/README.md#start-stop-and-look).
+
+- **`stop`** tells every process at the same moment, gives each its `@drainSeconds` (systemd's own 90
+  seconds without one), says how long it took and whether the work was finished, and ends it after that.
+  It also disables the units, so a stopped app stays stopped after a reboot, until `start` or the next deploy.
+- **`start`** and **`restart`** wait for the health check `deploy.sh` uses, and exit 1 when it does not pass.
+  They run the current release, with an image by the digest `deploy.sh` found.
+- **A scheduled job** (`app.job` with a `@schedule`): `stop` stops its timer and a run in hand, and no run
+  starts until `start` or the next deploy. `restart` restarts the timer and leaves a run in hand alone.
+  A job with no schedule can be stopped, not started: `start` exits 2 and names the unit to run.
+- **`status` and `logs`** only read. No word touches a database.
+
+`logs --follow` ends with Ctrl-C. Over ssh the host's half ends when it next writes a line.
 
 ## Resources on the host
 
@@ -169,12 +214,18 @@ Listed in `unexpressed.md` with the manual step: writing `app.env` from the key 
 address and certificate, a resource in any other product (and installing a server for one),
 `build.dockerfile` and `build.static`, `app.client`, a second replica.
 
+**Response compression belongs on the proxy.** Neither the generated server nor the systemd units
+compress HTTP responses. Enable `gzip` or `br` on the reverse proxy or tunnel you place in front
+of the app's port (see [Keeping lists and responses small](../../docs/features/keeping-lists-small.md#who-compresses)).
+
 ## Tests
 
 `bun test` in `typescript/` holds the golden tree to the generator, checks the schedules against
 systemd's own calendar, and runs `systemd-analyze verify` and shellcheck on every generated file. With a stand-in for `ssh` it also runs a
 `deploy.sh` that sends the metadata snapshot to a server that answers and to one that is down.
-`scripts/ci-local.sh --only estate` also deploys the golden apps for real, to a throwaway container
+It refuses names that would run a command.
+`scripts/ci-local.sh --only estate` also runs every word of `control.sh` in a container of its own, over a
+reboot with the app running and one with it stopped, and deploys the golden apps for real, to a throwaway container
 whose PID 1 is systemd: a first release, a swap, a rollback, pruning, a timer and user units. The container
 runs a PostgreSQL 18 cluster on a tmpfs that already serves another app's database: the resources'
 `provision.sh` scripts add the estate's database to it, and a SQLite file and a volume beside the

@@ -271,6 +271,9 @@ public enum ErrorCode {
     /** A template declares a @payloadRef that does not resolve, or @requiredSlots that are not fields. */
     ERR_INVALID_TEMPLATE,
 
+    /** A {@code template.prompt}'s @payloadRef object reaches a credential field ({@code @secret} or {@code view.password}). */
+    ERR_PROMPT_PAYLOAD_CREDENTIAL,
+
     /** Build-time verify: a template variable references a field the payload does not declare. */
     ERR_VAR_NOT_ON_PAYLOAD,
 

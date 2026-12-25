@@ -15,7 +15,7 @@ Or each step by hand:
 - `bash provision.sh`: starts the databases and caches and sets up their roles, users and passwords.
 - `docker compose up -d`: starts the apps.
 
-By hand, `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT` are empty unless you set them.
+By hand, each app runs the image its tag names at that moment, and `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT` are empty unless you set them.
 
 ## Variables
 

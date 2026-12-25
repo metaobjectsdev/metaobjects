@@ -480,7 +480,9 @@ each handler they register instead; an `HTTPException` is rethrown to your
   copy picks it up when it is re-ejected). `fixtures/api-contract-conformance/api-settings/` pins
   it in the generated lane of every port (Rust's api-settings scenarios are on its runner's
   ledger for now). Every per-port difference of this kind is collected in
-  [What differs by language](language-differences.md).
+  [What differs by language](language-differences.md). For application patterns around these
+  limits — drop-downs, totals, refresh intervals, proxy compression, and copyable requirements —
+  see [Keeping lists and responses small](keeping-lists-small.md).
 - `withCount=1` — opt-in flag that switches the list response from
   `[<row>...]` to `{ rows: [<row>...], total: <N> }` (needed for grid
   pagination). The grid hook always sends `withCount=1`.
@@ -894,6 +896,9 @@ is sent**: the view only masks a form input. `verify` says so under `WARN_CREDEN
 `meta upgrade --apply` does not add `@secret` there, because that would turn a working build into a refusal; it
 names the member so that you can move it.
 
+A prompt is covered at load: a `template.prompt` whose payload reaches a credential is
+`ERR_PROMPT_PAYLOAD_CREDENTIAL` ([templates-and-payloads.md](templates-and-payloads.md#a-prompts-payload-may-not-reach-a-credential)).
+
 A served report is covered too. A report column is derived from its `@of` field, and a derived column keeps
 that field's credential mark, so a report that groups by a credential (or takes its `min` or `max`) never
 returns the column, its `report-export` output has no column for it, and it is neither filterable nor sortable
@@ -1087,6 +1092,9 @@ api-contract-conformance suite today (see
 
 ## See also
 
+- [`docs/features/keeping-lists-small.md`](keeping-lists-small.md) —
+  drop-downs, totals, refresh intervals, list limits, proxy compression, and
+  copyable application requirements
 - [`docs/features/language-differences.md`](language-differences.md) — what this
   contract leaves open, port by port (list defaults, error bodies, filter extensions)
 - [`docs/features/metadata-api.md`](metadata-api.md) — the `GET /_meta`

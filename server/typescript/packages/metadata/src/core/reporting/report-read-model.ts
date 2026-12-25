@@ -31,7 +31,7 @@ import { SOURCE_ATTR_ROLE, SOURCE_ROLE_PRIMARY } from "../../persistence/source/
 import { FIELD_ATTR_DB_COLUMN_TYPE, FIELD_ATTR_LOCAL_TIME } from "../../persistence/db/db-constants.js";
 import { MetaObject } from "../object/meta-object.js";
 import { MetaField } from "../field/meta-field.js";
-import { VIEW_SUBTYPE_PASSWORD } from "../../presentation/view/view-constants.js";
+import { hasCredentialMark } from "../field/credential.js";
 import {
   FIELD_ATTR_CURRENCY,
   FIELD_ATTR_FILTERABLE,
@@ -74,14 +74,6 @@ function isArrayOrMap(field: MetaField): boolean {
   return field.resolvedIsArray() || field.subType === FIELD_SUBTYPE_MAP;
 }
 
-/** True when the field carries `@secret: true` or declares/inherits a `view.password` (ADR-0039: resolving). */
-function isCredential(field: MetaField): boolean {
-  return (
-    field.attr(FIELD_ATTR_SECRET) === true ||
-    field.views().some((v) => v.subType === VIEW_SUBTYPE_PASSWORD)
-  );
-}
-
 function derivedField(f: ReportField): MetaField {
   const field = new MetaField(new TypeId(TYPE_FIELD, f.subType), f.name);
   // From the derived shape, never from the type source: a `min` of a required column
@@ -108,7 +100,7 @@ function derivedField(f: ReportField): MetaField {
     // or `view.password`, ADR-0039: resolving, it may be inherited) stays one. The read model
     // is the only place a report's fields exist, so this is what hides a grouped or min/max-ed
     // secret from the report's list route in every generator and runtime that reads the model.
-    if (isCredential(src)) {
+    if (hasCredentialMark(src)) {
       field.setAttr(FIELD_ATTR_SECRET, true);
     }
   }
@@ -126,7 +118,7 @@ function derivedField(f: ReportField): MetaField {
   // filterable nor sortable, in every port.
   // #484: not a credential either. A filter or a sort on a secret is an oracle for it (`like` a
   // prefix, one character at a time), even when the response omits the column.
-  if (!isArrayOrMap(field) && !isCredential(field) && opsForField(field).length > 0) field.setAttr(FIELD_ATTR_FILTERABLE, true);
+  if (!isArrayOrMap(field) && !hasCredentialMark(field) && opsForField(field).length > 0) field.setAttr(FIELD_ATTR_FILTERABLE, true);
   return field;
 }
 

@@ -9,6 +9,10 @@ services:
   # provision.sh creates a user per role granted on it; the administrator is the default user.
   cache:
     image: "valkey/valkey:9"
+    labels:
+      dev.metaobjects.system: "quillhaven::parcels::Parcels"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.managed-by: "metaobjects"
     command:
       - sh
       - -c
@@ -33,6 +37,10 @@ services:
   # provision.sh creates its roles, database, schemas and grants from the model, and sets each login's password.
   db:
     image: "postgres:18"
+    labels:
+      dev.metaobjects.system: "quillhaven::parcels::Parcels"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.managed-by: "metaobjects"
     environment:
       POSTGRES_PASSWORD_FILE: "/run/secrets/db-admin"
     secrets:
@@ -49,6 +57,12 @@ services:
   # app.service Parcels.api, runs as role.service api.
   api:
     image: "${PARCELS_API_IMAGE:?}"
+    labels:
+      dev.metaobjects.system: "quillhaven::parcels::Parcels"
+      dev.metaobjects.app: "quillhaven::parcels::Parcels.api"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.deployment: "quillhaven::estate::parcels-production-eu"
+      dev.metaobjects.managed-by: "metaobjects"
     environment:
       CACHE_HOST: "cache"
       CACHE_PASSWORD: "${PARCELS_API_CACHE_PASSWORD:?}"
@@ -99,6 +113,12 @@ services:
   # app.service Parcels.indexer, runs as role.service indexer.
   indexer:
     image: "${PARCELS_INDEXER_IMAGE:?}"
+    labels:
+      dev.metaobjects.system: "quillhaven::parcels::Parcels"
+      dev.metaobjects.app: "quillhaven::parcels::Parcels.indexer"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.deployment: "quillhaven::estate::parcels-production-eu"
+      dev.metaobjects.managed-by: "metaobjects"
     environment:
       EVENTS_GROUP: "parcels.indexer"
       EVENTS_HOST: "${PARCELS_EVENTS_HOST:?}"
@@ -128,6 +148,12 @@ services:
   # app.service Parcels.labelWorker, runs as role.service labelWorker.
   label-worker:
     image: "${PARCELS_LABEL_WORKER_IMAGE:?}"
+    labels:
+      dev.metaobjects.system: "quillhaven::parcels::Parcels"
+      dev.metaobjects.app: "quillhaven::parcels::Parcels.labelWorker"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.deployment: "quillhaven::estate::parcels-production-eu"
+      dev.metaobjects.managed-by: "metaobjects"
     environment:
       DOCUMENTS_ACCESS_KEY_ID: "${PARCELS_DOCUMENTS_ACCESS_KEY_ID:?}"
       DOCUMENTS_BUCKET: "parcels-documents"
@@ -155,6 +181,12 @@ services:
   # A job: `docker compose run --rm manifest-export` starts it; nothing here starts it on its schedule.
   manifest-export:
     image: "${PARCELS_MANIFEST_EXPORT_IMAGE:?}"
+    labels:
+      dev.metaobjects.system: "quillhaven::parcels::Parcels"
+      dev.metaobjects.app: "quillhaven::parcels::Parcels.manifestExport"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.deployment: "quillhaven::estate::parcels-production-eu"
+      dev.metaobjects.managed-by: "metaobjects"
     profiles:
       - jobs
     environment:
@@ -184,6 +216,12 @@ services:
   # A job: `docker compose run --rm order-import` starts it; nothing here starts it on its schedule.
   order-import:
     image: "${PARCELS_ORDER_IMPORT_IMAGE:?}"
+    labels:
+      dev.metaobjects.system: "quillhaven::parcels::Parcels"
+      dev.metaobjects.app: "quillhaven::parcels::Parcels.orderImport"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.deployment: "quillhaven::estate::parcels-production-eu"
+      dev.metaobjects.managed-by: "metaobjects"
     profiles:
       - jobs
     environment:
@@ -216,6 +254,12 @@ services:
   # A job: `docker compose run --rm scan-import` starts it; nothing here starts it on its schedule.
   scan-import:
     image: "${PARCELS_SCAN_IMPORT_IMAGE:?}"
+    labels:
+      dev.metaobjects.system: "quillhaven::parcels::Parcels"
+      dev.metaobjects.app: "quillhaven::parcels::Parcels.scanImport"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.deployment: "quillhaven::estate::parcels-production-eu"
+      dev.metaobjects.managed-by: "metaobjects"
     profiles:
       - jobs
     environment:

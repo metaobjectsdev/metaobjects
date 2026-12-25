@@ -82,6 +82,11 @@ export const GLOBAL_KEY_VARIABLES: readonly string[] = ["CLOUDFLARE_EMAIL", "CLO
 /** What the runner clears before it sets the store's token: the global key, and any token the shell holds. */
 export const CLEARED_VARIABLES: readonly string[] = [...GLOBAL_KEY_VARIABLES, API_TOKEN_VARIABLE, ACCOUNT_ID_VARIABLE];
 
+/** What a Worker reads its own version, and the version's tag, from. Cloudflare's name for it in its own examples. */
+export const VERSION_METADATA_BINDING = "CF_VERSION_METADATA";
+/** The most bytes Cloudflare keeps as a version's tag (https://developers.cloudflare.com/api/workers/versions/methods/create/). */
+export const VERSION_TAG_BYTES = 100;
+
 /** The `wrangler` npm package version the generated file and scripts were written against, and that the scripts pin. */
 export const WRANGLER_VERSION = "4.168.0";
 /** Where the generated file points editors for Wrangler's JSON schema, from the repository root. */
