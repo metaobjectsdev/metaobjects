@@ -864,13 +864,6 @@ is sent**: the view only masks a form input. `verify` says so under `WARN_CREDEN
 `meta upgrade --apply` does not add `@secret` there, because that would turn a working build into a refusal; it
 names the member so that you can move it.
 
-#### Logs and text
-
-A database error that a generated route or the runtime logs carries the kind of error and the names of the
-constraint, table and column where the driver gives them, never the row's values. The generated types leave
-credentials out of their text form (Java, Kotlin and C# records, Python models, Rust `Debug`), so a logged object
-does not show one.
-
 A served report is covered too. A report column is derived from its `@of` field, and a derived column keeps
 that field's credential mark, so a report that groups by a credential (or takes its `min` or `max`) never
 returns the column, its `report-export` output has no column for it, and it is neither filterable nor sortable
@@ -878,6 +871,26 @@ returns the column, its `report-export` output has no column for it, and it is n
 
 `fixtures/api-contract-conformance/secret-fields/` pins this in the generated lane of every port, and
 `operations/secret-left-out` pins the operation answers.
+
+#### Logs and text
+
+A database error on a table that holds a credential is thrown and logged without the driver's text, because that
+text can quote the row (Postgres adds `Failing row contains (...)`). What is left is the entity, the kind of
+error, the SQLSTATE or driver code, and the original stack trace. In Kotlin the generated controller and
+repository replace the error inside the transaction, because Exposed logs every failed attempt itself; what they
+throw is a `java.sql.SQLException` with the same SQLSTATE, not an `ExposedSQLException`.
+
+The generated types leave credentials out of their text form (Java, Kotlin and C# records, Python models, Rust
+`Debug`), so a logged object does not show one.
+
+Libraries under your own code log for themselves, and the generated code cannot stop them:
+
+- **Java.** Your repository is yours. If its library logs the driver's message, as Hibernate does, set
+  `logServerErrorDetail=false` on the Postgres JDBC URL.
+- **Kotlin.** Exposed prints each statement with its values when its logger is at `DEBUG`. Keep it above that in
+  production.
+- **C#.** EF Core leaves values out unless you call `EnableSensitiveDataLogging()`, and Npgsql leaves the row out
+  unless you set `Include Error Detail=true`. Use neither in production.
 
 ## Defaults on create
 

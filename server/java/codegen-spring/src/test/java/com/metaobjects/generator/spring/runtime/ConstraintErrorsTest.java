@@ -4,9 +4,13 @@ import org.junit.Test;
 
 import java.sql.SQLException;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 /**
  * {@link ConstraintErrors} — the Java half of the cross-port constraint mapping.
@@ -118,5 +122,27 @@ public class ConstraintErrorsTest {
             @Override public synchronized Throwable getCause() { return this; }
         }
         assertNull(ConstraintErrors.classify(new Loop()));
+    }
+
+    /** The framework logs what a handler throws; a driver's text can carry the row. */
+    @Test
+    public void withoutValuesKeepsTheKindAndTheStackAndDropsTheText() {
+        RuntimeException caught = new RuntimeException("saving HUNTER2",
+            new SQLException("Detail: Failing row contains (1, HUNTER2)", "22001", 7));
+        RuntimeException redacted = ConstraintErrors.withoutValues("Account", caught);
+
+        java.io.StringWriter logged = new java.io.StringWriter();
+        redacted.printStackTrace(new java.io.PrintWriter(logged));
+        assertFalse(logged.toString(), logged.toString().contains("HUNTER2"));
+        assertTrue(redacted.getMessage(), redacted.getMessage().startsWith("Account write failed: java.lang.RuntimeException; "));
+        assertTrue(redacted.getMessage(), redacted.getMessage().contains("java.sql.SQLException (SQLSTATE 22001, code 7)"));
+        assertArrayEquals(caught.getStackTrace(), redacted.getStackTrace());
+        assertNull(redacted.getCause());
+    }
+
+    @Test
+    public void withoutValuesLeavesAnApplicationExceptionAlone() {
+        RuntimeException own = new IllegalStateException("the app's own words");
+        assertSame(own, ConstraintErrors.withoutValues("Account", own));
     }
 }

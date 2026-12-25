@@ -45,22 +45,42 @@ public final class SentSecrets {
             if (whole) seen.add(obj.getName());
             for (MetaField<?> field : obj.getMetaFields()) {
                 if (!whole && (stripped.contains(field.getName()) || !carried.test(field))) continue;
-                refuseMember(subject, obj, field, obj.getShortName(), whole, seen);
+                String sent = sentMember(obj, field, obj.getShortName(), whole, seen);
+                if (sent != null) {
+                    throw new GeneratorException(subject + " would send the @secret member " + sent + ": an object "
+                        + "inside an answer, or a value object, is sent whole. Move the secret to the entity, as a "
+                        + "field of its own, where the generated routes leave it out.");
+                }
             }
         }
     }
 
-    private static void refuseMember(String subject, MetaObject owner, MetaField<?> field, String path,
+    /**
+     * Whether a stored row of {@code entity} holds a secret: a credential field, or a {@code @secret}
+     * member at any depth inside an object it stores. A database error's text can quote the whole row.
+     */
+    public static boolean storedIn(MetaObject entity) {
+        for (MetaField<?> field : entity.getMetaFields()) {
+            if (CredentialFields.isCredential(field)) return true;
+            if (sentMember(entity, field, entity.getShortName(), false, new HashSet<>()) != null) return true;
+        }
+        return false;
+    }
+
+    /** The first {@code @secret} member sent whole with {@code field}, as {@code "m" of "Obj" (path)}, or null. */
+    private static String sentMember(MetaObject owner, MetaField<?> field, String path,
                                      boolean whole, Set<String> seen) {
         String at = path + "." + field.getName();
         if (whole && CredentialFields.isSecret(field)) {
-            throw new GeneratorException(subject + " would send the @secret member \"" + field.getName() + "\" of \""
-                + owner.getShortName() + "\" (" + at + "): an object inside an answer, or a value object, is sent "
-                + "whole. Move the secret to the entity, as a field of its own, where the generated routes leave it out.");
+            return "\"" + field.getName() + "\" of \"" + owner.getShortName() + "\" (" + at + ")";
         }
-        if (!(field instanceof ObjectField) && !(field instanceof MapField)) return;
+        if (!(field instanceof ObjectField) && !(field instanceof MapField)) return null;
         MetaObject target = References.refTarget(field, ObjectField.ATTR_OBJECTREF);
-        if (target == null || !seen.add(target.getName())) return;
-        for (MetaField<?> member : target.getMetaFields()) refuseMember(subject, target, member, at, true, seen);
+        if (target == null || !seen.add(target.getName())) return null;
+        for (MetaField<?> member : target.getMetaFields()) {
+            String sent = sentMember(target, member, at, true, seen);
+            if (sent != null) return sent;
+        }
+        return null;
     }
 }

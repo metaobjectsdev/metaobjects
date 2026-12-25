@@ -85,8 +85,9 @@ public final class ConstraintErrors {
 
     /**
      * The failure this throwable represents, or {@code null} when it is not a constraint
-     * violation — in which case the caller must rethrow, so the operator keeps the full
-     * diagnostic and the client gets a plain 500 with none of it.
+     * violation — in which case the caller must rethrow, so the operator keeps the
+     * diagnostic and the client gets a plain 500 with none of it. A route over a table that
+     * holds a credential rethrows {@link #withoutValues} instead.
      *
      * @param error the throwable caught around a write
      * @return the classified failure, or {@code null}
@@ -102,6 +103,41 @@ public final class ConstraintErrors {
         // request itself got wrong. Both are client errors — neither is a 500.
         int status = (kind == Kind.FOREIGN_KEY || kind == Kind.UNIQUE) ? 409 : 400;
         return new Failure(status, kind);
+    }
+
+    /**
+     * The exception a write route over a table that holds a credential throws in place of a
+     * database error it does not recognise. The framework logs what a handler throws, and a
+     * driver's text can carry the row (Postgres adds a {@code Detail:} line with it), so the
+     * replacement names the entity, each exception's class, its SQLSTATE and its vendor code,
+     * and keeps the original stack trace, with no driver text and no cause.
+     *
+     * @param subject the entity whose table was written
+     * @param error   the exception caught around the write
+     * @return {@code error} itself when no {@link SQLException} is in its cause chain (the
+     *         application's own exception is its own to word), else the replacement
+     */
+    public static RuntimeException withoutValues(String subject, RuntimeException error) {
+        StringBuilder kinds = new StringBuilder();
+        boolean database = false;
+        Throwable cur = error;
+        for (int depth = 0; depth < 8 && cur != null; depth++) {
+            if (depth > 0) kinds.append("; ");
+            kinds.append(cur.getClass().getName());
+            if (cur instanceof SQLException sql) {
+                database = true;
+                kinds.append(" (SQLSTATE ").append(sql.getSQLState())
+                    .append(", code ").append(sql.getErrorCode()).append(')');
+            }
+            Throwable cause = cur.getCause();
+            if (cause == cur) break;
+            cur = cause;
+        }
+        if (!database) return error;
+        RuntimeException redacted = new IllegalStateException(subject + " write failed: " + kinds
+            + ". The driver's text is left out: it can carry a secret.");
+        redacted.setStackTrace(error.getStackTrace());
+        return redacted;
     }
 
     /**

@@ -138,6 +138,7 @@ public static class GizmoRoutes
                     return Results.Json(
                         new { error = __constraint.Error, constraint = __constraint.Constraint },
                         statusCode: __constraint.Status);
+                if (ConstraintErrors.WithoutValues("Gizmos", __saveError) is { } __redacted) throw __redacted;
                 throw;
             }
             return (IResult)new CredentialOmittingResult(input, new string[] { "PinHash" }, status: 201, location: prefix + "/gizmos");
@@ -231,6 +232,7 @@ public static class GizmoRoutes
                     return Results.Json(
                         new { error = __constraint.Error, constraint = __constraint.Constraint },
                         statusCode: __constraint.Status);
+                if (ConstraintErrors.WithoutValues("Gizmos", __saveError) is { } __redacted) throw __redacted;
                 throw;
             }
             return (IResult)new CredentialOmittingResult(existing, new string[] { "PinHash" });
@@ -251,6 +253,7 @@ public static class GizmoRoutes
                     return Results.Json(
                         new { error = __constraint.Error, constraint = __constraint.Constraint },
                         statusCode: __constraint.Status);
+                if (ConstraintErrors.WithoutValues("Gizmos", __saveError) is { } __redacted) throw __redacted;
                 throw;
             }
             return Results.NoContent();

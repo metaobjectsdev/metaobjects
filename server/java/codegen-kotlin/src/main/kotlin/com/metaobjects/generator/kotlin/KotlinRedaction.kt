@@ -88,4 +88,48 @@ object KotlinRedaction {
 
     /** Whether [writeToString] writes anything. */
     fun hides(properties: List<String>, hidden: Collection<String>): Boolean = properties.any { it in hidden }
+
+    /**
+     * The members a controller or a repository over a table that holds a credential carries. A driver's text can carry
+     * the stored row (Postgres adds a `Detail: Failing row contains (...)` line), and both Exposed, which
+     * logs every failed attempt itself, and Spring would log it. So the error is replaced INSIDE the
+     * transaction block, before Exposed sees it. The replacement is a `java.sql.SQLException` with the
+     * same SQLSTATE, vendor code and constraint words, so Exposed still rolls back and retries, and
+     * a constraint handler still classifies it.
+     */
+    fun writeValueFree(w: KotlinWriter, subject: String) {
+        w.doc(
+            "Runs database calls so that an error leaves them without the driver's text, which can carry",
+            "the stored row and with it a secret. It must run inside the transaction: Exposed logs a",
+            "failed attempt itself.",
+        )
+        w.line("private inline fun <T> valueFree(write: () -> T): T =")
+        w.indented { w.line("try { write() } catch (e: java.sql.SQLException) { throw valueFreeError(e) }") }.blank()
+        w.doc(
+            "The error to log in place of [e]: the entity, each exception's class, SQLSTATE and vendor",
+            "code, the words that say which constraint failed, and the original stack trace. An",
+            "exception with no database error in it is the application's own and is returned as it is.",
+        )
+        w.open("private fun valueFreeError(e: Exception): Exception {")
+        w.line("if (e is ValueFreeSqlException) return e")
+        w.line("val chain = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }.take(8).toList()")
+        w.line("val errors = chain.filterIsInstance<java.sql.SQLException>()")
+        w.line("if (errors.isEmpty()) return e")
+        w.open("val kinds = chain.joinToString(\"; \") { t ->")
+        w.line("t.javaClass.name + if (t is java.sql.SQLException) \" (SQLSTATE \" + t.sqlState + \", code \" + t.errorCode + \")\" else \"\"")
+        w.close("}")
+        w.line("val text = chain.mapNotNull { it.message }.joinToString(\" \").uppercase()")
+        w.open("val words = listOf(")
+        w.line("\"FOREIGN KEY\", \"UNIQUE CONSTRAINT\", \"CHECK CONSTRAINT\", \"NOT NULL\", \"SQLITE_CONSTRAINT_FOREIGNKEY\",")
+        w.line("\"SQLITE_CONSTRAINT_UNIQUE\", \"SQLITE_CONSTRAINT_CHECK\", \"SQLITE_CONSTRAINT_NOTNULL\",")
+        w.close(").filter { it in text }.joinToString(\"\") { \"; \" + it }")
+        w.open("return ValueFreeSqlException(")
+        w.line("\"$subject database call failed: \" + kinds + words + \". The driver's text is left out: it can carry a secret.\",")
+        w.line("errors.firstNotNullOfOrNull { it.sqlState },")
+        w.line("errors.first().errorCode,")
+        w.close(").apply { stackTrace = e.stackTrace }")
+        w.close("}").blank()
+        w.line("private class ValueFreeSqlException(message: String, state: String?, code: Int) :")
+        w.indented { w.line("java.sql.SQLException(message, state, code)") }.blank()
+    }
 }

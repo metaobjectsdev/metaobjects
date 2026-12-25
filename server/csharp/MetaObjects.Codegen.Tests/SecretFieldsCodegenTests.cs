@@ -263,4 +263,22 @@ public class SecretFieldsCodegenTests
         Assert.Contains("Label", sort);
         Assert.DoesNotContain("Token", sort);
     }
+
+    private const string RedactedThrow = "if (ConstraintErrors.WithoutValues(";
+
+    // The framework logs what a handler throws, and a driver's text can carry the row.
+    [Fact]
+    public void An_unrecognised_database_error_is_thrown_without_values_on_every_write()
+    {
+        var src = Routes(Model);
+        Assert.Equal(3, src.Split(RedactedThrow).Length - 1); // create, update, delete
+        Assert.DoesNotContain(RedactedThrow, Routes(PlainModel));
+    }
+
+    [Fact]
+    public void A_tph_subtype_without_the_mark_still_throws_without_values()
+    {
+        var src = Routes(TphSharedColumnModel, "ThingRoutes.g.cs");
+        Assert.Equal(6, src.Split(RedactedThrow).Length - 1); // create, update, delete for A and for B
+    }
 }

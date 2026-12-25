@@ -143,8 +143,9 @@ private val DURATION_WIRE_EMIT: List<String> = listOf(KotlinDurationWireEmitter:
 private val VALIDATION_ISSUES_EMIT: List<String> =
     listOf(KotlinValidationIssuesEmitter::class.java.name, KotlinUnknownBodyKeysEmitter::class.java.name)
 
-/** How `routes` and `service-routes` leave credentials out of the rows they send, and the credential-free
- *  `toString` that `entity` and the extraction mirror write. */
+/** How `routes` and `service-routes` leave credentials out of the rows they send, how `routes` and `repository`
+ *  keep them out of a database error's text, and the credential-free `toString` that `entity` and the
+ *  extraction mirror write. */
 private val REDACTION_EMIT: List<String> = listOf(KotlinRedaction::class.java.name)
 
 /** The rest of `api-docs`: the page IR (one file, `KotlinApiModel.kt`, which also holds the unit, symbol, field
@@ -221,6 +222,7 @@ val GENERATOR_REGISTRY: Map<String, GeneratorInfo> = linkedMapOf(
         layer = GeneratorLayer.PERSISTENCE,
         factory = ::KotlinRepositoryGenerator,
         ejectResourcePath = ejectPath("KotlinRepositoryGenerator"),
+        ejectWith = REDACTION_EMIT,
         requires = listOf("entity", "exposed-table"),
     ),
     "output-parser" to GeneratorInfo(

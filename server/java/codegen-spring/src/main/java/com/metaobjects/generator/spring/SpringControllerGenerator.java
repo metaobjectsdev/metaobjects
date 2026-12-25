@@ -177,6 +177,12 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     protected MetaDataLoader loader;
 
+    /**
+     * The entity whose controller is being written, when its table holds a credential; {@code null}
+     * otherwise. Set with the controller's {@code hidden} list and read by {@link #writeConstraintCatch}.
+     */
+    protected String redactAs;
+
     @Override
     public void execute(MetaDataLoader loader) {
         TenancyRefusal.refuseDataAccess(this, loader);
@@ -508,6 +514,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             writeKnownFields(w, api, new ArrayList<>(entity.getMetaFields()));
             // #484: the credential fields this entity's rows carry, hidden from every response body.
             List<String> hidden = SpringGeneratorSupport.credentialNames(entity);
+            redactAs = hidden.isEmpty() ? null : shortName;
             List<SpringM2mSupport.M2mNav> navs = SpringM2mSupport.resolve(entity, loader);
             boolean redacts = !hidden.isEmpty() || navs.stream().anyMatch(n -> !targetCredentials(entity, n).isEmpty());
             SpringGeneratorSupport.refuseSentSecrets("\"" + shortName + "\"", entity, hidden);
@@ -1531,6 +1538,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             List<MetaField> markFields = new ArrayList<>(unionFields);
             markFields.addAll(TphPlan.everySubtypeField(base, loader));
             List<String> hidden = SpringGeneratorSupport.credentialNames(markFields);
+            redactAs = hidden.isEmpty() ? null : shortName;
             SpringGeneratorSupport.refuseSentSecrets("\"" + shortName + "\"", base, hidden);
             Set<String> writeDenied = SpringGeneratorSupport.hierarchyWriteDeniedNames(base);
             List<SpringM2mSupport.M2mNav> baseNavs = SpringM2mSupport.resolve(base, loader);
@@ -2031,7 +2039,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * that does not exist, or a value duplicating a unique one, both of which are CLIENT errors
      * the model already describes ({@code identity.reference}, {@code identity.secondary}).
      * Unrecognised throwables are RETHROWN, so the operator keeps the full diagnostic and the
-     * caller still gets a plain 500 carrying none of it.</p>
+     * caller still gets a plain 500 carrying none of it. When the table holds a credential
+     * ({@link #redactAs}), a database error is rethrown without the driver's text, because the
+     * framework logs it and that text can carry the row.</p>
      *
      * <p>{@code RuntimeException} rather than {@code Exception}: every Spring data-access failure
      * is unchecked, and widening it here would force a checked-exception signature onto handlers
@@ -2041,10 +2051,11 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * line, so this writes the body of that {@code catch}.</p>
      */
     protected void writeConstraintCatch(SpringJavaWriter w) {
+        String unrecognised = redactAs == null ? "e" : "ConstraintErrors.withoutValues(\"" + redactAs + "\", e)";
         try (CodeWriter.Block c = w.bodyBlock()) {
+            w.line("ConstraintErrors.Failure failure = ConstraintErrors.classify(e);");
+            w.line("if (failure == null) throw " + unrecognised + ";");
             w.text("""
-                ConstraintErrors.Failure failure = ConstraintErrors.classify(e);
-                if (failure == null) throw e;
                 return ResponseEntity.status(failure.status())
                         .body(Map.of("error", failure.error(), "constraint", failure.constraint()));
                 """);

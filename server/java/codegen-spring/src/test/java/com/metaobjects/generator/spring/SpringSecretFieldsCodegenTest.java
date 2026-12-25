@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -273,5 +274,25 @@ public class SpringSecretFieldsCodegenTest extends SharedRegistryTestBase {
         String filter = Files.readString(gen.resolve("acme/secrets/AccountFilterAllowlist.java"));
         assertTrue(filter.contains("\"name\""));
         assertFalse("apiKey is not filterable", filter.contains("apiKey"));
+    }
+
+    /** The framework logs what a handler throws, and a driver's text can carry the row. */
+    @Test
+    public void anUnrecognisedDatabaseErrorIsThrownWithoutValuesOnEveryWrite() throws Exception {
+        String marked = generate("rethrow", MARKED, "AccountController.java", false);
+        assertEquals(3, count(marked, "if (failure == null) throw ConstraintErrors.withoutValues(\"Account\", e);"));
+        assertEquals(0, count(marked, "if (failure == null) throw e;"));
+
+        String plain = generate("rethrowplain", PLAIN, "AccountController.java", false);
+        assertEquals(3, count(plain, "if (failure == null) throw e;"));
+        assertFalse(plain, plain.contains("withoutValues"));
+
+        String tph = generate("rethrowtph", TPH_SHARED_COLUMN, "ThingController.java", false);
+        assertEquals(6, count(tph, "throw ConstraintErrors.withoutValues(\"Thing\", e);"));
+        assertEquals(0, count(tph, "if (failure == null) throw e;"));
+    }
+
+    private static int count(String text, String part) {
+        return text.split(Pattern.quote(part), -1).length - 1;
     }
 }

@@ -184,7 +184,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.commentLine(" * and delete this file if it is still on disk.")
     }
 
-    private fun openTransactionHandler(w: KotlinWriter, signature: String, permission: String?) {
+    /** [valueFree]: a write to a table that holds a credential, see [KotlinRedaction.writeValueFree]. */
+    private fun openTransactionHandler(w: KotlinWriter, signature: String, permission: String?, valueFree: Boolean = false) {
         if (permission == null) {
             w.open("$signature = transaction {")
         } else {
@@ -192,9 +193,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
             w.open("return transaction {")
         }
+        if (valueFree) w.open("valueFree {")
     }
 
-    private fun closeTransactionHandler(w: KotlinWriter, permission: String?) {
+    private fun closeTransactionHandler(w: KotlinWriter, permission: String?, valueFree: Boolean = false) {
+        if (valueFree) w.close("}")
         w.close("}")
         if (permission != null) w.close("}")
     }
@@ -215,11 +218,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (permission != null) w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
     }
 
-    private fun openTransactionBody(w: KotlinWriter) {
+    private fun openTransactionBody(w: KotlinWriter, valueFree: Boolean = false) {
         w.open("return transaction {")
+        if (valueFree) w.open("valueFree {")
     }
 
-    private fun closeCheckedHandler(w: KotlinWriter) {
+    private fun closeCheckedHandler(w: KotlinWriter, valueFree: Boolean = false) {
+        if (valueFree) w.close("}")
         w.close("}")
         w.close("}")
     }
@@ -801,7 +806,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         for (field in entity.metaFields) appendDecimalRangeCheck(w, field, "dto.${field.name}")
         // Every issue is listed (never just the first): collected above, answered once.
         w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
-        openTransactionBody(w)
+        openTransactionBody(w, valueFree = creds.isNotEmpty())
         // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
         for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
         appendInsertReturningSaved(w, tableObjectName, readObj, pkFieldName) {
@@ -850,7 +855,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             }
         }
         w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
-        closeCheckedHandler(w)
+        closeCheckedHandler(w, valueFree = creds.isNotEmpty())
         w.blank()
 
         // PATCH + PUT — single handler (per API contract; same body shape both verbs).
@@ -917,7 +922,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // Every issue found above is answered at once, before anything is written.
             w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
         }
-        openTransactionBody(w)
+        openTransactionBody(w, valueFree = creds.isNotEmpty())
         if (hasPatchFields) {
             val settableNamesList = patchSettableFields.joinToString(", ") { "\"${it.name}\"" }
             // #203/ADR-0045: with onUpdate @autoSet columns the update must run on EVERY patch
@@ -958,7 +963,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("val row = ${readObj}.selectAll().where { ${readObj}.${pkFieldName} eq id }.singleOrNull()")
         w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
         w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-        closeCheckedHandler(w)
+        closeCheckedHandler(w, valueFree = creds.isNotEmpty())
         w.blank()
 
         // DELETE — Exposed's `deleteWhere` is an extension fn on Table; the import
@@ -969,7 +974,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // "Unresolved reference: eq" compile error. (Surfaced by the SP-F
         // generated-controller HTTP lane; mirrors the hand-rolled reference server.)
         w.line("@DeleteMapping(\"/{id}\")")
-        openTransactionHandler(w, "fun delete(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", deletePerm)
+        openTransactionHandler(w, "fun delete(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", deletePerm, valueFree = creds.isNotEmpty())
         if (api == ExposedApi.V1) {
             // issue #390: `eq` is a plain top-level import under 1.x — deleteWhere's lambda
             // takes the table as an ordinary (unused) parameter, not an implicit receiver, so
@@ -981,7 +986,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.line("if (deleted == 0) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
         w.line("else ResponseEntity.noContent().build<Any>()")
-        closeTransactionHandler(w, deletePerm)
+        closeTransactionHandler(w, deletePerm, valueFree = creds.isNotEmpty())
 
         // FR-018 M:N traversal — GET /{id}/<relationName> exposes each
         // @cardinality:"many" + @through relationship as a sub-resource of the source,
@@ -996,7 +1001,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             emitM2mEndpoint(w, pkg, shortName, nav, pkParamType)
         }
 
-        appendConstraintHandler(w)
+        appendConstraintHandler(w, shortName.takeIf { creds.isNotEmpty() })
         if (guardRequired) appendGuardHelpers(w)
         w.close("}")
         val source = w.toString()
@@ -1448,7 +1453,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 w.line("if (dto.$pkFieldName == null) issues.add(\"invalid_type\", listOf(\"$pkFieldName\"), \"must not be null\")")
             }
             w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
-            openTransactionBody(w)
+            openTransactionBody(w, valueFree = creds.isNotEmpty())
             // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
             for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
             appendInsertReturningSaved(w, table, table, pkFieldName) {
@@ -1478,7 +1483,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 }
             }
             w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
-            closeCheckedHandler(w)
+            closeCheckedHandler(w, valueFree = creds.isNotEmpty())
             w.blank()
 
             // per-subtype update — FR-035/FR-036 present-key PATCH tristate (mirrors the vanilla
@@ -1514,7 +1519,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 }
                 w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
             }
-            openTransactionBody(w)
+            openTransactionBody(w, valueFree = creds.isNotEmpty())
             if (stPatch.isNotEmpty()) {
                 val settableNamesList = stPatch.joinToString(", ") { "\"${it.name}\"" }
                 if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
@@ -1550,12 +1555,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("val row = $table.selectAll().where { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }.singleOrNull()")
             w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
             w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-            closeCheckedHandler(w)
+            closeCheckedHandler(w, valueFree = creds.isNotEmpty())
             w.blank()
 
             // per-subtype delete (404 cross-subtype)
             w.line("@DeleteMapping(\"/$seg/{id}\")")
-            openTransactionHandler(w, "fun delete$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stDeletePerm)
+            openTransactionHandler(w, "fun delete$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stDeletePerm, valueFree = creds.isNotEmpty())
             if (api == ExposedApi.V1) {
                 // issue #390 — see the vanilla controller's delete() for why V1 drops the
                 // `with(SqlExpressionBuilder)` wrapper (bare top-level eq/and resolve here).
@@ -1565,7 +1570,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             }
             w.line("if (deleted == 0) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
             w.line("else ResponseEntity.noContent().build<Any>()")
-            closeTransactionHandler(w, stDeletePerm)
+            closeTransactionHandler(w, stDeletePerm, valueFree = creds.isNotEmpty())
             w.blank()
 
             // M:N traversal scoped to THIS subtype — every relationship it resolves,
@@ -1577,7 +1582,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 )
             }
         }
-        appendConstraintHandler(w)
+        appendConstraintHandler(w, shortName.takeIf { creds.isNotEmpty() })
         if (guardRequired) appendGuardHelpers(w)
         w.close("}")
         val src = w.toString()
@@ -1609,9 +1614,10 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * emits its filter parser inline instead of calling a shared runtime one.
      *
      * An unrecognised throwable is RETHROWN, so the operator keeps the full diagnostic and the
-     * caller gets a plain 500 carrying none of it.
+     * caller gets a plain 500 carrying none of it. [redactAs] is the entity's name when its table
+     * holds a credential: a database error then carries no driver text (see [KotlinRedaction.writeValueFree]).
      */
-    private fun appendConstraintHandler(w: KotlinWriter) {
+    private fun appendConstraintHandler(w: KotlinWriter, redactAs: String?) {
         w.blank()
         // ADR-0019 Amendment 1 (W2): a create body Jackson cannot read (a decimal that is not in the
         // JSON-number grammar, a wrong-typed value, malformed JSON) is a 400 in the validation
@@ -1647,11 +1653,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("\"23505\" in text || \"UNIQUE CONSTRAINT\" in text || \"SQLITE_CONSTRAINT_UNIQUE\" in text -> \"unique\"")
         w.line("\"23514\" in text || \"CHECK CONSTRAINT\" in text || \"SQLITE_CONSTRAINT_CHECK\" in text -> \"check\"")
         w.line("\"23502\" in text || \"NOT NULL\" in text || \"SQLITE_CONSTRAINT_NOTNULL\" in text -> \"not_null\"")
-        w.line("else -> throw e")
+        w.line(if (redactAs == null) "else -> throw e" else "else -> throw valueFreeError(e)")
         w.close("}")
         w.line("val status = if (kind == \"foreign_key\" || kind == \"unique\") HttpStatus.CONFLICT else HttpStatus.BAD_REQUEST")
         w.line("return ResponseEntity.status(status).body(mapOf(\"error\" to \"constraint_violation\", \"constraint\" to kind) as Any)")
         w.close("}").blank()
+        if (redactAs != null) KotlinRedaction.writeValueFree(w, redactAs)
     }
 
     /**

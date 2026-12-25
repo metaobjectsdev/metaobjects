@@ -675,7 +675,7 @@ public class RoutesGenerator : PerEntityGenerator
         WriteUpdateAutoSet(w, p.AutoSetFields);
         WritePartialMergeLoop(w, null, p.VoFields, p.MapVoFields, p.AutoSetFields.Select(a => a.Nav).ToList(), p.FrozenNavs, HasDecimalField(entity),
             p.DeniedFields.SelectMany(f => WireKeys(f, ctx.Config)).ToList(), p.DeniedFields.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList(), HasIsoDurationField(entity, ctx.Root));
-        WriteSaveChanges(w);
+        WriteGuardedSave(w, p.Credentials.Count > 0 ? p.DbSet : null);
         WriteArrayNullClears(w, p.VoFields, p.TableRef, p.PkColumnRef);
         // #214 — writes target the table; for a write-through entity re-read the row
         // through the replica view by PK so the returned body carries the derived fields.
@@ -707,7 +707,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line("var existing = await db." + p.DbSet + ".FindAsync(id);");
         w.Line("if (existing is null) return Results.NotFound(new { error = \"not_found\" });");
         w.Line("db." + p.DbSet + ".Remove(existing);");
-        WriteSaveChanges(w);
+        WriteGuardedSave(w, p.Credentials.Count > 0 ? p.DbSet : null);
         w.Line("return Results.NoContent();");
         w.Close("});");
     }
@@ -1456,7 +1456,7 @@ public class RoutesGenerator : PerEntityGenerator
         IReadOnlyList<string> credentials)
     {
         w.Line($"db.{dbSet}.Add(input);");
-        WriteSaveChanges(w);
+        WriteGuardedSave(w, credentials.Count > 0 ? dbSet : null);
         if (reRead is { } rr)
         {
             w.Line($"var __created = await db.{rr.ReadDbSet}.FindAsync(input.{rr.PkProp});");
@@ -1993,7 +1993,7 @@ public class RoutesGenerator : PerEntityGenerator
         // per-subtype merge states the same exclusion rather than inheriting it.
         WritePartialMergeLoop(w, discProp, [], mapVoFields, autoSetNavs, frozenNavs, HasDecimalField(st.Entity),
             deniedFields.SelectMany(f => WireKeys(f, config)).ToList(), deniedFields.Select(f => CSharpNaming.PropertyName(f, config)).ToList(), HasIsoDurationField(st.Entity, root));
-        WriteSaveChanges(w);
+        WriteGuardedSave(w, credentials.Count > 0 ? dbSet : null);
         w.Line($"return {OkResult("existing", credentials)};");
         w.Close("}");
         w.Line("app.MapPatch(prefix + \"/" + subRoute + "/{id}\", Update" + subCls + ");");
@@ -2008,7 +2008,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line($"var existing = await db.{dbSet}.OfType<{subType}>().FirstOrDefaultAsync(x => x.{pkProp} == id);");
         w.Line("if (existing is null) return Results.NotFound(new { error = \"not_found\" });");
         w.Line($"db.{dbSet}.Remove(existing);");
-        WriteSaveChanges(w);
+        WriteGuardedSave(w, credentials.Count > 0 ? dbSet : null);
         w.Line("return Results.NoContent();");
         w.Close("});");
 
@@ -2025,6 +2025,16 @@ public class RoutesGenerator : PerEntityGenerator
             WriteM2mRoute(w, nav, subRoute, pkType, root, config, sourceScope, home: hierarchy[0]);
     }
 
+    /// <summary>The DbSet being saved when its table holds a credential, else <see langword="null"/>:
+    /// set before each <see cref="WriteSaveChanges"/> call.</summary>
+    protected string? RedactAs { get; private set; }
+
+    private void WriteGuardedSave(CsWriter w, string? redactAs)
+    {
+        RedactAs = redactAs;
+        WriteSaveChanges(w);
+    }
+
     /// <summary>
     /// Emit the write, with the database's own constraints translated to the api
     /// contract's client errors.
@@ -2037,7 +2047,9 @@ public class RoutesGenerator : PerEntityGenerator
     /// </para>
     /// <para>
     /// An UNRECOGNISED failure rethrows: the operator keeps the full diagnostic and the
-    /// caller still gets a plain 500. Classification lives in
+    /// caller still gets a plain 500. When <see cref="RedactAs"/> is set (the DbSet of a
+    /// table that holds a credential), a database error is thrown without the driver's text,
+    /// because the framework logs it and that text can carry the row. Classification lives in
     /// <see cref="Runtime.ConstraintErrors"/>, which is the C# half of runtime-ts's
     /// <c>constraint-errors.ts</c> — one code (<c>constraint_violation</c>) plus the
     /// kind, identical on both ports.
@@ -2052,6 +2064,8 @@ public class RoutesGenerator : PerEntityGenerator
         using (w.Hanging()) w.Line("return Results.Json(");
         using (w.Hanging()) using (w.Hanging()) w.Line("new { error = __constraint.Error, constraint = __constraint.Constraint },");
         using (w.Hanging()) using (w.Hanging()) w.Line("statusCode: __constraint.Status);");
+        if (RedactAs is not null)
+            w.Line($"if (ConstraintErrors.WithoutValues(\"{RedactAs}\", __saveError) is {{ }} __redacted) throw __redacted;");
         w.Line("throw;");
         w.Close("}");
     }

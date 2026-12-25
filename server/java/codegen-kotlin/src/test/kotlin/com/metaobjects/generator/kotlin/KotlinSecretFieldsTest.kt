@@ -3,6 +3,7 @@ package com.metaobjects.generator.kotlin
 import com.metaobjects.metadata.ktx.loadString
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -223,6 +224,31 @@ class KotlinSecretFieldsTest {
             val filter = Files.readString(dir.resolve("AccountFilterAllowlist.kt"))
             assertTrue("\"name\"" in filter, filter)
             assertFalse("apiKey" in filter, filter)
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
+
+    /** A driver's text can carry the row, and Exposed logs a failed attempt itself: every write is wrapped inside its transaction. */
+    @Test
+    fun `every write drops the driver's text when the table holds a credential`() {
+        val wrapped = Regex("transaction \\{\\s+valueFree \\{")
+        val (marked, _) = controllerAndEntity(marked = true)
+        assertEquals(3, wrapped.findAll(marked).count(), marked)
+        assertTrue("else -> throw valueFreeError(e)" in marked, marked)
+        assertTrue("\"Account database call failed: \" + kinds" in marked, marked)
+
+        val (plain, _) = controllerAndEntity(marked = false)
+        assertTrue("else -> throw e\n" in plain, plain)
+        assertFalse("valueFree" in plain, plain)
+
+        val out = Files.createTempDirectory("ksecret-tph-rethrow-")
+        try {
+            val loader = loadString("secret-fields-tph-rethrow", tphSharedColumn)
+            KotlinSpringControllerGenerator().apply { setArgs(mapOf("outputDir" to out.toString())) }.execute(loader)
+            val tph = Files.readString(out.resolve("acme/secrets/ThingController.kt"))
+            assertEquals(6, wrapped.findAll(tph).count(), tph)
+            assertTrue("\"Thing database call failed: \" + kinds" in tph, tph)
         } finally {
             out.toFile().deleteRecursively()
         }
