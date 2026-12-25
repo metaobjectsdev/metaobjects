@@ -509,9 +509,16 @@ function renderOperation(
   const emitLoad = (loadForWrite: string, notFound: string) => {
     if (builtIns) w.line(`const readable = ${addressed(table, "read")};`);
     w.line(`const cond = ${addressed(table, "write")};`);
-    w.line(`const current = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
-    w.line(`if (current === undefined) ${notFound}();`);
-    if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
+    if (rowCheck && src.view !== undefined) {
+      w.line(`const locked = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
+      w.line(`if (locked === undefined) ${notFound}();`);
+      if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(tenancy!.ownerField)});`);
+      w.line(`const current = ${readBack("locked")};`);
+    } else {
+      w.line(`const current = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
+      w.line(`if (current === undefined) ${notFound}();`);
+      if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
+    }
   };
   if (op === "create" || op === "update") {
     const writeRules = w.useType("WriteBodyRules", runtime);
@@ -639,7 +646,7 @@ function renderOperation(
             emitRowCheck("current", "data", "tx");
             if (rowCheck) emitStateCheck();
           }
-          w.line(`if (Object.keys(data).length === 0) return ${readBack("current")};`);
+          w.line(`if (Object.keys(data).length === 0) return ${rowCheck && src.view !== undefined ? "current" : readBack("current")};`);
           w.line(`const written = (await ${updateRow}(tx, ${table}, data, cond, ${dialect})) as ${row} | undefined;`);
           w.line(`if (written === undefined) ${notFound}();`);
           w.line(`const row = ${readBack("written")};`);
@@ -847,6 +854,9 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
   // With a tenant or the row check the permission point is asked before the row is read, and passes
   // none; the row check asks again with the row (ADR-0073 §3).
   const rowCheck = pkg.rowCheck && c.permission !== undefined;
+  const readView = rowCheck && e.readView ? w.use(`${lowerFirst(name)}View`, modulesOf(path, obj, ctx).entity) : undefined;
+  const readBack = (expr: string) =>
+    readView === undefined ? expr : `(await ${w.use("readThroughView", runtime)}(tx, ${readView}, ${str(e.keyField)}, ${expr}${tenancy === undefined ? "" : `, ${tenantTerm(w, tenancy, readView, runtime, "write")}`})) as ${row}`;
   const emitPermission = (rowArg: string) => {
     if (c.permission === undefined) w.line("// @public: the policy is not asked.");
     else w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(c.permission)}, opts.actor, ${rowArg}, undefined, tx);`);
@@ -876,9 +886,16 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
       if (tenancy !== undefined) emitRequireTenant(w, runtime);
       if (builtIns) w.line(`const readable = ${cond("read")};`);
       w.line(`const cond = ${cond("write")};`);
-      w.line(`const current = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
-      w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
-      if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
+      if (readView !== undefined) {
+        w.line(`const locked = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
+        w.line(`if (locked === undefined) ${w.use("notFound", runtime)}();`);
+        if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(tenancy!.ownerField)});`);
+        w.line(`const current = ${readBack("locked")};`);
+      } else {
+        w.line(`const current = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
+        w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
+        if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
+      }
       if (tenancy === undefined || rowCheck) emitPermission("current");
       w.line(`${w.use("checkState", runtime)}(current, [move]);`);
       w.line(`const row = (await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect})) as ${row};`);
@@ -978,14 +995,25 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         emitTenant();
       }
       if (op.keyed) {
+        const readView = rowCheck && target !== undefined && target.readView
+          ? w.use(`${lowerFirst(target.obj.name)}View`, modulesOf(path, target.obj, ctx).entity)
+          : undefined;
         if (builtIns) w.line(`const readable = ${addressed!.cond("read")};`);
         w.line(`const cond = ${addressed!.cond(command ? "write" : "read")};`);
-        const load = command
-          ? `await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})`
-          : `await ${w.use("readOne", runtime)}(tx, ${table}, cond)`;
-        w.line(`const current = (${load}) as ${row} | undefined;`);
-        w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
-        if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(keyedTenant!.ownerField)});`);
+        if (readView !== undefined && command) {
+          w.line(`const locked = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
+          w.line(`if (locked === undefined) ${w.use("notFound", runtime)}();`);
+          if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(keyedTenant!.ownerField)});`);
+          const viewScope = keyedTenant === undefined ? "" : `, ${tenantTerm(w, keyedTenant, readView, runtime, "write")}`;
+          w.line(`const current = (await ${w.use("readThroughView", runtime)}(tx, ${readView}, ${str(target!.keyField)}, locked${viewScope})) as ${row};`);
+        } else {
+          const load = command
+            ? `await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})`
+            : `await ${w.use("readOne", runtime)}(tx, ${readView ?? table}, ${readView !== undefined ? addressedCond(w, target!, readView, readView, runtime, "read") : "cond"})`;
+          w.line(`const current = (${load}) as ${row} | undefined;`);
+          w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
+          if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(keyedTenant!.ownerField)});`);
+        }
       }
       let values = "undefined";
       if (op.input !== undefined) {

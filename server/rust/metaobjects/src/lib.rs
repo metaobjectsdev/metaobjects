@@ -14,6 +14,7 @@ pub mod dependencies;
 pub mod dependency_check;
 pub mod docs_view;
 pub mod errors;
+pub mod field_input;
 pub mod json;
 pub mod library;
 pub mod loader;

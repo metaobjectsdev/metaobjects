@@ -70,6 +70,8 @@ expect:
       # auths backs the FR-017 table-per-hierarchy (TPH) polymorphic corpus —
       # the discriminator base + its subtypes collapse to one physical table.
       - { table_name: "auths" }
+      # enrollments backs EnrollmentExtended (extended-object-read).
+      - { table_name: "enrollments" }
       # entries backs the decimal wire scenarios and the EntryTotals report (ADR-0019 Amendment 1).
       - { table_name: "entries" }
       - { table_name: "follows" }

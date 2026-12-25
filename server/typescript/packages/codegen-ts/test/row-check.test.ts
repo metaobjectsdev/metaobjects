@@ -157,6 +157,53 @@ describe("the generated service with api.rowCheck on", () => {
     plain.apiGuard = undefined;
     expect(await generate(root, entityFile(), serviceFile())).toEqual(await generate(plain, entityFile(), serviceFile()));
   });
+
+  test("an extended object with a read view locks the table row, then reads the view before the row check", async () => {
+    const extended = [
+      {
+        "object.entity": {
+          name: "Folder",
+          children: [
+            { "source.rdb": { "@table": "folders" } },
+            { "field.long": { name: "id" } },
+            { "field.string": { name: "owner", "@required": true, "@maxLength": 80 } },
+            pk,
+          ],
+        },
+      },
+      {
+        "object.entity": {
+          name: "Card",
+          children: [
+            { "source.rdb": { "@role": "primary", "@table": "cards" } },
+            { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_cards" } },
+            { "field.long": { name: "id" } },
+            { "field.long": { name: "folderId", "@required": true } },
+            { "field.string": { name: "title", "@required": true, "@maxLength": 80 } },
+            {
+              "field.enum": {
+                name: "status", "@values": ["draft", "filed"], "@default": "draft",
+                children: [{ "transition.action": { name: "file", "@from": ["draft"], "@to": "filed" } }],
+              },
+            },
+            {
+              "field.string": {
+                name: "folderOwner",
+                children: [{ "origin.passthrough": { "@from": "Folder.owner", "@via": "Card.folder" } }],
+              },
+            },
+            { "relationship.association": { name: "folder", "@objectRef": "Folder", "@cardinality": "one" } },
+            pk,
+            { "identity.reference": { name: "fkFolder", "@fields": "folderId", "@references": "Folder" } },
+          ],
+        },
+      },
+    ];
+    const files = await generate(await load({ children: extended, rowCheck: "on" }), entityFile(), serviceFile());
+    inOrder(files.updateCard!, "loadForWrite(", "notFound();", "readThroughView(tx, cardView", 'checkPermission(deps.policy, "acme.Card.update", opts.actor, current, data, tx)');
+    inOrder(files.deleteCard!, "loadForWrite(", "notFound();", "readThroughView(tx, cardView", 'checkPermission(deps.policy, "acme.Card.delete", opts.actor, current, undefined, tx)');
+    inOrder(files.fileCard!, "loadForWrite(", "notFound();", "readThroughView(tx, cardView", 'checkPermission(deps.policy, "acme.Card.file", opts.actor, current, undefined, tx)');
+  });
 });
 
 describe("the flat routes with api.rowCheck on", () => {

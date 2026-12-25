@@ -13,7 +13,7 @@ import type {
 } from "./persistence-driver.js";
 import {
   buildSelectSpec, buildCountSpec, buildInsertSpec, buildUpdateSpec, buildDeleteSpec, buildGuardedUpdateSpec,
-  resolvePkFields, compileFilter, primaryKeyColumns, tableTarget,
+  resolvePkFields, compileFilter, primaryKeyColumns, tableTarget, hasOwnReadView,
   type Filter, type QueryOpts, type DiscriminatorScope, type TransitionGuard,
 } from "./query-builder.js";
 import { tphSubtypeOf, type TphSubtype } from "./tph.js";
@@ -214,7 +214,15 @@ export class ObjectManager {
     const coerced = coerceRowOnWrite(entity, merged, driver.dialect);
     const spec = buildInsertSpec(entity, coerced, this.columnNamingStrategy);
     const dbRow = await driver.insert(spec);
-    return this.toJsRow(entity, dbRow);
+    const created = this.toJsRow(entity, dbRow);
+    if (hasOwnReadView(entity)) {
+      const pkFields = resolvePkFields(entity);
+      if (pkFields.length === 1 && created[pkFields[0]!] !== undefined) {
+        const throughView = await this.findById(entityName, created[pkFields[0]!], { tx: driver });
+        if (throughView !== null) return throughView;
+      }
+    }
+    return created;
   }
 
   async update(entityName: string, id: unknown, data: Row, opts: WriteOpts = {}): Promise<Row | null> {
@@ -246,7 +254,12 @@ export class ObjectManager {
       if (mode === "throw") throw new NotFoundError(`${entityName} ${String(id)} not found`, { entity: entityName, id });
       return null;
     }
-    return this.toJsRow(entity, dbRow);
+    const updated = this.toJsRow(entity, dbRow);
+    if (hasOwnReadView(entity)) {
+      const throughView = await this.findById(entityName, id, { tx: driver });
+      if (throughView !== null) return throughView;
+    }
+    return updated;
   }
 
   /**

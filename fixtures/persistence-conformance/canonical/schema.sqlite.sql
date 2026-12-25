@@ -173,6 +173,13 @@ CREATE TABLE "worksheets" (
   "priority" INTEGER NOT NULL DEFAULT (2 + 3)
 );
 
+CREATE TABLE "enrollments" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+  "programId" INTEGER NOT NULL,
+  "memberName" VARCHAR(80) NOT NULL,
+  FOREIGN KEY ("programId") REFERENCES "programs" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
 CREATE TABLE "ledger_entries" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
   "memo" VARCHAR(40)
@@ -200,6 +207,15 @@ CREATE VIEW "v_program_stat" AS
   FROM programs p
   LEFT OUTER JOIN weeks w ON w."programId" = p.id
   GROUP BY p.id;
+
+CREATE VIEW "v_enrollment_extended" AS
+  SELECT
+    e.id AS id,
+    e."programId" AS "programId",
+    e."memberName" AS "memberName",
+    p.title AS "programTitle"
+  FROM enrollments e
+  LEFT OUTER JOIN programs p ON p.id = e."programId";
 
 CREATE VIEW "v_program_minutes" AS
   SELECT

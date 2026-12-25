@@ -257,7 +257,8 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
         w.line(`const [row] = await db.select().from(${viewVar}).where(${readBack(viewByAllPk(`${singularVar}!`))}).limit(1);`);
       } else {
         w.line(`const [inserted] = await db.insert(${tableVar}).values(${tenant.stamped("validated")}).$returningId();`);
-        w.line("const written = { ...validated, ...inserted } as Record<string, unknown>;");
+        const pkUnion = (pkFields.length > 0 ? pkFields : [pkField]).map((f) => JSON.stringify(f)).join(" | ");
+        w.line(`const written = { ...validated, ...inserted } as unknown as Pick<${entityName}, ${pkUnion}>;`);
         w.line(`const [row] = await db.select().from(${viewVar}).where(${readBack(viewByAllPk("written"))}).limit(1);`);
       }
       w.line("return row!;");
