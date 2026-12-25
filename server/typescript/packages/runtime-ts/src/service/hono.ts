@@ -11,6 +11,7 @@ import { HTTP_STATUS_BAD_REQUEST, INVALID_JSON_BODY } from "../route-errors.js";
 import { refusedWriteBody, type RefusedWriteResource } from "./refused-write.js";
 
 export { guardRoute } from "../hono/route-guard.js";
+export { omitCredentials } from "../wire-format.js";
 export { parseListQueryString, rawQueryOf } from "../drizzle-fastify/list-query.js";
 export { listQueryBeside, queryInput, type QueryMemberKind } from "./query-input.js";
 

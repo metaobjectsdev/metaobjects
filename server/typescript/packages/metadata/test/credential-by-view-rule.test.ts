@@ -143,4 +143,32 @@ describe("credentialByViewRule (WARN_CREDENTIAL_BY_VIEW)", () => {
     });
     expect(findings.map((f) => f.code)).toEqual([WARN_CREDENTIAL_BY_VIEW]);
   });
+
+  test("says the value of a value object's member IS sent, own or inherited view alike, and names the fix", async () => {
+    const findings = await runRule({
+      "metadata.root": {
+        package: "acme::auth",
+        children: [
+          { "field.string": { name: "token", abstract: true, "@secret": false, children: [{ "view.password": {} }] } },
+          {
+            "object.value": {
+              name: "Grant",
+              children: [
+                { "field.string": { name: "apiKey", children: [{ "view.password": {} }] } },
+                { "field.string": { name: "refresh", extends: "token" } },
+                { "field.string": { name: "sealed", "@secret": true, children: [{ "view.password": {} }] } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(findings.map((f) => f.node?.name)).toEqual(["token", "apiKey", "refresh"]);
+    expect(findings[1]!.code).toBe(WARN_CREDENTIAL_BY_VIEW);
+    expect(findings[1]!.message).toBe(
+      'field "apiKey" of value object "Grant" uses view.password, but its value IS sent: a value object goes into an ' +
+        "answer whole, and view.password only masks the form input. Move the secret to the entity, as a field of its " +
+        "own, and mark it @secret: true.",
+    );
+  });
 });

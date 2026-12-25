@@ -1,0 +1,105 @@
+// The `view.password` → `@secret: true` migration of `meta upgrade` (1.4.0): what both rewriters
+// share. A field that a value object carries is reported, never rewritten: a value object is sent
+// whole, so `@secret` there stops the generated routes that send it.
+
+import { OBJECT_SUBTYPE_VALUE } from "./core/object/object-constants.js";
+import { VIEW_SUBTYPE_PASSWORD } from "./presentation/view/view-constants.js";
+import { TYPE_FIELD, TYPE_OBJECT, TYPE_VIEW } from "./shared/base-types.js";
+import { RESERVED_KEY_CHILDREN, RESERVED_KEY_EXTENDS, RESERVED_KEY_NAME } from "./shared/structural.js";
+
+/** Release that introduced `@secret` on `field.*` and began advising `WARN_CREDENTIAL_BY_VIEW`. */
+export const VIEW_PASSWORD_SECRET_SINCE = "1.4.0";
+export const VIEW_PASSWORD_KEY = `${TYPE_VIEW}.${VIEW_SUBTYPE_PASSWORD}`;
+
+const VALUE_OBJECT_KEY = `${TYPE_OBJECT}.${OBJECT_SUBTYPE_VALUE}`;
+
+/** Something the author must act on that does not stop the model loading, so it never fails the run. */
+export interface RewriteNotice {
+  /** The declaration, ready to print: `Grant.apiKey`. */
+  readonly subject: string;
+  readonly why: string;
+  readonly line: number;
+}
+
+/** One declared object or field: its name (`Account`, `Account.apiKey`), what it extends, and whether it is a value object. */
+export interface DeclaredNode {
+  readonly name: string;
+  readonly extends?: string;
+  readonly isValueObject: boolean;
+}
+
+/** The object a field is declared in, as a rewriter reads it off the page. */
+export interface EnclosingObject {
+  readonly typeKey: string;
+  readonly name: string;
+}
+
+/** `acme::auth::Account.apiKey` → `Account.apiKey`: a match across packages only ever reports more. */
+function withoutPackage(ref: string): string {
+  return ref.slice(ref.lastIndexOf("::") + 1).replace(/^:/, "");
+}
+
+/** Every object and field one parsed document declares. */
+export function declaredNodes(tree: unknown): DeclaredNode[] {
+  const out: DeclaredNode[] = [];
+  const visit = (node: unknown, owner: string | undefined): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item, owner);
+      return;
+    }
+    if (typeof node !== "object" || node === null) return;
+    for (const [key, value] of Object.entries(node)) {
+      if (typeof value !== "object" || value === null) continue;
+      const body = value as Record<string, unknown>;
+      const name = body[RESERVED_KEY_NAME];
+      const isObject = key.startsWith(`${TYPE_OBJECT}.`);
+      if (typeof name !== "string" || !(isObject || key.startsWith(`${TYPE_FIELD}.`))) {
+        visit(value, owner);
+        continue;
+      }
+      const full = isObject || owner === undefined ? name : `${owner}.${name}`;
+      const ref = body[RESERVED_KEY_EXTENDS];
+      out.push({ name: full, isValueObject: key === VALUE_OBJECT_KEY, ...(typeof ref === "string" ? { extends: withoutPackage(ref) } : {}) });
+      visit(body[RESERVED_KEY_CHILDREN], isObject ? name : owner);
+    }
+  };
+  visit(tree, undefined);
+  return out;
+}
+
+/**
+ * The names of every object and field that a value object is made of, across all of a project's
+ * documents: the value objects, and what they and their members reach through `extends`.
+ */
+export function valueObjectParts(nodes: readonly DeclaredNode[]): ReadonlySet<string> {
+  const parts = new Set(nodes.filter((n) => n.isValueObject).map((n) => n.name));
+  for (let before = -1; before !== parts.size; ) {
+    before = parts.size;
+    for (const n of nodes) {
+      if (n.extends !== undefined && (parts.has(n.name) || parts.has(ownerOf(n.name)))) parts.add(n.extends);
+    }
+  }
+  return parts;
+}
+
+function ownerOf(name: string): string {
+  const dot = name.indexOf(".");
+  return dot === -1 ? name : name.slice(0, dot);
+}
+
+/** Why `@secret` may not be added to this field, or undefined when it may. */
+export function secretNotice(
+  field: string,
+  owner: EnclosingObject | undefined,
+  parts: ReadonlySet<string> | undefined,
+): Omit<RewriteNotice, "line"> | undefined {
+  const subject = owner === undefined ? field : `${owner.name}.${field}`;
+  const fix = "Move the secret to the entity, as a field of its own, and mark it @secret: true.";
+  if (owner?.typeKey === VALUE_OBJECT_KEY) {
+    return { subject, why: `view.password does not hide this value: a value object is sent whole. ${fix}` };
+  }
+  if (parts?.has(subject) || (owner !== undefined && parts?.has(owner.name))) {
+    return { subject, why: `a value object takes this field through extends, and a value object is sent whole. ${fix}` };
+  }
+  return undefined;
+}

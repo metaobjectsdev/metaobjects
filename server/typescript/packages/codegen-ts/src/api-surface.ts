@@ -36,6 +36,7 @@ import {
   VIEW_SUBTYPE_PASSWORD,
   WIRE_DECIMALS_STRING,
   WIRE_NULL_MEMBERS_NATIVE,
+  isMetaObject,
   refTarget,
   tenantOwnerFieldOf,
   wireFormatOf,
@@ -48,6 +49,7 @@ import {
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
 import { flatSurfaceFields } from "./flattened.js";
+import { CodegenError } from "./errors.js";
 import { flat } from "./writer/code-writer.js";
 import { json, legacyMemberLines } from "./writer/ts-writer.js";
 import { isAbstract } from "./instance-artifacts.js";
@@ -211,6 +213,76 @@ export function hiddenFieldNames(obj: MetaObject, hierarchy: readonly MetaObject
   return markedFieldNames([obj], hierarchy, isCredentialField);
 }
 
+/**
+ * The names of the fields a route strips from a row of `obj` it sends. A TPH base answers its
+ * subtypes' rows too, so a credential any of them declares counts there.
+ */
+export function sentRowHiddenNames(obj: MetaObject, root: MetaRoot): string[] {
+  const hierarchy = tphHierarchy(obj, root);
+  return markedFieldNames(sentObjects(obj, hierarchy), hierarchy, isCredentialField);
+}
+
+/** The objects whose rows an answer of `obj` carries: a TPH base answers its subtypes' rows too. */
+function sentObjects(obj: MetaObject, hierarchy: readonly MetaObject[]): readonly MetaObject[] {
+  return hierarchy[0] === obj ? hierarchy : [obj];
+}
+
+/**
+ * Refuse an answer that would carry a `@secret` member the routes cannot leave out. A route strips
+ * the credential fields of the ROW it sends; an object inside that row, and an operation's
+ * `object.value` answer, is sent whole. So a `@secret` member there, at any depth, in an array or a
+ * map, would be sent. Only a generator that sends the object asks: the model loads, and every
+ * generator that sends nothing still runs.
+ *
+ * `objects` are the objects one answer carries (a TPH base and its subtypes, else one), and
+ * `hierarchy` widens the credential marks, as in {@link decimalColumnsMembers}.
+ */
+export function refuseSentSecrets(
+  subject: string,
+  objects: readonly MetaObject[],
+  hierarchy: readonly MetaObject[] = objects,
+): void {
+  const stripped = new Set(markedFieldNames(objects, hierarchy, isCredentialField));
+  for (const obj of objects) {
+    const whole = obj.subType === OBJECT_SUBTYPE_VALUE;
+    const fields = whole ? obj.fields() : flatSurfaceFields(obj).filter((f) => !stripped.has(f.name));
+    refuseSecretMembers(subject, obj, fields, obj.name, whole, new Set([obj]));
+  }
+}
+
+/** {@link refuseSentSecrets} for one declared operation's `@outputRef`. */
+export function refuseSecretOutput(operation: string, output: MetaObject, root: MetaRoot): void {
+  const subject = `operation "${operation}"`;
+  if (output.subType === OBJECT_SUBTYPE_VALUE) return refuseSentSecrets(subject, [output]);
+  const hierarchy = tphHierarchy(output, root);
+  refuseSentSecrets(subject, sentObjects(output, hierarchy), hierarchy);
+}
+
+function refuseSecretMembers(
+  subject: string,
+  owner: MetaObject,
+  fields: readonly MetaField[],
+  path: string,
+  whole: boolean,
+  seen: Set<MetaObject>,
+): void {
+  for (const f of fields) {
+    // ADR-0039: resolving. `@secret` and `@objectRef` may be inherited via extends.
+    if (whole && f.attr(FIELD_ATTR_SECRET) === true) {
+      throw new CodegenError(
+        `${subject} would send the @secret member "${f.name}" of "${owner.name}" (${path}.${f.name}): ` +
+          "an object inside an answer, or a value object, is sent whole. Move the secret to the entity, " +
+          "as a field of its own, where the generated routes leave it out.",
+      );
+    }
+    if (f.subType !== FIELD_SUBTYPE_OBJECT && f.subType !== FIELD_SUBTYPE_MAP) continue;
+    const target = refTarget(f, FIELD_ATTR_OBJECT_REF);
+    if (!isMetaObject(target) || seen.has(target)) continue;
+    seen.add(target);
+    refuseSecretMembers(subject, target, target.fields(), `${path}.${f.name}`, true, seen);
+  }
+}
+
 /** The names of the fields of `obj` no route writes: denied on any declaration in `hierarchy`. */
 export function writeDeniedFieldNames(obj: MetaObject, hierarchy: readonly MetaObject[] = [obj]): string[] {
   return markedFieldNames([obj], hierarchy, isApiWriteDenied);
@@ -332,8 +404,25 @@ export function paginationMembers(entity: MetaObject, root?: MetaData): string[]
  * so a decimal or value object only a subtype declares is still covered. `root` is the loaded
  * root the setting is read from (`ctx.loadedRoot`). `hierarchy` widens the credential marks to a
  * TPH subtype's base and every subtype, when the mount serves one.
+ *
+ * A route sends what these options describe, so this is also where a row that would carry a
+ * `@secret` inside a value object is refused ({@link refuseSentSecrets}).
  */
 export function decimalColumnsMembers(
+  entity: MetaObject | readonly MetaObject[],
+  root?: MetaData,
+  hierarchy?: readonly MetaObject[],
+): string[] {
+  const objects: readonly MetaObject[] = Array.isArray(entity) ? entity : [entity as MetaObject];
+  if (objects[0] !== undefined) refuseSentSecrets(`"${objects[0].name}"`, objects, hierarchy ?? objects);
+  return wireOptionMembers(objects, root, hierarchy);
+}
+
+/**
+ * {@link decimalColumnsMembers} without the refusal, for a generator that writes a wire mapper but
+ * mounts no route: the `service` index. The transport that sends the rows refuses.
+ */
+export function wireOptionMembers(
   entity: MetaObject | readonly MetaObject[],
   root?: MetaData,
   hierarchy?: readonly MetaObject[],

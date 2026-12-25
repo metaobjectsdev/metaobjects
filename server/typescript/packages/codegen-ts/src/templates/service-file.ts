@@ -19,12 +19,12 @@
 // state, the before hook and the write. Reads open no write transaction and call no hooks. The mechanics are
 // `@metaobjectsdev/runtime-ts/service`; what runs, against which schema and table, is written here.
 
-import { TYPE_FIELD, crudPermission, resolveColumnName, type MetaObject, type TenantScopedClass } from "@metaobjectsdev/metadata";
+import { OBJECT_SUBTYPE_VALUE, TYPE_FIELD, crudPermission, resolveColumnName, type MetaObject, type TenantScopedClass } from "@metaobjectsdev/metadata";
 import { pkInfoOf } from "../pk-resolver.js";
 import { createBodySchema, createTakesNull, hasInsertRefinements } from "./zod-validators.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { withExtIfRelative, type RenderContext } from "../render-context.js";
-import { decimalColumnsMembers, knownFieldsMembers, paginationMembers, restPath, writeDeniedColumnsMembers } from "../api-surface.js";
+import { knownFieldsMembers, paginationMembers, refuseSecretOutput, refuseSentSecrets, restPath, sentRowHiddenNames, wireOptionMembers, writeDeniedColumnsMembers } from "../api-surface.js";
 import { writeDbType } from "../dialect-module.js";
 import { contractObjectPath, contractOperationsPath, contractSpecifier } from "../contract-walk.js";
 import { toPascalCase } from "../naming.js";
@@ -1240,8 +1240,8 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
     const src = sourcesOf(w, e, path, ctx);
     const decimals =
       e.discriminator !== undefined
-        ? decimalColumnsMembers(e.obj, ctx.loadedRoot, e.hierarchy)
-        : decimalColumnsMembers(e.hierarchy.length > 1 ? e.hierarchy : e.obj, ctx.loadedRoot);
+        ? wireOptionMembers(e.obj, ctx.loadedRoot, e.hierarchy)
+        : wireOptionMembers(e.hierarchy.length > 1 ? e.hierarchy : e.obj, ctx.loadedRoot);
     w.blank();
     w.doc(`The wire form (ADR-0019) of a ${e.obj.name} row: what a transport sends.`);
     objectLiteral(w, `export const ${wireMapperName(e.obj.name)} = ${withWire()}(${timestampWire()}(${src.read}), `, decimals, ");");
@@ -1257,7 +1257,7 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
       w.blank();
       w.doc(`The wire form of a row of ${e.obj.name}'s ${r.name}.`);
       const target = w.use(ctx.collectionName(r.target.name), modulesOf(path, r.target, ctx).entity);
-      objectLiteral(w, `export const ${wireMapperName(r.fn)} = ${withWire()}(${timestampWire()}(${target}), `, decimalColumnsMembers(r.targetObjects, ctx.loadedRoot), ");");
+      objectLiteral(w, `export const ${wireMapperName(r.fn)} = ${withWire()}(${timestampWire()}(${target}), `, wireOptionMembers(r.targetObjects, ctx.loadedRoot), ");");
     }
   }
   return w.toString();
@@ -1283,6 +1283,29 @@ function refuseRouteCollisions(routes: readonly MountedRoute[]): void {
     if (prior !== undefined) throw new Error(`service-routes: ${r.what} and ${prior} are both mounted on ${r.method} ${r.path}`);
     seen.set(key, r.what);
   }
+}
+
+/** Refuse the transport when any answer it sends would carry a `@secret` inside a value object. */
+function refuseSecretAnswers(pkg: ServicePackage, ctx: RenderContext): void {
+  for (const e of pkg.entities) {
+    refuseSentSecrets(`"${e.obj.name}"`, e.discriminator !== undefined ? [e.obj] : e.hierarchy, e.hierarchy);
+    for (const r of e.relations) refuseSentSecrets(`"${e.obj.name}.${r.name}"`, r.targetObjects);
+  }
+  for (const op of pkg.operations) if (op.output !== undefined) refuseSecretOutput(op.name, op.output, ctx.loadedRoot);
+}
+
+/**
+ * The wire argument of a declared operation's answer. The target's row goes through the target's
+ * mapper, as the CRUD routes send it. Any other entity or projection answer is the body's own value,
+ * sent as it is but for its credential fields, which are left out of every row.
+ */
+function outputWire(w: TsWriter, op: ServiceOperation, serviceIndex: string, runtime: string, ctx: RenderContext): string {
+  if (outputIsTargetRow(op)) return `, ${w.use(wireMapperName(op.target!.obj.name), serviceIndex)}`;
+  if (op.output === undefined || op.output.subType === OBJECT_SUBTYPE_VALUE) return "";
+  const hidden = sentRowHiddenNames(op.output, ctx.loadedRoot);
+  if (hidden.length === 0) return "";
+  const omit = `${w.use("omitCredentials", runtime)}(${op.many ? "row" : "value"}, [${hidden.map((h) => str(h)).join(", ")}])`;
+  return op.many ? `, (rows) => rows.map((row) => ${omit})` : `, (value) => ${omit}`;
 }
 
 /** Every route a transport of package `pkg` mounts, before the API prefix. */
@@ -1384,6 +1407,7 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
   const routes = serviceRoutesName(pkg.package);
 
   refuseRouteCollisions(transportRoutes(pkg));
+  refuseSecretAnswers(pkg, ctx);
 
   w.doc("What the routes need: the service they call, and who is calling.");
   w.block(`export interface ${type}RoutesOptions<A = unknown> {`, () => {
@@ -1496,7 +1520,7 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
           "await actorOf(req)",
         ];
         const result = `await service.${op.name}(${args.join(", ")})`;
-        const wire = outputIsTargetRow(op) ? `, ${w.use(wireMapperName(op.target!.obj.name), serviceIndex)}` : "";
+        const wire = outputWire(w, op, serviceIndex, runtime, ctx);
         const status = op.output === undefined && op.kind === "command" ? "204" : "200";
         w.line(`${app}.${op.method.toLowerCase()}${generic}(${str(op.path)}, ro, async (req, reply) => ${send}(reply, ${result}, ${status}${wire}));`);
       }
@@ -1532,6 +1556,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
   const at = (p: string) => str(`${prefix}${p}`);
 
   refuseRouteCollisions(transportRoutes(pkg));
+  refuseSecretAnswers(pkg, ctx);
 
   w.doc("What the routes need: the service they call, and who is calling.");
   w.block(`export interface ${type}HonoRoutesOptions<A = unknown> {`, () => {
@@ -1656,7 +1681,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
         "await actorOf(c)",
       ];
       const result = `await service.${op.name}(${args.join(", ")})`;
-      const wire = outputIsTargetRow(op) ? `, ${w.use(wireMapperName(op.target!.obj.name), serviceIndex)}` : "";
+      const wire = outputWire(w, op, serviceIndex, runtime, ctx);
       const status = op.output === undefined && op.kind === "command" ? "204" : "200";
       const head = `app.${op.method.toLowerCase()}(${at(op.path)}, ${guard}(async (c) => `;
       route(op.path, () => {

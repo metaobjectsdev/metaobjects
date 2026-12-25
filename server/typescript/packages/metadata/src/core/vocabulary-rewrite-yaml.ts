@@ -44,13 +44,18 @@ import {
 import type { RewriteChange, RewriteRefusal, RewriteOpts, RewriteResult } from "../vocabulary-rewrite.js";
 import { authoredBaseRefusal } from "../vocabulary-rewrite.js";
 import { FIELD_ATTR_SECRET } from "./field/field-constants.js";
-import { TYPE_FIELD, TYPE_VIEW } from "../shared/base-types.js";
-import { RESERVED_KEY_CHILDREN } from "../shared/structural.js";
-import { VIEW_SUBTYPE_PASSWORD } from "../presentation/view/view-constants.js";
+import { TYPE_FIELD, TYPE_OBJECT } from "../shared/base-types.js";
+import { RESERVED_KEY_CHILDREN, RESERVED_KEY_NAME } from "../shared/structural.js";
+import {
+  VIEW_PASSWORD_KEY,
+  VIEW_PASSWORD_SECRET_SINCE,
+  declaredNodes,
+  secretNotice,
+  type DeclaredNode,
+  type EnclosingObject,
+  type RewriteNotice,
+} from "../credential-rewrite.js";
 
-/** Release that introduced `@secret` on `field.*` and began advising `WARN_CREDENTIAL_BY_VIEW`. */
-const VIEW_PASSWORD_SECRET_SINCE = "1.4.0";
-const VIEW_PASSWORD_KEY = `${TYPE_VIEW}.${VIEW_SUBTYPE_PASSWORD}`;
 /** A YAML field type key, optionally carrying the `[]` array sugar (`field.string[]`). */
 const FIELD_TYPE_KEY = new RegExp(`^${TYPE_FIELD}\\.[A-Za-z0-9_*]+(?:\\[\\])?$`);
 
@@ -195,7 +200,11 @@ interface NodeBody {
  * value of a `children:` pair, so it is reached by recursion and never mistaken for a
  * sibling.
  */
-function eachNodeBody(node: unknown, visit: (typeKey: string, body: NodeBody) => void): void {
+function eachNodeBody(
+  node: unknown,
+  visit: (typeKey: string, body: NodeBody, owner: EnclosingObject | undefined) => void,
+  owner?: EnclosingObject,
+): void {
   if (isMap(node)) {
     for (const pair of node.items) {
       const k = keyText(pair.key);
@@ -203,14 +212,35 @@ function eachNodeBody(node: unknown, visit: (typeKey: string, body: NodeBody) =>
         visit(k.endsWith("[]") ? k.slice(0, -2) : k, {
           items: pair.value.items as Pair[],
           flow: pair.value.flow === true,
-        });
+        }, owner);
       }
-      if (pair.value != null) eachNodeBody(pair.value, visit);
+      const inner = k?.startsWith(`${TYPE_OBJECT}.`) && isMap(pair.value)
+        ? { typeKey: k, name: ownName(pair.value.items as Pair[]) }
+        : owner;
+      if (pair.value != null) eachNodeBody(pair.value, visit, inner);
     }
     return;
   }
   if (isSeq(node)) {
-    for (const item of node.items) eachNodeBody(item as Node, visit);
+    for (const item of node.items) eachNodeBody(item as Node, visit, owner);
+  }
+}
+
+/** The node's own `name`, or "" when it declares none. */
+function ownName(items: readonly Pair[]): string {
+  const value = items.find((p) => keyText(p.key) === RESERVED_KEY_NAME)?.value;
+  return keyText(value) ?? "";
+}
+
+/** What one raw YAML document declares; nothing when it does not parse. */
+export function yamlDeclaredNodes(source: string): DeclaredNode[] {
+  const doc = parseDocument(source);
+  if (doc.errors.length > 0) return [];
+  try {
+    return declaredNodes(doc.toJS());
+  } catch {
+    // An alias that names no anchor is only found here; `meta verify` owns reporting it.
+    return [];
   }
 }
 
@@ -247,6 +277,7 @@ function suppliesText(pair: Pair): boolean {
 export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): YamlRewriteResult {
   const changes: RewriteChange[] = [];
   const refusals: RewriteRefusal[] = [];
+  const notices: RewriteNotice[] = [];
   const edits: { start: number; end: number; text: string }[] = [];
 
   const lineCounter = new LineCounter();
@@ -255,7 +286,7 @@ export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): Yam
   // correct: `meta verify` owns malformed YAML, and guessing at spans in a broken file is
   // how a fixer corrupts one.
   if (doc.errors.length > 0 || doc.contents == null) {
-    return { text: source, changes, refusals, unparseable: true };
+    return { text: source, changes, refusals, notices, unparseable: true };
   }
 
   const lineOf = (offset: number): number => lineCounter.linePos(offset).line;
@@ -274,7 +305,7 @@ export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): Yam
   // IT SEES ONLY THIS NODE'S OWN KEYS. A node declaring `expr` while INHERITING `fields`
   // through `extends` contradicts itself in the loaded model and not on the page; no
   // raw-document rewriter can resolve a super-reference, so that stays the loader's refusal.
-  eachNodeBody(doc.contents, (typeKey, body) => {
+  eachNodeBody(doc.contents, (typeKey, body, owner) => {
     for (const c of ATTR_CONTRADICTIONS) {
       if (opts.maxVersion !== undefined && !atOrBefore(c.since, opts.maxVersion)) continue;
       if (!contradictionScopeMatches(c, typeKey)) continue;
@@ -320,7 +351,12 @@ export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): Yam
           }
         }
         const childrenSpan = viewPasswordOffset !== undefined ? pairSpan(childrenPair) : undefined;
-        if (viewPasswordOffset !== undefined && childrenSpan !== undefined) {
+        const notice = viewPasswordOffset !== undefined
+          ? secretNotice(ownName(body.items), owner, opts.valueObjectParts)
+          : undefined;
+        if (viewPasswordOffset !== undefined && notice !== undefined) {
+          notices.push({ ...notice, line: lineOf(viewPasswordOffset) });
+        } else if (viewPasswordOffset !== undefined && childrenSpan !== undefined) {
           let insertText: string;
           if (body.flow) {
             insertText = `${FIELD_ATTR_SECRET}: true, `;
@@ -433,5 +469,5 @@ export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): Yam
   let text = source;
   for (const e of edits) text = text.slice(0, e.start) + e.text + text.slice(e.end);
 
-  return { text, changes, refusals, unparseable: false };
+  return { text, changes, refusals, notices, unparseable: false };
 }

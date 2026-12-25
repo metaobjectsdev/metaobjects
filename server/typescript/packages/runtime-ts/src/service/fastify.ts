@@ -9,6 +9,7 @@ import { refusedWriteBody, type RefusedWriteResource } from "./refused-write.js"
 import { EXPORT_CONTENT_TYPES, exportContentDisposition, renderExport, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
 
 export { withContractErrorHandler } from "../drizzle-fastify/route-error-handler.js";
+export { omitCredentials } from "../wire-format.js";
 export { parseListQueryString, rawQueryOf } from "../drizzle-fastify/list-query.js";
 export { listQueryBeside, queryInput, type QueryMemberKind } from "./query-input.js";
 

@@ -15,6 +15,8 @@
 //     base declaration is reported once, never repeated on every subtype that inherits it.
 //   - Checking whether a field declares `view.password` uses `ownChildren()` for the same
 //     reason (an inherited `view.password` is reported once on the base field).
+//   - A value object's member is the exception: it is asked with the RESOLVING `children()`,
+//     because the value is sent from that member however it got the view.
 //   - Checking `@secret` uses the RESOLVING `attr()`, so a field that inherits `@secret: true`
 //     via `extends` and adds `view.password` is clean.
 
@@ -23,6 +25,7 @@ import { TYPE_FIELD, TYPE_OBJECT, TYPE_VIEW } from "../../shared/base-types.js";
 import type { MetaData } from "../../shared/meta-data.js";
 import type { MetaRoot } from "../../shared/meta-root.js";
 import { VIEW_SUBTYPE_PASSWORD } from "../../presentation/view/view-constants.js";
+import { OBJECT_SUBTYPE_VALUE } from "../object/object-constants.js";
 import { FIELD_ATTR_SECRET } from "./field-constants.js";
 import { isOwnTopLevel } from "../systems/systems-rules.js";
 
@@ -36,6 +39,25 @@ function ownsPasswordView(field: MetaData): boolean {
   // ADR-0039 sanctioned own: report the declaration once, on the field that declares
   // `view.password`, rather than repeating it on every extending field or subtype.
   return field.ownChildren().some((c) => c.type === TYPE_VIEW && c.subType === VIEW_SUBTYPE_PASSWORD);
+}
+
+/**
+ * A value object's member: the same marker hides nothing there, because a value object is sent
+ * whole. `meta upgrade` does not add `@secret` to it, so this message never suggests that.
+ */
+function checkValueObjectMember(object: MetaData, field: MetaData, out: ModelRuleFinding[]): void {
+  // ADR-0039: resolving — a `view.password` the member takes through `extends` misleads the same way.
+  if (!field.children().some((c) => c.type === TYPE_VIEW && c.subType === VIEW_SUBTYPE_PASSWORD)) return;
+  if (field.attr(FIELD_ATTR_SECRET) === true) return;
+  out.push({
+    severity: "warn",
+    code: WARN_CREDENTIAL_BY_VIEW,
+    node: field,
+    message:
+      `field "${field.name}" of value object "${object.name}" uses view.password, but its value IS sent: ` +
+      "a value object goes into an answer whole, and view.password only masks the form input. " +
+      "Move the secret to the entity, as a field of its own, and mark it @secret: true.",
+  });
 }
 
 function checkField(field: MetaData, out: ModelRuleFinding[]): void {
@@ -66,7 +88,9 @@ export const credentialByViewRule: ModelRule = {
         checkField(top, out);
       } else if (top.type === TYPE_OBJECT) {
         for (const child of top.ownChildren()) {
-          if (child.type === TYPE_FIELD) checkField(child, out);
+          if (child.type !== TYPE_FIELD) continue;
+          if (top.subType === OBJECT_SUBTYPE_VALUE) checkValueObjectMember(top, child, out);
+          else checkField(child, out);
         }
       }
     }

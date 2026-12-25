@@ -18,4 +18,4 @@
 // `bun install` and never builds. `./library` shipped that way and took the lane down;
 // this one had not been imported from anywhere `scripts/` typechecks, so it was latent.
 // `cli/test/subpath-resolves-under-scripts-paths.test.ts` now gates the class.
-export { rewriteYamlDocument, type YamlRewriteResult } from "./core/vocabulary-rewrite-yaml.js";
+export { rewriteYamlDocument, yamlDeclaredNodes, type YamlRewriteResult } from "./core/vocabulary-rewrite-yaml.js";

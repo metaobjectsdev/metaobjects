@@ -247,4 +247,39 @@ describe("meta upgrade", () => {
     expect(after.errors).toEqual([]);
     expect([...credentialByViewRule.check(after.root)]).toEqual([]);
   });
+
+  test("reports a view.password that a value object carries and leaves it alone, across files and in both formats", async () => {
+    const grant = [
+      "metadata:",
+      "  package: acme::auth",
+      "  children:",
+      "    - object.value:",
+      "        name: Grant",
+      "        children:",
+      "          - field.string: { name: apiKey, children: [{ view.password: {} }] }",
+      "          - field.string: { name: refresh, extends: acme::auth::tokenBase }",
+      "",
+    ].join("\n");
+    const root = await yamlProject(grant);
+    const jsonFile = join(root, "metaobjects", "meta.shared.json");
+    const shared = JSON.stringify({ "metadata.root": { package: "acme::auth", children: [
+      { "field.string": { name: "tokenBase", extends: "tokenRoot", children: [{ "view.password": {} }] } },
+      { "field.string": { name: "tokenRoot", children: [{ "view.password": {} }] } },
+      { "object.value": { name: "Session", children: [{ "field.string": { name: "key", children: [{ "view.password": {} }] } }] } },
+      { "object.entity": { name: "Account", children: [{ "field.string": { name: "apiKey", children: [{ "view.password": {} }] } }] } },
+    ] } }, null, 2);
+    await writeFile(jsonFile, shared, "utf8");
+
+    const { code, out } = await run([root, "--apply"], root);
+    expect(code).toBe(0);
+    for (const subject of ["Grant.apiKey", "Session.key", "tokenBase", "tokenRoot"]) {
+      expect(out).toContain(`${subject} — left as it is: `);
+    }
+    expect(out).toContain("Move the secret to the entity, as a field of its own, and mark it @secret: true.");
+    expect(await readFile(join(root, "metaobjects", "meta0.yaml"), "utf8")).toBe(grant);
+    // Only the entity's own field is marked.
+    const after = await readFile(jsonFile, "utf8");
+    expect(after.match(/"@secret"/g)).toHaveLength(1);
+    expect(after.indexOf('"@secret"')).toBeGreaterThan(after.indexOf('"Account"'));
+  });
 });
