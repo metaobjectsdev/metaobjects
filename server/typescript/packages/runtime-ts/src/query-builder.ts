@@ -100,7 +100,7 @@ function listFieldNames(entity: MetaData): string[] {
 }
 
 /** Non-derived field names stored on the write table (excludes `origin.*` view-only fields). */
-function listWritableFieldNames(entity: MetaData): string[] {
+export function listWritableFieldNames(entity: MetaData): string[] {
   const out: string[] = [];
   for (const child of entity.children()) {
     if (child.type !== TYPE_FIELD) continue;
@@ -344,10 +344,11 @@ export function buildCountSpec(
 }
 
 /** Drop ONLY declared derived (`origin.*`) fields from a write payload; unknown keys stay so `rowToColumns` rejects them. */
-function stripDerivedFields(entity: MetaData, data: Row): Row {
+export function stripDerivedFields(entity: MetaData, data: Row): Row {
   const derived = new Set(
     entity.children()
-      .filter((c) => c.type === TYPE_FIELD && c.children().some((g) => g.type === TYPE_ORIGIN))
+      // ADR-0039 own (category 4): origin.* never inherits (ADR-0029).
+      .filter((c) => c.type === TYPE_FIELD && c.ownChildren().some((g) => g.type === TYPE_ORIGIN))
       .map((c) => c.name),
   );
   if (derived.size === 0) return data;

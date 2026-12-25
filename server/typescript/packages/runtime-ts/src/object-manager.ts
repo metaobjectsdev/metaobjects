@@ -14,6 +14,7 @@ import type {
 import {
   buildSelectSpec, buildCountSpec, buildInsertSpec, buildUpdateSpec, buildDeleteSpec, buildGuardedUpdateSpec,
   resolvePkFields, compileFilter, primaryKeyColumns, tableTarget, hasOwnReadView,
+  listWritableFieldNames, stripDerivedFields,
   type Filter, type QueryOpts, type DiscriminatorScope, type TransitionGuard,
 } from "./query-builder.js";
 import { tphSubtypeOf, type TphSubtype } from "./tph.js";
@@ -214,15 +215,7 @@ export class ObjectManager {
     const coerced = coerceRowOnWrite(entity, merged, driver.dialect);
     const spec = buildInsertSpec(entity, coerced, this.columnNamingStrategy);
     const dbRow = await driver.insert(spec);
-    const created = this.toJsRow(entity, dbRow);
-    if (hasOwnReadView(entity)) {
-      const pkFields = resolvePkFields(entity);
-      if (pkFields.length === 1 && created[pkFields[0]!] !== undefined) {
-        const throughView = await this.findById(entityName, created[pkFields[0]!], { tx: driver });
-        if (throughView !== null) return throughView;
-      }
-    }
-    return created;
+    return this.throughReadView(entity, this.toJsRow(entity, dbRow), driver);
   }
 
   async update(entityName: string, id: unknown, data: Row, opts: WriteOpts = {}): Promise<Row | null> {
@@ -254,12 +247,7 @@ export class ObjectManager {
       if (mode === "throw") throw new NotFoundError(`${entityName} ${String(id)} not found`, { entity: entityName, id });
       return null;
     }
-    const updated = this.toJsRow(entity, dbRow);
-    if (hasOwnReadView(entity)) {
-      const throughView = await this.findById(entityName, id, { tx: driver });
-      if (throughView !== null) return throughView;
-    }
-    return updated;
+    return this.throughReadView(entity, this.toJsRow(entity, dbRow), driver);
   }
 
   /**
@@ -303,7 +291,7 @@ export class ObjectManager {
       entity, coerced, this.coerceIdArg(entity, id), guard, this.columnNamingStrategy, this.tphScope(entity), driver.dialect,
     );
     const dbRow = await driver.update(spec);
-    return dbRow === null ? null : this.toJsRow(entity, dbRow);
+    return dbRow === null ? null : this.throughReadView(entity, this.toJsRow(entity, dbRow), driver);
   }
 
   async delete(entityName: string, id: unknown, opts: WriteOpts = {}): Promise<boolean> {
@@ -340,7 +328,7 @@ export class ObjectManager {
     const spec: InsertManySpec = {
       ...tableTarget(entity),
       rows: validatedRows.map((r) => this.toDbRow(entity, coerceRowOnWrite(entity, r, driver.dialect))),
-      returning: this.allDbColumns(entity),
+      returning: listWritableFieldNames(entity).map((f) => this.nameMap(entity).jsToDb.get(f)!),
       key: primaryKeyColumns(entity, this.columnNamingStrategy),
     };
     // Wrap the batch in a transaction so a driver-level constraint failure on row N
@@ -348,7 +336,9 @@ export class ObjectManager {
     const dbRows = opts.tx
       ? await driver.insertMany(spec)
       : await driver.transaction((tx) => tx.insertMany(spec));
-    return dbRows.map((r) => this.toJsRow(entity, r));
+    const created: Row[] = [];
+    for (const r of dbRows) created.push(await this.throughReadView(entity, this.toJsRow(entity, r), driver));
+    return created;
   }
 
   async updateMany(entityName: string, filter: Filter, partial: Row, opts: WriteOpts = {}): Promise<number> {
@@ -511,15 +501,20 @@ export class ObjectManager {
 
   private toDbRow(entity: MetaData, jsRow: Row): Row {
     const { jsToDb } = this.nameMap(entity);
+    const writable = stripDerivedFields(entity, jsRow);
     const out: Row = {};
     for (const [jsName, dbCol] of jsToDb) {
-      if (jsName in jsRow) out[dbCol] = jsRow[jsName];
+      if (jsName in writable) out[dbCol] = writable[jsName];
     }
     return out;
   }
 
-  private allDbColumns(entity: MetaData): string[] {
-    return [...this.nameMap(entity).jsToDb.values()];
+  /** A written row as a read answers it: through the entity's own read view when it has one. */
+  private async throughReadView(entity: MetaData, written: Row, driver: PersistenceDriver): Promise<Row> {
+    if (!hasOwnReadView(entity)) return written;
+    const pkFields = resolvePkFields(entity);
+    if (pkFields.length !== 1 || written[pkFields[0]!] === undefined) return written;
+    return (await this.findById(entity.name, written[pkFields[0]!], { tx: driver })) ?? written;
   }
 
   private applyViewRestriction(entity: MetaData, data: Row, viewName: string | undefined): Row {

@@ -3,6 +3,7 @@
 // shared `guarded/row-check` corpus gates the answers; here is what no request can tell apart.
 
 import { describe, expect, test } from "bun:test";
+import ts from "typescript";
 import { InMemoryStringSource, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
 import { librarySources } from "@metaobjectsdev/metadata/library";
 import { contractTypes, entityFile, iamPolicyFile, routesFile, routesFileHono, securityTests, serviceFile } from "../src/generators/index.js";
@@ -203,6 +204,16 @@ describe("the generated service with api.rowCheck on", () => {
     inOrder(files.updateCard!, "loadForWrite(", "notFound();", "readThroughView(tx, cardView", 'checkPermission(deps.policy, "acme.Card.update", opts.actor, current, data, tx)');
     inOrder(files.deleteCard!, "loadForWrite(", "notFound();", "readThroughView(tx, cardView", 'checkPermission(deps.policy, "acme.Card.delete", opts.actor, current, undefined, tx)');
     inOrder(files.fileCard!, "loadForWrite(", "notFound();", "readThroughView(tx, cardView", 'checkPermission(deps.policy, "acme.Card.file", opts.actor, current, undefined, tx)');
+
+    const input = { "object.value": { name: "PeekInput", children: [{ "field.long": { name: "cardId", extends: "Card.id" } }] } };
+    const api = { "api.operational": { name: "Cards", children: [{ "operation.query": { name: "peekCard", "@inputRef": "PeekInput", "@outputRef": "Card" } }] } };
+    const { peekCard } = await generate(await load({ children: [...extended, input, api], rowCheck: "on" }), entityFile(), serviceFile());
+    const source = ts.createSourceFile("peekCard.ts", peekCard!, ts.ScriptTarget.ES2022, true);
+    const host = ts.createCompilerHost({});
+    host.getSourceFile = (name) => (name === "peekCard.ts" ? source : undefined);
+    const program = ts.createProgram(["peekCard.ts"], { noUnusedLocals: true, noLib: true, noResolve: true }, host);
+    const unused = program.getSemanticDiagnostics(source).filter((d) => d.code === 6133 || d.code === 6192 || d.code === 6196);
+    expect(unused.map((d) => ts.flattenDiagnosticMessageText(d.messageText, " "))).toEqual([]);
   });
 });
 

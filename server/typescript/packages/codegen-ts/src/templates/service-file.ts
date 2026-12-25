@@ -931,9 +931,12 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
   // The target's table and row type, imported only by an operation that reads or answers its row.
   const usesRow = op.keyed || outputIsTargetRow(op);
   const command = op.kind === "command";
-  const addressed = target === undefined || !usesRow ? undefined : addressedOf(w, target, path, ctx, runtime);
+  const rowCheck = pkg.rowCheck && op.keyed && op.permission !== undefined;
+  // A row-checked query of an extended object reads its view alone, so it names no table.
+  const viewQuery = !command && rowCheck && target?.readView === true;
+  const addressed = target === undefined || !usesRow || viewQuery ? undefined : addressedOf(w, target, path, ctx, runtime);
   const table = addressed?.table;
-  const row = addressed === undefined ? undefined : w.useType(target!.obj.name, modulesOf(path, target!.obj, ctx).contract);
+  const row = target === undefined || !usesRow ? undefined : w.useType(target.obj.name, modulesOf(path, target.obj, ctx).contract);
   // Every declared operation of a project with `tenancy` receives the tenant. One whose target's rows
   // carry one needs it; any other may run without, as the operation that creates a tenant does.
   const hasTenant = pkg.tenantId !== undefined;
@@ -942,7 +945,6 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
   const builtIns = command && keyedTenant !== undefined && readsBuiltIns(keyedTenant);
   // A keyed operation with a tenant or the row check asks the permission point before the row is
   // read; the row check asks again with the row and the input (ADR-0073 §3).
-  const rowCheck = pkg.rowCheck && op.keyed && op.permission !== undefined;
   const gateFirst = (hasTenant && op.keyed) || rowCheck;
   const emitPermission = (rowArg: string, valuesArg: string) => {
     if (op.permission === undefined) w.line("// @public: the policy is not asked.");
@@ -999,7 +1001,8 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
           ? w.use(`${lowerFirst(target.obj.name)}View`, modulesOf(path, target.obj, ctx).entity)
           : undefined;
         if (builtIns) w.line(`const readable = ${addressed!.cond("read")};`);
-        w.line(`const cond = ${addressed!.cond(command ? "write" : "read")};`);
+        const cond = viewQuery ? addressedCond(w, target!, readView!, readView!, runtime, "read") : addressed!.cond(command ? "write" : "read");
+        w.line(`const cond = ${cond};`);
         if (readView !== undefined && command) {
           w.line(`const locked = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
           w.line(`if (locked === undefined) ${w.use("notFound", runtime)}();`);
@@ -1009,7 +1012,7 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         } else {
           const load = command
             ? `await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})`
-            : `await ${w.use("readOne", runtime)}(tx, ${readView ?? table}, ${readView !== undefined ? addressedCond(w, target!, readView, readView, runtime, "read") : "cond"})`;
+            : `await ${w.use("readOne", runtime)}(tx, ${readView ?? table}, cond)`;
           w.line(`const current = (${load}) as ${row} | undefined;`);
           w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
           if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(keyedTenant!.ownerField)});`);
