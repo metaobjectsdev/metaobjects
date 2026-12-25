@@ -1,49 +1,63 @@
-// Selecting a field's view by the SURFACE that renders it (#356).
+// Selecting a field's view by the SURFACE that renders it (#356), plus helpers for
+// application-owned `view.<name>` subtypes and their `draw` coverage across the three
+// surfaces `form`, `grid`, and `record`.
 //
-// A field may legally declare more than one `view.*` child and every one of them
-// survives the load, so an emitter reading `field.views()[0]` let DECLARATION
-// ORDER decide its output — and because several emitters read that same list,
-// one declaration drove three unrelated surfaces at once. Declaring a
-// `view.text` so a grid cell rendered as text silently degraded the generated
-// FORM to an `<input>`, and swapping two lines of JSON with no semantic change
-// flipped the form's `<select>` back. That is not a modelling mistake; it is the
-// only possible outcome when one declaration serves three readers.
+// View selection rules:
 //
-// The selector is the view's `name` — a reserved structural key already legal on
-// every node — so this needs no new attribute, no provider and no
-// `metamodelVersion` move (ADR-0037 step 0: the vocabulary existed, only the
-// read was wrong). The same shape as #353's resolution.
+//   1. A field declaring ZERO or ONE view keeps its exact existing behaviour: that view
+//      applies to every surface, whatever it is named (or unnamed).
 //
-// Two rules, and the second is the load-bearing one:
+//   2. A field declaring SEVERAL views selects the one named for `context` ("form",
+//      "grid", "record", or a custom generator's surface name) independent of declaration
+//      order (#356).
 //
-//   1. A field declaring ONE view keeps its exact current behaviour: that view
-//      applies to every surface, whatever it is named (or unnamed). Existing
-//      models are untouched by construction — a `name` is how a view is
-//      ADDRESSED by `extends` (ADR-0029 `Customer.priceCents.display`), and
-//      re-reading those names as surface names would break addressing.
-//
-//   2. A field declaring SEVERAL views must name one for the surface being
-//      rendered. No match is a hard error, not a fallback: falling back to
-//      `views()[0]` reinstates the positional read for exactly the multi-view
-//      case this exists to fix, and falling back to the inferred default turns a
-//      `name` typo ("forms") into a silently degraded control. A field cannot
-//      declare two views with the SAME name — the loader merges same-(type,
-//      name) siblings into one node — so a match is never ambiguous.
+//   3. When a field declares SEVERAL views and none is named for `context`:
+//      - If EVERY view carries an explicit name (e.g. `plain` and `link` on `Tracked.id`,
+//        screens design §3.1/§3.2), the first declared view is the field's default view.
+//      - If ANY view is unnamed, the declaration is ambiguous and throws `CodegenError`.
 
-import type { MetaField, MetaView } from "@metaobjectsdev/metadata";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { VIEW_SUBTYPES, type MetaField, type MetaObject, type MetaView } from "@metaobjectsdev/metadata";
 import { CodegenError } from "./errors.js";
+import { flatSurfaceFields } from "./flattened.js";
+import type { GenContext } from "./generator.js";
 
-/**
- * The surface a generated artifact renders, and therefore the `name` its
- * emitter looks for among a field's views.
- *
- * These are the only two surfaces the packaged generators render. An owned
- * generator (FR-040) targeting a third may pass its own name — `viewForContext`
- * takes any string — but it then owns telling its authors what to name.
- */
+/** The form surface (generated `<Entity>.form.tsx` and `<Entity>` field descriptors). */
 export const VIEW_CONTEXT_FORM = "form";
-/** Both grid tiers (TanStack and Angular) render the same surface, so both ask for this. */
+/** The grid surface (generated `<Entity>.columns.tsx` and Angular grids). */
 export const VIEW_CONTEXT_GRID = "grid";
+/** The record surface (generated `<Entity>.record.tsx`). */
+export const VIEW_CONTEXT_RECORD = "record";
+
+export type ScreenSurface = typeof VIEW_CONTEXT_FORM | typeof VIEW_CONTEXT_GRID | typeof VIEW_CONTEXT_RECORD;
+
+const BUILTIN_VIEW_SUBTYPES: ReadonlySet<string> = new Set<string>(VIEW_SUBTYPES);
+
+/** True when `subType` is an application-owned `view.<name>` (not a core built-in subtype). */
+export function isAppOwnedView(subType: string): boolean {
+  return subType.length > 0 && !BUILTIN_VIEW_SUBTYPES.has(subType);
+}
+
+/** Sorted, deduplicated app-owned `view.<name>` subtypes declared on any field of `entity`. */
+export function entityAppOwnedViews(entity: MetaObject): string[] {
+  const names = new Set<string>();
+  for (const field of flatSurfaceFields(entity)) {
+    for (const view of field.views()) {
+      if (isAppOwnedView(view.subType)) names.add(view.subType);
+    }
+  }
+  return [...names].sort();
+}
+
+/** Sorted, deduplicated app-owned `view.<name>` subtypes declared on any field across `entities`. */
+export function modelAppOwnedViews(entities: readonly MetaObject[]): string[] {
+  const names = new Set<string>();
+  for (const entity of entities) {
+    for (const name of entityAppOwnedViews(entity)) names.add(name);
+  }
+  return [...names].sort();
+}
 
 /** Render `view.dropdown name="form"` / `view.text (no name)` for a diagnostic. */
 function describe(view: MetaView): string {
@@ -65,24 +79,292 @@ function fieldPath(field: MetaField): string {
  * Uses the RESOLVING accessor (ADR-0039): a view inherited through `extends` is
  * as much the field's view as one declared on it.
  *
- * @throws CodegenError when the field declares several views and none is named
- *   for `context`. The remedy is in the message: name one of them.
+ * @throws CodegenError when the field declares several views, none is named for
+ *   `context`, and at least one view is unnamed (ambiguous declaration).
  */
 export function viewForContext(field: MetaField, context: string): MetaView | undefined {
   const declared = field.views();
-  // One view (or none) is unambiguous: it applies to every surface, exactly as
-  // it did before this selector existed.
+  // One view (or none) is unambiguous: it applies to every surface.
   if (declared.length <= 1) return declared[0];
 
   const match = declared.find((v) => v.name === context);
   if (match !== undefined) return match;
 
+  // Screens design §3.1/§3.2: when every view has an explicit name (such as `plain`
+  // and `link` on an abstract `Tracked` base's `id`), the first declared view is the
+  // field's default view.
+  if (declared.every((v) => v.name.length > 0)) return declared[0];
+
   throw new CodegenError(
     `Field "${fieldPath(field)}" declares ${declared.length} views ` +
       `(${declared.map(describe).join(", ")}) and none is named "${context}", so codegen ` +
       `cannot tell which one renders the ${context}. Name one of them "${context}" — a ` +
-      `view's \`name\` selects the surface it renders ("${VIEW_CONTEXT_FORM}" or ` +
-      `"${VIEW_CONTEXT_GRID}"). A field declaring a SINGLE view needs no name: that view ` +
-      `applies to every surface.`,
+      `view's \`name\` selects the surface it renders ("${VIEW_CONTEXT_FORM}", ` +
+      `"${VIEW_CONTEXT_GRID}" or "${VIEW_CONTEXT_RECORD}"). A field declaring a SINGLE view ` +
+      `needs no name: that view applies to every surface.`,
   );
+}
+
+// ---------------------------------------------------------------------------
+// Static inspection of a local `screens` file's `draw: { ... }` literal so
+// generators can warn ONCE per app-owned view whose surface has no drawing.
+// ---------------------------------------------------------------------------
+
+type DrawCoverage =
+  | { readonly kind: "literal"; readonly surfacesByKey: ReadonlyMap<string, ReadonlySet<ScreenSurface>> }
+  | { readonly kind: "dynamic" }
+  | { readonly kind: "missing" };
+
+const ALL_SURFACES: ReadonlySet<ScreenSurface> = new Set([
+  VIEW_CONTEXT_FORM,
+  VIEW_CONTEXT_GRID,
+  VIEW_CONTEXT_RECORD,
+]);
+
+function resolveScreensFile(
+  ctx: Pick<GenContext, "config" | "projectRoot" | "inputRoot" | "renderContext">,
+  spec: string,
+): string | undefined {
+  if (!spec.startsWith("./") && !spec.startsWith("../")) return undefined;
+  const rawOutDir = ctx.renderContext?.selfTarget.outDir ?? ctx.config.outDir;
+  const root = ctx.inputRoot ?? ctx.projectRoot;
+  const absOutDir = root !== undefined ? resolve(root, rawOutDir) : resolve(rawOutDir);
+  const base = resolve(absOutDir, spec);
+  const candidates = /\.[jt]sx?$/.test(base)
+    ? [base]
+    : [`${base}.tsx`, `${base}.ts`, `${base}.jsx`, `${base}.js`, base];
+  return candidates.find((p) => existsSync(p));
+}
+
+interface Token {
+  readonly kind: "ident" | "string" | "punct";
+  readonly value: string;
+}
+
+/** Lightweight JS/TS tokenizer that skips comments and string bodies cleanly. */
+function tokenizeSource(src: string): Token[] {
+  const out: Token[] = [];
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const code = src.charCodeAt(i);
+    if (code === 32 || code === 9 || code === 13 || code === 10) {
+      i += 1;
+      continue;
+    }
+    const ch = src[i]!;
+    if (ch === "/" && src[i + 1] === "/") {
+      i += 2;
+      while (i < n && src.charCodeAt(i) !== 10) i += 1;
+      continue;
+    }
+    if (ch === "/" && src[i + 1] === "*") {
+      i += 2;
+      while (i < n && !(src[i] === "*" && src[i + 1] === "/")) i += 1;
+      i += 2;
+      continue;
+    }
+    if (ch === "\"" || ch === "'" || ch === "`") {
+      const quote = ch;
+      let val = "";
+      i += 1;
+      while (i < n && src[i] !== quote) {
+        if (src[i] === "\\" && i + 1 < n) {
+          val += src[i + 1]!;
+          i += 2;
+          continue;
+        }
+        val += src[i]!;
+        i += 1;
+      }
+      i += 1;
+      out.push({ kind: "string", value: val });
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let end = i + 1;
+      while (end < n && /[A-Za-z0-9_$]/.test(src[end]!)) end += 1;
+      out.push({ kind: "ident", value: src.slice(i, end) });
+      i = end;
+      continue;
+    }
+    out.push({ kind: "punct", value: ch });
+    i += 1;
+  }
+  return out;
+}
+
+/** Find matching closing brace index for `tokens[openIdx]` (`{`), or `-1`. */
+function matchingClose(tokens: readonly Token[], openIdx: number, open = "{", close = "}"): number {
+  let depth = 0;
+  for (let i = openIdx; i < tokens.length; i += 1) {
+    const t = tokens[i]!;
+    if (t.kind === "punct" && t.value === open) depth += 1;
+    else if (t.kind === "punct" && t.value === close) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** Parse top-level `key: value` ranges inside `{ ... }` (indices between open and close). */
+function parseObjectEntries(
+  tokens: readonly Token[],
+  openIdx: number,
+  closeIdx: number,
+): Array<{ key: string; valueStart: number; valueEnd: number }> {
+  const entries: Array<{ key: string; valueStart: number; valueEnd: number }> = [];
+  let i = openIdx + 1;
+  while (i < closeIdx) {
+    const t = tokens[i]!;
+    if (t.kind === "punct" && t.value === ",") {
+      i += 1;
+      continue;
+    }
+    if (t.kind !== "ident" && t.kind !== "string") {
+      // Skip spread or unexpected token to next top-level comma.
+      i = skipToTopLevelComma(tokens, i, closeIdx) + 1;
+      continue;
+    }
+    const key = t.value;
+    const next = tokens[i + 1];
+    if (next !== undefined && next.kind === "punct" && next.value === ":") {
+      const valueStart = i + 2;
+      const valueEnd = skipToTopLevelComma(tokens, valueStart, closeIdx);
+      entries.push({ key, valueStart, valueEnd });
+      i = valueEnd + 1;
+    } else if (next !== undefined && next.kind === "punct" && (next.value === "," || next.value === "}")) {
+      // Shorthand property `{ badge }` — treat as a non-object value (covers all surfaces).
+      entries.push({ key, valueStart: i, valueEnd: i + 1 });
+      i += 1;
+    } else {
+      i = skipToTopLevelComma(tokens, i, closeIdx) + 1;
+    }
+  }
+  return entries;
+}
+
+function skipToTopLevelComma(tokens: readonly Token[], start: number, limit: number): number {
+  let curly = 0;
+  let paren = 0;
+  let bracket = 0;
+  for (let i = start; i < limit; i += 1) {
+    const t = tokens[i]!;
+    if (t.kind !== "punct") continue;
+    if (t.value === "{") curly += 1;
+    else if (t.value === "}") curly -= 1;
+    else if (t.value === "(") paren += 1;
+    else if (t.value === ")") paren -= 1;
+    else if (t.value === "[") bracket += 1;
+    else if (t.value === "]") bracket -= 1;
+    else if (t.value === "," && curly === 0 && paren === 0 && bracket === 0) return i;
+  }
+  return limit;
+}
+
+/** Inspect `draw: { ... }` inside a local `screens.ts` / `screens.tsx` source file. */
+export function inspectScreensDrawCoverage(source: string): DrawCoverage {
+  const tokens = tokenizeSource(source);
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i]!;
+    if (t.kind !== "ident" || t.value !== "defineScreens") continue;
+    // Skip optional type arguments `<...>` before `(`.
+    let j = i + 1;
+    if (tokens[j]?.kind === "punct" && tokens[j]?.value === "<") {
+      let angle = 0;
+      while (j < tokens.length) {
+        if (tokens[j]!.kind === "punct" && tokens[j]!.value === "<") angle += 1;
+        else if (tokens[j]!.kind === "punct" && tokens[j]!.value === ">") {
+          angle -= 1;
+          if (angle === 0) {
+            j += 1;
+            break;
+          }
+        }
+        j += 1;
+      }
+    }
+    if (tokens[j]?.kind !== "punct" || tokens[j]?.value !== "(") continue;
+    const argStart = j + 1;
+    if (tokens[argStart]?.kind !== "punct" || tokens[argStart]?.value !== "{") {
+      return { kind: "dynamic" };
+    }
+    const configClose = matchingClose(tokens, argStart);
+    if (configClose === -1) return { kind: "dynamic" };
+    const configEntries = parseObjectEntries(tokens, argStart, configClose);
+    const drawEntry = configEntries.find((e) => e.key === "draw");
+    if (drawEntry === undefined) return { kind: "missing" };
+    const firstVal = tokens[drawEntry.valueStart];
+    if (firstVal?.kind !== "punct" || firstVal.value !== "{") {
+      return { kind: "dynamic" };
+    }
+    const drawClose = matchingClose(tokens, drawEntry.valueStart);
+    if (drawClose === -1) return { kind: "dynamic" };
+    const map = new Map<string, ReadonlySet<ScreenSurface>>();
+    const isUndefinedVal = (start: number, end: number): boolean =>
+      end === start + 1 && tokens[start]?.kind === "ident" && tokens[start]?.value === "undefined";
+    for (const entry of parseObjectEntries(tokens, drawEntry.valueStart, drawClose)) {
+      if (isUndefinedVal(entry.valueStart, entry.valueEnd)) continue;
+      const valTok = tokens[entry.valueStart];
+      if (valTok?.kind === "punct" && valTok.value === "{") {
+        const innerClose = matchingClose(tokens, entry.valueStart);
+        if (innerClose === -1) {
+          map.set(entry.key, ALL_SURFACES);
+          continue;
+        }
+        const surfaces = new Set<ScreenSurface>();
+        for (const inner of parseObjectEntries(tokens, entry.valueStart, innerClose)) {
+          if (isUndefinedVal(inner.valueStart, inner.valueEnd)) continue;
+          if (inner.key === "grid" || inner.key === "cell") surfaces.add(VIEW_CONTEXT_GRID);
+          else if (inner.key === "form") surfaces.add(VIEW_CONTEXT_FORM);
+          else if (inner.key === "record") surfaces.add(VIEW_CONTEXT_RECORD);
+        }
+        map.set(entry.key, surfaces);
+      } else {
+        map.set(entry.key, ALL_SURFACES);
+      }
+    }
+    return { kind: "literal", surfacesByKey: map };
+  }
+  return { kind: "missing" };
+}
+
+/**
+ * Warn once per app-owned `view.<name>` that has no known drawing on `surface`.
+ *
+ * - Deduplicated across the whole generator run (`views` is a set of view subtypes used on
+ *   `surface`), so a view referenced on ten fields emits one diagnostic naming it.
+ * - When `screensOpt` points at a local `screens.ts` / `screens.tsx` file on disk, reads its
+ *   `defineScreens({ draw: { ... } })` literal so a view that already has a drawing for
+ *   `surface` stays silent, while a view missing from `draw` (or missing that surface key)
+ *   gets its single warning.
+ */
+export function warnMissingAppOwnedViewDrawings(
+  ctx: Pick<GenContext, "warn" | "config" | "projectRoot" | "inputRoot" | "renderContext">,
+  views: Iterable<string>,
+  surface: ScreenSurface,
+  screensOpt?: string | boolean | undefined,
+): void {
+  const unique = [...new Set(views)].filter(isAppOwnedView).sort();
+  if (unique.length === 0) return;
+
+  let coverage: DrawCoverage = { kind: "missing" };
+  if (typeof screensOpt === "string") {
+    const file = resolveScreensFile(ctx, screensOpt);
+    if (file !== undefined) {
+      coverage = inspectScreensDrawCoverage(readFileSync(file, "utf8"));
+    }
+  }
+  if (coverage.kind === "dynamic") return;
+
+  for (const name of unique) {
+    if (coverage.kind === "literal" && coverage.surfacesByKey.get(name)?.has(surface)) {
+      continue;
+    }
+    ctx.warn(
+      `${surface}: app-owned view "view.${name}" has no drawing for the ${surface} surface — ` +
+        `falling back to the value as text. Add \`${name}\` to \`defineScreens({ draw })\` to draw it.`,
+    );
+  }
 }

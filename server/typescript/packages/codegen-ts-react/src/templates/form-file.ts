@@ -74,13 +74,15 @@ import {
   sidecarComment,
   viewForContext,
   VIEW_CONTEXT_FORM,
+  entityAppOwnedViews,
+  isAppOwnedView,
   effectivePackage,
   isAppendOnlyObject,
   isCredentialField,
   flatSurfaceFields,
   relativeModuleSpecifier,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { humanize, valueObjectFor, numericInputControl } from "@metaobjectsdev/codegen-ts/templates/field-meta";
+import { humanize, inferViewKind, valueObjectFor, numericInputControl } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import { tphDiscriminatorPin } from "@metaobjectsdev/codegen-ts/engine";
 import {
   crossFieldRefinement,
@@ -421,6 +423,13 @@ export interface FormFileRenderOpts {
    * is relative to the output root, like `dbImport`. Absent: plain markup.
    */
   componentMap?: string | undefined;
+  /**
+   * The application's shared screens module (`defineScreens({ draw, ... })`, exporting
+   * `screens`), or `true` to read `draw` from `<ScreensProvider>` / the `draw` prop without
+   * importing a module. When set, or when the entity declares an app-owned `view.<name>`,
+   * the form looks up value drawings by view type on the `"form"` surface.
+   */
+  screens?: string | boolean | undefined;
 }
 
 /** The React form for `entity`, as a file. */
@@ -537,6 +546,12 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const ui = opts.componentMap === undefined
     ? undefined
     : w.use("components", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.componentMap, ctx.extStyle), "ui");
+  // Activate `draw` lookup only when the app opted in via `screens` or the entity uses an
+  // app-owned `view.<name>` — every other model stays byte-for-byte identical.
+  const useDraw = opts.screens !== undefined || entityAppOwnedViews(entity).length > 0;
+  const appScreens = typeof opts.screens === "string"
+    ? w.use("screens", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.screens, ctx.extStyle), "appScreens")
+    : undefined;
   const renders: FieldRender[] = [];
   for (const f of fields) {
     const onCreate = takesInput(f, "create", entity);
@@ -546,20 +561,20 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
       renders.push({
         write: (fw: TsWriter) =>
           fw.block("{props.defaultValues !== undefined && (", () => {
-            writeReadOnlyField(fw, f, entityRef, ui);
+            writeReadOnlyField(fw, f, entityRef, ui, useDraw);
           }, ")}"),
         hooks: [],
       });
       continue;
     }
     const inputRender: FieldRender = resolveValueObject(f, ctx) === undefined
-      ? { write: (fw: TsWriter) => writeFieldControl(fw, f, entityRef, ui, editable), hooks: [] }
+      ? { write: (fw: TsWriter) => writeFieldControl(fw, f, entityRef, ui, editable, useDraw), hooks: [] }
       : renderNestedField(f, f.name, false, ctx, new Set<string>(), 0, ui);
     if (onCreate && editable && !onUpdate) {
       renders.push({
         write: (fw: TsWriter) => {
           fw.open("{props.defaultValues !== undefined ? (");
-          writeReadOnlyField(fw, f, entityRef, ui);
+          writeReadOnlyField(fw, f, entityRef, ui, useDraw);
           fw.reopen(") : (");
           inputRender.write(fw);
           fw.close(")}");
@@ -578,6 +593,12 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     if (editable) w.line(`defaultValues?: Partial<${rowType}>;`);
     w.line("submitLabel?: string;");
     w.line("className?: string;");
+    if (useDraw) {
+      const screenDraw = w.useType("ScreenDraw", "@metaobjectsdev/runtime-web");
+      const drawRenderer = w.useType("DrawRenderer", "@metaobjectsdev/runtime-web");
+      const reactNode = w.useType("ReactNode", "react");
+      w.line(`draw?: ${screenDraw}<string, ${drawRenderer}<any, ${reactNode}>> | undefined;`);
+    }
   });
   w.blank();
   w.doc(
@@ -597,6 +618,16 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   );
   const reactElement = w.useType("ReactElement", "react");
   w.block(`export function ${entityName}Form(props: ${entityName}FormProps): ${reactElement} {`, () => {
+    if (useDraw) {
+      const useOptionalScreens = w.use("useOptionalScreens", "@metaobjectsdev/react");
+      const screenDraw = w.useType("ScreenDraw", "@metaobjectsdev/runtime-web");
+      const drawRenderer = w.useType("DrawRenderer", "@metaobjectsdev/runtime-web");
+      const reactNode = w.useType("ReactNode", "react");
+      const drawType = `${screenDraw}<string, ${drawRenderer}<any, ${reactNode}>> | undefined`;
+      w.line(`const screens = ${useOptionalScreens}();`);
+      const fallback = appScreens !== undefined ? ` ?? (${appScreens}.draw as ${drawType})` : "";
+      w.line(`const draw = props.draw ?? (screens?.draw as ${drawType})${fallback};`);
+    }
     w.line("const form = ", call(w.use("useEntityForm", "@metaobjectsdev/react"), [
       entityRef,
       resolverSchema,
@@ -732,22 +763,37 @@ function readOnlyValueExpr(field: MetaField): string {
 }
 
 /** A field that takes no input in edit mode: label and value only, no form input control. */
-function writeReadOnlyField(w: TsWriter, field: MetaField, entityRef: string, ui: string | undefined): void {
+function writeReadOnlyField(w: TsWriter, field: MetaField, entityRef: string, ui: string | undefined, useDraw: boolean): void {
   const name = field.name;
   const valueExpr = readOnlyValueExpr(field);
+  const writeValue = (): void => {
+    if (!useDraw) {
+      w.line(`<span className="metaobjects-field-value">${valueExpr}</span>`);
+      return;
+    }
+    const resolveDraw = w.use("resolveDraw", "@metaobjectsdev/runtime-web");
+    const drawKey = inferViewKind(field, VIEW_CONTEXT_FORM);
+    w.block("{(() => {", () => {
+      w.line(`const customDraw = ${resolveDraw}(draw, ${str(drawKey)}, "form");`);
+      w.block("if (customDraw !== undefined) {", () => {
+        w.line(`return customDraw(props.defaultValues.${name}, { surface: "form", field: ${str(name)}, view: ${str(drawKey)}, label: ${entityRef}.${name}.label, readOnly: true, record: props.defaultValues as Readonly<Record<string, unknown>> });`);
+      }, "}");
+      w.line(`return <span className="metaobjects-field-value">${valueExpr}</span>;`);
+    }, "})()}");
+  };
   if (ui !== undefined) {
     w.open(`<${ui}.Field`);
     w.line(`key=${str(name)}`);
     w.line(`name=${str(name)}`);
     w.line(`label={${entityRef}.${name}.label}`);
     w.reopen(">");
-    w.line(`<span className="metaobjects-field-value">${valueExpr}</span>`);
+    writeValue();
     w.close(`</${ui}.Field>`);
     return;
   }
   w.block(`<div className="metaobjects-field" key=${str(name)}>`, () => {
     w.line(`<span className="metaobjects-field-label">{${entityRef}.${name}.label}</span>`);
-    w.line(`<span className="metaobjects-field-value">${valueExpr}</span>`);
+    writeValue();
   }, "</div>");
 }
 
@@ -757,7 +803,7 @@ function writeReadOnlyField(w: TsWriter, field: MetaField, entityRef: string, ui
  * dropdown when it carries no explicit view. Everything else is a typed <input>
  * bound via `form.input.<field>`, which carries the field's aria-label.
  */
-function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui: string | undefined, editable: boolean): void {
+function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui: string | undefined, editable: boolean, useDraw: boolean): void {
   const name = field.name;
   const isEdit = editable ? "props.defaultValues !== undefined" : "false";
   const registerCall = () => `{...form.register(${str(name)}${submitsNumber(field) ? `, ${numberOptions(w, isEdit)}` : ""})}`;
@@ -770,9 +816,16 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
   // numeric field (view.text, say) has to ask for it.
   const bound = kind === null || kind === VIEW_SUBTYPE_NUMBER || kind === VIEW_SUBTYPE_CURRENCY || !submitsNumber(field);
   const rebind = () => bound ? "" : ` ${registerCall()}`;
-  // Enum member symbols are validated to /^[A-Za-z_][A-Za-z0-9_]*$/, so raw
-  // interpolation into JSX attribute/text positions is safe (no escaping).
-  writeLabelAndError(w, entityRef, name, () => {
+  const writeDefaultControl = (): void => {
+    // An app-owned view with no `draw` entry on the form surface falls back to text.
+    if (view !== undefined && isAppOwnedView(view.subType)) {
+      if (ui !== undefined) {
+        w.line(`<${ui}.TextInput {...form.input.${name}}${rebind()} />`);
+      } else {
+        w.line(`<input className="metaobjects-field-input" {...form.input.${name}}${rebind()} />`);
+      }
+      return;
+    }
     // An array of amounts is not one amount: it keeps the control other array scalars get.
     if (field.subType === FIELD_SUBTYPE_CURRENCY && !field.resolvedIsArray()) {
       writeCurrencyControl(w, field, view, ui, editable);
@@ -817,6 +870,31 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
       return;
     }
     w.line(`<input className="metaobjects-field-input" {...form.input.${name}}${rebind()} />`);
+  };
+  // Enum member symbols are validated to /^[A-Za-z_][A-Za-z0-9_]*$/, so raw
+  // interpolation into JSX attribute/text positions is safe (no escaping).
+  writeLabelAndError(w, entityRef, name, () => {
+    if (!useDraw) {
+      writeDefaultControl();
+      return;
+    }
+    const resolveDraw = w.use("resolveDraw", "@metaobjectsdev/runtime-web");
+    const controller = w.use("Controller", "react-hook-form");
+    const drawKey = view?.subType ?? inferViewKind(field, VIEW_CONTEXT_FORM);
+    const recordExpr = editable ? "props.defaultValues as Readonly<Record<string, unknown>> | undefined" : "undefined";
+    w.block("{(() => {", () => {
+      w.line(`const customDraw = ${resolveDraw}(draw, ${str(drawKey)}, "form");`);
+      w.block("if (customDraw !== undefined) {", () => {
+        w.block(`return (`, () => {
+          w.block(`<${controller} name=${str(name)} control={form.control} render={({ field: f }) => (`, () => {
+            w.line(`<>{customDraw(f.value, { surface: "form", field: ${str(name)}, view: ${str(drawKey)}, name: f.name, label: ${entityRef}.${name}.label, readOnly: false, record: ${recordExpr}, onChange: f.onChange, onBlur: f.onBlur })}</>`);
+          }, ")} />");
+        }, ");");
+      }, "}");
+      w.block("return (", () => {
+        writeDefaultControl();
+      }, ");");
+    }, "})()}");
   }, ui);
 }
 

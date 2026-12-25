@@ -2,9 +2,11 @@
 // Source metadata: Lesson (Lesson)
 // Extend in your own module (e.g. Lesson.extra.tsx) — nothing imports it for you.
 
-import { useEntityForm } from "@metaobjectsdev/react";
-import type { ReactElement } from "react";
-import type { SubmitHandler } from "react-hook-form";
+import { useEntityForm, useOptionalScreens } from "@metaobjectsdev/react";
+import { type DrawRenderer, type ScreenDraw, resolveDraw } from "@metaobjectsdev/runtime-web";
+import type { ReactElement, ReactNode } from "react";
+import { Controller, type SubmitHandler } from "react-hook-form";
+import { screens as appScreens } from "../screens";
 import { Lesson, LessonInsertSchema, type Lesson as LessonRow, LessonUpdateSchema } from "./Lesson";
 
 export interface LessonFormProps {
@@ -12,6 +14,7 @@ export interface LessonFormProps {
   defaultValues?: Partial<LessonRow>;
   submitLabel?: string;
   className?: string;
+  draw?: ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
 }
 
 /**
@@ -25,6 +28,8 @@ export interface LessonFormProps {
  * Lesson constants directly.
  */
 export function LessonForm(props: LessonFormProps): ReactElement {
+  const screens = useOptionalScreens();
+  const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined) ?? (appScreens.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
   const form = useEntityForm(
     Lesson,
     props.defaultValues !== undefined ? LessonUpdateSchema : LessonInsertSchema,
@@ -38,7 +43,19 @@ export function LessonForm(props: LessonFormProps): ReactElement {
     >
       <div className="metaobjects-field" key="programId">
         <label className="metaobjects-field-label" htmlFor={Lesson.programId.name}>{Lesson.programId.label}</label>
-        <input className="metaobjects-field-input" {...form.input.programId} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "text", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="programId" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "programId", view: "text", name: f.name, label: Lesson.programId.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <input className="metaobjects-field-input" {...form.input.programId} />
+          );
+        })()}
         {form.formState.errors.programId !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.programId?.message ?? "")}
@@ -47,7 +64,19 @@ export function LessonForm(props: LessonFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="title">
         <label className="metaobjects-field-label" htmlFor={Lesson.title.name}>{Lesson.title.label}</label>
-        <input className="metaobjects-field-input" {...form.input.title} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "text", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="title" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "title", view: "text", name: f.name, label: Lesson.title.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <input className="metaobjects-field-input" {...form.input.title} />
+          );
+        })()}
         {form.formState.errors.title !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.title?.message ?? "")}
@@ -56,7 +85,19 @@ export function LessonForm(props: LessonFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="position">
         <label className="metaobjects-field-label" htmlFor={Lesson.position.name}>{Lesson.position.label}</label>
-        <input className="metaobjects-field-input" {...form.input.position} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "number", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="position" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "position", view: "number", name: f.name, label: Lesson.position.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <input className="metaobjects-field-input" {...form.input.position} />
+          );
+        })()}
         {form.formState.errors.position !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.position?.message ?? "")}

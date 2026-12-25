@@ -256,6 +256,13 @@ export interface ColumnsFileRenderOpts {
    * `DataGrid`. A relative specifier is relative to the output root, like `dbImport`.
    */
   componentMap?: string | undefined;
+  /**
+   * The application's shared screens module (`defineScreens({ draw, ... })`, exporting
+   * `screens`), or `true` to rely on `<ScreensProvider>` / `draw` prop without importing a
+   * module. When a module specifier is given, each grid gets a `<Entity><Grid>DataGrid`
+   * component that forwards `screens.draw`.
+   */
+  screens?: string | boolean | undefined;
 }
 
 /** The grid columns module for `entity`, as a file. */
@@ -307,6 +314,9 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
   const ui = opts.componentMap === undefined
     ? undefined
     : w.use("components", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.componentMap, ctx.extStyle), "ui");
+  const appScreens = typeof opts.screens === "string"
+    ? w.use("screens", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.screens, ctx.extStyle), "appScreens")
+    : undefined;
 
   for (const grid of grids) {
     const gridConst = props()
@@ -329,14 +339,17 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       w.blank();
       w.line(`export const ${lcEntity}${capitalize(grid.name)}Filter: ${filterType} = `, json(grid.filter), ";");
     }
-    if (ui !== undefined) writeDataGridComponent(w, entityName, lcEntity, grid.name, row, columnDefType, ui);
+    if (ui !== undefined || appScreens !== undefined) {
+      writeDataGridComponent(w, entityName, lcEntity, grid.name, row, columnDefType, ui, appScreens);
+    }
   }
 }
 
 /**
- * The grid through the app's component map: the catalog `DataGrid` with this grid's
- * columns and config applied, taking the rest (the generated grid hook's result, a row
- * click) as props. `const grid = useXDefaultGrid(); <XDefaultDataGrid {...grid} />`.
+ * The grid through the app's component map (or `defaultDataGrid` when `screens` is
+ * configured without a map): the catalog `DataGrid` with this grid's columns and config
+ * applied, taking the rest (the generated grid hook's result, a row click) as props.
+ * `const grid = useXDefaultGrid(); <XDefaultDataGrid {...grid} />`.
  */
 function writeDataGridComponent(
   w: TsWriter,
@@ -345,17 +358,38 @@ function writeDataGridComponent(
   gridName: string,
   row: string,
   columnDefType: string,
-  ui: string,
+  ui: string | undefined,
+  appScreens: string | undefined,
 ): void {
   const cap = capitalize(gridName);
   const propsType = w.useType("UiDataGridProps", "@metaobjectsdev/runtime-web");
   const reactNode = w.useType("ReactNode", "react");
   const reactElement = w.useType("ReactElement", "react");
+  const gridTag = ui !== undefined
+    ? `${ui}.DataGrid`
+    : w.use("defaultDataGrid", "@metaobjectsdev/tanstack", "DefaultDataGrid");
+  const drawType = appScreens === undefined
+    ? undefined
+    : `${w.useType("ScreenDraw", "@metaobjectsdev/runtime-web")}<string, ${w.useType("DrawRenderer", "@metaobjectsdev/runtime-web")}<any, ${reactNode}>> | undefined`;
+  const useOptionalScreens = appScreens === undefined
+    ? undefined
+    : w.use("useOptionalScreens", "@metaobjectsdev/tanstack");
   w.blank();
-  w.doc(`The ${gridName} grid of ${entityName}, rendered by the component map's \`DataGrid\`.`);
+  w.doc(`The ${gridName} grid of ${entityName}, rendered by ${ui !== undefined ? "the component map's `DataGrid`" : "`defaultDataGrid`"}.`);
   w.block(
     `export function ${entityName}${cap}DataGrid(props: Omit<${propsType}<${row}, ${columnDefType}<${row}>, ${reactNode}>, "columns" | "grid">): ${reactElement} {`,
-    () => w.line(`return <${ui}.DataGrid {...props} columns={${lcEntity}${cap}Columns} grid={${lcEntity}${cap}Grid} />;`),
+    () => {
+      if (useOptionalScreens !== undefined && drawType !== undefined) {
+        w.line(`const screens = ${useOptionalScreens}();`);
+        w.line(`const draw = props.draw ?? (screens?.draw as ${drawType}) ?? (${appScreens}.draw as ${drawType});`);
+      }
+      const drawAttr = appScreens === undefined ? "" : " draw={draw}";
+      if (ui !== undefined) {
+        w.line(`return <${gridTag} {...props} columns={${lcEntity}${cap}Columns} grid={${lcEntity}${cap}Grid}${drawAttr} />;`);
+        return;
+      }
+      w.line(`return <${gridTag} {...(props as unknown as ${propsType}<object, unknown, ${reactNode}>)} columns={${lcEntity}${cap}Columns} grid={${lcEntity}${cap}Grid}${drawAttr} /> as ${reactElement};`);
+    },
   );
 }
 

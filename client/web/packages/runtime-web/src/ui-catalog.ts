@@ -23,6 +23,7 @@
 // list, a confirm dialog) wait for the UI vocabulary; adding a name is a catalog version.
 
 import type { GridConfig } from "./fetcher.js";
+import type { DrawRenderer, ScreenDraw } from "./screens/define-screens.js";
 
 /** The catalog version this module describes. A name added or a prop changed is a new version. */
 export const UI_CATALOG_VERSION = "1" as const;
@@ -238,6 +239,8 @@ export interface UiDataGridProps<Row = object, C = unknown, N = unknown> {
   onRowClick?(row: Row): unknown;
   /** Per-row action controls appended as a trailing column. */
   actions?(row: Row): N;
+  /** App-wide value drawings (`defineScreens({ draw })`), overriding default cell renderers. */
+  draw?: ScreenDraw<string, DrawRenderer<any, N>> | undefined;
 }
 
 // ---------------------------------------------------------------------------
