@@ -241,12 +241,10 @@ public class TphCodegenTests
         // Polymorphic POST is NOT emitted on the base path itself.
         Assert.DoesNotContain("MapPost(prefix + \"/auths\",", auth);
         // Per-subtype list ?sort resolves the raw qs field through per-subtype
-        // case-insensitive sort rules to the CLR property name BEFORE EF.Property —
-        // a raw "id" (vs "Id") otherwise fails EF translation and 500s.
+        // case-insensitive sort rules to the CLR property name via EffectiveSort.
         Assert.Contains("BridgeAuthSortRules", auth);
-        Assert.Contains("BridgeAuthSortRules[__sort.Field].Property is { } __sortProp", auth);
-        Assert.Contains("EF.Property<object>(x!, __sortProp)", auth);
-        Assert.DoesNotContain("EF.Property<object>(x!, __sort.Field)", auth);
+        Assert.Contains("ListQueryParser.EffectiveSort(listQuery.EffectiveSorts, IdentityProps, BridgeAuthSortRules)", auth);
+        Assert.Contains("EfCoreFilterDispatch.ApplySort(q, __effectiveSort, BridgeAuthNonNullProps)", auth);
     }
 
     [Fact]

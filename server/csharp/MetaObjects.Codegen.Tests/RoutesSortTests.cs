@@ -85,8 +85,8 @@ public sealed class RoutesSortTests
     {
         var routes = Routes(Orders, Declared);
         Assert.Equal(["Code", "Rank", "State"], Keys(routes, "SortRules"));
-        Assert.Contains("\"State\" => ", routes);        // each accepted key has a sort arm
-        Assert.DoesNotContain("\"Region\" => ", routes);
+        Assert.Contains("[\"State\"] = new SortFieldRule(", routes);
+        Assert.DoesNotContain("[\"Region\"] = ", routes);
     }
 
     [Fact]

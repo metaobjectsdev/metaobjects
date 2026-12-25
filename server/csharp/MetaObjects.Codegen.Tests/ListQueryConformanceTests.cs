@@ -68,9 +68,18 @@ public class ListQueryConformanceTests
         var o = new JsonObject();
         if (q.Filter is not null) o["filter"] = Node(q.Filter);
         if (q.Search is not null) o["search"] = Reparse(new { term = q.Search.Term, fields = q.Search.Fields });
-        if (q.Sort is not null) o["sort"] = Reparse(new { field = q.Sort.Field, order = q.Sort.Order });
+        var sorts = q.EffectiveSorts;
+        if (sorts.Count > 0)
+        {
+            o["sort"] = Reparse(new { field = sorts[0].Field, order = sorts[0].Order });
+            if (sorts.Count > 1)
+                o["thenBy"] = Reparse(sorts.Skip(1).Select(s => new { field = s.Field, order = s.Order }).ToList());
+        }
         if (q.Limit is not null) o["limit"] = q.Limit;
         if (q.Offset is not null) o["offset"] = q.Offset;
+        if (q.WithMore) o["withMore"] = true;
+        if (q.WithNext) o["withNext"] = true;
+        if (q.After is not null) o["after"] = q.After;
         return o;
     }
 

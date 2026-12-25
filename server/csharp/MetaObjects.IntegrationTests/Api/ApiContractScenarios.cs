@@ -22,7 +22,9 @@ public sealed record ApiRequest(
     IReadOnlyDictionary<string, string>? Headers = null,
     IReadOnlyDictionary<string, string?>? ExpectHeaders = null,
     // `rawBody`: sent byte-for-byte as application/json (how a scenario sends a body that is not JSON).
-    string? RawBody = null);
+    string? RawBody = null,
+    // `capture`: response JSON key -> variable name substituted into later request paths as `{{var}}`.
+    IReadOnlyDictionary<string, string>? Capture = null);
 
 /// <summary>Optional M:N bulk seed block (<c>setup.extraPostTags</c>).</summary>
 public sealed record ExtraPostTagsSetup(long PostId, int Count);
@@ -156,6 +158,9 @@ public static class ApiContractScenarioLoader
         IReadOnlyDictionary<string, string?>? expectHeaders = null;
         if (expect.TryGetValue("headers", out var ehObj) && ehObj is Dictionary<string, object?> ehm)
             expectHeaders = ehm.ToDictionary(k => k.Key.ToLowerInvariant(), k => k.Value?.ToString(), StringComparer.Ordinal);
+        IReadOnlyDictionary<string, string>? capture = null;
+        if (r.TryGetValue("capture", out var capObj) && capObj is Dictionary<string, object?> capm)
+            capture = capm.ToDictionary(k => k.Key, k => k.Value?.ToString() ?? "", StringComparer.Ordinal);
 
         return new ApiRequest(
             Id: AsString(r, "id", "?"),
@@ -167,7 +172,8 @@ public static class ApiContractScenarioLoader
             Headers: sentHeaders,
             ExpectHeaders: expectHeaders,
             RawBody: r.TryGetValue("rawBody", out var raw) ? raw as string
-                ?? throw new InvalidOperationException($"{yamlPath}: 'rawBody' must be a string") : null);
+                ?? throw new InvalidOperationException($"{yamlPath}: 'rawBody' must be a string") : null,
+            Capture: capture);
     }
 
     /// <summary>

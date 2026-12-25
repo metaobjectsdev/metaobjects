@@ -400,4 +400,230 @@ public static class EfCoreFilterDispatch
                 : throw new FormatException("not an ISO-8601 duration: " + raw);
         return Convert.ChangeType(raw, underlying, CultureInfo.InvariantCulture);
     }
+
+    /// <summary>Read one CLR property value off <paramref name="row"/> by metadata or property name.</summary>
+    public static object? GetPropertyValue<T>(T row, string field, IReadOnlyDictionary<string, string>? propertyByField = null)
+    {
+        var prop = ResolveProperty(typeof(T), field, propertyByField)
+            ?? throw new InvalidOperationException($"sort field \"{field}\" has no matching property on {typeof(T).Name}");
+        return prop.GetValue(row);
+    }
+
+    private static readonly MethodInfo StringCompareMethod =
+        typeof(string).GetMethod(nameof(string.Compare), new[] { typeof(string), typeof(string) })!;
+    private static readonly MethodInfo GuidCompareToMethod =
+        typeof(Guid).GetMethod(nameof(Guid.CompareTo), new[] { typeof(Guid) })!;
+    private static readonly Expression ZeroInt = Expression.Constant(0);
+    private static readonly MethodInfo OrderByMethod = GetQueryableOrderMethod(nameof(Queryable.OrderBy));
+    private static readonly MethodInfo OrderByDescMethod = GetQueryableOrderMethod(nameof(Queryable.OrderByDescending));
+    private static readonly MethodInfo ThenByMethod = GetQueryableOrderMethod(nameof(Queryable.ThenBy));
+    private static readonly MethodInfo ThenByDescMethod = GetQueryableOrderMethod(nameof(Queryable.ThenByDescending));
+
+    private static MethodInfo GetQueryableOrderMethod(string name) =>
+        typeof(Queryable).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .First(m => m.Name == name && m.GetParameters().Length == 2);
+
+    /// <summary>
+    /// Apply multi-key sorting (<paramref name="effectiveSort"/>) with nulls sorting as larger than
+    /// any value (ASC NULLS LAST, DESC NULLS FIRST) across Postgres, SQLite and MySQL.
+    /// </summary>
+    public static IQueryable<T> ApplySort<T>(
+        IQueryable<T> source,
+        IReadOnlyList<ListSort> effectiveSort,
+        IReadOnlySet<string>? nonNullFields = null,
+        IReadOnlyDictionary<string, string>? propertyByField = null,
+        bool sqlite = false) where T : class
+    {
+        if (effectiveSort.Count == 0) return source;
+        var x = Expression.Parameter(typeof(T), "x");
+        IOrderedQueryable<T>? ordered = null;
+        foreach (var key in effectiveSort)
+        {
+            var prop = ResolveProperty(typeof(T), key.Field, propertyByField)
+                ?? throw new InvalidOperationException($"sort field \"{key.Field}\" has no matching property on {typeof(T).Name}");
+            Expression member = Expression.Property(x, prop);
+            var memberType = prop.PropertyType;
+            var underlying = Nullable.GetUnderlyingType(memberType) ?? memberType;
+            bool definitelyNonNull = (memberType.IsValueType && Nullable.GetUnderlyingType(memberType) is null)
+                || (nonNullFields is not null && nonNullFields.Contains(key.Field));
+
+            if (!definitelyNonNull)
+            {
+                var isNull = Expression.Equal(Expression.Convert(member, typeof(object)), NullObjectConstant);
+                ordered = AppendOrder(ordered, source, x, isNull, typeof(bool), key.Descending);
+            }
+            Expression sortExpr = member;
+            Type sortType = memberType;
+            if (sqlite && underlying == typeof(decimal))
+            {
+                sortExpr = Expression.Convert(member, typeof(double?));
+                sortType = typeof(double?);
+            }
+            ordered = AppendOrder(ordered, source, x, sortExpr, sortType, key.Descending);
+        }
+        return ordered ?? source;
+    }
+
+    private static IOrderedQueryable<T> AppendOrder<T>(
+        IOrderedQueryable<T>? ordered,
+        IQueryable<T> source,
+        ParameterExpression x,
+        Expression body,
+        Type keyType,
+        bool descending)
+    {
+        var lambda = Expression.Lambda(body, x);
+        var method = ordered is null
+            ? (descending ? OrderByDescMethod : OrderByMethod)
+            : (descending ? ThenByDescMethod : ThenByMethod);
+        var closed = method.MakeGenericMethod(typeof(T), keyType);
+        return (IOrderedQueryable<T>)closed.Invoke(null, new object[] { ordered ?? source, lambda })!;
+    }
+
+    /// <summary>
+    /// Apply the keyset <c>WHERE</c> condition for <paramref name="values"/> over
+    /// <paramref name="effectiveSort"/>, with nulls sorting as larger (ASC NULLS LAST, DESC NULLS FIRST).
+    /// Returns <see langword="false"/> with <c>400 pagination.invalid_value</c> if any marker value
+    /// cannot coerce to its column's CLR type.
+    /// </summary>
+    public static bool TryApplyKeyset<T>(
+        IQueryable<T> source,
+        IReadOnlyList<ListSort> effectiveSort,
+        IReadOnlyList<object?> values,
+        IReadOnlySet<string> nonNullFields,
+        string rawAfter,
+        out IQueryable<T> result,
+        out ListQueryError? error,
+        IReadOnlyDictionary<string, string>? propertyByField = null) where T : class
+    {
+        result = source;
+        error = null;
+        if (effectiveSort.Count == 0) return true;
+
+        var x = Expression.Parameter(typeof(T), "x");
+        var props = new PropertyInfo[effectiveSort.Count];
+        var coerced = new object?[effectiveSort.Count];
+        for (int i = 0; i < effectiveSort.Count; i++)
+        {
+            var prop = ResolveProperty(typeof(T), effectiveSort[i].Field, propertyByField)
+                ?? throw new InvalidOperationException($"sort field \"{effectiveSort[i].Field}\" has no matching property on {typeof(T).Name}");
+            props[i] = prop;
+            if (values[i] is null)
+            {
+                if (nonNullFields.Contains(effectiveSort[i].Field)
+                    || (prop.PropertyType.IsValueType && Nullable.GetUnderlyingType(prop.PropertyType) is null))
+                {
+                    error = ListQueryParser.BrokenMarkerError(rawAfter);
+                    return false;
+                }
+                coerced[i] = null;
+            }
+            else
+            {
+                var underlying = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
+                try
+                {
+                    coerced[i] = CoerceTo(OperandText(values[i]), prop.PropertyType, underlying);
+                }
+                catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException or ArgumentException)
+                {
+                    error = ListQueryParser.BrokenMarkerError(rawAfter);
+                    return false;
+                }
+            }
+        }
+
+        var disjuncts = new List<Expression>();
+        for (int i = 0; i < effectiveSort.Count; i++)
+        {
+            bool desc = effectiveSort[i].Descending;
+            var val = coerced[i];
+            if (!desc && val is null) continue; // ASC NULLS LAST: nothing strictly greater than NULL
+
+            var parts = new List<Expression>(i + 1);
+            for (int j = 0; j < i; j++)
+            {
+                var pj = props[j];
+                var mj = Expression.Property(x, pj);
+                if (coerced[j] is null)
+                    parts.Add(Expression.Equal(Expression.Convert(mj, typeof(object)), NullObjectConstant));
+                else
+                    parts.Add(Expression.Equal(mj, ParamExpression(pj.PropertyType, coerced[j])));
+            }
+
+            var pi = props[i];
+            var mi = Expression.Property(x, pi);
+            bool isNonNull = nonNullFields.Contains(effectiveSort[i].Field)
+                || (pi.PropertyType.IsValueType && Nullable.GetUnderlyingType(pi.PropertyType) is null);
+
+            if (desc && val is null)
+            {
+                // DESC NULLS FIRST: every non-null value follows NULL
+                parts.Add(Expression.NotEqual(Expression.Convert(mi, typeof(object)), NullObjectConstant));
+            }
+            else
+            {
+                var cmp = CompareKeysetValue(mi, pi.PropertyType, val!, greater: !desc);
+                if (!desc && !isNonNull)
+                    parts.Add(Expression.OrElse(cmp, Expression.Equal(Expression.Convert(mi, typeof(object)), NullObjectConstant)));
+                else
+                    parts.Add(cmp);
+            }
+
+            disjuncts.Add(parts.Aggregate(Expression.AndAlso));
+        }
+
+        Expression predicate = disjuncts.Count == 0
+            ? Expression.Constant(false)
+            : disjuncts.Aggregate(Expression.OrElse);
+        result = source.Where(Expression.Lambda<Func<T, bool>>(predicate, x));
+        return true;
+    }
+
+    private static Expression CompareKeysetValue(Expression member, Type memberType, object coercedValue, bool greater)
+    {
+        var underlying = Nullable.GetUnderlyingType(memberType) ?? memberType;
+        if (underlying == typeof(string))
+        {
+            var param = ParamExpression(typeof(string), coercedValue);
+            var call = Expression.Call(StringCompareMethod, member, param);
+            return greater ? Expression.GreaterThan(call, ZeroInt) : Expression.LessThan(call, ZeroInt);
+        }
+        if (underlying == typeof(bool))
+        {
+            bool b = (bool)coercedValue;
+            if (greater)
+                return b ? Expression.Constant(false) : Expression.Equal(member, ParamExpression(memberType, true));
+            return b ? Expression.Equal(member, ParamExpression(memberType, false)) : Expression.Constant(false);
+        }
+        if (underlying == typeof(Guid))
+        {
+            var param = ParamExpression(typeof(Guid), coercedValue);
+            if (Nullable.GetUnderlyingType(memberType) is not null)
+            {
+                var hasValue = Expression.Property(member, "HasValue");
+                var valExpr = Expression.Property(member, "Value");
+                var call = Expression.Call(valExpr, GuidCompareToMethod, param);
+                var cmp = greater ? Expression.GreaterThan(call, ZeroInt) : Expression.LessThan(call, ZeroInt);
+                return Expression.AndAlso(hasValue, cmp);
+            }
+            var callNonNull = Expression.Call(member, GuidCompareToMethod, param);
+            return greater ? Expression.GreaterThan(callNonNull, ZeroInt) : Expression.LessThan(callNonNull, ZeroInt);
+        }
+        if (underlying.IsEnum)
+        {
+            var targetName = coercedValue.ToString()!;
+            var helpers = GetTypeHelpers(memberType);
+            var matched = helpers.CreateList();
+            foreach (var name in Enum.GetNames(underlying))
+            {
+                int cmp = string.CompareOrdinal(name, targetName);
+                if (greater ? cmp > 0 : cmp < 0) matched.Add(Enum.Parse(underlying, name, ignoreCase: false));
+            }
+            if (matched.Count == 0) return Expression.Constant(false);
+            return Expression.Call(helpers.MakeListParam(matched), helpers.ListContains, member);
+        }
+        var p = ParamExpression(memberType, coercedValue);
+        return greater ? Expression.GreaterThan(member, p) : Expression.LessThan(member, p);
+    }
 }

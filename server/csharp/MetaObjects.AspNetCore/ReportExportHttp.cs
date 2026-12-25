@@ -24,34 +24,62 @@ namespace MetaObjects.AspNetCore;
 /// <summary>Format selection, refusals and attachment responses for a report export.</summary>
 public static class ReportExportHttp
 {
-    /// <summary>The formats a route wires, in the order the <c>invalid_format</c> envelope lists them.</summary>
+    /// <summary>The formats a report route wires, in the order the <c>invalid_format</c> envelope lists them.</summary>
     public static readonly IReadOnlyList<string> Formats = ["csv", "json", "xml"];
+
+    /// <summary>The formats an entity or projection list route wires: CSV only.</summary>
+    public static readonly IReadOnlyList<string> EntityFormats = ["csv"];
 
     /// <summary>The raw <c>?format=</c> value, or <c>null</c> when the request carries none. An empty value is a value.</summary>
     public static string? Requested(IQueryCollection query) =>
         query.TryGetValue("format", out var format) ? format.ToString() : null;
 
     /// <summary>
-    /// The refusal for a request that names a <paramref name="format"/>, or <c>null</c> when the export may
-    /// proceed: <c>400 invalid_format</c> for anything but <c>csv</c>, <c>json</c>, <c>xml</c> (answered before any
-    /// query runs), then <c>400 export_with_count</c> when a CSV or XML export sends a truthy <c>withCount</c>, since
-    /// only JSON carries the <c>{ rows, total }</c> envelope. Always <c>null</c> for no format.
+    /// The refusal for a report export request naming <paramref name="format"/>, or <c>null</c> when it may proceed.
     /// </summary>
-    public static IResult? Refuse(string? format, IQueryCollection query)
+    public static IResult? Refuse(string? format, IQueryCollection query) => Refuse(format, query, Formats);
+
+    /// <summary>
+    /// The refusal for an export request naming <paramref name="format"/> against
+    /// <paramref name="allowedFormats"/>, or <c>null</c> when the export may proceed:
+    /// <c>400 invalid_format</c>, <c>400 export_with_count</c> when a non-JSON export sends
+    /// <c>withCount</c>, and <c>400 export_with_paging</c> when a non-JSON export sends
+    /// <c>withMore</c>, <c>withNext</c> or <c>after</c>.
+    /// </summary>
+    public static IResult? Refuse(string? format, IQueryCollection query, IReadOnlyList<string> allowedFormats)
     {
         if (format is null) return null;
-        if (!Formats.Contains(format, StringComparer.Ordinal))
-            return Results.BadRequest(new { error = "invalid_format", expected = Formats });
-        if (format != "json"
-            && query.TryGetValue("withCount", out var wc)
-            && (wc == "1" || string.Equals(wc, "true", StringComparison.OrdinalIgnoreCase)))
-            return Results.BadRequest(new
-            {
-                error = "export_with_count",
-                message = "withCount asks for a { rows, total } envelope, which only a JSON export carries; drop withCount or use format=json.",
-            });
+        if (!allowedFormats.Contains(format, StringComparer.Ordinal))
+            return Results.BadRequest(new { error = "invalid_format", expected = allowedFormats });
+        if (format != "json")
+        {
+            if (IsTruthy(query, "withCount"))
+                return Results.BadRequest(new
+                {
+                    error = "export_with_count",
+                    message = "withCount asks for a { rows, total } envelope, which only a JSON export carries; drop withCount or use format=json.",
+                });
+            if (IsTruthy(query, "withMore"))
+                return ExportWithPaging("withMore");
+            if (IsTruthy(query, "withNext"))
+                return ExportWithPaging("withNext");
+            if (query.ContainsKey("after"))
+                return ExportWithPaging("after");
+        }
         return null;
     }
+
+    private static bool IsTruthy(IQueryCollection query, string name) =>
+        query.TryGetValue(name, out var v)
+        && (v == "1" || string.Equals(v, "true", StringComparison.OrdinalIgnoreCase));
+
+    private static IResult ExportWithPaging(string param) =>
+        Results.BadRequest(new
+        {
+            error = "export_with_paging",
+            param,
+            message = $"{param} asks for paged envelope fields that a CSV/XML export does not carry; drop {param}.",
+        });
 
     /// <summary><c>400 export_too_large</c>: more rows than <paramref name="maxRows"/>, refused before a byte of body is written.</summary>
     public static IResult TooLarge(int maxRows) =>
