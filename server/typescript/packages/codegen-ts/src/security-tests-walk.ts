@@ -107,6 +107,8 @@ export interface SecurityTestRouteEntry {
   readonly crossTenant?: true;
   /** True on a route that asks the policy again with the stored row (ADR-0073). */
   readonly rowChecked?: true;
+  /** The path parameter that carries the row's key, when it is not `id`. */
+  readonly keyParam?: string;
   /** Owning entity/object name for `harness.sampleId(entity, param)` lookups (renderer hint). */
   readonly entityName?: string;
   /** Default sample values for `{param}` path segments (renderer hint). */
@@ -461,6 +463,7 @@ function addDeclaredOperationRoute(
   out: SecurityTestRouteEntry[],
   op: ServiceOperation,
   prefix: string,
+  rowCheck: boolean,
 ): void {
   const path = canonicalPath(withPrefix(prefix, op.path));
   const fromQuery = op.method === "GET" || op.method === "DELETE";
@@ -489,6 +492,7 @@ function addDeclaredOperationRoute(
     ...(Object.keys(params).length > 0 && { sampleParams: params }),
     ...(sampleBody !== undefined && { sampleBody }),
     ...(sampleQuery !== undefined && { sampleQuery }),
+    ...(rowCheck && op.keyed && op.permission !== undefined && { rowChecked: true as const, keyParam: op.target!.keyField }),
   });
 }
 
@@ -556,7 +560,7 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
         addTransitionRoutes(rawRoutes, e, basePath, sampleId, rowCheck);
       }
       for (const op of pkg.operations) {
-        addDeclaredOperationRoute(rawRoutes, op, prefix);
+        addDeclaredOperationRoute(rawRoutes, op, prefix, rowCheck);
       }
     }
   } else {
@@ -625,7 +629,7 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
           addTransitionRoutes(rawRoutes, e, basePath, sampleId, rowCheck);
         }
         for (const op of pkg.operations) {
-          addDeclaredOperationRoute(rawRoutes, op, prefix);
+          addDeclaredOperationRoute(rawRoutes, op, prefix, rowCheck);
         }
       }
     }

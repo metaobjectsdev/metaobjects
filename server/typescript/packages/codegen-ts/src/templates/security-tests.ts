@@ -254,8 +254,11 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
       if (r.rowChecked === true && r.permission !== null) {
         const entity = str(r.entityName ?? "");
         const body = r.sampleBody !== undefined ? `, body: ${JSON.stringify(r.sampleBody)}` : "";
-        const request = (id: string) =>
-          `await app.request({ method: ${str(r.method)}, path: ${str(r.path)}.replace("{id}", encodeURIComponent(${id})), headers${body} })`;
+        const request = (id: string) => {
+          const path = `${str(r.path)}.replace(${str(`{${r.keyParam ?? "id"}}`)}, encodeURIComponent(${id}))`;
+          const url = r.sampleQuery === undefined ? path : `withQuery(${path}, ${JSON.stringify(r.sampleQuery)})`;
+          return `await app.request({ method: ${str(r.method)}, path: ${url}, headers${body} })`;
+        };
         w.blank();
         w.block(`test(${str(`${r.method} ${r.path} — a row the policy refuses -> 403`)}, async () => {`, () => {
           w.line(`const refused = await securityHarness.rowCheck.refusedRowId(${entity});`);

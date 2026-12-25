@@ -491,17 +491,19 @@ function renderOperation(
   ];
   // Under the row check the caller's input is validated and judged before the before hook, so no hook
   // runs for a refused request (ADR-0073 §3). An input the hook replaced or changed is validated again.
-  const emitJudgedInput = (into: string, given: string, emitPrepare: () => void, rowArg: string, hook: string, hookArgs: string, hookNote?: string) => {
+  const emitJudgedInput = (into: string, given: string, emitPrepare: () => void, rowArg: string, hook: string, hookArgs: string, hookNote?: string, emitAfterJudge: () => void = () => {}) => {
     w.block("const prepare = async (given: unknown): Promise<Record<string, unknown>> => {", () => {
       emitPrepare();
       w.line(`return ${into};`);
     }, "};");
     w.line(`let ${into} = await prepare(${given});`);
     emitRowCheck(rowArg, into, "tx");
+    emitAfterJudge();
     w.line(`const ctx = ${contextCall(w, runtime, tenancy !== undefined)};`);
     w.block(`if (deps.hooks?.${hook} !== undefined) {`, () => {
       if (hookNote !== undefined) w.line(hookNote);
       w.line(`${into} = await prepare((await deps.hooks.${hook}(${hookArgs})) ?? ${given});`);
+      emitAfterJudge();
     });
   };
   const emitLoad = (loadForWrite: string, notFound: string) => {
@@ -616,16 +618,18 @@ function renderOperation(
         w.block(`return ${inWriteTransaction}(deps.db, opts.tx, async (tx) => {`, () => {
           emitGuard("tx");
           emitLoad(loadForWrite, notFound);
+          const emitStateCheck = () => {
+            if (lifecycleFields.length === 0) return;
+            w.line("// A lifecycle moves only through its transitions (ADR-0066 §6 step 7).");
+            w.line(`${w.use("checkStateManaged", runtime)}(data, current, ${JSON.stringify(lifecycleFields)});`);
+          };
           const emitPrepare = () => {
             w.line(`const data: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
             if (disc !== undefined) w.line(`delete data[${str(disc.field)}];`);
-            if (lifecycleFields.length > 0) {
-              w.line("// A lifecycle moves only through its transitions (ADR-0066 §6 step 7).");
-              w.line(`${w.use("checkStateManaged", runtime)}(data, current, ${JSON.stringify(lifecycleFields)});`);
-            }
+            if (!rowCheck) emitStateCheck();
             if (tenancy !== undefined) emitReferenceChecks(w, tenancy.references, "data", "current", path, ctx, runtime);
           };
-          if (tx && rowCheck) emitJudgedInput("data", "patch", emitPrepare, "current", `before${toPascalCase(fn)}`, "patch, current, ctx");
+          if (tx && rowCheck) emitJudgedInput("data", "patch", emitPrepare, "current", `before${toPascalCase(fn)}`, "patch, current, ctx", undefined, emitStateCheck);
           else {
             if (tx) {
               w.line(`const ctx = ${contextCall(w, runtime, tenancy !== undefined)};`);
@@ -633,6 +637,7 @@ function renderOperation(
             } else w.line("const given = patch;");
             emitPrepare();
             emitRowCheck("current", "data", "tx");
+            if (rowCheck) emitStateCheck();
           }
           w.line(`if (Object.keys(data).length === 0) return ${readBack("current")};`);
           w.line(`const written = (await ${updateRow}(tx, ${table}, data, cond, ${dialect})) as ${row} | undefined;`);

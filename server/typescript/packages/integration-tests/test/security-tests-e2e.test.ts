@@ -80,19 +80,19 @@ INSERT INTO "shipments" ("id", "trackingNumber", "destination", "status")
   VALUES (1, 'TRK-1', 'Berlin', 'draft');
 `;
 
-const TENANT_SQLITE_DDL = `
+const tenantSqliteDdl = (noteKey = "id") => `
 CREATE TABLE IF NOT EXISTS "orgs" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS "notes" (
-  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "${noteKey}" INTEGER PRIMARY KEY AUTOINCREMENT,
   "org_id" INTEGER NOT NULL,
   "title" TEXT NOT NULL
 );
 INSERT INTO "orgs" ("id", "name") VALUES (1, 'Acme'), (2, 'Globex');
-INSERT INTO "notes" ("id", "org_id", "title") VALUES (1, 1, 'Ours'), (2, 2, 'Theirs');
+INSERT INTO "notes" ("${noteKey}", "org_id", "title") VALUES (1, 1, 'Ours'), (2, 2, 'Theirs');
 `;
 
 /** Two objects under `tenancy`: the tenant itself and one owned entity. */
-async function loadTenantNotes() {
+async function loadTenantNotes(noteKey = "id", declared: readonly unknown[] = []) {
   const pk = { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } };
   const res = await new MetaDataLoader().load([
     new InMemoryStringSource(
@@ -116,14 +116,15 @@ async function loadTenantNotes() {
                 name: "Note",
                 children: [
                   { "source.rdb": { "@table": "notes" } },
-                  { "field.long": { name: "id" } },
+                  { "field.long": { name: noteKey } },
                   { "field.long": { name: "orgId", "@required": true } },
                   { "field.string": { name: "title", "@required": true } },
-                  pk,
+                  { "identity.primary": { name: "pk", "@fields": noteKey, "@generation": "increment" } },
                   { "identity.reference": { name: "fkOrg", "@fields": "orgId", "@references": "Org" } },
                 ],
               },
             },
+            ...declared,
           ],
         },
       }),
@@ -195,6 +196,7 @@ const getActor = (c: Context): Actor | undefined => {
 };
 const service = createNotesService<Actor>({
   db,
+  bodies: { peekNote: async (_input: unknown, ctx: { row: never }) => ctx.row },
   policy: {
     allows: (p, actor, row) =>
       (actor?.grants.includes(p) ?? false) && (${ignoresRow} || row === undefined || (row as { title?: string }).title !== "Theirs"),
@@ -575,7 +577,7 @@ export const harness = {
           metadata: root,
           projectRoot: dir,
         });
-        writeSqliteDb(dir, TENANT_SQLITE_DDL);
+        writeSqliteDb(dir, tenantSqliteDdl());
         writeFileSync(join(dir, "security", "security.harness.ts"), tenantHarness(leak), "utf8");
         const res = runBunTest(join(dir, "security", "security.test.ts"));
         if (!leak) {
@@ -596,7 +598,23 @@ export const harness = {
     test(`the refused-row cases are ${ignoresRow ? "red when the policy ignores the row" : "green when the policy refuses it"}`, async () => {
       const dir = makeTmpDir("sec-e2e-row-check-");
       try {
-        const root = await loadTenantNotes();
+        const root = await loadTenantNotes("code", [
+          {
+            "object.value": {
+              name: "PeekInput",
+              children: [
+                { "field.long": { name: "noteId", extends: "Note.code" } },
+                { "field.string": { name: "label", "@required": true } },
+              ],
+            },
+          },
+          {
+            "api.operational": {
+              name: "Notes",
+              children: [{ "operation.query": { name: "peekNote", "@inputRef": "PeekInput", "@outputRef": "Note" } }],
+            },
+          },
+        ]);
         root.tenancy = undefined;
         root.apiRowCheck = "on";
         await runGen({
@@ -612,7 +630,7 @@ export const harness = {
           metadata: root,
           projectRoot: dir,
         });
-        writeSqliteDb(dir, TENANT_SQLITE_DDL);
+        writeSqliteDb(dir, tenantSqliteDdl("code"));
         writeFileSync(join(dir, "security", "security.harness.ts"), rowCheckHarness(ignoresRow), "utf8");
         const res = runBunTest(join(dir, "security", "security.test.ts"));
         if (!ignoresRow) {
@@ -622,6 +640,7 @@ export const harness = {
           for (const method of ["GET", "PATCH", "DELETE"]) {
             expect(res.output).toMatch(new RegExp(`\\(fail\\).*${method} /api/notes/\\{id\\} — a row the policy refuses -> 403`));
           }
+          expect(res.output).toMatch(/\(fail\).*GET \/api\/notes\/\{code\}\/peekNote — a row the policy refuses -> 403/);
         }
       } finally {
         rmSync(dir, { recursive: true, force: true });

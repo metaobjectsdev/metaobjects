@@ -1,7 +1,8 @@
 name: update
 description: >
   A change to a refused row is 403 and writes nothing, by PATCH and by PUT; the same change
-  to the actor's own row is made.
+  to the actor's own row is made. A refused row
+  is 403 before its state is compared; the actor's own row answers 409.
 requests:
   - id: r1
     method: PATCH
@@ -16,6 +17,14 @@ requests:
     path: "/api/notes/2"
     headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
     body: { author: "ann", title: "Mine" }
+    expect:
+      status: 403
+      body: { equals: { error: "forbidden" } }
+  - id: r2b
+    method: PATCH
+    path: "/api/notes/2"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    body: { status: "filed" }
     expect:
       status: 403
       body: { equals: { error: "forbidden" } }
@@ -42,3 +51,11 @@ requests:
     expect:
       status: 200
       body: { row: { id: 1, title: "Newer" } }
+  - id: r6
+    method: PATCH
+    path: "/api/notes/1"
+    headers: { x-actor: "ann", x-tenant: "1", x-grants: "*" }
+    body: { status: "filed" }
+    expect:
+      status: 409
+      body: { error: "state_managed" }
