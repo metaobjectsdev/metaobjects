@@ -5,6 +5,8 @@ import React from "react";
 import { z } from "zod";
 import { useEntityForm } from "../src/use-entity-form.js";
 import { defaultComponents as ui } from "../src/ui-components.js";
+import { ScreensProvider, createUseOpen } from "../src/screens-context.js";
+import { defineScreens, memoryAddress, webOpen, type EntityFetcher, type OpensMap } from "@metaobjectsdev/runtime-web";
 
 afterEach(() => { cleanup(); });
 
@@ -98,5 +100,175 @@ describe("defaultComponents — screen chrome", () => {
     expect(getByRole("alert").textContent).toBe("refused");
     fireEvent.click(getByRole("button", { name: "Close" }));
     expect(closed).toBe(true);
+  });
+});
+
+describe("defaultComponents — catalog v1 screen parts", () => {
+  test("Frame renders typed menu sections, active state, breadcrumbs, and navigates", () => {
+    const navigated: string[] = [];
+    let backed = false;
+    const { getByRole, getByText } = render(
+      <ui.Frame
+        title="Workshop"
+        currentPlace="WorkOrder.list"
+        onNavigate={(p) => navigated.push(p)}
+        onBack={() => { backed = true; }}
+        breadcrumbs={[
+          { place: "today", label: "Today", href: "/" },
+          { place: "WorkOrder.list", label: "Work Orders" },
+        ]}
+        menu={[
+          { place: "today", label: "Today", href: "/" },
+          {
+            place: "shop",
+            label: "Shop",
+            children: [
+              { place: "WorkOrder.list", label: "Work Orders", href: "/work_orders" },
+              { place: "Customer.list", label: "Customers", href: "/customers" },
+            ],
+          },
+        ]}
+        notices={<ui.Notice tone="info" message="Synced" />}
+      >
+        <p>Main body</p>
+      </ui.Frame>,
+    );
+
+    expect(getByRole("navigation", { name: "Navigation" })).toBeDefined();
+    expect(getByRole("navigation", { name: "Breadcrumb" })).toBeDefined();
+    const activeLink = getByRole("link", { name: "Work Orders" });
+    expect(activeLink.getAttribute("aria-current")).toBe("page");
+
+    fireEvent.click(getByText("Customers"));
+    expect(navigated).toEqual(["Customer.list"]);
+    fireEvent.click(getByRole("button", { name: "Back" }));
+    expect(backed).toBe(true);
+  });
+
+  test("Record renders fields, titled sections, and actions; RelatedList handles See all, New, and emptyState", () => {
+    let sawAll = false;
+    let created = false;
+    const { container, getByText } = render(
+      <ui.Record
+        entity="WorkOrder"
+        title="Brake job"
+        actions={<ui.Button>Edit</ui.Button>}
+        fields={[{ key: "status", label: "Status", value: "Open" }]}
+        sections={[
+          {
+            key: "billing",
+            title: "Billing",
+            fields: [{ key: "estimatedHours", label: "Estimated Hours", value: "2.5" }],
+          },
+        ]}
+      >
+        <ui.RelatedList
+          title="Lines"
+          count={0}
+          seeAllHref="/work_order_lines"
+          onSeeAll={() => { sawAll = true; }}
+          onCreate={() => { created = true; }}
+          isEmpty={true}
+          emptyState={<p>No lines yet</p>}
+        >
+          <p>Rows</p>
+        </ui.RelatedList>
+      </ui.Record>,
+    );
+
+    expect(container.querySelector("article.metaobjects-record")?.getAttribute("data-entity")).toBe("WorkOrder");
+    expect(getByText("Brake job")).toBeDefined();
+    expect(getByText("Status")).toBeDefined();
+    expect(getByText("Estimated Hours")).toBeDefined();
+    expect(getByText("No lines yet")).toBeDefined();
+
+    fireEvent.click(getByText("See all"));
+    fireEvent.click(getByText("New"));
+    expect(sawAll).toBe(true);
+    expect(created).toBe(true);
+  });
+
+  test("Action supports confirm dialog, refusal, and dismissible result", () => {
+    let runs = 0;
+    let dismissed = false;
+    const { getByRole, getByText, queryByRole } = render(
+      <ui.Action
+        name="delete"
+        label="Delete"
+        variant="danger"
+        confirm="Delete this work order?"
+        confirmLabel="Yes, delete"
+        onRun={() => { runs += 1; }}
+        refusal="Has open lines"
+        result={<span>Archived 1 record</span>}
+        onDismissResult={() => { dismissed = true; }}
+      />,
+    );
+
+    expect(queryByRole("dialog")).toBeNull();
+    fireEvent.click(getByRole("button", { name: "Delete" }));
+    expect(getByRole("dialog")).toBeDefined();
+    expect(getByText("Delete this work order?")).toBeDefined();
+    fireEvent.click(getByRole("button", { name: "Yes, delete" }));
+    expect(runs).toBe(1);
+    expect(getByRole("alert").textContent).toBe("Has open lines");
+    fireEvent.click(getByRole("button", { name: "Dismiss" }));
+    expect(dismissed).toBe(true);
+  });
+
+  test("ChoicePicker searches and selects related options; Notice dismisses", () => {
+    const queries: string[] = [];
+    const picked: Array<string | undefined> = [];
+    let dismissed = false;
+    const { getByLabelText, getByRole } = render(
+      <div>
+        <ui.ChoicePicker
+          name="customerId"
+          aria-label="Customer"
+          placeholder="Pick customer"
+          search=""
+          onSearchChange={(q) => queries.push(q)}
+          options={[
+            { value: "1", label: "Acme Corp", detail: "gold" },
+            { value: "2", label: "Initech" },
+          ]}
+          onSelect={(v) => picked.push(v)}
+        />
+        <ui.Notice tone="error" title="Refused" message="Forbidden" onDismiss={() => { dismissed = true; }} />
+      </div>,
+    );
+
+    fireEvent.change(getByLabelText("Customer search"), { target: { value: "acm" } });
+    fireEvent.change(getByLabelText("Customer"), { target: { value: "2" } });
+    fireEvent.change(getByLabelText("Customer"), { target: { value: "" } });
+    expect(queries).toEqual(["acm"]);
+    expect(picked).toEqual(["2", undefined]);
+
+    expect(getByRole("alert").textContent).toContain("Forbidden");
+    fireEvent.click(getByRole("button", { name: "Dismiss" }));
+    expect(dismissed).toBe(true);
+  });
+
+  test("ScreensProvider and createUseOpen navigate through the shared open function", () => {
+    type P = "today" | "WorkOrder.list";
+    type Opens = { today: "WorkOrder.list" } & OpensMap<P>;
+    const address = memoryAddress("/");
+    const open = webOpen<P>({ address });
+    const fetcher: EntityFetcher = async <T,>() => ({} as T);
+    const screens = defineScreens<{ places: P }>({ fetcher, open });
+    const useOpen = createUseOpen<P, Opens>();
+
+    function Today() {
+      const go = useOpen("today");
+      return <button type="button" onClick={() => go("WorkOrder.list")}>Go</button>;
+    }
+
+    const { getByRole } = render(
+      <ScreensProvider screens={screens}>
+        <Today />
+      </ScreensProvider>,
+    );
+    fireEvent.click(getByRole("button", { name: "Go" }));
+    expect(address.current()).toBe("/work_orders");
   });
 });

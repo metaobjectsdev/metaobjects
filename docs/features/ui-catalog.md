@@ -138,6 +138,9 @@ other ports' client tiers are unchanged.
 
 ## See also
 
+- [`docs/features/screens-shared-file.md`](screens-shared-file.md) — shared screen file
+  (`defineScreens`, `Place`, `webOpen`, `GridState`, `PartState`, `words`) and the catalog v1
+  screen parts (`Frame`, `Record`, `RelatedList`, `Action`, `ChoicePicker`, `Notice`)
 - [`docs/recipes/screen-events.md`](../recipes/screen-events.md) — order of events and
   browser tests for hand-written screens around generated lists, forms, and record-admin
   screens
