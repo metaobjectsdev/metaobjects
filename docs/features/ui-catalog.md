@@ -41,10 +41,30 @@ library's `name`, `onChange`, `onBlur` and `ref`, and must pass all of them to i
 element. A control that drops the `ref` does not show the initial value when the form edits an
 existing row.
 
-Pieces that need metadata the model does not carry yet are not in v0: a reference picker, a
-detail list and a confirm dialog. A delete action needs the confirm dialog, so v0 has no delete.
-They arrive with the UI vocabulary. Adding a name is a new catalog version
-(`UI_CATALOG_VERSION`).
+Pieces that need more than v0 carries are not in v0: a reference picker, a detail list and a
+confirm dialog. A delete action needs the confirm dialog, so v0 has no delete. Catalog v1 adds
+some of them (below). Adding a name is a new catalog version (`UI_CATALOG_VERSION`).
+
+## Catalog v1
+
+v1 extends v0 without changing it. `UI_CATALOG_VERSION` is `"1"`. The v1 names are
+`UI_CATALOG_V1_COMPONENTS`; `UI_CATALOG_COMPONENTS` is v0 plus v1. A v0 component map still
+compiles and draws unchanged.
+
+| Name | What it is |
+|---|---|
+| `Frame` | the app shell; receives the typed menu data (`UiMenuItem`, `UiBreadcrumbItem`) |
+| `Record` | a read-only record view: sections of labelled fields (`UiRecordSection`, `UiRecordField`) |
+| `RelatedList` | a list of rows that belong to another record |
+| `Action` | a named action on a page or row |
+| `ChoicePicker` | a choice among options (`UiChoiceOption`) |
+| `Notice` | a message with a tone (`UiNoticeTone`) |
+
+v1 also fixes `UiDataGridProps` to include `actions` and `emptyState`; `defaultDataGrid` in
+`@metaobjectsdev/tanstack` forwards both. The types live in `@metaobjectsdev/runtime-web`, and
+`@metaobjectsdev/react` draws the six parts by default in `defaultComponents`. How an app
+supplies them through its shared screen file is in
+[`screens-shared-file.md`](screens-shared-file.md).
 
 ## The component map module
 
