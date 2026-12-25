@@ -15,19 +15,10 @@
                 "@values": ["open", "closed"],
                 "@default": "open",
                 "children": [
-                  { "transition.action": { "name": "close", "@from": ["open"], "@to": "closed", "@confirm": "yes" } }
+                  { "transition.action": { "name": "close", "@from": ["open"], "@to": "closed", "@confirm": "always" } }
                 ]
               }
             }
-          ]
-        }
-      },
-      {
-        "api.operational": {
-          "name": "shopApi",
-          "children": [
-            { "operation.command": { "name": "refund", "@objectRef": "Order", "@confirm": "yes" } },
-            { "operation.query": { "name": "listOrders", "@objectRef": "Order", "@many": true, "@confirm": true } }
           ]
         }
       }

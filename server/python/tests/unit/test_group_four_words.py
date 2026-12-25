@@ -7,8 +7,6 @@ from __future__ import annotations
 from metaobjects import (
     ErrorCode,
     InMemoryStringSource,
-    InputMode,
-    MetaDataFormat,
     MetaDataLoader,
     group_settable_fields,
     group_views,
@@ -87,12 +85,15 @@ metadata.root:
 
 def _load_yaml(yaml_text: str):
     return MetaDataLoader(strict=True).load(
-        [InMemoryStringSource(yaml_text, source_id="model.yaml", fmt=MetaDataFormat.YAML)]
+        [InMemoryStringSource(yaml_text, "model.yaml", format="yaml")]
     )
 
 
 def _get_obj(root, name: str):
-    return next(o for o in root.objects() if o.name == name)
+    for c in root.own_children():
+        if c.type == "object" and c.name == name:
+            return c
+    raise AssertionError(f"object {name!r} not found")
 
 
 def test_group_views_flattens_sections_and_resolves_relationships_actions_and_confirm() -> None:
@@ -149,12 +150,12 @@ def test_group_settable_fields_counts_section_fields_and_allows_to_many_in_forms
     assert res.errors == []
     order = _get_obj(res.root, "Order")
 
-    assert [f.name for f in group_settable_fields(order, InputMode.CREATE)] == [
+    assert [f.name for f in group_settable_fields(order, "create")] == [
         "orderNumber",
         "customerId",
         "notes",
     ]
-    assert [f.name for f in group_settable_fields(order, InputMode.UPDATE)] == [
+    assert [f.name for f in group_settable_fields(order, "update")] == [
         "customerId",
         "notes",
     ]
@@ -193,3 +194,41 @@ metadata.root:
     )
     assert [e.code for e in cycle.errors] == [ErrorCode.ERR_GROUP_NESTING_CYCLE]
     assert "Order.a -> Order.b -> Order.a" in cycle.errors[0].message
+
+
+def test_confirm_rejects_bad_type_on_command_and_is_unknown_on_query() -> None:
+    bad_cmd = MetaDataLoader(strict=True).load(
+        [
+            InMemoryStringSource(
+                """{
+                  "metadata": {
+                    "package": "demo",
+                    "children": [
+                      { "object": { "subType": "entity", "name": "Order", "children": [ { "field": { "subType": "long", "name": "id" } } ] } },
+                      { "api": { "subType": "operational", "name": "shopApi", "children": [ { "operation": { "subType": "command", "name": "refund", "objectRef": "Order", "confirm": "yes" } } ] } }
+                    ]
+                  }
+                }""",
+                "bad-cmd.json",
+                format="json",
+            )
+        ]
+    )
+    assert [e.code for e in bad_cmd.errors] == [ErrorCode.ERR_BAD_ATTR_VALUE]
+
+    bad_query = _load_yaml(
+        """
+metadata.root:
+  package: demo
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - field.long: id
+    - api.operational:
+        name: shopApi
+        children:
+          - operation.query: { name: findOrders, objectRef: Order, confirm: true }
+"""
+    )
+    assert [e.code for e in bad_query.errors] == [ErrorCode.ERR_UNKNOWN_ATTR]

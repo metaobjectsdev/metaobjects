@@ -2,7 +2,9 @@
 //! actions (transition.action, operation.command, create/update/delete), @confirm,
 //! group_views flattening, group_settable_fields, ERR_GROUP_VIEW_AMBIGUOUS and ERR_GROUP_NESTING_CYCLE.
 
-use metaobjects::errors::{ERR_GROUP_NESTING_CYCLE, ERR_GROUP_VIEW_AMBIGUOUS};
+use metaobjects::errors::{
+    ERR_BAD_ATTR_VALUE, ERR_GROUP_NESTING_CYCLE, ERR_GROUP_VIEW_AMBIGUOUS, ERR_UNKNOWN_ATTR,
+};
 use metaobjects::field_input::InputMode;
 use metaobjects::groups::{ACTION_ATTR_CONFIRM, GroupViewActionKind, GroupViewEntryKind};
 use metaobjects::loader::{LoadResult, Loader};
@@ -84,7 +86,7 @@ fn load_yaml(yaml: &str) -> LoadResult {
     let reg = default_registry().expect("default registry");
     Loader::new(&reg)
         .strict(true)
-        .load_yaml_str("model.yaml", yaml)
+        .load_sources(&[("model.yaml".into(), yaml.into())])
 }
 
 fn find_object(res: &LoadResult, name: &str) -> NodeId {
@@ -245,4 +247,46 @@ metadata.root:
         vec![ERR_GROUP_NESTING_CYCLE]
     );
     assert!(cycle.errors[0].message.contains("Order.a -> Order.b -> Order.a"));
+}
+
+#[test]
+fn confirm_rejects_bad_type_on_command_and_is_unknown_on_query() {
+    let reg = default_registry().expect("default registry");
+    let bad_cmd = Loader::new(&reg).strict(true).load_sources(&[(
+        "bad-cmd.json".into(),
+        r#"{
+          "metadata": {
+            "package": "demo",
+            "children": [
+              { "object": { "subType": "entity", "name": "Order", "children": [ { "field": { "subType": "long", "name": "id" } } ] } },
+              { "api": { "subType": "operational", "name": "shopApi", "children": [ { "operation": { "subType": "command", "name": "refund", "objectRef": "Order", "confirm": "yes" } } ] } }
+            ]
+          }
+        }"#
+        .into(),
+    )]);
+    assert_eq!(
+        bad_cmd.errors.iter().map(|e| e.code).collect::<Vec<_>>(),
+        vec![ERR_BAD_ATTR_VALUE]
+    );
+
+    let bad_query = load_yaml(
+        r#"
+metadata.root:
+  package: demo
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - field.long: id
+    - api.operational:
+        name: shopApi
+        children:
+          - operation.query: { name: findOrders, objectRef: Order, confirm: true }
+"#,
+    );
+    assert_eq!(
+        bad_query.errors.iter().map(|e| e.code).collect::<Vec<_>>(),
+        vec![ERR_UNKNOWN_ATTR]
+    );
 }

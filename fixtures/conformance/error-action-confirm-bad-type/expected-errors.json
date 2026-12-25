@@ -9,26 +9,6 @@
         ],
         "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[3]['field.enum'].children[0]['transition.action']"
       }
-    },
-    {
-      "code": "ERR_BAD_ATTR_VALUE",
-      "source": {
-        "format": "json",
-        "files": [
-          "model.json"
-        ],
-        "jsonPath": "$['metadata.root'].children[1]['api.operational'].children[0]['operation.command']"
-      }
-    },
-    {
-      "code": "ERR_UNKNOWN_ATTR",
-      "source": {
-        "format": "json",
-        "files": [
-          "model.json"
-        ],
-        "jsonPath": "$['metadata.root'].children[1]['api.operational'].children[1]['operation.query']"
-      }
     }
   ],
   "warnings": []

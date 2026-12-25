@@ -83,11 +83,11 @@ metadata.root:
 """;
 
     private static LoadResult LoadYaml(string yaml) =>
-        new MetaDataLoader(new MetaDataLoaderOptions(Strict: true))
-            .Load([new InMemoryStringSource(yaml, "model.yaml", MetaDataFormat.Yaml)]);
+        new MetaDataLoader(FullCoreRegistry.Compose(), strict: true)
+            .Load([new InMemoryStringSource(yaml, id: "model.yaml", format: MetaDataFormat.Yaml)]);
 
     private static MetaData GetObj(MetaRoot root, string name) =>
-        root.Objects().First(o => o.Name == name);
+        root.OwnChildren().First(c => c.Type == "object" && c.Name == name);
 
     [Fact]
     public void GroupViews_flattens_sections_and_resolves_relationships_actions_and_confirm()
@@ -188,5 +188,43 @@ metadata.root:
 """);
         Assert.Equal([ErrorCode.ERR_GROUP_NESTING_CYCLE], cycle.Errors.Select(e => e.Code).ToList());
         Assert.Contains("Order.a -> Order.b -> Order.a", cycle.Errors[0].Message);
+    }
+
+    [Fact]
+    public void Confirm_rejects_bad_type_on_command_and_is_unknown_on_query()
+    {
+        var loader = new MetaDataLoader(FullCoreRegistry.Compose(), strict: true);
+        var badCmd = loader.Load([
+            new InMemoryStringSource(
+                """
+                {
+                  "metadata": {
+                    "package": "demo",
+                    "children": [
+                      { "object": { "subType": "entity", "name": "Order", "children": [ { "field": { "subType": "long", "name": "id" } } ] } },
+                      { "api": { "subType": "operational", "name": "shopApi", "children": [ { "operation": { "subType": "command", "name": "refund", "objectRef": "Order", "confirm": "yes" } } ] } }
+                    ]
+                  }
+                }
+                """,
+                id: "bad-cmd.json",
+                format: MetaDataFormat.Json)
+        ]);
+        Assert.Equal([ErrorCode.ERR_BAD_ATTR_VALUE], badCmd.Errors.Select(e => e.Code).ToList());
+
+        var badQuery = LoadYaml("""
+metadata.root:
+  package: demo
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - field.long: id
+    - api.operational:
+        name: shopApi
+        children:
+          - operation.query: { name: findOrders, objectRef: Order, confirm: true }
+""");
+        Assert.Equal([ErrorCode.ERR_UNKNOWN_ATTR], badQuery.Errors.Select(e => e.Code).ToList());
     }
 }

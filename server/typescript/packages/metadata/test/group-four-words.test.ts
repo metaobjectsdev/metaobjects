@@ -223,4 +223,52 @@ metadata.root:
     expect(cycle.errors.map((e) => e.code)).toEqual(["ERR_GROUP_NESTING_CYCLE"]);
     expect(cycle.errors[0]!.message).toContain("Order.a -> Order.b -> Order.a");
   });
+
+  test("@confirm rejects non-boolean on operation.command and is unknown on operation.query", async () => {
+    const loader = new MetaDataLoader({ registry: composeRegistry(coreProviders), strict: true });
+    const badCommand = await loader.load([
+      new InMemoryStringSource(
+        JSON.stringify({
+          metadata: {
+            package: "demo",
+            children: [
+              {
+                object: {
+                  subType: "entity",
+                  name: "Order",
+                  children: [{ field: { subType: "long", name: "id" } }],
+                },
+              },
+              {
+                api: {
+                  subType: "operational",
+                  name: "shopApi",
+                  children: [
+                    { operation: { subType: "command", name: "refund", objectRef: "Order", confirm: "yes" } },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+        { id: "bad-cmd.json", format: "json" },
+      ),
+    ]);
+    expect(badCommand.errors.map((e) => e.code)).toEqual(["ERR_BAD_ATTR_VALUE"]);
+
+    const badQuery = await loadYaml(`
+metadata.root:
+  package: demo
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - field.long: id
+    - api.operational:
+        name: shopApi
+        children:
+          - operation.query: { name: findOrders, objectRef: Order, confirm: true }
+`);
+    expect(badQuery.errors.map((e) => e.code)).toEqual(["ERR_UNKNOWN_ATTR"]);
+  });
 });

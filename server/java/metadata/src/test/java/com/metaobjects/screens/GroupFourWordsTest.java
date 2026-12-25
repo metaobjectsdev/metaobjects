@@ -214,4 +214,46 @@ metadata.root:
             assertTrue(ex.getMessage().contains("Order.a -> Order.b -> Order.a"));
         }
     }
+
+    @Test
+    public void confirmRejectsBadTypeOnCommandAndIsUnknownOnQuery() {
+        try {
+            LoaderOptions opts = LoaderOptions.create(false, false, true);
+            MetaDataLoader loader = new MetaDataLoader(opts, MetaDataLoader.SUBTYPE_MANUAL, "confirm-bad-cmd");
+            loader.init();
+            loader.load(List.of(new InMemoryStringSource("""
+                {
+                  "metadata": {
+                    "package": "demo",
+                    "children": [
+                      { "object": { "subType": "entity", "name": "Order", "children": [ { "field": { "subType": "long", "name": "id" } } ] } },
+                      { "api": { "subType": "operational", "name": "shopApi", "children": [ { "operation": { "subType": "command", "name": "refund", "objectRef": "Order", "confirm": "yes" } } ] } }
+                    ]
+                  }
+                }
+                """, "bad-cmd.json", MetaDataSource.MetaDataFormat.JSON)));
+            fail("expected ERR_BAD_ATTR_VALUE");
+        } catch (MetaDataException ex) {
+            assertEquals(ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElse(null));
+        }
+
+        try {
+            loadYaml("""
+metadata.root:
+  package: demo
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - field.long: id
+    - api.operational:
+        name: shopApi
+        children:
+          - operation.query: { name: findOrders, objectRef: Order, confirm: true }
+""");
+            fail("expected ERR_UNKNOWN_ATTR");
+        } catch (MetaDataException ex) {
+            assertEquals(ErrorCode.ERR_UNKNOWN_ATTR, ex.getCode().orElse(null));
+        }
+    }
 }
