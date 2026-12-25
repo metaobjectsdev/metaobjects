@@ -8,6 +8,8 @@ import { loadSettingsFile, type Settings } from "@metaobjectsdev/sdk";
 import { provider as composeProvider } from "../src/index.js";
 
 export const HARBOUR = resolve(import.meta.dir, "../../fixtures/harbour");
+/** The estate whose apps declare processes. */
+export const PILOT = resolve(import.meta.dir, "../../fixtures/pilot");
 
 export async function harbour(yaml: string = readFileSync(join(HARBOUR, "meta.harbour.yaml"), "utf8"), trial?: string): Promise<MetaRoot> {
   const registry = composeRegistry([...coreProviders, deliveryProvider, composeProvider]);
@@ -22,6 +24,10 @@ export async function harbour(yaml: string = readFileSync(join(HARBOUR, "meta.ha
 /** The estate with its throwaway test environment added by a second file. */
 export function harbourTrial(trial: string = readFileSync(join(HARBOUR, "meta.trial.yaml"), "utf8")): Promise<MetaRoot> {
   return harbour(undefined, trial);
+}
+
+export function pilot(yaml: string = readFileSync(join(PILOT, "meta.pilot.yaml"), "utf8")): Promise<MetaRoot> {
+  return harbour(yaml);
 }
 
 export function harbourSettings(): Promise<Settings> {

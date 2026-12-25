@@ -4,6 +4,15 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **The processes of an app.** Each `runtime.process` of an app is a service of its own, from the app's one
+  image, with its start command, its port on 127.0.0.1, its stop time (`stop_grace_period`) and its
+  restart rule; before, all of them were dropped without a word. `deploy.sh` waits for each one's health page, which it
+  asks with `curl` on the machine Docker runs on, so the image needs no program for it, or for the process to
+  stay up when it has no page. One that is not healthy in time ends the script, which names the service.
+  What Compose keeps in part or not at all is in `unexpressed.md`. Generated-output change for an app that
+  declares a process: it is restarted by its own rule (`always` when it gives none) where it was
+  `unless-stopped`, and its port is published. A project whose apps declare none does not change.
+
 - **`deploy.sh` can send the metadata snapshot.** When the settings have a `snapshotServer`, the last step
   sends the [metadata snapshot](../../docs/features/metadata-snapshot-format.md#sending-it-from-a-deploy-script)
   to it once the deployment has succeeded. Whatever goes wrong there is a warning, and the script still

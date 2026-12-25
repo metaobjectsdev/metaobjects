@@ -46,3 +46,12 @@ export const POSTGRES_SINCE = 15;
 
 /** The release variables deploy.sh reads from the checkout; the other three are the model's. */
 export const CHECKOUT_VARIABLES = ["RELEASE_VERSION", "RELEASE_COMMIT", "RELEASE_REPOSITORY", "RELEASE_DEPLOY_COMMIT"] as const;
+
+/** How long a deployment may take to pass a process's health check when `runtime.process @healthTimeoutSeconds` does not say: the systemd pack's. */
+export const DEFAULT_HEALTH_TIMEOUT_SECONDS = 60;
+
+/** How long a process has to stay up to count as healthy when it declares no page to ask: the systemd pack's. */
+export const STEADY_SECONDS = 5;
+
+/** The only address a process's port is published on: Docker's own firewall rules would open any other to the network. */
+export const LOOPBACK = "127.0.0.1";

@@ -8,12 +8,16 @@
 // the settings' (`resolveResource`, `resolveApp`); the store a key is read from is the settings'
 // (`resolveGeneratedStore`, `resolveAdoptedStore`). This module lays those out as Compose files.
 //
+// Each `runtime.process` of an app is one service, with the systemd pack's meaning; its health page is
+// asked by deploy.sh (health.ts), and what Compose does not keep of it is listed.
+//
 // It runs `resource.rdb` (PostgreSQL), `resource.keyValue` (Valkey) and `resource.volume`. Every
 // other kind, and a product it does not start, is left to the apps' variables and listed in
 // `unexpressed.md`, as is everything a single site cannot hold: copies on other targets, zones,
 // schedules and the address of an API run elsewhere.
 import { posix } from "node:path";
 import {
+  APP_ATTR_PUBLIC,
   APP_ATTR_SCHEDULE,
   APP_SUBTYPE_CLIENT,
   APP_SUBTYPE_JOB,
@@ -49,6 +53,10 @@ import {
   nodeAddress,
   provisioningSql,
   readBuild,
+  readProcesses,
+  RESTART_ALWAYS,
+  RESTART_NEVER,
+  RESTART_ON_FAILURE,
   roleName,
   roleOf,
   roleSecretKey,
@@ -61,6 +69,7 @@ import {
   type NameApp,
   type NameResource,
   type NameVariable,
+  type Process,
   type ProvisioningScript,
   type Purpose,
   type ResourceOnTarget,
@@ -81,8 +90,10 @@ import {
   COMPOSE_EMITTER,
   COMPOSE_PACKAGE,
   COMPOSE_TEST_FILE,
+  DEFAULT_HEALTH_TIMEOUT_SECONDS,
   ERR_COMPOSE_SERVICE_CLASH,
   JOBS_PROFILE,
+  LOOPBACK,
   POSTGRES_DATA_DIR_SINCE,
   POSTGRES_SINCE,
   POSTGRES_PORT,
@@ -90,9 +101,11 @@ import {
   PRODUCT_VALKEY,
   VALKEY_PORT,
   SETTINGS_INPUT,
+  STEADY_SECONDS,
   TEST_DATA_CAP,
   TEST_PROJECT_SUFFIX,
 } from "./constants.js";
+import { DOCKER_HOST_SH, HEALTHY_SH } from "./health.js";
 import { composeLiteral, required, yamlKey, yamlString } from "./yaml.js";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 
@@ -117,6 +130,7 @@ const STORE_ENV_FILE = "env-file";
 const OUTPUT_HOST = "host";
 const OUTPUT_PORT = "port";
 const OUTPUT_ADDRESS = "address";
+const RESTARTS: Readonly<Record<string, string>> = { [RESTART_ALWAYS]: "always", [RESTART_ON_FAILURE]: "on-failure", [RESTART_NEVER]: "no" };
 
 const upper = (s: string): string => toSnakeCase(s).toUpperCase();
 const kebab = (s: string): string => toKebabCase(s);
@@ -156,6 +170,20 @@ interface App {
   readonly placed: AppOnTarget;
   readonly names: NameApp | undefined;
   readonly service: string;
+  /** The settings' tag, replicas and the rest. */
+  readonly values: ReadonlyMap<string, { value: unknown }>;
+  /** Its services: one per process the model declares, or the one its image starts by itself. A job has one. */
+  readonly units: readonly Unit[];
+}
+
+/** One service of an app. */
+interface Unit {
+  readonly service: string;
+  readonly node: MetaData;
+  /** Absent when the model declares no process: the service is then written as the image runs by itself. */
+  readonly process?: Process;
+  /** Why Docker picks the port on its machine, when that cannot be the process's own. */
+  freePort?: string;
 }
 
 /** One variable the project reads from its environment, and where its value comes from. */
@@ -231,6 +259,51 @@ const throwawayTest = (p: Project): boolean => ephemeral(p) && stringAttr(p.envi
 const started = (r: Resource): boolean => r.run.kind === "postgres" || r.run.kind === "valkey";
 /** An app this pack runs: every kind but app.client. */
 const served = (a: App): boolean => a.node.subType !== APP_SUBTYPE_CLIENT;
+const isJob = (a: App): boolean => a.node.subType === APP_SUBTYPE_JOB;
+
+/** How many copies of each of an app's services run. */
+function copiesOf(a: App): number {
+  const replicas = settingValue(a.values, "replicas");
+  return typeof replicas === "number" ? replicas : 1;
+}
+
+/** The first process is the app's own service, and each other one is `<app>-<process>`, as the systemd pack names its units. */
+function unitsOf(node: MetaData): Unit[] {
+  const service = kebab(node.name);
+  const processes = node.subType === APP_SUBTYPE_JOB ? readProcesses(node).slice(0, 1) : readProcesses(node);
+  if (processes.length === 0) return [{ service, node }];
+  return processes.map((process, i) => ({ service: i === 0 ? service : `${service}-${kebab(process.name)}`, node, process }));
+}
+
+/**
+ * Says which services cannot have their own port on Docker's machine. One port there has one holder,
+ * so where several want it Docker picks each one's: a copy of a service, a branch's own project, or
+ * another service on the same machine, whichever project it is in.
+ */
+function sharePorts(ps: readonly Project[], settings: Settings): void {
+  const wanting = new Map<string, { p: Project; u: Unit }[]>();
+  for (const p of ps) {
+    const machine = resolveTarget(settings, p.target).target.host ?? p.target;
+    for (const a of p.apps.filter((x) => served(x) && !isJob(x))) {
+      for (const u of a.units) {
+        if (u.process?.port === undefined) continue;
+        if (copiesOf(a) > 1) u.freePort = `its ${copiesOf(a)} copies cannot share one`;
+        else if (ephemeral(p)) u.freePort = "each branch's project needs its own";
+        else {
+          const key = `${machine}|${u.process.port}`;
+          wanting.set(key, [...(wanting.get(key) ?? []), { p, u }]);
+        }
+      }
+    }
+  }
+  for (const all of wanting.values()) {
+    if (all.length < 2) continue;
+    for (const { u } of all) {
+      const others = all.filter((x) => x.u !== u).map((x) => `service ${x.u.service} of ${x.p.name}`);
+      u.freePort = `${others.join(" and ")} ${others.length === 1 ? "listens" : "listen"} on the same one`;
+    }
+  }
+}
 
 function projects(settings: Settings, estate: EstateTargets, contract: NamesContract): Project[] {
   const platforms = settings.data.platforms ?? {};
@@ -284,7 +357,9 @@ function projects(settings: Settings, estate: EstateTargets, contract: NamesCont
     if (!composeTargets.has(placed.target)) continue;
     const p = projectOf(placed.environment, placed.app.parent!, placed.target);
     if (p.apps.some((a) => a.node === placed.app)) continue;
-    p.apps.push({ node: placed.app, placed, names: appNames.get(nodeAddress(placed.app)), service: kebab(placed.app.name) });
+    const env = envRef(placed.environment);
+    const values = resolveApp(settings, { app: nodeAddress(placed.app), ...(env !== undefined ? { environment: env } : {}) });
+    p.apps.push({ node: placed.app, placed, names: appNames.get(nodeAddress(placed.app)), service: kebab(placed.app.name), values, units: unitsOf(placed.app) });
   }
 
   const out = [...byKey.values()].sort((a, b) => cmp(a.dir, b.dir));
@@ -297,12 +372,13 @@ function projects(settings: Settings, estate: EstateTargets, contract: NamesCont
       p.clashes.push(`${p.dir}: ${of(first!)} and ${of(p)} would share one project`);
     }
     const seen = new Map<string, MetaData>();
-    for (const n of [...p.resources.filter(started), ...p.apps.filter(served)]) {
+    for (const n of [...p.resources.filter(started), ...p.apps.filter(served).flatMap((a) => a.units)]) {
       const other = seen.get(n.service);
       if (other !== undefined) p.clashes.push(`${p.dir}: ${other.type}.${other.subType} ${nodeAddress(other)} and ${n.node.type}.${n.node.subType} ${nodeAddress(n.node)} would both be service "${n.service}"`);
       else seen.set(n.service, n.node);
     }
   }
+  sharePorts(out, settings);
   return out;
 }
 
@@ -320,6 +396,19 @@ function postgresDataDir(version: string | undefined): string {
   const major = version === undefined ? undefined : Number.parseInt(version, 10);
   return major === undefined || Number.isNaN(major) || major >= POSTGRES_DATA_DIR_SINCE ? "/var/lib/postgresql" : "/var/lib/postgresql/data";
 }
+
+/** The page that says a process is healthy: a path needs a port to be asked on. */
+const pageOf = (p: Process): string | undefined =>
+  p.port === undefined || p.healthPath === undefined ? undefined : `${p.healthPath.startsWith("/") ? "" : "/"}${encodeURI(p.healthPath)}`;
+
+/** How long a deployment waits for a process; one with no page needs time to show that it stays up. */
+function secondsFor(p: Process): number {
+  const seconds = p.healthTimeoutSeconds ?? DEFAULT_HEALTH_TIMEOUT_SECONDS;
+  return pageOf(p) === undefined ? Math.max(seconds, 2 * STEADY_SECONDS) : seconds;
+}
+
+/** Compose's word for when a service's process is restarted: always, unless the model says otherwise. */
+const restartOf = (p: Process): string => RESTARTS[p.restart ?? RESTART_ALWAYS]!;
 
 /** Which file a service is written for: the environment's own, or its throwaway test stack. */
 type Stack = "standing" | "test";
@@ -437,11 +526,23 @@ function releaseVariables(p: Project, app: MetaData): (readonly [string, string]
   ];
 }
 
-function appService(p: Project, a: App, stack: Stack, byAddress: ReadonlyMap<string, Resource>, settings: Settings, lines: string[]): void {
+/** What the model says about how a process runs, as Compose keys. Its health page is deploy.sh's to ask (health.ts). */
+function processKeys(p: Process, u: Unit, job: boolean, stack: Stack): string[] {
+  const publish = !job && p.port !== undefined;
+  const free = stack === "test" || u.freePort !== undefined;
+  return [
+    // As the systemd pack runs it in an image: the whole command, in a shell of the container's own.
+    ...(p.command !== undefined ? ['    entrypoint: ["/bin/sh", "-c"]', `    command: [${yamlString(composeLiteral(p.command))}]`] : []),
+    ...(publish ? ["    ports:", `      - ${yamlString(`${LOOPBACK}:${free ? "" : p.port}:${p.port}`)}`] : []),
+    ...(p.drainSeconds !== undefined ? [`    stop_grace_period: ${p.drainSeconds}s`] : []),
+  ];
+}
+
+function appService(p: Project, a: App, u: Unit, stack: Stack, byAddress: ReadonlyMap<string, Resource>, settings: Settings, lines: string[]): void {
   const app = a.node;
-  const job = app.subType === APP_SUBTYPE_JOB;
-  const env = envRef(p.environment);
-  const values = resolveApp(settings, { app: nodeAddress(app), ...(env !== undefined ? { environment: env } : {}) });
+  const job = isJob(a);
+  const { values } = a;
+  const { process } = u;
   const build = readBuild(app);
   const tag = settingValue(values, "tag");
   const prefix = `${upper(p.system.name)}_${upper(app.name)}`;
@@ -453,11 +554,14 @@ function appService(p: Project, a: App, stack: Stack, byAddress: ReadonlyMap<str
   const schedule = stringAttr(app, APP_ATTR_SCHEDULE);
   lines.push(
     "",
-    `  # app.${app.subType} ${local(app)}${role !== undefined ? `, runs as role.${role.subType} ${role.name}` : ""}${schedule !== undefined ? `, schedule "${schedule}"` : ""}.`,
+    `  # app.${app.subType} ${local(app)}${u === a.units[0] ? "" : `, process ${process!.name}`}${role !== undefined ? `, runs as role.${role.subType} ${role.name}` : ""}${schedule !== undefined ? `, schedule "${schedule}"` : ""}.`,
   );
-  if (job) lines.push(`  # A job: \`docker compose run --rm ${a.service}\` starts it; nothing here starts it on its schedule.`);
-  lines.push(`  ${a.service}:`, `    image: ${yamlString(image)}`);
+  if (job) lines.push(`  # A job: \`docker compose run --rm ${u.service}\` starts it; nothing here starts it on its schedule.`);
+  const page = job || process === undefined ? undefined : pageOf(process);
+  if (page !== undefined && stack === "standing") lines.push(`  # Healthy when GET ${page} on port ${process!.port} answers 2xx, within ${secondsFor(process!)} seconds: deploy.sh asks it.`);
+  lines.push(`  ${u.service}:`, `    image: ${yamlString(image)}`);
   if (job) lines.push("    profiles:", `      - ${JOBS_PROFILE}`);
+  if (process !== undefined) lines.push(...processKeys(process, u, job, stack));
   const vars = appVariables(settings, p.environment, app, a.names?.variables ?? []);
   const environment = [...vars.map((v) => [v.name, variableValue(p, a, v, byAddress, settings)] as const), ...releaseVariables(p, app)];
   lines.push("    environment:", ...environment.sort(([x], [y]) => cmp(x, y)).map(([name, value]) => `      ${yamlKey(name)}: ${yamlString(value)}`));
@@ -470,7 +574,7 @@ function appService(p: Project, a: App, stack: Stack, byAddress: ReadonlyMap<str
   }
   const replicas = settingValue(values, "replicas");
   if (!job && typeof replicas === "number") lines.push("    deploy:", `      replicas: ${replicas}`);
-  if (!job && stack === "standing") lines.push("    restart: unless-stopped");
+  if (!job && stack === "standing") lines.push(`    restart: ${process === undefined ? "unless-stopped" : yamlString(restartOf(process))}`);
 }
 
 function header(p: Project, what: string, comment: string): string[] {
@@ -499,7 +603,7 @@ function composeYaml(p: Project, settings: Settings, stack: Stack): string {
   const byAddress = new Map(p.resources.map((r) => [nodeAddress(r.node), r] as const));
   const servers = p.resources.filter(started);
   for (const r of servers) resourceService(p, r, stack, lines, volumes);
-  for (const a of p.apps.filter(served)) appService(p, a, stack, byAddress, settings, lines);
+  for (const a of p.apps.filter(served)) for (const u of a.units) appService(p, a, u, stack, byAddress, settings, lines);
   if (lines[lines.length - 1] === "services:") lines.push("  {}");
 
   if (servers.length > 0) {
@@ -684,20 +788,45 @@ function provisionSh(p: Project, root: MetaRoot, scripts: ReadonlyMap<string, Pr
 // deploy.sh
 // ---------------------------------------------------------------------------------------------
 
-/** The services that keep running: every started resource and every app that is not a job. */
-const longRunning = (p: Project): string[] =>
-  [...p.resources.filter(started), ...p.apps.filter((a) => served(a) && a.node.subType !== APP_SUBTYPE_JOB)].map((x) => x.service).sort(cmp);
+const servicesOf = (p: Project): App[] => p.apps.filter((a) => served(a) && !isJob(a));
+
+/** The services that keep running and that Compose waits for: every started resource, and every app with no process in the model. */
+const waitedFor = (p: Project): string[] =>
+  [...p.resources.filter(started), ...servicesOf(p).flatMap((a) => a.units.filter((u) => u.process === undefined))].map((x) => x.service).sort(cmp);
+
+interface HealthCheck {
+  readonly service: string;
+  readonly copies: number;
+  readonly seconds: number;
+  /** What has to answer 2xx; absent: the process has to stay up. */
+  readonly page?: { readonly port: number; readonly path: string };
+}
+
+/** One check per process the model declares, in the services' order. */
+const healthChecks = (p: Project): HealthCheck[] =>
+  servicesOf(p).flatMap((a) =>
+    a.units.flatMap(({ service, process }) => {
+      if (process === undefined || copiesOf(a) < 1) return [];
+      const path = pageOf(process);
+      return [{ service, copies: copiesOf(a), seconds: secondsFor(process), ...(path !== undefined ? { page: { port: process.port!, path } } : {}) }];
+    }),
+  );
 
 function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefined, project: string): string {
   // Compose reports a failure when it is asked to start nothing, and when a container it waits for
   // finishes, even with 0: so everything is started first, and only these are waited for.
-  const services = longRunning(p);
-  const starts = services.length > 0;
+  const services = waitedFor(p);
+  const checks = healthChecks(p);
+  const pages = checks.some((c) => c.page !== undefined);
+  const starts = services.length > 0 || servicesOf(p).length > 0;
   const steps = [
     ...(hasProvision ? ["provision.sh: starts the databases and caches and sets them up from the model's grants"] : []),
     starts
-      ? "docker compose up: starts the apps, waits until each service runs, and stops with its exit status when one does not"
+      ? services.length === 0
+        ? "docker compose up: starts the apps, and stops with its exit status when Docker cannot"
+        : `docker compose up: starts the apps, waits until each service${checks.length === 0 ? "" : ` that step ${hasProvision ? 3 : 2} does not check`} runs, and stops with its exit status when one does not`
       : "nothing else: no service here runs until a job is run (`docker compose run --rm <job>`)",
+    ...(checks.length === 0 ? [] : ["checks each process the model declares: its health page answers, or it stays up; one that does not in time is named and ends the script"]),
     ...(send === undefined ? [] : [send.summary]),
   ];
   return `${[
@@ -708,7 +837,7 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
     ...steps.map((s, i) => `#   ${i + 1}. ${s}${i < steps.length - 1 ? "," : "."}`),
     "# Every variable README.md lists must be set. Each step also runs by hand.",
     "#",
-    `# Needs: docker and git${send === undefined ? "" : `; ${send.needs}`}.`,
+    `# Needs: docker and git${pages ? ", and curl on the machine Docker runs on" : ""}${send === undefined ? "" : `; ${send.needs}`}.`,
     "set -euo pipefail",
     'cd "$(dirname "$0")"',
     "",
@@ -720,9 +849,16 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
     `export ${CHECKOUT_VARIABLES.join(" ")}`,
     "",
     ...(send === undefined ? [] : [...send.definition, ""]),
+    ...(checks.length === 0 ? [] : [`name=${shellWord(p.name)}`, "", ...(pages ? [...DOCKER_HOST_SH, ""] : []), ...HEALTHY_SH, ""]),
     ...(hasProvision ? ["bash provision.sh"] : []),
     ...(starts
-      ? ["docker compose up -d", "# Only the services that keep running are waited for: one that finishes by itself is no failure.", `docker compose up -d --no-deps --wait ${services.map(shellWord).join(" ")}`]
+      ? [
+          "docker compose up -d",
+          ...(services.length === 0
+            ? []
+            : ["# Only the services that keep running are waited for: one that finishes by itself is no failure.", `docker compose up -d --no-deps --wait ${services.map(shellWord).join(" ")}`]),
+          ...checks.map((c) => `healthy ${c.service} ${c.copies} ${c.seconds} ${c.page === undefined ? "-" : `${c.page.port} ${shellWord(c.page.path)}`}`),
+        ]
       : [`echo ${shellWord(`${p.name}: no service to start`)}`]),
     ...(send?.calls({
       root: shellWord(posix.join(posix.relative(p.dir, "."), project)),
@@ -750,6 +886,7 @@ function readme(p: Project, settings: Settings, hasProvision: boolean, send: Sna
   const host = target.target.host;
   const generated = resolveGeneratedStore(settings, p.target);
   const adopted = resolveAdoptedStore(settings, p.environment.name);
+  const checks = healthChecks(p);
   const lines = [
     ...header(p, "README.md", "<!--").map((l) => `${l} -->`),
     "",
@@ -773,7 +910,7 @@ function readme(p: Project, settings: Settings, hasProvision: boolean, send: Sna
     lines.push(`   Store ${s.name} is a file: from the project root, \`set -a; . ${s.store.path ?? "<path>"}; set +a\` loads it.`);
   }
   lines.push(
-    `2. \`bash deploy.sh\`, from a git checkout: ${hasProvision ? "runs `provision.sh`, then starts the apps" : "starts the apps"} and waits until each runs, telling each which commit is deployed${send === undefined ? "" : `. Then it ${send.summary}; that needs ${send.neededTools}`}.`,
+    `2. \`bash deploy.sh\`, from a git checkout: ${hasProvision ? "runs `provision.sh`, then starts the apps" : "starts the apps"} and waits until each runs${checks.length === 0 ? "" : " and passes its health check below"}, telling each which commit is deployed${send === undefined ? "" : `. Then it ${send.summary}; that needs ${send.neededTools}`}.`,
     "",
     ...(hasProvision
       ? [
@@ -787,6 +924,18 @@ function readme(p: Project, settings: Settings, hasProvision: boolean, send: Sna
     `By hand, ${CHECKOUT_VARIABLES.map((v) => `\`${v}\``).join(", ")} are empty unless you set them.`,
   );
   if (p.apps.some((a) => a.node.subType === APP_SUBTYPE_JOB)) lines.push("", "Run a job with `docker compose run --rm <job>`.");
+  if (checks.length > 0) {
+    lines.push("", "## Health", "", "| Service | Healthy when | Within |", "|---|---|---|");
+    for (const c of checks) {
+      const every = c.copies > 1 ? `, in each of its ${c.copies} copies` : "";
+      lines.push(`| \`${c.service}\` | ${c.page === undefined ? `it has stayed up for ${STEADY_SECONDS} seconds` : `\`GET ${c.page.path}\` on port ${c.page.port} answers 2xx`}${every} | ${c.seconds} s |`);
+    }
+    lines.push(
+      "",
+      `\`deploy.sh\` checks each once, after the start${checks.some((c) => c.page !== undefined) ? `, with \`curl\` on the machine Docker runs on (over ssh when \`DOCKER_HOST\` or the Docker context is \`ssh://\`); the image needs no program for it` : ""}.`,
+      "When one fails, the script names the service, shows the end of its log and stops. What it started stays, and nothing is rolled back.",
+    );
+  }
   if (throwawayTest(p)) lines.push(...testStackReadme(p));
   lines.push("", "## Variables", "", "| Variable | Holds | Kept in | Read by |", "|---|---|---|---|");
   for (const n of [...p.needed.values()].sort((a, b) => cmp(a.variable, b.variable))) {
@@ -823,6 +972,63 @@ function testStackReadme(p: Project): string[] {
     "```",
     ...(servers.length > 0 ? ["", "Restarting a database or cache empties it: run `bash provision.sh` again."] : []),
   ];
+}
+
+/** What the model says about an app's processes that Compose holds in part or not at all. */
+function processFacts(p: Project, a: App): void {
+  const app = `app.${a.node.subType} ${local(a.node)}`;
+  if (isJob(a)) {
+    for (const extra of readProcesses(a.node).slice(1)) {
+      p.facts.push(`${app} declares a second process, ${extra.name}: a job runs one command to completion, so only the first is started.`);
+    }
+    const first = a.units[0]!.process;
+    const dropped = [
+      ...(first?.port !== undefined ? ["@port"] : []),
+      ...(first?.healthPath !== undefined ? ["@healthPath"] : []),
+      ...(first?.healthTimeoutSeconds !== undefined ? ["@healthTimeoutSeconds"] : []),
+    ];
+    if (dropped.length > 0) p.facts.push(`${app} has ${dropped.join(", ")} on its process: a job is not running when it is deployed, so its port is not published and nothing checks its health.`);
+    if (first?.restart !== undefined && first.restart !== RESTART_NEVER) {
+      p.facts.push(`${app} has @restart ${first.restart} on its process: \`docker compose run\` runs a job once and Compose starts it no second time. Whatever starts it has to start it again.`);
+    }
+    return;
+  }
+  for (const u of a.units) {
+    const { process } = u;
+    if (process === undefined) continue;
+    const what = `${app} has a process, ${process.name},`;
+    const page = pageOf(process);
+    if (page === undefined) {
+      const missing = [...(process.port === undefined ? ["@port"] : []), ...(process.healthPath === undefined ? ["@healthPath"] : [])].join(" and no ");
+      p.facts.push(`${what} with no ${missing}: a deployment checks only that it stays up for ${STEADY_SECONDS} seconds. With a port and a health page, its answer is checked too.`);
+    } else {
+      p.facts.push(
+        `${what} with a health page, ${page}: deploy.sh asks it at each deployment, and nothing asks it afterwards. compose.yaml has no healthcheck for it, since the image may hold no program that could ask, so \`docker compose ps\` does not show its health.`,
+      );
+    }
+    if (process.drainSeconds !== undefined) {
+      p.facts.push(
+        `${what} that asks for ${process.drainSeconds} seconds in which the old process and the new one both run. Compose stops the old container before it starts the new one, with that long to finish its work${process.port === undefined ? "" : ", and its port is closed until the new one listens"}.`,
+      );
+    }
+    const restart = process.restart ?? RESTART_ALWAYS;
+    p.facts.push(
+      restart === RESTART_ALWAYS
+        ? `${what} that is always restarted: Docker also starts it again after a reboot or its own restart, even when it was stopped by hand. \`docker compose down\` removes it for good.`
+        : `${what} with @restart ${restart}: Docker keeps that while it runs, and does not start the process again after a reboot or its own restart. Run \`docker compose up -d\` then.`,
+    );
+    if (process.port !== undefined) {
+      if (u.freePort !== undefined) {
+        p.facts.push(`${what} on port ${process.port}, which it does not get on Docker's machine: ${u.freePort}. Docker picks a free one each time; \`docker compose port ${u.service} ${process.port}\` prints it.`);
+      }
+      if (a.node.attr(APP_ATTR_PUBLIC) === true) {
+        p.facts.push(`${app} is public, and port ${process.port} of ${u.service} is open on ${LOOPBACK} of Docker's machine only: nothing here gives it a public address or a certificate. Point a reverse proxy or a tunnel at it by hand.`);
+      }
+    }
+  }
+  if (throwawayTest(p) && a.units.some((u) => u.process !== undefined)) {
+    p.facts.push(`${app} has no restart rule in ${COMPOSE_TEST_FILE}, so a process that stops stays stopped and the test run sees it, and nothing there waits for a health page.`);
+  }
 }
 
 /** What the model and settings say that these files do not carry, per project. */
@@ -865,8 +1071,9 @@ function collectFacts(p: Project, settings: Settings, estateKept: readonly Resou
       p.facts.push(`app.client ${local(a.node)} is not a server: Compose does not run it.`);
       continue;
     }
+    processFacts(p, a);
     const schedule = stringAttr(a.node, APP_ATTR_SCHEDULE);
-    if (a.node.subType === APP_SUBTYPE_JOB) {
+    if (isJob(a)) {
       p.facts.push(
         `app.job ${local(a.node)}${schedule !== undefined ? ` runs on "${schedule}"` : ""}: nothing starts it on a schedule; a host timer runs \`docker compose run --rm ${a.service}\`.`,
       );
