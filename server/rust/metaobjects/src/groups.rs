@@ -101,7 +101,12 @@ fn generated_primary_key_fields(tree: &Tree, object: NodeId) -> HashSet<String> 
     out
 }
 
-fn is_settable(tree: &Tree, field: NodeId, generated_pks: &HashSet<String>, is_update: bool) -> bool {
+fn is_settable(
+    tree: &Tree,
+    field: NodeId,
+    generated_pks: &HashSet<String>,
+    is_update: bool,
+) -> bool {
     if tree.attr(field, "formExclude").and_then(Value::as_bool) == Some(true) {
         return false;
     }

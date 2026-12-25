@@ -213,11 +213,7 @@ metadata.root:
 "#,
     );
     assert_eq!(
-        not_group
-            .errors
-            .iter()
-            .map(|e| e.code)
-            .collect::<Vec<_>>(),
+        not_group.errors.iter().map(|e| e.code).collect::<Vec<_>>(),
         vec![ERR_GROUP_EXTENDS_NOT_GROUP]
     );
 
@@ -235,11 +231,7 @@ metadata.root:
 "#,
     );
     assert_eq!(
-        cycle
-            .errors
-            .iter()
-            .map(|e| e.code)
-            .collect::<Vec<_>>(),
+        cycle.errors.iter().map(|e| e.code).collect::<Vec<_>>(),
         vec![ERR_GROUP_EXTENDS_CYCLE]
     );
 }
