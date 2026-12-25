@@ -205,8 +205,9 @@ of one build or one deployment, it is a fact.
   project or its repository, never at a root or a home folder.
 
 `meta metadata-snapshot` refuses to write the file when a `@secret` field has its value written in
-the model, as a `@default` or as a quoted literal in `@dbDefault`, and names the field. A
-`@dbDefault` the database computes, such as `gen_random_uuid()`, is accepted.
+the model, as a `@default` or as a literal in `@dbDefault` (a quoted string or number, with or without a
+cast, or an expression made only of literals and operators), and names the field. A `@dbDefault` the
+database computes, such as `gen_random_uuid()`, is accepted.
 
 The schema cannot check this for you in two places. Other text you write in metadata, such as the
 `@default` of a field not marked `@secret` or a description, is part of the model and travels with
