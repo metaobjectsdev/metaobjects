@@ -253,7 +253,8 @@ fn naming_the_package_in_scope_include_still_generates_all_of_it() {
 
 #[test]
 fn a_reached_dependency_value_object_that_scope_excludes_stops_generation() {
-    let case = corpus_case("a-reached-dependency-value-object-that-scope-excludes-stops-generation");
+    let case =
+        corpus_case("a-reached-dependency-value-object-that-scope-excludes-stops-generation");
     let project = materialize_case("dep-vo-exclude", &case);
     let mut opts = metaobjects_codegen::RunOptions::new(project.path());
     opts.out_dir = PathBuf::from("generated");

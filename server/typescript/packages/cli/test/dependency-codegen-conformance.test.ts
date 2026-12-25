@@ -116,7 +116,6 @@ describe("dependency conformance: the codegen arm", () => {
             projectRoot: root,
             scope: collection.inScope,
             imported: collection.imported,
-            ...(collection.excludedByScope !== undefined && { excludedByScope: collection.excludedByScope }),
           });
 
           const files = collectTsFiles(outDir);
@@ -176,7 +175,6 @@ describe("dependency conformance: the codegen arm", () => {
             projectRoot: root,
             scope: collection.inScope,
             imported: collection.imported,
-            ...(collection.excludedByScope !== undefined && { excludedByScope: collection.excludedByScope }),
           });
         } catch (err) {
           caught = err;
@@ -231,7 +229,6 @@ describe("dependency conformance: the codegen arm", () => {
         projectRoot: root,
         scope: collection.inScope,
         imported: collection.imported,
-        ...(collection.excludedByScope !== undefined && { excludedByScope: collection.excludedByScope }),
       });
       expect(collectTsFiles(outDir).length).toBeGreaterThan(0);
     } finally {

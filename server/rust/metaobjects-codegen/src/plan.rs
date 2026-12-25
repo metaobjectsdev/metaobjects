@@ -974,7 +974,10 @@ impl Plan {
                 if tn.type_name != TYPE_OBJECT
                     || tn.sub_type != OBJECT_VALUE
                     || tn.is_abstract
-                    || tree.children(target).iter().any(|&c| is_a(tree, c, TYPE_SOURCE, "rdb"))
+                    || tree
+                        .children(target)
+                        .iter()
+                        .any(|&c| is_a(tree, c, TYPE_SOURCE, "rdb"))
                 {
                     return Ok(());
                 }
