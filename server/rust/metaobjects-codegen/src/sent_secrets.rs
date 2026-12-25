@@ -11,7 +11,6 @@ pub use metaobjects::credential_rules::is_credential;
 use metaobjects::credential_rules::is_secret;
 use metaobjects::node::{NodeId, Tree};
 use metaobjects::validate::util::ObjectIndex;
-use serde_json::Value;
 
 use crate::generator::{ERR_SECRET_SENT, GenError};
 use crate::names::literal;

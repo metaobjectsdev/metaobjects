@@ -473,7 +473,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 | `enum-*`, `error-enum-*`, `warning-enum-*` | [features/field-types.md](features/field-types.md) (enum) |
 | `source-rdb-*`, `source-db-table-*`, `source-db-view-*`, `source-multi-source-*`, `error-source-*` | [features/source-kinds.md](features/source-kinds.md) |
 | `relationship-*`, `error-unknown-relationship-*` | [features/relationships.md](features/relationships.md) |
-| `template-*`, `error-template-*` | [features/templates-and-payloads.md](features/templates-and-payloads.md) |
+| `template-*`, `error-template-*`, `prompt-payload-*`, `error-prompt-payload-*` | [features/templates-and-payloads.md](features/templates-and-payloads.md) |
 | `origin-*`, `error-origin-*` | [features/templates-and-payloads.md](features/templates-and-payloads.md) (payload origins) |
 | `projection-*`, `error-projection-*`, `field-readonly-on-view-projection` | [features/source-kinds.md](features/source-kinds.md) (projections + the object taxonomy, ADR-0028) |
 | `requirement-*`, `error-unknown-attr-requirement` | [features/requirements.md](features/requirements.md) (vocabulary only — the gate has its own corpus, `requirement-check-conformance/`; see "Split coverage" above) |
