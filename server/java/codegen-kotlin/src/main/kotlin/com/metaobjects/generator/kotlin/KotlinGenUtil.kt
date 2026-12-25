@@ -143,17 +143,17 @@ public object KotlinGenUtil {
     fun hasRdbSource(obj: MetaObject): Boolean = firstRdbSource(obj) != null
 
     /**
-     * The OWN writable-kind `source.rdb` of [obj] (a `@kind: table`) — the WRITE target of a
-     * write-through entity read-view (FR-024 §7, #214). Own-only + role-agnostic:
-     * `getSources(false)` reads only this object's declared sources, and partitioning on
+     * The writable-kind `source.rdb` of [obj] (a `@kind: table`) — the WRITE target of a
+     * write-through entity read-view (FR-024 §7, #214). Role-agnostic; an entity may inherit it
+     * (own sources come first), any other object declares its own (ADR-0039). Partitioning on
      * `isWritable` is declaration-order-independent (unlike [firstRdbSource], which returns the
      * FIRST-declared source and so can't safely pick table-vs-view for a two-source entity).
      * NOTE: a replica view carries `@role: replica`, so the role-scoped
      * `MetaObject.findPrimaryReadOnlySource()` cannot be used to find its counterpart — hence
-     * these role-agnostic selectors. Null when [obj] declares no own writable rdb source.
+     * these role-agnostic selectors. Null when [obj] has no writable rdb source.
      */
     fun writableRdbSource(obj: MetaObject): RdbSource? =
-        obj.getSources(false).filterIsInstance<RdbSource>().firstOrNull { it.isWritable }
+        obj.getSources(obj.subType == MetaObject.SUBTYPE_ENTITY).filterIsInstance<RdbSource>().firstOrNull { it.isWritable }
 
     /**
      * The OWN read-only-kind `source.rdb` of [obj] (a `@kind: view` / materializedView / …) —
@@ -174,7 +174,7 @@ public object KotlinGenUtil {
     // carrying a copy ([SourceResolution] here, `primaryRdbSource` in TS,
     // `MetaObjects.Meta.SourceResolution` in C#).
     // Neither [firstRdbSource] (role-blind, first-declared) nor [writableRdbSource] /
-    // [readOnlyRdbSource] (own-only, role-agnostic) is the right selector here — this
+    // [readOnlyRdbSource] (role-agnostic) is the right selector here — this
     // is a DIFFERENT question ("what does this object's PRIMARY source resolve to?"),
     // not "does a table exist to bind to?" or "what is this write-through entity's own
     // read/write pair?".
@@ -196,10 +196,10 @@ public object KotlinGenUtil {
      * `@role: primary`, never two OWN sources of the same writability with only one
      * marked primary), in either declaration order. [firstRdbSource] picks whichever was
      * declared FIRST; this picks whichever resolves `role == primary` — a DIFFERENT node
-     * when the primary one is declared second. A write-through entity read-view (own
+     * when the primary one is declared second. A write-through entity read-view (a
      * writable table + own read-only view, [MetaObject.isWriteThrough]) never reaches
      * here — [KotlinExposedTableGenerator.emitWriteThrough] classifies and dispatches it
-     * BEFORE this selector would run, via the own-only role-agnostic
+     * BEFORE this selector would run, via the role-agnostic
      * [writableRdbSource]/[readOnlyRdbSource] pair.
      *
      * Returns null when no source in the resolving chain has `role == primary` — i.e.

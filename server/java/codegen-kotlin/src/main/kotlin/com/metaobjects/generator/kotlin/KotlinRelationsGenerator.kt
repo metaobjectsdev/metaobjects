@@ -143,13 +143,17 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
     ) {
         val api = exposedApi()
         val (pkg, ownerShort) = PackageMapping.splitFqn(entity.name)
-        val ownerTable = ownerShort + "Table"
+        // The helpers of an extended object extend its own view: its base's file declares the ones on
+        // the table the two share.
+        val tableOwner = KotlinTphPlan.extendedTableOwner(entity)
+        val ownerTable = if (tableOwner == null) ownerShort + "Table" else KotlinNaming.viewObjectName(ownerShort)
         // The generated source is text, so the PK type is rendered as a simple name plus
         // the import it needs (a ClassName), not by slicing TypeName.toString().
         val pkRendered = renderType(primaryKeyKotlinType(entity))
         val pkParamSimpleName = pkRendered.name
         // FK column matches KotlinExposedTableGenerator.buildInverseFkSpec: <ownerShortLowercased>Id.
-        val fkColName = ownerShort.replaceFirstChar { it.lowercaseChar() } + "Id"
+        val fkOwnerShort = tableOwner?.let { PackageMapping.splitFqn(it.name).second } ?: ownerShort
+        val fkColName = fkOwnerShort.replaceFirstChar { it.lowercaseChar() } + "Id"
 
         // Resolve each to-many composition target → (relShortName, targetShort). Skip
         // relationships whose @objectRef cannot be resolved (defensive — the loader's
@@ -158,9 +162,9 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
         val helpers = manyRels.mapNotNull { rel ->
             val target = com.metaobjects.loader.References.refTarget(rel, MetaRelationship.ATTR_OBJECT_REF)
                 ?: return@mapNotNull null
-            val (targetPkg, targetShort) = PackageMapping.splitFqn(target.name)
+            val (targetPkg, targetTable) = KotlinNaming.writeTableObject(target)
             val relShort = rel.shortName ?: rel.name
-            Helper(relShort, targetShort + "Table", targetPkg)
+            Helper(relShort, targetTable, targetPkg)
         }
         if (helpers.isEmpty() && m2mNavs.isEmpty() && reverseFks.isEmpty()) return
 
