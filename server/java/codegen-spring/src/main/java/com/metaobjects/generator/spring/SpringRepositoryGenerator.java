@@ -262,6 +262,10 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
             w.line("// --- per-subtype (scoped to the discriminator value) ---");
             w.line("List<" + dtoName
                 + "> listByType(String discriminator, int limit, int offset, SortClause sort, List<FilterPredicate> filters);");
+            try (var m = w.block("default List<" + dtoName + "> listByType(String discriminator, ListQuery query) {")) {
+                writeOldCallArguments(w);
+                w.line("return listByType(discriminator, limit, offset, clause, query.predicates());");
+            }
             w.line("Optional<" + dtoName + "> findByIdAndType(" + pkType + " id, String discriminator);");
             w.line(dtoName + " createWithType(String discriminator, " + dtoName + " dto);");
             w.line("Optional<" + dtoName + "> updateByIdAndType(" + pkType + " id, String discriminator, "
@@ -322,6 +326,7 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
         SpringJavaWriter w = new SpringJavaWriter();
         if (!pkg.isEmpty()) w.packageName(pkg);
         w.use(runtimePackage + ".FilterPredicate");
+        w.use(runtimePackage + ".ListQuery");
         w.use("java.util.List");
         if (usesOptional) w.use("java.util.Optional");
         return w;
@@ -337,6 +342,25 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
     protected void writeListAndCount(SpringJavaWriter w, String dtoName) {
         w.line("List<" + dtoName + "> list(int limit, int offset, SortClause sort, List<FilterPredicate> filters);");
         w.line("long count(List<FilterPredicate> filters);");
+        w.line("/**");
+        w.commentLine(" * The whole parsed list query. Override it to answer several sort keys, {@code search} and");
+        w.commentLine(" * {@code or}; this default calls the method above and throws for what that call cannot say.");
+        w.commentLine(" */");
+        try (var m = w.block("default List<" + dtoName + "> list(ListQuery query) {")) {
+            writeOldCallArguments(w);
+            w.line("return list(limit, offset, clause, query.predicates());");
+        }
+        try (var m = w.block("default long count(ListQuery query) {")) {
+            w.line("return count(query.predicates());");
+        }
+    }
+
+    /** The locals a {@code default} method turns a {@code ListQuery} into the older call's arguments with. */
+    private void writeOldCallArguments(SpringJavaWriter w) {
+        w.line("ListQuery.Sort sort = query.singleSort();");
+        w.line("SortClause clause = sort == null ? null : new SortClause(sort.field(), sort.order());");
+        w.line("int limit = query.limit() == null ? Integer.MAX_VALUE : Math.toIntExact(query.limit());");
+        w.line("int offset = query.offset() == null ? 0 : Math.toIntExact(query.offset());");
     }
 
     /** FR-018: the M:N finder for one {@code @through} relationship. */

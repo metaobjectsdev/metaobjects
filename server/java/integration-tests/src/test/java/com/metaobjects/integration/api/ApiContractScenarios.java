@@ -33,6 +33,9 @@ final class ApiContractScenarios {
         }
     }
 
+    /** A body to send as these exact characters ({@code rawBody}), well-formed JSON or not. */
+    record RawBody(String text) {}
+
     /** A scenario file (one {@code .yaml} under {@code scenarios/}). */
     record ApiScenario(
         String name,

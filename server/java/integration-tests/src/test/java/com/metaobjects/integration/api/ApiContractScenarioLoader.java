@@ -124,7 +124,7 @@ final class ApiContractScenarioLoader {
             asString(r.get("id"), "?"),
             method.toUpperCase(),
             path,
-            r.get("body"),
+            r.containsKey("rawBody") ? new ApiContractScenarios.RawBody((String) r.get("rawBody")) : r.get("body"),
             n.intValue(),
             expectBody,
             stringMap(r.get("headers")),

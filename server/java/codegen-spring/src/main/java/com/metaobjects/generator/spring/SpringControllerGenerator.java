@@ -131,10 +131,19 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      *  it, answers {@code 400 {"error": "report_too_large", "maxRows": N}}. Reports only. */
     public static final String ARG_REPORT_MAX_ROWS = "reportMaxRows";
 
+    /** Generator arg: which fields a list route sorts on. {@code all} (the default) is every field
+     *  with an order; {@code declared} is the model's own choice, {@code @sortable} where declared,
+     *  else {@code @filterable}. */
+    public static final String ARG_LIST_SORT = "listSort";
+    public static final String LIST_SORT_ALL = "all";
+    public static final String LIST_SORT_DECLARED = "declared";
+
+    private boolean declaredSort;
+
     /** The list handler parameters, one per continuation line of its signature. */
-    protected static final String PARAM_LIMIT = "@RequestParam(required = false) Integer limit";
-    protected static final String PARAM_OFFSET = "@RequestParam(required = false) Integer offset";
-    protected static final String PARAM_SORT = "@RequestParam(required = false) String sort";
+    /** A report reads its page bounds as text: it has its own refusals for them. */
+    protected static final String PARAM_LIMIT = "@RequestParam(required = false) String limit";
+    protected static final String PARAM_OFFSET = "@RequestParam(required = false) String offset";
     protected static final String PARAM_WITH_COUNT = "@RequestParam(required = false, name = \"withCount\") Integer withCount";
     protected static final String PARAM_REQUEST = "HttpServletRequest request";
 
@@ -189,6 +198,12 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         parseArgs();
         runtimePackage = getArg(ARG_RUNTIME_PACKAGE, RUNTIME_PACKAGE);
         reportMaxRows = Integer.parseInt(getArg(ARG_REPORT_MAX_ROWS, String.valueOf(DEFAULT_REPORT_MAX_ROWS)));
+        String listSort = getArg(ARG_LIST_SORT, LIST_SORT_ALL);
+        if (!LIST_SORT_ALL.equals(listSort) && !LIST_SORT_DECLARED.equals(listSort)) {
+            throw new GeneratorException(ARG_LIST_SORT + " must be " + LIST_SORT_ALL + " or " + LIST_SORT_DECLARED
+                + ", not " + listSort);
+        }
+        declaredSort = LIST_SORT_DECLARED.equals(listSort);
         this.loader = loader;
         Path outRoot = Paths.get(outDir.getAbsolutePath());
         boolean guardRequired = loader.getRoot().getApiSettings().isGuardRequired();
@@ -344,9 +359,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     }
 
     protected void useFilterImports(SpringJavaWriter w) {
-        w.use(runtimeType("FilterParseResult"));
-        w.use(runtimeType("FilterParser"));
-        w.use(runtimeType("FilterPredicate"));
+        w.use(runtimeType("ListQuery"));
+        w.use(runtimeType("ListQueryParser"));
+        w.use(runtimeType("ListQueryRules"));
     }
 
     protected void useCollectionImports(SpringJavaWriter w) {
@@ -548,8 +563,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                 writeM2mHandler(w, entity, nav, pkType, api.pagination(),
                     guarded ? CrudPermissions.m2mTargetListPermission(entity, nav.relationName()) : null);
             }
-            writeParseSortHelper(w, repoName);
-            if (!navs.isEmpty()) writeParseBound(w);
+                        if (!navs.isEmpty()) writeParseBound(w);
         }
         writeControllerFile(entity, outRoot, pkg, controllerName, w, "{file} for entity " + entity.getName());
     }
@@ -1022,8 +1036,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             }
             writeRejectWrites(w, hasItem, pkType);
             writeMethodNotAllowed(w, noun);
-            writeParseSortHelper(w, repoName);
-        }
+                    }
         writeControllerFile(entity, outRoot, pkg, controllerName, w, "{file} for " + noun + " " + entity.getName());
     }
 
@@ -1149,17 +1162,34 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     }
 
     /**
-     * The static per-controller SORT_ALLOWLIST set plus its SORT_DEFAULT_ORDER map.
-     * Field-prefixed inner constants keep them private to this controller (no
-     * cross-file collision risk).
+     * The controller's {@code LIST_RULES}: the generated filter allowlist's rules, with the
+     * sort allowlist of the {@link #ARG_LIST_SORT} choice.
      */
     protected void writeSortAllowlist(SpringJavaWriter w, MetaObject owner, List<String> sortFields) {
+        String rules = SpringNaming.filterAllowlistName(SpringNaming.splitFqn(owner.getName())[1]) + ".RULES";
+        if (declaredSort) {
+            w.line("private static final ListQueryRules LIST_RULES = " + rules + ";");
+            w.blank();
+            return;
+        }
         List<String> quoted = new ArrayList<>(sortFields.size());
         // The sortable names are the model's own and are written unescaped, as they always were.
         for (String f : sortFields) quoted.add('"' + f + '"');
-        w.line("private static final Set<String> SORT_ALLOWLIST = Set.of(" + String.join(", ", quoted) + ");");
-        w.blank();
+        w.line("private static final ListQueryRules LIST_RULES = " + rules + ".withSorts(");
+        w.continuation("List.of(" + String.join(", ", quoted) + "),");
         writeSortDefaultOrders(w, owner, sortFields);
+    }
+
+    /** A path id that cannot be the key's type answers {@code 400 {"error":"invalid_id"}}. */
+    protected void writePathKeyHandler(SpringJavaWriter w) {
+        w.text("""
+            @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+            public ResponseEntity<?> onArgumentType(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException e) {
+                if (!e.getParameter().hasParameterAnnotation(org.springframework.web.bind.annotation.PathVariable.class)) throw e;
+                return ResponseEntity.badRequest().body(java.util.Map.of("error", "invalid_id"));
+            }
+            """);
+        w.blank();
     }
 
     /**
@@ -1168,6 +1198,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * cross-port validation envelope, rather than Spring's default body.
      */
     protected void writeUnreadableBodyHandler(SpringJavaWriter w) {
+        writePathKeyHandler(w);
         w.text("""
             @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
             public ResponseEntity<?> onUnreadableBody(org.springframework.http.converter.HttpMessageNotReadableException e) {
@@ -1186,33 +1217,21 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         return w.bodyBlock();
     }
 
-    /** The arguments after the query string of a {@code FilterParser.parse} call against {@code allowlist}. */
-    protected static String filterAllowlistArgs(String allowlist) {
-        return allowlist + ".FIELDS, " + allowlist + ".OPS_BY_FIELD, " + allowlist + ".DECIMAL_FIELDS, "
-            + allowlist + ".DURATION_FIELDS";
-    }
-
-    /** {@code ?sort} parsing of a list handler, answering {@code invalid_sort} through {@code badRequest}. */
-    protected void writeSortParse(SpringJavaWriter w, String repoName, String badRequest) {
-        w.line(repoName + ".SortClause sortClause = null;");
-        try (CodeWriter.Block b = w.block("if (sort != null) {")) {
-            w.line("sortClause = parseSort(sort);");
-            // `field` names the rejected sort field — required on every cross-port
-            // invalid_sort envelope. `sort` is non-null in this branch and split()
-            // always yields at least one element, so the index is safe.
-            try (CodeWriter.Block c = w.block("if (sortClause == null) {")) {
-                w.line("return " + badRequest + "Map.of(\"error\", \"invalid_sort\", \"field\", sort.split(\":\", 2)[0]));");
-            }
+    /** Parse the query string into {@code parsed}, answering a refusal through {@code badRequest}. */
+    protected void writeQueryParse(SpringJavaWriter w, String parseCall, String badRequest) {
+        w.line("ListQueryParser.Result parsed = ListQueryParser." + parseCall + ";");
+        try (CodeWriter.Block b = w.block("if (parsed.error() != null) {")) {
+            w.line("return " + badRequest + "parsed.error());");
         }
     }
 
-    /** The {@code filter[...]} parse of a list handler, answering its error through {@code badRequest}. */
-    protected void writeFilterParse(SpringJavaWriter w, String allowlist, String badRequest) {
-        w.line("FilterParseResult filter = FilterParser.parse(");
-        w.continuation("request.getQueryString(), " + filterAllowlistArgs(allowlist) + ");");
-        try (CodeWriter.Block b = w.block("if (filter.error() != null) {")) {
-            w.line("return " + badRequest + "Map.of(\"error\", filter.error(), \"field\", filter.field()));");
-        }
+    /** Parse, bound the page, and leave the query to run in {@code query}. */
+    protected void writeListQuery(SpringJavaWriter w, ApiSettings.Pagination page) {
+        writeQueryParse(w, "parse(request.getQueryString(), LIST_RULES)", "ResponseEntity.badRequest().body(");
+        w.line("ListQuery query = parsed.query();");
+        writeLimit(w, page);
+        w.line("int actualOffset = query.offset() != null ? (int) Math.min(query.offset(), Integer.MAX_VALUE) : 0;");
+        w.line("query = query.page(actualLimit, actualOffset);");
     }
 
     /**
@@ -1228,19 +1247,14 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     protected void writeListHandler(SpringJavaWriter w, String shortName, String dtoName, String repoName,
                                     List<String> hidden, ApiSettings.Pagination page, String permission) {
-        String bad = "ResponseEntity.badRequest().body(";
         w.line("@GetMapping");
         try (CodeWriter.Block m = openHandler(w, "list",
-                List.of(PARAM_LIMIT, PARAM_OFFSET, PARAM_SORT, PARAM_WITH_COUNT, PARAM_REQUEST))) {
+                List.of(PARAM_WITH_COUNT, PARAM_REQUEST))) {
             writePermissionCheck(w, permission);
-            writeLimit(w, page);
-            w.line("int actualOffset = offset != null ? offset : 0;");
-            writeSortParse(w, repoName, bad);
-            writeFilterParse(w, SpringNaming.filterAllowlistName(shortName), bad);
-            w.line("List<FilterPredicate> filters = filter.predicates();");
-            w.line("List<" + dtoName + "> rows = repository.list(actualLimit, actualOffset, sortClause, filters);");
+            writeListQuery(w, page);
+            w.line("List<" + dtoName + "> rows = repository.list(query);");
             try (CodeWriter.Block b = w.block("if (withCount != null && withCount == 1) {")) {
-                w.line("long total = repository.count(filters);");
+                w.line("long total = repository.count(query);");
                 w.line("return ResponseEntity.ok(Map.of(\"rows\", " + redactAll("rows", hidden) + ", \"total\", total));");
             }
             w.line("return ResponseEntity.ok(" + redactAll("rows", hidden) + ");");
@@ -1274,9 +1288,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String bad = export ? "badRequest(" : "ResponseEntity.badRequest().body(";
         String ok = export ? "ok(" : "ResponseEntity.ok(";
         List<String> params = new ArrayList<>(List.of(
-            "@RequestParam(required = false) String limit",
-            "@RequestParam(required = false) String offset",
-            PARAM_SORT));
+            PARAM_LIMIT,
+            PARAM_OFFSET));
         if (export) {
             // Text, not Integer: an export request spells the flag "true" as well as "1", and
             // this handler, not Spring's conversion, decides what each answers.
@@ -1291,22 +1304,21 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             writePermissionCheck(w, permission);
             if (export) {
                 try (CodeWriter.Block b = w.block("if (format != null) {")) {
-                    w.line("return export(format, limit, offset, sort, withCount, request);");
+                    w.line("return export(format, limit, offset, withCount, request);");
                 }
             }
             w.line("final int maxRows = " + maxRows + ";");
             writeReportBounds(w, bad, "Map.of(\"error\", \"report_too_large\", \"maxRows\", maxRows)");
-            writeSortParse(w, repoName, bad);
-            writeFilterParse(w, SpringNaming.filterAllowlistName(shortName), bad);
-            w.line("List<FilterPredicate> filters = filter.predicates();");
-            w.line("List<" + dtoName
-                + "> rows = repository.list(requestedLimit != null ? requestedLimit : maxRows + 1, actualOffset, sortClause, filters);");
+            writeQueryParse(w, "parseWithoutPage(request.getQueryString(), LIST_RULES"
+                + (export ? ", \"format\"" : "") + ")", bad);
+            w.line("ListQuery query = parsed.query().page(requestedLimit != null ? requestedLimit : maxRows + 1, actualOffset);");
+            w.line("List<" + dtoName + "> rows = repository.list(query);");
             try (CodeWriter.Block b = w.block("if (requestedLimit == null && rows.size() > maxRows) {")) {
                 w.line("return " + bad + "Map.of(\"error\", \"report_too_large\", \"maxRows\", maxRows));");
             }
             try (CodeWriter.Block b = w.block(export
                     ? "if (\"1\".equals(withCount)) {" : "if (withCount != null && withCount == 1) {")) {
-                w.line("long total = repository.count(filters);");
+                w.line("long total = repository.count(query);");
                 w.line("return " + ok + "Map.of(\"rows\", " + redactAll("rows", hidden) + ", \"total\", total));");
             }
             w.line("return " + ok + redactAll("rows", hidden) + ");");
@@ -1388,7 +1400,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                                             String repoName, String routeBase, List<String> hidden) {
         String exportName = shortName + "Export";
         String bad = "badRequest(";
-        w.line("private ResponseEntity<?> export(String format, String limit, String offset, String sort,");
+        w.line("private ResponseEntity<?> export(String format, String limit, String offset,");
         w.continuation("String withCount, HttpServletRequest request) {");
         try (CodeWriter.Block m = w.bodyBlock()) {
             w.line("final int maxRows = " + exportName + ".MAX_ROWS;");
@@ -1401,10 +1413,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                 }
                 """);
             writeReportBounds(w, bad, "ReportExport.tooLarge(maxRows)");
-            writeSortParse(w, repoName, bad);
-            writeFilterParse(w, SpringNaming.filterAllowlistName(shortName), bad);
-            w.line("List<" + dtoName
-                + "> rows = repository.list(requestedLimit != null ? requestedLimit : maxRows + 1, actualOffset, sortClause, filter.predicates());");
+            writeQueryParse(w, "parseWithoutPage(request.getQueryString(), LIST_RULES, \"format\")", bad);
+            w.line("ListQuery query = parsed.query().page(requestedLimit != null ? requestedLimit : maxRows + 1, actualOffset);");
+            w.line("List<" + dtoName + "> rows = repository.list(query);");
             w.text("""
                 if (requestedLimit == null && rows.size() > maxRows) {
                     return badRequest(ReportExport.tooLarge(maxRows));
@@ -1423,7 +1434,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                 w.deeper(1, () -> {
                     try (CodeWriter.Block b = w.block("if (\"1\".equals(withCount)) {")) {
                         w.line("return ok.body(Map.of(\"rows\", " + redactAll("rows", hidden)
-                            + ", \"total\", repository.count(filter.predicates())));");
+                            + ", \"total\", repository.count(query)));");
                     }
                     w.line("return ok.body(" + redactAll("rows", hidden) + ");");
                 });
@@ -1445,29 +1456,6 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             w.line("return repository.findById(id)");
             w.continuation(".<ResponseEntity<?>>map(" + okMapper(hidden) + ")");
             w.continuation(".orElseGet(() -> " + NOT_FOUND_RESPONSE + ");");
-        }
-        w.blank();
-    }
-
-    /**
-     * parseSort — returns null on malformed/disallowed input. Returning null lets the
-     * list handler emit the 400 envelope itself rather than throwing — cleaner
-     * separation. Package-internal to each generated file.
-     *
-     * <p>{@code ?sort=field} with no {@code :order} takes the field's DECLARED
-     * {@code @sortableDefaultOrder}. The "asc" fallback stays HERE, at the read, so it is
-     * spelled once per port and SORT_DEFAULT_ORDER carries declarations only.</p>
-     */
-    protected void writeParseSortHelper(SpringJavaWriter w, String repoName) {
-        try (CodeWriter.Block m = w.block("private static " + repoName + ".SortClause parseSort(String raw) {")) {
-            w.text("""
-                String[] parts = raw.split(":", 2);
-                if (parts.length == 0 || parts[0].isEmpty() || !SORT_ALLOWLIST.contains(parts[0])) return null;
-                String dir = parts.length == 2 ? parts[1].toLowerCase()
-                    : SORT_DEFAULT_ORDER.getOrDefault(parts[0], "asc");
-                if (!dir.equals("asc") && !dir.equals("desc")) return null;
-                """);
-            w.line("return new " + repoName + ".SortClause(parts[0], dir);");
         }
         w.blank();
     }
@@ -1593,8 +1581,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             }
 
             writeTphNotFound(w);
-            writeParseSortHelper(w, repoName);
-            boolean hasAnyM2m = !baseNavs.isEmpty()
+                        boolean hasAnyM2m = !baseNavs.isEmpty()
                 || plan.subtypes().stream().anyMatch(st -> !SpringM2mSupport.resolve(st.entity(), loader).isEmpty());
             if (hasAnyM2m) writeParseBound(w);
         }
@@ -1612,34 +1599,17 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         w.line("// Polymorphic list — the union across all subtypes, each row tagged by its discriminator.");
         w.line("@GetMapping");
         try (CodeWriter.Block m = openHandler(w, "list",
-                List.of(PARAM_LIMIT, PARAM_OFFSET, PARAM_SORT, PARAM_WITH_COUNT, PARAM_REQUEST))) {
+                List.of(PARAM_WITH_COUNT, PARAM_REQUEST))) {
             writePermissionCheck(w, permission);
-            writeTphListHead(w, repoName, allowlistName, api);
-            w.line("List<FilterPredicate> filters = filter.predicates();");
-            w.line("List<" + dtoName + "> rows = repository.list(actualLimit, actualOffset, sortClause, filters);");
+            writeListQuery(w, api.pagination());
+            w.line("List<" + dtoName + "> rows = repository.list(query);");
             try (CodeWriter.Block b = w.block("if (withCount != null && withCount == 1) {")) {
                 w.line("return ResponseEntity.ok(Map.of(\"rows\", " + redactAll("rows", hidden)
-                    + ", \"total\", repository.count(filters)));");
+                    + ", \"total\", repository.count(query)));");
             }
             w.line("return ResponseEntity.ok(" + redactAll("rows", hidden) + ");");
         }
         w.blank();
-    }
-
-    /** The paging, sort and filter parsing a TPH list handler (polymorphic or per subtype) opens with. */
-    protected void writeTphListHead(SpringJavaWriter w, String repoName, String allowlistName, ApiSettings api) {
-        writeLimit(w, api.pagination());
-        w.line("int actualOffset = offset != null ? offset : 0;");
-        w.line(repoName + ".SortClause sortClause = null;");
-        try (CodeWriter.Block b = w.block("if (sort != null) {")) {
-            w.text("""
-                sortClause = parseSort(sort);
-                if (sortClause == null) return ResponseEntity.badRequest().body(Map.of("error", "invalid_sort", "field", sort.split(":", 2)[0]));
-                """);
-        }
-        w.line("FilterParseResult filter = FilterParser.parse(request.getQueryString(), "
-            + filterAllowlistArgs(allowlistName) + ");");
-        w.line("if (filter.error() != null) return ResponseEntity.badRequest().body(Map.of(\"error\", filter.error(), \"field\", filter.field()));");
     }
 
     /** Polymorphic get — one row of whatever subtype it is. */
@@ -1697,11 +1667,11 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                                        String allowlistName, ApiSettings api, List<String> hidden, String permission) {
         w.line("@GetMapping(\"/" + seg + "\")");
         try (CodeWriter.Block m = openHandler(w, "list" + suffix,
-                List.of(PARAM_LIMIT, PARAM_OFFSET, PARAM_SORT, PARAM_REQUEST))) {
+                List.of(PARAM_REQUEST))) {
             writePermissionCheck(w, permission);
-            writeTphListHead(w, repoName, allowlistName, api);
+            writeListQuery(w, api.pagination());
             w.line("return ResponseEntity.ok(" + redactAll(
-                "repository.listByType(\"" + disc + "\", actualLimit, actualOffset, sortClause, filter.predicates())",
+                "repository.listByType(\"" + disc + "\", query)",
                 hidden) + ");");
         }
         w.blank();
@@ -2039,8 +2009,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             if (!"asc".equals(v) && !"desc".equals(v)) continue;
             entries.add("Map.entry(\"" + name + "\", \"" + v + "\")");
         }
-        w.line("private static final Map<String, String> SORT_DEFAULT_ORDER = Map.ofEntries("
-            + String.join(", ", entries) + ");");
+        w.continuation("Map.ofEntries(" + String.join(", ", entries) + "));");
         w.blank();
     }
 
@@ -2302,14 +2271,10 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     protected void writeLimit(SpringJavaWriter w, ApiSettings.Pagination page) {
         long defaultLimit = page != null ? page.defaultLimit() : ApiSettings.DEFAULT_PAGE_LIMIT;
         long maxLimit = page != null ? page.maxLimit() : ApiSettings.DEFAULT_MAX_PAGE_LIMIT;
-        try (CodeWriter.Block b = w.block("if (limit != null && limit < 0) {")) {
-            w.line("return ResponseEntity.badRequest().body(Map.of(\"error\", \"pagination.invalid_value\", \"param\", \"limit\", "
-                + "\"value\", String.valueOf(limit), \"expected\", \"a non-negative integer (0 or more)\"));");
-        }
-        try (CodeWriter.Block b = w.block("if (limit != null && limit > " + maxLimit + ") {")) {
+        try (CodeWriter.Block b = w.block("if (query.limit() != null && query.limit() > " + maxLimit + ") {")) {
             w.line("return ResponseEntity.badRequest().body(" + limitTooLargeBodyExpr(maxLimit) + ");");
         }
-        w.line("int actualLimit = limit != null ? limit : " + defaultLimit + ";");
+        w.line("int actualLimit = query.limit() != null ? query.limit().intValue() : " + defaultLimit + ";");
     }
 
     /** A field no client may set on create regardless of the entity's key: readOnly or derived. */
