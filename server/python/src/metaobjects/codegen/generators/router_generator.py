@@ -59,6 +59,7 @@ from metaobjects.codegen.writer import CodeWriter, Piece, PyWriter, call, group,
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.codegen.type_map import PyType, field_is_array, py_type_for
+from metaobjects.codegen.sent_secrets import hidden_names, refuse_sent_secrets, sent_objects
 from metaobjects.codegen.value_objects import object_ref_target
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.loader.validate_field_mutability import (
@@ -480,7 +481,7 @@ def _write_wire(
     args: list[Piece] = [f'decimals="{wire.decimals}"', f'null_members="{wire.null_members}"']
     if shapes:
         args.append(("shapes=", _lit(shapes)))
-    if hidden := _hidden_names(entities):
+    if hidden := hidden_names(entities):
         args.append(("hidden=", _lit(tuple(hidden))))
     if has_duration_field(entities):
         if wire.durations == WIRE_DURATIONS_ISO:
@@ -510,17 +511,22 @@ def _m2m_wire_name(target: str) -> str:
 
 def _write_m2m_wire(
     w: PyWriter,
+    source: str,
     descriptors: list[M2mDescriptor],
     object_index: dict[str, MetaObject],
     wire: WireFormat,
     scope: ModuleScope,
 ) -> None:
     """One :func:`_m2m_wire_name` constant per distinct M:N target, shaped by the TARGET's
-    value-object fields (and its TPH subtypes' when the target is a discriminator base)."""
-    for name in dict.fromkeys(d.target_entity for d in descriptors):
+    value-object fields (and its TPH subtypes' when the target is a discriminator base). A
+    target whose rows would carry a ``@secret`` is refused as *source*'s relation."""
+    relations: dict[str, str] = {}
+    for d in descriptors:
+        relations.setdefault(d.target_entity, d.relation_name)
+    for name, relation in relations.items():
         target = next(o for o in object_index.values() if o.name == name)
-        plan = tph_plan_for(target, object_index)
-        entities = [target, *(st.entity for st in plan.subtypes)] if plan is not None else [target]
+        entities = sent_objects(target, object_index)
+        refuse_sent_secrets(f'"{source}.{relation}"', entities)
         _write_wire(w, entities, wire, scope, _m2m_wire_name(name))
 
 
@@ -573,12 +579,6 @@ def _denied_names(entity: MetaObject) -> list[str]:
         for f in entity.fields()
         if f.get_meta_attr(fc.FIELD_ATTR_FORM_EXCLUDE) is True or is_credential_field(f)
     ]
-
-
-def _hidden_names(entities: list[MetaObject]) -> list[str]:
-    """#484 — the credential fields of *entities*, which no generated response carries.
-    ``@formExclude`` alone does not hide a field."""
-    return list(dict.fromkeys(f.name for e in entities for f in e.fields() if is_credential_field(f)))
 
 
 #: A write handler's body step, written at the handler's indent (or nothing at all).
@@ -1886,8 +1886,9 @@ class RouterGenerator:
         w.line("_DECIMAL_FIELDS: frozenset[str] = ", _py_set_literal(_decimal_field_names(hierarchy), frozen=True))
         _write_duration_fields(w, hierarchy, wire, scope)
         _write_decimal_limits(w, hierarchy)
+        refuse_sent_secrets(f'"{short_name}"', hierarchy)
         _write_wire(w, hierarchy, wire, scope)
-        _write_m2m_wire(w, all_mounts, object_index, wire, scope)
+        _write_m2m_wire(w, short_name, all_mounts, object_index, wire, scope)
         w.gap()
         _write_json_body(w)
         _write_validated_input(w)
@@ -2229,8 +2230,9 @@ class RouterGenerator:
         w.line("_DECIMAL_FIELDS: frozenset[str] = ", _py_set_literal(_decimal_field_names([entity]), frozen=True))
         _write_duration_fields(w, [entity], wire, scope)
         _write_decimal_limits(w, [entity])
+        refuse_sent_secrets(f'"{short_name}"', [entity])
         _write_wire(w, [entity], wire, scope)
-        _write_m2m_wire(w, m2m, object_index or {}, wire, scope)
+        _write_m2m_wire(w, short_name, m2m, object_index or {}, wire, scope)
         w.gap()
         _write_json_body(w)
         _write_validated_input(w)
@@ -2444,6 +2446,7 @@ class RouterGenerator:
         w.gap()
         w.line("_DECIMAL_FIELDS: frozenset[str] = ", _py_set_literal(_decimal_field_names([entity]), frozen=True))
         _write_duration_fields(w, [entity], wire, scope)
+        refuse_sent_secrets(f'"{short_name}"', [entity])
         _write_wire(w, [entity], wire, scope)
         _write_sort_parse_fn(w)
         w.gap()

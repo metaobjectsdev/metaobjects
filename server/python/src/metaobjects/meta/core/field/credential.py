@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from .field_constants import FIELD_ATTR_SECRET
+from ..object.object_constants import OBJECT_SUBTYPE_VALUE
 from ...presentation.view.view_constants import VIEW_SUBTYPE_PASSWORD
 from ....model_rules import MODEL_RULE_SEVERITY_WARN, ModelRuleContext, ModelRuleFinding
 from ....shared.base_types import TYPE_FIELD, TYPE_OBJECT, TYPE_VIEW
@@ -55,6 +56,25 @@ def _check_field(field: "MetaData", out: list[ModelRuleFinding]) -> None:
     )
 
 
+def _check_value_object_member(field: "MetaData", owner: "MetaData", out: list[ModelRuleFinding]) -> None:
+    """A value object goes into an answer whole, so ``view.password`` hides nothing there."""
+    # ADR-0039: is_credential_field resolves, and so does this @secret read.
+    if field.get_meta_attr(FIELD_ATTR_SECRET) is True or not is_credential_field(field):  # type: ignore[arg-type]
+        return
+    out.append(
+        ModelRuleFinding(
+            severity=MODEL_RULE_SEVERITY_WARN,
+            code=WARN_CREDENTIAL_BY_VIEW,
+            node=field,
+            message=(
+                f'field "{field.name}" of value object "{owner.name}" uses view.password, but its value IS sent: '
+                "a value object goes into an answer whole, and view.password only masks the form input. "
+                "Move the secret to the entity, as a field of its own, and mark it @secret: true."
+            ),
+        )
+    )
+
+
 class _CredentialByViewRule:
     """Core model rule: advises when a field declares ``view.password`` without ``@secret: true``."""
 
@@ -73,7 +93,11 @@ class _CredentialByViewRule:
                 _check_field(top, out)
             elif top.type == TYPE_OBJECT:
                 for child in top.own_children():
-                    if child.type == TYPE_FIELD:
+                    if child.type != TYPE_FIELD:
+                        continue
+                    if top.sub_type == OBJECT_SUBTYPE_VALUE:
+                        _check_value_object_member(child, top, out)
+                    else:
                         _check_field(child, out)
         return out
 

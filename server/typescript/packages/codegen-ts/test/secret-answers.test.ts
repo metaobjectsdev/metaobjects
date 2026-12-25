@@ -68,6 +68,7 @@ describe("a @secret inside a value object is refused where it would be sent", ()
     ["in a map", "Account.contacts.pin", [value("Contact", secret("pin")), entity("Account", held("contacts", "Contact", {}, "field.map"))]],
     ["two deep", "Account.box.contact.pin", [value("Contact", secret("pin")), value("Box", held("contact", "Contact")), entity("Account", held("box", "Box"))]],
     ["in a value object that contains itself", "Account.node.pin", [value("Node", held("next", "Node"), secret("pin")), entity("Account", held("node", "Node"))]],
+    ["in the same entity held inside its row", "Account.parent.pin", [entity("Account", secret("pin"), held("parent", "Account"))]],
   ];
   for (const [generator, wired] of SENDERS) {
     for (const [where, path, model] of models) {

@@ -5,7 +5,9 @@ import {
   buildRegistryManifest, canonicalSerialize, referrerPackageFor, resolveRef, topLevelNodeOf,
   type MetaData,
 } from "@metaobjectsdev/metadata";
-import { SYSTEM_ATTR_OWNER, TYPE_ORGANIZATION, TYPE_SYSTEM } from "@metaobjectsdev/metadata/constants";
+import {
+  FIELD_ATTR_DEFAULT, FIELD_ATTR_SECRET, SYSTEM_ATTR_OWNER, TYPE_FIELD, TYPE_ORGANIZATION, TYPE_SYSTEM,
+} from "@metaobjectsdev/metadata/constants";
 import { isLibraryFileId } from "@metaobjectsdev/metadata/library";
 import {
   DEFAULT_METAOBJECTS_DIR, defaultLoadMemoryProviders, LOCK_FILE, readLock,
@@ -33,8 +35,8 @@ interface FactBlock {
  * `meta metadata-snapshot`: write the project's metadata snapshot, the one file a server that
  * reads snapshots needs (docs/features/metadata-snapshot-format.md, ADR-0071). It sends nothing.
  *
- * Exit codes: 0 written; 1 the model, the config or the lock file has an error; 2 a bad flag, a
- * bad `--checks` file, a name neither the model nor the command line gives, or an `--environment`
+ * Exit codes: 0 written; 1 the model, the config or the lock file has an error, or a `@secret` field
+ * has a literal `@default`; 2 a bad flag, a bad `--checks` file, a name neither the model nor the command line gives, or an `--environment`
  * that is not one of those the project declares.
  */
 export async function metadataSnapshotCommand(args: string[], cwd: string): Promise<number> {
@@ -51,6 +53,15 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
   // Strict, because the reader is: a model that loads only leniently could not be read back.
   const loaded = await loadWholeModel(cwd, { base: defaultLoadMemoryProviders, strict: true });
   if (loaded === undefined) return 1;
+
+  const written = secretsWithDefault(loaded.root);
+  if (written.length > 0) {
+    log.error(
+      `metadata-snapshot: a @secret field has its value written as a @default, and the file would carry it: ` +
+        `${written.join(", ")}. Remove the @default and set the value where the application runs.`,
+    );
+    return 1;
+  }
 
   const environments = declaredEnvironments(loaded);
   let sender: Sender;
@@ -107,6 +118,23 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
   }
   await writeArtifact("metadata-snapshot", json, cwd, flags.out);
   return 0;
+}
+
+/** A `@default` the database computes (`now()`, `gen_random_uuid()`): it says how, and holds no value. */
+const COMPUTED_DEFAULT = /^(now|current_timestamp|current_date|current_time|.*\(\))$/i;
+
+/** Every declared field whose effective `@secret` and literal `@default` would put a secret in the file. */
+function secretsWithDefault(node: MetaData, path = ""): string[] {
+  // ADR-0039 sanctioned own: the walk visits each declaration once, on the node that declares it.
+  return node.ownChildren().flatMap((child) => {
+    const here = path === "" ? child.name : `${path}.${child.name}`;
+    const nested = secretsWithDefault(child, here);
+    // Resolving: either attribute may be inherited via extends.
+    if (child.type !== TYPE_FIELD || child.attr(FIELD_ATTR_SECRET) !== true) return nested;
+    const value = child.attr(FIELD_ATTR_DEFAULT);
+    if (value === undefined || (typeof value === "string" && COMPUTED_DEFAULT.test(value))) return nested;
+    return [here, ...nested];
+  });
 }
 
 /** The hash as the format page defines it, over the model exactly as the file holds it. */

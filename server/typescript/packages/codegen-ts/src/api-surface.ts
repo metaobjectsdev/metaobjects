@@ -246,7 +246,8 @@ export function refuseSentSecrets(
   for (const obj of objects) {
     const whole = obj.subType === OBJECT_SUBTYPE_VALUE;
     const fields = whole ? obj.fields() : flatSurfaceFields(obj).filter((f) => !stripped.has(f.name));
-    refuseSecretMembers(subject, obj, fields, obj.name, whole, new Set([obj]));
+    // A row is not marked seen: the same entity held inside it is sent whole, so it is still judged.
+    refuseSecretMembers(subject, obj, fields, obj.name, whole, new Set(whole ? [obj] : []));
   }
 }
 
