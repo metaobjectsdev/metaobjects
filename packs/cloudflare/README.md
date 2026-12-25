@@ -104,7 +104,7 @@ deploy/<platform>/
     ├── wrangler.sh               wrangler as the narrow deploy token, the global-key variables unset
     ├── deploy.sh                 bash deploy.sh <environment>
     ├── sync-secrets.sh           copies each secret from its Infisical store to Cloudflare
-    ├── control.sh                status and logs; not tried on Cloudflare
+    ├── control.sh                status, logs, pause and resume; not tried on Cloudflare
     └── doctor.sh                 keys, secrets, the configuration and the hosts, by name only
 .claude/skills/<platform>-<system>-<app>/SKILL.md   how an agent deploys with them
 ```
@@ -142,7 +142,16 @@ read, through `wrangler.sh` ([deployments](https://developers.cloudflare.com/wor
 [tail](https://developers.cloudflare.com/workers/observability/logs/real-time-logs/)). Exit 0 means it is
 deployed and healthy or the word worked, 1 that it is not, 2 wrong use or that Cloudflare cannot do it.
 
-**Neither has been tried on Cloudflare.** They follow its documentation, and the tests run them against a stand-in.
+`bash control.sh <environment> pause` stops the delivery of each queue that only `@pausable` parts read, with
+`wrangler queues pause-delivery`, and `resume` starts it again. Messages wait in the queue no longer than its
+retention time. A Cron Trigger cannot be switched off without a deploy that removes it, and code that a request
+calls cannot be paused. `pause` names each marked part it cannot hold: it exits 1 when it held something else, and
+2 when it held nothing. wrangler does not show whether delivery is paused, so `status` says `unknown`: look in the
+dashboard.
+
+**None of these words has been tried on Cloudflare.** They follow its documentation and wrangler's source, and the
+tests run them against a stand-in. That a deploy keeps a queue paused is not proven: `wrangler deploy` sends no
+delivery setting.
 
 `start`, `stop` and `restart` say that Cloudflare does this itself, and exit 2. Nothing there is a process:
 Cloudflare runs the code when a request, a queue or a schedule calls it, for as long as it is deployed. A

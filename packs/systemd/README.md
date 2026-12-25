@@ -89,6 +89,7 @@ deploy/<platform>/
     └── release/                                 goes into each release as .release/
         ├── health                               what each service has to answer, and by when
         ├── processes                            each process with its unit and stop time, for control.sh
+        ├── pausable                             the units control.sh pause holds, where a process is marked
         ├── migrate.names                        for a build.image that migrates: the variables Docker passes on
         └── units/                               <system>-<environment>-<app>.service, .timer, -migrate@.service
 └── <environment>/<system>/<target>/<resource>/
@@ -162,6 +163,7 @@ bash and `ssh` where you run it, and needs neither MetaObjects nor Node on the h
 bash control.sh status                # each process, its health and the release
 bash control.sh stop [<process>]      # start and restart too; every process when none is named
 bash control.sh logs [<process>] [--follow]
+bash control.sh pause                 # hold what the model marks @pausable; resume ends it
 ```
 
 | Exit | Means |
@@ -177,6 +179,12 @@ The words, answers and exit codes are the [compose pack's](../compose/README.md#
   It also disables the units, so a stopped app stays stopped after a reboot, until `start` or the next deploy.
 - **`start`** and **`restart`** wait for the health check `deploy.sh` uses, and exit 1 when it does not pass.
   They run the current release, with an image by the digest `deploy.sh` found.
+- **`pause`** stops the processes marked [`@pausable`](../delivery/README.md) and the timers of marked jobs, and
+  nothing else. A deploy, a rollback and a reboot keep the pause, until `resume` starts them on the current
+  release. The pause is a file, `paused`, in the app's directory on the host. A job's run in hand is left to
+  finish, a run missed is not made up, and a queue is left alone. `start` and `restart` leave what is held alone.
+  It exits 1 when a part did not stop and 2 when nothing is marked. A rollback to a release from before the
+  mark, or to scripts from before this word, starts the part again.
 - **A scheduled job** (`app.job` with a `@schedule`): `stop` stops its timer and a run in hand, and no run
   starts until `start` or the next deploy. `restart` restarts the timer and leaves a run in hand alone.
   A job with no schedule can be stopped, not started: `start` exits 2 and names the unit to run.
@@ -231,7 +239,7 @@ systemd's own calendar, and runs `systemd-analyze verify` and shellcheck on ever
 `deploy.sh` that sends the metadata snapshot to a server that answers and to one that is down.
 It refuses names that would run a command.
 `scripts/ci-local.sh --only estate` also runs every word of `control.sh` in a container of its own, over a
-reboot with the app running and one with it stopped, and deploys the golden apps for real, to a throwaway container
+reboot with the app running, one with it stopped and one with a part paused, and deploys the golden apps for real, to a throwaway container
 whose PID 1 is systemd: a first release, a swap, a rollback, pruning, a timer and user units. The container
 runs a PostgreSQL 18 cluster on a tmpfs that already serves another app's database: the resources'
 `provision.sh` scripts add the estate's database to it, and a SQLite file and a volume beside the

@@ -42,6 +42,8 @@ export const RUNTIME_ATTR_HEALTH_PATH = "healthPath";
 export const RUNTIME_ATTR_HEALTH_TIMEOUT_SECONDS = "healthTimeoutSeconds";
 export const RUNTIME_ATTR_DRAIN_SECONDS = "drainSeconds";
 export const RUNTIME_ATTR_RESTART = "restart";
+/** True: the pause command holds this process until resume. */
+export const RUNTIME_ATTR_PAUSABLE = "pausable";
 export const RESTART_ALWAYS = "always";
 export const RESTART_ON_FAILURE = "onFailure";
 export const RESTART_NEVER = "never";

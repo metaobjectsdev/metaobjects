@@ -552,6 +552,9 @@ class Planner {
     if (build?.kind === BUILD_SUBTYPE_STATIC) {
       fact(`is a build.static${build.directory === undefined ? "" : ` of \`${build.directory}\``}: Railway has no setting that serves a directory of files. Serve it with its process's @command, or from a static host.`);
     }
+    for (const p of processes) {
+      if (p.pausable === true) fact(`has a process, ${p.name}, that is @pausable: Railway cannot hold a pause, since a push or a deploy starts the service again and a schedule cannot be switched off. \`control.sh pause\` changes nothing, says so and exits 2.`);
+    }
     for (const p of processes.slice(1)) fact(`has a second process, ${p.name}: a Railway service runs one, and the file declares the first. Run this one as an app of its own.`);
 
     let cron: string | undefined;

@@ -132,9 +132,12 @@ variable an app needs that no grant or API gives it belongs under `variables` in
 
 ## Start, stop and look
 
-`bash control.sh <environment> start|stop|restart|status|logs [<service>] [--follow]` runs what `deploy.sh`
+`bash control.sh <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]` runs what `deploy.sh`
 deployed, through Railway's own commands. It needs `railway` (logged in), `jq` and `curl`. Exit 0 means the
 services run and are healthy or the word worked, 1 that they do not, 2 wrong use or that Railway cannot do it.
+
+`pause` and `resume` say that Railway cannot hold a pause, change nothing and exit 2: a push or a deploy starts
+the service again, and a schedule cannot be switched off. `unexpressed.md` names each process marked `@pausable`.
 
 **None of these words has been tried on Railway.** They follow its documentation, and the tests run them
 against a stand-in.

@@ -34,6 +34,9 @@ A hand edit to wrangler.jsonc for what the model does not say, such as a rate li
 `bash deploy/cloudflare/trips-api/control.sh <environment> status` says whether it is deployed and its domains answer; `logs --follow` shows
 its log as it is written. Both only read. There is nothing to start or stop: Cloudflare runs it when it is called, for as long as it is deployed.
 
+`bash deploy/cloudflare/trips-api/control.sh <environment> pause` stops the delivery of the queues that only `@pausable` parts read, until `resume`. Messages wait in the queue no longer
+than its retention time. It names what is marked and cannot be held, and then exits 1. This has not been tried on Cloudflare itself.
+
 ## Rules
 
 - Never print a secret value, put one on a command line, or paste one into a file.

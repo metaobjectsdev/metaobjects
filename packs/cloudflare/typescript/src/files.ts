@@ -12,7 +12,7 @@
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
-import { CONTROL_ARGS_SH, CONTROL_ROW_SH, FILE_CONTROL, envRef, nodeAddress, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
+import { CONTROL_ARGS_SH, CONTROL_ROW_SH, NOTHING_PAUSABLE, FILE_CONTROL, envRef, nodeAddress, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
 import { resolveApp, type Settings } from "@metaobjectsdev/sdk";
 import {
   ACCOUNT_ID_VARIABLE,
@@ -386,18 +386,50 @@ function doctorSh(s: Site, p: Paths): string {
 
 // ── control.sh ───────────────────────────────────────────────────────────────
 
+/**
+ * The words pause and resume. Cloudflare holds the delivery of a queue and nothing else, so what the model
+ * marks and no queue feeds is named, and the word does not report success.
+ */
+function pauseCase(run: string, holds: boolean): string[] {
+  const queues = [
+    '    printf \'%s on Cloudflare, %s\\n\' "$NAME" "$ENVIRONMENT"',
+    "    code=0",
+    '    for queue in "${QUEUES[@]}"; do',
+    '      if [ "$verb" = pause ]; then',
+    `        if ${run} queues pause-delivery "$queue" >/dev/null; then row "$queue" paused "queue delivery held: messages wait in the queue"; else row "$queue" unknown "wrangler did not pause its delivery"; code=1; fi`,
+    "      else",
+    `        if ${run} queues resume-delivery "$queue" >/dev/null; then row "$queue" running "queue delivery resumed"; else row "$queue" unknown "wrangler did not resume its delivery"; code=1; fi`,
+    "      fi",
+    "    done",
+    '    if [ "$verb" = pause ]; then',
+    '      if [ -n "$NOT_HELD" ]; then while IFS= read -r line; do echo "control: $line"; done <<<"$NOT_HELD" >&2; code=1; fi',
+    `      echo "To continue: bash $0 $ENVIRONMENT resume"`,
+    "    fi",
+    '    exit "$code"',
+  ];
+  const none = ['if [ -z "$NOT_HELD" ]; then echo ' + sh(`control: ${NOTHING_PAUSABLE}`) + ' >&2; else printf \'%s\\n\' "$NOT_HELD" "Nothing was changed." | sed "s/^/control: /" >&2; fi', "exit 2"];
+  return [
+    "  pause | resume)",
+    ...(holds ? ['    if [ "${#QUEUES[@]}" -eq 0 ]; then', ...none.map((l) => `      ${l}`), "    fi", ...queues] : none.map((l) => `    ${l}`)),
+    "    ;;",
+  ];
+}
+
 function controlSh(s: Site, p: Paths): string {
-  const usage = `bash ${p.control} <environment> start|stop|restart|status|logs [<${pages(s) ? "Pages project" : "Worker"}>] [--follow]`;
+  const usage = `bash ${p.control} <environment> start|stop|restart|pause|resume|status|logs [<${pages(s) ? "Pages project" : "Worker"}>] [--follow]`;
   const isPages = pages(s);
   const anyDomain = s.environments.some((e) => e.hosts.length > 0);
   const run = `bash ${sh(p.runner)} "$ENVIRONMENT"`;
+  const holds = s.environments.some((e) => e.pause.queues.length > 0);
+  const anyMarked = holds || s.environments.some((e) => e.pause.notHeld.length > 0);
   return text([
     ...head(
       s,
       FILE_CONTROL,
       [
         `Looks at what deploy.sh deployed, through wrangler. ${isPages ? "A Pages project" : "A Worker"} has no process: Cloudflare runs it`,
-        "when a request or a schedule calls it, so start, stop and restart say so and exit 2. `status` and",
+        "when a request or a schedule calls it, so start, stop and restart say so and exit 2.",
+        ...(holds ? ["`pause` stops the delivery of the queues that only @pausable parts read, and `resume` starts it. `status` and"] : ["`status` and"]),
         "`logs --follow` only read. Exit 0: deployed and healthy, or the word worked. 1: not. 2: wrong use, or",
         "Cloudflare cannot do it. These commands follow Cloudflare's documentation and have not been tried there.",
         "",
@@ -416,9 +448,12 @@ function controlSh(s: Site, p: Paths): string {
       `NAME=${sh(e.cfName)}`,
       `ON=(${isPages ? `--project-name ${sh(e.cfName)} --environment ${e.pagesEnvironment!}` : workerTarget(s, e, p)})`,
       ...(anyDomain ? [`PAGES=(${e.hosts.map((host) => sh(`https://${host}${e.healthPath}`)).join(" ")})`] : []),
+      ...(holds ? [`QUEUES=(${e.pause.queues.map(sh).join(" ")})`] : []),
+      ...(anyMarked ? [`NOT_HELD=${sh(e.pause.notHeld.join("\n"))}`] : []),
     ]),
     'if [ -n "$process" ] && [ "$process" != "$NAME" ]; then echo "control: there is no $process here: $NAME" >&2; exit 2; fi',
     'width="${#NAME}"',
+    ...(holds ? ['if [ "${#QUEUES[@]}" -gt 0 ]; then', '  for queue in "${QUEUES[@]}"; do [ "${#queue}" -le "$width" ] || width="${#queue}"; done', "fi"] : []),
     ...CONTROL_ROW_SH,
     "",
     'case "$verb" in',
@@ -426,6 +461,7 @@ function controlSh(s: Site, p: Paths): string {
     `    echo "control: Cloudflare does this itself: $NAME has no process to $verb, it runs when it is called for as long as it is deployed" >&2`,
     "    exit 2",
     "    ;;",
+    ...(anyMarked ? pauseCase(run, holds) : ["  pause | resume)", `    echo ${sh(`control: ${NOTHING_PAUSABLE}`)} >&2`, "    exit 2", "    ;;"]),
     "  logs)",
     `    [ -n "$follow" ] || { echo "control: wrangler shows a log only while it is written: use logs --follow" >&2; exit 2; }`,
     `    ${run} ${isPages ? "pages deployment tail" : "tail"} "\${ON[@]}"`,
@@ -447,6 +483,9 @@ function controlSh(s: Site, p: Paths): string {
         ]
       : []),
     'row "$NAME" deployed "$detail"',
+    ...(holds
+      ? ['if [ "${#QUEUES[@]}" -gt 0 ]; then', '  for queue in "${QUEUES[@]}"; do row "$queue" unknown "wrangler does not show whether its delivery is paused: the dashboard does"; done', "fi"]
+      : []),
     'exit "$code"',
   ]);
 }
@@ -496,6 +535,13 @@ function skillMd(s: Site, p: Paths, platformDir: string, send: SnapshotStep | un
     "",
     `\`bash ${p.control} <environment> status\` says whether it is deployed and its domains answer; \`logs --follow\` shows`,
     `its log as it is written. Both only read. There is nothing to start or stop: Cloudflare runs it when it is called, for as long as it is deployed.`,
+    ...(s.environments.some((e) => e.pause.queues.length > 0)
+      ? [
+          "",
+          `\`bash ${p.control} <environment> pause\` stops the delivery of the queues that only \`@pausable\` parts read, until \`resume\`. Messages wait in the queue no longer`,
+          "than its retention time. It names what is marked and cannot be held, and then exits 1. This has not been tried on Cloudflare itself.",
+        ]
+      : []),
     "",
     "## Rules",
     "",

@@ -199,3 +199,13 @@ test.each(["$(touch x)", "a;b", "`id`", "a b", "../x", "-x"])("a process called 
   expect(e.code).toBe(ERR_SYSTEMD_NAME);
   expect(e.message).toContain(`${name}": units and scripts carry these names`);
 });
+
+test("a release lists the units a pause holds: a worker's service, a scheduled job's timer, and nothing where nothing is marked", async () => {
+  const listed = (files: HostFile[], app: string): string | undefined => files.find((f) => f.path.endsWith(`/production/beacon/beacon-01/${app}/release/pausable`))?.content;
+  const marked = await tree(YAML, SETTINGS);
+  expect(listed(marked, "api")).toMatch(/^[^#\n]*worker[^\n]*\.service\n(?![^#])/m);
+  expect(listed(marked, "tidy")).toMatch(/^[^#\n]*tidy[^\n]*\.timer\n(?![^#])/m);
+  expect(listed(marked, "tiles")).toBeUndefined();
+  const none = await tree(YAML.replaceAll(/^ +pausable: true\n/gm, ""), SETTINGS);
+  expect(none.filter((f) => f.path.endsWith("/release/pausable"))).toEqual([]);
+});
