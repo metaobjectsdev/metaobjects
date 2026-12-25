@@ -149,6 +149,28 @@ fn api_guard_accepts_required_and_open_and_refuses_anything_else() {
 }
 
 #[test]
+fn api_row_check_is_off_unless_set_and_needs_a_required_guard() {
+    let on = |api| parse("api", &api).unwrap().config.api_row_check_on();
+    assert!(!on(json!({"guard": "required"})));
+    assert!(!on(json!({"rowCheck": "off"})));
+    assert!(on(json!({"rowCheck": "on", "guard": "required"})));
+    for bad in [
+        json!({"guard": "required", "rowCheck": true}),
+        json!({"guard": "required", "rowCheck": "strict"}),
+        json!({"rowCheck": "on"}),
+        json!({"guard": "open", "rowCheck": "on"}),
+    ] {
+        let err = parse("api", &bad).expect_err(&bad.to_string());
+        assert_eq!(err.code, ERR_BAD_ATTR_VALUE, "{bad}");
+        assert!(
+            err.message.contains("api.rowCheck"),
+            "{bad}: {}",
+            err.message
+        );
+    }
+}
+
+#[test]
 fn wire_block_corpus() {
     let doc = corpus("wire-conformance/config-blocks.json");
     for c in doc["cases"].as_array().unwrap() {

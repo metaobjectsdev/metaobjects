@@ -1,8 +1,9 @@
 // API settings — `api` in .metaobjects/config.json, read by every port's codegen: the page size of
 // a generated list route (`api.pagination`), what a generated create/PUT/PATCH route does with a
 // body key the entity does not declare (`api.unknownFields`), and whether generated CRUD routes
-// require a policy and actor resolver (`api.guard`, ADR-0066 Amendment 1). Carried on the loaded
-// root, like WireFormat.
+// require a policy and actor resolver (`api.guard`, ADR-0066 Amendment 1). `api.rowCheck` (ADR-0073)
+// asks that policy again with the loaded row; this port does not generate the check, so while it is on
+// codegen refuses the generators that read and write rows. Carried on the loaded root, like WireFormat.
 
 namespace MetaObjects.Meta;
 
@@ -32,7 +33,8 @@ public sealed record ApiPagination(int DefaultLimit, int MaxLimit);
 public sealed record ApiSettings(
     ApiPagination? Pagination,
     UnknownFieldsMode UnknownFields = UnknownFieldsMode.Reject,
-    ApiGuardMode? Guard = null)
+    ApiGuardMode? Guard = null,
+    bool RowCheck = false)
 {
     /// <summary>What a tree loaded with no project carries.</summary>
     public static readonly ApiSettings Default = new(null, UnknownFieldsMode.Reject, null);

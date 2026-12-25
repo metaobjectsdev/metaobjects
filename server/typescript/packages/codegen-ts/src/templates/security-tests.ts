@@ -75,6 +75,10 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
   if (crossTenant) {
     w.line("//   6. Another tenant's row, asked for by its id, answers 404 (ADR-0072).");
   }
+  const rowChecked = plan.routes.some((r) => r.rowChecked === true);
+  if (rowChecked) {
+    w.line(`//   ${crossTenant ? 7 : 6}. A row the policy refuses answers 403 on every route that acts on one record (ADR-0073).`);
+  }
   if (!plan.guarded) {
     w.line("//");
     w.line('// Note: api.guard is not "required" in .metaobjects/config.json, so derived CRUD routes');
@@ -82,13 +86,21 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
     w.line("// to guard every generated CRUD route.");
   }
   w.line("//");
-  w.line("// What a green run does NOT prove: that your policy logic is right, or row ownership.");
+  w.line(
+    rowChecked
+      ? "// What a green run does NOT prove: that your policy refuses every row it should."
+      : "// What a green run does NOT prove: that your policy logic is right, or row ownership.",
+  );
   w.line(`// Adopter-owned harness (never written by this generator): ${opts.harnessImport}`);
+  const members = ["createApp", "as", ...(crossTenant ? ["otherTenant"] : []), ...(rowChecked ? ["rowCheck"] : []), "allow"];
+  w.line(`//   export const harness: SecurityHarness = { ${members.join(", ")} };`);
   if (crossTenant) {
-    w.line("//   export const harness: SecurityHarness = { createApp, as, otherTenant, allow };");
     w.line("// `as` signs in an actor of one tenant; `otherTenant` names a real row of a second one.");
-  } else {
-    w.line("//   export const harness: SecurityHarness = { createApp, as, allow };");
+  }
+  if (rowChecked) {
+    w.line("// `rowCheck` names two real rows of an entity: one the policy refuses the actor `as` signs in, and");
+    w.line("// one it allows the same actor. `refusedRowId` answers null for an entity whose rows your policy");
+    w.line("// never refuses, and its tests then check nothing.");
   }
   w.line(`import { afterAll, beforeAll, describe, expect, test } from ${str(TEST_RUNNER_MODULE[opts.framework])};`);
   w.line(`import { harness } from ${str(opts.harnessImport)};`);
@@ -124,6 +136,12 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
       w.block("readonly otherTenant: {", () => {
         w.line("as(grants: readonly string[]): Record<string, string> | Promise<Record<string, string>>;");
         w.line("rowId(entity: string): string | Promise<string>;");
+      }, "};");
+    }
+    if (rowChecked) {
+      w.block("readonly rowCheck: {", () => {
+        w.line("refusedRowId(entity: string): string | null | Promise<string | null>;");
+        w.line("allowedRowId(entity: string): string | Promise<string>;");
       }, "};");
     }
     w.line("readonly allow?: readonly (string | SecurityTestRoute)[] | undefined;");
@@ -228,6 +246,30 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
           if (r.method === "GET") {
             w.line("// The row is real: its own tenant reads it.");
             w.line(`const own = ${request(`securityHarness.otherTenant.as(${grants})`)};`);
+            w.line("expect(own.status).toBe(200);");
+          }
+        }, "});");
+      }
+
+      if (r.rowChecked === true && r.permission !== null) {
+        const entity = str(r.entityName ?? "");
+        const body = r.sampleBody !== undefined ? `, body: ${JSON.stringify(r.sampleBody)}` : "";
+        const request = (id: string) => {
+          const path = `${str(r.path)}.replace(${str(`{${r.keyParam ?? "id"}}`)}, encodeURIComponent(${id}))`;
+          const url = r.sampleQuery === undefined ? path : `withQuery(${path}, ${JSON.stringify(r.sampleQuery)})`;
+          return `await app.request({ method: ${str(r.method)}, path: ${url}, headers${body} })`;
+        };
+        w.blank();
+        w.block(`test(${str(`${r.method} ${r.path} — a row the policy refuses -> 403`)}, async () => {`, () => {
+          w.line(`const refused = await securityHarness.rowCheck.refusedRowId(${entity});`);
+          w.line("if (refused === null) return;");
+          w.line(`const headers = await securityHarness.as([${str(r.permission ?? "")}]);`);
+          w.line(`const res = ${request("refused")};`);
+          w.line("expect(res.status).toBe(403);");
+          if (r.method === "GET") {
+            w.line("// The same actor, with the same permission, reads a row the policy allows.");
+            w.line(`const allowed = await securityHarness.rowCheck.allowedRowId(${entity});`);
+            w.line(`const own = ${request("allowed")};`);
             w.line("expect(own.status).toBe(200);");
           }
         }, "});");

@@ -1,5 +1,5 @@
 // ADR-0072 section 6: this port refuses to generate data access when the project sets `tenancy`,
-// and ADR-0074 when it lists `appendOnly` objects.
+// ADR-0074 when it lists `appendOnly` objects, and ADR-0073 when `api.rowCheck` is on.
 
 using MetaObjects.Codegen;
 using MetaObjects.Config;
@@ -73,6 +73,27 @@ public sealed class TenancyRefusalTests : IDisposable
         Assert.False(outcome.Ok);
         Assert.Contains(outcome.LoadErrors, e => e.Contains("`appendOnly` lists objects in .metaobjects/config.json", StringComparison.Ordinal));
         Assert.True(Gen("entity").Ok);
+    }
+
+    [Theory]
+    [InlineData("db-context")]
+    [InlineData("routes")]
+    [InlineData("service")]
+    public void Refuses_a_data_access_generator_when_the_row_check_is_on(string generator)
+    {
+        Configure("\"api\": { \"guard\": \"required\", \"rowCheck\": \"on\" }");
+        var outcome = Gen("entity", generator);
+        Assert.False(outcome.Ok);
+        Assert.Contains(outcome.LoadErrors, e => e.Contains("`api.rowCheck` is on in .metaobjects/config.json", StringComparison.Ordinal));
+        Assert.True(Gen("entity").Ok);
+    }
+
+    [Fact]
+    public void A_row_check_that_is_off_refuses_nothing()
+    {
+        Configure("\"api\": { \"guard\": \"required\", \"rowCheck\": \"off\" }");
+        var outcome = Gen("entity", "db-context");
+        Assert.True(outcome.Ok, string.Join("; ", outcome.LoadErrors));
     }
 
     [Fact]

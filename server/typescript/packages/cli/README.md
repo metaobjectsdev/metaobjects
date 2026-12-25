@@ -174,6 +174,8 @@ Default output is one terse line per match.
 
 Diffs `metaobjects/` metadata against a live DB and emits paired migration SQL files (per-migration subdirectories with `up.sql` and `down.sql`).
 
+Subcommands `apply-pending` (replay committed migrations, no diff), `status` (read-only: is the database up to date for this code) and `baseline` are documented in [migrations-and-drift.md](../../../../docs/features/migrations-and-drift.md).
+
 Flags:
 - `--db <url>` (required or via `$DATABASE_URL` or `.metaobjects/config.json`)
   - Supported schemes: `file:`, `libsql:`, `postgres:`, `postgresql:`

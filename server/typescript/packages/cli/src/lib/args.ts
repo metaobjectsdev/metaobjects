@@ -924,6 +924,8 @@ export interface MigrateFlags {
   baseline: boolean;
   /** `migrate apply-pending` subcommand: replay committed migration files, no diff. */
   applyPending: boolean;
+  /** `migrate status` subcommand: read-only report of applied, pending, and ahead migrations. */
+  status: boolean;
 }
 
 /** The flag table `parseMigrateArgs` parses. Exported so the help text can be gated against it. */
@@ -957,8 +959,9 @@ export function parseMigrateArgs(argv: string[]): MigrateFlags {
 
   const baseline = positionals[0] === "baseline";
   const applyPending = positionals[0] === "apply-pending";
-  if (positionals.length > 0 && !baseline && !applyPending) {
-    throw new Error(`unknown migrate subcommand '${positionals[0]}'; expected 'baseline', 'apply-pending', or no subcommand`);
+  const status = positionals[0] === "status";
+  if (positionals.length > 0 && !baseline && !applyPending && !status) {
+    throw new Error(`unknown migrate subcommand '${positionals[0]}'; expected 'baseline', 'apply-pending', 'status', or no subcommand`);
   }
 
   if (values.rollback !== undefined && values.apply === true) {
@@ -999,6 +1002,7 @@ export function parseMigrateArgs(argv: string[]): MigrateFlags {
     ...(values["shadow-db"] !== undefined ? { shadowDb: values["shadow-db"] as string } : {}),
     baseline,
     applyPending,
+    status,
   };
 }
 

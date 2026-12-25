@@ -59,6 +59,23 @@ export const REF_WRONG_KIND_CODE = "ERR_REF_WRONG_KIND";
 export interface ReferenceDescriptor extends ReferenceFacet {
   /** Attr name carrying the reference value (e.g. "objectRef", "references"). */
   readonly attr: string;
+  /**
+   * @deprecated Renamed in 1.4.0 — use {@link ReferenceFacet.targetSubTypes} (a list).
+   * The loader still reads this name, as a one-element `targetSubTypes` (the one place
+   * the old names are read is descriptor collection, so every check sees only the new
+   * name). Give it only when the new name is absent: both spellings with the same
+   * meaning are fine; in conflict the load errors, naming the attribute and both
+   * settings. Kept so a provider written against 1.3.6 keeps working.
+   */
+  readonly targetSubType?: string;
+  /**
+   * @deprecated Renamed in 1.4.0 — use {@link ReferenceFacet.fieldPath}.
+   * The loader still reads this name, under the new one; give it only when the new
+   * name is absent. Both spellings with the same meaning are fine; in conflict the
+   * load errors, naming the attribute and both settings. Kept so a provider written
+   * against 1.3.6 keeps working.
+   */
+  readonly dottedFieldPath?: boolean;
 }
 
 /** What one reference value names: the path to the target, or the wrong-kind node the

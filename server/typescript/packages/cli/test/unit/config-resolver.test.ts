@@ -56,6 +56,7 @@ describe("resolveMigrateConfig", () => {
     fromDb: false,
     baseline: false,
     applyPending: false,
+    status: false,
   } as const;
 
   test("built-in defaults when no flag/env/config", async () => {
@@ -73,6 +74,7 @@ describe("resolveMigrateConfig", () => {
     }, root);
     expect(resolved.outDir).toBe("./.metaobjects/migrations");
     expect(resolved.databaseUrl).toBeUndefined();
+    expect(resolved.databaseUrlSource).toBeUndefined();
     expect(resolved.onAmbiguous).toBe("abort");
     expect(resolved.allow).toEqual([]);
   });
@@ -94,6 +96,7 @@ describe("resolveMigrateConfig", () => {
       ...defaultD1Flags,
     }, root);
     expect(resolved.databaseUrl).toBe("env://from-env");
+    expect(resolved.databaseUrlSource).toBe("DATABASE_URL");
   });
 
   test("--db flag wins over env", async () => {
@@ -111,6 +114,7 @@ describe("resolveMigrateConfig", () => {
       ...defaultD1Flags,
     }, root);
     expect(resolved.databaseUrl).toBe("flag://from-flag");
+    expect(resolved.databaseUrlSource).toBe("--db");
   });
 
   test("config allow + flag allow concatenate is NOT the behavior — flag replaces", async () => {
@@ -174,6 +178,7 @@ describe("resolveMigrateConfig", () => {
       fromDb: false,
       baseline: false,
       applyPending: false,
+      status: false,
     }, root);
     expect(resolved.d1?.binding).toBe("MYDB");
     expect(resolved.d1?.remote).toBe(true);
@@ -201,6 +206,7 @@ describe("resolveMigrateConfig", () => {
       fromDb: false,
       baseline: false,
       applyPending: false,
+      status: false,
     }, root);
     expect(resolved.d1?.remote).toBe(true);
   });
@@ -272,6 +278,7 @@ describe("resolveD1Config", () => {
       fromDb: false,
       baseline: false,
       applyPending: false,
+      status: false,
     }, root);
     const viaVerify = await resolveD1Config({ d1Binding: "DB", remote: false }, root);
     expect(viaVerify).toEqual(viaMigrate.d1);

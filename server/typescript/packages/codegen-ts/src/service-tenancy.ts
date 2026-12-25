@@ -5,6 +5,10 @@
 // generator there.
 
 import {
+  API_GUARD_REQUIRED,
+  API_ROW_CHECK_ON,
+  apiGuardOf,
+  apiRowCheckOf,
   classifyTenancy,
   IDENTITY_ATTR_FIELDS,
   IDENTITY_REFERENCE_ATTR_REFERENCES,
@@ -21,6 +25,7 @@ import {
   type TenantClassification,
   type TenantScopedClass,
 } from "@metaobjectsdev/metadata";
+import { itemRouteField } from "./api-surface.js";
 import { CodegenError } from "./errors.js";
 import { flatKeyOfPath } from "./flattened.js";
 import { isProjection } from "./projection/projection-detector.js";
@@ -104,6 +109,11 @@ export function refusedByTenancy(obj: MetaObject, root: MetaRoot, verb: CrudVerb
   return verb === "create" && !stampsTenant(c);
 }
 
+/** True when an operation on one record asks the policy again with the row (`api.rowCheck: on`, ADR-0073). */
+export function rowCheckOn(root: MetaRoot): boolean {
+  return apiGuardOf(root) === API_GUARD_REQUIRED && apiRowCheckOf(root) === API_ROW_CHECK_ON;
+}
+
 /** True for the tenant entity itself. */
 export function isTenantEntity(c: TenantScopedClass): boolean {
   return c.kind === TENANT_CLASS_TENANT;
@@ -116,9 +126,16 @@ export function tenantOfModel(root: MetaRoot): ReturnType<typeof tenantEntityOf>
 
 /**
  * {@link refuseTenantScoped} for a flat route generator, which also refuses a shared object with a
- * table: every verb of the flat mount writes, and a shared object's write verbs answer 405.
+ * table: every verb of the flat mount writes, and a shared object's write verbs answer 405. With
+ * `api.rowCheck: on` (ADR-0073) it refuses every object with a route for one record: the flat
+ * routes' policy takes a permission and an actor, so it cannot be asked about the row.
  */
 export function refuseFlatRoutes(generator: string, obj: MetaObject, root: MetaRoot, service: string): void {
+  if (rowCheckOn(root) && itemRouteField(obj) !== undefined) {
+    throw new CodegenError(
+      `${generator}: "api.rowCheck": "on" (.metaobjects/config.json) asks the policy again with the loaded row, and this generator's routes for '${obj.resolutionKey()}' have a policy that takes no row, so it would answer from the actor alone. Use ${service}, or leave the object out with this generator's \`filter\`.`,
+    );
+  }
   refuseTenantScoped(generator, obj, root, `Use ${service}, or leave the object out with this generator's \`filter\`.`);
   if (isSharedObject(obj, root) && !isProjection(obj)) {
     throw new CodegenError(

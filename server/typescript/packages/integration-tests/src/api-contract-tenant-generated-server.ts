@@ -1,6 +1,6 @@
 // api-contract-tenant-generated-server.ts — boots the GENERATED service of
 // `fixtures/api-contract-conformance/tenant/` behind its emitted Fastify or Hono transport, with
-// `tenancy` set (ADR-0072).
+// `tenancy` set (ADR-0072), and of `guarded/row-check/`, which sets `api.rowCheck` beside it (ADR-0073).
 //
 // The schema is the one `meta migrate` would write for the corpus, so a report's view carries the
 // owner column the generated reads filter on. What an app writes by hand is supplied here, as the
@@ -31,20 +31,20 @@ export interface GeneratedTenantServerHandle {
 }
 
 /** The README's actor: a name, the permissions it holds and the tenant it belongs to, if any. */
-interface Actor {
+export interface TenantActor {
   readonly name: string;
   readonly grants: readonly string[];
   readonly tenant: number | undefined;
 }
 
 /** The slice of the generated body context the hand-written bodies use. */
-interface Ctx {
+export interface TenantBodyCtx {
   readonly tx: unknown;
   /** The caller's tenant, resolved by the shell: a body never works it out itself. */
   readonly tenant: number;
 }
 
-const actorFromHeaders = (header: (name: string) => string | undefined): Actor | undefined => {
+const actorFromHeaders = (header: (name: string) => string | undefined): TenantActor | undefined => {
   const name = header("x-actor");
   if (name === undefined || name === "") return undefined;
   const grants = header("x-grants");
@@ -56,17 +56,24 @@ const actorFromHeaders = (header: (name: string) => string | undefined): Actor |
   };
 };
 
-const exec = (tx: unknown, query: SQL) =>
+export const exec = (tx: unknown, query: SQL) =>
   (tx as { execute(q: SQL): Promise<{ rows: Array<Record<string, unknown>> }> }).execute(query);
 
-const deps = {
-  tenantOf: (actor: Actor) => actor.tenant,
-  policy: { allows: (permission: string, actor: Actor | undefined) => actor?.grants.includes(permission) ?? false },
+/** What the composition root supplies beside the database: a corpus' own policy and bodies. */
+export interface TenantDeps {
+  readonly policy: {
+    allows(permission: string, actor: TenantActor | undefined, row: unknown, input: unknown): boolean;
+  };
+  readonly bodies: Readonly<Record<string, unknown>>;
+}
+
+const tenantDeps: TenantDeps = {
+  policy: { allows: (permission, actor) => actor?.grants.includes(permission) ?? false },
   bodies: {
-    renameProject: async (input: { projectId: number; name: string }, ctx: Ctx) => {
+    renameProject: async (input: { projectId: number; name: string }, ctx: TenantBodyCtx) => {
       await exec(ctx.tx, sql`UPDATE "projects" SET "name" = ${input.name} WHERE "id" = ${input.projectId}`);
     },
-    projectCount: async (ctx: Ctx) => {
+    projectCount: async (ctx: TenantBodyCtx) => {
       const r = await exec(ctx.tx, sql`SELECT count(*)::bigint AS "count" FROM "projects" WHERE "orgId" = ${ctx.tenant}`);
       return { count: Number(r.rows[0]!["count"]) };
     },
@@ -81,6 +88,7 @@ export async function startGeneratedTenantServer(
   metaPath: string,
   outputLayout: OutputLayout,
   lane: TenantLane,
+  deps: TenantDeps = tenantDeps,
 ): Promise<GeneratedTenantServerHandle> {
   const here = dirname(fileURLToPath(import.meta.url));
   const genTmpRoot = join(here, "..", ".gen-tmp");
@@ -124,9 +132,9 @@ export const db = drizzle(pool);
     tmp,
     dbMod.db,
     async () => {
-      throw new Error("the tenant corpus runs on the service lanes only: the flat routes refuse an owned object");
+      throw new Error("this corpus runs on the service lanes only: the flat routes refuse its objects");
     },
-    { deps, actor: actorFromHeaders },
+    { deps: { tenantOf: (actor: TenantActor) => actor.tenant, ...deps }, actor: actorFromHeaders },
   );
 
   return {

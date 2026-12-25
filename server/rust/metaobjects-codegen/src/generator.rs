@@ -112,6 +112,8 @@ pub const ERR_UNKNOWN_OPTION: &str = "ERR_UNKNOWN_GENERATOR_OPTION";
 pub const ERR_TENANCY_UNSUPPORTED: &str = "ERR_TENANCY_UNSUPPORTED";
 /// The project lists `appendOnly` objects, and this port cannot leave their update and delete out.
 pub const ERR_APPEND_ONLY_UNSUPPORTED: &str = "ERR_APPEND_ONLY_UNSUPPORTED";
+/// The project sets `api.rowCheck: on`, and this port does not ask the policy about the loaded row.
+pub const ERR_ROW_CHECK_UNSUPPORTED: &str = "ERR_ROW_CHECK_UNSUPPORTED";
 
 /// The options a project wrote for one generator in `metaobjects.config.json`.
 pub type Options = serde_json::Map<String, serde_json::Value>;

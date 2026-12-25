@@ -37,7 +37,12 @@ import {
   UNKNOWN_FIELDS_MODES,
   API_KEY_GUARD,
   API_GUARD_MODES,
+  API_GUARD_REQUIRED,
+  API_KEY_ROW_CHECK,
+  API_ROW_CHECK_MODES,
+  API_ROW_CHECK_ON,
   type ApiGuardMode,
+  type ApiRowCheckMode,
   TENANCY_KEY_OWNED_BY,
   TENANCY_KEY_SHARED,
   TENANCY_KEY_SHARED_DEFAULTS,
@@ -390,6 +395,11 @@ export const ConfigSchema = z.object({
    * entity does not declare: `reject` (the default, also when absent) answers
    * `400 { "error": "unknown_fields", "fields": [...] }`; `drop` ignores the key and writes the
    * rest. A declared key the client may not set is dropped under either value.
+   *
+   * `rowCheck: "on"` asks the policy of a guarded operation on one record a second time, with the
+   * loaded row (ADR-0073). It needs `guard: "required"`. Absent or `off`, no generated output
+   * changes. A port that does not generate the check refuses to generate the guarded service and
+   * route tier while it is on.
    */
   api: z
     .strictObject({
@@ -418,10 +428,19 @@ export const ConfigSchema = z.object({
           error: `"api.${API_KEY_GUARD}" must be ${API_GUARD_MODES.map((m) => `"${m}"`).join(" or ")}`,
         })
         .optional(),
+      rowCheck: z
+        .enum(API_ROW_CHECK_MODES, {
+          error: `"api.${API_KEY_ROW_CHECK}" must be ${API_ROW_CHECK_MODES.map((m) => `"${m}"`).join(" or ")}`,
+        })
+        .optional(),
     }, {
       error: (iss) => iss.code === "unrecognized_keys"
-        ? `"api" has an unknown key "${iss.keys[0]}" (expected "${API_KEY_PAGINATION}", "${API_KEY_UNKNOWN_FIELDS}" or "${API_KEY_GUARD}")`
+        ? `"api" has an unknown key "${iss.keys[0]}" (expected "${API_KEY_PAGINATION}", "${API_KEY_UNKNOWN_FIELDS}", "${API_KEY_GUARD}" or "${API_KEY_ROW_CHECK}")`
         : iss.code === "invalid_type" ? `"api" must be an object` : undefined,
+    })
+    .refine((a) => a.rowCheck !== API_ROW_CHECK_ON || a.guard === API_GUARD_REQUIRED, {
+      message: `"api.${API_KEY_ROW_CHECK}": "${API_ROW_CHECK_ON}" needs "api.${API_KEY_GUARD}": "${API_GUARD_REQUIRED}": `
+        + `without a required policy there is nothing to ask about the row`,
     })
     .optional(),
   /**
@@ -538,6 +557,11 @@ export function apiUnknownFieldsFromConfig(cfg: Pick<Config, "api">): UnknownFie
 /** The route-guard mode a config declares (`api.guard`); undefined when absent. */
 export function apiGuardFromConfig(cfg: Pick<Config, "api">): ApiGuardMode | undefined {
   return cfg.api?.guard;
+}
+
+/** Whether a config asks the policy again with the loaded row (`api.rowCheck`, ADR-0073); undefined when absent. */
+export function apiRowCheckFromConfig(cfg: Pick<Config, "api">): ApiRowCheckMode | undefined {
+  return cfg.api?.rowCheck;
 }
 
 /** The tenant scoping a config declares (`tenancy`, ADR-0072); undefined when absent. */

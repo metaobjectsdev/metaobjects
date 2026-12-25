@@ -632,6 +632,8 @@ Under `api.guard: required` (ADR-0066 Amendment 1):
   does not scope generated data access to a tenant yet ([tenant scoping](../features/tenancy.md#other-languages)).
 - With `appendOnly` naming any object in the same file, the same generators refuse: this port does not leave the
   update and delete of a listed object out yet ([append-only objects](../features/audit.md#append-only-objects)).
+- With `api.rowCheck: "on"` in the same file, the same generators refuse: this port does not ask the policy about
+  the loaded row yet ([row check](../features/api-contract.md#one-record-at-a-time-apirowcheck-adr-0073)).
 
 **What is not there yet.** The JVM ports have no service layer: no row loaded under a lock, no
 state check, no guarded update. So a keyed body gets the key (`ctx.key()`) and reads its own
