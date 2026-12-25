@@ -296,7 +296,7 @@ function checkOutput(node: MetaData, ctx: ValidationContext): void {
 }
 
 // A runtime.process checks health either over HTTP (@healthPath) or by running a command
-// (@healthCommand), never both; @healthCommand must hold a non-empty command.
+// (@healthCommand), never both; @healthCommand must hold a non-empty command, one line per entry.
 const validateRuntimeProcess: NodeValidator = (node, ctx) => {
   const healthPath = node.attr(RUNTIME_ATTR_HEALTH_PATH);
   const healthCommand = node.attr(RUNTIME_ATTR_HEALTH_COMMAND);
@@ -313,11 +313,13 @@ const validateRuntimeProcess: NodeValidator = (node, ctx) => {
       : typeof healthCommand === "string"
         ? [healthCommand]
         : [];
-    if (list.length === 0 || typeof list[0] !== "string" || list[0].trim() === "") {
+    const blank = list.length === 0 || typeof list[0] !== "string" || list[0].trim() === "";
+    // Deploy files write the command on one line.
+    if (blank || list.some((arg) => typeof arg === "string" && /[\u0000-\u001f\u007f]/.test(arg))) {
       ctx.error(
         "ERR_BAD_ATTR_VALUE",
         node,
-        `runtime.process "${node.name}" @${RUNTIME_ATTR_HEALTH_COMMAND} must be a non-empty list whose first element is the command to run.`,
+        `runtime.process "${node.name}" @${RUNTIME_ATTR_HEALTH_COMMAND} must be a non-empty list whose first element is the command to run, with no line break or other control character in any element.`,
       );
     }
   }

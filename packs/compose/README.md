@@ -133,8 +133,9 @@ restart rule and any declared triggers (`@onMessages`, `@onEvents`, `@onFiles`) 
 
 `deploy.sh` decides it as the systemd pack does. With a port and a health page, the page must answer 2xx
 within `@healthTimeoutSeconds` (60 seconds when absent). With `@healthCommand`, Docker runs the command
-inside the container and every copy must report `healthy` within `@healthTimeoutSeconds`. Without either,
-the process must stay up for 5 seconds, and has at least 10 to do so. With several copies, each has to pass. When a process does not in time, the script
+inside the container and every copy must report `healthy` within `@healthTimeoutSeconds`, and has at
+least 10 seconds, so Docker's first run comes in time. Without either, the process must stay up for 5 seconds,
+and has at least 10 to do so. With several copies, each has to pass. When a process does not in time, the script
 names the service, says what the page answered, shows the end of its log and ends with status 1:
 
 ```

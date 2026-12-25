@@ -15,7 +15,8 @@
     adopted secret store when a held token carries secrets.
   - **Health by command (`runtime.process @healthCommand`, delivery and platform packs, TypeScript
     only):** an array of strings for a process with no port, mutually exclusive with `@healthPath`
-    (`ERR_DELIVERY_HEALTH_CONFLICT`) and required to be non-empty (`ERR_BAD_ATTR_VALUE`). Compose
+    (`ERR_DELIVERY_HEALTH_CONFLICT`), required to be non-empty and free of control characters
+    (`ERR_BAD_ATTR_VALUE`). Compose
     writes it as the container's Docker `healthcheck` (`["CMD", ...]`) and `deploy.sh` /
     `control.sh` wait for Docker's health status; systemd runs it in its health step; Railway and
     Cloudflare list it in `unexpressed.md`. `app.service`'s description no longer states that every

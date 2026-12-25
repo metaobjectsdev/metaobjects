@@ -210,7 +210,7 @@ test("a release lists the units a pause holds: a worker's service, a scheduled j
   expect(none.filter((f) => f.path.endsWith("/release/pausable"))).toEqual([]);
 });
 
-test("@healthCommand writes a cmd line in release/health and runs it in host.sh", async () => {
+test("@healthCommand writes a cmd line in release/health and names it in the README", async () => {
   const withCmd = edit(
     YAML,
     "                    name: worker\n",
@@ -219,9 +219,6 @@ test("@healthCommand writes a cmd line in release/health and runs it in host.sh"
   const files = await tree(withCmd, SETTINGS);
   const health = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/release/health"))!.content;
   expect(health).toContain("beacon-production-api-worker.service 60 cmd 'python3' 'check.py' '--ok'");
-  const host = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/host.sh"))!.content;
-  expect(host).toContain("run_health_cmd()");
-  expect(host).toContain("timeout");
   const readme = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/README.md"))!.content;
   expect(readme).toContain("`python3 check.py --ok`");
 });

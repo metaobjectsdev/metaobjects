@@ -234,12 +234,15 @@ function roleGroupName(role: MetaData): string {
   return `${kebab(sys(role.parent!))}.${kebab(role.name)}`;
 }
 
-/** Every app, in any system of the model, that runs as `role`. */
+/** Every app, in any system of the model, that runs as `role` or presents it as a held token. */
 function appsRunningAs(root: MetaRoot, role: MetaData): MetaData[] {
   return root
     .children()
     .flatMap((top) => top.children().filter((c) => c.type === TYPE_APP))
-    .filter((app) => roleOf(app) === role);
+    .filter((app) => {
+      const runsAs = roleOf(app);
+      return runsAs === role || (runsAs !== undefined && heldTokens(runsAs).includes(role));
+    });
 }
 
 function physical(resource: MetaData): string {

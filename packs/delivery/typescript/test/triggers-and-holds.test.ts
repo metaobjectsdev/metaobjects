@@ -113,6 +113,24 @@ metadata:
 `,
     });
     expect(blankRes.errors.map((e) => e.code)).toContain("ERR_BAD_ATTR_VALUE");
+
+    const multiLineRes = await loadYaml({
+      "meta.yaml": `
+metadata:
+  package: acme
+  children:
+    - system.software:
+        name: Shop
+        children:
+          - app.service:
+              name: worker
+              children:
+                - runtime.process:
+                    name: main
+                    healthCommand: ["sh", "-c", "true\\nfalse"]
+`,
+    });
+    expect(multiLineRes.errors.map((e) => e.code)).toContain("ERR_BAD_ATTR_VALUE");
   });
 });
 

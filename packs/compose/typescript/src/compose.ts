@@ -444,10 +444,10 @@ function postgresDataDir(version: string | undefined): string {
 const pageOf = (p: Process): string | undefined =>
   p.port === undefined || p.healthPath === undefined ? undefined : `${p.healthPath.startsWith("/") ? "" : "/"}${encodeURI(p.healthPath)}`;
 
-/** How long a deployment waits for a process; one with no page or command needs time to show that it stays up. */
+/** How long a deployment waits for a process; one with no page needs time to show that it stays up, or for Docker's first probe. */
 function secondsFor(p: Process): number {
   const seconds = p.healthTimeoutSeconds ?? DEFAULT_HEALTH_TIMEOUT_SECONDS;
-  return pageOf(p) === undefined && p.healthCommand === undefined ? Math.max(seconds, 2 * STEADY_SECONDS) : seconds;
+  return pageOf(p) === undefined ? Math.max(seconds, 2 * STEADY_SECONDS) : seconds;
 }
 
 /** Compose's word for when a service's process is restarted: whatever ends it but a stop, unless the model says otherwise. */
@@ -586,16 +586,13 @@ function variableValue(p: Project, app: App, v: NameVariable, byAddress: Readonl
     if (v.output === OUTPUT_HOST) return r.service;
     if (v.output === OUTPUT_PORT) return String(r.run.kind === "postgres" ? POSTGRES_PORT : VALKEY_PORT);
   }
+  // The owner's own name (`<system>::<System>.<name>`) names the variable, so two apps reading it share one.
+  const owned = v.of.slice(v.of.lastIndexOf("::") + 2).replace(".", "_");
   if (v.output === OUTPUT_ADDRESS) {
     const given = settings.data.environments?.[p.environment.name]?.addresses?.[v.of];
     if (typeof given === "string") return composeLiteral(given);
-    // The API's own address (`<system>::<System>.<api>`) names the variable, so two apps calling it share one.
-    const api = v.of.slice(v.of.lastIndexOf("::") + 2).replace(".", "_");
-    return required(need(p, `${upper(api)}_ADDRESS`, usedBy, { holds: `the address of ${v.of}, which this project does not run` }));
+    return required(need(p, `${upper(owned)}_ADDRESS`, usedBy, { holds: `the address of ${v.of}, which this project does not run` }));
   }
-  const ofNode = r?.node;
-  const owner = ofNode !== undefined ? ofNode.parent!.name : p.system.name;
-  const subject = ofNode !== undefined ? ofNode.name : v.name;
   const holds = `the ${v.output} of ${v.of}, which ${
     r !== undefined
       ? r.run.kind === "existing"
@@ -603,7 +600,7 @@ function variableValue(p: Project, app: App, v: NameVariable, byAddress: Readonl
         : "this pack does not start"
       : "this project does not run"
   }`;
-  return required(need(p, `${upper(owner)}_${upper(subject)}_${upper(v.output)}`, usedBy, { holds }));
+  return required(need(p, `${upper(owned)}_${upper(v.output)}`, usedBy, { holds }));
 }
 
 /** What says which release is running. The model knows the first three; deploy.sh sets the rest from the checkout, and a hand-run command may leave them empty. */

@@ -48,7 +48,8 @@ keyed by the node's name.
 - **`@healthCommand`** is a list of strings (command and arguments) that exits 0 when a process
   with no port is ready (`["worker", "--check"]`). A process may declare `@healthPath` or
   `@healthCommand`, not both (`ERR_DELIVERY_HEALTH_CONFLICT`), and `@healthCommand` must be a
-  non-empty list whose first entry is non-empty (`ERR_BAD_ATTR_VALUE`). Compose writes it as the
+  non-empty list whose first entry is non-empty, with no line break or other control character in
+  any entry (`ERR_BAD_ATTR_VALUE`). Compose writes it as the
   container's `healthcheck` and waits for Docker's health status; systemd runs it in its health
   step; Railway and Cloudflare note it in `unexpressed.md`.
 - **`@pausable`** marks a process that can wait while the rest of the app runs, such as a worker or a
