@@ -6,7 +6,9 @@ import com.metaobjects.generator.writer.JavaWriter;
 // that call it. The naming and type-mapping siblings stay in com.metaobjects.generator.spring, so
 // they are imported by name — a bare same-package reference would not resolve from the copy.
 import com.metaobjects.field.EnumField;
+import com.metaobjects.field.MapField;
 import com.metaobjects.field.MetaField;
+import com.metaobjects.field.ObjectField;
 import com.metaobjects.generator.GeneratorException;
 import com.metaobjects.generator.util.GeneratedFileWriter;
 import com.metaobjects.generator.util.GeneratorUtil;
@@ -83,9 +85,10 @@ public final class Fr019SharedEnum {
         }
     }
 
-    /** Per-port codegen config for resolving a {@code @provided} enum's Java namespace (ADR-0001).
-     * Generator args, never metadata: a package&rarr;namespace map (keyed by metadata package in
-     * {@code ::} form) plus a single {@code fallbackNamespace} for the one-namespace case. */
+    /** Per-port codegen config for resolving {@code @provided} enum and {@code @provided}
+     * {@code object.value} Java namespaces (ADR-0001, ADR-0026). Generator args, never metadata: a
+     * package&rarr;namespace map (keyed by declaring metadata package in {@code ::} form) plus a
+     * single {@code fallbackNamespace} for the one-namespace case. */
     public record ProvidedEnumConfig(String fallbackNamespace, Map<String, String> packageNamespaces) {
         public static ProvidedEnumConfig of(String fallbackNamespace, String packageMapArg) {
             return new ProvidedEnumConfig(
@@ -96,7 +99,8 @@ public final class Fr019SharedEnum {
 
     /**
      * Parse the {@code providedEnumPackages} generator arg — a {@code ;}-delimited list of
-     * {@code <metaPackage>=<namespace>} entries (the metadata package in {@code ::} form), e.g.
+     * {@code <metaPackage>=<namespace>} entries (the declaring metadata package in {@code ::} form)
+     * covering BOTH {@code @provided} enums and {@code @provided} {@code object.value} types, e.g.
      * {@code "acme::shop=com.acme.ext;acme::billing=com.acme.money"}. Returns an empty map for a
      * null/blank arg. Malformed entries (no {@code =}) are skipped.
      */
@@ -275,5 +279,108 @@ public final class Fr019SharedEnum {
                 + shared.name() + "\".");
         }
         return ns + "." + shared.name();
+    }
+
+    // =========================================================================
+    // ADR-0026: @provided on object.value (reuses ProvidedEnumConfig)
+    // =========================================================================
+
+    /**
+     * Read {@code @provided} on an {@code object.value} declaration (ADR-0026).
+     * ADR-0039: {@code @provided} is a declaration-layer marker (like {@code @isAbstract}) —
+     * it describes THIS declaration's provided-ness, never inherited through {@code extends}.
+     * KEPT own-only ({@code includeParentData = false}) so a non-provided subtype extending a
+     * {@code @provided} value object IS materialized under its own name with all effective fields.
+     */
+    public static boolean isProvidedValueObject(MetaObject obj) {
+        if (obj == null || !MetaObject.SUBTYPE_VALUE.equals(obj.getSubType())) return false;
+        if (!obj.hasMetaAttr(MetaObject.ATTR_PROVIDED, false)) return false;
+        Object raw = obj.getMetaAttr(MetaObject.ATTR_PROVIDED, false).getValue();
+        if (raw instanceof Boolean b) return b;
+        return Boolean.parseBoolean(String.valueOf(raw));
+    }
+
+    /**
+     * The Java type reference for a value object (or sourceless projection):
+     * <ul>
+     *   <li>non-{@code @provided} &rarr; {@link SpringNaming#valueObjectRef(MetaObject)}
+     *       ({@code <javaPkg>.<Short>}, or bare {@code <Short>} at root).</li>
+     *   <li>{@code @provided: true} &rarr; {@code <ns>.<Short>}, where {@code ns} resolves from
+     *       {@code providedEnumPackages} (keyed by the value object's declaring metadata package
+     *       in {@code ::} form) then the {@code providedEnumNamespace} fallback. A missing config
+     *       is a codegen-time {@link GeneratorException} naming BOTH the value object AND its
+     *       declaring metadata package AND the config keys.</li>
+     * </ul>
+     */
+    public static String valueObjectTypeReference(MetaObject vo, ProvidedEnumConfig cfg) {
+        if (!isProvidedValueObject(vo)) {
+            return SpringNaming.valueObjectRef(vo);
+        }
+        String[] split = SpringNaming.splitFqn(vo.getName());
+        String shortName = split[1];
+        String metaPackage = metaPackageOf(vo.getName());
+        String ns = cfg == null ? null : cfg.packageNamespaces().get(metaPackage);
+        if (ns == null || ns.isBlank()) ns = cfg == null ? null : cfg.fallbackNamespace();
+        if (ns == null || ns.isBlank()) {
+            throw new GeneratorException(
+                "provided value object \"" + shortName + "\" (declared in package \"" + metaPackage
+                + "\") is marked @provided but no Java namespace is configured to reference it from. "
+                + "Map its package via the providedEnumPackages generator arg "
+                + "(\"" + metaPackage + "=your.app.model\") or set the single "
+                + "providedEnumNamespace fallback, so the generated code can reference \""
+                + shortName + "\".");
+        }
+        return ns + "." + shortName;
+    }
+
+    /**
+     * FR-019 / ADR-0026 component-type override for a DTO or value-object field:
+     * returns the Java type string when {@code field} references a shared/{@code @provided} enum
+     * OR a {@code @provided} value object (single {@code field.object}, array {@code field.object},
+     * or {@code field.map @objectRef}); returns {@code null} otherwise so the caller delegates to
+     * its default type mapper unchanged.
+     */
+    public static String fr019ComponentTypeOrNull(MetaField<?> field, MetaObject owner, ProvidedEnumConfig cfg) {
+        if (field instanceof EnumField) {
+            SharedEnum shared = sharedEnumForField(field);
+            if (shared != null) {
+                String ref = typeReference(shared, owner, cfg);
+                return field.isArrayType() ? "java.util.List<" + ref + ">" : ref;
+            }
+            return null;
+        }
+        if (field instanceof ObjectField of && of.hasMetaAttr(ObjectField.ATTR_OBJECTREF)) {
+            MetaObject ref;
+            try {
+                ref = of.getObjectRef();
+            } catch (RuntimeException unresolved) {
+                return null;
+            }
+            if (ref != null && isProvidedValueObject(ref)) {
+                String type = valueObjectTypeReference(ref, cfg);
+                return SpringTypeMapper.wrapsAsList(field) ? "java.util.List<" + type + ">" : type;
+            }
+            return null;
+        }
+        if (field instanceof MapField mf && mf.hasMetaAttr(MapField.ATTR_OBJECTREF)) {
+            MetaObject ref = SpringTypeMapper.mapValueObjectRefOf(mf);
+            if (ref != null && isProvidedValueObject(ref)) {
+                return "java.util.Map<String, " + valueObjectTypeReference(ref, cfg) + ">";
+            }
+            return null;
+        }
+        return null;
+    }
+
+    /**
+     * FR-019 / ADR-0026-aware version of {@link SpringNaming#operationTypeOf(MetaObject)}:
+     * resolves a {@code @provided} value object to its configured external Java FQN, and delegates
+     * every other object unchanged.
+     */
+    public static String operationTypeOf(MetaObject obj, ProvidedEnumConfig cfg) {
+        if (MetaObject.SUBTYPE_VALUE.equals(obj.getSubType())) {
+            return valueObjectTypeReference(obj, cfg);
+        }
+        return SpringNaming.operationTypeOf(obj);
     }
 }

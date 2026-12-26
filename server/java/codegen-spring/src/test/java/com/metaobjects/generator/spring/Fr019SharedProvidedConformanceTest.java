@@ -4,14 +4,27 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.field.EnumField;
 import com.metaobjects.field.MetaField;
+import com.metaobjects.generator.GeneratorException;
+import com.metaobjects.generator.spring.runtime.ValidationIssues;
+import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.loader.uri.URIHelper;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.registry.SharedRegistryTestBase;
+import com.metaobjects.render.FilesystemProvider;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
+import java.net.URI;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -20,9 +33,11 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -382,5 +397,352 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             statusViewDto.contains("Status status"));
         assertFalse("shared Status must not be redeclared in StatusViewDto; saw:\n" + statusViewDto,
             statusViewDto.contains("public enum Status"));
+    }
+
+    // =========================================================================
+    // ADR-0026: @provided on object.value (shared fixture provided-value-object)
+    // =========================================================================
+
+    private Path providedVoFixtureDir() {
+        Path repoRoot = Path.of(System.getProperty("user.dir")).resolve("../../..").normalize();
+        Path dir = repoRoot.resolve("fixtures/codegen-conformance/provided-value-object");
+        assertTrue("shared provided-value-object fixture must exist at " + dir, Files.isDirectory(dir));
+        return dir;
+    }
+
+    private MetaDataLoader loadProvidedVoFixture() throws IOException {
+        Path inputDir = providedVoFixtureDir().resolve("input");
+        List<URI> uris = List.of(
+            URIHelper.toURI("model:file:" + inputDir.resolve("meta.common.json").toAbsolutePath().toString().replace('\\', '/')),
+            URIHelper.toURI("model:file:" + inputDir.resolve("meta.geo.json").toAbsolutePath().toString().replace('\\', '/')),
+            URIHelper.toURI("model:file:" + inputDir.resolve("meta.shop.json").toAbsolutePath().toString().replace('\\', '/'))
+        );
+        MetaDataLoader loader = new MetaDataLoader(
+            LoaderOptions.create(false, false, true),
+            MetaDataLoader.SUBTYPE_MANUAL,
+            "spring-test-provided-vo-" + System.nanoTime());
+        loader.setSourceURIs(uris);
+        loader.init();
+        return loader;
+    }
+
+    @Test
+    public void providedValueObjectDecisionTableMatchesSharedFixtureExpectation() throws Exception {
+        MetaDataLoader loader = loadProvidedVoFixture();
+        JsonNode expected = new ObjectMapper().readTree(
+            Files.readString(providedVoFixtureDir().resolve("expected-value-objects.json"))).get("valueObjects");
+
+        Set<String> materializedFqns = new java.util.LinkedHashSet<>();
+        for (MetaObject vo : SpringValueObjectGenerator.valueShapes(loader)) {
+            materializedFqns.add(vo.getName());
+        }
+
+        int count = 0;
+        Iterator<String> keys = expected.fieldNames();
+        while (keys.hasNext()) {
+            String fqn = keys.next();
+            count++;
+            JsonNode entry = expected.get(fqn);
+            MetaObject mo = loader.getMetaObjectByName(fqn);
+            assertNotNull("value object must load: " + fqn, mo);
+            assertEquals("own-only @provided mismatch for " + fqn,
+                entry.get("provided").asBoolean(), Fr019SharedEnum.isProvidedValueObject(mo));
+            assertEquals("materialized mismatch for " + fqn,
+                entry.get("materialized").asBoolean(), materializedFqns.contains(fqn));
+        }
+        assertEquals("expected 4 value objects in decision table", 4, count);
+    }
+
+    @Test
+    public void providedValueObjectsAreNotMaterializedAndEveryGeneratorReferencesConfiguredPackage() throws Exception {
+        MetaDataLoader loader = loadProvidedVoFixture();
+        Path out = tmp.newFolder("gen-provided-vo").toPath();
+        String pkgMap = "acme::common=com.example.ext.money;acme::geo=com.example.ext.geo";
+        String promptsDir = providedVoFixtureDir().resolve("prompts").toString();
+
+        generateAllProvidedVoArtifacts(loader, out, pkgMap, promptsDir);
+
+        // NO Money.java or Address.java emitted anywhere.
+        try (java.util.stream.Stream<Path> walk = Files.walk(out)) {
+            List<String> forbidden = walk.map(p -> p.getFileName().toString())
+                .filter(n -> n.equals("Money.java") || n.equals("Address.java"))
+                .toList();
+            assertTrue("@provided VOs must never be materialized; saw " + forbidden, forbidden.isEmpty());
+        }
+
+        // Non-provided VOs ARE materialized, including DiscountedMoney extending @provided Money.
+        Path lineItemPath = out.resolve("acme/shop/LineItem.java");
+        Path discountedPath = out.resolve("acme/shop/DiscountedMoney.java");
+        assertTrue("LineItem.java must be materialized", Files.exists(lineItemPath));
+        assertTrue("DiscountedMoney.java must be materialized (own-only @provided)", Files.exists(discountedPath));
+
+        String lineItemSrc = Files.readString(lineItemPath);
+        assertTrue("LineItem.price must reference com.example.ext.money.Money; saw:\n" + lineItemSrc,
+            lineItemSrc.contains("com.example.ext.money.Money price"));
+
+        String discountedSrc = Files.readString(discountedPath);
+        assertTrue("DiscountedMoney must carry inherited amount + currency + own discountBps; saw:\n" + discountedSrc,
+            discountedSrc.contains("Long amount") && discountedSrc.contains("String currency")
+                && discountedSrc.contains("Integer discountBps"));
+        assertFalse("DiscountedMoney must not extend Money", discountedSrc.contains("extends"));
+
+        // OrderDto & OrderPatch: jsonb single, array, map, and nested LineItem.
+        String orderDtoSrc = Files.readString(out.resolve("acme/shop/OrderDto.java"));
+        assertTrue("OrderDto.total must reference external Money; saw:\n" + orderDtoSrc,
+            orderDtoSrc.contains("com.example.ext.money.Money total"));
+        assertTrue("OrderDto.adjustments must reference List<external Money>; saw:\n" + orderDtoSrc,
+            orderDtoSrc.contains("java.util.List<com.example.ext.money.Money> adjustments"));
+        assertTrue("OrderDto.breakdown must reference Map<String, external Money>; saw:\n" + orderDtoSrc,
+            orderDtoSrc.contains("java.util.Map<String, com.example.ext.money.Money> breakdown"));
+        assertTrue("OrderDto.items must reference List<acme.shop.LineItem>; saw:\n" + orderDtoSrc,
+            orderDtoSrc.contains("java.util.List<acme.shop.LineItem> items"));
+
+        String orderPatchSrc = Files.readString(out.resolve("acme/shop/OrderPatch.java"));
+        assertTrue("OrderPatch.total must reference external Money; saw:\n" + orderPatchSrc,
+            orderPatchSrc.contains("public com.example.ext.money.Money total()"));
+        assertTrue("OrderPatch.adjustments must reference List<external Money>; saw:\n" + orderPatchSrc,
+            orderPatchSrc.contains("public java.util.List<com.example.ext.money.Money> adjustments()"));
+        assertTrue("OrderPatch.breakdown must reference Map<String, external Money>; saw:\n" + orderPatchSrc,
+            orderPatchSrc.contains("public java.util.Map<String, com.example.ext.money.Money> breakdown()"));
+
+        // Projection OrderSummary inherits total -> external Money.
+        String summarySrc = Files.readString(out.resolve("acme/shop/OrderSummaryDto.java"));
+        assertTrue("OrderSummaryDto.total must reference external Money; saw:\n" + summarySrc,
+            summarySrc.contains("com.example.ext.money.Money total"));
+
+        // Flattened Shipment: names generator emits flattened Address columns.
+        String shipmentNamesSrc = Files.readString(out.resolve("acme/shop/ShipmentNames.java"));
+        assertTrue("ShipmentNames must carry flattened destination_street and destination_city; saw:\n" + shipmentNamesSrc,
+            shipmentNamesSrc.contains("DESTINATION_STREET_COLUMN = \"destination_street\"")
+                && shipmentNamesSrc.contains("DESTINATION_CITY_COLUMN = \"destination_city\""));
+
+        // Prompt render helper + output parser reference external Money.
+        String renderSrc = Files.readString(out.resolve("acme/shop/prompts/SummarizeOrderRenderHelper.java"));
+        assertTrue("SummarizeOrderRenderHelper must take external Money; saw:\n" + renderSrc,
+            renderSrc.contains("com.example.ext.money.Money payload"));
+
+        String parserSrc = Files.readString(out.resolve("acme/shop/prompts/SummarizeOrderParser.java"));
+        assertTrue("SummarizeOrderParser must parse/extract into external Money; saw:\n" + parserSrc,
+            parserSrc.contains("public static com.example.ext.money.Money parse(")
+                && parserSrc.contains("ExtractionResult<com.example.ext.money.Money> extractLenient("));
+    }
+
+    @Test
+    public void providedValueObjectWithMissingNamespaceConfigThrowsNamingVoAndPackage() throws Exception {
+        MetaDataLoader loader = loadProvidedVoFixture();
+        // Neither providedEnumPackages nor providedEnumNamespace set:
+        try {
+            Path out = tmp.newFolder("missing-cfg").toPath();
+            new SpringDtoGenerator().setArgs(Map.of("outputDir", out.toString())).execute(loader);
+            fail("expected GeneratorException when @provided VO package is not configured");
+        } catch (GeneratorException e) {
+            String msg = e.getMessage();
+            assertTrue("error must name value object Money; was: " + msg, msg != null && msg.contains("Money"));
+            assertTrue("error must name declaring package acme::common; was: " + msg, msg.contains("acme::common"));
+            assertTrue("error must name config key providedEnumPackages; was: " + msg, msg.contains("providedEnumPackages"));
+        }
+
+        // Partial map (acme::geo mapped, acme::common missing):
+        try {
+            Path out = tmp.newFolder("partial-cfg").toPath();
+            new SpringValueObjectGenerator().setArgs(Map.of(
+                "outputDir", out.toString(),
+                "providedEnumPackages", "acme::geo=com.example.ext.geo")).execute(loader);
+            fail("expected GeneratorException when acme::common is absent from providedEnumPackages");
+        } catch (GeneratorException e) {
+            String msg = e.getMessage();
+            assertTrue("error must name value object Money; was: " + msg, msg != null && msg.contains("Money"));
+            assertTrue("error must name declaring package acme::common; was: " + msg, msg.contains("acme::common"));
+        }
+    }
+
+    @Test
+    public void providedValueObjectCompilesAndValidatesAtRuntimeWithJavaRecord() throws Exception {
+        String moneyRecord = """
+            package com.example.ext.money;
+            public record Money(Long amount, String currency) {}
+            """;
+        String addressRecord = """
+            package com.example.ext.geo;
+            public record Address(String street, String city) {}
+            """;
+        compileAndVerifyProvidedVoRuntime("record", moneyRecord, addressRecord);
+    }
+
+    @Test
+    public void providedValueObjectCompilesAndValidatesAtRuntimeWithPlainPojo() throws Exception {
+        String moneyPojo = """
+            package com.example.ext.money;
+            public class Money {
+                private Long amount;
+                private String currency;
+                public Money() {}
+                public Money(Long amount, String currency) { this.amount = amount; this.currency = currency; }
+                public Long getAmount() { return amount; }
+                public void setAmount(Long amount) { this.amount = amount; }
+                public String getCurrency() { return currency; }
+                public void setCurrency(String currency) { this.currency = currency; }
+            }
+            """;
+        String addressPojo = """
+            package com.example.ext.geo;
+            public class Address {
+                private String street;
+                private String city;
+                public Address() {}
+                public Address(String street, String city) { this.street = street; this.city = city; }
+                public String getStreet() { return street; }
+                public void setStreet(String street) { this.street = street; }
+                public String getCity() { return city; }
+                public void setCity(String city) { this.city = city; }
+            }
+            """;
+        compileAndVerifyProvidedVoRuntime("pojo", moneyPojo, addressPojo);
+    }
+
+    private void generateAllProvidedVoArtifacts(MetaDataLoader loader, Path out, String pkgMap, String promptsDir) {
+        Map<String, String> baseArgs = Map.of(
+            "outputDir", out.toString(),
+            "providedEnumPackages", pkgMap);
+        Map<String, String> tmplArgs = Map.of(
+            "outputDir", out.toString(),
+            "providedEnumPackages", pkgMap,
+            "templateRoot", promptsDir);
+        new SpringValueObjectGenerator().setArgs(baseArgs).execute(loader);
+        new SpringDtoGenerator().setArgs(baseArgs).execute(loader);
+        new SpringRepositoryGenerator().setArgs(baseArgs).execute(loader);
+        new SpringFilterAllowlistGenerator().setArgs(baseArgs).execute(loader);
+        new SpringControllerGenerator().setArgs(baseArgs).execute(loader);
+        new SpringNamesGenerator().setArgs(baseArgs).execute(loader);
+        new SpringRenderHelperGenerator().setArgs(tmplArgs).execute(loader);
+        new SpringOutputPromptGenerator().setArgs(baseArgs).execute(loader);
+        new SpringOutputParserGenerator().setArgs(baseArgs).execute(loader);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void compileAndVerifyProvidedVoRuntime(String label, String moneySrc, String addressSrc) throws Exception {
+        MetaDataLoader loader = loadProvidedVoFixture();
+        Path genDir = tmp.newFolder("provided-vo-gen-" + label).toPath();
+        String pkgMap = "acme::common=com.example.ext.money;acme::geo=com.example.ext.geo";
+        String promptsDir = providedVoFixtureDir().resolve("prompts").toString();
+
+        generateAllProvidedVoArtifacts(loader, genDir, pkgMap, promptsDir);
+
+        // Write hand-written external classes with ZERO Jakarta annotations and ZERO MetaObjects imports.
+        Path extMoney = genDir.resolve("com/example/ext/money/Money.java");
+        Path extAddress = genDir.resolve("com/example/ext/geo/Address.java");
+        Files.createDirectories(extMoney.getParent());
+        Files.createDirectories(extAddress.getParent());
+        Files.writeString(extMoney, moneySrc);
+        Files.writeString(extAddress, addressSrc);
+
+        // Real javac compilation of ALL generated artifacts + external classes together.
+        Path classesDir = tmp.newFolder("provided-vo-classes-" + label).toPath();
+        SpringTestFixtures.compileGenerated(genDir, classesDir);
+
+        try (URLClassLoader cl = new URLClassLoader(new URL[] { classesDir.toUri().toURL() }, getClass().getClassLoader());
+             ValidatorFactory vf = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = vf.getValidator();
+            ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+
+            Class<?> moneyCls = cl.loadClass("com.example.ext.money.Money");
+            Class<?> lineItemCls = cl.loadClass("acme.shop.LineItem");
+            Class<?> orderDtoCls = cl.loadClass("acme.shop.OrderDto");
+            Class<?> discountedCls = cl.loadClass("acme.shop.DiscountedMoney");
+            Class<?> parserCls = cl.loadClass("acme.shop.prompts.SummarizeOrderParser");
+            Class<?> renderCls = cl.loadClass("acme.shop.prompts.SummarizeOrderRenderHelper");
+
+            // 1. Valid OrderDto with valid Money in total, adjustments, breakdown, and nested LineItem.price -> PASSES.
+            String validOrderJson = """
+                {
+                  "id": 1,
+                  "total": { "amount": 2500, "currency": "USD" },
+                  "adjustments": [ { "amount": 0, "currency": "USD" } ],
+                  "breakdown": { "tax": { "amount": 200, "currency": "USD" } },
+                  "items": [ { "sku": "SKU-1", "price": { "amount": 2300, "currency": "USD" } } ]
+                }
+                """;
+            Object validOrder = mapper.readValue(validOrderJson, orderDtoCls);
+            Set<ConstraintViolation<Object>> validViolations = validator.validate(validOrder);
+            assertTrue(label + ": valid OrderDto must have 0 violations; saw: " + validViolations,
+                validViolations.isEmpty());
+
+            // 2. Invalid Money in total (negative amount + wrong-length currency) -> FAILS with exact paths & codes.
+            String badTotalJson = """
+                {
+                  "id": 1,
+                  "total": { "amount": -5, "currency": "US" }
+                }
+                """;
+            Object badTotalOrder = mapper.readValue(badTotalJson, orderDtoCls);
+            ValidationIssues totalIssues = new ValidationIssues().addViolations(validator.validate(badTotalOrder));
+            assertFalse(label + ": negative amount / short currency must fail validation", totalIssues.isEmpty());
+            List<Map<String, Object>> totalList = (List<Map<String, Object>>) totalIssues.body().get("issues");
+            assertTrue(label + ": expected [total, amount] too_small; saw: " + totalList,
+                totalList.stream().anyMatch(i -> List.of("total", "amount").equals(i.get("path"))
+                    && ValidationIssues.TOO_SMALL.equals(i.get("code"))));
+            assertTrue(label + ": expected [total, currency] too_small; saw: " + totalList,
+                totalList.stream().anyMatch(i -> List.of("total", "currency").equals(i.get("path"))
+                    && ValidationIssues.TOO_SMALL.equals(i.get("code"))));
+
+            // 3. Missing required currency (null) + invalid adjustments[0] + invalid breakdown[tax] + invalid nested LineItem.price.
+            String nestedInvalidJson = """
+                {
+                  "id": 2,
+                  "total": { "amount": 100, "currency": null },
+                  "adjustments": [ { "amount": -1, "currency": "USD" } ],
+                  "breakdown": { "tax": { "amount": 10, "currency": "TOOLONG" } },
+                  "items": [ { "sku": "SKU-2", "price": { "amount": -9, "currency": "EUR" } } ]
+                }
+                """;
+            Object nestedInvalidOrder = mapper.readValue(nestedInvalidJson, orderDtoCls);
+            ValidationIssues nestedIssues = new ValidationIssues().addViolations(validator.validate(nestedInvalidOrder));
+            List<Map<String, Object>> nestedList = (List<Map<String, Object>>) nestedIssues.body().get("issues");
+            assertTrue(label + ": expected [total, currency] invalid_type; saw: " + nestedList,
+                nestedList.stream().anyMatch(i -> List.of("total", "currency").equals(i.get("path"))
+                    && ValidationIssues.INVALID_TYPE.equals(i.get("code"))));
+            assertTrue(label + ": expected [adjustments, 0, amount] too_small; saw: " + nestedList,
+                nestedList.stream().anyMatch(i -> List.of("adjustments", 0, "amount").equals(i.get("path"))
+                    && ValidationIssues.TOO_SMALL.equals(i.get("code"))));
+            assertTrue(label + ": expected [breakdown, tax, currency] too_big; saw: " + nestedList,
+                nestedList.stream().anyMatch(i -> List.of("breakdown", "tax", "currency").equals(i.get("path"))
+                    && ValidationIssues.TOO_BIG.equals(i.get("code"))));
+            assertTrue(label + ": expected [items, 0, price, amount] too_small; saw: " + nestedList,
+                nestedList.stream().anyMatch(i -> List.of("items", 0, "price", "amount").equals(i.get("path"))
+                    && ValidationIssues.TOO_SMALL.equals(i.get("code"))));
+
+            // 4. PATCH validateValue + ValidationIssues.addAt preserves nested sub-path for @provided VO.
+            Object badMoney = moneyCls.getConstructor(Long.class, String.class).newInstance(-10L, "USD");
+            ValidationIssues patchIssues = new ValidationIssues()
+                .addAt(validator.validateValue((Class<Object>) orderDtoCls, "total", badMoney), "total");
+            List<Map<String, Object>> patchList = (List<Map<String, Object>>) patchIssues.body().get("issues");
+            assertTrue(label + ": PATCH validateValue must report [total, amount] too_small; saw: " + patchList,
+                patchList.stream().anyMatch(i -> List.of("total", "amount").equals(i.get("path"))
+                    && ValidationIssues.TOO_SMALL.equals(i.get("code"))));
+
+            // 5. Materialized LineItem validates its @provided Money field directly.
+            Object badLineItem = mapper.readValue("{\"sku\":\"X\",\"price\":{\"amount\":-1,\"currency\":\"USD\"}}", lineItemCls);
+            assertFalse(label + ": LineItem with negative price must fail", validator.validate(badLineItem).isEmpty());
+
+            // 6. Materialized DiscountedMoney enforces inherited + own rules.
+            Object validDiscount = mapper.readValue("{\"amount\":100,\"currency\":\"USD\",\"discountBps\":500}", discountedCls);
+            assertTrue(label + ": valid DiscountedMoney must pass", validator.validate(validDiscount).isEmpty());
+            Object badDiscount = mapper.readValue("{\"amount\":-1,\"currency\":\"USD\",\"discountBps\":20000}", discountedCls);
+            assertEquals(label + ": invalid DiscountedMoney must have 2 violations", 2, validator.validate(badDiscount).size());
+
+            // 7. SummarizeOrderParser (strict parse + lenient extract) and SummarizeOrderRenderHelper work with external Money.
+            Method parseMethod = parserCls.getMethod("parse", String.class);
+            Object parsed = parseMethod.invoke(null, "{\"amount\":500,\"currency\":\"USD\"}");
+            assertTrue(label + ": parse must return external Money", moneyCls.isInstance(parsed));
+
+            Method extractMethod = parserCls.getMethod("extractLenient", MetaDataLoader.class, String.class);
+            Object extractedResult = extractMethod.invoke(null, loader, "{\"amount\": 750, \"currency\": \"EUR\"}");
+            Object extractedMoney = extractedResult.getClass().getMethod("data").invoke(extractedResult);
+            assertTrue(label + ": extractLenient must return external Money", moneyCls.isInstance(extractedMoney));
+
+            Method renderMethod = renderCls.getMethod("render", moneyCls, com.metaobjects.render.Provider.class);
+            String rendered = (String) renderMethod.invoke(null, parsed, new FilesystemProvider(Path.of(promptsDir), ""));
+            assertEquals(label + ": render helper must render mustache against external Money", "Amount: 500 USD", rendered.trim());
+        }
     }
 }
