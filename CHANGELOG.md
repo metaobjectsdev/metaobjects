@@ -10,6 +10,20 @@ here.**
 
 ## [Unreleased]
 
+- **migrate: an `index.lookup` declared on a subtype is created on the shared table.** When subtypes
+  share one table (a discriminator), `meta migrate` now creates an `index.lookup` declared on a
+  subtype on Postgres and SQLite; `meta verify` and the missing-index advice agree with it. Unique
+  keys declared on a subtype (`identity.secondary`, `@unique`) are still not created: they need an
+  index filtered by the discriminator, a later change.
+- **migrate: clearer `--rename-column` / `--rename-table` refusals.** A declared rename that does not
+  apply now prints one of four forms: a replacement flag when a model name has exactly one meaning,
+  a list of choices, a notice that an earlier flag already uses the name, or a two-step notice when
+  the column shape also changes. No new flags or metadata words.
+- **rust: `cargo meta verify --codegen`, `--templates` or `--deps` runs the requirement gate** when
+  `META_REQUIRE_VERIFIED=1`, `META_REQUIRE_IMPLEMENTERS=1` or `verify.requirements.verified: "required"`
+  is set.
+- **runtime-ts: the install drops JavaScript source maps.** `dist/**/*.js.map` is no longer published,
+  which keeps the `@metaobjectsdev/cli` install within its size budget.
 - **Many-to-many lists cap at 1,000 rows and accept `limit` and `offset` (all six API languages, breaking).**
   A generated many-to-many traversal route (`GET /<source>/{id}/<relation>`) used to return every
   related row with no limit in TypeScript, C#, Java, Kotlin, Python and Rust. With no `limit`, it

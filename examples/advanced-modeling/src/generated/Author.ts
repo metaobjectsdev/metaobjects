@@ -103,7 +103,9 @@ export const Author = {
   },
 } as const;
 
-export const AuthorFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const AuthorFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "string" as const, leadingWildcard: false, format: "uuid" as const },
+} as const satisfies FilterAllowlist;
 
 export const AuthorSortAllowlist = {} as const satisfies SortAllowlist;
 
@@ -117,6 +119,7 @@ export type AuthorFilter = {
   withNext?: boolean | 1;
   after?: string;
   format?: "csv" | "json" | "xml";
+  id?: string | { eq?: string; in?: string[] };
   or?: AuthorFilter[];
   and?: AuthorFilter[];
 };

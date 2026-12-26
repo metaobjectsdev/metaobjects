@@ -7,6 +7,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import {
   type Program,
+  ProgramInsertPreservingWithNullsSchema,
   ProgramInsertWithNullsSchema,
   type ProgramPatch,
   ProgramUpdateSchema,
@@ -33,6 +34,12 @@ export async function listPrograms(db: Db, opts?: { limit?: number; offset?: num
 
 export async function createProgram(db: Db, data: z.input<typeof ProgramInsertWithNullsSchema>): Promise<Program> {
   const validated = ProgramInsertWithNullsSchema.parse(data);
+  const [program] = await db.insert(programs).values(validated).returning();
+  return program!;
+}
+
+export async function insertPreservingProgram(db: Db, data: z.input<typeof ProgramInsertPreservingWithNullsSchema>): Promise<Program> {
+  const validated = ProgramInsertPreservingWithNullsSchema.parse(data);
   const [program] = await db.insert(programs).values(validated).returning();
   return program!;
 }

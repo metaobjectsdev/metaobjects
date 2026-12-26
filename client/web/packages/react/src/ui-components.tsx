@@ -16,7 +16,7 @@
 // element. These defaults use `forwardRef`, which works on React 18 and 19; a React 19
 // component may take `ref` as an ordinary prop instead.
 
-import { forwardRef, useState, type ComponentType, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from "react";
+import { forwardRef, useId, useState, type ComponentType, type KeyboardEvent, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from "react";
 import type {
   UiOption,
   UiCatalogV0Name,
@@ -39,6 +39,7 @@ import type {
   UiMenuItem,
   UiFrameProps,
   UiRecordField,
+  UiRecordSection,
   UiRecordProps,
   UiRelatedListProps,
   UiActionProps,
@@ -89,9 +90,15 @@ function FormActions(props: UiFormActionsProps<ReactNode>): ReactElement {
 
 function Field(props: UiFieldProps<ReactNode>): ReactElement {
   return (
-    <div className="metaobjects-field">
-      <label className="metaobjects-field-label" htmlFor={props.htmlFor}>{props.label}</label>
+    <div className="metaobjects-field" data-required={props.required ? "true" : undefined}>
+      <label className="metaobjects-field-label" htmlFor={props.htmlFor}>
+        {props.label}
+        {props.required && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}
+      </label>
       {props.children}
+      {props.hint !== undefined && props.hint !== "" && (
+        <span className="metaobjects-field-hint">{props.hint}</span>
+      )}
       {props.error !== undefined && (
         <span className="metaobjects-field-error" role="alert">{props.error}</span>
       )}
@@ -315,6 +322,17 @@ function renderRecordFields(fields: readonly UiRecordField<ReactNode>[]): ReactE
   );
 }
 
+/** One section of a record: its title, its fields, then its content. */
+export function RecordSection({ section }: { readonly section: UiRecordSection<ReactNode> }): ReactElement {
+  return (
+    <section className="metaobjects-record-section" data-section={section.key}>
+      {section.title !== undefined && <h3 className="metaobjects-record-section-title">{section.title}</h3>}
+      {section.fields !== undefined && section.fields.length > 0 && renderRecordFields(section.fields)}
+      {section.content}
+    </section>
+  );
+}
+
 function Record(props: UiRecordProps<ReactNode>): ReactElement {
   return (
     <article className="metaobjects-record" data-entity={props.entity}>
@@ -325,13 +343,7 @@ function Record(props: UiRecordProps<ReactNode>): ReactElement {
         </header>
       )}
       {props.fields !== undefined && props.fields.length > 0 && renderRecordFields(props.fields)}
-      {props.sections?.map((sec) => (
-        <section key={sec.key} className="metaobjects-record-section" data-section={sec.key}>
-          {sec.title !== undefined && <h3 className="metaobjects-record-section-title">{sec.title}</h3>}
-          {sec.fields !== undefined && sec.fields.length > 0 && renderRecordFields(sec.fields)}
-          {sec.content}
-        </section>
-      ))}
+      {props.sections?.map((sec) => <RecordSection key={sec.key} section={sec} />)}
       {props.children}
     </article>
   );
@@ -343,7 +355,9 @@ function RelatedList(props: UiRelatedListProps<ReactNode>): ReactElement {
       <header className="metaobjects-related-list-header">
         <h3 className="metaobjects-related-list-title">
           {props.title}
-          {props.count !== undefined && <span className="metaobjects-related-list-count"> ({props.count})</span>}
+          {(props.countLabel !== undefined || props.count !== undefined) && (
+            <span className="metaobjects-related-list-count"> ({props.countLabel ?? props.count})</span>
+          )}
         </h3>
         <div className="metaobjects-related-list-actions">
           {(props.seeAllHref !== undefined || props.onSeeAll !== undefined) && (
@@ -451,19 +465,104 @@ const ChoicePicker = forwardRef<HTMLSelectElement, Native<UiChoicePickerProps<Sy
     { name, value, selectedLabel, search, onSearchChange, options, onSelect, onBlur, placeholder, disabled, isLoading, clearable, "aria-label": ariaLabel },
     ref,
   ) {
+    const listboxId = useId();
+    const [open, setOpen] = useState(false);
+    const [activeIndex, setActiveIndex] = useState(-1);
+    const [shownOptions, setShownOptions] = useState(options);
+    if (shownOptions !== options) {
+      setShownOptions(options);
+      setActiveIndex(-1);
+    }
     const hasSelectedInOptions = value === undefined || options.some((o: UiChoiceOption) => o.value === value);
+
+    const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
+      if (disabled) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setOpen(true);
+        setActiveIndex((prev) => (options.length === 0 ? -1 : prev < options.length - 1 ? prev + 1 : 0));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setOpen(true);
+        setActiveIndex((prev) => (options.length === 0 ? -1 : prev > 0 ? prev - 1 : options.length - 1));
+      } else if (e.key === "Enter" && open) {
+        e.preventDefault();
+        const picked = options[activeIndex];
+        if (picked !== undefined) {
+          onSelect(picked.value);
+          setOpen(false);
+        }
+      } else if (e.key === "Escape") {
+        if (open) {
+          e.preventDefault();
+          setOpen(false);
+        }
+      }
+    };
+
+    const activeOptionId = open && activeIndex >= 0 && activeIndex < options.length
+      ? `${listboxId}-opt-${activeIndex}`
+      : undefined;
+
     return (
       <div className="metaobjects-choice-picker" data-loading={isLoading ? "true" : undefined}>
         {onSearchChange !== undefined && (
-          <input
-            type="search"
-            className="metaobjects-choice-picker-search"
-            value={search ?? ""}
-            disabled={disabled}
-            placeholder={placeholder ?? "Search…"}
-            aria-label={ariaLabel !== undefined ? `${ariaLabel} search` : `Search ${name}`}
-            onChange={(e) => onSearchChange(e.target.value)}
-          />
+          <div className="metaobjects-choice-picker-combobox">
+            <input
+              type="search"
+              role="combobox"
+              aria-expanded={open}
+              aria-controls={listboxId}
+              aria-autocomplete="list"
+              aria-activedescendant={activeOptionId}
+              className="metaobjects-field-input metaobjects-choice-picker-search"
+              value={search ?? ""}
+              disabled={disabled}
+              placeholder={placeholder ?? "Search…"}
+              aria-label={ariaLabel !== undefined ? `${ariaLabel} search` : `Search ${name}`}
+              onFocus={() => setOpen(true)}
+              onBlur={() => setOpen(false)}
+              onKeyDown={handleSearchKeyDown}
+              onChange={(e) => {
+                onSearchChange(e.target.value);
+                setOpen(true);
+                setActiveIndex(-1);
+              }}
+            />
+            {open && options.length > 0 && (
+              <ul
+                id={listboxId}
+                role="listbox"
+                aria-label={ariaLabel !== undefined ? `${ariaLabel} choices` : `${name} choices`}
+                className="metaobjects-choice-picker-list"
+              >
+                {options.map((o: UiChoiceOption, idx: number) => {
+                  const selected = value === o.value;
+                  const active = idx === activeIndex;
+                  return (
+                    <li
+                      key={o.value}
+                      id={`${listboxId}-opt-${idx}`}
+                      role="option"
+                      aria-selected={selected}
+                      data-active={active ? "true" : undefined}
+                      className={active ? "metaobjects-choice-picker-option metaobjects-choice-picker-option-active" : "metaobjects-choice-picker-option"}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        onSelect(o.value);
+                        setOpen(false);
+                      }}
+                    >
+                      <span className="metaobjects-choice-picker-option-label">{o.label}</span>
+                      {o.detail !== undefined && (
+                        <span className="metaobjects-choice-picker-option-detail"> — {o.detail}</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         )}
         <select
           ref={ref}

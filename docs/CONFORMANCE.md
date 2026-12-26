@@ -710,9 +710,8 @@ no per-port fixture. The corpus has six arms:
   whether object coverage is measured (never by an imported requirement). Each port asserts it
   through its requirement gate's scan and again through its requirement-tests walk: TypeScript in
   `cli/test/dependency-ledger-conformance.test.ts`, the other ports in their resolution runner.
-  Rust has neither a requirement gate nor a requirement-tests generator yet (RS-V2), so
-  `tests/dependency_conformance.rs` asserts the ledger through the scan they will read
-  (`metaobjects::dependencies::requirement_ledger`).
+  Rust asserts the ledger through `metaobjects::requirement_check::scan_requirements` in
+  `tests/dependency_conformance.rs` (matching its requirement gate).
   An eighth case refuses a new requirement declared into a dependency's package
   (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`) on the load-time path.
 - **Rules (1 of the resolution cases, `expectRules`).** The business-rules gate (ADR-0066) over a

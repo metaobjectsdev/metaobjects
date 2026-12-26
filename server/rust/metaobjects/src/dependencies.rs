@@ -18,7 +18,6 @@ use crate::errors::{
     ERR_DEPENDENCY_NODE_COLLISION, ERR_DEPENDENCY_PACKAGE_NOT_OWNED, ERR_DEPENDENCY_SNAPSHOT_STALE,
     MetaError,
 };
-use crate::library::library_packages;
 use crate::manifest::METAMODEL_VERSION;
 use crate::node::{NodeId, PACKAGE_SEP, Tree};
 use crate::parser::TYPE_OBJECT;
@@ -39,7 +38,6 @@ pub const DEPENDENCY_SOURCE_ID_PREFIX: &str = "dep:";
 pub const INTEGRITY_PREFIX: &str = "sha256-";
 
 const TYPE_REQUIREMENT: &str = "requirement";
-const ATTR_STATUS: &str = "status";
 
 const MANIFEST_KEYS: &[&str] = &[
     "schema_version",
@@ -517,105 +515,6 @@ pub fn refuse_unowned_packages(
         ));
     }
     Ok(())
-}
-
-/// One requirement and its address: `<effective package>::<dotted path>`, or the bare path
-/// with no package. Only requirements contribute a path segment.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AddressedRequirement {
-    pub node: NodeId,
-    pub package: String,
-    pub path: String,
-}
-
-impl AddressedRequirement {
-    /// The key a collection predicate reads: `<package>::<path>`, or the bare path.
-    pub fn fqn(&self) -> String {
-        if self.package.is_empty() {
-            self.path.clone()
-        } else {
-            format!("{}{PACKAGE_SEP}{}", self.package, self.path)
-        }
-    }
-}
-
-/// Every `requirement.*` node at any depth, in document order, each with its dotted path.
-/// A non-requirement node is walked through without adding a segment.
-pub fn addressed_requirements(tree: &Tree, root: NodeId) -> Vec<AddressedRequirement> {
-    fn walk(tree: &Tree, n: NodeId, prefix: &str, out: &mut Vec<AddressedRequirement>) {
-        for &c in tree.children(n).iter() {
-            let node = tree.node(c);
-            let is_req = node.type_name == TYPE_REQUIREMENT;
-            let path = if !is_req {
-                prefix.to_string()
-            } else if prefix.is_empty() {
-                node.name.clone()
-            } else {
-                format!("{prefix}.{}", node.name)
-            };
-            if is_req {
-                out.push(AddressedRequirement {
-                    node: c,
-                    package: tree.effective_package(c),
-                    path: path.clone(),
-                });
-            }
-            walk(tree, c, &path, out);
-        }
-    }
-    let mut out = Vec::new();
-    walk(tree, root, "", &mut out);
-    out
-}
-
-/// A project's requirement ledger: the requirements that are its own to answer for, and
-/// whether object coverage is measured.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Ledger {
-    pub requirements: Vec<AddressedRequirement>,
-    /// Only a requirement the project wrote itself switches coverage on: one in a shipped
-    /// library's package, or a dependency's (inherited or not), never does.
-    pub measure_coverage: bool,
-}
-
-impl Ledger {
-    /// Each ledger requirement's address and effective `@status` (after overlays).
-    pub fn statuses(&self, tree: &Tree) -> BTreeMap<String, String> {
-        self.requirements
-            .iter()
-            .map(|a| {
-                let status = tree
-                    .attr(a.node, ATTR_STATUS)
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                (a.fqn(), status)
-            })
-            .collect()
-    }
-}
-
-/// The ledger of a loaded model. `in_ledger` keeps a dependency's requirement only when
-/// `requirements.inherit` names its package; `imported` tells a dependency's requirement
-/// from the project's own.
-pub fn requirement_ledger(
-    tree: &Tree,
-    root: NodeId,
-    in_ledger: impl Fn(&str) -> bool,
-    imported: impl Fn(&str) -> bool,
-) -> Ledger {
-    let requirements: Vec<AddressedRequirement> = addressed_requirements(tree, root)
-        .into_iter()
-        .filter(|a| in_ledger(&a.fqn()))
-        .collect();
-    let libraries = library_packages();
-    let measure_coverage = requirements
-        .iter()
-        .any(|a| !libraries.contains(&a.package) && !imported(&a.fqn()));
-    Ledger {
-        requirements,
-        measure_coverage,
-    }
 }
 
 #[cfg(test)]

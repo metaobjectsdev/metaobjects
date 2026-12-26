@@ -23,7 +23,7 @@
 // list, a confirm dialog) wait for the UI vocabulary; adding a name is a catalog version.
 
 import type { GridConfig } from "./fetcher.js";
-import type { DrawRenderer, ScreenDraw } from "./screens/define-screens.js";
+import type { DrawRenderer, ScreenDraw, ScreensConfig } from "./screens/define-screens.js";
 
 /** The catalog version this module describes. A name added or a prop changed is a new version. */
 export const UI_CATALOG_VERSION = "1" as const;
@@ -98,6 +98,10 @@ export interface UiFieldProps<N = unknown> {
   label: string;
   /** The id the label points at, when the control carries one. */
   htmlFor?: string | undefined;
+  /** Optional helper text from `words` (`<Object>.<field>.hint`). */
+  hint?: string | undefined;
+  /** Whether the field is currently required (including via `requiredWhen` / `presentIff`). */
+  required?: boolean | undefined;
   error?: string | undefined;
   children?: N;
 }
@@ -248,6 +252,8 @@ export interface UiDataGridProps<Row = object, C = unknown, N = unknown> {
   cells?: Partial<Record<string, UiCellRenderer<Row, N>>> | undefined;
   /** App-wide value drawings (`defineScreens({ draw })`), overriding default cell renderers. */
   draw?: ScreenDraw<string, DrawRenderer<any, N>> | undefined;
+  /** The screens file a grid reads `fetcher`, `baseUrl` and `open` from when none is mounted around it. */
+  screens?: ScreensConfig<any> | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -334,6 +340,8 @@ export interface UiRecordProps<N = unknown> {
 export interface UiRelatedListProps<N = unknown> {
   title: string;
   count?: number | undefined;
+  /** Optional formatted count text beside the title (e.g. `"20 of 25"` when capped without a "See all" link). */
+  countLabel?: string | undefined;
   seeAllHref?: string | undefined;
   onSeeAll?: (() => unknown) | undefined;
   seeAllLabel?: string | undefined;

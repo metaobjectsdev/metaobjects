@@ -60,7 +60,7 @@
     "sourceNode": "acme::Subscriber"
   },
   "generated/ts/Subscriber.ts": {
-    "hash": "c9fcfc36640a33c1279865b977bf26cbbb84d05788b7e2ed0c64a7b8e993fcb0",
+    "hash": "c26df42085019dcfd0cfc99e525442b3851f09023056a35184ec9068a9dec7df",
     "generatedBy": "entity-file",
     "sourceNode": "acme::Subscriber"
   },

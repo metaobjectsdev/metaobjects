@@ -344,6 +344,21 @@ inside generated files survive regeneration through the three-way merge. There i
 deliberately no `@`-attribute for this (ADR-0037/ADR-0023): it is a property of the generated
 route, not metamodel semantics.
 
+#### Filters the generated screens send
+
+The generated TypeScript screens read a referenced record with `filter[<primary key>][in]`, and filter a
+related list and its "See all" by the parent. The generated TypeScript filter allowlist therefore accepts,
+besides the `@filterable` fields, `eq` and `in` on:
+
+- the entity's single-field primary key;
+- each reference field that a to-many relationship of another entity points back through.
+
+Nothing else widens. A credential is never added. `?search=` and `?sort=` still read only `@filterable` and
+`@sortable` fields, permissions, row rules and tenancy apply to the request as to any other, and a
+`@filterable` field keeps all its operators. **Only the TypeScript server does this now.** A screen that
+talks to a server in another port needs `@filterable: true` on those keys; without it the server refuses the
+request with `400`, a reference shows its raw id and a related list shows the refusal.
+
 The **`in`-list size cap** (reject an `in` list longer than 100 → HTTP 400) is a
 safety limit, not a feature, and every port enforces it: TypeScript
 (`DEFAULT_MAX_IN_LIST` in the `runtime-ts` list parser), Python (`MAX_IN_LIST`),

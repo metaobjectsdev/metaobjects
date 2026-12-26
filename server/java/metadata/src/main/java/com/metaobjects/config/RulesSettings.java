@@ -35,13 +35,6 @@ public record RulesSettings(PermissionNames permissionNames, LifecycleCreate lif
                             LifecycleCommands lifecycleCommands, LifecycleUnreachable lifecycleUnreachable,
                             RequirementsMissing requirementsMissing, RequirementsVerified requirementsVerified) {
 
-    public RulesSettings(PermissionNames permissionNames, LifecycleCreate lifecycleCreate,
-                         LifecycleCommands lifecycleCommands, LifecycleUnreachable lifecycleUnreachable,
-                         RequirementsMissing requirementsMissing) {
-        this(permissionNames, lifecycleCreate, lifecycleCommands, lifecycleUnreachable,
-            requirementsMissing, RequirementsVerified.WARN);
-    }
-
     public static final RulesSettings DEFAULT = new RulesSettings(
         PermissionNames.DERIVE, LifecycleCreate.INITIAL, LifecycleCommands.UNCLAIMED, LifecycleUnreachable.WARN,
         RequirementsMissing.WARN, RequirementsVerified.WARN);

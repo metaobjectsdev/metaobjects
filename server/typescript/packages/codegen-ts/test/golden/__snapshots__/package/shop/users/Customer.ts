@@ -79,7 +79,9 @@ export const Customer = {
   },
 } as const;
 
-export const CustomerFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const CustomerFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+} as const satisfies FilterAllowlist;
 
 export const CustomerSortAllowlist = {} as const satisfies SortAllowlist;
 
@@ -93,6 +95,7 @@ export type CustomerFilter = {
   withNext?: boolean | 1;
   after?: string;
   format?: "csv" | "json" | "xml";
+  id?: number | { eq?: number; in?: number[] };
   or?: CustomerFilter[];
   and?: CustomerFilter[];
 };

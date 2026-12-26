@@ -103,7 +103,9 @@ export const Week = {
   },
 } as const;
 
-export const WeekFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const WeekFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+} as const satisfies FilterAllowlist;
 
 export const WeekSortAllowlist = {} as const satisfies SortAllowlist;
 
@@ -117,6 +119,7 @@ export type WeekFilter = {
   withNext?: boolean | 1;
   after?: string;
   format?: "csv" | "json" | "xml";
+  id?: number | { eq?: number; in?: number[] };
   or?: WeekFilter[];
   and?: WeekFilter[];
 };

@@ -106,7 +106,9 @@ export const Order = {
   },
 } as const;
 
-export const OrderFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const OrderFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+} as const satisfies FilterAllowlist;
 
 export const OrderSortAllowlist = {} as const satisfies SortAllowlist;
 
@@ -120,6 +122,7 @@ export type OrderFilter = {
   withNext?: boolean | 1;
   after?: string;
   format?: "csv" | "json" | "xml";
+  id?: number | { eq?: number; in?: number[] };
   or?: OrderFilter[];
   and?: OrderFilter[];
 };

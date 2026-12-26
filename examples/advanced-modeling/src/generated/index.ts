@@ -6,5 +6,6 @@ export * from "./Program";
 export * from "./ProgramDescriptionPayload";
 export * from "./ProgramSummary";
 export * from "./Purchase";
+export * from "./RefundPurchaseInput";
 export * from "./SyllabusSection";
 export * from "./Tracked";

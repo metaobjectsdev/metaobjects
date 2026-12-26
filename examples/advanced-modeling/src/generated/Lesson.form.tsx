@@ -2,111 +2,297 @@
 // Source metadata: Lesson (Lesson)
 // Extend in your own module (e.g. Lesson.extra.tsx) — nothing imports it for you.
 
-import { useEntityForm, useOptionalScreens } from "@metaobjectsdev/react";
-import { type DrawRenderer, type ScreenDraw, resolveDraw } from "@metaobjectsdev/runtime-web";
+import {
+  type FormSectionRenderer,
+  ReferencePickerField,
+  type WholeEntityFormResult,
+  type WholeFormConfig,
+  type WholeFormOptions,
+  useWholeEntityForm,
+} from "@metaobjectsdev/react";
+import { type DrawRenderer, resolveDraw } from "@metaobjectsdev/runtime-web";
 import type { ReactElement, ReactNode } from "react";
-import { Controller, type SubmitHandler } from "react-hook-form";
+import { Controller } from "react-hook-form";
 import { screens as appScreens } from "../screens";
 import { Lesson, LessonInsertSchema, type Lesson as LessonRow, LessonUpdateSchema } from "./Lesson";
 
-export interface LessonFormProps {
-  onSubmit: SubmitHandler<Partial<LessonRow>>;
-  defaultValues?: Partial<LessonRow>;
-  submitLabel?: string;
-  className?: string;
-  draw?: ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
+const WHOLE_FORM_CONFIG: WholeFormConfig = {
+  entityName: "Lesson",
+  entityPath: "/lessons",
+  pkField: "id",
+  editable: true,
+  createEditableFields: ["programId","title","position"],
+  updateEditableFields: ["programId","title","position"],
+  createBlankFields: [],
+  updateBlankFields: [],
+  fieldLabels: {"programId":"Program","title":"Title","position":"Position"},
+};
+
+export type LessonFormEntryKey = "programId" | "title" | "position";
+export type LessonFormSectionKey = never;
+
+export interface LessonFormProps extends WholeFormOptions<LessonRow> {
+  fields?: Partial<Record<LessonFormEntryKey, DrawRenderer<any, ReactNode>>> | undefined;
+  sections?: Partial<Record<LessonFormSectionKey, FormSectionRenderer<Partial<LessonRow>>>> | undefined;
 }
 
 /**
- * Generated React form for Lesson. All field metadata (name, label,
- * placeholder, html input type, RHF validation rules) comes from the
- * Lesson constants emitted alongside this file. Validation uses the
- * generated Zod schema, shared with the server-side Fastify route.
+ * Headless form data hook for Lesson: owns defaults, drafts, unsaved-change
+ * warnings, dependent fields, joined-record sections, `If-Match` concurrency locks,
+ * and server validation issue mapping without drawing any markup.
  *
- * Customize: this file is regenerated on every `forge gen`. If you need a
- * custom layout, write your own component using useEntityForm + the
- * Lesson constants directly.
+ * Its state belongs to one record: key the component that calls it by the record id.
+ */
+export function useLessonForm(props: LessonFormProps = {}): WholeEntityFormResult<Partial<LessonRow>, typeof Lesson> {
+  return useWholeEntityForm<typeof Lesson, LessonRow>(Lesson, LessonInsertSchema, LessonUpdateSchema, WHOLE_FORM_CONFIG, props, appScreens);
+}
+
+/**
+ * Generated React form for Lesson. Delegates state, validation, drafts,
+ * joined sections, and `If-Match` saves to `useLessonForm`.
  */
 export function LessonForm(props: LessonFormProps): ReactElement {
-  const screens = useOptionalScreens();
-  const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined) ?? (appScreens.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
-  const form = useEntityForm(
-    Lesson,
-    props.defaultValues !== undefined ? LessonUpdateSchema : LessonInsertSchema,
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
-  );
+  const recordKey = props.id ?? (props.defaultValues as Record<string, unknown> | undefined)?.["id"];
+  return <LessonFormFields key={String(recordKey ?? "")} {...props} />;
+}
+
+function LessonFormFields(props: LessonFormProps): ReactElement {
+  const wf = useLessonForm(props);
+  const { form, draw } = wf;
+  const recordObj = wf.record ?? ((props.defaultValues ?? props.initialValues) as Readonly<Record<string, unknown>> | undefined);
   return (
     <form
       className={props.className ?? "metaobjects-form"}
       data-entity={Lesson.$entity}
-      onSubmit={form.handleSubmit(props.onSubmit as never)}
+      onSubmit={(e) => { void wf.handleSubmit(e); }}
     >
-      <div className="metaobjects-field" key="programId">
-        <label className="metaobjects-field-label" htmlFor={Lesson.programId.name}>{Lesson.programId.label}</label>
-        {(() => {
-          const customDraw = resolveDraw(draw, "text", "form");
-          if (customDraw !== undefined) {
-            return (
-              <Controller name="programId" control={form.control} render={({ field: f }) => (
-                <>{customDraw(f.value, { surface: "form", field: "programId", view: "text", name: f.name, label: Lesson.programId.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
-              )} />
-            );
-          }
-          return (
-            <input className="metaobjects-field-input" {...form.input.programId} />
-          );
-        })()}
-        {form.formState.errors.programId !== undefined && (
-          <span className="metaobjects-field-error" role="alert">
-            {String(form.formState.errors.programId?.message ?? "")}
-          </span>
+      <fieldset className="metaobjects-form-controls" disabled={wf.isSaving} style={{ display: "contents" }}>
+        {wf.hasDraft && (
+          <div className="metaobjects-notice metaobjects-notice-info" role="status" data-notice="draft">
+            <p className="metaobjects-notice-message">{wf.word("Lesson.update.draft", "Restored unsaved draft.", recordObj)}</p>
+            <button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => wf.discardDraft()}>{wf.word("Lesson.update.discard", "Discard", recordObj)}</button>
+          </div>
         )}
-      </div>
-      <div className="metaobjects-field" key="title">
-        <label className="metaobjects-field-label" htmlFor={Lesson.title.name}>{Lesson.title.label}</label>
-        {(() => {
-          const customDraw = resolveDraw(draw, "text", "form");
-          if (customDraw !== undefined) {
-            return (
-              <Controller name="title" control={form.control} render={({ field: f }) => (
-                <>{customDraw(f.value, { surface: "form", field: "title", view: "text", name: f.name, label: Lesson.title.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
-              )} />
-            );
-          }
-          return (
-            <input className="metaobjects-field-input" {...form.input.title} />
-          );
-        })()}
-        {form.formState.errors.title !== undefined && (
-          <span className="metaobjects-field-error" role="alert">
-            {String(form.formState.errors.title?.message ?? "")}
-          </span>
+        {wf.overwrites.length > 0 && (
+          <div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-notice="overwrites">
+            <p className="metaobjects-notice-message">{wf.word("Lesson.update.overwrites", `${wf.overwrites.join(", ")} changed since you typed; saving will replace the newer value.`, recordObj)}</p>
+            <button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => wf.discardDraft()}>{wf.word("Lesson.update.discard", "Discard", recordObj)}</button>
+          </div>
         )}
-      </div>
-      <div className="metaobjects-field" key="position">
-        <label className="metaobjects-field-label" htmlFor={Lesson.position.name}>{Lesson.position.label}</label>
-        {(() => {
-          const customDraw = resolveDraw(draw, "number", "form");
-          if (customDraw !== undefined) {
-            return (
-              <Controller name="position" control={form.control} render={({ field: f }) => (
-                <>{customDraw(f.value, { surface: "form", field: "position", view: "number", name: f.name, label: Lesson.position.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
-              )} />
-            );
-          }
-          return (
-            <input className="metaobjects-field-input" {...form.input.position} />
-          );
-        })()}
-        {form.formState.errors.position !== undefined && (
-          <span className="metaobjects-field-error" role="alert">
-            {String(form.formState.errors.position?.message ?? "")}
-          </span>
+        {wf.conflict !== undefined && (
+          <div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-notice="conflict">
+            <p className="metaobjects-notice-message">{wf.conflict.message}</p>
+            {(props.onReload !== undefined || wf.fetcher !== undefined) && (
+              <button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => { void wf.reload(); }}>{wf.word("Lesson.update.reload", "Reload latest", recordObj)}</button>
+            )}
+          </div>
         )}
-      </div>
+        {wf.partialSave !== undefined && (
+          <div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-notice="partial-save">
+            <p className="metaobjects-notice-message">{wf.partialSave.message}</p>
+          </div>
+        )}
+        {wf.error !== undefined && wf.conflict === undefined && wf.status !== "failed" && (
+          <div className="metaobjects-notice metaobjects-notice-error" role="alert" data-notice="refusal">
+            <p className="metaobjects-notice-message">{wf.error.message}</p>
+          </div>
+        )}
+        {wf.status === "loading" && <p className="metaobjects-form-loading" data-form-state="loading">Loading…</p>}
+        {wf.status === "failed" && <p className="metaobjects-field-error" role="alert" data-form-state="failed">{wf.error?.message ?? "Could not load record."}</p>}
+        {wf.isEdit && wf.status === "none" && <p className="metaobjects-form-none" data-form-state="none">{wf.word("Lesson.view.empty", "Record not found.", recordObj)}</p>}
+        {wf.status === "ready" && (
+          <>
+            {wf.isEdit ? (
+              <>
+                <div className="metaobjects-field" key="programId" data-entry="programId" data-required={true ? "true" : undefined}>
+                  <label className="metaobjects-field-label" htmlFor={Lesson.programId.name}>{wf.word("Lesson.programId.label", "Program", recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                  {(() => {
+                    const customRender = props.fields?.["programId"] ?? resolveDraw(draw, "text", "form");
+                    if (customRender !== undefined) {
+                      return (
+                        <Controller name="programId" control={form.control} render={({ field: f }) => (
+                          <>{customRender(f.value, { surface: "form", field: "programId", view: "text", name: f.name, label: wf.word("Lesson.programId.label", "Program", recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                        )} />
+                      );
+                    }
+                    if (wf.fetcher !== undefined) {
+                      const activeFetcher = wf.fetcher;
+                      return (
+                        <Controller name="programId" control={form.control} render={({ field: f }) => (
+                          <ReferencePickerField
+                            name="programId"
+                            label={wf.word("Lesson.programId.label", "Program", recordObj)}
+                            value={f.value}
+                            onChange={f.onChange}
+                            onBlur={f.onBlur}
+                            targetPath="/programs"
+                            pkField="id"
+                            choiceFields={["title"]}
+                            numericKey={false}
+                            isEdit={wf.isEdit}
+                            required={true}
+                            placeholder={wf.optionalWord("Lesson.programId.placeholder", recordObj)}
+                            fetcher={activeFetcher}
+                            baseUrl={wf.baseUrl}
+                          />
+                        )} />
+                      );
+                    }
+                    return (
+                      <input className="metaobjects-field-input" {...form.input.programId} type="text" aria-label={wf.word("Lesson.programId.label", "Program", recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Lesson.programId.placeholder", recordObj)} />
+                    );
+                  })()}
+                  {(() => { const h = wf.optionalWord("Lesson.programId.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                  {form.formState.errors.programId !== undefined && (
+                    <span className="metaobjects-field-error" role="alert">
+                      {String(form.formState.errors.programId?.message ?? "")}
+                    </span>
+                  )}
+                </div>
+                <div className="metaobjects-field" key="title" data-entry="title" data-required={true ? "true" : undefined}>
+                  <label className="metaobjects-field-label" htmlFor={Lesson.title.name}>{wf.word("Lesson.title.label", Lesson.title.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                  {(() => {
+                    const customRender = props.fields?.["title"] ?? resolveDraw(draw, "text", "form");
+                    if (customRender !== undefined) {
+                      return (
+                        <Controller name="title" control={form.control} render={({ field: f }) => (
+                          <>{customRender(f.value, { surface: "form", field: "title", view: "text", name: f.name, label: wf.word("Lesson.title.label", Lesson.title.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                        )} />
+                      );
+                    }
+                    return (
+                      <input className="metaobjects-field-input" {...form.input.title} type="text" aria-label={wf.word("Lesson.title.label", Lesson.title.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Lesson.title.placeholder", recordObj)} />
+                    );
+                  })()}
+                  {(() => { const h = wf.optionalWord("Lesson.title.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                  {form.formState.errors.title !== undefined && (
+                    <span className="metaobjects-field-error" role="alert">
+                      {String(form.formState.errors.title?.message ?? "")}
+                    </span>
+                  )}
+                </div>
+                <div className="metaobjects-field" key="position" data-entry="position" data-required={true ? "true" : undefined}>
+                  <label className="metaobjects-field-label" htmlFor={Lesson.position.name}>{wf.word("Lesson.position.label", Lesson.position.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                  {(() => {
+                    const customRender = props.fields?.["position"] ?? resolveDraw(draw, "number", "form");
+                    if (customRender !== undefined) {
+                      return (
+                        <Controller name="position" control={form.control} render={({ field: f }) => (
+                          <>{customRender(f.value, { surface: "form", field: "position", view: "number", name: f.name, label: wf.word("Lesson.position.label", Lesson.position.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                        )} />
+                      );
+                    }
+                    return (
+                      <input className="metaobjects-field-input" {...form.input.position} type="number" aria-label={wf.word("Lesson.position.label", Lesson.position.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Lesson.position.placeholder", recordObj)} />
+                    );
+                  })()}
+                  {(() => { const h = wf.optionalWord("Lesson.position.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                  {form.formState.errors.position !== undefined && (
+                    <span className="metaobjects-field-error" role="alert">
+                      {String(form.formState.errors.position?.message ?? "")}
+                    </span>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="metaobjects-field" key="programId" data-entry="programId" data-required={true ? "true" : undefined}>
+                  <label className="metaobjects-field-label" htmlFor={Lesson.programId.name}>{wf.word("Lesson.programId.label", "Program", recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                  {(() => {
+                    const customRender = props.fields?.["programId"] ?? resolveDraw(draw, "text", "form");
+                    if (customRender !== undefined) {
+                      return (
+                        <Controller name="programId" control={form.control} render={({ field: f }) => (
+                          <>{customRender(f.value, { surface: "form", field: "programId", view: "text", name: f.name, label: wf.word("Lesson.programId.label", "Program", recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                        )} />
+                      );
+                    }
+                    if (wf.fetcher !== undefined) {
+                      const activeFetcher = wf.fetcher;
+                      return (
+                        <Controller name="programId" control={form.control} render={({ field: f }) => (
+                          <ReferencePickerField
+                            name="programId"
+                            label={wf.word("Lesson.programId.label", "Program", recordObj)}
+                            value={f.value}
+                            onChange={f.onChange}
+                            onBlur={f.onBlur}
+                            targetPath="/programs"
+                            pkField="id"
+                            choiceFields={["title"]}
+                            numericKey={false}
+                            isEdit={wf.isEdit}
+                            required={true}
+                            placeholder={wf.optionalWord("Lesson.programId.placeholder", recordObj)}
+                            fetcher={activeFetcher}
+                            baseUrl={wf.baseUrl}
+                          />
+                        )} />
+                      );
+                    }
+                    return (
+                      <input className="metaobjects-field-input" {...form.input.programId} type="text" aria-label={wf.word("Lesson.programId.label", "Program", recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Lesson.programId.placeholder", recordObj)} />
+                    );
+                  })()}
+                  {(() => { const h = wf.optionalWord("Lesson.programId.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                  {form.formState.errors.programId !== undefined && (
+                    <span className="metaobjects-field-error" role="alert">
+                      {String(form.formState.errors.programId?.message ?? "")}
+                    </span>
+                  )}
+                </div>
+                <div className="metaobjects-field" key="title" data-entry="title" data-required={true ? "true" : undefined}>
+                  <label className="metaobjects-field-label" htmlFor={Lesson.title.name}>{wf.word("Lesson.title.label", Lesson.title.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                  {(() => {
+                    const customRender = props.fields?.["title"] ?? resolveDraw(draw, "text", "form");
+                    if (customRender !== undefined) {
+                      return (
+                        <Controller name="title" control={form.control} render={({ field: f }) => (
+                          <>{customRender(f.value, { surface: "form", field: "title", view: "text", name: f.name, label: wf.word("Lesson.title.label", Lesson.title.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                        )} />
+                      );
+                    }
+                    return (
+                      <input className="metaobjects-field-input" {...form.input.title} type="text" aria-label={wf.word("Lesson.title.label", Lesson.title.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Lesson.title.placeholder", recordObj)} />
+                    );
+                  })()}
+                  {(() => { const h = wf.optionalWord("Lesson.title.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                  {form.formState.errors.title !== undefined && (
+                    <span className="metaobjects-field-error" role="alert">
+                      {String(form.formState.errors.title?.message ?? "")}
+                    </span>
+                  )}
+                </div>
+                <div className="metaobjects-field" key="position" data-entry="position" data-required={true ? "true" : undefined}>
+                  <label className="metaobjects-field-label" htmlFor={Lesson.position.name}>{wf.word("Lesson.position.label", Lesson.position.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                  {(() => {
+                    const customRender = props.fields?.["position"] ?? resolveDraw(draw, "number", "form");
+                    if (customRender !== undefined) {
+                      return (
+                        <Controller name="position" control={form.control} render={({ field: f }) => (
+                          <>{customRender(f.value, { surface: "form", field: "position", view: "number", name: f.name, label: wf.word("Lesson.position.label", Lesson.position.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                        )} />
+                      );
+                    }
+                    return (
+                      <input className="metaobjects-field-input" {...form.input.position} type="number" aria-label={wf.word("Lesson.position.label", Lesson.position.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Lesson.position.placeholder", recordObj)} />
+                    );
+                  })()}
+                  {(() => { const h = wf.optionalWord("Lesson.position.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                  {form.formState.errors.position !== undefined && (
+                    <span className="metaobjects-field-error" role="alert">
+                      {String(form.formState.errors.position?.message ?? "")}
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </fieldset>
       <div className="metaobjects-form-actions">
-        <button className="metaobjects-form-submit" type="submit" disabled={form.formState.isSubmitting}>
-          {props.submitLabel ?? "Submit"}
+        <button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status !== "ready"}>
+          {wf.isSaving ? wf.word("Lesson.save.saving", "Saving…", recordObj) : (props.submitLabel ?? "Submit")}
         </button>
       </div>
     </form>

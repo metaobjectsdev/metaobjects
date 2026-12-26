@@ -11,7 +11,7 @@
 import { str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject, MetaLayout, MetaRoot } from "@metaobjectsdev/metadata";
 import { GROUP_NAME_LIST, LAYOUT_SUBTYPE_DATA_GRID, apiPaginationOf, DEFAULT_MAX_PAGE_LIMIT, groupViews } from "@metaobjectsdev/metadata";
-import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
+import type { RenderContext, RelationEntry } from "@metaobjectsdev/codegen-ts/engine";
 
 import {
   GENERATED_HEADER,
@@ -20,11 +20,13 @@ import {
   siblingSpecifier,
   effectivePackage,
   assertNoProjectionWriteGroup,
+  getPkInfo,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   resolveGridDefaultSort,
   type GridDefaultSort,
 } from "@metaobjectsdev/codegen-ts/templates/filter-shared";
+import { modelHasAnyGroup } from "@metaobjectsdev/codegen-ts/templates/record-groups";
 import { declaredFilterFieldNames } from "@metaobjectsdev/codegen-ts/templates/filter-type";
 
 /** The DB-free `<Entity>.meta` descriptor. The UI generator writes it into ITS OWN target,
@@ -123,6 +125,8 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
   const columnsModule = siblingSpecifier(ctx.selfTarget, pkg, `${entityName}.columns`, ctx.extStyle);
 
   const useState = w.use("useState", "react");
+  const hasGroups = modelHasAnyGroup(ctx.loadedRoot);
+  const filterType = hasGroups ? w.useType(`${entityName}Filter`, entityModule) : undefined;
   // The hook sets `search` and `withCount` itself, so those two stay list options.
   const filterFields = declaredFilterFieldNames(entity, undefined, ctx.loadedRoot)
     .filter((n) => n !== "search" && n !== "withCount")
@@ -137,13 +141,29 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
       : "[]";
 
     w.blank();
-    w.block(`export function use${entityName}${cap}Grid() {`, () => {
+    const hookSig = hasGroups && filterType !== undefined
+      ? `export function use${entityName}${cap}Grid(opts?: { readonly filter?: ${filterType} | undefined; readonly pageSize?: number | undefined; readonly enabled?: boolean | undefined }) {`
+      : `export function use${entityName}${cap}Grid() {`;
+    w.block(hookSig, () => {
       w.line(`const [sorting, setSorting] = ${useState}<${w.useType("SortingState", "@tanstack/react-table")}>(${initialSorting});`);
-      w.line(`const [pagination, setPagination] = ${useState}<${w.useType("PaginationState", "@tanstack/react-table")}>({ pageIndex: 0, pageSize: ${grid.pageSize} });`);
+      w.line(
+        hasGroups
+          ? `const [pagination, setPagination] = ${useState}<${w.useType("PaginationState", "@tanstack/react-table")}>({ pageIndex: 0, pageSize: opts?.pageSize ?? ${grid.pageSize} });`
+          : `const [pagination, setPagination] = ${useState}<${w.useType("PaginationState", "@tanstack/react-table")}>({ pageIndex: 0, pageSize: ${grid.pageSize} });`,
+      );
       w.line(`const [columnFilters, setColumnFilters] = ${useState}<${w.useType("ColumnFiltersState", "@tanstack/react-table")}>([]);`);
       w.line(`const [search, setSearch] = ${useState}<string>("");`);
       w.blank();
       w.line(`const fetcher = ${w.use("useEntityPathFetcher", "@metaobjectsdev/tanstack")}();`);
+      if (hasGroups) {
+        w.line("const extraFilterKey = JSON.stringify(opts?.filter ?? null);");
+        w.line("const resultSetKey = JSON.stringify([extraFilterKey, sorting, columnFilters, search]);");
+        w.line(`const [pagedKey, setPagedKey] = ${useState}(resultSetKey);`);
+        w.block("if (pagedKey !== resultSetKey) {", () => {
+          w.line("setPagedKey(resultSetKey);");
+          w.line("setPagination((prev) => ({ ...prev, pageIndex: 0 }));");
+        });
+      }
       w.blank();
       w.open(`const qs = ${w.use("useMemo", "react")}(() => {`);
       w.line(`const filterObj: Record<string, unknown> = ${preset !== undefined ? `{ ...${preset} }` : "{}"};`);
@@ -157,6 +177,11 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
         w.line("const sortEntry = sorting[0];");
         w.line('const sort = sortEntry ? `${sortEntry.id}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
       }
+      if (hasGroups) {
+        w.block("for (const [key, value] of Object.entries((opts?.filter ?? {}) as Record<string, unknown>)) {", () =>
+          w.line("if (value !== undefined) filterObj[key] = value;"),
+        );
+      }
       w.block(`return ${w.use("buildFilterQs", "@metaobjectsdev/runtime-web")}({`, () => {
         w.line("...filterObj,");
         w.line("...(sort !== undefined ? { sort } : {}),");
@@ -165,11 +190,14 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
         w.line('...(search !== "" ? { search } : {}),');
         w.line("withCount: 1,");
       }, `}, [${filterFields}]);`);
-      w.close("}, [sorting, pagination, columnFilters, search]);");
+      w.close(hasGroups ? "}, [sorting, pagination, columnFilters, search, extraFilterKey]);" : "}, [sorting, pagination, columnFilters, search]);");
       w.blank();
       w.block(`const query = ${w.use("useQuery", "@tanstack/react-query")}<${rowsType}>({`, () => {
         w.line(`queryKey: [${str(lcEntity)}, "grid", ${str(grid.name)}, qs],`);
         w.line(`queryFn: () => fetcher<${rowsType}>(\`\${${meta}.$path}?\${qs}\`),`);
+        if (hasGroups) {
+          w.line("enabled: opts?.enabled ?? true,");
+        }
       }, "});");
       w.blank();
       w.block("return {", () => {
@@ -185,5 +213,67 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
         w.line("error: query.error,");
       }, "};");
     });
+  }
+
+  // ADR-0075 (build 11): emit a TanStack list hook for each M:N relationship on grouped models.
+  if (hasGroups) {
+    const m2mEntries: RelationEntry[] = (ctx.relationMap.get(entityName) ?? []).filter(
+      (e) => e.cardinality === "many" && e.junctionEntity !== undefined,
+    );
+    if (m2mEntries.length > 0) {
+      const pkType = getPkInfo(entity, ctx).tsType;
+      const partStateFromResult = w.use("partStateFromResult", "@metaobjectsdev/runtime-web");
+      // One row past the page goes out as the probe for more rows, so the page stops short of the cap.
+      const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit;
+      const maxPageSize = maxLimit === undefined ? undefined : Math.max(1, maxLimit - 1);
+      for (const rel of m2mEntries) {
+        const targetMod = entityModuleSpecifier(
+          ctx.selfTarget,
+          ctx.entityModuleTarget,
+          effectivePackage(rel.target),
+          rel.targetEntity,
+          ctx.extStyle,
+        );
+        const targetRow = w.useType(rel.targetEntity, targetMod, `${rel.targetEntity}RelRow`);
+        w.blank();
+        w.block(
+          `export function use${entityName}${capitalize(rel.name)}List(sourceId: ${pkType} | undefined, opts?: { readonly pageSize?: number | undefined; readonly enabled?: boolean | undefined }) {`,
+          () => {
+            const paginationState = maxPageSize === undefined ? "pagination" : "requested";
+            w.line(`const [${paginationState}, setPagination] = ${useState}<${w.useType("PaginationState", "@tanstack/react-table")}>({ pageIndex: 0, pageSize: opts?.pageSize ?? 20 });`);
+            if (maxPageSize !== undefined) {
+              w.line(`const pagination = { pageIndex: requested.pageIndex, pageSize: Math.min(requested.pageSize, ${maxPageSize}) };`);
+            }
+            w.line(`const [pagedSourceId, setPagedSourceId] = ${useState}(sourceId);`);
+            w.block("if (pagedSourceId !== sourceId) {", () => {
+              w.line("setPagedSourceId(sourceId);");
+              w.line("setPagination((prev) => ({ ...prev, pageIndex: 0 }));");
+            });
+            w.line(`const fetcher = ${w.use("useEntityPathFetcher", "@metaobjectsdev/tanstack")}();`);
+            w.line("const offset = pagination.pageIndex * pagination.pageSize;");
+            w.block(`const query = ${w.use("useQuery", "@tanstack/react-query")}<${targetRow}[]>({`, () => {
+              w.line(`queryKey: [${str(lcEntity)}, "relationList", ${str(rel.name)}, sourceId ?? null, pagination.pageIndex, pagination.pageSize],`);
+              w.line(`queryFn: () => fetcher<${targetRow}[]>(\`\${${meta}.$path}/\${sourceId}/${rel.name}?limit=\${pagination.pageSize + 1}&offset=\${offset}\`),`);
+              w.line("enabled: sourceId != null && (opts?.enabled ?? true),");
+            }, "});");
+            w.line("const rows = query.data ?? [];");
+            w.line("const hasMore = rows.length > pagination.pageSize;");
+            w.line("const pageRows = hasMore ? rows.slice(0, pagination.pageSize) : rows;");
+            w.block("return {", () => {
+              w.line("data: pageRows,");
+              w.line("rowCount: offset + pageRows.length + (hasMore ? 1 : 0),");
+              w.line("hasMore,");
+              w.line(`state: { sorting: [] as ${w.useType("SortingState", "@tanstack/react-table")}, pagination, columnFilters: [] as ${w.useType("ColumnFiltersState", "@tanstack/react-table")} },`);
+              w.line("onSortingChange: () => {},");
+              w.line("onPaginationChange: setPagination,");
+              w.line("onColumnFiltersChange: () => {},");
+              w.line("isLoading: query.isLoading,");
+              w.line("error: query.error,");
+              w.line(`partState: ${partStateFromResult}(query),`);
+            }, "};");
+          },
+        );
+      }
+    }
   }
 }

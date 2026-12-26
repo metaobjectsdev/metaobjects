@@ -3,6 +3,7 @@
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "./src",
+    "sourceMap": false,
     "jsx": "react-jsx",
     "lib": ["ES2023", "DOM"]
   },

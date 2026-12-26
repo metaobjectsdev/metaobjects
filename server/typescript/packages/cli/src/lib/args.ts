@@ -1014,16 +1014,16 @@ export function parseMigrateArgs(argv: string[]): MigrateFlags {
   };
 }
 
-/** `--rename-table [schema.]old=new` — the new name is bare: a rename never moves schemas. */
+/** `--rename-table [schema.]old_table=new_table` — database table names; the new name is bare (a rename never moves schemas). */
 function parseTableRename(v: string): DeclaredRename {
-  const { path, to } = splitRename(v, "--rename-table", "[schema.]old=new", 1, 2);
+  const { path, to } = splitRename(v, "--rename-table", "[schema.]old=new (database table names)", 1, 2);
   const from = path[path.length - 1]!;
   return path.length === 2 ? { kind: "table", schema: path[0]!, from, to } : { kind: "table", from, to };
 }
 
-/** `--rename-column [schema.]table.old=new` — `table` is the table's name in the metadata. */
+/** `--rename-column [schema.]table.old_column=new_column` — database table and column names; `table` is the target database table name (the new database name when the table is renamed in the same run). */
 function parseColumnRename(v: string): DeclaredRename {
-  const { path, to } = splitRename(v, "--rename-column", "[schema.]table.old=new", 2, 3);
+  const { path, to } = splitRename(v, "--rename-column", "[schema.]table.old=new (database table and column names)", 2, 3);
   const [from, table] = [path[path.length - 1]!, path[path.length - 2]!];
   return path.length === 3
     ? { kind: "column", schema: path[0]!, table, from, to }

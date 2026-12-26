@@ -1,9 +1,7 @@
 # acme::learn — screens: abstract Tracked base with id (views `plain` and `link`),
 # timestamps and its `stamps` view group, plus Purchase's app-owned `view.badge`,
-# `list` view group, and default data grid layout.
-#
-# A surface with no view group draws the first declared view (`plain`) for `id`;
-# Purchase's `list` group below adds `id.link` as a second list column.
+# `list` (adding `id.link` as a second list column), `create`, `update`, and section
+# groups, joined Program section, dependent fields, and the RefundPurchaseInput command form.
 metadata:
   package: acme::learn
   children:
@@ -19,12 +17,23 @@ metadata:
           - field.timestamp: { name: createdAt, autoSet: onCreate }
           - field.timestamp: { name: updatedAt, autoSet: onUpdate }
           - identity.primary: { name: id, fields: id, generation: uuid }
-          - group: { name: stamps, views: [createdAt, updatedAt] }
+          - group: { name: stamps, title: Timestamps, views: [createdAt, updatedAt] }
+
+    # Overlay on Program (declared in meta.catalog.yaml): adds an optimistic-concurrency
+    # lock field plus `choice` and `listing` groups so Purchase's edit form can draw a
+    # joined Program section (`program.listing`) headed by the program's `choice` title.
+    - object.entity:
+        name: Program
+        overlay: true
+        children:
+          - field.timestamp: { name: updatedAt, autoSet: onUpdate }
+          - group: { name: choice, views: [title] }
+          - group: { name: listing, title: Program Listing, views: [title, summary] }
 
     # Overlay on Purchase (declared in meta.catalog.yaml, extending Tracked):
-    # attaches the app-owned `view.badge` (registered by src/views-provider.ts) to `status`
-    # and declares the `list` view group and default data grid so list, form and record
-    # all draw `status` via `draw.badge`.
+    # attaches the app-owned `view.badge` (registered by src/views-provider.ts) to `status`,
+    # declares dependent fields (`presentIff` / `requiredWhen`), a to-one relationship to
+    # Program, and the `list`, `details`, `create`, and `update` view groups.
     - object.entity:
         name: Purchase
         overlay: true
@@ -32,9 +41,33 @@ metadata:
           - field.enum:
               name: status
               values: [pending, completed, refunded]
+              default: pending
               children:
                 - view.badge: {}
+          - field.string:
+              name: refundReason
+              maxLength: 300
+          - field.string:
+              name: promoNote
+              maxLength: 200
+          - validator.presentIff:
+              name: refundReasonOnlyWhenRefunded
+              field: refundReason
+              when: status
+              equals: refunded
+          - validator.requiredWhen:
+              name: promoRequiredWhenPending
+              field: promoNote
+              when: status
+              equals: pending
+          - relationship.association:
+              name: program
+              objectRef: Program
+              cardinality: one
           - group: { name: list, views: [id, id.link, amountCents, status, purchasedAt] }
+          - group: { name: details, title: Purchase Details, views: [programId, amountCents, status, refundReason, promoNote] }
+          - group: { name: create, views: [details, purchasedAt, stamps] }
+          - group: { name: update, views: [details, purchasedAt, program.listing, stamps] }
           - layout.dataGrid:
               name: default
               columns: [id, amountCents, status, purchasedAt]
@@ -42,3 +75,24 @@ metadata:
               defaultSortOrder: desc
               pageSize: 25
               filterable: true
+
+    # Operation input object: extends Author.email (inheriting its regex validator and
+    # views) and adds a required reason textarea. Drawn as RefundPurchaseInputForm.
+    - object.value:
+        name: RefundPurchaseInput
+        children:
+          - field.string: { name: contactEmail, extends: Author.email }
+          - field.string:
+              name: reason
+              required: true
+              maxLength: 500
+              children:
+                - view.textarea: { rows: 3 }
+
+    - api.operational:
+        name: CatalogApi
+        children:
+          - operation.command:
+              name: refundPurchase
+              objectRef: Purchase
+              inputRef: RefundPurchaseInput

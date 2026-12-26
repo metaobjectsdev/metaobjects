@@ -100,6 +100,11 @@
       "bun": "./src/templates/tph-discriminator.ts",
       "types": "./dist/templates/tph-discriminator.d.ts",
       "default": "./dist/templates/tph-discriminator.js"
+    },
+    "./templates/record-groups": {
+      "bun": "./src/templates/record-groups.ts",
+      "types": "./dist/templates/record-groups.d.ts",
+      "default": "./dist/templates/record-groups.js"
     }
   },
   "files": [

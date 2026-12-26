@@ -2,14 +2,40 @@
 // Source metadata: Purchase (Purchase)
 // Extend in your own module (e.g. Purchase.extra.tsx) — nothing imports it for you.
 
-import { defaultComponents, renderRecordFieldValue, useOptionalScreens } from "@metaobjectsdev/react";
-import type { DrawRenderer, ScreenDraw, UiRecordField } from "@metaobjectsdev/runtime-web";
-import type { ReactElement, ReactNode } from "react";
+import {
+  RecordStateNotice,
+  type ReferenceBatchRequest,
+  type UiComponentMap,
+  type UseRecordDataOptions,
+  type UseRecordDataResult,
+  defaultComponents,
+  renderRecordFieldValue,
+  renderReferenceDisplay,
+  resolveScreenWord,
+  useOptionalScreens,
+  useRecordData,
+  useReferenceBatchLookup,
+} from "@metaobjectsdev/react";
+import type { DrawRenderer, ReferenceTargetSpec, ScreenDraw, UiRecordField } from "@metaobjectsdev/runtime-web";
+import { type ReactElement, type ReactNode, useMemo } from "react";
 import { screens as appScreens } from "../screens";
 import type { Purchase as PurchaseRow } from "./Purchase";
 
+const REF_PROGRAM: ReferenceTargetSpec = {
+  "entity": "Program",
+  "path": "/programs",
+  "pkField": "id",
+  "choice": [{ "key": "title", "field": "title", "view": "text" }],
+};
+
+/** Pure data hook for Purchase (`GET /purchases/:id`). Draws nothing. */
+export function usePurchaseRecord(id: string | undefined, opts?: Omit<UseRecordDataOptions<PurchaseRow>, "screens">): UseRecordDataResult<PurchaseRow> {
+  return useRecordData<PurchaseRow>("/purchases", id, { ...opts, screens: appScreens });
+}
+
 export interface PurchaseRecordProps {
-  record: PurchaseRow;
+  record?: PurchaseRow | undefined;
+  id?: string | undefined;
   title?: string | undefined;
   actions?: ReactNode | undefined;
   draw?: ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
@@ -17,57 +43,78 @@ export interface PurchaseRecordProps {
 }
 
 /**
- * Generated read-only React record view for Purchase.
- * Each field looks up its drawing in `defineScreens({ draw })` by view type on the
- * `"record"` surface, else keeps the default record drawing (falling back to text for
- * an app-owned view with no drawing).
+ * Generated React record view for Purchase.
+ * Draws the `view` group with sections, related lists, and batched references by choice,
+ * reading parts, words, drawings, and navigation from the shared screens file.
  */
 export function PurchaseRecord(props: PurchaseRecordProps): ReactElement {
   const screens = useOptionalScreens();
-  const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined) ?? (appScreens.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
-  const RecordPart = defaultComponents.Record;
-  const recordObj = props.record as unknown as Readonly<Record<string, unknown>>;
+  const effectiveScreens = screens ?? appScreens;
+  const parts = effectiveScreens?.parts as Partial<UiComponentMap> | undefined;
+  const words = effectiveScreens?.words;
+  const open = effectiveScreens?.open;
+  const draw = props.draw ?? (effectiveScreens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
+  const RecordPart = parts?.Record ?? defaultComponents.Record;
+  const loaded = usePurchaseRecord(props.id, { initialRecord: props.record });
+  const record = loaded.record;
+  const refRequests = useMemo<ReferenceBatchRequest[]>(() => (record === undefined ? [] : [{ target: REF_PROGRAM, ids: [record.programId] }]), [record]);
+  const refLookup = useReferenceBatchLookup(refRequests, { screens: effectiveScreens });
+  if (loaded.state.status !== "ready" || record === undefined) {
+    return <RecordStateNotice state={loaded.state.status === "ready" ? { status: "gone" } : loaded.state} entity="Purchase" parts={parts} words={words} />;
+  }
+  const recordObj = record as unknown as Readonly<Record<string, unknown>>;
+  const resolvedTitle = props.title ?? (resolveScreenWord(words, "Purchase.view.title", record, "") || undefined);
   const fields: UiRecordField<ReactNode>[] = [
     {
       key: "id",
-      label: "Id",
-      value: renderRecordFieldValue(draw, "text", props.record.id, { field: "id", record: recordObj }),
+      label: resolveScreenWord(words, "Purchase.id.label", record, "Id"),
+      value: renderRecordFieldValue(draw, "text", record.id, { field: "id", record: recordObj }),
     },
     {
       key: "createdAt",
-      label: "Created At",
-      value: renderRecordFieldValue(draw, "date", props.record.createdAt, { field: "createdAt", record: recordObj }),
+      label: resolveScreenWord(words, "Purchase.createdAt.label", record, "Created At"),
+      value: renderRecordFieldValue(draw, "date", record.createdAt, { field: "createdAt", record: recordObj }),
     },
     {
       key: "updatedAt",
-      label: "Updated At",
-      value: renderRecordFieldValue(draw, "date", props.record.updatedAt, { field: "updatedAt", record: recordObj }),
+      label: resolveScreenWord(words, "Purchase.updatedAt.label", record, "Updated At"),
+      value: renderRecordFieldValue(draw, "date", record.updatedAt, { field: "updatedAt", record: recordObj }),
     },
     {
       key: "programId",
-      label: "Program Id",
-      value: renderRecordFieldValue(draw, "text", props.record.programId, { field: "programId", record: recordObj }),
+      label: resolveScreenWord(words, "Purchase.programId.label", record, "Program"),
+      value: renderReferenceDisplay(record.programId, REF_PROGRAM, refLookup, { draw, open }),
     },
     {
       key: "amountCents",
-      label: "Amount Cents",
-      value: renderRecordFieldValue(draw, "currency", props.record.amountCents, { field: "amountCents", record: recordObj }, { currency: "USD", locale: "en-US" }),
+      label: resolveScreenWord(words, "Purchase.amountCents.label", record, "Amount Cents"),
+      value: renderRecordFieldValue(draw, "currency", record.amountCents, { field: "amountCents", record: recordObj }, { currency: "USD", locale: "en-US" }),
     },
     {
       key: "status",
-      label: "Status",
-      value: renderRecordFieldValue(draw, "badge", props.record.status, { field: "status", record: recordObj }),
+      label: resolveScreenWord(words, "Purchase.status.label", record, "Status"),
+      value: renderRecordFieldValue(draw, "badge", record.status, { field: "status", record: recordObj }),
     },
     {
       key: "purchasedAt",
-      label: "Purchased At",
-      value: renderRecordFieldValue(draw, "date", props.record.purchasedAt, { field: "purchasedAt", record: recordObj }),
+      label: resolveScreenWord(words, "Purchase.purchasedAt.label", record, "Purchased At"),
+      value: renderRecordFieldValue(draw, "date", record.purchasedAt, { field: "purchasedAt", record: recordObj }),
+    },
+    {
+      key: "refundReason",
+      label: resolveScreenWord(words, "Purchase.refundReason.label", record, "Refund Reason"),
+      value: renderRecordFieldValue(draw, "text", record.refundReason, { field: "refundReason", record: recordObj }),
+    },
+    {
+      key: "promoNote",
+      label: resolveScreenWord(words, "Purchase.promoNote.label", record, "Promo Note"),
+      value: renderRecordFieldValue(draw, "text", record.promoNote, { field: "promoNote", record: recordObj }),
     },
   ];
   return (
     <RecordPart
       entity="Purchase"
-      title={props.title}
+      title={resolvedTitle}
       actions={props.actions}
       fields={fields}
     >

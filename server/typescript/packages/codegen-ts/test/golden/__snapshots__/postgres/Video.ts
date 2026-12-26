@@ -118,7 +118,9 @@ export const Video = {
   },
 } as const;
 
-export const VideoFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const VideoFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+} as const satisfies FilterAllowlist;
 
 export const VideoSortAllowlist = {} as const satisfies SortAllowlist;
 
@@ -132,6 +134,7 @@ export type VideoFilter = {
   withNext?: boolean | 1;
   after?: string;
   format?: "csv" | "json" | "xml";
+  id?: number | { eq?: number; in?: number[] };
   or?: VideoFilter[];
   and?: VideoFilter[];
 };

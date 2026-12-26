@@ -3,6 +3,8 @@
 // Built from the fetcher's answer (either an async fetcher Promise or a query hook's
 // `{ data, isLoading, error }`) so every part draws the same five states consistently.
 
+export const NO_FETCHER_MESSAGE = "No fetcher is configured: mount <ScreensProvider> or <EntityFetcherProvider>.";
+
 /** The closed list of screen part states (§7.4, §7.7). */
 export const PART_STATES = ["reading", "ready", "gone", "refused", "failed"] as const;
 

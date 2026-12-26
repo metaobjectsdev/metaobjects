@@ -55,6 +55,7 @@ export type {
   ResolvedPlace, AddressAdapter, MemoryAddressAdapter, WebOpenOptions, WebOpen,
 } from "./screens/place.js";
 export {
+  NO_FETCHER_MESSAGE,
   PART_STATES,
   partStateFromError,
   partStateFromResult,
@@ -83,7 +84,7 @@ export type {
   GroupWordKey, FieldWordKey, EnumWordKey, ActionWordKey,
   WordValue, WordRecordForKey, WordsTable, CreateWordsOptions, WordsLookup,
 } from "./screens/words.js";
-export { defineScreens, resolveDraw, sessionDraft, sharedScreensContext } from "./screens/define-screens.js";
+export { defineScreens, resolveDraw, sessionDraft, sharedScreensContext, sharedEntityFetcherContext } from "./screens/define-screens.js";
 export type {
   ScreenComponent, PageBindingObject, PageBinding, ScreenPages,
   DrawSurface, BuiltinDrawKey, DrawContext, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,
@@ -91,3 +92,60 @@ export type {
   FormDraftAdapter, SessionDraftOptions, ScreenFormConfig,
   ScreenModelSpec, ScreensConfig,
 } from "./screens/define-screens.js";
+export {
+  lookupWordOverride,
+  formatChoiceOption,
+  formatChoiceLabel,
+  extractListRows,
+  buildIfMatchHeaders,
+  isFormValueEqual,
+  diffChangedFields,
+  matchesDependentGate,
+  evaluateDependentFields,
+  stripHiddenDependentValues,
+  mergeFormDefaults,
+  extractServerFormError,
+} from "./screens/form-helpers.js";
+export type {
+  AnyWordsTable,
+  DependentFieldRule,
+  DependentFieldEvaluation,
+  ServerFieldIssue,
+  ServerFormError,
+  ExtractServerFormErrorOptions,
+} from "./screens/form-helpers.js";
+export {
+  normalizeFormBlanks,
+  openSlot,
+  slotValues,
+  edit,
+  rebase,
+  applyDraft,
+  saved,
+  toStoredDraft,
+  parseStoredDraft,
+  patchOf,
+  isSlotDirty,
+  isFormDirty,
+  hasFormDraft,
+} from "./screens/form-state.js";
+export type {
+  RecordSlotStatus,
+  SlotDraft,
+  StoredDraft,
+  RecordSlot,
+  FormSaveState,
+  FormState,
+  PatchConfig,
+} from "./screens/form-state.js";
+export { runSave, pruneSavedDraft, forgetSaved } from "./screens/form-save.js";
+export type { SaveRequest, SaveRun, SaveStep } from "./screens/form-save.js";
+export { timestampInputValue, timestampWireValue } from "./timestamp-input.js";
+export {
+  MAX_REFERENCE_BATCH_SIZE,
+  chunkReferenceIds,
+  buildReferenceBatchUrl,
+  fetchReferenceRows,
+  formatChoiceValue,
+} from "./screens/references.js";
+export type { ChoiceEntrySpec, ReferenceTargetSpec } from "./screens/references.js";
