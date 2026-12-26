@@ -439,6 +439,15 @@ public class TypeDefinitionBuilder {
         childRequirements.put(attrName, req.withRef(ref));
     }
 
+    /** Give an already-declared attr requirement its name facet. */
+    void attrNames(String attrName, com.metaobjects.validation.NameFacet names) {
+        ChildRequirement req = childRequirements.get(attrName);
+        if (req == null || !"attr".equals(req.getExpectedType())) {
+            throw new IllegalStateException("no attr requirement '" + attrName + "' to give a name facet");
+        }
+        childRequirements.put(attrName, req.withNames(names));
+    }
+
     /**
      * Add a child requirement directly
      * 
