@@ -297,7 +297,18 @@ describe("TPH subtypes with different @column values for the same field", () => 
           name: "BridgeAuth",
           extends: "Auth",
           "@discriminatorValue": "Bridge",
-          children: [{ "field.string": { name: "code", "@column": "shared_code", "@filterable": true } }],
+          children: [
+            { "field.string": { name: "code", "@column": "shared_code", "@filterable": true } },
+            {
+              "field.enum": {
+                name: "status",
+                "@column": "shared_status",
+                "@values": ["draft", "done"],
+                "@default": "draft",
+                children: [{ "transition.action": { name: "finish", "@from": ["draft"], "@to": "done", "@public": true } }],
+              },
+            },
+          ],
         },
       },
       {
@@ -305,7 +316,39 @@ describe("TPH subtypes with different @column values for the same field", () => 
           name: "CouponAuth",
           extends: "Auth",
           "@discriminatorValue": "Coupon",
-          children: [{ "field.string": { name: "code", "@column": "shared_code", "@filterable": true } }],
+          children: [
+            { "field.string": { name: "code", "@column": "shared_code", "@filterable": true } },
+            {
+              "field.enum": {
+                name: "status",
+                "@column": "shared_status",
+                "@values": ["draft", "done"],
+                "@default": "draft",
+                children: [{ "transition.action": { name: "finish", "@from": ["draft"], "@to": "done", "@public": true } }],
+              },
+            },
+          ],
+        },
+      },
+      {
+        "object.value": {
+          name: "FinishOneInput",
+          children: [{ "field.long": { name: "couponId", extends: "CouponAuth.id" } }],
+        },
+      },
+      {
+        "object.value": {
+          name: "FinishAllInput",
+          children: [{ "field.long": { name: "couponIds", extends: "CouponAuth.id", isArray: true } }],
+        },
+      },
+      {
+        "api.operational": {
+          name: "Ops",
+          children: [
+            { "operation.command": { name: "finishOne", "@objectRef": "CouponAuth", "@inputRef": "FinishOneInput", "@outputRef": "CouponAuth", "@transitions": ["finish"], "@public": true } },
+            { "operation.command": { name: "finishAll", "@objectRef": "CouponAuth", "@inputRef": "FinishAllInput", "@transitions": ["finish"], "@public": true } },
+          ],
         },
       },
     ]);
@@ -341,6 +384,7 @@ describe("TPH subtypes with different @column values for the same field", () => 
         expect(text).not.toContain("columnMap");
         expect(text).not.toContain("timestampWireMapped");
         expect(text).not.toContain("sharedCode");
+        expect(text).not.toContain("sharedStatus");
       }
     } finally {
       rmSync(tmp, { recursive: true, force: true });
