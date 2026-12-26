@@ -73,6 +73,8 @@ class ObjectManagerDb(ObjectManager):
         self._d: Dialect = getattr(driver, "dialect", POSTGRES)
         # Resolution-keyed index of every top-level object in the loaded root, so TPH
         # subtype discovery keeps same-short-name entities in different packages distinct.
+        # ADR-0039 sanctioned own: top-level scan on the loader ROOT (never extended, so
+        # own == effective).
         self._objects_by_key: dict[str, MetaObject] = build_object_index(
             [c for c in root.own_children() if isinstance(c, MetaObject)]
         )
