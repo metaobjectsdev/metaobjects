@@ -90,6 +90,10 @@ public abstract class MetaObject extends MetaData {
      *  object.entity / projection / report. */
     public static final String ATTR_COLLECTION_NAME = "collectionName";
 
+    /** ADR-0026: marks an {@code object.value} as externally provided — codegen writes no
+     *  class, schema type or file for it and references the outside type instead. Default false. */
+    public static final String ATTR_PROVIDED = "provided";
+
     /**
      * #207: an optional row-scope predicate on an {@code object.projection} — a
      * portable {@code attr.filter} object (the same subtype {@code origin.aggregate}
@@ -228,6 +232,10 @@ public abstract class MetaObject extends MetaData {
             def.type(TYPE_OBJECT).subType(SUBTYPE_VALUE)
                .description("Value object (no identity) — value access via the reflection/map hybrid")
                .inheritsFrom(TYPE_OBJECT, SUBTYPE_BASE);
+
+            // ADR-0026: marks this object.value as externally provided (default false).
+            def.optionalAttributeWithConstraints(ATTR_PROVIDED)
+               .ofType(BooleanAttribute.SUBTYPE_BOOLEAN).asSingle();
 
             // FR-033: object.value's object-level @normalize default is re-homed to
             // the metaobjects-prompt concern provider (reads spec/metamodel/prompt.json's

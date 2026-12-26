@@ -39,7 +39,8 @@
       "whenToUse": "You need a reusable typed shape with NO identity and NO table — an embedded value, a DTO, a prompt/response payload. Constructed in memory, never persisted on its own.",
       "rules": "object.value is pure shape: it NEVER declares an identity and NEVER declares a source, in any role. It is constructed — by a caller or by embedding — and is never populated from a backing store. A value-hosted field may carry origin.passthrough (FR-015 parameter lineage) but NEVER an assembly origin (origin.aggregate / origin.computed / origin.first) — passthrough on a value is lineage; assembly origins live on object.projection (#210). It may `extends` an entity's fields to reuse their shape. @normalize is the object-level default ASCII normalization mode applied to this value's enum fields' tolerant extract (each field may still override per-field). See ADR-0028 (object taxonomy, value purity).",
       "children": [
-        { "type": "relationship", "subType": "*", "name": "*", "min": 0, "max": null }
+        { "type": "relationship", "subType": "*", "name": "*", "min": 0, "max": null },
+        { "type": "attr", "subType": "boolean", "name": "provided", "min": 0, "max": 1, "description": "ADR-0026: marks this object.value as externally provided — codegen writes no class, schema type or file for it and references the outside type (resolved via per-port codegen config bound to the declaring metadata package) wherever the model uses it. Default false. The declared fields remain in metadata so validation, storage and the API contract do not change." }
       ]
     },
     {

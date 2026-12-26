@@ -45,6 +45,11 @@ export const OBJECT_ATTR_DISCRIMINATOR_VALUE = "discriminatorValue";
 /** rc.19 (R57) — an object's collection name (DbSet, REST segment, TS exports, reverse hop). */
 export const OBJECT_ATTR_COLLECTION_NAME = "collectionName";
 
+/** ADR-0026: marks an object.value as externally provided — codegen references the outside type
+ *  (resolved via per-port codegen config bound to the declaring metadata package) instead of
+ *  emitting a class, schema type or file for it. Default false. */
+export const OBJECT_ATTR_PROVIDED = "provided";
+
 // ---------------------------------------------------------------------------
 // #207 — projection row-scope @filter (view-level WHERE)
 // ---------------------------------------------------------------------------

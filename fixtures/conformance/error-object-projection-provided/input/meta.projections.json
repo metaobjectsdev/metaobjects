@@ -1,0 +1,16 @@
+{
+  "metadata.root": {
+    "package": "acme::shop",
+    "children": [
+      {
+        "object.projection": {
+          "name": "OrderView",
+          "@provided": true,
+          "children": [
+            { "field.long": { "name": "id" } }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -68,6 +68,23 @@ public static class ObjectSchema
                 "collection segment, the collection exports and the reverse @via hop.");
 
     /// <summary>
+    /// ADR-0026: marks an object.value as externally provided — codegen writes no class,
+    /// schema type or file for it and references the outside type instead. Registered
+    /// ONLY on object.value (see CoreTypes).
+    /// </summary>
+    public static readonly AttrSchema ValueProvidedAttr =
+        new AttrSchema(
+            Name: ObjectConstants.OBJECT_ATTR_PROVIDED,
+            ValueType: AttrConstants.ATTR_SUBTYPE_BOOLEAN,
+            Required: false,
+            Description:
+                "ADR-0026: marks this object.value as externally provided — codegen writes no " +
+                "class, schema type or file for it and references the outside type (resolved via " +
+                "per-port codegen config bound to the declaring metadata package) wherever the " +
+                "model uses it. Default false. The declared fields remain in metadata so validation, " +
+                "storage and the API contract do not change.");
+
+    /// <summary>
     /// #207 — the optional row-scope @filter on an object.projection (a portable
     /// attr.filter object, the same subType origin.aggregate's @filter uses). Selects
     /// which rows the derived view returns; lowered to an outer SQL WHERE. Registered

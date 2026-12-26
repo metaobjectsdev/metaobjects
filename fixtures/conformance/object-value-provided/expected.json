@@ -1,0 +1,70 @@
+{
+  "metadata.root": {
+    "package": "acme::common",
+    "children": [
+      {
+        "object.value": {
+          "name": "Money",
+          "@provided": true,
+          "children": [
+            {
+              "field.long": {
+                "name": "amount",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "currency",
+                "@maxLength": 3,
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Receipt",
+          "children": [
+            {
+              "field.object": {
+                "name": "total",
+                "@objectRef": "acme::common::Money",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Invoice",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.object": {
+                "name": "total",
+                "@objectRef": "acme::common::Money",
+                "@required": true,
+                "@storage": "jsonb"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
