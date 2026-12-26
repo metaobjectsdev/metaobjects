@@ -1,8 +1,8 @@
 import { test, expect, describe } from "bun:test";
-import { suggestColumnRenames } from "../../src/diff/rename-suggestions.js";
+import { suggestColumnRenames, suggestTableRenames } from "../../src/diff/rename-suggestions.js";
 import { BlockedChangesError } from "../../src/errors.js";
 import { emit } from "../../src/emit/index.js";
-import type { Change, ColumnDescriptor } from "../../src/types.js";
+import type { Change, ColumnDescriptor, TableDescriptor } from "../../src/types.js";
 
 // A column the model renamed (title → summary) that the rename heuristic did not pair
 // (the names are too far apart) reaches the author as a blocked drop plus an add in the
@@ -84,5 +84,104 @@ describe("BlockedChangesError on a pairable drop+add", () => {
     const blocked = [drop("users", "email")];
     expect(new BlockedChangesError(blocked, blocked).enableHints)
       .toEqual(["drop-column on users.email: pass allow.dropColumn"]);
+  });
+});
+
+const tbl = (name: string, columns: ColumnDescriptor[], schema?: string): TableDescriptor => ({
+  name,
+  ...(schema !== undefined ? { schema } : {}),
+  columns,
+  indexes: [],
+  foreignKeys: [],
+  primaryKey: ["id"],
+  checks: [],
+});
+const dropTable = (table: string, restore?: TableDescriptor, schema?: string): Change => ({
+  kind: "drop-table", table,
+  ...(schema !== undefined ? { schema } : {}),
+  ...(restore !== undefined ? { restore } : {}),
+  status: { state: "blocked", blockedReason: "destructive: drop-table not allowed" },
+});
+const createTable = (table: TableDescriptor, schema?: string): Change => ({
+  kind: "create-table", table,
+  ...(schema !== undefined ? { schema } : {}),
+  status: { state: "allowed" },
+});
+
+describe("suggestTableRenames", () => {
+  test("pairs a drop-table with a create-table and pairs renamed columns under the NEW table name", () => {
+    const oldT = tbl("customers", [col("id"), col("email")]);
+    const newT = tbl("clients", [col("id"), col("contact_email")]);
+    expect(suggestTableRenames([createTable(newT), dropTable("customers", oldT)])).toEqual([{
+      from: "customers",
+      to: "clients",
+      columnRenames: [{ table: "clients", from: "email", to: "contact_email" }],
+    }]);
+  });
+
+  test("does not pair across schemas and carries non-default schema", () => {
+    const oldT = tbl("customers", [col("id"), col("email")], "crm");
+    const newT = tbl("clients", [col("id"), col("contact_email")], "crm");
+    const otherSchema = tbl("other", [col("id"), col("email")], "billing");
+    expect(suggestTableRenames([createTable(otherSchema, "billing"), dropTable("customers", oldT, "crm")])).toEqual([]);
+    expect(suggestTableRenames([createTable(newT, "crm"), dropTable("customers", oldT, "crm")])).toEqual([{
+      schema: "crm",
+      from: "customers",
+      to: "clients",
+      columnRenames: [{ table: "clients", schema: "crm", from: "email", to: "contact_email" }],
+    }]);
+  });
+
+  test("prefers the create-table with the highest exact column overlap and never pairs one create with two drops", () => {
+    const oldA = tbl("customers", [col("id"), col("email"), col("full_name")]);
+    const oldB = tbl("orders", [col("id"), col("total")]);
+    const newUnrelated = tbl("logs", [col("id"), col("payload")]);
+    const newClients = tbl("clients", [col("id"), col("contact_email"), col("full_name")]);
+    const got = suggestTableRenames([
+      createTable(newUnrelated),
+      createTable(newClients),
+      dropTable("customers", oldA),
+      dropTable("orders", oldB),
+    ]);
+    expect(got).toEqual([
+      {
+        from: "customers",
+        to: "clients",
+        columnRenames: [{ table: "clients", from: "email", to: "contact_email" }],
+      },
+      {
+        from: "orders",
+        to: "logs",
+        columnRenames: [{ table: "logs", from: "total", to: "payload" }],
+      },
+    ]);
+  });
+
+  test("marks shapeChange on a paired column whose nullability or type also changed", () => {
+    const oldT = tbl("customers", [col("id"), col("email", { nullable: true })]);
+    const newT = tbl("clients", [col("id"), col("contact_email", { nullable: false })]);
+    const got = suggestTableRenames([createTable(newT), dropTable("customers", oldT)]);
+    expect(got).toHaveLength(1);
+    expect(got[0]!.columnRenames[0]!.shapeChange).toContain("nullability");
+  });
+});
+
+describe("BlockedChangesError on a pairable drop-table + create-table", () => {
+  test("recommends both table and column renames first, ahead of allow.dropTable", () => {
+    const oldT = tbl("customers", [col("id"), col("email")]);
+    const newT = tbl("clients", [col("id"), col("contact_email")]);
+    const changes = [createTable(newT), dropTable("customers", oldT)];
+    const err = new BlockedChangesError(changes.filter((c) => c.status.state === "blocked"), changes);
+    const hint = err.enableHints[0]!;
+    expect(hint).toContain(`{ kind: "table", from: "customers", to: "clients" }`);
+    expect(hint).toContain(`{ kind: "column", table: "clients", from: "email", to: "contact_email" }`);
+    expect(hint.indexOf("renames")).toBeLessThan(hint.indexOf("allow.dropTable"));
+    expect(hint).toMatch(/allow\.dropTable.*(delete|DELETE)/);
+  });
+
+  test("an unpaired drop-table keeps the plain allow hint", () => {
+    const blocked = [dropTable("legacy")];
+    expect(new BlockedChangesError(blocked, blocked).enableHints)
+      .toEqual(["drop-table on legacy: pass allow.dropTable"]);
   });
 });

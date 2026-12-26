@@ -197,13 +197,15 @@ meta migrate --slug rename-origin --rename-column shipment.origin_city=origin_po
 meta migrate --slug rename-stop   --rename-table stop=port_call
 ```
 
-Both flags are repeatable and take an optional schema prefix
+Both flags take **database** table and column names (not metadata object or field names),
+are repeatable, and take an optional schema prefix
 (`ops.shipment.origin_city=origin_port`). A declared rename is resolved before the
 heuristic, without asking `--on-ambiguous`, and needs no `--allow drop-column`. For a
-column, `table` is the table's name in the metadata, so it is the **new** name when the
-table is renamed in the same run. A declared rename that finds nothing to rename is
-refused (exit 1) rather than falling back to drop+add: the old name is not in the
-database, the new name is not in the metadata, or the rename was already applied. A
+column, `table` is the target database table name, so it is the **new** database table
+name when the table is renamed in the same run. A declared rename that finds nothing to
+rename is refused (exit 1) rather than falling back to drop+add: if you passed a metadata
+field or object name, the refusal names the database column and table it maps to and
+prints the working flag. A
 column's type, nullability and default must not change in the same run. Migrate the
 rename first, then the shape.
 

@@ -7,13 +7,15 @@
  * data-losing alternative.
  */
 import { describe, test, expect, afterAll } from "bun:test";
-import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { runBaseline, runOfflineGenerate, MIGRATE_HELP_TEXT } from "../src/commands/migrate.js";
 import { formatMigrateResult, migrateResultToData, type MigrateResultShape } from "../src/lib/output.js";
 import { blockedEntriesFor } from "../src/lib/allow.js";
-import type { Change } from "@metaobjectsdev/migrate-ts";
+import type { Change, TableDescriptor } from "@metaobjectsdev/migrate-ts";
+
+const REPO_ROOT = resolve(import.meta.dirname, "../../../../..");
 
 const dirs: string[] = [];
 afterAll(async () => { for (const d of dirs) await rm(d, { recursive: true, force: true }); });
@@ -113,5 +115,152 @@ describe("meta migrate — a pairable drop+add recommends the declared rename fi
 
   test("--help says drop-column deletes data and points at --rename-column", () => {
     expect(MIGRATE_HELP_TEXT).toMatch(/drop-column[\s\S]{0,200}--rename-column/);
+  });
+
+  test("--help, agent instructions, and docs use database names for --rename-table and --rename-column", async () => {
+    expect(MIGRATE_HELP_TEXT).toContain("database table names");
+    expect(MIGRATE_HELP_TEXT).toContain("database table and column names");
+    expect(MIGRATE_HELP_TEXT).not.toContain("name in the metadata");
+
+    const alwaysOn = await readFile(join(REPO_ROOT, "agent-context/templates/always-on.md.mustache"), "utf8");
+    expect(alwaysOn).toContain("database names");
+    expect(alwaysOn).toContain("--rename-column <db_table>.<old_column>=<new_column>");
+    expect(alwaysOn).toContain("--rename-table <old_table>=<new_table>");
+    expect(alwaysOn).not.toMatch(/an object:\s*`--rename-table/);
+
+    const docs = await readFile(join(REPO_ROOT, "docs/features/migrations-and-drift.md"), "utf8");
+    expect(docs).toContain("target database table name");
+    expect(docs).not.toContain("table's name in the metadata");
+  });
+});
+
+const MODEL = (entity: string, table: string, col: string) => ({
+  "metadata.root": {
+    package: "acme::crm",
+    children: [{
+      "object.entity": {
+        name: entity,
+        children: [
+          { "field.long": { name: "id" } },
+          { "field.string": { name: col, "@required": true, "@maxLength": 200 } },
+          { "source.rdb": { name: "src", "@table": table } },
+          { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+        ],
+      },
+    }],
+  },
+});
+
+async function writeModel(root: string, entity: string, table: string, col: string): Promise<void> {
+  await writeFile(join(root, "metaobjects", "meta.crm.json"), JSON.stringify(MODEL(entity, table, col)), "utf8");
+}
+
+describe("meta migrate — table+column rename, field/object name refusal, and ambiguous output", () => {
+  test("table renamed together with a column recommends --rename-table + --rename-column before --allow drop-table", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mts-table-col-rename-"));
+    dirs.push(root);
+    await mkdir(join(root, "metaobjects"), { recursive: true });
+    await writeModel(root, "Customer", "customers", "email");
+    expect(await runBaseline({ ...cfg, dryRun: false, fromDb: false } as never, root)).toBe(0);
+    await writeModel(root, "Client", "clients", "contactEmail");
+
+    const { code, err } = await captureStderr(() => runOfflineGenerate(cfg as never, root));
+    expect(code).toBe(1);
+    const renameCmd = "--rename-table customers=clients --rename-column clients.email=contact_email";
+    const renameAt = err.indexOf(renameCmd);
+    const dropAt = err.indexOf("--allow drop-table");
+    expect(renameAt).toBeGreaterThanOrEqual(0);
+    expect(dropAt).toBeGreaterThan(renameAt);
+    expect(err).toMatch(/--allow drop-table[^\n]*(DELETES|deletes)[^\n]*data/);
+  });
+
+  test("text and structured outputs put table+column rename ahead of --allow drop-table and carry non-default schema", () => {
+    const oldT: TableDescriptor = {
+      name: "customers",
+      schema: "crm",
+      columns: [
+        { name: "id", sqlType: { kind: "integer", bits: 64 }, nullable: false },
+        { name: "email", sqlType: { kind: "text" }, nullable: false },
+      ],
+      indexes: [], foreignKeys: [], primaryKey: ["id"], checks: [],
+    };
+    const newT: TableDescriptor = {
+      ...oldT,
+      name: "clients",
+      columns: [
+        { name: "id", sqlType: { kind: "integer", bits: 64 }, nullable: false },
+        { name: "contact_email", sqlType: { kind: "text" }, nullable: false },
+      ],
+    };
+    const changes: Change[] = [
+      { kind: "create-table", table: newT, schema: "crm", status: { state: "allowed" } },
+      { kind: "drop-table", table: "customers", schema: "crm", restore: oldT, status: { state: "blocked", blockedReason: "destructive" } },
+    ];
+    const blocked = blockedEntriesFor([changes[1]!], changes);
+    expect(blocked[0]!.renameFlag).toBe("--rename-table crm.customers=clients --rename-column crm.clients.email=contact_email");
+
+    const res: MigrateResultShape = {
+      dialect: "postgres", displayUrl: "postgres://x", changeCounts: { "create-table": 1, "drop-table": 1 },
+      blocked, ambiguous: [], writtenPaths: [], dryRun: false,
+    };
+    const out = formatMigrateResult(res, { isTTY: false });
+    expect(out.indexOf(blocked[0]!.renameFlag!)).toBeLessThan(out.indexOf("--allow drop-table"));
+    const { help } = migrateResultToData(res);
+    expect(help[0]).toContain(blocked[0]!.renameFlag!);
+    expect(help[0]).toMatch(/--allow drop-table[^;]*(DELETES|deletes) the table/);
+  });
+
+  test("offline ambiguous column rename names table, columns, full model field, and working flag", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mts-amb-col-"));
+    dirs.push(root);
+    await mkdir(join(root, "metaobjects"), { recursive: true });
+    await writeModel(root, "Customer", "customers", "email");
+    expect(await runBaseline({ ...cfg, dryRun: false, fromDb: false } as never, root)).toBe(0);
+    await writeModel(root, "Customer", "customers", "emails");
+
+    const { code, err } = await captureStderr(() => runOfflineGenerate(cfg as never, root));
+    expect(code).toBe(1);
+    expect(err).toContain("public.customers.email");
+    expect(err).toContain("public.customers.emails");
+    expect(err).toContain("acme::crm::Customer.emails");
+    expect(err).toContain("--rename-column customers.email=emails");
+  });
+
+  test("offline ambiguous table rename names both tables, full model object, and working flag", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mts-amb-tbl-"));
+    dirs.push(root);
+    await mkdir(join(root, "metaobjects"), { recursive: true });
+    await writeModel(root, "Customer", "customers", "email");
+    expect(await runBaseline({ ...cfg, dryRun: false, fromDb: false } as never, root)).toBe(0);
+    await writeModel(root, "Client", "clients", "email");
+
+    const { code, err } = await captureStderr(() => runOfflineGenerate(cfg as never, root));
+    expect(code).toBe(1);
+    expect(err).toContain("public.customers");
+    expect(err).toContain("public.clients");
+    expect(err).toContain("acme::crm::Client");
+    expect(err).toContain("--rename-table customers=clients");
+  });
+
+  test("offline field name passed to --rename-column prints the full model field, column, table, and working flag", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mts-field-flag-"));
+    dirs.push(root);
+    await mkdir(join(root, "metaobjects"), { recursive: true });
+    await writeModel(root, "Customer", "customers", "email");
+    expect(await runBaseline({ ...cfg, dryRun: false, fromDb: false } as never, root)).toBe(0);
+    await writeModel(root, "Customer", "customers", "contactEmail");
+
+    const { code, err } = await captureStderr(() =>
+      runOfflineGenerate({
+        ...cfg,
+        renames: [{ kind: "column", table: "customers", from: "email", to: "contactEmail" }],
+      } as never, root),
+    );
+    expect(code).toBe(1);
+    expect(err).toContain(`"contactEmail" is not a column`);
+    expect(err).toContain("acme::crm::Customer.contactEmail");
+    expect(err).toContain("column contact_email");
+    expect(err).toContain("table public.customers");
+    expect(err).toContain("--rename-column customers.email=contact_email");
   });
 });

@@ -138,9 +138,11 @@ meta migrate --dialect postgres --slug rename-origin --rename-column shipment.or
 meta migrate --dialect postgres --slug rename-stop   --rename-table stop=port_call
 ```
 
-- `--rename-column [schema.]table.old=new` and `--rename-table [schema.]old=new` are
-  repeatable. For a column, `table` is the table's name in the metadata, so it is the
-  **new** name when the table is renamed in the same run. A declared rename needs no
+- `--rename-column [schema.]table.old_column=new_column` and
+  `--rename-table [schema.]old_table=new_table` take database table and column names (not
+  metadata object or field names) and are repeatable. For a column, `table` is the target
+  database table name, so it is the **new** database table name when the table is renamed
+  in the same run. A declared rename needs no
   `--allow drop-column`, and one that finds nothing to rename is refused rather than
   falling back to drop and add. Change a column's type, nullability or default in a
   later run, not in the rename's.

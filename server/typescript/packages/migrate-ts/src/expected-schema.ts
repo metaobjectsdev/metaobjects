@@ -205,9 +205,19 @@ export interface ExpectedViewInput {
  */
 export type SchemaProvenance = ReadonlyMap<string, string>;
 
+/**
+ * Qualified physical column (`<qualifiedDbName(table)>.<column>`) → full model field name
+ * (`<owner.resolutionKey()>.<field>` or `<owner.resolutionKey()>.<flattenedField>.<member>`).
+ * Recorded beside {@link SchemaProvenance} during Pass 2 so rename diagnostics can resolve a
+ * field name back to its exact database column and table without guessing or re-walking the model.
+ */
+export type ColumnProvenance = ReadonlyMap<string, string>;
+
 export interface ExpectedSchemaWithProvenance {
   snapshot: SchemaSnapshot;
   provenance: SchemaProvenance;
+  /** Qualified physical column → full model field name (`pkg::Object.field`). */
+  columnProvenance?: ColumnProvenance;
   /**
    * Foreign keys whose target columns are not a unique key of the table they reference.
    * Not thrown here: `scopeExpectedSchema` refuses the ones on governed tables and returns
@@ -337,6 +347,8 @@ export interface StoredField {
   field: MetaField;
   /** The `Object.field` (or `Object.field.member`) path that names it in the model. */
   label: string;
+  /** The full package-qualified path (`pkg::Object.field` or `pkg::Object.field.member`). */
+  fullLabel: string;
   /** Set for a member of a `@storage: flattened` value object: the field that holds the object. */
   flattenedIn?: MetaField;
   /**
@@ -470,7 +482,13 @@ function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNami
           stored.subtypes?.push({ object: sub, value });
           continue;
         }
-        const entry: StoredField = { column, field, label: `${sub.name}.${field.name}`, subtypes: [{ object: sub, value }] };
+        const entry: StoredField = {
+          column,
+          field,
+          label: `${sub.name}.${field.name}`,
+          fullLabel: `${sub.resolutionKey()}.${field.name}`,
+          subtypes: [{ object: sub, value }],
+        };
         byNode.set(field, entry);
         out.push(entry);
       }
@@ -486,6 +504,7 @@ function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNami
  */
 function ownerFieldEntries(owner: MetaObject, field: MetaField, strategy: ColumnNamingStrategy): StoredField[] {
   const label = `${owner.name}.${field.name}`;
+  const fullLabel = `${owner.resolutionKey()}.${field.name}`;
   if (
     field.subType === FIELD_SUBTYPE_OBJECT &&
     // ADR-0039: resolving — @storage may be inherited via extends.
@@ -500,10 +519,11 @@ function ownerFieldEntries(owner: MetaObject, field: MetaField, strategy: Column
       column: resolveFlattenedColumnName(field, nested, strategy),
       field: nested,
       label: `${label}.${nested.name}`,
+      fullLabel: `${fullLabel}.${nested.name}`,
       flattenedIn: field,
     }));
   }
-  return [{ column: resolveColumnName(field, strategy), field, label }];
+  return [{ column: resolveColumnName(field, strategy), field, label, fullLabel }];
 }
 
 /**
@@ -549,6 +569,7 @@ export function buildExpectedSchemaWithProvenance(
   // second walk (it would have to duplicate Pass 1's skip rules and would drift from
   // them — a TPH subtype, for one, shares its base's table and declares none of its own).
   const provenance = new Map<string, string>();
+  const columnProvenance = new Map<string, string>();
 
   // Pass 2: build full descriptors with FK resolution.
   // The caller's conventions (checked for every member), else migrate's default.
@@ -558,13 +579,18 @@ export function buildExpectedSchemaWithProvenance(
   // Schema is resolved here (not stored in Pass 1) to avoid exactOptionalPropertyTypes
   // issues with `string | undefined` vs `schema?: string`.
   const tables: TableDescriptor[] = entities.map(({ entity, tableName }) => {
+    const columnOrigins = new Map<string, string>();
     const t = buildTable(
       entity, tableName, resolveTargetTable, root as MetaRoot, strategy, dialect, fkCtx, skipRedundantChecks,
-      opts?.onReferentialActionConflict,
+      opts?.onReferentialActionConflict, columnOrigins,
     );
     const schema = resolveTableSchema(entity);
     if (schema !== undefined) t.schema = schema;
-    provenance.set(qualifiedDbName(t), entity.resolutionKey());
+    const qualified = qualifiedDbName(t);
+    provenance.set(qualified, entity.resolutionKey());
+    for (const [colName, fullField] of columnOrigins) {
+      columnProvenance.set(`${qualified}.${colName}`, fullField);
+    }
     return t;
   });
 
@@ -752,6 +778,7 @@ export function buildExpectedSchemaWithProvenance(
   return {
     snapshot: { tables, views },
     provenance,
+    columnProvenance,
     ...(foreignKeyIndexes.size > 0 ? { foreignKeyIndexes } : {}),
     ...(fkTargetViolations.length > 0 ? { fkTargetViolations } : {}),
     // D1 always enforces foreign keys; plain SQLite only with the pragma on.
@@ -882,6 +909,7 @@ function buildTable(
   fkCtx: ForeignKeyBuildContext,
   skipRedundantChecks: boolean,
   onConflict?: (conflict: ReferentialActionConflict) => void,
+  columnOrigins?: Map<string, string>,
 ): TableDescriptor {
   // Use effective accessors so inherited fields/identities (from `extends:` /
   // abstract bases like BaseEntity) are included.
@@ -922,13 +950,16 @@ function buildTable(
       // per-file without typechecking, so that mistake passes the whole suite.
       delete col.default;
       columns.push(col);
+      columnOrigins?.set(col.name, stored.fullLabel);
     } else if (stored.flattenedIn !== undefined) {
       columns.push({ ...buildColumn(field, /* isPk */ false, /* pkGeneration */ undefined, strategy), name: stored.column });
+      columnOrigins?.set(stored.column, stored.fullLabel);
     } else {
       const isPk = pkJsNames.includes(field.name);
       const col = buildColumn(field, isPk, isPk ? pkGeneration : undefined, strategy);
       if (isPk && pkGeneration === "increment" && pkIdentity !== undefined) applyDeclaredSequence(col, pkIdentity);
       columns.push(col);
+      columnOrigins?.set(col.name, stored.fullLabel);
     }
   }
 

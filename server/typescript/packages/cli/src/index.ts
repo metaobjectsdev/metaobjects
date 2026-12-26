@@ -213,8 +213,8 @@ MIGRATE FLAGS:
                         drop-column DELETES the column's data; for a renamed
                         column use --rename-column, which keeps it
   --on-ambiguous abort|rename|drop-add   Default abort
-  --rename-table [schema.]old=new         Declare a table rename (repeatable)
-  --rename-column [schema.]table.old=new  Declare a column rename; keeps its data (repeatable)
+  --rename-table [schema.]old_table=new_table        Declare a table rename using database table names (repeatable)
+  --rename-column [schema.]table.old_column=new_column  Declare a column rename using database names; keeps its data (repeatable)
   --d1 <binding>        D1 binding name from wrangler.toml (only with --dialect d1)
   --remote              Target remote D1 instead of local (only with --dialect d1)
   --apply               Run 'wrangler d1 migrations apply' after writing files

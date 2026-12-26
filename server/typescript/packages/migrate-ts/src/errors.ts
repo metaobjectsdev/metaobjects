@@ -1,6 +1,11 @@
 import type { AllowOptions, Change, ChangeKind } from "./types.js";
 import { dropsAutoSequenceDefault } from "./pg-identity-default.js";
-import { suggestColumnRenames, type ColumnRenameSuggestion } from "./diff/rename-suggestions.js";
+import {
+  suggestColumnRenames,
+  suggestTableRenames,
+  type ColumnRenameSuggestion,
+  type TableRenameSuggestion,
+} from "./diff/rename-suggestions.js";
 
 // ---------------------------------------------------------------------------
 // SetNullNotNullableError — surfaced by buildExpectedSchema
@@ -156,6 +161,13 @@ function renameFor(
   return renames.find((r) => r.from === c.column && r.table === c.table && r.schema === c.schema);
 }
 
+function tableRenameFor(
+  renames: readonly TableRenameSuggestion[],
+  c: Extract<Change, { kind: "drop-table" }>,
+): TableRenameSuggestion | undefined {
+  return renames.find((r) => r.from === c.table && r.schema === c.schema);
+}
+
 function renameHint(c: Extract<Change, { kind: "drop-column" }>, r: ColumnRenameSuggestion): string {
   const schema = r.schema !== undefined ? `, schema: "${r.schema}"` : "";
   const declared = `{ kind: "column", table: "${r.table}"${schema}, from: "${r.from}", to: "${r.to}" }`;
@@ -166,6 +178,23 @@ function renameHint(c: Extract<Change, { kind: "drop-column" }>, r: ColumnRename
     + `declaring renames: [${declared}]${shape}; pass allow.dropColumn only to DELETE the column and its data`;
 }
 
+function tableRenameHint(c: Extract<Change, { kind: "drop-table" }>, r: TableRenameSuggestion): string {
+  const schema = r.schema !== undefined ? `, schema: "${r.schema}"` : "";
+  const declaredEntries = [
+    `{ kind: "table"${schema}, from: "${r.from}", to: "${r.to}" }`,
+    ...r.columnRenames
+      .filter((cr) => cr.shapeChange === undefined)
+      .map((cr) => `{ kind: "column", table: "${cr.table}"${schema}, from: "${cr.from}", to: "${cr.to}" }`),
+  ];
+  const reshaped = r.columnRenames.filter((cr) => cr.shapeChange !== undefined);
+  const shape = reshaped.length > 0
+    ? ` (${reshaped.map((cr) => `${cr.table}.${cr.from} → ${cr.to} also changes its ${cr.shapeChange}`).join("; ")}: `
+      + `declare the rename with the old shape first, then change the shape in a second migration)`
+    : "";
+  return `drop-table on ${changeLocator(c)}: if it was renamed to ${r.to}, keep its data by `
+    + `declaring renames: [${declaredEntries.join(", ")}]${shape}; pass allow.dropTable only to DELETE the table and its data`;
+}
+
 export class BlockedChangesError extends Error {
   override readonly name = "BlockedChangesError";
   readonly blocked: Change[];
@@ -173,16 +202,21 @@ export class BlockedChangesError extends Error {
 
   /**
    * @param changes the whole change list the blocked ones came from. With it, a blocked
-   *   drop-column that pairs with an add-column in the same table is hinted as the rename
-   *   it may be — the declared rename FIRST, and `allow.dropColumn` named as what deletes
-   *   the data — instead of offering only the permission that loses it.
+   *   drop-column that pairs with an add-column in the same table (or a blocked drop-table
+   *   that pairs with a create-table in the same schema) is hinted as the rename it may be
+   *   — the declared rename FIRST, and `allow.dropColumn`/`allow.dropTable` named as what
+   *   deletes the data — instead of offering only the permission that loses it.
    */
   constructor(blocked: Change[], changes: readonly Change[] = blocked) {
-    const renames = suggestColumnRenames(changes);
+    const columnRenames = suggestColumnRenames(changes);
+    const tableRenames = suggestTableRenames(changes);
     const hints = blocked.map((c) => {
       if (c.kind === "drop-column") {
-        const rename = renameFor(renames, c);
+        const rename = renameFor(columnRenames, c);
         if (rename !== undefined) return renameHint(c, rename);
+      } else if (c.kind === "drop-table") {
+        const rename = tableRenameFor(tableRenames, c);
+        if (rename !== undefined) return tableRenameHint(c, rename);
       }
       const option = allowOptionFor(c);
       const flag = option === undefined ? "(no flag enables this)" : `allow.${option}`;
@@ -242,6 +276,16 @@ export class PrimaryKeyChangeError extends Error {
  */
 export class DeclaredRenameError extends Error {
   override readonly name = "DeclaredRenameError";
+  /**
+   * Working CLI flag text when the refusal can prove the exact command (for example,
+   * when a metadata field or object name was passed instead of the database name).
+   */
+  readonly suggestedFlag?: string;
+
+  constructor(message: string, suggestedFlag?: string) {
+    super(message);
+    if (suggestedFlag !== undefined) this.suggestedFlag = suggestedFlag;
+  }
 }
 
 // ---------------------------------------------------------------------------

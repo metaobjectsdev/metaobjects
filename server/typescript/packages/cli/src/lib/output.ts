@@ -6,7 +6,7 @@
 import type { Dialect } from "./kysely.js";
 import { toonEncode } from "./format.js";
 import { advisoryHelpLines, skippedSection, type AdvisoryFindingRow, type AdvisorySection } from "./advisory.js";
-import { blockedHintLines } from "./allow.js";
+import { ambiguousHintLines, blockedHintLines } from "./allow.js";
 
 export interface FormatOptions {
   isTTY: boolean;
@@ -162,11 +162,12 @@ export interface BlockedEntry {
   description: string;
   allowFlag: string;
   /**
-   * Set on a blocked drop-column that pairs with an add-column in the same table: the exact
-   * `--rename-column` flag that keeps the data. Printed BEFORE `--allow`, which deletes it.
+   * Set on a blocked drop-column or drop-table that pairs with an add-column or create-table:
+   * the exact `--rename-column` / `--rename-table` flag(s) that keep the data. Printed BEFORE
+   * `--allow`, which deletes it.
    */
   renameFlag?: string;
-  /** `table.column` the dropped column may have been renamed to. */
+  /** Target table or `table.column` the dropped object may have been renamed to. */
   renameTo?: string;
   /** The shape difference that forces the rename and the reshape into two migrations. */
   shapeChange?: string;
@@ -176,6 +177,14 @@ export interface AmbiguousEntry {
   kind: string;
   description: string;
   hint: string;
+  /** Exact `--rename-column` / `--rename-table` flag(s) that keep the data. */
+  renameFlag?: string;
+  /** `--allow` token needed when resolving as `--on-ambiguous drop-add`. */
+  dropAllowFlag?: string;
+  /** False when `--on-ambiguous rename` alone would not resolve paired column renames too. */
+  allowOnAmbiguousRename?: boolean;
+  /** Shape difference on a paired column rename, when any. */
+  shapeChange?: string;
 }
 
 export interface MigrateResultShape {
@@ -247,9 +256,16 @@ export function formatMigrateResult(result: MigrateResultShape, _opts: FormatOpt
   }
 
   if (result.ambiguous.length > 0) {
-    lines.push("  Ambiguous (re-run with --on-ambiguous):");
+    const anyRename = result.ambiguous.some((a) => a.renameFlag !== undefined);
+    lines.push(anyRename
+      ? "  Ambiguous (re-run with the rename flag or --on-ambiguous):"
+      : "  Ambiguous (re-run with --on-ambiguous):");
     for (const a of result.ambiguous) {
-      lines.push(`    ${a.kind}  ${a.description}  (${a.hint})`);
+      if (a.renameFlag === undefined) {
+        lines.push(`    ${a.kind}  ${a.description}  (${a.hint})`);
+      } else {
+        for (const l of ambiguousHintLines(a)) lines.push(`    ${l}`);
+      }
     }
     lines.push("");
   }
@@ -338,6 +354,7 @@ export function migrateResultToData(result: MigrateResultShape): {
   written: string[];
   summary: string;
   help: string[];
+  ambiguous?: AmbiguousEntry[];
   warnings?: string[];
   notes?: string[];
   sql?: { up: string; down: string };
@@ -368,12 +385,29 @@ export function migrateResultToData(result: MigrateResultShape): {
     const renames = result.blocked.filter((b) => b.renameFlag !== undefined);
     const others = result.blocked.filter((b) => b.renameFlag === undefined);
     help = [
-      ...renames.map((b) =>
-        `if ${b.description} was renamed to ${b.renameTo ?? "the added column"}, re-run with ${b.renameFlag} to keep its data` +
-        `${b.shapeChange !== undefined ? ` (its ${b.shapeChange} also changes: rename first, reshape in a second migration)` : ""}` +
-        `; --allow ${b.allowFlag} instead DELETES the column and all its data`),
+      ...renames.map((b) => {
+        const noun = b.kind === "drop-table" ? "table" : "column";
+        const shapeText = b.shapeChange !== undefined
+          ? b.kind === "drop-table"
+            ? ` (${b.shapeChange}: rename first, reshape in a second migration)`
+            : ` (its ${b.shapeChange} also changes: rename first, reshape in a second migration)`
+          : "";
+        return `if ${b.description} was renamed to ${b.renameTo ?? `the added ${noun}`}, re-run with ${b.renameFlag} to keep its data` +
+          `${shapeText}; --allow ${b.allowFlag} instead DELETES the ${noun} and all its data`;
+      }),
       ...others.map((b) => `re-run with --allow ${b.allowFlag} to apply: ${b.description}`),
-      ...result.ambiguous.map((a) => `re-run with --on-ambiguous to resolve: ${a.hint}`),
+      ...result.ambiguous.map((a) => {
+        if (a.renameFlag === undefined) {
+          return `re-run with --on-ambiguous to resolve: ${a.description} (${a.hint})`;
+        }
+        const orOnAmbiguous = a.allowOnAmbiguousRename === false ? "" : " (or --on-ambiguous rename)";
+        const dropAllow = a.dropAllowFlag ?? (a.kind === "possible-table-rename" ? "drop-table" : "drop-column");
+        const shapeText = a.shapeChange !== undefined
+          ? ` (${a.shapeChange}: rename first, reshape in a second migration)`
+          : "";
+        return `${a.kind}: ${a.description} — re-run with ${a.renameFlag}${orOnAmbiguous}${shapeText} to keep data; ` +
+          `or --on-ambiguous drop-add --allow ${dropAllow} to delete it`;
+      }),
     ];
   } else if (result.dryRun) {
     summary = hasChanges ? `${changeSummary}; preview only (nothing written)` : "no schema changes";
@@ -405,7 +439,8 @@ export function migrateResultToData(result: MigrateResultShape): {
   const warnings = result.warnings ?? [];
   return {
     changes, written: result.writtenPaths, summary, help,
-    // Only when present, so a run with no hazard keeps its existing shape.
+    // Only when present, so a run with no hazard/ambiguity keeps its existing shape.
+    ...(result.ambiguous.length > 0 ? { ambiguous: result.ambiguous } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
     ...((result.notes ?? []).length > 0 ? { notes: result.notes } : {}),
     ...(result.sql !== undefined ? { sql: result.sql } : {}),
