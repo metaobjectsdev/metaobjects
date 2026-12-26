@@ -12,9 +12,13 @@
     (using the new database table name) ahead of `--allow drop-table`. Passing the old table name in
     `--rename-column` alongside `--rename-table` also prints the working flag with the new table name.
   - **No guessed commands:** a runnable rename command is printed only when the pair is certain by
-    structure. In every other case the output lists the dropped and added names, shows the flag with
-    `<old>` and `<new>` to fill in, and says the author must choose. A pair that also changes its
-    default or identity carries the two-step migration next to it.
+    structure — for a column, a single dropped and added column of the same shape in that table;
+    for a table, more than half of the non-primary-key columns of each table matching the other by
+    exact name and shape (primary-key columns never count) and a single best match in both
+    directions — and always states the `if <old> became <new>` condition. In every other case the
+    output lists the dropped and added names with their model names, shows the flag with `<old>`
+    and `<new>` to fill in, and says the author must choose. A pair that also changes its default
+    or identity carries the two-step migration next to it.
   - **Ambiguous renames:** offline, live-DB, and D1 outputs now name every table, column, and model
     object or field behind each ambiguous rename, alongside the working rename flag before
     `--on-ambiguous drop-add`.

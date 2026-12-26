@@ -72,6 +72,8 @@ describe("BlockedChangesError on a pairable drop+add", () => {
     const changes = [drop("issues", "title", col("title")), add("issues", col("summary"))];
     const err = new BlockedChangesError(changes.filter((c) => c.status.state === "blocked"), changes);
     const hint = err.enableHints[0]!;
+    expect(hint).toContain("if issues.title became issues.summary");
+    expect(hint).not.toContain("keep its data");
     expect(hint).toContain(`{ kind: "column", table: "issues", from: "title", to: "summary" }`);
     expect(hint.indexOf("renames")).toBeLessThan(hint.indexOf("allow.dropColumn"));
     expect(hint).toMatch(/allow\.dropColumn.*(delete|DELETE)/);
@@ -116,9 +118,9 @@ const createTable = (table: TableDescriptor, schema?: string): Change => ({
 });
 
 describe("suggestTableRenames", () => {
-  test("pairs a drop-table with a create-table and pairs renamed columns under the NEW table name", () => {
-    const oldT = tbl("customers", [col("id"), col("email")]);
-    const newT = tbl("clients", [col("id"), col("contact_email")]);
+  test("pairs a drop-table with a create-table when >50% of non-PK columns match and pairs renamed columns under the NEW table name", () => {
+    const oldT = tbl("customers", [col("id"), col("email"), col("full_name"), col("phone")]);
+    const newT = tbl("clients", [col("id"), col("contact_email"), col("full_name"), col("phone")]);
     expect(suggestTableRenames([createTable(newT), dropTable("customers", oldT)])).toEqual([{
       from: "customers",
       to: "clients",
@@ -126,10 +128,22 @@ describe("suggestTableRenames", () => {
     }]);
   });
 
+  test("does not pair unrelated tables sharing only a primary key (audit_log -> invoices)", () => {
+    const oldT = tbl("audit_log", [col("id"), col("message")]);
+    const newT = tbl("invoices", [col("id"), col("total")]);
+    expect(suggestTableRenames([createTable(newT), dropTable("audit_log", oldT)])).toEqual([]);
+  });
+
+  test("does not pair tables when at most half of non-PK columns match", () => {
+    const oldT = tbl("customers", [col("id"), col("email"), col("full_name")]);
+    const newT = tbl("clients", [col("id"), col("contact_email"), col("full_name")]);
+    expect(suggestTableRenames([createTable(newT), dropTable("customers", oldT)])).toEqual([]);
+  });
+
   test("does not pair across schemas and carries non-default schema", () => {
-    const oldT = tbl("customers", [col("id"), col("email")], "crm");
-    const newT = tbl("clients", [col("id"), col("contact_email")], "crm");
-    const otherSchema = tbl("other", [col("id"), col("email")], "billing");
+    const oldT = tbl("customers", [col("id"), col("email"), col("full_name"), col("phone")], "crm");
+    const newT = tbl("clients", [col("id"), col("contact_email"), col("full_name"), col("phone")], "crm");
+    const otherSchema = tbl("other", [col("id"), col("email"), col("full_name"), col("phone")], "billing");
     expect(suggestTableRenames([createTable(otherSchema, "billing"), dropTable("customers", oldT, "crm")])).toEqual([]);
     expect(suggestTableRenames([createTable(newT, "crm"), dropTable("customers", oldT, "crm")])).toEqual([{
       schema: "crm",
@@ -140,10 +154,10 @@ describe("suggestTableRenames", () => {
   });
 
   test("pairs only the single best match in both directions", () => {
-    const oldA = tbl("customers", [col("id"), col("email"), col("full_name")]);
+    const oldA = tbl("customers", [col("id"), col("email"), col("full_name"), col("phone")]);
     const oldB = tbl("orders", [col("id"), col("total")]);
     const newUnrelated = tbl("logs", [col("id"), col("payload")]);
-    const newClients = tbl("clients", [col("id"), col("contact_email"), col("full_name")]);
+    const newClients = tbl("clients", [col("id"), col("contact_email"), col("full_name"), col("phone")]);
     const got = suggestTableRenames([
       createTable(newUnrelated),
       createTable(newClients),
@@ -158,8 +172,8 @@ describe("suggestTableRenames", () => {
   });
 
   test("leaves a paired column whose nullability changed for the author to choose", () => {
-    const oldT = tbl("customers", [col("id"), col("email", { nullable: true })]);
-    const newT = tbl("clients", [col("id"), col("contact_email", { nullable: false })]);
+    const oldT = tbl("customers", [col("id"), col("email", { nullable: true }), col("full_name"), col("phone")]);
+    const newT = tbl("clients", [col("id"), col("contact_email", { nullable: false }), col("full_name"), col("phone")]);
     const got = suggestTableRenames([createTable(newT), dropTable("customers", oldT)]);
     expect(got).toEqual([{
       from: "customers",
@@ -174,15 +188,28 @@ describe("BlockedChangesError prints no guessed pair", () => {
   const hints = (changes: Change[]): string =>
     new BlockedChangesError(changes.filter((c) => c.status.state === "blocked"), changes).enableHints.join("\n");
 
+  test("unrelated audit_log(id, message) to invoices(id, total) prints no rename command", () => {
+    const oldT = tbl("audit_log", [col("id"), col("message")]);
+    const newT = tbl("invoices", [col("id"), col("total")]);
+    const text = hints([createTable(newT), dropTable("audit_log", oldT)]);
+    expect(text).not.toContain(`from: "audit_log"`);
+    expect(text).not.toContain(`to: "invoices"`);
+    expect(text).toContain("Dropped tables: audit_log. Added tables: invoices.");
+    expect(text).toContain("you must choose");
+    expect(text).toContain(`from: "<old>", to: "<new>"`);
+  });
+
   test("two dropped and two added columns of mixed nullability (fax, website)", () => {
-    const oldT = tbl("customers", [col("id"), col("email"), col("fax", { nullable: true })]);
-    const newT = tbl("clients", [col("id"), col("website", { nullable: true }), col("contact_email")]);
+    const oldT = tbl("customers", [col("id"), col("a"), col("b"), col("c"), col("email"), col("fax", { nullable: true })]);
+    const newT = tbl("clients", [col("id"), col("a"), col("b"), col("c"), col("website", { nullable: true }), col("contact_email")]);
     const text = hints([createTable(newT), dropTable("customers", oldT)]);
+    expect(text).toContain("if customers became clients");
     expect(text).toContain(`{ kind: "table", from: "customers", to: "clients" }`);
     expect(text).not.toContain(`from: "fax", to: "website"`);
     expect(text).not.toContain(`from: "email", to: "contact_email"`);
     expect(text).toContain("Dropped columns: email, fax. Added columns: website, contact_email.");
     expect(text).toContain("you must choose");
+    expect(text).toContain(". Pass allow.dropTable");
   });
 
   test("swapped order of first_nm and last_nm", () => {
@@ -194,7 +221,7 @@ describe("BlockedChangesError prints no guessed pair", () => {
     expect(text).toContain("Dropped columns: first_nm, last_nm. Added columns: last_name, first_name.");
   });
 
-  test("an unrelated audit_log listed before customers claims clients", () => {
+  test("an unrelated audit_log listed before customers does not claim clients", () => {
     const customers = tbl("customers", [col("id"), col("email")]);
     const auditLog = tbl("audit_log", [col("id"), col("message")]);
     const clients = tbl("clients", [col("id"), col("email")]);
@@ -208,11 +235,13 @@ describe("BlockedChangesError prints no guessed pair", () => {
 
 describe("BlockedChangesError on a pairable drop-table + create-table", () => {
   test("recommends both table and column renames first, ahead of allow.dropTable", () => {
-    const oldT = tbl("customers", [col("id"), col("email")]);
-    const newT = tbl("clients", [col("id"), col("contact_email")]);
+    const oldT = tbl("customers", [col("id"), col("email"), col("full_name"), col("phone")]);
+    const newT = tbl("clients", [col("id"), col("contact_email"), col("full_name"), col("phone")]);
     const changes = [createTable(newT), dropTable("customers", oldT)];
     const err = new BlockedChangesError(changes.filter((c) => c.status.state === "blocked"), changes);
     const hint = err.enableHints[0]!;
+    expect(hint).toContain("if customers became clients and email became contact_email");
+    expect(hint).not.toContain("keep its data");
     expect(hint).toContain(`{ kind: "table", from: "customers", to: "clients" }`);
     expect(hint).toContain(`{ kind: "column", table: "clients", from: "email", to: "contact_email" }`);
     expect(hint.indexOf("renames")).toBeLessThan(hint.indexOf("allow.dropTable"));

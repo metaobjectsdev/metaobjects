@@ -74,6 +74,20 @@ export function formatRenameFlags(renames: readonly DeclaredRename[]): string {
   }).join(" ");
 }
 
+/**
+ * The condition every unconfirmed rename command states (`if <old> became <new>`).
+ * Without this condition no unconfirmed command is printed.
+ */
+export function renameConditionText(renames: readonly DeclaredRename[]): string {
+  const hasTable = renames.some((r) => r.kind === "table");
+  const parts = renames.map((r) =>
+    r.kind === "table" || hasTable
+      ? `${r.from} became ${r.to}`
+      : `${r.table}.${r.from} became ${r.table}.${r.to}`,
+  );
+  return `if ${parts.join(" and ")}`;
+}
+
 export function columnRenameDecl(r: ColumnRenameSuggestion): DeclaredRename {
   return {
     kind: "column", table: r.table,
@@ -245,6 +259,24 @@ function sharedColumnCount(a: readonly ColumnDescriptor[], b: readonly ColumnDes
   }).length;
 }
 
+function nonPkColumns(table: TableDescriptor): ColumnDescriptor[] {
+  const pk = new Set(table.primaryKey);
+  return table.columns.filter((c) => !pk.has(c.name));
+}
+
+/**
+ * Shared non-PK column count by exact name and shape, or 0 unless MORE THAN HALF of the
+ * non-primary-key columns of EACH table match the other. Primary-key columns never count:
+ * two unrelated tables that share only `id` score 0.
+ */
+function qualifiedSharedNonPkCount(a: TableDescriptor, b: TableDescriptor): number {
+  const aNonPk = nonPkColumns(a);
+  const bNonPk = nonPkColumns(b);
+  if (aNonPk.length === 0 || bNonPk.length === 0) return 0;
+  const shared = sharedColumnCount(aNonPk, bNonPk);
+  return shared * 2 > aNonPk.length && shared * 2 > bNonPk.length ? shared : 0;
+}
+
 /** The one item with the highest score above zero, or undefined on a tie. */
 function soleBest<T>(items: readonly T[], score: (item: T) => number): T | undefined {
   const best = Math.max(0, ...items.map(score));
@@ -253,15 +285,16 @@ function soleBest<T>(items: readonly T[], score: (item: T) => number): T | undef
 }
 
 /**
- * The drop-table + create-table pairs that are certain by structure: the two tables share
- * columns by exact name and shape, and each is the other's single best match.
+ * The drop-table + create-table pairs that are certain by structure: more than half of the
+ * non-primary-key columns of each table match the other by exact name and shape (primary keys
+ * never count), and each is the other's single best match in both directions.
  */
 export function suggestTableRenames(changes: readonly Change[], names: ModelNames = {}): TableRenameSuggestion[] {
   const drops = changes.flatMap((c) => (c.kind === "drop-table" ? [c] : []));
   const creates = changes.flatMap((c) => (c.kind === "create-table" ? [c] : []));
   const score = (d: (typeof drops)[number], cr: (typeof creates)[number]): number =>
     d.restore !== undefined && sameSchema(d.schema, cr.schema ?? cr.table.schema)
-      ? sharedColumnCount(d.restore.columns, cr.table.columns)
+      ? qualifiedSharedNonPkCount(d.restore, cr.table)
       : 0;
 
   const out: TableRenameSuggestion[] = [];

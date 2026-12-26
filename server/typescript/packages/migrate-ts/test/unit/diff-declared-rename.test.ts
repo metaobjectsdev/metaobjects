@@ -355,6 +355,7 @@ describe("declared rename diagnostics with model provenance", () => {
     }
     const err = caught as DeclaredRenameError;
     expect(err.message).toContain("acme::crm::Client");
+    expect(err.message).toContain("If email became contact_email, re-run with:");
     expect(err.suggestedFlag).toBe("--rename-table customers=clients --rename-column clients.email=contact_email");
   });
 
@@ -619,6 +620,24 @@ describe("declared renames — no guessed rename command", () => {
     }
   });
 
+  test("unrelated audit_log(id, message) to invoices(id, total) prints no rename command", async () => {
+    const before = await buildModel({ pkg: "acme::crm", entity: "AuditLog", table: "audit_log", fields: [{ name: "message" }] });
+    const after = await buildModel({ pkg: "acme::crm", entity: "Invoice", table: "invoices", fields: [{ name: "total" }] });
+    const err = await refusal({
+      expected: after.snapshot,
+      actual: before.snapshot,
+      provenance: after.provenance,
+      columnProvenance: after.columnProvenance,
+      renames: [{ kind: "column", table: "audit_log", from: "message", to: "total" }],
+    });
+    expect(err.suggestedFlag).toBeUndefined();
+    expect(err.message).not.toContain("--rename-table audit_log=invoices");
+    expect(err.message).not.toContain("--rename-column invoices.message=total");
+    expect(err.message).toContain("Dropped tables: audit_log. Added tables: invoices (object acme::crm::Invoice).");
+    expect(err.message).toContain("--rename-table <old>=<new>");
+    expect(err.message).toContain("you must choose");
+  });
+
   test("an unrelated audit_log listed before customers does not claim clients", async () => {
     const shared = SHARED.map((f) => ({ name: f.name }));
     const args = {
@@ -626,6 +645,7 @@ describe("declared renames — no guessed rename command", () => {
       actual: snap(table("customers", [...shared, { name: "email" }])),
     };
     const err = await refusal({ ...args, renames: [{ kind: "column", table: "customers", from: "email", to: "contact_email" }] });
+    expect(err.message).toContain("If customers became clients and email became contact_email, re-run with:");
     expect(err.suggestedFlag).toBe("--rename-table customers=clients --rename-column clients.email=contact_email");
 
     const q = (await ambiguous(args)).find((c) => c.kind === "possible-table-rename");

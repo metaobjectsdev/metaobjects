@@ -163,10 +163,11 @@ export interface BlockedEntry {
   allowFlag: string;
   /**
    * Set on a blocked drop-column or drop-table that pairs with an add-column or create-table:
-   * the exact `--rename-column` / `--rename-table` flag(s) that keep the data. Printed BEFORE
-   * `--allow`, which deletes it.
+   * the exact `--rename-column` / `--rename-table` flag(s). Printed BEFORE `--allow`.
    */
   renameFlag?: string;
+  /** Condition stated ahead of `renameFlag` (`if <old> became <new>`). */
+  renameCondition?: string;
   /** Target table or `table.column` the dropped object may have been renamed to. */
   renameTo?: string;
   /** What to read with `renameFlag`: a two-step reshape, or columns still to pair. */
@@ -179,8 +180,10 @@ export interface AmbiguousEntry {
   kind: string;
   description: string;
   hint: string;
-  /** Exact `--rename-column` / `--rename-table` flag(s) that keep the data. */
+  /** Exact `--rename-column` / `--rename-table` flag(s). */
   renameFlag?: string;
+  /** Condition stated ahead of `renameFlag` (`if <old> became <new>`). */
+  renameCondition?: string;
   /** `--allow` token needed when resolving as `--on-ambiguous drop-add`. */
   dropAllowFlag?: string;
   /** False when `--on-ambiguous rename` alone would not resolve paired column renames too. */
@@ -396,9 +399,9 @@ export function migrateResultToData(result: MigrateResultShape): {
         const noun = b.kind === "drop-table" ? "table" : "column";
         const deletes = `--allow ${b.allowFlag} instead DELETES the ${noun} and all its data`;
         if (b.renameChoices !== undefined) return `${b.description} is dropped. ${b.renameChoices} ${deletes}`;
+        const cond = b.renameCondition ?? `if ${b.description} became ${b.renameTo ?? `the added ${noun}`}`;
         const note = b.renameNote !== undefined ? ` ${b.renameNote}` : "";
-        return `if ${b.description} was renamed to ${b.renameTo ?? `the added ${noun}`}, re-run with ${b.renameFlag} to keep its data` +
-          `${note}; ${deletes}`;
+        return `${cond}, re-run with ${b.renameFlag}${note}; ${deletes}`;
       }),
       ...others.map((b) => `re-run with --allow ${b.allowFlag} to apply: ${b.description}`),
       ...result.ambiguous.map((a) => {
@@ -408,8 +411,9 @@ export function migrateResultToData(result: MigrateResultShape): {
         const orOnAmbiguous = a.allowOnAmbiguousRename === false ? "" : " (or --on-ambiguous rename)";
         const dropAllow = a.dropAllowFlag ?? (a.kind === "possible-table-rename" ? "drop-table" : "drop-column");
         const note = a.renameNote !== undefined ? ` ${a.renameNote}` : "";
+        const cond = a.renameCondition ?? "if this was a rename";
         const rename = a.renameChoices
-          ?? `if this was a rename, re-run with ${a.renameFlag}${orOnAmbiguous}${note}`;
+          ?? `${cond}, re-run with ${a.renameFlag}${orOnAmbiguous}${note}`;
         return `${a.kind}: ${a.description} — ${rename}; `
           + `or --on-ambiguous drop-add --allow ${dropAllow} to delete the data`;
       }),

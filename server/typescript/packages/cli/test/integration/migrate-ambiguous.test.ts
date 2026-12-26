@@ -179,7 +179,7 @@ function extractPrintedRenameArgs(text: string): string[] {
   if (indented) {
     return indented[1]!.trim().split(/\s+/);
   }
-  const inline = text.match(/re-run with ((?:--rename-(?:table|column)\s+\S+(?:\s+|$))+)/);
+  const inline = text.match(/re-run with ((?:--rename-(?:table|column)\s+[^\s;,"]+(?:\s+|(?=[;,"])|$))+)/);
   if (inline) {
     return inline[1]!.trim().split(/\s+/);
   }
@@ -204,6 +204,7 @@ function crmModel(opts: {
             { "field.int": { name: "id" } },
             { "field.string": { name: opts.emailField, "@required": true } },
             { "field.string": { name: "fullName", "@required": true } },
+            { "field.string": { name: "phone" } },
             ...(opts.extraFields ?? []).map((name) => ({ "field.string": { name } })),
             { "identity.primary": { name: "pk", "@fields": ["id"] } },
           ],
@@ -309,6 +310,8 @@ describe("printed rename commands work verbatim and keep rows (SQLite)", () => {
       ]);
       expect(blocked.code).toBe(1);
       const combined = `${blocked.out}\n${blocked.err}`;
+      expect(combined).toMatch(/if customers became clients and email became contact_email/i);
+      expect(combined).not.toContain("keep its data");
       const printedArgs = extractPrintedRenameArgs(combined);
       expect(printedArgs).toEqual([
         "--rename-table", "customers=clients",
@@ -482,7 +485,7 @@ async function runPostgresPrintedCase(spec: {
     }
     const qualOld = spec.schema !== undefined ? `"${spec.schema}"."customers"` : `"customers"`;
     const extraColsDdl = (spec.extraFields ?? []).map((f) => `, "${f}" text`).join("");
-    await sql.raw(`CREATE TABLE ${qualOld} ("id" integer NOT NULL PRIMARY KEY, "email" text NOT NULL, "full_name" text NOT NULL${extraColsDdl})`).execute(engine.db);
+    await sql.raw(`CREATE TABLE ${qualOld} ("id" integer NOT NULL PRIMARY KEY, "email" text NOT NULL, "full_name" text NOT NULL, "phone" text${extraColsDdl})`).execute(engine.db);
     await sql.raw(`INSERT INTO ${qualOld} ("id", "email", "full_name") VALUES (1, 'ada@example.com', 'Ada'), (2, 'grace@example.com', 'Grace')`).execute(engine.db);
 
     // Edit metadata to the post-rename state and run the failing command.
@@ -582,6 +585,8 @@ describe("printed rename commands work verbatim and keep rows (Postgres)", () =>
     await runPostgresPrintedCase({
       after: { entity: "Client", table: "clients", emailField: "contactEmail" },
       assertMessage: (t) => {
+        expect(t).toMatch(/if customers became clients and email became contact_email/i);
+        expect(t).not.toContain("keep its data");
         expect(t.indexOf("--rename-table customers=clients")).toBeLessThan(t.indexOf("--allow drop-table"));
       },
       expectedPrintedArgs: ["--rename-table", "customers=clients", "--rename-column", "clients.email=contact_email"],
@@ -593,6 +598,8 @@ describe("printed rename commands work verbatim and keep rows (Postgres)", () =>
       schema: "crm",
       after: { entity: "Client", table: "clients", emailField: "contactEmail" },
       assertMessage: (t) => {
+        expect(t).toMatch(/if customers became clients and email became contact_email/i);
+        expect(t).not.toContain("keep its data");
         expect(t.indexOf("--rename-table crm.customers=clients")).toBeLessThan(t.indexOf("--allow drop-table"));
       },
       expectedPrintedArgs: ["--rename-table", "crm.customers=clients", "--rename-column", "crm.clients.email=contact_email"],

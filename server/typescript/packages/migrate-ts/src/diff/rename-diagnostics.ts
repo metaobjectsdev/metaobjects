@@ -7,7 +7,7 @@ import type { ColumnProvenance, SchemaProvenance } from "../expected-schema.js";
 import { DeclaredRenameError } from "../errors.js";
 import type { Change, ColumnDescriptor, DeclaredRename, TableDescriptor } from "../types.js";
 import {
-  describeRenameChoices, formatRenameFlags, pairTableColumnRenames, renameShapeNote, sameSchema,
+  describeRenameChoices, formatRenameFlags, pairTableColumnRenames, renameConditionText, renameShapeNote, sameSchema,
   shapeDifference, suggestTableRenames, tableRenameChoices, tableRenameDecls,
 } from "./rename-suggestions.js";
 
@@ -86,9 +86,14 @@ function tableAndColumnsError(
   ctx: RenameDiagnosticsContext,
 ): DeclaredRenameError {
   const pairing = pairTableColumnRenames(fromCols, toTable, schema, ctx);
-  const cmd = formatRenameFlags(tableRenameDecls({
+  const decls = tableRenameDecls({
     ...(schema !== undefined ? { schema } : {}), from: fromTable, to: toTable.name, ...pairing,
-  }));
+  });
+  const cmd = formatRenameFlags(decls);
+  const colDecls = decls.slice(1);
+  const lead = colDecls.length > 0
+    ? `${intro} If ${colDecls.map((c) => `${c.from} became ${c.to}`).join(" and ")}, re-run with:`
+    : `${intro} Re-run with:`;
   const notes = [
     renameShapeNote(toTable.name, pairing.columnRenames),
     pairing.unpairedColumns !== undefined
@@ -96,7 +101,7 @@ function tableAndColumnsError(
         `Add ${columnFlag(toTable.name, "<old>", "<new>", schema)} for each renamed column`)
       : undefined,
   ].filter((n) => n !== undefined);
-  const message = `${intro}\n\n    ${cmd}`;
+  const message = `${lead}\n\n    ${cmd}`;
   return new DeclaredRenameError(notes.length > 0 ? `${message}\n\n${notes.join(" ")}` : message, cmd);
 }
 
@@ -226,7 +231,7 @@ export function diagnoseTableRenameFailure(
     if (working.length === 1) {
       const { drop: dr, create: cr } = working[0]!;
       return tableAndColumnsError(
-        `--rename-table takes database table names. ${introParts.join(" ")} Re-run with:`,
+        `--rename-table takes database table names. ${introParts.join(" ")}`,
         dr.tableName, dr.columns, cr.table, cr.table.schema, ctx,
       );
     }
@@ -390,13 +395,15 @@ export function diagnoseColumnRenameFailure(
         const live = actualTable?.columns.find((c) => c.name === d.from);
         const declared = newExp?.columns.find((c) => c.name === rTo);
         const shapeChange = declared !== undefined ? shapeDifference(live, declared) : undefined;
+        const decls: DeclaredRename[] = [
+          { kind: "table", ...sx, from: tr.from, to: tr.to },
+          { kind: "column", table: tr.to, ...sx, from: d.from, to: rTo },
+        ];
+        const cond = renameConditionText(decls);
         return rerunError(
           `${label} does not apply: table "${d.table}" is not in the metadata (it is being dropped while table "${tr.to}" is created). `
-          + `If both were renamed, re-run with:`,
-          formatRenameFlags([
-            { kind: "table", ...sx, from: tr.from, to: tr.to },
-            { kind: "column", table: tr.to, ...sx, from: d.from, to: rTo },
-          ]),
+          + `${cond[0]!.toUpperCase()}${cond.slice(1)}, re-run with:`,
+          formatRenameFlags(decls),
           renameShapeNote(tr.to, [{ from: d.from, to: rTo, ...(shapeChange !== undefined ? { shapeChange } : {}) }]),
         );
       }

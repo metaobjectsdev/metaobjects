@@ -101,7 +101,7 @@ export type { ExpectedRole, ExpectedRoleEstate } from "./role-drift.js";
 // hint text reads these so the declared rename is offered ahead of the data-losing `--allow`.
 export {
   suggestColumnRenames, suggestTableRenames, columnRenameChoices, tableRenameChoices,
-  formatRenameFlags, columnRenameDecl, tableRenameDecls, renameShapeNote, describeRenameChoices, sameSchema,
+  formatRenameFlags, columnRenameDecl, tableRenameDecls, renameConditionText, renameShapeNote, describeRenameChoices, sameSchema,
 } from "./diff/rename-suggestions.js";
 export type { ColumnRenameSuggestion, TableRenameSuggestion, ModelNames } from "./diff/rename-suggestions.js";
 

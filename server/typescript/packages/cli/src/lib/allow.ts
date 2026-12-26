@@ -4,8 +4,8 @@
 
 import {
   allowOptionFor, columnRenameChoices, columnRenameDecl, describeRenameChoices, describeSqlType, formatRenameFlags,
-  isViewRecreateOnly, renameShapeNote, suggestColumnRenames, suggestTableRenames, tableRenameChoices,
-  tableRenameDecls, viewsNamingRenamedColumns,
+  isViewRecreateOnly, renameConditionText, renameShapeNote, suggestColumnRenames, suggestTableRenames,
+  tableRenameChoices, tableRenameDecls, viewsNamingRenamedColumns,
 } from "@metaobjectsdev/migrate-ts/offline";
 import type { AllowOptions, Change, ModelNames, RenameChoices, ViewChangeReason } from "@metaobjectsdev/migrate-ts/offline";
 import type { AmbiguousEntry, BlockedEntry } from "./output.js";
@@ -243,10 +243,12 @@ export function blockedEntriesFor(
         if (!choices?.dropped.includes(c.column)) return entry;
         return { ...entry, renameChoices: columnChoicesText(c.table, c.schema, choices) };
       }
+      const decl = columnRenameDecl(r);
       const note = renameShapeNote(r.table, [r]);
       return {
         ...entry,
-        renameFlag: formatRenameFlags([columnRenameDecl(r)]),
+        renameFlag: formatRenameFlags([decl]),
+        renameCondition: renameConditionText([decl]),
         renameTo: `${r.table}.${r.to}`,
         ...(note !== undefined ? { renameNote: `(${note})` } : {}),
       };
@@ -258,10 +260,12 @@ export function blockedEntriesFor(
         if (!choices?.dropped.includes(c.table)) return entry;
         return { ...entry, renameChoices: tableChoicesText(c.schema, choices) };
       }
+      const decls = tableRenameDecls(r);
       const note = tableRenameNote(r.to, r.schema, r.columnRenames, r.unpairedColumns);
       return {
         ...entry,
-        renameFlag: formatRenameFlags(tableRenameDecls(r)),
+        renameFlag: formatRenameFlags(decls),
+        renameCondition: renameConditionText(decls),
         renameTo: r.to,
         ...(note !== undefined ? { renameNote: note } : {}),
       };
@@ -286,9 +290,11 @@ export function blockedHintLines(e: BlockedEntry): string[] {
   const other = table
     ? `table ${e.renameTo ?? "a table"} is created`
     : `${e.renameTo ?? "a column"} is added in the same table`;
+  const cond = e.renameCondition ?? (e.renameTo !== undefined ? `if ${e.description} became ${e.renameTo}` : "if this was a rename");
+  const leadCond = `${cond[0]!.toUpperCase()}${cond.slice(1)}`;
   const note = e.renameNote !== undefined ? ` ${e.renameNote}` : "";
   return [
-    `${subject} is dropped and ${other}. If this was a rename, keep its data: re-run with ${e.renameFlag}${note}`,
+    `${subject} is dropped and ${other}. ${leadCond}, re-run with ${e.renameFlag}${note}`,
     deletes,
   ];
 }
@@ -304,11 +310,12 @@ export function ambiguousHintLines(a: AmbiguousEntry): string[] {
   const note = a.renameNote !== undefined ? ` ${a.renameNote}` : "";
   const dropAllow = a.dropAllowFlag ?? (a.kind === "possible-table-rename" ? "drop-table" : "drop-column");
   const orOnAmbiguous = a.allowOnAmbiguousRename === false ? "" : " (or --on-ambiguous rename)";
+  const cond = a.renameCondition ?? "if this was a rename";
   return [
     `${a.kind}  ${a.description}`,
     a.renameChoices !== undefined
       ? `  ${a.renameChoices}`
-      : `  if this was a rename: re-run with ${a.renameFlag}${orOnAmbiguous}${note}`,
+      : `  ${cond}: re-run with ${a.renameFlag}${orOnAmbiguous}${note}`,
     `  drop and add (deletes data): --on-ambiguous drop-add --allow ${dropAllow}`,
   ];
 }

@@ -40,6 +40,7 @@ function model(originColumn: string, carrierRequired: boolean, tableName = TABLE
             { "field.int": { name: "id" } },
             { "field.string": { name: "origin", "@column": originColumn } },
             { "field.string": { name: "carrier", "@required": carrierRequired } },
+            { "field.string": { name: "mode" } },
             { "identity.primary": { name: "pk", "@fields": ["id"] } },
           ],
         },

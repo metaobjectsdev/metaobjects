@@ -123,7 +123,7 @@ describe("meta migrate — a pairable drop+add recommends the declared rename fi
   });
 });
 
-const MODEL = (entity: string, table: string, col: string) => ({
+const MODEL = (entity: string, table: string, col: string, extraCols: string[] = []) => ({
   "metadata.root": {
     package: "acme::crm",
     children: [{
@@ -132,6 +132,7 @@ const MODEL = (entity: string, table: string, col: string) => ({
         children: [
           { "field.long": { name: "id" } },
           { "field.string": { name: col, "@required": true, "@maxLength": 200 } },
+          ...extraCols.map((name) => ({ "field.string": { name, "@required": true, "@maxLength": 200 } })),
           { "source.rdb": { name: "src", "@table": table } },
           { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
         ],
@@ -140,8 +141,8 @@ const MODEL = (entity: string, table: string, col: string) => ({
   },
 });
 
-async function writeModel(root: string, entity: string, table: string, col: string): Promise<void> {
-  await writeFile(join(root, "metaobjects", "meta.crm.json"), JSON.stringify(MODEL(entity, table, col)), "utf8");
+async function writeModel(root: string, entity: string, table: string, col: string, extraCols: string[] = []): Promise<void> {
+  await writeFile(join(root, "metaobjects", "meta.crm.json"), JSON.stringify(MODEL(entity, table, col, extraCols)), "utf8");
 }
 
 describe("meta migrate — table+column rename, field/object name refusal, and ambiguous output", () => {
@@ -149,9 +150,9 @@ describe("meta migrate — table+column rename, field/object name refusal, and a
     const root = await mkdtemp(join(tmpdir(), "mts-table-col-rename-"));
     dirs.push(root);
     await mkdir(join(root, "metaobjects"), { recursive: true });
-    await writeModel(root, "Customer", "customers", "email");
+    await writeModel(root, "Customer", "customers", "email", ["fullName", "phone"]);
     expect(await runBaseline({ ...cfg, dryRun: false, fromDb: false } as never, root)).toBe(0);
-    await writeModel(root, "Client", "clients", "contactEmail");
+    await writeModel(root, "Client", "clients", "contactEmail", ["fullName", "phone"]);
 
     const { code, err } = await captureStderr(() => runOfflineGenerate(cfg as never, root));
     expect(code).toBe(1);
@@ -160,6 +161,8 @@ describe("meta migrate — table+column rename, field/object name refusal, and a
     const dropAt = err.indexOf("--allow drop-table");
     expect(renameAt).toBeGreaterThanOrEqual(0);
     expect(dropAt).toBeGreaterThan(renameAt);
+    expect(err).toContain("If customers became clients and email became contact_email");
+    expect(err).not.toContain("keep its data");
     expect(err).toMatch(/--allow drop-table[^\n]*(DELETES|deletes)[^\n]*data/);
   });
 
@@ -170,6 +173,8 @@ describe("meta migrate — table+column rename, field/object name refusal, and a
       columns: [
         { name: "id", sqlType: { kind: "integer", bits: 64 }, nullable: false },
         { name: "email", sqlType: { kind: "text" }, nullable: false },
+        { name: "full_name", sqlType: { kind: "text" }, nullable: false },
+        { name: "phone", sqlType: { kind: "text" }, nullable: false },
       ],
       indexes: [], foreignKeys: [], primaryKey: ["id"], checks: [],
     };
@@ -179,6 +184,8 @@ describe("meta migrate — table+column rename, field/object name refusal, and a
       columns: [
         { name: "id", sqlType: { kind: "integer", bits: 64 }, nullable: false },
         { name: "contact_email", sqlType: { kind: "text" }, nullable: false },
+        { name: "full_name", sqlType: { kind: "text" }, nullable: false },
+        { name: "phone", sqlType: { kind: "text" }, nullable: false },
       ],
     };
     const changes: Change[] = [
@@ -193,8 +200,12 @@ describe("meta migrate — table+column rename, field/object name refusal, and a
       blocked, ambiguous: [], writtenPaths: [], dryRun: false,
     };
     const out = formatMigrateResult(res, { isTTY: false });
+    expect(out).toContain("If customers became clients and email became contact_email");
+    expect(out).not.toContain("keep its data");
     expect(out.indexOf(blocked[0]!.renameFlag!)).toBeLessThan(out.indexOf("--allow drop-table"));
     const { help } = migrateResultToData(res);
+    expect(help[0]).toContain("if customers became clients and email became contact_email");
+    expect(help[0]).not.toContain("keep its data");
     expect(help[0]).toContain(blocked[0]!.renameFlag!);
     expect(help[0]).toMatch(/--allow drop-table[^;]*(DELETES|deletes) the table/);
   });
@@ -251,6 +262,29 @@ describe("meta migrate — table+column rename, field/object name refusal, and a
     expect(err).toContain("column contact_email");
     expect(err).toContain("table public.customers");
     expect(err).toContain("--rename-column customers.email=contact_email");
+  });
+
+  test("multiple rename flags refusal tells the caller to keep other flags and drop duplicates", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mts-multi-flag-"));
+    dirs.push(root);
+    await mkdir(join(root, "metaobjects"), { recursive: true });
+    await writeModel(root, "Customer", "customers", "email", ["fullName", "phone"]);
+    expect(await runBaseline({ ...cfg, dryRun: false, fromDb: false } as never, root)).toBe(0);
+    await writeModel(root, "Client", "clients", "contactEmail", ["fullName", "phone"]);
+
+    const { code, err } = await captureStderr(() =>
+      runOfflineGenerate({
+        ...cfg,
+        renames: [
+          { kind: "table", from: "customers", to: "clients" },
+          { kind: "column", table: "customers", from: "email", to: "contact_email" },
+        ],
+      } as never, root),
+    );
+    expect(code).toBe(1);
+    expect(err).toContain("--rename-column clients.email=contact_email");
+    expect(err).toContain("keep your other rename flags");
+    expect(err).toContain("dropping any other flag that the printed command already contains");
   });
 });
 
@@ -317,20 +351,70 @@ describe("meta migrate — no guessed rename command", () => {
     expect(err).not.toContain("customers=audit_log");
   });
 
+  test("unrelated audit_log(id, message) to invoices(id, total) prints no rename command (offline and blocked hints)", async () => {
+    const err = await offlineRefusal(
+      [entityOf("AuditLog", "audit_log", [{ name: "message" }])],
+      [entityOf("Invoice", "invoices", [{ name: "total" }])],
+    );
+    expect(err).not.toContain("--rename-table audit_log=invoices");
+    expect(err).not.toContain("--rename-column invoices.message=total");
+    expect(err).toContain("Dropped tables: audit_log. Added tables: invoices (object acme::crm::Invoice).");
+    expect(err).toContain("--rename-table <old>=<new>");
+    expect(err).toContain("you must choose");
+
+    const column = (name: string) => ({ name, sqlType: { kind: "text" as const }, nullable: false });
+    const table = (name: string, columns: ReturnType<typeof column>[]): TableDescriptor =>
+      ({ name, columns, indexes: [], foreignKeys: [], primaryKey: ["id"], checks: [] });
+    const changes: Change[] = [
+      { kind: "create-table", table: table("invoices", [column("id"), column("total")]), status: { state: "allowed" } },
+      {
+        kind: "drop-table", table: "audit_log",
+        restore: table("audit_log", [column("id"), column("message")]),
+        status: { state: "blocked", blockedReason: "destructive" },
+      },
+    ];
+    const blocked = blockedEntriesFor([changes[1]!], changes);
+    expect(blocked[0]!.renameFlag).toBeUndefined();
+    expect(blocked[0]!.renameChoices).toContain("Dropped tables: audit_log. Added tables: invoices.");
+    expect(blocked[0]!.renameChoices).toContain("--rename-table <old>=<new>");
+
+    const res: MigrateResultShape = {
+      dialect: "sqlite", displayUrl: "file:x.db", changeCounts: { "create-table": 1, "drop-table": 1 },
+      blocked, ambiguous: [], writtenPaths: [], dryRun: false,
+    };
+    const out = formatMigrateResult(res, { isTTY: false });
+    expect(out).not.toContain("--rename-table audit_log=invoices");
+    expect(out).toContain("--rename-table <old>=<new>");
+    const { help } = migrateResultToData(res);
+    expect(help[0]).not.toContain("--rename-table audit_log=invoices");
+    expect(help[0]).toContain("--rename-table <old>=<new>");
+  });
+
   test("blocked drop-table hint pairs no columns of mixed nullability", () => {
     const column = (name: string, nullable: boolean) => ({ name, sqlType: { kind: "text" as const }, nullable });
     const table = (name: string, columns: ReturnType<typeof column>[]): TableDescriptor =>
       ({ name, columns, indexes: [], foreignKeys: [], primaryKey: ["id"], checks: [] });
     const changes: Change[] = [
-      { kind: "create-table", table: table("clients", [column("id", false), column("website", true), column("contact_email", false)]), status: { state: "allowed" } },
+      {
+        kind: "create-table",
+        table: table("clients", [
+          column("id", false), column("a", false), column("b", false), column("c", false),
+          column("website", true), column("contact_email", false),
+        ]),
+        status: { state: "allowed" },
+      },
       {
         kind: "drop-table", table: "customers",
-        restore: table("customers", [column("id", false), column("email", false), column("fax", true)]),
+        restore: table("customers", [
+          column("id", false), column("a", false), column("b", false), column("c", false),
+          column("email", false), column("fax", true),
+        ]),
         status: { state: "blocked", blockedReason: "destructive" },
       },
     ];
     const [entry] = blockedEntriesFor([changes[1]!], changes);
     expect(entry!.renameFlag).toBe("--rename-table customers=clients");
+    expect(entry!.renameCondition).toBe("if customers became clients");
     expect(entry!.renameNote).toContain("Dropped columns: email, fax. Added columns: website, contact_email.");
   });
 });

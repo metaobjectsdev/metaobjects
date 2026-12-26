@@ -4,6 +4,7 @@ import {
   columnRenameChoices,
   columnRenameDecl,
   describeRenameChoices,
+  renameConditionText,
   renameShapeNote,
   suggestColumnRenames,
   suggestTableRenames,
@@ -182,22 +183,26 @@ function declLiteral(r: DeclaredRename): string {
 }
 
 function renameHint(c: Extract<Change, { kind: "drop-column" }>, r: ColumnRenameSuggestion): string {
+  const decl = columnRenameDecl(r);
   const note = renameShapeNote(r.table, [r]);
-  return `drop-column on ${changeLocator(c)}: if it was renamed to ${r.table}.${r.to}, keep its data by `
-    + `declaring renames: [${declLiteral(columnRenameDecl(r))}]${note !== undefined ? ` (${note})` : ""}; `
+  return `drop-column on ${changeLocator(c)}: ${renameConditionText([decl])}, declare `
+    + `renames: [${declLiteral(decl)}]${note !== undefined ? ` (${note})` : ""}; `
     + `pass allow.dropColumn only to DELETE the column and its data`;
 }
 
 function tableRenameHint(c: Extract<Change, { kind: "drop-table" }>, r: TableRenameSuggestion): string {
+  const decls = tableRenameDecls(r);
   const note = renameShapeNote(r.to, r.columnRenames);
   const choices = r.unpairedColumns !== undefined
     ? ` ${describeRenameChoices("column", r.unpairedColumns, `Declare ${declLiteral({
       kind: "column", table: r.to, ...(r.schema !== undefined ? { schema: r.schema } : {}), from: "<old>", to: "<new>",
     })} for each renamed column`)}`
     : "";
-  return `drop-table on ${changeLocator(c)}: if it was renamed to ${r.to}, keep its data by `
-    + `declaring renames: [${tableRenameDecls(r).map(declLiteral).join(", ")}]${note !== undefined ? ` (${note})` : ""};`
-    + `${choices} pass allow.dropTable only to DELETE the table and its data`;
+  const head = `drop-table on ${changeLocator(c)}: ${renameConditionText(decls)}, declare `
+    + `renames: [${decls.map(declLiteral).join(", ")}]${note !== undefined ? ` (${note})` : ""}`;
+  return choices.length > 0
+    ? `${head}.${choices} Pass allow.dropTable only to DELETE the table and its data`
+    : `${head}; pass allow.dropTable only to DELETE the table and its data`;
 }
 
 /** The hint for a drop that may be a rename, where the author has to choose the pair. */

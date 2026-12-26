@@ -15,7 +15,7 @@ export { snapshotPath, readSnapshot } from "./snapshot/store.js";
 export { allowOptionFor, isUnknownSchemaConventionsError } from "./errors.js";
 export {
   suggestColumnRenames, suggestTableRenames, columnRenameChoices, tableRenameChoices,
-  formatRenameFlags, columnRenameDecl, tableRenameDecls, renameShapeNote, describeRenameChoices, sameSchema,
+  formatRenameFlags, columnRenameDecl, tableRenameDecls, renameConditionText, renameShapeNote, describeRenameChoices, sameSchema,
   type ColumnRenameSuggestion, type TableRenameSuggestion, type ModelNames,
 } from "./diff/rename-suggestions.js";
 export { describeSqlType } from "./sql-type.js";

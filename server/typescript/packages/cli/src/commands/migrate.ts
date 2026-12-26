@@ -46,6 +46,7 @@ import {
   writeSnapshot,
   qualifiedDbName,
   formatRenameFlags,
+  renameConditionText,
   renameShapeNote,
   renderD1,
   writeMigrationD1,
@@ -453,8 +454,21 @@ const DECLARED_RENAME_HINT =
 
 function declaredRenameHint(suggestedFlag: string | undefined): string {
   return suggestedFlag !== undefined
-    ? `Replace the failing rename flag with ${suggestedFlag} and keep your other rename flags`
+    ? `Replace the failing rename flag with ${suggestedFlag} and keep your other rename flags (dropping any other flag that the printed command already contains)`
     : DECLARED_RENAME_HINT;
+}
+
+function refuseDeclaredRenameError(
+  err: Error & { suggestedFlag?: string },
+  renameCount: number,
+  fmt: OutputFormat,
+): number {
+  const hint = declaredRenameHint(err.suggestedFlag);
+  const rc = refuseEngineError(err, hint, fmt);
+  if (fmt === "text" && err.suggestedFlag !== undefined && renameCount > 1) {
+    log.error(`migrate: ${hint}`);
+  }
+  return rc;
 }
 
 /** Print the diff's advice that is not drift (`schemaAdvisoryLines`), one warning each. */
@@ -632,13 +646,15 @@ function ambiguousToEntries(amb: AmbiguousChange[]): AmbiguousEntry[] {
           renameChoices: columnChoicesText(a.table, a.schema, a.choices),
         };
       }
+      const decl = { kind: "column" as const, table: a.table, ...schema, from: a.from.name, to: a.to.name };
       const note = renameShapeNote(a.table, [
         { from: a.from.name, to: a.to.name, ...(a.shapeChange !== undefined ? { shapeChange: a.shapeChange } : {}) },
       ]);
       return {
         ...entry,
         description: `${qualifiedTable}.${a.from.name} → ${qualifiedTable}.${a.to.name}${modelSuffix}`,
-        renameFlag: formatRenameFlags([{ kind: "column", table: a.table, ...schema, from: a.from.name, to: a.to.name }]),
+        renameFlag: formatRenameFlags([decl]),
+        renameCondition: renameConditionText([decl]),
         ...(note !== undefined ? { renameNote: `(${note})` } : {}),
       };
     }
@@ -658,14 +674,16 @@ function ambiguousToEntries(amb: AmbiguousChange[]): AmbiguousEntry[] {
       ? `; columns: ${colRenames.map((cr) => `${cr.from} → ${cr.to}${cr.modelName !== undefined ? ` (field ${cr.modelName})` : ""}`).join(", ")}`
       : "";
     const note = tableRenameNote(a.to.name, a.schema, colRenames, a.unpairedColumns);
+    const decls = [
+      { kind: "table" as const, ...schema, from: a.from.name, to: a.to.name },
+      ...colRenames.filter((cr) => cr.shapeChange === undefined).map((cr) =>
+        ({ kind: "column" as const, table: a.to.name, ...schema, from: cr.from, to: cr.to })),
+    ];
     return {
       ...entry,
       description: `${qualifiedFrom} → ${qualifiedTo}${modelSuffix}${colSuffix}`,
-      renameFlag: formatRenameFlags([
-        { kind: "table", ...schema, from: a.from.name, to: a.to.name },
-        ...colRenames.filter((cr) => cr.shapeChange === undefined).map((cr) =>
-          ({ kind: "column" as const, table: a.to.name, ...schema, from: cr.from, to: cr.to })),
-      ]),
+      renameFlag: formatRenameFlags(decls),
+      renameCondition: renameConditionText(decls),
       ...(colRenames.length > 0 || a.unpairedColumns !== undefined ? { allowOnAmbiguousRename: false } : {}),
       ...(note !== undefined ? { renameNote: note } : {}),
     };
@@ -1077,8 +1095,7 @@ export async function migrateCommand(
       }
       if (isDeclaredRenameError(err)) {
         await kysely.close();
-        const hint = declaredRenameHint(err.suggestedFlag);
-        return refuseEngineError(err, hint, fmt);
+        return refuseDeclaredRenameError(err, config.renames.length, fmt);
       }
       // diff() throws when onAmbiguous returns "abort" — surface as exit 1
       // with the collected ambiguity list.
@@ -2177,8 +2194,7 @@ export async function runOfflineGenerate(
     // #258 — a primary-key move has no expressible migration; refuse loudly.
     if (isPrimaryKeyChangeError(err)) return refuseEngineError(err, PK_CHANGE_HINT, fmt);
     if (isDeclaredRenameError(err)) {
-      const hint = declaredRenameHint(err.suggestedFlag);
-      return refuseEngineError(err, hint, fmt);
+      return refuseDeclaredRenameError(err, config.renames.length, fmt);
     }
     if (describeError(err).includes("aborted by onAmbiguous")) {
       const entries = ambiguousToEntries(collectedAmbiguous);
@@ -2496,8 +2512,7 @@ async function runD1Migrate(
     // #258 — a primary-key move has no expressible migration; refuse loudly.
     if (isPrimaryKeyChangeError(err)) return refuseEngineError(err, PK_CHANGE_HINT, fmt);
     if (isDeclaredRenameError(err)) {
-      const hint = declaredRenameHint(err.suggestedFlag);
-      return refuseEngineError(err, hint, fmt);
+      return refuseDeclaredRenameError(err, config.renames.length, fmt);
     }
     if (describeError(err).includes("aborted by onAmbiguous")) {
       const entries = ambiguousToEntries(collectedAmbiguous);
