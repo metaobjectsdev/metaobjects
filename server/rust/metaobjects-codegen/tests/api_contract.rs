@@ -1177,6 +1177,236 @@ pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
 }
 
 #[test]
+fn the_generated_transport_handles_composite_identity_format_field_and_marker_types() {
+    // Proves F13 (wrong typed value in Rust's own marker -> 400 pagination.invalid_value),
+    // F15 (entity with @filterable field named `format` serves ?format=csv & ?filter[format]=pdf),
+    // and F16 (entity with composite primary identity pages with withNext/after + tie-break).
+    let meta_text = r#"{
+  "metadata.root": {
+    "package": "acme::catalog",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Asset",
+          "children": [
+            { "source.rdb": { "@table": "assets" } },
+            { "field.long": { "name": "id", "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "format", "@filterable": true, "@sortable": true } },
+            { "field.int": { "name": "size", "@filterable": true, "@sortable": true } },
+            {
+              "field.enum": {
+                "name": "kind",
+                "@values": ["doc", "img", "vid"],
+                "@intValueMap": { "doc": 1, "img": 2, "vid": 3 },
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            { "identity.primary": { "name": "pk", "@fields": "id" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "LineItem",
+          "children": [
+            { "source.rdb": { "@table": "line_items" } },
+            { "field.string": { "name": "orderCode", "@filterable": true, "@sortable": true } },
+            { "field.int": { "name": "seq", "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "tier", "@filterable": true, "@sortable": true } },
+            { "identity.primary": { "name": "pk", "@fields": ["orderCode", "seq"] } }
+          ]
+        }
+      }
+    ]
+  }
+}"#;
+    let config_text = std::fs::read_to_string(corpus_dir().join(ROOT_CONFIG)).unwrap();
+    let gen_list = common::crate_generator_list();
+    let project = Scratch::project(
+        "api-list-14-edge",
+        &[
+            ("metaobjects/meta.json", meta_text),
+            (ROOT_CONFIG, &config_text),
+            (GENERATOR_LIST_FILE, &gen_list),
+        ],
+    );
+    generate_all(&project, &[]);
+    let c = Corpus {
+        tag: "list-14-edge",
+        dir: "",
+        config: Some(ROOT_CONFIG),
+        scenarios: "",
+        schema: r#"CREATE TABLE "assets" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "format" TEXT NOT NULL,
+    "size" INTEGER NOT NULL,
+    "kind" INTEGER NOT NULL
+);
+CREATE TABLE "line_items" (
+    "orderCode" TEXT NOT NULL,
+    "seq" INTEGER NOT NULL,
+    "tier" TEXT NOT NULL,
+    PRIMARY KEY ("orderCode", "seq")
+);
+"#,
+        module: r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("assets", &acme_catalog_store::asset::TABLE),
+    ("line_items", &acme_catalog_store::line_item::TABLE),
+];
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_catalog_http::router_with_export_max_rows(
+        acme_catalog_service::CatalogService::<_, ()>::new(pool),
+        (),
+        60,
+    )
+}
+"#,
+        crates: &[
+            "acme_catalog_store",
+            "acme_catalog_service",
+            "acme_catalog_http",
+        ],
+    };
+    let deps = probe_dependencies(&c);
+    let ws = generated_workspace("api-list-14-edge-ws", &project, Some((&deps, PROBE_MAIN)));
+    let package = "probe_list_14_edge";
+    ws.write(
+        "probe/Cargo.toml",
+        &format!(
+            "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\n{deps}"
+        ),
+    );
+    ws.write(
+        "probe/src/corpus.rs",
+        &format!("#![allow(dead_code, unused_imports)]\n{}", c.module),
+    );
+    ws.write("probe/schema.sql", c.schema);
+    ws.write(
+        "probe/seed.json",
+        r#"{
+  "assets": [
+    { "id": 1, "format": "pdf", "size": 100, "kind": "doc" },
+    { "id": 2, "format": "png", "size": 200, "kind": "img" }
+  ],
+  "line_items": [
+    { "orderCode": "B", "seq": 1, "tier": "gold" },
+    { "orderCode": "A", "seq": 2, "tier": "gold" },
+    { "orderCode": "A", "seq": 1, "tier": "gold" },
+    { "orderCode": "A", "seq": 3, "tier": "silver" }
+  ]
+}"#,
+    );
+    assert_formatted(&ws);
+    assert_builds(&ws, "list-14 edge cases");
+    let built = cargo(ws.path(), &["build", "-q", "-p", package]);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    assert_pinned(&ws);
+    let binary = target_dir().join("debug").join(package);
+
+    // Rust's own marker format with wrong int and wrong enum values:
+    // {"s":[["size","asc"],["id","asc"]],"v":["not-an-int",1]}
+    let bad_int_marker =
+        "eyJzIjpbWyJzaXplIiwiYXNjIl0sWyJpZCIsImFzYyJdXSwidiI6WyJub3QtYW4taW50IiwxXX0";
+    // {"s":[["kind","asc"],["id","asc"]],"v":["bogus",1]}
+    let bad_enum_marker = "eyJzIjpbWyJraW5kIiwiYXNjIl0sWyJpZCIsImFzYyJdXSwidiI6WyJib2d1cyIsMV19";
+
+    let scenario: Value = serde_json::json!({
+        "name": "rust-list-14-edge",
+        "requests": [
+            {
+                "id": "f15-csv",
+                "method": "GET",
+                "path": "/api/assets?format=csv",
+                "expect": {
+                    "status": 200,
+                    "body": { "text": "id,format,size,kind\r\n1,pdf,100,doc\r\n2,png,200,img\r\n" }
+                }
+            },
+            {
+                "id": "f15-filter-format",
+                "method": "GET",
+                "path": "/api/assets?filter[format]=pdf",
+                "expect": {
+                    "status": 200,
+                    "body": { "ids": [1] }
+                }
+            },
+            {
+                "id": "f13-bad-int-marker",
+                "method": "GET",
+                "path": format!("/api/assets?sort=size:asc&after={bad_int_marker}"),
+                "expect": {
+                    "status": 400,
+                    "body": { "error": "pagination.invalid_value", "param": "after" }
+                }
+            },
+            {
+                "id": "f13-bad-enum-marker",
+                "method": "GET",
+                "path": format!("/api/assets?sort=kind:asc&after={bad_enum_marker}"),
+                "expect": {
+                    "status": 400,
+                    "body": { "error": "pagination.invalid_value", "param": "after" }
+                }
+            },
+            {
+                "id": "f16-tie-break-order",
+                "method": "GET",
+                "path": "/api/line_items?sort=tier:asc&format=csv",
+                "expect": {
+                    "status": 200,
+                    "body": { "text": "orderCode,seq,tier\r\nA,1,gold\r\nA,2,gold\r\nB,1,gold\r\nA,3,silver\r\n" }
+                }
+            },
+            {
+                "id": "f16-page1",
+                "method": "GET",
+                "path": "/api/line_items?sort=tier:asc&limit=2&withNext=1",
+                "capture": { "next": "m1" },
+                "expect": {
+                    "status": 200,
+                    "body": {
+                        "envelope": true,
+                        "rowsLength": 2,
+                        "nextIsString": true
+                    }
+                }
+            },
+            {
+                "id": "f16-page2",
+                "method": "GET",
+                "path": "/api/line_items?sort=tier:asc&limit=2&after={{m1}}",
+                "expect": {
+                    "status": 200,
+                    "body": {
+                        "equals": {
+                            "rows": [
+                                { "orderCode": "B", "seq": 1, "tier": "gold" },
+                                { "orderCode": "A", "seq": 3, "tier": "silver" }
+                            ],
+                            "next": null
+                        }
+                    }
+                }
+            }
+        ]
+    });
+    let faults = run_scenario(&binary, "rust-list-14-edge", &scenario);
+    assert!(
+        faults.is_empty(),
+        "rust-list-14-edge:\n{}",
+        faults.join("\n")
+    );
+}
+
+#[test]
 fn every_sub_corpus_is_run_or_ledgered() {
     // By scenario directory: `declared-sort` runs its own scenarios over the root model.
     let mut run: Vec<String> = corpora()

@@ -517,9 +517,7 @@ fn marker_value_fits(column: &meta_store::Column, value: &Value) -> bool {
         _ if value.is_null() => true,
         Kind::Text if column.stored_as == Some("uuid") => text(validation::is_uuid),
         Kind::Text | Kind::Json => value.is_string(),
-        Kind::Int | Kind::Long => {
-            value.is_i64() || text(|s| s.parse::<i64>().is_ok())
-        }
+        Kind::Int | Kind::Long => value.is_i64() || text(|s| s.parse::<i64>().is_ok()),
         Kind::Double | Kind::Float => value.is_number(),
         Kind::Bool => value.is_boolean(),
         Kind::Decimal => value.is_number() || text(|s| wire::Decimal::parse(s).is_ok()),
@@ -528,9 +526,9 @@ fn marker_value_fits(column: &meta_store::Column, value: &Value) -> bool {
         Kind::Time => text(validation::is_time),
         Kind::Timestamp | Kind::TimestampTz => text(validation::is_timestamp),
         Kind::Uuid => text(validation::is_uuid),
-        Kind::Inet => text(|s| {
-            s.split('/').next().is_some_and(|a| a.parse::<std::net::IpAddr>().is_ok())
-        }),
+        Kind::Inet => {
+            text(|s| s.split('/').next().is_some_and(|a| a.parse::<std::net::IpAddr>().is_ok()))
+        }
         Kind::StringEnum(map) => value.as_str().is_some_and(|s| map.iter().any(|(m, _)| *m == s)),
         Kind::IntEnum(map) => value.as_str().is_some_and(|s| map.iter().any(|(m, _)| *m == s)),
     }
@@ -577,7 +575,8 @@ where
     let limit = page_limit(q.limit, default_limit, Some(max_limit))?;
     if let Some(ref token) = opts.after {
         let values = decode_marker(token, &q.sort, table.identity, non_null)?;
-        for (key, value) in meta_store::effective_sort(&q.sort, table.identity).iter().zip(&values) {
+        for (key, value) in meta_store::effective_sort(&q.sort, table.identity).iter().zip(&values)
+        {
             if !marker_value_fits(table.reader().column(&key.field)?, value) {
                 return Err(ServiceError::BadMarker(token.clone()));
             }
@@ -592,8 +591,11 @@ where
         rows.truncate(limit as usize);
     }
     let next = if opts.with_next || opts.after.is_some() {
-        let marker =
-            if has_more { rows.last().map(|r| encode_marker(r, &q.sort, table.identity)) } else { None };
+        let marker = if has_more {
+            rows.last().map(|r| encode_marker(r, &q.sort, table.identity))
+        } else {
+            None
+        };
         Some(marker)
     } else {
         None
