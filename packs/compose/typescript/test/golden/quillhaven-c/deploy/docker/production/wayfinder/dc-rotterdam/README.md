@@ -19,6 +19,15 @@ By hand, each app runs the image its tag names at that moment, and `RELEASE_VERS
 
 Run a job with `docker compose run --rm <job>`.
 
+## Volumes
+
+| App | Volume | Path in the container | Access |
+|---|---|---|---|
+| `nightly-solve` | `wayfinder-road-graph` | `/mnt/road-graph` | read and write |
+
+Docker gives a new volume to the owner the path has in the image, and to root when the image has no such directory.
+An image that runs as another user therefore has to create the path, owned by that user, or it cannot write.
+
 ## What runs, and from which commit
 
 - `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image and labels it with its commit, version, commit time and model.

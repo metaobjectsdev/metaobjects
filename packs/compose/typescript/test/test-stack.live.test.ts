@@ -8,7 +8,7 @@
 //   2. each role does what its grants allow and gets the product's permission error for the rest, in
 //      PostgreSQL and in Valkey, for every role and grant of the model (stack-model.json);
 //   3. the export job, a hand-written body in the generated service, refreshes that view and reads it;
-//   4. a volume is memory, shared while a container has it, and gone with the stack;
+//   4. a volume is memory, written by one app and only read by another, and gone with the stack;
 //   5. provision.sh run again succeeds and changes nothing.
 //
 // NOT PROVED HERE, nor anywhere in the `estate` lane, because no generator starts them yet: object
@@ -17,7 +17,7 @@
 // doctor is not run either: it is a later piece of work.
 //
 // The generated files run unedited; only variables are given, each password made for the run, and the
-// volume check adds a file of its own that mounts the volume. An app's image is a stand-in.
+// volume check adds a file of its own that gives the apps with a volume an image. An app's image is a stand-in.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -125,8 +125,7 @@ describe("each compose.test.yaml starts, behaves as the model says and goes away
       }
       for (const cache of model.caches) cacheGrants(stack, cache);
       provisionAgain(stack);
-      const app = Object.keys(services).find((s) => !servers.includes(s) && services[s]!.profiles === undefined);
-      const files = testVolumes(stack, app!, STAND_IN_IMAGE);
+      const files = testVolumes(stack, STAND_IN_IMAGE);
 
       run("docker", ["compose", "down", "-v"], { env: { COMPOSE_FILE: files.join(":") } });
       expect(leftovers(stack)).toEqual([]);
