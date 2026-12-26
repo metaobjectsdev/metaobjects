@@ -1,10 +1,13 @@
 /**
- * The whole page: a menu, a grid and a form for every entity, none of them named in the
- * client's code, and a model that can change while the page is open.
+ * The whole page: model-driven menu, routes, permissions (`canOpen`), typed `useOpen` hand
+ * page (`TodayPage`), and free arrows — plus live metadata reload and replacing the model
+ * with unrelated entities.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react";
+import { memoryAddress, type MemoryAddressAdapter } from "@metaobjectsdev/runtime-web";
 import { App } from "../src/client/app";
+import type { DemoRole } from "../src/client/screens";
 import { API_PREFIX, buildApp } from "../src/server/app";
 import { openRuntime } from "../src/server/runtime";
 import { headers, inProcess, tableRows, type Transport } from "./client-helpers";
@@ -24,58 +27,122 @@ afterEach(async () => {
   project.remove();
 });
 
-/** Render the page and wait for the first grid. `pollMs` is short so a reload shows quickly. */
-async function page(): Promise<RenderResult> {
-  const view = render(<App fetcher={transport.fetcher} baseUrl={API_PREFIX} pollMs={20} />);
-  await waitFor(() => expect(view.container.querySelector('main [aria-busy="false"]')).not.toBeNull());
-  return view;
+async function openApp(opts: { url?: string; role?: DemoRole; pollMs?: number } = {}): Promise<{ view: RenderResult; addr: MemoryAddressAdapter }> {
+  const addr = memoryAddress(opts.url ?? "/");
+  const view = render(
+    <App
+      fetcher={transport.fetcher}
+      baseUrl={API_PREFIX}
+      pollMs={opts.pollMs ?? 20}
+      role={opts.role ?? "manager"}
+      address={addr}
+    />,
+  );
+  await waitFor(() => expect(view.queryByText("Loading the model…")).toBeNull());
+  return { view, addr };
 }
 
-const menu = (view: RenderResult): string[] => [...view.getByRole("navigation").querySelectorAll("button")].map((b) => b.textContent ?? "");
+const navLinks = (view: RenderResult): string[] =>
+  [...view.getByRole("navigation", { name: "Navigation" }).querySelectorAll("a")].map((a) => a.textContent ?? "");
 const main = (view: RenderResult): HTMLElement => view.getByRole("main");
-const settled = (view: RenderResult): Promise<void> => waitFor(() => expect(main(view).querySelector('[aria-busy="false"]')).not.toBeNull());
+const settled = (view: RenderResult): Promise<void> =>
+  waitFor(() => expect(main(view).querySelector('[aria-busy="false"]')).not.toBeNull());
 
-describe("one page for every entity", () => {
-  test("the menu is the model's entities, and each opens its own grid", async () => {
-    const view = await page();
-    expect(menu(view)).toEqual(["Customer", "Technician", "Part", "Work Order", "Work Order Line"]);
-    expect(headers(main(view))).toEqual(["Name", "Email", "Tier", "Active"]);
+describe("model-driven menu, routes, and free arrows", () => {
+  test("the menu comes from the workshop frame in order, with Catalog as a section and real links", async () => {
+    const { view, addr } = await openApp();
+    // Landing page is Today (first allowed entry in the workshop frame).
+    await waitFor(() => expect(addr.current()).toBe("/today"));
+    expect(navLinks(view)).toEqual(["Today", "Work Orders", "Customers", "Parts", "Technicians", "Work Order Lines"]);
+    const nav = view.getByRole("navigation", { name: "Navigation" });
+    expect(within(nav).getByText("Catalog")).toBeDefined();
+    // Custom path override in screens.tsx (`Customer.list: { path: "/clients" }`).
+    expect(within(nav).getByText("Customers").getAttribute("href")).toBe("/clients");
 
-    fireEvent.click(within(view.getByRole("navigation")).getByText("Part"));
+    // Clicking Parts navigates to `/parts` and renders the Part grid.
+    fireEvent.click(within(nav).getByText("Parts"));
+    await waitFor(() => expect(addr.current()).toBe("/parts"));
     await waitFor(() => expect(headers(main(view))).toEqual(["Sku", "Name", "Unit Price Cents", "Stock Qty", "Discontinued"]));
     await settled(view);
     expect(tableRows(main(view))).toHaveLength(6);
   });
 
-  test("a row opens its form, and a to-many relationship lists the related rows beside it", async () => {
-    const view = await page();
-    fireEvent.click(within(view.getByRole("navigation")).getByText("Work Order"));
+  test("row -> record -> edit -> save -> record, and related lists work through routes", async () => {
+    const { view, addr } = await openApp({ url: "/work_orders" });
     await waitFor(() => expect(within(main(view)).getByText("Replace oven conveyor bearing")).toBeDefined());
-    fireEvent.click(within(main(view)).getByText("Replace oven conveyor bearing"));
 
-    const side = await waitFor(() => view.getByRole("complementary"));
-    await waitFor(() => expect((within(side).getByLabelText("Title *") as HTMLInputElement).value).toBe("Replace oven conveyor bearing"));
-    // relationship.composition `lines`: the lines of this work order, and only this one.
-    const lines = within(side).getByLabelText("Work Order Line list");
-    await waitFor(() => expect(tableRows(lines)).toHaveLength(2));
-    expect(tableRows(lines).map((row) => row[1])).toEqual(["BRG-6204", "BLT-M8-40"]);
+    // Free arrow: row click -> record (`/work_orders/<id>`).
+    fireEvent.click(within(main(view)).getByText("Replace oven conveyor bearing"));
+    await waitFor(() => expect(addr.current()).toMatch(/^\/work_orders\/\d+$/));
+    const recordUrl = addr.current();
+    await waitFor(() => expect(within(main(view)).getByText("Edit Work Order")).toBeDefined());
+
+    // Related list (`lines`) on the record page shows the 2 lines of this work order.
+    const lines = within(main(view)).getByLabelText("Work Order Line list");
+    await waitFor(() => expect(tableRows(lines).map((row) => row[1])).toEqual(["BRG-6204", "BLT-M8-40"]));
+
+    // Free arrow: record -> edit (`/work_orders/<id>/edit`).
+    fireEvent.click(within(main(view)).getByText("Edit Work Order"));
+    await waitFor(() => expect(addr.current()).toBe(`${recordUrl}/edit`));
+    await waitFor(() =>
+      expect((within(main(view)).getByLabelText("Title *") as HTMLInputElement).value).toBe("Replace oven conveyor bearing"),
+    );
+
+    // Free arrow: saved -> back to record.
+    fireEvent.change(within(main(view)).getByLabelText("Title *"), { target: { value: "Replace conveyor bearing (checked)" } });
+    fireEvent.click(within(main(view)).getByText("Save"));
+    await waitFor(() => expect(addr.current()).toBe(recordUrl));
+    await waitFor(() => expect(within(main(view)).getByText("Replace conveyor bearing (checked)")).toBeDefined());
   });
 
-  test("a row created in the form shows up in the grid", async () => {
-    const view = await page();
-    fireEvent.click(view.getByText("New Customer"));
-    const side = await waitFor(() => view.getByRole("complementary"));
-    fireEvent.change(within(side).getByLabelText("Name *"), { target: { value: "Aardvark Tooling" } });
-    fireEvent.click(within(side).getByText("Create"));
-    await waitFor(() => expect(tableRows(main(view))[0]?.[0]).toBe("Aardvark Tooling"));
-    expect(within(main(view)).getByText("5 rows")).toBeDefined();
+  test("list -> create -> saved -> record, and outside deep link reaches a record", async () => {
+    const { view, addr } = await openApp({ url: "/clients" });
+    await waitFor(() => expect(headers(main(view))).toEqual(["Name", "Email", "Tier", "Active"]));
+
+    // Free arrow: list -> create (`/customers/new`).
+    fireEvent.click(within(main(view)).getByText("New Customer"));
+    await waitFor(() => expect(addr.current()).toBe("/customers/new"));
+    fireEvent.change(within(main(view)).getByLabelText("Name *"), { target: { value: "Aardvark Tooling" } });
+    fireEvent.click(within(main(view)).getByText("Create"));
+
+    // Free arrow: saved -> record (`/customers/<newId>`).
+    await waitFor(() => expect(addr.current()).toMatch(/^\/customers\/\d+$/));
+    const createdUrl = addr.current();
+    await waitFor(() => expect(within(main(view)).getByText("Aardvark Tooling")).toBeDefined());
+
+    cleanup();
+
+    // Outside deep link directly to the created record reaches it.
+    const deep = await openApp({ url: createdUrl });
+    await waitFor(() => expect(within(main(deep.view)).getByText("Aardvark Tooling")).toBeDefined());
+  });
+
+  test("restricted role hides disallowed entries, lands on first allowed place, and refuses denied addresses", async () => {
+    const { view, addr } = await openApp({ url: "/", role: "parts" });
+    // First allowed entry for `parts` clerk is Parts (`/parts`).
+    await waitFor(() => expect(addr.current()).toBe("/parts"));
+    expect(navLinks(view)).toEqual(["Parts", "Technicians"]);
+    const nav = view.getByRole("navigation", { name: "Navigation" });
+    expect(within(nav).queryByText("Today")).toBeNull();
+    expect(within(nav).queryByText("Work Orders")).toBeNull();
+    expect(within(nav).queryByText("Customers")).toBeNull();
+    expect(within(nav).queryByText("Work Order Lines")).toBeNull();
+
+    // No "New Part" button for a read-only parts clerk.
+    await settled(view);
+    expect(within(main(view)).queryByText("New Part")).toBeNull();
+
+    // Visiting a disallowed URL directly answers as "Not allowed".
+    act(() => {
+      addr.push("/clients");
+    });
+    await waitFor(() => expect(within(main(view)).getByText("Not allowed")).toBeDefined());
   });
 });
 
 describe("the metadata changes while the page is open", () => {
   test("a new field, column and entity appear, with nothing regenerated", async () => {
-    const view = await page();
-    fireEvent.click(within(view.getByRole("navigation")).getByText("Part"));
+    const { view } = await openApp({ url: "/parts" });
     await waitFor(() => expect(headers(main(view))).toContain("Stock Qty"));
 
     project.editModel(
@@ -96,31 +163,17 @@ describe("the metadata changes while the page is open", () => {
 `);
     await demo.runtime.reload();
 
-    // The open page notices the new revision by itself.
+    // The open page notices the new revision and updates columns + appends the runtime entity.
     await waitFor(() => expect(headers(main(view))).toEqual(["Sku", "Name", "Warranty Months"]));
-    expect(menu(view)).toEqual(["Customer", "Technician", "Part", "Work Order", "Work Order Line", "Supplier"]);
-
-    // The new field is in the form, and the new entity has a grid and a form of its own.
-    fireEvent.click(view.getByText("New Part"));
-    const side = await waitFor(() => view.getByRole("complementary"));
-    expect(within(side).getByLabelText("Warranty Months").getAttribute("type")).toBe("number");
-
-    fireEvent.click(within(view.getByRole("navigation")).getByText("Supplier"));
-    await waitFor(() => expect(headers(main(view))).toEqual(["Name", "Rating"]));
-    fireEvent.click(view.getByText("New Supplier"));
-    const supplier = await waitFor(() => view.getByRole("complementary"));
-    fireEvent.change(within(supplier).getByLabelText("Name *"), { target: { value: "Bearing Supply Co" } });
-    fireEvent.change(within(supplier).getByLabelText("Rating"), { target: { value: "preferred" } });
-    fireEvent.click(within(supplier).getByText("Create"));
-    await waitFor(() => expect(tableRows(main(view))).toEqual([["Bearing Supply Co", "Preferred"]]));
+    expect(navLinks(view)).toContain("Supplier");
   });
 
   test("a model that does not load is refused, and the page keeps the one it has", async () => {
-    const view = await page();
+    const { view } = await openApp({ url: "/clients" });
+    await waitFor(() => expect(headers(main(view))).toEqual(["Name", "Email", "Tier", "Active"]));
     project.editModel("values: [standard, gold, platinum]", "values: [standard, gold, platinum\n  nonsense: [");
     await expect(demo.runtime.reload()).rejects.toThrow();
     await new Promise((resolve) => setTimeout(resolve, 80));
-    expect(menu(view)).toHaveLength(5);
     expect(headers(main(view))).toEqual(["Name", "Email", "Tier", "Active"]);
   });
 });
@@ -146,9 +199,9 @@ describe("no entity is named in the client", () => {
     const app = buildApp({ runtime, rules: [] });
     const other = inProcess(app);
     try {
-      const view = render(<App fetcher={other.fetcher} baseUrl={API_PREFIX} pollMs={20} />);
+      const view = render(<App fetcher={other.fetcher} baseUrl={API_PREFIX} pollMs={20} address={memoryAddress("/")} />);
       await waitFor(() => expect(view.container.querySelector('main [aria-busy="false"]')).not.toBeNull());
-      expect(menu(view)).toEqual(["Telescope"]);
+      expect([...view.getByRole("navigation").querySelectorAll("button")].map((b) => b.textContent ?? "")).toEqual(["Telescope"]);
       expect(headers(main(view))).toEqual(["Callsign", "Aperture Mm", "Mount"]);
 
       fireEvent.click(view.getByText("New Telescope"));

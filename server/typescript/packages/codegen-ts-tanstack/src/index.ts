@@ -3,6 +3,7 @@ export { tanstackQuery, type TanstackQueryOpts } from "./tanstack-query.js";
 export { tanstackGrid, type TanstackGridOpts } from "./tanstack-grid.js";
 export { tanstackGridHook, type TanstackGridHookOpts } from "./tanstack-grid-hook.js";
 export { recordAdmin, type RecordAdminOpts } from "./record-admin.js";
+export { screensRoutes, type ScreensRoutesOpts } from "./screens-routes.js";
 
 // ADR-0021 D3 — this package's slice of the stable-name generator registry. The CLI
 // unions the three slices into the catalog behind `meta gen --list`.
@@ -14,6 +15,8 @@ export { renderHooksFile } from "./templates/hooks-file.js";
 export { renderColumnsFile, type ColumnsFileRenderOpts } from "./templates/columns-file.js";
 export { renderGridHookFile } from "./templates/grid-hook-file.js";
 export { renderAdminScreenFile, writeAdminScreenFile, adminGridLayout, type AdminScreenFileRenderOpts } from "./templates/admin-screen-file.js";
+export { renderScreensPlacesFile, writeScreensPlacesFile } from "./templates/screens-places-file.js";
+export { renderScreensRoutesFile, writeScreensRoutesFile, type ScreensRoutesRenderOpts } from "./templates/screens-routes-file.js";
 
 // FR-040 §4.2(b) — the grid/grid-hook data-grid opt-in gate is a STEP in the pipeline
 // those two owned templates compose, not an internal detail either may fork. Public so
