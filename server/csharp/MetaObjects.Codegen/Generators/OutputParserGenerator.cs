@@ -61,6 +61,8 @@ public class OutputParserGenerator : IGenerator
 {
     public virtual string Name => "output-parser-generator";
 
+    private bool _hasProvided;
+
     public virtual IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
         var files = new List<EmittedFile>();
@@ -138,6 +140,7 @@ public class OutputParserGenerator : IGenerator
         bool emitStrict = !FindInbound.IsXml(format);
 
         var required = emitStrict && vo is not null ? RequiredFields(vo, ctx) : [];
+        _hasProvided = vo is not null && ExtractDelegateEmitter.MirrorClosure(vo, ctx.Root).Any(ValueObjectNames.IsProvided);
 
         var w = NewWriter();
         WriteFileHeader(w, emitStrict, requiredFields: required.Count > 0, emitExtract);
@@ -208,6 +211,8 @@ public class OutputParserGenerator : IGenerator
             // Case-sensitive (default) — every value-object POCO member carries its metadata
             // field name in [JsonPropertyName], which is the key the model is asked to produce.
             w.Line("PropertyNameCaseInsensitive = false,");
+            if (_hasProvided)
+                w.Line("PropertyNamingPolicy = JsonNamingPolicy.CamelCase,");
             // A field.enum travels as its member symbol, as the output-format prompt says.
             w.Line("Converters = { new JsonStringEnumConverter() },");
             if (required.Count > 0)

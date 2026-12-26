@@ -191,7 +191,7 @@ public static class GeneratorRegistry
                 Factory = _ => new RoutesGenerator(),
                 Options = "Sort (AllScalars | Declared; default AllScalars): init property on the entry in codegen/Generators.cs",
                 SourceFileName = "RoutesGenerator.cs",
-                Companions = ["Generators/M2MNavigation.cs"],
+                Companions = ["Generators/M2MNavigation.cs", "Generators/ProvidedValueObjectValidation.cs"],
                 // The handlers take AppDbContext, read <Entity>FilterAllowlist and bind the
                 // entity classes; without any of the three the output does not compile.
                 Requires = ["entity", "db-context", "filter-allowlist"],
@@ -311,6 +311,7 @@ public static class GeneratorRegistry
                 Requires = ["entity", "service"],
                 Factory = _ => new ServiceRoutesGenerator(),
                 SourceFileName = "ServiceRoutesGenerator.cs",
+                Companions = ["Generators/ProvidedValueObjectValidation.cs"],
             },
             // The indexes the EF model cannot carry (an @expr key), as one SQL file to apply after the
             // schema EF builds. C#-only: meta migrate writes them into its own DDL.

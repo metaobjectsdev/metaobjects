@@ -29,16 +29,52 @@ public static class ValueObjectNames
             || (obj.SubType == OBJECT_SUBTYPE_PROJECTION && !obj.Children().Any(c => c is MetaSource { IsRdb: true })));
 
     /// <summary>
+    /// True iff <paramref name="obj"/> is an <c>object.value</c> carrying an OWN <c>@provided: true</c>
+    /// attribute (ADR-0039 own-only — never inherited through <c>extends</c>). A subtype such as
+    /// <c>DiscountedMoney extends Money</c> (where <c>Money</c> is <c>@provided</c>) is not provided
+    /// and is materialized normally.
+    /// </summary>
+    public static bool IsProvided(MetaData obj) =>
+        obj.Type == TYPE_OBJECT
+        && obj.SubType == OBJECT_SUBTYPE_VALUE
+        && obj.OwnAttr(OBJECT_ATTR_PROVIDED) is true;
+
+    /// <summary>
+    /// The C# namespace a <c>@provided</c> value object is referenced from. Uses the exact same
+    /// package-to-namespace resolution as <c>@provided</c> enums: <c>TypeOverrides</c> →
+    /// <c>PackageNamespaces</c> → <c>Convention.ProvidedEnumPrepend</c> →
+    /// <see cref="GenConfig.ProvidedEnumNamespace"/>. Never falls back to <see cref="GenConfig.Namespace"/>
+    /// or <see cref="PackageBindingResolver.DefaultConvention"/>: throws <see cref="InvalidOperationException"/>
+    /// naming the value object and its declaring metadata package when unconfigured.
+    /// </summary>
+    public static string ProvidedNamespace(MetaData obj, GenConfig config)
+    {
+        var pkg = PackageBindingResolver.EffectivePackage(obj) ?? "";
+        var ns = PackageBindingResolver.TryResolve(config, pkg, obj.Name, useProvidedEnumPrepend: true)
+                 ?? config.ProvidedEnumNamespace;
+        if (string.IsNullOrEmpty(ns))
+            throw new InvalidOperationException(
+                $"provided value object \"{obj.Name}\" (declared in package \"{pkg}\") is marked " +
+                $"@provided but no C# namespace is configured to reference it from. Set " +
+                $"Convention.ProvidedEnumPrepend, map its package in PackageNamespaces, " +
+                $"or set the legacy ProvidedEnumNamespace fallback.");
+        return PackageBindingResolver.ValidNamespace(ns, pkg);
+    }
+
+    /// <summary>
     /// The emitted C# type name for <paramref name="obj"/>: its name, PascalCased. A value object is
     /// never renamed to avoid a collision. <paramref name="root"/> is unused, and kept so an owned
     /// generator copy calling it keeps compiling.
     /// </summary>
     public static string TypeName(MetaData obj, MetaData root) => CSharpNaming.Pascal(obj.Name);
 
-    /// <summary>The namespace <paramref name="obj"/>'s type is emitted into (package binding).</summary>
+    /// <summary>The namespace <paramref name="obj"/>'s type lives in (package binding, or the configured
+    /// outside namespace when <paramref name="obj"/> is a <c>@provided</c> value object).</summary>
     public static string Namespace(MetaData obj, GenConfig config) =>
-        PackageBindingResolver.Resolve(
-            config, PackageBindingResolver.EffectivePackage(obj), obj.Name, fallbackContext: obj.Name);
+        IsProvided(obj)
+            ? ProvidedNamespace(obj, config)
+            : PackageBindingResolver.Resolve(
+                config, PackageBindingResolver.EffectivePackage(obj), obj.Name, fallbackContext: obj.Name);
 
     /// <summary>
     /// How code in namespace <paramref name="fromNamespace"/> names <paramref name="obj"/>'s type:
@@ -59,7 +95,7 @@ public static class ValueObjectNames
     /// name would be ambiguous between the two namespaces' types.
     /// </summary>
     public static string ShortRef(MetaData obj, MetaData root, GenConfig config, string fromNamespace) =>
-        SharesShortName(obj, root) || config.PackageNamespacesFromMetadata
+        SharesShortName(obj, root) || config.PackageNamespacesFromMetadata || IsProvided(obj)
             ? TypeRef(obj, root, config, fromNamespace)
             : TypeName(obj, root);
 
@@ -88,7 +124,7 @@ public static class ValueObjectNames
     /// <summary><paramref name="obj"/>'s type as the context names it: PascalCase name in the earlier
     /// layout (a using brings the namespace in), <c>global::</c>-qualified when package namespaces are on.</summary>
     public static string Ref(MetaData obj, GenConfig config) =>
-        config.PackageNamespacesFromMetadata ? GlobalRef(obj, config) : CSharpNaming.Pascal(obj.Name);
+        config.PackageNamespacesFromMetadata || IsProvided(obj) ? GlobalRef(obj, config) : CSharpNaming.Pascal(obj.Name);
 
     /// <summary>A generated class named <paramref name="className"/> in <paramref name="obj"/>'s namespace, as
     /// the context names it (see <see cref="Ref"/>).</summary>

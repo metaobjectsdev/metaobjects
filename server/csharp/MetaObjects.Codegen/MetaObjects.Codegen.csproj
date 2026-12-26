@@ -68,6 +68,7 @@
     <EmbeddedResource Include="Generators/Fr019SharedEnum.cs" />
     <EmbeddedResource Include="Generators/M2MNavigation.cs" />
     <EmbeddedResource Include="Generators/OutputFormatSpecEmitter.cs" />
+    <EmbeddedResource Include="Generators/ProvidedValueObjectValidation.cs" />
     <EmbeddedResource Include="Generators/ReverseFinders.cs" />
     <EmbeddedResource Include="Docs/XmlDocBuilder.cs" />
     <EmbeddedResource Include="Docs/DocsViewPages.cs" />

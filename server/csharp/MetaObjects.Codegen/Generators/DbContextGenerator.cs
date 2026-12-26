@@ -2166,7 +2166,10 @@ public class DbContextGenerator : IGenerator
         if (vo is null) return CSharpNaming.Pascal(CSharpNaming.StripPkg(oref));
         var bare = ValueObjectNames.TypeName(vo, ctx.Root);
         var ns = ValueObjectNames.Namespace(vo, ctx.Config);
-        return string.IsNullOrEmpty(ns) ? bare : ctx.Config.PackageNamespacesFromMetadata ? ValueObjectNames.Global(ns, bare) : ns + "." + bare;
+        return string.IsNullOrEmpty(ns) ? bare
+            : (ctx.Config.PackageNamespacesFromMetadata || ValueObjectNames.IsProvided(vo))
+                ? ValueObjectNames.Global(ns, bare)
+                : ns + "." + bare;
     }
 
     /// <summary>
@@ -2959,6 +2962,8 @@ public class DbContextGenerator : IGenerator
             ctx.Warn($"{Name}: object-typed field \"{entity.Name}.{field.Name}\" has an unresolved @objectRef \"{field.ObjectRef}\" — no owned-type config emitted.");
             return null;
         }
+        if (ValueObjectNames.IsProvided(vo))
+            _ = ValueObjectNames.ProvidedNamespace(vo, ctx.Config);
         var strategy = ctx.Config.ColumnNamingStrategy;
         var nav = PropertyName(field);
         // A6 -- the field itself belongs to `entity` (the JSON column's own physical

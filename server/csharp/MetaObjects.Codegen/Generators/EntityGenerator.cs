@@ -3114,8 +3114,9 @@ public static class MetaNetValidation
     {
         var byFqn = new Dictionary<string, MetaObject>(StringComparer.Ordinal);
         foreach (var vo in referenced)
-            byFqn.TryAdd(vo.ResolutionKey(), vo);
-        foreach (var o in ctx.Entities.Where(o => !o.IsAbstract && ValueObjectNames.IsValueShape(o)))
+            if (!ValueObjectNames.IsProvided(vo))
+                byFqn.TryAdd(vo.ResolutionKey(), vo);
+        foreach (var o in ctx.Entities.Where(o => !o.IsAbstract && ValueObjectNames.IsValueShape(o) && !ValueObjectNames.IsProvided(o)))
             byFqn.TryAdd(o.ResolutionKey(), o);
         return byFqn.Values
             .OrderBy(o => ValueObjectNames.TypeName(o, ctx.Root), StringComparer.Ordinal)
