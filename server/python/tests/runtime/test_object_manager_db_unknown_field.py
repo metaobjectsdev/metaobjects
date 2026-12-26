@@ -30,6 +30,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from metaobjects import load_string
+from metaobjects.loader.meta_data_loader import MetaDataLoader
+from metaobjects.loader.sources import InMemoryStringSource
 from metaobjects.codegen.generators.entity_model import render_entity_model
 from metaobjects.codegen.generators.filter_allowlist_generator import render_filter_allowlist
 from metaobjects.codegen.generators.router_generator import render_router
@@ -579,3 +581,83 @@ def test_server_scope_on_a_missing_field_is_a_server_error_not_a_400(
     with pytest.raises(ValueError, match="'tenantId' on 'acme::sales::Order'"):
         TestClient(client.app).get(url)
     assert drv.calls == []
+
+
+def test_tph_base_resolves_subtype_whose_short_name_collides_across_packages() -> None:
+    """When ``audit::Coupon`` loads before TPH subtype ``auth::Coupon``, short-name indexing
+    drops ``auth::Coupon``; ``_tph_subtypes`` must index by ``resolution_key()`` so filtering,
+    sorting and counting on ``auth::Auth`` with a field only ``auth::Coupon`` declares still work."""
+    audit_doc = json.dumps(
+        {
+            "metadata.root": {
+                "package": "audit",
+                "children": [
+                    {
+                        "object.entity": {
+                            "name": "Coupon",
+                            "children": [
+                                {"source.rdb": {"@table": "audit_coupons"}},
+                                {"field.long": {"name": "id"}},
+                                {"identity.primary": {"name": "pk", "@fields": ["id"]}},
+                            ],
+                        }
+                    }
+                ],
+            }
+        }
+    )
+    auth_doc = json.dumps(
+        {
+            "metadata.root": {
+                "package": "auth",
+                "children": [
+                    {
+                        "object.entity": {
+                            "name": "Auth",
+                            "@discriminator": "kind",
+                            "children": [
+                                {"source.rdb": {"@table": "auths"}},
+                                {"field.long": {"name": "id"}},
+                                {"field.string": {"name": "kind", "@filterable": True}},
+                                {"identity.primary": {"name": "pk", "@fields": ["id"]}},
+                            ],
+                        }
+                    },
+                    {
+                        "object.entity": {
+                            "name": "Coupon",
+                            "extends": "Auth",
+                            "@discriminatorValue": "Coupon",
+                            "children": [
+                                {"field.string": {"name": "couponCode", "@filterable": True}},
+                            ],
+                        }
+                    },
+                ],
+            }
+        }
+    )
+    result = MetaDataLoader().load(
+        [
+            InMemoryStringSource(audit_doc, "audit.json"),
+            InMemoryStringSource(auth_doc, "auth.json"),
+        ]
+    )
+    assert result.errors == [], [e.message for e in result.errors]
+    result.root.naming = NamingRules(columns="snake_case")
+    drv = RecordingDriver()
+    om = ObjectManagerDb(result.root, drv)  # type: ignore[arg-type]
+
+    # Confirm the short-name map kept audit::Coupon (the precondition that caused the bug).
+    assert om._entity_by_name["Coupon"].resolution_key() == "audit::Coupon"
+
+    om.find_many("Auth", {"couponCode": "SAVE10"}, sort=[("couponCode", "asc")])
+    om.count("Auth", {"couponCode": "SAVE10"})
+    assert len(drv.calls) == 2
+    _, select_sql, select_params = drv.calls[0]
+    assert '"coupon_code" = %s' in select_sql
+    assert 'ORDER BY "coupon_code" ASC NULLS LAST' in select_sql
+    assert select_params == ("SAVE10",)
+    _, count_sql, count_params = drv.calls[1]
+    assert '"coupon_code" = %s' in count_sql
+    assert count_params == ("SAVE10",)

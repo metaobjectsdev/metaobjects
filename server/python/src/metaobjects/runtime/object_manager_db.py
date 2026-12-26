@@ -18,6 +18,7 @@ from contextlib import AbstractContextManager
 from typing import Any
 
 from ..codegen.generators.tph_plan import tph_plan_for
+from ..codegen.runtime.m2m_codegen import build_object_index
 from ..meta.meta_root import MetaRoot
 from ..meta.core.object.meta_object import MetaObject
 from ..meta.core.field.meta_field import MetaField
@@ -70,6 +71,11 @@ class ObjectManagerDb(ObjectManager):
         #: The SQL dialect of the driver's engine; a driver that declares none (a test
         #: double) is Postgres, the corpus' own engine.
         self._d: Dialect = getattr(driver, "dialect", POSTGRES)
+        # Resolution-keyed index of every top-level object in the loaded root, so TPH
+        # subtype discovery keeps same-short-name entities in different packages distinct.
+        self._objects_by_key: dict[str, MetaObject] = build_object_index(
+            [c for c in root.own_children() if isinstance(c, MetaObject)]
+        )
 
     def transaction(self) -> AbstractContextManager[None]:
         """Hold the writes made inside the ``with`` block in one transaction on the driver's
@@ -545,7 +551,7 @@ class ObjectManagerDb(ObjectManager):
 
     def _tph_subtypes(self, entity: MetaObject) -> list[MetaObject]:
         """The concrete subtypes of a TPH discriminator base; empty for any other object."""
-        plan = tph_plan_for(entity, self._entity_by_name)
+        plan = tph_plan_for(entity, self._objects_by_key)
         return [st.entity for st in plan.subtypes] if plan is not None else []
 
     @staticmethod
