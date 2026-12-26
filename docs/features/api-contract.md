@@ -544,7 +544,9 @@ each handler they register instead; an `HTTPException` is rethrown to your
   see [Keeping lists and responses small](keeping-lists-small.md).
 - `withCount=1` — opt-in flag that switches the list response from
   `[<row>...]` to `{ rows: [<row>...], total: <N> }` (needed for grid
-  pagination). The grid hook always sends `withCount=1`.
+  pagination). A generated grid sends `withCount=1`
+  unless its way of paging is `more` (`withMore=1`) or `cursor` (`withNext=1`); see
+  [Lists](screens-shared-file.md#lists).
 - `withMore=1` (or `true`) — opt-in flag (since 1.4.0) that switches the list response to
   `{ rows: [<row>...], more: <boolean> }`. The server reads `limit + 1` rows and answers
   `more: true` when a further row exists, without paying for a `COUNT(*)`.

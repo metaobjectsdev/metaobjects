@@ -4,6 +4,10 @@
 import type { DrawRenderer, ScreenDraw, UiCellRenderer, UiDataGridProps } from "@metaobjectsdev/runtime-web";
 import {
   defaultDataGrid as DefaultDataGrid,
+  type EntityListHooks,
+  EntityListView,
+  type ListSpec,
+  type UseEntityListDataOptions,
   type UseEntityListDataResult,
   useEntityListData,
   useOptionalScreens,
@@ -12,6 +16,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type { ReactElement, ReactNode } from "react";
 import { screens as appScreens } from "../screens";
 import type { PurchaseFilter, Purchase as PurchaseRow } from "./Purchase";
+import { RefundPurchaseInputForm } from "./RefundPurchaseInput.form";
 
 export const purchaseDefaultGrid = {
   name: "default",
@@ -21,60 +26,72 @@ export const purchaseDefaultGrid = {
 };
 
 export const purchaseDefaultColumns: ColumnDef<PurchaseRow>[] = [
-  { id: "id", accessorKey: "id", header: "Id", meta: { view: "text", sortable: false } },
-  { id: "id.link", accessorKey: "id", header: "Id", meta: { view: "hotlink", sortable: false } },
+  {
+    id: "id.link",
+    accessorKey: "id",
+    header: "Id",
+    meta: { view: "hotlink", sortable: false, link: { "place": "Purchase.view", "key": "id" } },
+  },
+  {
+    id: "programId.program",
+    accessorKey: "programId",
+    header: "Program",
+    meta: {
+      view: "hotlink",
+      sortable: false,
+      reference: {
+        "entity": "Program",
+        "path": "/programs",
+        "pkField": "id",
+        "choice": [{ "key": "title", "field": "title", "view": "text" }],
+      },
+      link: { "place": "Program.view", "key": "programId" },
+    },
+  },
   {
     id: "amountCents",
     accessorKey: "amountCents",
     header: "Amount Cents",
-    meta: { view: "currency", sortable: false, currency: "USD", locale: "en-US" },
+    meta: { view: "currency", sortable: true, currency: "USD", locale: "en-US" },
   },
-  { id: "status", accessorKey: "status", header: "Status", meta: { view: "badge", sortable: false } },
-  { id: "purchasedAt", accessorKey: "purchasedAt", header: "Purchased At", meta: { view: "date", sortable: false } },
+  { id: "status", accessorKey: "status", header: "Status", meta: { view: "badge", sortable: true } },
+  { id: "purchasedAt", accessorKey: "purchasedAt", header: "Purchased At", meta: { view: "date", sortable: true } },
+  { id: "promoNote", accessorKey: "promoNote", header: "Promo Note", meta: { view: "text", sortable: true } },
 ];
 
-export type PurchaseDefaultColumnKey = "id" | "id.link" | "amountCents" | "status" | "purchasedAt";
+export type PurchaseDefaultColumnKey = "id.link" | "programId.program" | "amountCents" | "status" | "purchasedAt" | "promoNote";
 
 /** The default grid of Purchase, rendered by `defaultDataGrid`. */
-export function PurchaseDefaultDataGrid(props: Omit<UiDataGridProps<PurchaseRow, ColumnDef<PurchaseRow>, ReactNode>, "columns" | "grid" | "cells"> & { cells?: Partial<Record<PurchaseDefaultColumnKey, UiCellRenderer<PurchaseRow, ReactNode>>> | undefined }): ReactElement {
+export function PurchaseDefaultDataGrid(props: Omit<UiDataGridProps<PurchaseRow, ColumnDef<PurchaseRow>, ReactNode>, "columns" | "grid" | "cells"> & { columns?: ColumnDef<PurchaseRow>[] | undefined } & { cells?: Partial<Record<PurchaseDefaultColumnKey, UiCellRenderer<PurchaseRow, ReactNode>>> | undefined }): ReactElement {
   const screens = useOptionalScreens();
   const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined) ?? (appScreens.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
-  return <DefaultDataGrid {...(props as unknown as UiDataGridProps<object, unknown, ReactNode>)} columns={purchaseDefaultColumns} grid={purchaseDefaultGrid} draw={draw} screens={props.screens ?? screens ?? appScreens} /> as ReactElement;
+  return <DefaultDataGrid {...(props as unknown as UiDataGridProps<object, unknown, ReactNode>)} columns={props.columns ?? purchaseDefaultColumns} grid={purchaseDefaultGrid} draw={draw} screens={props.screens ?? screens ?? appScreens} /> as ReactElement;
 }
 
-export type PurchaseListGroupName = "list" | "stamps" | "details";
+export type PurchaseListGroupName = "list" | "stamps" | "desk" | "details";
 
 export interface PurchaseListColumnKeyMap {
-  readonly "list": "id" | "id.link" | "amountCents" | "status" | "purchasedAt";
+  readonly "list": "id.link" | "programId.program" | "amountCents" | "status" | "purchasedAt" | "promoNote";
   readonly "stamps": "createdAt" | "updatedAt";
+  readonly "desk": "id.link" | "amountCents" | "status";
   readonly "details": "programId" | "amountCents" | "status" | "refundReason" | "promoNote";
 }
 export type PurchaseListGroupColumnKey<G extends PurchaseListGroupName = "list"> = PurchaseListColumnKeyMap[G];
 
 export const purchaseGroupColumns: Record<PurchaseListGroupName, ColumnDef<PurchaseRow>[]> = {
   list: [
-    { id: "id", accessorKey: "id", header: "Id", meta: { view: "text", sortable: false } },
-    { id: "id.link", accessorKey: "id", header: "Id", meta: { view: "hotlink", sortable: false } },
     {
-      id: "amountCents",
-      accessorKey: "amountCents",
-      header: "Amount Cents",
-      meta: { view: "currency", sortable: false, currency: "USD", locale: "en-US" },
+      id: "id.link",
+      accessorKey: "id",
+      header: "Id",
+      meta: { view: "hotlink", sortable: false, link: { "place": "Purchase.view", "key": "id" } },
     },
-    { id: "status", accessorKey: "status", header: "Status", meta: { view: "badge", sortable: false } },
-    { id: "purchasedAt", accessorKey: "purchasedAt", header: "Purchased At", meta: { view: "date", sortable: false } },
-  ],
-  stamps: [
-    { id: "createdAt", accessorKey: "createdAt", header: "Created At", meta: { view: "date", sortable: false } },
-    { id: "updatedAt", accessorKey: "updatedAt", header: "Updated At", meta: { view: "date", sortable: false } },
-  ],
-  details: [
     {
-      id: "programId",
+      id: "programId.program",
       accessorKey: "programId",
       header: "Program",
       meta: {
-        view: "text",
+        view: "hotlink",
         sortable: false,
         reference: {
           "entity": "Program",
@@ -82,59 +99,271 @@ export const purchaseGroupColumns: Record<PurchaseListGroupName, ColumnDef<Purch
           "pkField": "id",
           "choice": [{ "key": "title", "field": "title", "view": "text" }],
         },
+        link: { "place": "Program.view", "key": "programId" },
       },
     },
     {
       id: "amountCents",
       accessorKey: "amountCents",
       header: "Amount Cents",
-      meta: { view: "currency", sortable: false, currency: "USD", locale: "en-US" },
+      meta: {
+        view: "currency",
+        sortable: true,
+        currency: "USD",
+        locale: "en-US",
+        filter: {
+          "field": "amountCents",
+          "ops": ["eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"],
+          "kind": "currency",
+          "currency": "USD",
+          "locale": "en-US",
+        },
+      },
     },
-    { id: "status", accessorKey: "status", header: "Status", meta: { view: "badge", sortable: false } },
+    {
+      id: "status",
+      accessorKey: "status",
+      header: "Status",
+      meta: {
+        view: "badge",
+        sortable: true,
+        filter: {
+          "field": "status",
+          "ops": ["eq", "ne", "in", "like", "isNull"],
+          "kind": "choice",
+          "options": [
+            { "value": "pending", "label": "pending" },
+            { "value": "completed", "label": "completed" },
+            { "value": "refunded", "label": "refunded" },
+          ],
+        },
+      },
+    },
+    {
+      id: "purchasedAt",
+      accessorKey: "purchasedAt",
+      header: "Purchased At",
+      meta: {
+        view: "date",
+        sortable: true,
+        filter: {
+          "field": "purchasedAt",
+          "ops": ["eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"],
+          "kind": "instant",
+        },
+      },
+    },
+    {
+      id: "promoNote",
+      accessorKey: "promoNote",
+      header: "Promo Note",
+      meta: {
+        view: "text",
+        sortable: true,
+        filter: { "field": "promoNote", "ops": ["eq", "ne", "in", "like", "isNull"], "kind": "text" },
+      },
+    },
+  ],
+  stamps: [
+    { id: "createdAt", accessorKey: "createdAt", header: "Created At", meta: { view: "date", sortable: false } },
+    { id: "updatedAt", accessorKey: "updatedAt", header: "Updated At", meta: { view: "date", sortable: false } },
+  ],
+  desk: [
+    {
+      id: "id.link",
+      accessorKey: "id",
+      header: "Id",
+      meta: { view: "hotlink", sortable: false, link: { "place": "Purchase.view", "key": "id" } },
+    },
+    {
+      id: "amountCents",
+      accessorKey: "amountCents",
+      header: "Amount Cents",
+      meta: {
+        view: "currency",
+        sortable: true,
+        currency: "USD",
+        locale: "en-US",
+        filter: {
+          "field": "amountCents",
+          "ops": ["eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"],
+          "kind": "currency",
+          "currency": "USD",
+          "locale": "en-US",
+        },
+      },
+    },
+    {
+      id: "status",
+      accessorKey: "status",
+      header: "Status",
+      meta: {
+        view: "badge",
+        sortable: true,
+        filter: {
+          "field": "status",
+          "ops": ["eq", "ne", "in", "like", "isNull"],
+          "kind": "choice",
+          "options": [
+            { "value": "pending", "label": "pending" },
+            { "value": "completed", "label": "completed" },
+            { "value": "refunded", "label": "refunded" },
+          ],
+        },
+      },
+    },
+  ],
+  details: [
+    {
+      id: "programId",
+      accessorKey: "programId",
+      header: "Program",
+      meta: {
+        view: "hotlink",
+        sortable: false,
+        reference: {
+          "entity": "Program",
+          "path": "/programs",
+          "pkField": "id",
+          "choice": [{ "key": "title", "field": "title", "view": "text" }],
+        },
+        link: { "place": "Program.view", "key": "programId" },
+      },
+    },
+    {
+      id: "amountCents",
+      accessorKey: "amountCents",
+      header: "Amount Cents",
+      meta: {
+        view: "currency",
+        sortable: true,
+        currency: "USD",
+        locale: "en-US",
+        filter: {
+          "field": "amountCents",
+          "ops": ["eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"],
+          "kind": "currency",
+          "currency": "USD",
+          "locale": "en-US",
+        },
+      },
+    },
+    {
+      id: "status",
+      accessorKey: "status",
+      header: "Status",
+      meta: {
+        view: "badge",
+        sortable: true,
+        filter: {
+          "field": "status",
+          "ops": ["eq", "ne", "in", "like", "isNull"],
+          "kind": "choice",
+          "options": [
+            { "value": "pending", "label": "pending" },
+            { "value": "completed", "label": "completed" },
+            { "value": "refunded", "label": "refunded" },
+          ],
+        },
+      },
+    },
     {
       id: "refundReason",
       accessorKey: "refundReason",
       header: "Refund Reason",
       meta: { view: "text", sortable: false },
     },
-    { id: "promoNote", accessorKey: "promoNote", header: "Promo Note", meta: { view: "text", sortable: false } },
+    {
+      id: "promoNote",
+      accessorKey: "promoNote",
+      header: "Promo Note",
+      meta: {
+        view: "text",
+        sortable: true,
+        filter: { "field": "promoNote", "ops": ["eq", "ne", "in", "like", "isNull"], "kind": "text" },
+      },
+    },
   ],
 };
 
-/** Pure data hook for Purchase lists (accepts `filter` and `pageSize`). Draws nothing. */
-export function usePurchaseList(opts?: { readonly filter?: PurchaseFilter | undefined; readonly pageSize?: number | undefined; readonly enabled?: boolean | undefined }): UseEntityListDataResult<PurchaseRow> {
+export const purchaseList: ListSpec = {
+  object: "Purchase",
+  path: "/purchases",
+  pageSize: 25,
+  filterable: true,
+  defaultSort: { field: "purchasedAt", order: "desc" },
+  keyFields: ["id"],
+  create: { "place": "Purchase.create" },
+  view: { "place": "Purchase.view" },
+  actions: [
+    { name: "update", word: "Purchase.update", on: "row", place: "Purchase.update" },
+    {
+      name: "refundPurchase",
+      word: "Purchase.refundPurchase",
+      on: "row",
+      method: "POST",
+      path: "/purchases/:key/refundPurchase",
+      keyField: "purchaseId",
+      permission: "acme::learn.refundPurchase",
+      confirm: true,
+      form: RefundPurchaseInputForm,
+    },
+    {
+      name: "archivePurchases",
+      word: "Purchase.archivePurchases",
+      on: "selection",
+      method: "POST",
+      path: "/purchases/archivePurchases",
+      keysField: "ids",
+      permission: "acme::learn.archivePurchases",
+    },
+    {
+      name: "delete",
+      word: "Purchase.delete",
+      on: "row",
+      method: "DELETE",
+      path: "/purchases/:key",
+      confirm: true,
+      danger: true,
+    },
+    {
+      name: "importPurchases",
+      word: "importPurchases",
+      title: "Import purchases",
+      on: "list",
+      place: "importPurchases",
+    },
+  ],
+  groupActions: { "desk": ["refundPurchase", "archivePurchases", "importPurchases"] },
+};
+
+/** The rows of a Purchase list and its state, for cards or a layout of your own. Draws nothing. */
+export function usePurchaseList(opts?: Omit<UseEntityListDataOptions<PurchaseFilter>, "path" | "presetFilter" | "defaultSort" | "textSort" | "screens">): UseEntityListDataResult<PurchaseRow> {
   const screens = useOptionalScreens();
-  const effectiveScreens = screens ?? appScreens;
-  return useEntityListData<PurchaseRow, PurchaseFilter>({ path: "/purchases", filter: opts?.filter, defaultSort: { field: "purchasedAt", order: "desc" }, pageSize: opts?.pageSize ?? 25, screens: effectiveScreens, enabled: opts?.enabled });
+  return useEntityListData<PurchaseRow, PurchaseFilter>({
+    ...purchaseList,
+    ...opts,
+    pageSize: opts?.pageSize ?? purchaseList.pageSize,
+    screens: screens ?? appScreens,
+  });
 }
 
-export interface PurchaseListProps<G extends PurchaseListGroupName = "list"> {
-  filter?: PurchaseFilter | undefined;
+export interface PurchaseListProps<G extends PurchaseListGroupName = "list"> extends EntityListHooks<PurchaseRow, PurchaseFilter> {
   group?: G | undefined;
   cells?: Partial<Record<PurchaseListGroupColumnKey<G>, UiCellRenderer<PurchaseRow, ReactNode>>> | undefined;
-  columns?: ((columns: readonly ColumnDef<PurchaseRow>[]) => ColumnDef<PurchaseRow>[]) | undefined;
-  pageSize?: number | undefined;
-  draw?: ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
-  onRowClick?: ((row: PurchaseRow) => void) | undefined;
-  actions?: ((row: PurchaseRow) => ReactNode) | undefined;
-  emptyState?: ReactNode | undefined;
 }
 
-/** Generated list part for Purchase: supports typed `filter`, `group`, `cells`, and `columns` hooks. */
-export function PurchaseList<G extends PurchaseListGroupName = "list">(props: PurchaseListProps<G>): ReactElement {
-  const screens = useOptionalScreens();
-  const effectiveScreens = screens ?? appScreens;
-  const draw = props.draw ?? (effectiveScreens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
-  const groupName = (props.group ?? "list") as PurchaseListGroupName;
-  const baseColumns = purchaseGroupColumns[groupName];
-  const resolvedColumns = props.columns !== undefined ? props.columns(baseColumns) : baseColumns;
-  const list = usePurchaseList({ filter: props.filter, pageSize: props.pageSize });
-  const gridConfig = { name: groupName, pageSize: props.pageSize ?? 25, filterable: true };
-  if (list.partState.status === "refused") {
-    return <div className="metaobjects-part-state" data-state="refused" role="alert">{list.partState.message ?? "You do not have permission to view this."}</div>;
-  }
-  if (list.partState.status === "failed") {
-    return <div className="metaobjects-part-state" data-state="failed" role="alert">{list.partState.message || "Could not load."}</div>;
-  }
-  return <DefaultDataGrid {...({ data: list.data, rowCount: list.rowCount, state: list.state, onSortingChange: list.onSortingChange, onPaginationChange: list.onPaginationChange, onColumnFiltersChange: list.onColumnFiltersChange, search: list.search, onSearchChange: list.onSearchChange, isLoading: list.isLoading, error: list.error, columns: resolvedColumns, grid: gridConfig, cells: props.cells, draw, screens: effectiveScreens, onRowClick: props.onRowClick, actions: props.actions, emptyState: props.emptyState } as unknown as UiDataGridProps<object, unknown, ReactNode>)} /> as ReactElement;
+/** The Purchase list: rows, filters, paging, selection and the actions the model declares, each with a hook. */
+export function PurchaseList<G extends PurchaseListGroupName = "list">({ group, cells, ...hooks }: PurchaseListProps<G>): ReactElement {
+  const groupName: PurchaseListGroupName = group ?? "list";
+  return (
+    <EntityListView<PurchaseRow, PurchaseFilter>
+      {...hooks}
+      spec={purchaseList}
+      group={groupName}
+      baseColumns={purchaseGroupColumns[groupName]}
+      cells={cells as Partial<Record<string, UiCellRenderer<PurchaseRow, ReactNode>>> | undefined}
+      screens={appScreens}
+    />
+  );
 }

@@ -48,6 +48,7 @@ export async function authorRoutes(fastify: FastifyInstance) {
       filterAllowlist: AuthorFilterAllowlist,
       sortAllowlist: AuthorSortAllowlist,
       dialect: "postgres",
+      export: { maxRows: 0, json: false },
       knownFields: ["id", "name", "email", "bio"],
     });
   }, { prefix: "/api" });

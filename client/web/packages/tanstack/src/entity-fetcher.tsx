@@ -3,6 +3,20 @@ import { joinBaseUrl, sharedEntityFetcherContext, type EntityFetcher } from "@me
 
 const EntityFetcherContext = sharedEntityFetcherContext(() => createContext<EntityFetcher | null>(null));
 
+/** A fetcher bound to its base URL, which also tells the address a path is sent to. */
+type BoundFetcher = EntityFetcher & { readonly addressOf?: ((path: string) => string) | undefined };
+
+/** Bind `fetcher` to `baseUrl`. The address is kept so a download can be a plain link. */
+export function bindFetcher(fetcher: EntityFetcher, baseUrl: string | undefined): EntityFetcher {
+  const bound = <T,>(path: string, init?: RequestInit) => fetcher<T>(joinBaseUrl(baseUrl, path), init);
+  return Object.assign(bound, { addressOf: (path: string) => joinBaseUrl(baseUrl, path) });
+}
+
+/** The address a bound fetcher sends `path` to; `baseUrl` answers for one bound elsewhere. */
+export function fetcherAddress(fetcher: EntityFetcher | undefined, path: string, baseUrl?: string): string {
+  return (fetcher as BoundFetcher | undefined)?.addressOf?.(path) ?? joinBaseUrl(baseUrl, path);
+}
+
 export interface EntityFetcherProviderProps {
   /**
    * Transport only. It receives an already-prefixed URL and never learns about
@@ -33,9 +47,7 @@ export function EntityFetcherProvider({
   // Memoized so the wrapped identity is stable across renders. An unmemoized wrapper is
   // a new function every render, which churns everything downstream that captures it.
   const value = useMemo<EntityFetcher>(
-    () =>
-      (<T,>(path: string, init?: RequestInit) =>
-        fetcher<T>(joinBaseUrl(baseUrl, path), init)) as EntityFetcher,
+    () => bindFetcher(fetcher, baseUrl),
     [fetcher, baseUrl],
   );
   return <EntityFetcherContext.Provider value={value}>{children}</EntityFetcherContext.Provider>;

@@ -2,7 +2,7 @@
 // Source metadata: Subscriber (Subscriber)
 
 import { buildFilterQs } from "@metaobjectsdev/runtime-web";
-import { useEntityPathFetcher } from "@metaobjectsdev/tanstack";
+import { useEntityPathFetcher, useSettled } from "@metaobjectsdev/tanstack";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnFiltersState, PaginationState, SortingState } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
@@ -16,23 +16,30 @@ export function useSubscriberDefaultGrid() {
   const [search, setSearch] = useState<string>("");
 
   const fetcher = useEntityPathFetcher();
+  // Typing asks the server once it pauses, and any other set of rows starts at its first page.
+  const settled = useSettled({ columnFilters, search });
+  const resultSetKey = JSON.stringify([sorting, settled]);
+  const [pagedKey, setPagedKey] = useState(resultSetKey);
+  if (pagedKey !== resultSetKey) {
+    setPagedKey(resultSetKey);
+    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+  }
 
   const qs = useMemo(() => {
     const filterObj: Record<string, unknown> = {};
-    for (const f of columnFilters) {
+    for (const f of settled.columnFilters) {
       filterObj[f.id] = f.value as unknown;
     }
-    const sortEntry = sorting[0];
-    const sort = sortEntry ? `${sortEntry.id}:${sortEntry.desc ? "desc" : "asc"}` : undefined;
+    const sort = sorting.length > 0 ? sorting.map((s) => `${s.id}:${s.desc ? "desc" : "asc"}`).join(",") : undefined;
     return buildFilterQs({
       ...filterObj,
       ...(sort !== undefined ? { sort } : {}),
       limit: pagination.pageSize,
       offset: pagination.pageIndex * pagination.pageSize,
-      ...(search !== "" ? { search } : {}),
+      ...(settled.search !== "" ? { search: settled.search } : {}),
       withCount: 1,
     }, ["id"]);
-  }, [sorting, pagination, columnFilters, search]);
+  }, [sorting, pagination, settled]);
 
   const query = useQuery<{ rows: SubscriberRow[]; total: number }>({
     queryKey: ["subscriber", "grid", "default", qs],

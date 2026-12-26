@@ -235,6 +235,6 @@ describe("grid @textSortCase — emitted only when set, applied to text columns 
     const hook = await emitted(tanstackGridHook(), ctx);
     expect(cols).toContain('textSortCase: "insensitive" as const');
     expect(hook).toContain('const TEXT_SORT_FIELDS = new Set<string>(["name", "grade"]);');
-    expect(hook).toContain('const sortCase = sortEntry && TEXT_SORT_FIELDS.has(sortEntry.id) ? ":insensitive" : "";');
+    expect(hook).toContain('${TEXT_SORT_FIELDS.has(s.id) ? ":insensitive" : ""}');
   });
 });

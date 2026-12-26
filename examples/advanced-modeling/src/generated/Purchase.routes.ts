@@ -13,6 +13,7 @@ import {
   PurchaseUpdateSchema,
   purchases,
 } from "./Purchase";
+import { PurchaseExport } from "./Purchase.export";
 
 /**
  * Mount the 5 standard REST endpoints for Purchase using Drizzle directly.
@@ -48,6 +49,7 @@ export async function purchaseRoutes(fastify: FastifyInstance) {
       filterAllowlist: PurchaseFilterAllowlist,
       sortAllowlist: PurchaseSortAllowlist,
       dialect: "postgres",
+      export: PurchaseExport,
       knownFields: ["id", "createdAt", "updatedAt", "programId", "amountCents", "status", "purchasedAt", "refundReason", "promoNote"],
     });
   }, { prefix: "/api" });

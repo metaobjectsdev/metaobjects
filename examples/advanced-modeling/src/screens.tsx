@@ -7,7 +7,7 @@
 // (`Purchase.record.tsx`) all read `screens`.
 
 import type { ReactNode } from "react";
-import { defineScreens, sessionDraft, type DrawContext, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+import { addressState, defineScreens, sessionDraft, type DrawContext, type EntityFetcher } from "@metaobjectsdev/runtime-web";
 import type { ScreensModel } from "./generated/screens-model";
 
 const PURCHASE_STATUSES = ["pending", "completed", "refunded"] as const;
@@ -18,7 +18,8 @@ const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Pro
     const body = await res.json().catch(() => undefined);
     throw Object.assign(new Error(res.statusText), { status: res.status, body });
   }
-  return res.json() as Promise<T>;
+  // A delete answers 204, with no body to read.
+  return (res.status === 204 ? undefined : await res.json()) as T;
 };
 
 /** One app-wide drawing for `view.badge`, used on list, form and record screens. */
@@ -51,11 +52,26 @@ export function StatusBadge(value: unknown, context?: DrawContext): ReactNode {
   );
 }
 
+function placeAddress(place: string, key?: unknown): string {
+  return key === undefined ? `#/${place}` : `#/${place}/${encodeURIComponent(String(key))}`;
+}
+
 export const screens = defineScreens<ScreensModel>({
   fetcher,
   baseUrl: "/api",
+  // Every link and button of a generated screen goes through here; a real app calls its router.
+  open: Object.assign(
+    (place: string, key?: unknown): void => { window.location.hash = placeAddress(place, key); },
+    { href: placeAddress },
+  ),
   draw: {
     badge: StatusBadge,
+  },
+  grid: {
+    rowActions: "all",
+    pageSizes: [10, 25, 100],
+    exports: ["csv"],
+    state: addressState(),
   },
   form: {
     draft: sessionDraft(),

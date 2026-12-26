@@ -164,6 +164,23 @@ yourself; if you do, supply `data`, `rowCount`, `state`, `onSortingChange`,
 `onPaginationChange` and `onColumnFiltersChange` by hand — the hook exists so you
 don't have to.
 
+## The whole list: `<Entity>List`
+
+An entity with a `list` view group (`group.views` named `list`) also gets `<Entity>List`: the grid with column
+filters, search, sorting by up to three columns, paging, row and bulk actions, CSV and column choice. **Use it
+before you write a list page by hand**, and change one part through its hook:
+
+```tsx
+import { AuthorList } from "./generated/Author.columns";
+
+<AuthorList paging="more" filter={{ active: true }} rowActions={(row, { defaults }) => defaults} />
+```
+
+The hooks are `filter`, `columns`, `cells`, `paging`, `pageSize`, `rowActions`, `toolbar`, `footer`, `onDone`,
+`onRowClick` and `emptyState`. `useAuthorList()` returns the rows and state and draws nothing. Settings for every
+list (`paging`, `pageSizes`, `rowActions`, `exports`, `state`) go under `grid` in the shared screens file. Row
+actions show only when a `list` group names them, unless `grid.rowActions` is `"all"`.
+
 ## Cell renderer overrides
 
 `<EntityGrid>` routes rendering through `CellRendererProvider`, keyed by `meta.view` —

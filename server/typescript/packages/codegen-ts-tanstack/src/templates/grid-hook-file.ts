@@ -19,13 +19,12 @@ import {
   entityModuleSpecifier,
   siblingSpecifier,
   effectivePackage,
-  flatSurfaceFields,
   assertNoProjectionWriteGroup,
   getPkInfo,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
-  isSortableField,
   isTextSortField,
+  sortableFields,
   resolveGridDefaultSort,
   type GridDefaultSort,
 } from "@metaobjectsdev/codegen-ts/templates/filter-shared";
@@ -141,7 +140,7 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
     .join(", ");
   const hasAnyTextSortCase = grids.some((g) => g.textSortCase !== undefined);
   const textSortFields = hasAnyTextSortCase
-    ? flatSurfaceFields(entity).filter((f) => isSortableField(f) && isTextSortField(f)).map((f) => f.name)
+    ? sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => f.name)
     : [];
   if (hasAnyTextSortCase) {
     w.blank();
@@ -170,37 +169,33 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
       w.line(`const [search, setSearch] = ${useState}<string>("");`);
       w.blank();
       w.line(`const fetcher = ${w.use("useEntityPathFetcher", "@metaobjectsdev/tanstack")}();`);
-      if (hasGroups) {
-        w.line("const extraFilterKey = JSON.stringify(opts?.filter ?? null);");
-        w.line("const resultSetKey = JSON.stringify([extraFilterKey, sorting, columnFilters, search]);");
-        w.line(`const [pagedKey, setPagedKey] = ${useState}(resultSetKey);`);
-        w.block("if (pagedKey !== resultSetKey) {", () => {
-          w.line("setPagedKey(resultSetKey);");
-          w.line("setPagination((prev) => ({ ...prev, pageIndex: 0 }));");
-        });
-      }
+      w.line("// Typing asks the server once it pauses, and any other set of rows starts at its first page.");
+      w.line(`const settled = ${w.use("useSettled", "@metaobjectsdev/tanstack")}({ columnFilters, search });`);
+      if (hasGroups) w.line("const extraFilterKey = JSON.stringify(opts?.filter ?? null);");
+      w.line(`const resultSetKey = JSON.stringify([${hasGroups ? "extraFilterKey, " : ""}sorting, settled]);`);
+      w.line(`const [pagedKey, setPagedKey] = ${useState}(resultSetKey);`);
+      w.block("if (pagedKey !== resultSetKey) {", () => {
+        w.line("setPagedKey(resultSetKey);");
+        w.line("setPagination((prev) => ({ ...prev, pageIndex: 0 }));");
+      });
       w.blank();
       w.open(`const qs = ${w.use("useMemo", "react")}(() => {`);
       w.line(`const filterObj: Record<string, unknown> = ${preset !== undefined ? `{ ...${preset} }` : "{}"};`);
+      // The declared sort case follows each text key; the server refuses it on any other.
+      const caseOf = (field: string): string =>
+        grid.textSortCase !== undefined ? `\${TEXT_SORT_FIELDS.has(${field}) ? ":${grid.textSortCase}" : ""}` : "";
       if (grid.hasDottedColumns) {
-        w.block("for (const f of columnFilters) {", () => w.line('filterObj[f.id.split(".")[0] ?? f.id] = f.value as unknown;'));
-        w.line("const sortEntry = sorting[0];");
-        w.line('const sortField = sortEntry ? (sortEntry.id.split(".")[0] ?? sortEntry.id) : undefined;');
-        if (grid.textSortCase !== undefined) {
-          w.line(`const sortCase = sortField && TEXT_SORT_FIELDS.has(sortField) ? ":${grid.textSortCase}" : "";`);
-          w.line('const sort = sortEntry && sortField ? `${sortField}:${sortEntry.desc ? "desc" : "asc"}${sortCase}` : undefined;');
-        } else {
-          w.line('const sort = sortEntry && sortField ? `${sortField}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
-        }
+        w.block("for (const f of settled.columnFilters) {", () => w.line('filterObj[f.id.split(".")[0] ?? f.id] = f.value as unknown;'));
+        w.line("// Two entries of one field (`id`, `id.link`) are one sort key.");
+        w.line("const sortKeys = new Map<string, string>();");
+        w.block("for (const s of sorting) {", () => {
+          w.line('const field = s.id.split(".")[0] ?? s.id;');
+          w.line('if (!sortKeys.has(field)) sortKeys.set(field, s.desc ? "desc" : "asc");');
+        });
+        w.line(`const sort = sortKeys.size > 0 ? [...sortKeys].map(([field, order]) => \`\${field}:\${order}${caseOf("field")}\`).join(",") : undefined;`);
       } else {
-        w.block("for (const f of columnFilters) {", () => w.line("filterObj[f.id] = f.value as unknown;"));
-        w.line("const sortEntry = sorting[0];");
-        if (grid.textSortCase !== undefined) {
-          w.line(`const sortCase = sortEntry && TEXT_SORT_FIELDS.has(sortEntry.id) ? ":${grid.textSortCase}" : "";`);
-          w.line('const sort = sortEntry ? `${sortEntry.id}:${sortEntry.desc ? "desc" : "asc"}${sortCase}` : undefined;');
-        } else {
-          w.line('const sort = sortEntry ? `${sortEntry.id}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
-        }
+        w.block("for (const f of settled.columnFilters) {", () => w.line("filterObj[f.id] = f.value as unknown;"));
+        w.line(`const sort = sorting.length > 0 ? sorting.map((s) => \`\${s.id}:\${s.desc ? "desc" : "asc"}${caseOf("s.id")}\`).join(",") : undefined;`);
       }
       if (hasGroups) {
         w.block("for (const [key, value] of Object.entries((opts?.filter ?? {}) as Record<string, unknown>)) {", () =>
@@ -212,10 +207,10 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
         w.line("...(sort !== undefined ? { sort } : {}),");
         w.line("limit: pagination.pageSize,");
         w.line("offset: pagination.pageIndex * pagination.pageSize,");
-        w.line('...(search !== "" ? { search } : {}),');
+        w.line('...(settled.search !== "" ? { search: settled.search } : {}),');
         w.line("withCount: 1,");
       }, `}, [${filterFields}]);`);
-      w.close(hasGroups ? "}, [sorting, pagination, columnFilters, search, extraFilterKey]);" : "}, [sorting, pagination, columnFilters, search]);");
+      w.close(hasGroups ? "}, [sorting, pagination, settled, extraFilterKey]);" : "}, [sorting, pagination, settled]);");
       w.blank();
       w.block(`const query = ${w.use("useQuery", "@tanstack/react-query")}<${rowsType}>({`, () => {
         w.line(`queryKey: [${str(lcEntity)}, "grid", ${str(grid.name)}, qs],`);
