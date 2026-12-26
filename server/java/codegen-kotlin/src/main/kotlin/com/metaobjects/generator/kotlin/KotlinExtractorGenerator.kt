@@ -5,6 +5,7 @@ package com.metaobjects.generator.kotlin
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
 import com.metaobjects.generator.kotlin.FindInbound
+import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinNaming
 import com.metaobjects.generator.kotlin.PackageMapping
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
@@ -44,6 +45,10 @@ import com.metaobjects.generator.util.GeneratedFileWriter
  */
 open class KotlinExtractorGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
 
+    /** FR-019 / ADR-0026: where `@provided` enums and `@provided` value objects are referenced from. */
+    private val providedEnums: Fr019SharedEnum.ProvidedEnumConfig
+        get() = Fr019SharedEnum.ProvidedEnumConfig.fromArgs(args)
+
     override fun getFilterClass(): Class<MetaObject> = MetaObject::class.java
 
     override fun execute(loader: MetaDataLoader) {
@@ -73,8 +78,10 @@ open class KotlinExtractorGenerator : MultiFileDirectGeneratorBase<MetaObject>()
         val outPkg = KotlinNaming.promptsPackage(templatePkg)
         val extractorClass = KotlinNaming.extractorName(templateShort)
         val parserClass = KotlinNaming.parserName(templateShort)
-        KotlinNaming.requireReferenceable(outPkg, responseVo, "template '${template.name}'")
-        val strict = KotlinNaming.strictRef(responseVo)
+        if (!Fr019SharedEnum.isProvidedValueObject(responseVo)) {
+            KotlinNaming.requireReferenceable(outPkg, responseVo, "template '${template.name}'")
+        }
+        val strict = Fr019SharedEnum.valueObjectRef(responseVo, providedEnums)
         val mirror = KotlinNaming.mirrorRef(responseVo)
 
         val w = KotlinWriter().packageName(outPkg)

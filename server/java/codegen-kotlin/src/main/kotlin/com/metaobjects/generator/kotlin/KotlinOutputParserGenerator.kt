@@ -113,9 +113,12 @@ open class KotlinOutputParserGenerator : MultiFileDirectGeneratorBase<MetaObject
         val (templatePkg, templateShort) = PackageMapping.splitFqn(template.name)
         val outPkg = KotlinNaming.promptsPackage(templatePkg)
         val parserClass = KotlinNaming.parserName(templateShort)
-        KotlinNaming.requireReferenceable(outPkg, responseVo, "template '${template.name}'")
-        // ADR-0056 — the parse result IS the response value object's own data class.
-        val responseClass = KotlinNaming.strictRef(responseVo)
+        if (!Fr019SharedEnum.isProvidedValueObject(responseVo)) {
+            KotlinNaming.requireReferenceable(outPkg, responseVo, "template '${template.name}'")
+        }
+        // ADR-0056 / ADR-0026 — the parse result IS the response value object's own data class
+        // (or its configured external class when @provided).
+        val responseClass = Fr019SharedEnum.valueObjectRef(responseVo, providedEnums)
         val mirrorClass = KotlinNaming.mirrorRef(responseVo)
         val parseFn = "parse$templateShort"
         val safeParseFn = "safeParse$templateShort"

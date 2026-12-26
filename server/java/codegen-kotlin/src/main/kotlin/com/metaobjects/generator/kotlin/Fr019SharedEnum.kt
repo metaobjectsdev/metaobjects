@@ -4,6 +4,7 @@ import com.metaobjects.field.EnumField
 import com.metaobjects.field.MetaField
 import com.metaobjects.generator.GeneratorException
 import com.metaobjects.generator.kotlin.writer.KotlinClassName
+import com.metaobjects.`object`.MetaObject
 
 /**
  * FR-019 — shared + externally-provided enum resolution (Kotlin port of the TS reference
@@ -28,17 +29,17 @@ import com.metaobjects.generator.kotlin.writer.KotlinClassName
  */
 object Fr019SharedEnum {
 
-    /** Generator arg: the single fallback namespace every `@provided` enum is referenced from. */
+    /** Generator arg: the single fallback namespace every `@provided` enum and `@provided` `object.value` is referenced from. */
     const val ARG_PROVIDED_ENUM_NAMESPACE: String = "providedEnumNamespace"
 
-    /** Generator arg: the `;`-delimited `<metaPackage>=<namespace>` map (see [parsePackageMap]). */
+    /** Generator arg: the `;`-delimited `<metaPackage>=<namespace>` map covering BOTH `@provided` enums and `@provided` `object.value` types (see [parsePackageMap]). */
     const val ARG_PROVIDED_ENUM_PACKAGES: String = "providedEnumPackages"
 
     /**
-     * Per-port config for resolving a `@provided` enum's Kotlin namespace. Generator args only.
+     * Per-port config for resolving `@provided` enum and `@provided` `object.value` Kotlin namespaces (ADR-0001, ADR-0026). Generator args only.
      *
      * [providedInDeclarationPackage] is the pre-config answer, held only by [DECLARATION_PACKAGE]:
-     * `@provided` is not applied, so the enum is named, and emitted, as the class in its
+     * `@provided` is not applied, so the type is named, and emitted, as the class in its
      * declaration's own package and the two namespaces are never read.
      */
     data class ProvidedEnumConfig(
@@ -169,4 +170,64 @@ object Fr019SharedEnum {
         val idx = fqn.lastIndexOf("::")
         return if (idx < 0) "" else fqn.substring(0, idx)
     }
+
+    // =========================================================================
+    // ADR-0026: @provided on object.value (reuses ProvidedEnumConfig)
+    // =========================================================================
+
+    /**
+     * Read `@provided` on an `object.value` declaration (ADR-0026).
+     * ADR-0039: `@provided` is a declaration-layer marker (like `@isAbstract`) — describes THIS
+     * declaration, never inherited through `extends`. KEPT own-only (`includeParentData = false`)
+     * so a non-provided subtype extending a `@provided` value object IS materialized under its
+     * own name with all effective fields.
+     */
+    fun isProvidedValueObject(obj: MetaObject?): Boolean {
+        if (obj == null || obj.subType != MetaObject.SUBTYPE_VALUE) return false
+        if (!obj.hasMetaAttr(MetaObject.ATTR_PROVIDED, false)) return false
+        val raw = runCatching { obj.getMetaAttr(MetaObject.ATTR_PROVIDED, false).value }.getOrNull()
+        return when (raw) {
+            is Boolean -> raw
+            else -> raw?.toString()?.toBoolean() ?: false
+        }
+    }
+
+    /**
+     * The [KotlinClassName] of an `object.value` (or sourceless projection):
+     * - non-`@provided` -> `<declPkg>.<Short>`
+     * - `@provided: true` -> `<ns>.<Short>`, where `ns` resolves from [ARG_PROVIDED_ENUM_PACKAGES]
+     *   (keyed by the declaring metadata package in `::` form) then [ARG_PROVIDED_ENUM_NAMESPACE].
+     *   Throws a codegen-time [GeneratorException] naming BOTH the value object AND its declaring
+     *   metadata package AND the config keys when neither resolves.
+     */
+    fun valueObjectClassName(vo: MetaObject, config: ProvidedEnumConfig): KotlinClassName {
+        val (declPackage, simple) = PackageMapping.splitFqn(vo.name)
+        if (!isProvidedValueObject(vo) || config.providedInDeclarationPackage) {
+            return KotlinClassName(declPackage, simple)
+        }
+        val metaPackage = metaPackageOf(vo.name)
+        val ns = config.packageNamespaces[metaPackage]?.takeIf { it.isNotBlank() } ?: config.fallbackNamespace
+        if (ns.isNullOrBlank()) {
+            throw GeneratorException(
+                "provided value object \"$simple\" (declared in package \"$metaPackage\") is marked @provided " +
+                "but no Kotlin namespace is configured to reference it from. Map its package via the " +
+                "$ARG_PROVIDED_ENUM_PACKAGES generator arg (\"$metaPackage=your.app.model\") or set the single " +
+                "$ARG_PROVIDED_ENUM_NAMESPACE fallback, so the generated code can reference \"$simple\"."
+            )
+        }
+        return KotlinClassName(ns, simple)
+    }
+
+    /** Fully-qualified Kotlin reference string for [vo] (`<pkg>.<Short>` or bare `<Short>`). */
+    fun valueObjectRef(vo: MetaObject, config: ProvidedEnumConfig): String {
+        val cn = valueObjectClassName(vo, config)
+        return if (cn.packageName.isEmpty()) cn.simpleName else "${cn.packageName}.${cn.simpleName}"
+    }
+
+    /**
+     * FR-019 / ADR-0026-aware operation type reference: resolves a `@provided` value object to its
+     * configured external Kotlin FQN, and delegates every other object to [KotlinNaming.strictRef].
+     */
+    fun operationTypeOf(obj: MetaObject, config: ProvidedEnumConfig): String =
+        if (obj.subType == MetaObject.SUBTYPE_VALUE) valueObjectRef(obj, config) else KotlinNaming.strictRef(obj)
 }
