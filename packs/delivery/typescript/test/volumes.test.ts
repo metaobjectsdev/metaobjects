@@ -92,7 +92,7 @@ test("mountPath overrides the path, for every app that has the volume", async ()
 
 test("a path that cannot be used stops the caller", async () => {
   const root = await load();
-  for (const mountPath of ["data", "/", "/data/", "/a/../b", "/a b", "/a,b", "/a:ro", 7]) {
+  for (const mountPath of ["data", "/", "/data/", "/.", "//data", "/data/.", "/a/../b", "/a b", "/a,b", "/a:ro", 7]) {
     const s = await settings({ resources: { "acme::Shop.uploads": { mountPath } } });
     expect(() => mountsOf(root, s, "sweep")).toThrow(VolumeMountError);
   }

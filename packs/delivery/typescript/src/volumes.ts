@@ -47,8 +47,7 @@ export class VolumeMountError extends Error {
 function pathProblem(path: unknown): string | undefined {
   if (typeof path !== "string" || !path.startsWith("/")) return "it is not an absolute path";
   if (path === "/") return "it is the root directory";
-  if (path.endsWith("/")) return "it ends with a slash";
-  if (path.split("/").includes("..")) return "it has a `..` part";
+  if (path.slice(1).split("/").some((part) => part === "" || part === "." || part === "..")) return "it has an empty, `.` or `..` part";
   if (/[\s,:]/.test(path)) return "it holds a space, a comma or a colon";
   return undefined;
 }

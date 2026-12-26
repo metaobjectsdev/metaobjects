@@ -1,5 +1,9 @@
 // systemdTree's refusals and rules that the golden tree does not show on its own.
 import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ERR_SYSTEMD_NAME, ERR_SYSTEMD_SCHEDULE, ERR_SYSTEMD_SETTING, ERR_SYSTEMD_UNIT_CLASH, SystemdError, systemdFiles, systemdTree, type HostFile } from "../src/index.js";
 import { SETTINGS, YAML, lighthouse, settingsFrom } from "./lighthouse.js";
 
@@ -433,10 +437,30 @@ test.each([
   for (const text of says) expect(e.message).toContain(text);
 });
 
+/** The `--property=` words host.sh gives systemd-run for a health command, when `unit` is the installed unit and `home` the account's. */
+function healthProperties(hostSh: string, unit: HostFile, home: string): string[] {
+  const run = /^run_health_cmd\(\) \{[\s\S]*?^\}$/m.exec(hostSh)![0];
+  const dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-systemd-health-"));
+  try {
+    writeFileSync(join(dir, "app.service"), unit.content);
+    const script = `systemd_run() { printf '%s\\n' "$@" > "$units/words"; }\n${run}\nunits="$1" IS_IMAGE=''\nrun_health_cmd app.service true`;
+    const r = spawnSync("bash", ["-c", script, "bash", dir], { encoding: "utf8", env: { ...process.env, HOME: home } });
+    expect(r.stderr).toBe("");
+    return readFileSync(join(dir, "words"), "utf8").split("\n").filter((w) => w.startsWith("--property="));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 test("a user unit's health command is given the volume's directory under the account's home", async () => {
   const yaml = edit(YAML, "                    restart: onFailure\n", "                    restart: onFailure\n                    healthCommand: [python3, dist/check.py]\n");
-  const host = (await tree(yaml, SETTINGS)).filter((f) => f.path.endsWith("/api/host.sh"));
-  const line = 'line="${line/=%h/=$HOME}"; ';
-  expect(host.find((f) => f.path.includes("/workstation/"))!.content).toContain(line);
-  expect(host.find((f) => f.path.includes("/beacon-01/"))!.content).not.toContain(line);
+  const files = await tree(yaml, SETTINGS);
+  const propertiesOn = (target: string, environment: string): string[] => {
+    const hostSh = files.find((f) => f.path.includes(`/${target}/`) && f.path.endsWith("/api/host.sh"))!.content;
+    const unit = files.find((f) => f.path.endsWith(`units/beacon-${environment}-api.service`))!;
+    return healthProperties(hostSh, unit, "/srv/keeper");
+  };
+  // systemd-run takes a property's value as it is, so `%h` has to be the home by then.
+  expect(propertiesOn("workstation", "development")).toContain('--property=Environment="MEDIA_PATH=/srv/keeper/apps/beacon-development-media/data"');
+  expect(propertiesOn("beacon-01", "production")).toContain('--property=Environment="MEDIA_PATH=/opt/apps/beacon-production-media/data"');
 });
