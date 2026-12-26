@@ -37,8 +37,8 @@ public sealed record FilterOr(IReadOnlyList<FilterNode> Nodes) : FilterNode;
 /// <summary>A case-insensitive substring search over <see cref="Fields"/>.</summary>
 public sealed record ListSearch(string Term, IReadOnlyList<string> Fields);
 
-/// <summary>One sort key; <see cref="Order"/> is <c>asc</c> or <c>desc</c>.</summary>
-public sealed record ListSort(string Field, string Order)
+/// <summary>One sort key; <see cref="Order"/> is <c>asc</c> or <c>desc</c>; <see cref="TextCase"/> is optional <c>insensitive</c> or <c>sensitive</c>.</summary>
+public sealed record ListSort(string Field, string Order, string? TextCase = null)
 {
     public bool Descending => Order == "desc";
 }
@@ -168,7 +168,7 @@ public static class ListQueryParser
             var canonical = sortRules is not null && sortRules.TryGetValue(s.Field, out var rule) && rule.Property is not null
                 ? rule.Property
                 : s.Field;
-            if (seen.Add(canonical)) result.Add(new ListSort(canonical, s.Order));
+            if (seen.Add(canonical)) result.Add(new ListSort(canonical, s.Order, s.TextCase));
         }
         foreach (var id in identity)
         {
@@ -453,22 +453,38 @@ public static class ListQueryParser
         var allowed = sortRules.Keys.ToList();
         foreach (var part in parts)
         {
-            int colon = part.IndexOf(':');
-            var field = colon < 0 ? part : part.Substring(0, colon);
+            var segs = part.Split(':');
+            var field = segs[0];
             if (!sortRules.TryGetValue(field, out var rule))
                 throw new Refusal("invalid_sort", $"Unknown sort field \"{field}\". The syntax is {SortExpected}.",
+                    ("field", field), ("expected", SortExpected), ("allowed", allowed));
+            if (segs.Length > 3)
+                throw new Refusal("invalid_sort", $"Invalid sort key \"{part}\". The syntax is {SortExpected}.",
                     ("field", field), ("expected", SortExpected), ("allowed", allowed));
             var canonical = rule.Property ?? field;
             if (!seen.Add(canonical))
                 throw new Refusal("invalid_sort", $"Sort field \"{field}\" may appear at most once.",
                     ("field", field), ("expected", SortRepeatedExpected), ("allowed", allowed));
             // The caller's order, else the field's DECLARED @sortableDefaultOrder, else ascending.
-            var orderRaw = colon < 0 ? rule.DefaultOrder ?? "asc" : part.Substring(colon + 1);
+            var orderRaw = segs.Length == 1 ? rule.DefaultOrder ?? "asc" : segs[1];
             var order = orderRaw.ToLowerInvariant();
             if (order is not ("asc" or "desc"))
                 throw new Refusal("invalid_sort", $"Sort order must be asc|desc, got \"{orderRaw}\". The syntax is {SortExpected}.",
                     ("field", field), ("expected", SortExpected), ("allowed", allowed));
-            result.Add(new ListSort(field, order));
+            string? textCase = null;
+            if (segs.Length == 3)
+            {
+                var caseRaw = segs[2];
+                if ((caseRaw is not ("insensitive" or "sensitive"))
+                    || rule.TextSortCases is null
+                    || !rule.TextSortCases.Contains(caseRaw, StringComparer.Ordinal))
+                {
+                    throw new Refusal("invalid_sort", $"Sort text case \"{caseRaw}\" is not allowed for field \"{field}\". The syntax is {SortExpected}.",
+                        ("field", field), ("expected", SortExpected), ("allowed", allowed));
+                }
+                textCase = caseRaw;
+            }
+            result.Add(new ListSort(field, order, textCase));
         }
         return result;
     }

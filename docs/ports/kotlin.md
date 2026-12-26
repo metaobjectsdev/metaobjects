@@ -817,6 +817,28 @@ subtype's fields). The check is generated into a per-package `MetaUnknownBodyKey
 MetaObjects import; it ships with the `routes` eject). Because the create handler binds the raw
 body, the controller now always takes the `ObjectMapper`. `drop` emits no helper.
 
+### Which fields a list sorts on
+
+By default a generated list accepts `?sort=` on every scalar field that is not a credential, marked
+or not. To limit sorting to the fields the metadata marks sortable (`@sortable: true`, or
+`@filterable: true` with no `@sortable`), set `listSort` to `declared` on
+`KotlinSpringControllerGenerator` in `pom.xml`:
+
+```xml
+<generator>
+  <classname>com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator</classname>
+  <args>
+    <outputDir>${project.build.directory}/generated-sources/kotlin</outputDir>
+    <listSort>declared</listSort>
+  </args>
+</generator>
+```
+
+Any other field then answers `400 {"error": "invalid_sort"}`. This narrows entities, projections
+and single-table hierarchies; a view-backed `object.report` continues to sort on every derived
+field that has filter operators. See
+[keeping-lists-small.md](../features/keeping-lists-small.md#limit-sorting-to-marked-fields).
+
 The Kotlin controllers import nothing from MetaObjects, so the request side (format parsing, the three
 400 envelopes, the `Content-Disposition` and `Content-Type` values) is generated into the shared
 `ReportExportWriter` and reached through `<Report>Export`; there is no runtime class to copy. Writers

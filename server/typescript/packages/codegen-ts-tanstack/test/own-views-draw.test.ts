@@ -209,7 +209,7 @@ describe("worked example (examples/advanced-modeling) — Tracked + app-owned vi
     expect(trackedStamps!.attr("views")).toEqual(["createdAt", "updatedAt"]);
     const purchaseList = purchase.children().find((c) => c.type === "group" && c.name === "list");
     expect(purchaseList).toBeDefined();
-    expect(purchaseList!.attr("views")).toEqual(["id", "id.link", "amountCents", "status", "purchasedAt"]);
+    expect(purchaseList!.attr("views")).toEqual(["id.link", "programId.program", "amountCents", "status", "purchasedAt", "promoNote"]);
   });
 
   test("generated screens-model, form, columns, record and screens.tsx typecheck clean, and an unknown draw key fails to compile", async () => {

@@ -19,7 +19,9 @@
 import {
   DEFAULT_MAX_PAGE_LIMIT,
   DEFAULT_PAGE_LIMIT,
+  FIELD_ATTR_DB_COLUMN_TYPE,
   FIELD_ATTR_FILTERABLE,
+  FIELD_ATTR_INT_VALUE_MAP,
   FIELD_ATTR_SECRET,
   FIELD_ATTR_SORTABLE,
   FIELD_ATTR_SORTABLE_DEFAULT_ORDER,
@@ -34,6 +36,7 @@ import {
   FIELD_SUBTYPE_INT,
   FIELD_SUBTYPE_LONG,
   FIELD_SUBTYPE_STRING,
+  FIELD_SUBTYPE_URI,
   FILTER_OP_EQ,
   FILTER_OP_GT,
   FILTER_OP_GTE,
@@ -43,14 +46,19 @@ import {
   FILTER_OP_LT,
   FILTER_OP_LTE,
   FILTER_OP_NE,
+  LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE,
+  LAYOUT_SUBTYPE_DATA_GRID,
   opsForField,
+  TEXT_SORT_CASE_INSENSITIVE,
+  TEXT_SORT_CASE_SENSITIVE,
   VIEW_SUBTYPE_PASSWORD,
   type ApiPagination,
   type FilterOp,
   type MetaField,
   type MetaObject,
+  type TextSortCaseValue,
 } from "@metaobjectsdev/metadata";
-import type { Filter, FilterValue, QueryOpts } from "@metaobjectsdev/runtime-ts";
+import type { Filter, FilterValue, OrderBySpec, QueryOpts } from "@metaobjectsdev/runtime-ts";
 
 /** The wire `error` codes of the list contract (docs/features/api-contract.md). */
 export const ERROR_INVALID_FILTER_FIELD = "invalid_filter_field";
@@ -322,17 +330,62 @@ function isSortOrder(value: string): value is SortOrder {
   return (SORT_ORDERS as readonly string[]).includes(value);
 }
 
-function readSort(entity: MetaObject, raw: unknown): [string, SortOrder] | undefined {
+function isTextSortField(field: MetaField): boolean {
+  if (field.resolvedIsArray()) return false;
+  if (field.subType === FIELD_SUBTYPE_STRING) {
+    const colType = field.attr(FIELD_ATTR_DB_COLUMN_TYPE);
+    return colType !== "uuid" && colType !== "jsonb";
+  }
+  if (field.subType === FIELD_SUBTYPE_URI) return true;
+  if (field.subType === FIELD_SUBTYPE_ENUM) {
+    const intMap = field.attr(FIELD_ATTR_INT_VALUE_MAP);
+    return intMap === undefined || intMap === null || typeof intMap !== "object";
+  }
+  return false;
+}
+
+function declaredTextSortCases(entity: MetaObject): ReadonlySet<TextSortCaseValue> {
+  const out = new Set<TextSortCaseValue>();
+  for (const layout of entity.layouts()) {
+    if (layout.subType !== LAYOUT_SUBTYPE_DATA_GRID) continue;
+    const v = layout.attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE);
+    if (v === TEXT_SORT_CASE_INSENSITIVE || v === TEXT_SORT_CASE_SENSITIVE) out.add(v);
+  }
+  return out;
+}
+
+function readSort(entity: MetaObject, raw: unknown): OrderBySpec | undefined {
   if (raw === undefined) return undefined;
   const allowed = sortableFields(entity);
-  const [name = "", suppliedOrder] = typeof raw === "string" ? raw.split(":") : [];
+  const parts = typeof raw === "string" ? raw.split(":") : [];
+  const name = parts[0] ?? "";
   const field = allowed.get(name);
-  // Caller's order, else the field's declared default, else ascending.
-  const order = (suppliedOrder ?? String(field?.attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) ?? "asc")).toLowerCase();
-  if (field === undefined || !isSortOrder(order)) {
+  if (field === undefined || parts.length === 0 || parts.length > 3) {
     throw new ListQueryError(ERROR_INVALID_SORT, `"${String(raw)}" is not a sort this list accepts.`, {
       field: name, expected: SORT_EXPECTED, allowed: [...allowed.keys()],
     });
+  }
+  // Caller's order, else the field's declared default, else ascending.
+  const suppliedOrder = parts.length >= 2 ? parts[1] : undefined;
+  const order = (suppliedOrder ?? String(field.attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) ?? "asc")).toLowerCase();
+  if (!isSortOrder(order)) {
+    throw new ListQueryError(ERROR_INVALID_SORT, `"${String(raw)}" is not a sort this list accepts.`, {
+      field: name, expected: SORT_EXPECTED, allowed: [...allowed.keys()],
+    });
+  }
+  if (parts.length === 3) {
+    const mode = parts[2] ?? "";
+    const declared = declaredTextSortCases(entity);
+    if (
+      (mode !== TEXT_SORT_CASE_INSENSITIVE && mode !== TEXT_SORT_CASE_SENSITIVE) ||
+      !declared.has(mode) ||
+      !isTextSortField(field)
+    ) {
+      throw new ListQueryError(ERROR_INVALID_SORT, `"${String(raw)}" is not a sort this list accepts.`, {
+        field: name, expected: SORT_EXPECTED, allowed: [...allowed.keys()],
+      });
+    }
+    return [name, order, mode];
   }
   return [name, order];
 }
@@ -381,7 +434,7 @@ export function readListQuery(
   // every row, when there is no sort) come back in whatever order the database likes, and
   // a row can show on two pages while another shows on none.
   const sort = readSort(entity, query["sort"]);
-  const orderBy: [string, SortOrder][] = sort === undefined ? [] : [sort];
+  const orderBy: OrderBySpec[] = sort === undefined ? [] : [sort];
   for (const key of entity.primaryIdentity()?.fields ?? []) {
     if (key !== sort?.[0]) orderBy.push([key, "asc"]);
   }

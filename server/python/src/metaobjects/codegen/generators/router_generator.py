@@ -52,7 +52,13 @@ from metaobjects.apidocs.naming import service_module_name, service_stem
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import GENERATED_MARKER, generated_header_lines
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
-from metaobjects.codegen.generators.tph_plan import TphPlan, is_tph_subtype, tph_credential_names, tph_plan_for
+from metaobjects.codegen.generators.tph_plan import (
+    TphPlan,
+    is_tph_subtype,
+    route_rules_suffix,
+    tph_credential_names,
+    tph_plan_for,
+)
 from metaobjects.codegen.instance_artifacts import has_item_route
 from metaobjects.source_resolution import primary_rdb_source
 from metaobjects.codegen.import_path import OUTPUT_LAYOUT_FLAT, ModuleScope, import_line, use_import
@@ -72,6 +78,10 @@ from metaobjects.meta.core.field.flattened_member import flat_key_of_path
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.persistence.db import db_constants as dbc
 from metaobjects.meta.persistence.db.db_constants import FIELD_ATTR_LOCAL_TIME
+from metaobjects.meta.presentation.layout.layout_constants import (
+    LAYOUT_ATTR_TEXT_SORT_CASE,
+    LAYOUT_SUBTYPE_DATA_GRID,
+)
 from metaobjects.meta.core.identity.identity_constants import (
     IDENTITY_ATTR_FIELDS,
     IDENTITY_REFERENCE_ATTR_REFERENCES,
@@ -1233,14 +1243,26 @@ def _filter_rule_piece(f: MetaField) -> Piece | None:
     return call("FilterRule", args) if args else None
 
 
+def _bool_attr(raw: Any) -> bool | None:
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str):
+        low = raw.lower()
+        if low == "true":
+            return True
+        if low == "false":
+            return False
+    return None
+
+
 def _declared_sortable(f: MetaField) -> bool:
     """``@sortable: true``, or no ``@sortable`` and ``@filterable: true``; never an array or a map."""
-    if field_is_array(f) or f.sub_type == fc.FIELD_SUBTYPE_MAP:
+    if field_is_array(f) or f.sub_type in (fc.FIELD_SUBTYPE_MAP, fc.FIELD_SUBTYPE_OBJECT):
         return False
-    sortable = f.attrs().get(fc.FIELD_ATTR_SORTABLE)
-    if sortable is None:
-        return f.attrs().get(fc.FIELD_ATTR_FILTERABLE) in (True, "true")
-    return sortable in (True, "true")
+    sortable = _bool_attr(f.attrs().get(fc.FIELD_ATTR_SORTABLE))
+    if sortable is not None:
+        return sortable
+    return _bool_attr(f.attrs().get(fc.FIELD_ATTR_FILTERABLE)) is True
 
 
 def _identity_fields(entity: MetaObject, *, writable: bool) -> tuple[str, ...]:
@@ -1271,6 +1293,31 @@ def _identity_fields(entity: MetaObject, *, writable: bool) -> tuple[str, ...]:
     return tuple(resolved)
 
 
+def _is_text_sort_field(field: MetaField) -> bool:
+    if field_is_array(field):
+        return False
+    if field.sub_type == fc.FIELD_SUBTYPE_STRING:
+        col_type = field.attrs().get(dbc.FIELD_ATTR_DB_COLUMN_TYPE)
+        return col_type not in ("uuid", "jsonb")
+    if field.sub_type == fc.FIELD_SUBTYPE_URI:
+        return True
+    if field.sub_type == fc.FIELD_SUBTYPE_ENUM:
+        return field.attrs().get(fc.FIELD_ATTR_INT_VALUE_MAP) is None
+    return False
+
+
+def _declared_text_sort_cases(entities: list[MetaObject]) -> tuple[str, ...]:
+    seen: set[str] = set()
+    for e in entities:
+        for layout in e.children():
+            if layout.type != "layout" or layout.sub_type != LAYOUT_SUBTYPE_DATA_GRID:
+                continue
+            v = layout.attrs().get(LAYOUT_ATTR_TEXT_SORT_CASE)
+            if v in ("insensitive", "sensitive"):
+                seen.add(v)
+    return tuple(m for m in ("insensitive", "sensitive") if m in seen)
+
+
 def _write_list_support(
     w: PyWriter,
     entities: list[MetaObject],
@@ -1289,10 +1336,14 @@ def _write_list_support(
         if f.name not in credentials:
             specs.setdefault(f.name, _filter_rule_piece(f))
     spec_map = mapping([(str_lit(n), piece) for n, piece in specs.items() if piece is not None])
+    text_cases = _declared_text_sort_cases(entities)
     sorts: list[tuple[object, object]] = []
     for f in sort_field_nodes:
         order = f.attrs().get(fc.FIELD_ATTR_SORTABLE_DEFAULT_ORDER)
-        rule = [str_lit(order)] if order == "desc" else []
+        rule: list[Any] = [str_lit(order)] if order == "desc" else []
+        if text_cases and _is_text_sort_field(f):
+            cases_lit = "(" + ", ".join(str_lit(c) for c in text_cases) + ("," if len(text_cases) == 1 else "") + ")"
+            rule.append(["text_sort_cases=", cases_lit])
         sorts.append((str_lit(f.name), call("SortRule", rule)))
     w.gap()
     id_lit = (
@@ -1330,11 +1381,11 @@ def _write_not_found(w: PyWriter, missing: str) -> None:
     w.dedent()
 
 
-def _write_list_query_parse(w: PyWriter) -> None:
+def _write_list_query_parse(w: PyWriter, rules: str = "_LIST_RULES") -> None:
     """The parse every list body runs: filter, search, sort and page, or the contract's 400."""
-    w.text("""
+    w.text(f"""
         try:
-            query = parse_list_query(request.url.query, _LIST_RULES)
+            query = parse_list_query(request.url.query, {rules})
         except ListQueryRefusal as exc:
             return JSONResponse(status_code=400, content=exc.body)
     """)
@@ -1439,6 +1490,7 @@ def _write_entity_export_branch(
     repo_var: str = "repo",
     scope_arg: str = "",
     export_fn: str = "export_csv",
+    rules: str = "_LIST_RULES",
 ) -> None:
     """The ``?format=csv`` branch of an entity or projection list route when ``report-export``
     is wired."""
@@ -1454,7 +1506,7 @@ def _write_entity_export_branch(
             if paging_err is not None:
                 return JSONResponse(status_code=400, content=paging_err)
             try:
-                query = parse_list_query(request.url.query, _LIST_RULES)
+                query = parse_list_query(request.url.query, {rules})
             except ListQueryRefusal as exc:
                 return JSONResponse(status_code=400, content=exc.body)
             if query.limit is not None and query.limit > EXPORT_MAX_ROWS:
@@ -2110,17 +2162,19 @@ class RouterGenerator:
         report_export: bool = False,
         json_only: bool = False,
         export_fn: str = "export_csv",
+        rules: str = "_LIST_RULES",
     ) -> None:
         """The shared list-handler body. *subtype_expr* is the Python literal threaded as
         the discriminator scope: ``None`` for the polymorphic base, or a quoted
         ``@discriminatorValue`` for a per-subtype route."""
         if report_export and plural:
             _write_entity_export_branch(
-                w, plural, repo_var=repo_var, scope_arg=subtype_expr, export_fn=export_fn
+                w, plural, repo_var=repo_var, scope_arg=subtype_expr, export_fn=export_fn,
+                rules=rules,
             )
         elif json_only:
             _write_json_only_format(w)
-        _write_list_query_parse(w)
+        _write_list_query_parse(w, rules)
         _write_list_limit(w, pagination)
         _write_list_page_fetch_and_return(
             w, repo_var, f"repository_count({repo_var}, query, _legacy_args, {subtype_expr})", subtype_expr
@@ -2282,7 +2336,18 @@ class RouterGenerator:
             _use_json_only_imports(w, scope)
         if policy_class is not None:
             _use_guard_imports(w, scope, policy_class)
-        use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), ops_const))
+        rules_suffixes = {
+            st.value: route_rules_suffix(entity, st, object_index) for st in plan.subtypes
+        }
+        own_suffixes = [suffix for suffix in rules_suffixes.values() if suffix]
+        use_import(
+            w,
+            import_line(
+                scope.sibling(scope.pkg, allowlist_module),
+                ops_const,
+                *(f"{ops_const}{suffix}" for suffix in own_suffixes),
+            ),
+        )
         # FR-036: each concrete subtype's CREATE + all-optional PATCH validation models
         # drive the field constraints run on the per-subtype POST / PATCH (sibling
         # modules). These are the wire-shaped validation models, NOT the read model.
@@ -2315,6 +2380,16 @@ class RouterGenerator:
             w, hierarchy, ops_const, self._sorted_by(entity, sort_field_nodes),
             _identity_fields(entity, writable=True), export_wired,
         )
+        if own_suffixes:
+            w.use("replace", "dataclasses")
+        for suffix in own_suffixes:
+            w.line(
+                f"_LIST_RULES{suffix} = ",
+                call("replace", [
+                    "_LIST_RULES",
+                    ["filters=", call("filter_rules", [f"{ops_const}{suffix}", "_FIELD_RULES"])],
+                ]),
+            )
         # Subtype-keyed repository Protocol (None == the polymorphic base).
         w.gap()
         w.open(f"class {repo_class}(Protocol):")
@@ -2380,6 +2455,7 @@ class RouterGenerator:
                 report_export=sub_exp,
                 json_only=export_wired and not sub_exp,
                 export_fn=f"export_csv_{seg}",
+                rules=f"_LIST_RULES{rules_suffixes[val]}",
             )
             w.dedent()
 

@@ -542,6 +542,27 @@ What each setting answers, and the default with no block (50 rows, ceiling 1000)
 Python-specific: the unknown-key check is `unknown_body_keys` in
 `metaobjects.codegen.runtime.constraint_errors`, run before validation.
 
+### Which fields a list sorts on
+
+By default a generated list accepts `?sort=` on every scalar field that is not a credential, marked
+or not. To limit sorting to the fields the metadata marks sortable (`@sortable: true`, or
+`@filterable: true` with no `@sortable`), set `sort: declared` on the `routes` generator in
+`metaobjects.config.yaml` (or pass `sort="declared"` to `router_generator(...)`):
+
+```yaml
+generators:
+  - entity
+  - filter-allowlist
+  - name: routes
+    options:
+      sort: declared
+```
+
+Any other field then answers `400 {"error": "invalid_sort"}`. This narrows entities, projections
+and single-table hierarchies; a view-backed `object.report` continues to sort on every derived
+field that has filter operators. See
+[keeping-lists-small.md](../features/keeping-lists-small.md#limit-sorting-to-marked-fields).
+
 **Guarded derived CRUD routes (`api.guard: required`).** Under `api.guard: required` (ADR-0066
 Amendment 1, what `metaobjects init` writes for a new project):
 

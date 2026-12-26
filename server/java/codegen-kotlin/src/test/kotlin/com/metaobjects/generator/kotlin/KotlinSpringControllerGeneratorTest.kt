@@ -274,4 +274,97 @@ class KotlinSpringControllerGeneratorTest {
             outDir.toFile().deleteRecursively()
         }
     }
+
+    @Test fun listSortDeclaredCoversEntityTphProjectionAndReport() {
+        val model = """{
+          "metadata.root": { "package": "acme::sort", "children": [
+            { "object.entity": { "name": "Order", "children": [
+                { "source.rdb": { "@table": "orders" } },
+                { "field.long": { "name": "id" } },
+                { "field.string": { "name": "code", "@filterable": true } },
+                { "field.int": { "name": "rank", "@sortable": true } },
+                { "field.string": { "name": "memo", "@filterable": true, "@sortable": false } },
+                { "field.string": { "name": "region" } },
+                { "field.string": { "name": "secret", "@sortable": true, "@secret": true } },
+                { "identity.primary": { "name": "pk", "@fields": "id" } },
+                { "dimension.attribute": { "name": "region", "@of": "Order.region" } },
+                { "measure.aggregate": { "name": "orders", "@agg": "count", "@of": "Order.id" } }
+            ] } },
+            { "object.projection": { "name": "OrderView", "children": [
+                { "source.rdb": { "@kind": "view", "@table": "v_orders" } },
+                { "field.long": { "name": "id", "extends": "Order.id" } },
+                { "field.string": { "name": "code", "extends": "Order.code" } },
+                { "field.string": { "name": "region", "extends": "Order.region" } },
+                { "identity.primary": { "name": "pk", "extends": "Order.pk" } }
+            ] } },
+            { "object.report": { "name": "OrderTotals", "@from": "Order", "@dimensions": ["region"], "@measures": ["orders"], "children": [
+                { "source.rdb": { "@kind": "view", "@view": "v_order_totals" } }
+            ] } },
+            { "object.entity": { "name": "Pay", "@discriminator": "kind", "children": [
+                { "source.rdb": { "@table": "pays" } },
+                { "field.long": { "name": "id" } },
+                { "field.enum": { "name": "kind", "@values": ["CARD"] } },
+                { "field.string": { "name": "ref", "@filterable": true } },
+                { "field.string": { "name": "note" } },
+                { "identity.primary": { "name": "pk", "@fields": "id" } }
+            ] } },
+            { "object.entity": { "name": "Card", "extends": "Pay", "@discriminatorValue": "CARD", "children": [
+                { "field.string": { "name": "brand", "@sortable": true } }
+            ] } }
+          ] }
+        }""".trimIndent()
+        val outDir = Files.createTempDirectory("kctrl-declared-sort-")
+        try {
+            val loader = loadString("sort-declared", model)
+            KotlinFilterAllowlistGenerator().apply {
+                setArgs(mapOf("outputDir" to outDir.toString()))
+                execute(loader)
+            }
+            KotlinSpringControllerGenerator().apply {
+                setArgs(mapOf("outputDir" to outDir.toString(), KotlinSpringControllerGenerator.ARG_LIST_SORT to KotlinSpringControllerGenerator.LIST_SORT_DECLARED))
+                execute(loader)
+            }
+
+            // Entity delegates to OrderFilterAllowlist.SORT (no OrderSortRules).
+            val orderCtrl = Files.readString(outDir.resolve("acme/sort/OrderController.kt"))
+            assertTrue("OrderFilterAllowlist.SORT" in orderCtrl, orderCtrl)
+            assertFalse("OrderSortRules" in orderCtrl, orderCtrl)
+            val orderSort = Files.readString(outDir.resolve("acme/sort/OrderFilterAllowlist.kt"))
+                .substringAfter("val SORT").substringBefore("val FIELD_NAMES")
+            assertTrue("\"code\"" in orderSort, orderSort)
+            assertTrue("\"rank\"" in orderSort, orderSort)
+            assertFalse("\"memo\"" in orderSort, orderSort)
+            assertFalse("\"region\"" in orderSort, orderSort)
+            assertFalse("\"id\"" in orderSort, orderSort)
+            assertFalse("\"secret\"" in orderSort, orderSort)
+
+            // Projection follows declared rule.
+            val viewCtrl = Files.readString(outDir.resolve("acme/sort/OrderViewController.kt"))
+            assertTrue("OrderViewFilterAllowlist.SORT" in viewCtrl, viewCtrl)
+            val viewSort = Files.readString(outDir.resolve("acme/sort/OrderViewFilterAllowlist.kt"))
+                .substringAfter("val SORT").substringBefore("val FIELD_NAMES")
+            assertTrue("\"code\"" in viewSort, viewSort)
+            assertFalse("\"region\"" in viewSort, viewSort)
+            assertFalse("\"id\"" in viewSort, viewSort)
+
+            // Report keeps all derived fields sortable under declared sort.
+            val reportCtrl = Files.readString(outDir.resolve("acme/sort/OrderTotalsController.kt"))
+            assertTrue("OrderTotalsFilterAllowlist.SORT" in reportCtrl, reportCtrl)
+            val reportSort = Files.readString(outDir.resolve("acme/sort/OrderTotalsFilterAllowlist.kt"))
+                .substringAfter("val SORT").substringBefore("val FIELD_NAMES")
+            assertTrue("\"region\"" in reportSort, reportSort)
+            assertTrue("\"orders\"" in reportSort, reportSort)
+
+            // TPH base narrows to declared sortable base fields only.
+            val payCtrl = Files.readString(outDir.resolve("acme/sort/PayController.kt"))
+            assertTrue("PayFilterAllowlist.SORT" in payCtrl, payCtrl)
+            val paySort = Files.readString(outDir.resolve("acme/sort/PayFilterAllowlist.kt"))
+                .substringAfter("val SORT").substringBefore("val FIELD_NAMES")
+            assertTrue("\"ref\"" in paySort, paySort)
+            assertFalse("\"note\"" in paySort, paySort)
+            assertFalse("\"id\"" in paySort, paySort)
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
+    }
 }

@@ -2293,9 +2293,15 @@ function writeWholeFormFile(
       if (node.kind === "field") {
         const entry = node.entry;
         const wrapVisible = (inner: (fw: TsWriter) => void): ((fw: TsWriter) => void) => {
-          if (!presentIffFields.has(entry.field.name)) return inner;
+          const name = str(entry.field.name);
+          const shownWhen = [
+            // What the caller already knows (the row's key, the selected keys) is not asked for.
+            ...(isOpInput ? [`props.given?.[${name}] === undefined`] : []),
+            ...(presentIffFields.has(entry.field.name) ? [`wf.isVisible(${name})`] : []),
+          ];
+          if (shownWhen.length === 0) return inner;
           return (fw: TsWriter) => {
-            fw.block(`{wf.isVisible(${str(entry.field.name)}) && (`, () => {
+            fw.block(`{${shownWhen.join(" && ")} && (`, () => {
               inner(fw);
             }, ")}");
           };

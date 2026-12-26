@@ -412,6 +412,21 @@ public static class EfCoreFilterDispatch
 
     private static readonly MethodInfo StringCompareMethod =
         typeof(string).GetMethod(nameof(string.Compare), new[] { typeof(string), typeof(string) })!;
+    private static readonly MethodInfo StringCompareOrdinalMethod =
+        typeof(string).GetMethod(nameof(string.CompareOrdinal), new[] { typeof(string), typeof(string) })!;
+    private static readonly MethodInfo FoldAsciiMethod =
+        typeof(EfCoreFilterDispatch).GetMethod(nameof(FoldAscii), BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("EfCoreFilterDispatch.FoldAscii method was not found.");
+    private static readonly MethodInfo StringReplaceMethod =
+        typeof(string).GetMethod(nameof(string.Replace), new[] { typeof(string), typeof(string) })
+        ?? throw new InvalidOperationException("string.Replace(string, string) method was not found.");
+    private static readonly Lazy<MethodInfo> CollateStringMethod = new(() =>
+        Type.GetType("Microsoft.EntityFrameworkCore.RelationalDbFunctionsExtensions, Microsoft.EntityFrameworkCore.Relational")
+            ?.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .FirstOrDefault(m => m.Name == "Collate" && m.IsGenericMethodDefinition && m.GetParameters().Length == 3)
+            ?.MakeGenericMethod(typeof(string))
+        ?? throw new InvalidOperationException(
+            "Microsoft.EntityFrameworkCore.RelationalDbFunctionsExtensions.Collate<string> was not found."));
     private static readonly MethodInfo GuidCompareToMethod =
         typeof(Guid).GetMethod(nameof(Guid.CompareTo), new[] { typeof(Guid) })!;
     private static readonly Expression ZeroInt = Expression.Constant(0);
@@ -424,18 +439,80 @@ public static class EfCoreFilterDispatch
         typeof(Queryable).GetMethods(BindingFlags.Public | BindingFlags.Static)
             .First(m => m.Name == name && m.GetParameters().Length == 2);
 
+    private static string? BinaryCollationFor(string? providerName, bool sqliteHint)
+    {
+        if (!string.IsNullOrEmpty(providerName))
+        {
+            if (providerName.Contains("Npgsql", StringComparison.OrdinalIgnoreCase)
+                || providerName.Contains("Postgres", StringComparison.OrdinalIgnoreCase)) return "C";
+            if (providerName.Contains("Sqlite", StringComparison.OrdinalIgnoreCase)) return "BINARY";
+            if (providerName.Contains("MySql", StringComparison.OrdinalIgnoreCase)
+                || providerName.Contains("MariaDb", StringComparison.OrdinalIgnoreCase)
+                || providerName.Contains("Pomelo", StringComparison.OrdinalIgnoreCase)) return "utf8mb4_bin";
+            if (providerName.Contains("SqlServer", StringComparison.OrdinalIgnoreCase)) return "Latin1_General_100_BIN2";
+        }
+        return sqliteHint ? "BINARY" : null;
+    }
+
+    private static Expression TextCaseExpr(Expression stringExpr, string textCase, string? collation)
+    {
+        var insensitive = textCase == "insensitive";
+        if (collation is null)
+            return insensitive ? Expression.Call(FoldAsciiMethod, stringExpr) : stringExpr;
+        var collateMethod = CollateStringMethod.Value;
+        Expression Collated(Expression e) => Expression.Call(collateMethod, EfFunctions, e, Expression.Constant(collation));
+        if (!insensitive) return Collated(stringExpr);
+        // PostgreSQL LOWER folds by the operand's collation; SQLite LOWER folds A to Z only.
+        // MySQL REPLACE is always case-sensitive; apply COLLATE on the outside so the string
+        // literals do not collide with an EXPLICIT collation inside REPLACE. When stringExpr is
+        // a cast (such as a string-backed enum), Pomelo drops the string type mapping on nested
+        // REPLACE calls and emits unquoted constant letters, so bind parameters in that branch
+        // while keeping plain string columns as exact literals matching the advised index.
+        // SQL Server REPLACE matches under its input's collation, so fold the collated operand.
+        if (collation == "C") return Expression.Call(Collated(stringExpr), StringToLowerMethod);
+        if (collation == "BINARY") return Collated(Expression.Call(stringExpr, StringToLowerMethod));
+        var useParams = stringExpr is UnaryExpression;
+        var mySql = collation == "utf8mb4_bin";
+        var folded = mySql ? stringExpr : Collated(stringExpr);
+        for (var c = 'A'; c <= 'Z'; c++)
+        {
+            var upper = c.ToString();
+            var lower = ((char)(c + 32)).ToString();
+            folded = Expression.Call(folded, StringReplaceMethod,
+                useParams ? ParamExpression(typeof(string), upper) : Expression.Constant(upper),
+                useParams ? ParamExpression(typeof(string), lower) : Expression.Constant(lower));
+        }
+        return mySql ? Collated(folded) : folded;
+    }
+
+    private static string FoldAscii(string value) =>
+        string.Create(value.Length, value, static (chars, source) =>
+        {
+            for (var i = 0; i < source.Length; i++)
+                chars[i] = source[i] is >= 'A' and <= 'Z' ? (char)(source[i] + 32) : source[i];
+        });
+
+    private static Expression AsStringColumnExpr(Expression member, Type memberType)
+    {
+        var underlying = Nullable.GetUnderlyingType(memberType) ?? memberType;
+        if (underlying == typeof(string)) return member;
+        return Expression.Convert(Expression.Convert(member, typeof(object)), typeof(string));
+    }
+
     /// <summary>
     /// Apply multi-key sorting (<paramref name="effectiveSort"/>) with nulls sorting as larger than
-    /// any value (ASC NULLS LAST, DESC NULLS FIRST) across Postgres, SQLite and MySQL.
+    /// any value (ASC NULLS LAST, DESC NULLS FIRST) across Postgres, SQLite, MySQL and SQL Server.
     /// </summary>
     public static IQueryable<T> ApplySort<T>(
         IQueryable<T> source,
         IReadOnlyList<ListSort> effectiveSort,
         IReadOnlySet<string>? nonNullFields = null,
         IReadOnlyDictionary<string, string>? propertyByField = null,
-        bool sqlite = false) where T : class
+        bool sqlite = false,
+        string? providerName = null) where T : class
     {
         if (effectiveSort.Count == 0) return source;
+        var collation = BinaryCollationFor(providerName, sqlite);
         var x = Expression.Parameter(typeof(T), "x");
         IOrderedQueryable<T>? ordered = null;
         foreach (var key in effectiveSort)
@@ -455,7 +532,27 @@ public static class EfCoreFilterDispatch
             }
             Expression sortExpr = member;
             Type sortType = memberType;
-            if (sqlite && underlying == typeof(decimal))
+            if (key.TextCase is not null)
+            {
+                var asText = AsStringColumnExpr(member, memberType);
+                if (collation is null && !definitelyNonNull)
+                {
+                    // LINQ-to-Objects guard against dereferencing null on FoldAscii().
+                    var isNullTest = Expression.Equal(Expression.Convert(member, typeof(object)), NullObjectConstant);
+                    sortExpr = Expression.Condition(isNullTest, Expression.Constant(null, typeof(string)), TextCaseExpr(asText, key.TextCase, null));
+                }
+                else
+                {
+                    sortExpr = TextCaseExpr(asText, key.TextCase, collation);
+                }
+                sortType = typeof(string);
+                if (collation is null)
+                {
+                    ordered = AppendOrder(ordered, source, x, sortExpr, sortType, key.Descending, StringComparer.Ordinal);
+                    continue;
+                }
+            }
+            else if (sqlite && underlying == typeof(decimal))
             {
                 sortExpr = Expression.Convert(member, typeof(double?));
                 sortType = typeof(double?);
@@ -465,15 +562,33 @@ public static class EfCoreFilterDispatch
         return ordered ?? source;
     }
 
+    private static readonly MethodInfo OrderByComparerMethod = GetQueryableOrderComparerMethod(nameof(Queryable.OrderBy));
+    private static readonly MethodInfo OrderByDescComparerMethod = GetQueryableOrderComparerMethod(nameof(Queryable.OrderByDescending));
+    private static readonly MethodInfo ThenByComparerMethod = GetQueryableOrderComparerMethod(nameof(Queryable.ThenBy));
+    private static readonly MethodInfo ThenByDescComparerMethod = GetQueryableOrderComparerMethod(nameof(Queryable.ThenByDescending));
+
+    private static MethodInfo GetQueryableOrderComparerMethod(string name) =>
+        typeof(Queryable).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .First(m => m.Name == name && m.GetParameters().Length == 3);
+
     private static IOrderedQueryable<T> AppendOrder<T>(
         IOrderedQueryable<T>? ordered,
         IQueryable<T> source,
         ParameterExpression x,
         Expression body,
         Type keyType,
-        bool descending)
+        bool descending,
+        IComparer<string>? stringComparer = null)
     {
         var lambda = Expression.Lambda(body, x);
+        if (stringComparer is not null && keyType == typeof(string))
+        {
+            var methodCmp = ordered is null
+                ? (descending ? OrderByDescComparerMethod : OrderByComparerMethod)
+                : (descending ? ThenByDescComparerMethod : ThenByComparerMethod);
+            var closedCmp = methodCmp.MakeGenericMethod(typeof(T), typeof(string));
+            return (IOrderedQueryable<T>)closedCmp.Invoke(null, new object[] { ordered ?? source, lambda, stringComparer })!;
+        }
         var method = ordered is null
             ? (descending ? OrderByDescMethod : OrderByMethod)
             : (descending ? ThenByDescMethod : ThenByMethod);
@@ -496,12 +611,14 @@ public static class EfCoreFilterDispatch
         out IQueryable<T> result,
         out ListQueryError? error,
         IReadOnlyDictionary<string, string>? propertyByField = null,
-        IModel? model = null) where T : class
+        IModel? model = null,
+        string? providerName = null) where T : class
     {
         result = source;
         error = null;
         if (effectiveSort.Count == 0) return true;
 
+        var collation = BinaryCollationFor(providerName, sqliteHint: false);
         var x = Expression.Parameter(typeof(T), "x");
         var props = new PropertyInfo[effectiveSort.Count];
         var coerced = new object?[effectiveSort.Count];
@@ -519,6 +636,11 @@ public static class EfCoreFilterDispatch
                     return false;
                 }
                 coerced[i] = null;
+            }
+            else if (effectiveSort[i].TextCase is { } tc)
+            {
+                var textVal = OperandText(values[i]);
+                coerced[i] = tc == "insensitive" ? FoldAscii(textVal) : textVal;
             }
             else
             {
@@ -554,6 +676,8 @@ public static class EfCoreFilterDispatch
                 var mj = Expression.Property(x, pj);
                 if (coerced[j] is null)
                     parts.Add(Expression.Equal(Expression.Convert(mj, typeof(object)), NullObjectConstant));
+                else if (effectiveSort[j].TextCase is { } jtc)
+                    parts.Add(EqualKeysetTextCase(mj, pj.PropertyType, (string)coerced[j]!, jtc, collation));
                 else
                     parts.Add(Expression.Equal(mj, ParamExpression(pj.PropertyType, coerced[j])));
             }
@@ -570,7 +694,9 @@ public static class EfCoreFilterDispatch
             }
             else
             {
-                var cmp = CompareKeysetValue(mi, pi.PropertyType, val!, greater: !desc, orEqual: false, efProp: efProps[i]);
+                var cmp = effectiveSort[i].TextCase is { } itc
+                    ? CompareKeysetTextCase(mi, pi.PropertyType, (string)val!, itc, greater: !desc, orEqual: false, collation)
+                    : CompareKeysetValue(mi, pi.PropertyType, val!, greater: !desc, orEqual: false, efProp: efProps[i]);
                 if (!desc && !isNonNull)
                     parts.Add(Expression.OrElse(cmp, Expression.Equal(Expression.Convert(mi, typeof(object)), NullObjectConstant)));
                 else
@@ -597,16 +723,56 @@ public static class EfCoreFilterDispatch
             }
             else if (desc0)
             {
-                bound = CompareKeysetValue(m0, p0.PropertyType, coerced[0]!, greater: false, orEqual: true, efProp: efProps[0]);
+                bound = effectiveSort[0].TextCase is { } tc0
+                    ? CompareKeysetTextCase(m0, p0.PropertyType, (string)coerced[0]!, tc0, greater: false, orEqual: true, collation)
+                    : CompareKeysetValue(m0, p0.PropertyType, coerced[0]!, greater: false, orEqual: true, efProp: efProps[0]);
             }
             else if (nonNull0)
             {
-                bound = CompareKeysetValue(m0, p0.PropertyType, coerced[0]!, greater: true, orEqual: true, efProp: efProps[0]);
+                bound = effectiveSort[0].TextCase is { } tc0
+                    ? CompareKeysetTextCase(m0, p0.PropertyType, (string)coerced[0]!, tc0, greater: true, orEqual: true, collation)
+                    : CompareKeysetValue(m0, p0.PropertyType, coerced[0]!, greater: true, orEqual: true, efProp: efProps[0]);
             }
             if (bound is not null) predicate = Expression.AndAlso(bound, predicate);
         }
         result = source.Where(Expression.Lambda<Func<T, bool>>(predicate, x));
         return true;
+    }
+
+    private static Expression EqualKeysetTextCase(Expression member, Type memberType, string value, string textCase, string? collation)
+    {
+        var asText = AsStringColumnExpr(member, memberType);
+        var lhs = TextCaseExpr(asText, textCase, collation);
+        var param = ParamExpression(typeof(string), value);
+        if (collation is not null)
+        {
+            var rhs = Expression.Call(CollateStringMethod.Value, EfFunctions, param, Expression.Constant(collation));
+            return Expression.Equal(lhs, rhs);
+        }
+        var cmp = Expression.Call(StringCompareOrdinalMethod, lhs, param);
+        var eq = Expression.Equal(cmp, ZeroInt);
+        return Expression.AndAlso(Expression.NotEqual(Expression.Convert(member, typeof(object)), NullObjectConstant), eq);
+    }
+
+    private static Expression CompareKeysetTextCase(
+        Expression member, Type memberType, string value, string textCase, bool greater, bool orEqual, string? collation)
+    {
+        var asText = AsStringColumnExpr(member, memberType);
+        var lhs = TextCaseExpr(asText, textCase, collation);
+        var param = ParamExpression(typeof(string), value);
+        if (collation is not null)
+        {
+            var rhs = Expression.Call(CollateStringMethod.Value, EfFunctions, param, Expression.Constant(collation));
+            var call = Expression.Call(StringCompareMethod, lhs, rhs);
+            return greater
+                ? (orEqual ? Expression.GreaterThanOrEqual(call, ZeroInt) : Expression.GreaterThan(call, ZeroInt))
+                : (orEqual ? Expression.LessThanOrEqual(call, ZeroInt) : Expression.LessThan(call, ZeroInt));
+        }
+        var ordCall = Expression.Call(StringCompareOrdinalMethod, lhs, param);
+        var cmp = greater
+            ? (orEqual ? Expression.GreaterThanOrEqual(ordCall, ZeroInt) : Expression.GreaterThan(ordCall, ZeroInt))
+            : (orEqual ? Expression.LessThanOrEqual(ordCall, ZeroInt) : Expression.LessThan(ordCall, ZeroInt));
+        return Expression.AndAlso(Expression.NotEqual(Expression.Convert(member, typeof(object)), NullObjectConstant), cmp);
     }
 
     private static Expression CompareKeysetValue(

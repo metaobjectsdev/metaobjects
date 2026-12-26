@@ -900,5 +900,19 @@ export const screens = defineScreens({
       grid: columns.programListGrid,
     }));
     await waitFor(() => expect(grid.container.textContent).toContain("Ada Lovelace"));
+    cleanup();
+
+    // The same grid with columns of the application's own.
+    const own = render(React.createElement(columns[gridName], {
+      data: [{ id: 1, title: "Listed Course", status: "draft", authorId: 10 }],
+      rowCount: 1,
+      state: { sorting: [], pagination: { pageIndex: 0, pageSize: 25 }, columnFilters: [] },
+      onSortingChange: () => {},
+      onPaginationChange: () => {},
+      onColumnFiltersChange: () => {},
+      columns: [{ id: "mine", header: "Mine", cell: () => "own cell" }],
+    }));
+    expect([...own.container.querySelectorAll("thead th")].map((h) => h.textContent)).toEqual(["Mine"]);
+    expect(own.container.textContent).toContain("own cell");
   });
 });

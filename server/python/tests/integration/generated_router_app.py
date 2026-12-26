@@ -22,7 +22,7 @@ No Testcontainers: the controller is the artifact, not the DB.
 """
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import re
 import shutil
 import sys
@@ -38,7 +38,7 @@ from metaobjects import MetaDataLoader
 from .corpus_config import attach_corpus_wire
 from metaobjects.codegen.generators.entity_model import render_entity_model
 from metaobjects.codegen.generators.filter_allowlist_generator import render_filter_allowlist
-from metaobjects.codegen.generators.router_generator import render_router
+from metaobjects.codegen.generators.router_generator import SORT_ALL_SCALARS, render_router
 from metaobjects.codegen.runtime.filter_parser import FilterPredicate
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.shared.base_types import TYPE_OBJECT
@@ -53,9 +53,9 @@ def _find_author_entity(meta_json: Path) -> MetaObject:
     """Load the corpus metadata and return the ``Author`` MetaObject."""
     # Load just meta.json (copied into its own dir) so the loader doesn't try to
     # parse the sibling seed.json / scenario yaml as metadata.
-    tmp = Path(tempfile.mkdtemp(prefix="apic-meta-"))
-    shutil.copy(meta_json, tmp / "meta.json")
-    result = MetaDataLoader.from_directory(str(tmp))
+    with tempfile.TemporaryDirectory(prefix="apic-meta-") as tmp:
+        shutil.copy(meta_json, Path(tmp) / "meta.json")
+        result = MetaDataLoader.from_directory(tmp)
     attach_corpus_wire(result.root, meta_json)
     if result.errors:
         msgs = "; ".join(f"{e.code}: {e.message}" for e in result.errors)
@@ -70,14 +70,16 @@ def _find_author_entity(meta_json: Path) -> MetaObject:
     raise RuntimeError(f"Author entity not found among {[o.name for o in objects]}")
 
 
-def build_generated_app(corpus_root: Path) -> tuple[FastAPI, "InMemoryAuthorRepository"]:
+def build_generated_app(
+    corpus_root: Path, *, sort: str = SORT_ALL_SCALARS
+) -> tuple[FastAPI, "InMemoryAuthorRepository"]:
     """Generate the Author router, import it, mount it, and wire the seam.
 
     Returns ``(app, repo)``; the test resets/seeds ``repo`` per scenario.
     """
     author = _find_author_entity(corpus_root / "meta.json")
 
-    router_src = render_router(author)
+    router_src = render_router(author, sort=sort)
     allowlist_src = render_filter_allowlist(author)
     if router_src is None or allowlist_src is None:
         raise RuntimeError("router_generator / filter_allowlist_generator returned None for Author")
@@ -90,28 +92,20 @@ def build_generated_app(corpus_root: Path) -> tuple[FastAPI, "InMemoryAuthorRepo
     # `from .author_filter_allowlist import ...` resolves, and repeated imports
     # don't collide in sys.modules.
     pkg_name = f"genapi_{uuid.uuid4().hex[:8]}"
-    tmp = Path(tempfile.mkdtemp(prefix="apic-gen-"))
-    pkg_dir = tmp / pkg_name
-    pkg_dir.mkdir()
-    (pkg_dir / "__init__.py").write_text("")
-    (pkg_dir / "author_filter_allowlist.py").write_text(allowlist_src)
-    (pkg_dir / f"{author.name}.py").write_text(model_src)
-    (pkg_dir / "author_router.py").write_text(router_src)
+    # The package is imported whole here, so its directory can go straight after.
+    with tempfile.TemporaryDirectory(prefix="apic-gen-") as tmp:
+        pkg_dir = Path(tmp) / pkg_name
+        pkg_dir.mkdir()
+        (pkg_dir / "__init__.py").write_text("")
+        (pkg_dir / "author_filter_allowlist.py").write_text(allowlist_src)
+        (pkg_dir / f"{author.name}.py").write_text(model_src)
+        (pkg_dir / "author_router.py").write_text(router_src)
 
-    sys.path.insert(0, str(tmp))
-    spec = importlib.util.spec_from_file_location(
-        f"{pkg_name}.author_router", pkg_dir / "author_router.py"
-    )
-    # Register the package so the relative import has a parent.
-    pkg_spec = importlib.util.spec_from_file_location(
-        pkg_name, pkg_dir / "__init__.py", submodule_search_locations=[str(pkg_dir)]
-    )
-    pkg_mod = importlib.util.module_from_spec(pkg_spec)
-    sys.modules[pkg_name] = pkg_mod
-    pkg_spec.loader.exec_module(pkg_mod)
-    router_mod = importlib.util.module_from_spec(spec)
-    sys.modules[f"{pkg_name}.author_router"] = router_mod
-    spec.loader.exec_module(router_mod)
+        sys.path.insert(0, tmp)
+        try:
+            router_mod = importlib.import_module(f"{pkg_name}.author_router")
+        finally:
+            sys.path.remove(tmp)
 
     repo = InMemoryAuthorRepository()
     app = FastAPI()

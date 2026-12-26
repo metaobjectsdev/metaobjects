@@ -87,7 +87,7 @@ function makeDriver(state: State): PersistenceDriver {
       let rows = [...t.values()].filter((r) => matchesWhere(r, spec.where));
       if (spec.orderBy) {
         for (const ob of [...spec.orderBy].reverse()) {
-          rows.sort((a, b) => compareForSort(a[ob.column], b[ob.column]) * (ob.direction === "asc" ? 1 : -1));
+          rows.sort((a, b) => compareForSort(a[ob.column], b[ob.column], ob.textCase) * (ob.direction === "asc" ? 1 : -1));
         }
       }
       if (spec.offset) rows = rows.slice(spec.offset);
@@ -192,7 +192,11 @@ function projectColumns(row: Row, columns: string[], exact?: readonly ExactColum
   if (exact) {
     for (const ex of exact) {
       const v = row[ex.column];
-      out[ex.alias] = v === null || v === undefined ? null : readMarkerAsText(ex.kind, "memory") ? String(v) : toMarkerValue(v);
+      if (v === null || v === undefined) {
+        out[ex.alias] = null;
+      } else {
+        out[ex.alias] = readMarkerAsText(ex.kind, "memory") ? String(v) : toMarkerValue(v);
+      }
     }
   }
   return out;
@@ -256,8 +260,14 @@ function truth(row: Row, where: WhereClause): boolean | null {
       const a = operandValue(row, where.left);
       const b = operandValue(row, where.right);
       if (a === null || b === null) return null;
+      const textCase = ("column" in where.left ? where.left.textCase : "value" in where.left ? where.left.textCase : undefined)
+        ?? ("column" in where.right ? where.right.textCase : "value" in where.right ? where.right.textCase : undefined);
       const exactKind = ("value" in where.left ? where.left.exact : undefined)
         ?? ("value" in where.right ? where.right.exact : undefined);
+      if (textCase !== undefined) {
+        const c = compareTextCase(String(a), String(b), textCase);
+        return where.op === "eq" ? c === 0 : where.op === "ne" ? c !== 0 : where.op === "gt" ? c > 0 : where.op === "gte" ? c >= 0 : where.op === "lt" ? c < 0 : c <= 0;
+      }
       if (where.op === "eq") return exactKind === "decimal" ? compareDecimalText(String(a), String(b)) === 0 : sameValue(a, b);
       if (where.op === "ne") return exactKind === "decimal" ? compareDecimalText(String(a), String(b)) !== 0 : !sameValue(a, b);
       const c = exactKind === "decimal" ? compareDecimalText(String(a), String(b)) : compareValues(a, b);
@@ -321,11 +331,18 @@ function parseDecimalParts(s: string): { neg: boolean; int: string; frac: string
   return { neg: zero ? false : neg, int, frac };
 }
 
+function compareTextCase(a: string, b: string, textCase: "insensitive" | "sensitive"): number {
+  const x = textCase === "insensitive" ? foldAscii(a) : a;
+  const y = textCase === "insensitive" ? foldAscii(b) : b;
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
 // Sort order: nulls are larger than any value, as in the SQL drivers (ASC last, DESC first).
-function compareForSort(a: unknown, b: unknown): number {
+function compareForSort(a: unknown, b: unknown, textCase?: "insensitive" | "sensitive"): number {
   const aNull = a === null || a === undefined;
   const bNull = b === null || b === undefined;
   if (aNull || bNull) return aNull === bNull ? 0 : aNull ? 1 : -1;
+  if (textCase !== undefined) return compareTextCase(String(a), String(b), textCase);
   return compareValues(a, b);
 }
 

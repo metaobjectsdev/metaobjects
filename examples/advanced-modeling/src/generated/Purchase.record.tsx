@@ -83,7 +83,7 @@ export function PurchaseRecord(props: PurchaseRecordProps): ReactElement {
     {
       key: "programId",
       label: resolveScreenWord(words, "Purchase.programId.label", record, "Program"),
-      value: renderReferenceDisplay(record.programId, REF_PROGRAM, refLookup, { draw, open }),
+      value: renderReferenceDisplay(record.programId, REF_PROGRAM, refLookup, { draw, open, link: true }),
     },
     {
       key: "amountCents",

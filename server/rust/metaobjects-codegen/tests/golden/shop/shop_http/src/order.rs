@@ -7,6 +7,7 @@ use meta_http::{BodySpec, CsvColumn, CsvSpec, FilterRule, Kind, ListSpec, SortRu
 /// What `GET /orders` accepts.
 pub static LIST: ListSpec = ListSpec {
     filters: &[
+        FilterRule { field: "id", ops: &["eq", "in"], kind: Kind::Integer, values: None },
         FilterRule {
             field: "createdAt",
             ops: &["eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"],

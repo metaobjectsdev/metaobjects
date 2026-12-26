@@ -126,3 +126,17 @@ export const SORT_ORDER_DESC = "desc";
 
 export const SORT_ORDER_VALUES = [SORT_ORDER_ASC, SORT_ORDER_DESC] as const;
 export type SortOrderValue = (typeof SORT_ORDER_VALUES)[number];
+
+// ---------------------------------------------------------------------------
+// Text sort case values (used by @textSortCase on layout.dataGrid and the
+// optional third segment of ?sort=<field>:asc|desc:insensitive|sensitive)
+// ---------------------------------------------------------------------------
+
+export const TEXT_SORT_CASE_INSENSITIVE = "insensitive";
+export const TEXT_SORT_CASE_SENSITIVE   = "sensitive";
+
+export const TEXT_SORT_CASE_VALUES = [
+  TEXT_SORT_CASE_INSENSITIVE,
+  TEXT_SORT_CASE_SENSITIVE,
+] as const;
+export type TextSortCaseValue = (typeof TEXT_SORT_CASE_VALUES)[number];

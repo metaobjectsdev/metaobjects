@@ -109,7 +109,6 @@ export interface ScreenGridConfig {
   readonly paging?: GridPagingMode | undefined;
   readonly pageSizes?: readonly number[] | undefined;
   readonly defaultPageSize?: number | undefined;
-  readonly exports?: readonly GridExportFormat[] | undefined;
   readonly state?: GridStateAdapter | undefined;
   readonly rowActions?: GridRowActionsMode | undefined;
 }

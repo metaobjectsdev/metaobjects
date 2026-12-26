@@ -1,0 +1,22 @@
+name: sort-text-case-unmarked-refused
+description: >
+  On a list limited to marked sort fields alongside a grid declaring @textSortCase, an unmarked
+  text column (`memo`, carrying neither `@sortable` nor `@filterable`) with a sort mode is refused
+  with 400 invalid_sort for both insensitive and sensitive modes.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/items?sort=memo:asc:insensitive"
+    expect:
+      status: 400
+      body:
+        error: "invalid_sort"
+        field: "memo"
+  - id: r2
+    method: GET
+    path: "/api/items?sort=memo:desc:sensitive"
+    expect:
+      status: 400
+      body:
+        error: "invalid_sort"
+        field: "memo"

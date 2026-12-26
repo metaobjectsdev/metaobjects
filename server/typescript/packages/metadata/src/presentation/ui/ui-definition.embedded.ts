@@ -122,6 +122,18 @@ export const UI_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "Flat ordered list of field names to display as grid columns."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "textSortCase",
+          "min": 0,
+          "max": 1,
+          "allowedValues": [
+            "insensitive",
+            "sensitive"
+          ],
+          "description": "Case handling when this grid sorts text columns: 'insensitive' folds letter case ('apple', 'Apricot', 'banana', 'Banana') and 'sensitive' orders by code point ('Apricot', 'Banana', 'apple', 'banana'), independently of the database's collation. Absent: the database's default sort order."
         }
       ]
     }

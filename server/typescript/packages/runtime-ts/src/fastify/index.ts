@@ -34,7 +34,7 @@ import { sendExport } from "../drizzle-fastify/send-export.js";
 import type { ObjectManager } from "../object-manager.js";
 import type { Row, WhereClause } from "../persistence-driver.js";
 import type { RouteShorthandOptions } from "fastify";
-import type { FilterAllowlist, SortAllowlist } from "../drizzle-fastify/filter-allowlist.js";
+import type { FilterAllowlist, SortAllowlist, TextSortCaseValue } from "../drizzle-fastify/filter-allowlist.js";
 import { isTruthyFlag, contractErrorCode } from "../drizzle-fastify/util.js";
 import { FilterParseError, pageLimit, type PageSize } from "../drizzle-fastify/list-params.js";
 import type { Filter } from "../query-builder.js";
@@ -184,7 +184,13 @@ export function mountListRoute(opts: SingleVerbOptions): void {
       const userSort = query.sort === undefined ? [] : [query.sort, ...(query.thenBy ?? [])];
       const keys = withIdentity(userSort, identity);
       const keyMeta = byMarker
-        ? keys.map((k, i) => ({ ...om.markerFieldInfo(opts.entity, k.field), order: k.order, field: k.field, alias: `__mo_k${i}` }))
+        ? keys.map((k, i) => ({
+            ...om.markerFieldInfo(opts.entity, k.field),
+            order: k.order,
+            ...(k.textCase !== undefined ? { textCase: k.textCase } : {}),
+            field: k.field,
+            alias: `__mo_k${i}`,
+          }))
         : [];
       const extraWhere: WhereClause | undefined = query.after === undefined
         ? undefined
@@ -200,13 +206,15 @@ export function mountListRoute(opts: SingleVerbOptions): void {
       const readOpts: {
         limit?: number;
         offset?: number;
-        orderBy?: [string, "asc" | "desc"][];
+        orderBy?: ([string, "asc" | "desc"] | [string, "asc" | "desc", TextSortCaseValue])[];
         extraWhere?: WhereClause;
         exactFields?: readonly { readonly field: string; readonly alias: string; readonly kind: typeof keyMeta[number]["kind"] }[];
       } = {
         limit: probe ? limit + 1 : limit,
         ...(offset !== undefined ? { offset } : {}),
-        ...(keys.length > 0 ? { orderBy: keys.map((k): [string, "asc" | "desc"] => [k.field, k.order]) } : {}),
+        ...(keys.length > 0
+          ? { orderBy: keys.map((k): [string, "asc" | "desc"] | [string, "asc" | "desc", TextSortCaseValue] => k.textCase !== undefined ? [k.field, k.order, k.textCase] : [k.field, k.order]) }
+          : {}),
         ...(extraWhere !== undefined ? { extraWhere } : {}),
         ...(byMarker ? { exactFields: keyMeta.map((km) => ({ field: km.field, alias: km.alias, kind: km.kind })) } : {}),
       };
@@ -244,16 +252,19 @@ export function mountListRoute(opts: SingleVerbOptions): void {
 }
 
 function buildOmKeysetWhere(
-  keys: readonly { readonly column: string; readonly kind: import("../drizzle-fastify/list-marker.js").MarkerKind; readonly order: "asc" | "desc"; readonly nullable: boolean }[],
+  keys: readonly { readonly column: string; readonly kind: import("../drizzle-fastify/list-marker.js").MarkerKind; readonly order: "asc" | "desc"; readonly textCase?: TextSortCaseValue; readonly nullable: boolean }[],
   values: readonly MarkerValue[],
 ): WhereClause {
   return keysetCondition<WhereClause>(keys, values, {
-    compare: (i, op, value) => ({
-      kind: "compare",
-      op,
-      left: { column: keys[i]!.column },
-      right: { value, exact: keys[i]!.kind },
-    }),
+    compare: (i, op, value) => {
+      const k = keys[i]!;
+      return {
+        kind: "compare",
+        op,
+        left: k.textCase !== undefined ? { column: k.column, textCase: k.textCase } : { column: k.column },
+        right: k.textCase !== undefined ? { value, exact: k.kind, textCase: k.textCase } : { value, exact: k.kind },
+      };
+    },
     isNull: (i, not) => ({ kind: "isNull", column: keys[i]!.column, not }),
     and: (clauses) => ({ kind: "and", clauses: [...clauses] }),
     or: (clauses) => ({ kind: "or", clauses: [...clauses] }),

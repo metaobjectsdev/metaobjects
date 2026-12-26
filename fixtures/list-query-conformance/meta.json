@@ -23,7 +23,8 @@
           { "field.timestamp":  { "name": "wallClock", "@localTime": true, "@filterable": true } },
           { "field.uuid":       { "name": "ownerId", "@filterable": true } },
           { "field.duration":   { "name": "timeSpent", "@filterable": true } },
-          { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } }
+          { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } },
+          { "layout.dataGrid":  { "name": "default", "@textSortCase": "insensitive" } }
         ]
       }}
     ]

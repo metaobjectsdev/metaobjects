@@ -8,9 +8,10 @@ FR-009 §3.5 (cross-port). Emits a per-entity static allowlist:
 * ``<ENTITY>_FILTER_OPS_BY_FIELD: dict[str, frozenset[str]]`` — the
   per-field operator vocabulary (gate against ``invalid_filter_op``).
 
-Authoring contract: only fields with ``@filterable: true`` (and no ``view.password``
-credential, #484) appear in the
-allowlist. If no field is marked filterable, the file is still emitted (with
+Authoring contract: fields with ``@filterable: true`` appear in the allowlist with
+their subtype's operators. Request keys (``request_key_field_names``) appear with
+``eq`` and ``in`` only. A ``view.password`` credential (#484) never appears. If no
+field qualifies, the file is still emitted (with
 empty frozensets) so the generated router can unconditionally delegate to
 it without conditional codegen branching.
 
@@ -39,7 +40,12 @@ from metaobjects.codegen.writer import PyWriter, call, group, str_lit
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
-from metaobjects.codegen.generators.tph_plan import tph_credential_names, tph_plan_for
+from metaobjects.codegen.generators.tph_plan import (
+    request_key_field_names,
+    route_rules_suffix,
+    tph_credential_names,
+    tph_plan_for,
+)
 from metaobjects.codegen.instance_artifacts import is_sourceless_entity
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.credential import is_credential_field
@@ -204,24 +210,31 @@ class FilterAllowlistGenerator:
         return ops_for_field_ordered(field)
 
     def _compute_filterable_ops(
-        self, entity: MetaObject, object_index: dict[str, MetaObject] | None = None
+        self,
+        entity: MetaObject,
+        object_index: dict[str, MetaObject] | None = None,
+        route: MetaObject | None = None,
     ) -> dict[str, tuple[str, ...]]:
         """Build the ``{field_name: op_tuple}`` map for ``entity`` (own + inherited
-        effective fields). Only fields with ``@filterable: true`` are included;
+        effective fields). Fields with ``@filterable: true`` and unmarked request keys
+        (``eq``/``in`` only) are included;
         object fields, credential fields (``view.password``) and fields whose ``_ops_for_field`` yields no operators are
         skipped. Preserves declaration order so the emitted source is deterministic.
 
         FR-017 TPH: when ``entity`` is a discriminator base (``object_index`` given),
         the union also folds in each subtype's own filterable fields, so the single
         table's per-subtype routes (and the polymorphic base) can filter on a
-        subtype-only column. Non-TPH entities are unaffected."""
+        subtype-only column. Non-TPH entities are unaffected. The unmarked request keys
+        are those of *route* (a subtype of ``entity``), by default of ``entity`` itself."""
         out: dict[str, tuple[str, ...]] = {}
         hierarchy_credentials = (
             tph_credential_names(entity, object_index) if object_index is not None else frozenset()
         )
+        request_keys = request_key_field_names(route or entity, object_index)
+        plan = tph_plan_for(entity, object_index) if object_index is not None else None
 
         def add(f: MetaField) -> None:
-            if f.sub_type == fc.FIELD_SUBTYPE_OBJECT or f.name in out or not _is_filterable(f):
+            if f.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP) or f.name in out:
                 return
             # #484: a credential is never a filter key (eq/like probing is an oracle); not on
             # the allowlist, so the existing invalid_filter_field refusal answers it. A column
@@ -233,22 +246,26 @@ class FilterAllowlistGenerator:
                 f.sub_type == fc.FIELD_SUBTYPE_MAP or field_is_array(f)
             ):
                 return
+            declared = _is_filterable(f)
+            request_key = not declared and not field_is_array(f) and f.name in request_keys
+            if not declared and not request_key:
+                return
             ops = self._ops_for_field(f)
+            if request_key:
+                ops = tuple(op for op in ops if op in ("eq", "in"))
             if ops:
                 out[f.name] = ops
 
         for f in entity.fields():
             add(f)
-        if object_index is not None:
-            plan = tph_plan_for(entity, object_index)
-            if plan is not None:
-                for st in plan.subtypes:
-                    # ADR-0039 sanctioned own: TPH subtype delta — the base's
-                    # effective fields are added above via entity.fields(); each
-                    # subtype contributes ONLY its own additional fields (inherited
-                    # base fields must not be re-added).
-                    for f in st.entity.own_fields():
-                        add(f)
+        if plan is not None:
+            for st in plan.subtypes:
+                # ADR-0039 sanctioned own: TPH subtype delta — the base's
+                # effective fields are added above via entity.fields(); each
+                # subtype contributes ONLY its own additional fields (inherited
+                # base fields must not be re-added).
+                for f in st.entity.own_fields():
+                    add(f)
         return out
 
     def _emit_constants(
@@ -319,6 +336,15 @@ class FilterAllowlistGenerator:
         )
         w.use_future()
         self._emit_constants(w, fields_const, ops_const, ops_by_field)
+        plan = tph_plan_for(entity, object_index) if object_index is not None else None
+        for st in plan.subtypes if plan is not None else ():
+            suffix = route_rules_suffix(entity, st, object_index)
+            if suffix:
+                w.blank()
+                self._emit_constants(
+                    w, f"{fields_const}{suffix}", f"{ops_const}{suffix}",
+                    self._compute_filterable_ops(entity, object_index, st.entity),
+                )
         return w.to_string()
 
     def generate(self, ctx: GenContext) -> list[EmittedFile]:

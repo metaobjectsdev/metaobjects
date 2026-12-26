@@ -14,11 +14,11 @@ object KotlinListQueryEmitter {
 
     const val FILE_NAME: String = "ListQuery"
 
-    fun write(pkg: String, outRoot: Path) {
-        GeneratedFileWriter.write(outRoot.resolve(pkg.replace('.', '/')).resolve("$FILE_NAME.kt"), render(pkg))
+    fun write(pkg: String, outRoot: Path, withTextSortCase: Boolean = false) {
+        GeneratedFileWriter.write(outRoot.resolve(pkg.replace('.', '/')).resolve("$FILE_NAME.kt"), render(pkg, withTextSortCase))
     }
 
-    fun render(pkg: String): String {
+    fun render(pkg: String, withTextSortCase: Boolean = false): String {
         val w = KotlinWriter().packageName(pkg)
         w.use("java.math.BigDecimal")
         w.use("java.time.Instant")
@@ -28,6 +28,16 @@ object KotlinListQueryEmitter {
         w.use("java.time.OffsetDateTime")
         w.use("java.time.ZoneOffset")
         w.use("java.util.Base64")
+        val listSortDecl = if (withTextSortCase) {
+            "data class ListSort(val field: String, val order: String, val textCase: String? = null)"
+        } else {
+            "data class ListSort(val field: String, val order: String)"
+        }
+        val listSortRuleDecl = if (withTextSortCase) {
+            "data class ListSortRule(val defaultOrder: String? = null, val textSortCases: Set<String> = emptySet())"
+        } else {
+            "data class ListSortRule(val defaultOrder: String? = null)"
+        }
         w.text(
             """
         /** GENERATED — a parsed filter: a neutral tree of leaves joined by and / or. */
@@ -42,7 +52,7 @@ object KotlinListQueryEmitter {
 
         data class ListSearch(val term: String, val fields: List<String>)
 
-        data class ListSort(val field: String, val order: String) {
+        $listSortDecl {
             val descending: Boolean get() = order == "desc"
         }
 
@@ -78,13 +88,17 @@ object KotlinListQueryEmitter {
             val leadingWildcard: Boolean = false,
         )
 
-        data class ListSortRule(val defaultOrder: String? = null)
+        $listSortRuleDecl
 
         /** A leaf's value converted to the column's type; an `in` list converts element by element. */
         fun FilterLeaf.operand(convert: (Any) -> Any): Any =
             (value as? List<*>)?.map { convert(it!!) } ?: convert(value)
-
-        object ListQueryParser {
+            """
+        )
+        w.blank()
+        w.block("object ListQueryParser {") {
+            w.text(
+                """
             const val MAX_NESTING = 5
             const val MAX_IN_LIST = 100
             const val MAX_SORT_KEYS = 3
@@ -276,46 +290,115 @@ object KotlinListQueryEmitter {
                 "false", "0" -> false
                 else -> invalid(field, op, "boolean")
             }
-
-            private fun parseSorts(spec: String, sortRules: Map<String, ListSortRule>): List<ListSort> {
+                """
+            )
+            w.blank()
+            w.block("private fun parseSorts(spec: String, sortRules: Map<String, ListSortRule>): List<ListSort> {") {
+                w.text(
+                    """
                 val parts = spec.split(',')
                 if (parts.size > MAX_SORT_KEYS) {
                     refuse("sort.too_many_keys", "limit" to MAX_SORT_KEYS)
                 }
                 val out = ArrayList<ListSort>(parts.size)
                 val seen = HashSet<String>()
-                for (part in parts) {
-                    val field = part.substringBefore(':')
-                    val rule = sortRules[field]
-                    val order = if (':' in part) part.substringAfter(':').lowercase() else rule?.defaultOrder ?: "asc"
-                    if (rule == null || (order != "asc" && order != "desc")) {
-                        refuse("invalid_sort", "field" to field, "expected" to SORT_EXPECTED, "allowed" to sortRules.keys.toList())
+                    """
+                )
+                w.block("for (part in parts) {") {
+                    if (withTextSortCase) {
+                        w.text(
+                            """
+                        val segs = part.split(':')
+                        val field = segs[0]
+                        val rule = sortRules[field]
+                        if (rule == null || segs.size > 3) {
+                            refuse("invalid_sort", "field" to field, "expected" to SORT_EXPECTED, "allowed" to sortRules.keys.toList())
+                        }
+                        val order = if (segs.size >= 2) segs[1].lowercase() else rule.defaultOrder ?: "asc"
+                        if (order != "asc" && order != "desc") {
+                            refuse("invalid_sort", "field" to field, "expected" to SORT_EXPECTED, "allowed" to sortRules.keys.toList())
+                        }
+                        val textCase = if (segs.size == 3) {
+                            val mode = segs[2]
+                            if ((mode != "insensitive" && mode != "sensitive") || mode !in rule.textSortCases) {
+                                refuse("invalid_sort", "field" to field, "expected" to SORT_EXPECTED, "allowed" to sortRules.keys.toList())
+                            }
+                            mode
+                        } else null
+                        if (!seen.add(field)) {
+                            refuse("invalid_sort", "field" to field, "expected" to "each field at most once", "allowed" to sortRules.keys.toList())
+                        }
+                        out.add(ListSort(field, order, textCase))
+                            """
+                        )
+                    } else {
+                        w.text(
+                            """
+                        val field = part.substringBefore(':')
+                        val rule = sortRules[field]
+                        val order = if (':' in part) part.substringAfter(':').lowercase() else rule?.defaultOrder ?: "asc"
+                        if (rule == null || (order != "asc" && order != "desc")) {
+                            refuse("invalid_sort", "field" to field, "expected" to SORT_EXPECTED, "allowed" to sortRules.keys.toList())
+                        }
+                        if (!seen.add(field)) {
+                            refuse("invalid_sort", "field" to field, "expected" to "each field at most once", "allowed" to sortRules.keys.toList())
+                        }
+                        out.add(ListSort(field, order))
+                            """
+                        )
                     }
-                    if (!seen.add(field)) {
-                        refuse("invalid_sort", "field" to field, "expected" to "each field at most once", "allowed" to sortRules.keys.toList())
-                    }
-                    out.add(ListSort(field, order))
                 }
-                return out
+                w.line("return out")
             }
         }
-
+        w.blank()
+        w.text(
+            """
         /**
          * Opaque keyset pagination marker and additive list-page envelope.
          * Payload: UTF-8 JSON `{"s":[[field,order],...],"v":[val,...]}` as paddingless base64url.
          */
-        object ListMarker {
-            fun encode(sorts: List<ListSort>, values: List<Any?>): String {
+            """
+        )
+        w.block("object ListMarker {") {
+            w.block("fun encode(sorts: List<ListSort>, values: List<Any?>): String {") {
+                w.text(
+                    """
                 val sb = StringBuilder(64)
                 sb.append("{\"s\":[")
-                for (i in sorts.indices) {
-                    if (i > 0) sb.append(',')
-                    sb.append('[')
-                    appendJsonString(sb, sorts[i].field)
-                    sb.append(',')
-                    appendJsonString(sb, sorts[i].order)
-                    sb.append(']')
+                    """
+                )
+                w.block("for (i in sorts.indices) {") {
+                    w.line("if (i > 0) sb.append(',')")
+                    if (withTextSortCase) {
+                        w.text(
+                            """
+                        sb.append('[')
+                        appendJsonString(sb, sorts[i].field)
+                        sb.append(',')
+                        appendJsonString(sb, sorts[i].order)
+                        val tc = sorts[i].textCase
+                        if (tc != null) {
+                            sb.append(',')
+                            appendJsonString(sb, tc)
+                        }
+                        sb.append(']')
+                            """
+                        )
+                    } else {
+                        w.text(
+                            """
+                        sb.append('[')
+                        appendJsonString(sb, sorts[i].field)
+                        sb.append(',')
+                        appendJsonString(sb, sorts[i].order)
+                        sb.append(']')
+                            """
+                        )
+                    }
                 }
+                w.text(
+                    """
                 sb.append("],\"v\":[")
                 for (i in values.indices) {
                     if (i > 0) sb.append(',')
@@ -323,9 +406,13 @@ object KotlinListQueryEmitter {
                 }
                 sb.append("]}")
                 return Base64.getUrlEncoder().withoutPadding().encodeToString(sb.toString().toByteArray(Charsets.UTF_8))
+                    """
+                )
             }
-
-            fun decode(raw: String, expectedSort: List<ListSort>, nonNullFields: Set<String>): List<Any?>? {
+            w.blank()
+            w.block("fun decode(raw: String, expectedSort: List<ListSort>, nonNullFields: Set<String>): List<Any?>? {") {
+                w.text(
+                    """
                 if (raw.isEmpty() || !raw.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' }) return null
                 val text = try {
                     String(Base64.getUrlDecoder().decode(raw), Charsets.UTF_8)
@@ -337,16 +424,35 @@ object KotlinListQueryEmitter {
                 val sList = parsed["s"] as? List<*> ?: return null
                 val vList = parsed["v"] as? List<*> ?: return null
                 if (sList.size != expectedSort.size || vList.size != expectedSort.size) return null
-                for (i in expectedSort.indices) {
-                    val pair = sList[i] as? List<*> ?: return null
-                    if (pair.size != 2 || pair[0] != expectedSort[i].field || pair[1] != expectedSort[i].order) return null
+                    """
+                )
+                w.block("for (i in expectedSort.indices) {") {
+                    w.line("val pair = sList[i] as? List<*> ?: return null")
+                    if (withTextSortCase) {
+                        w.text(
+                            """
+                        val expectedTc = expectedSort[i].textCase
+                        val expectedSize = if (expectedTc != null) 3 else 2
+                        if (pair.size != expectedSize || pair[0] != expectedSort[i].field || pair[1] != expectedSort[i].order) return null
+                        if (expectedTc != null && pair[2] != expectedTc) return null
+                            """
+                        )
+                    } else {
+                        w.line("if (pair.size != 2 || pair[0] != expectedSort[i].field || pair[1] != expectedSort[i].order) return null")
+                    }
+                    w.text(
+                        """
                     val v = vList[i]
                     if (v is List<*> || v is Map<*, *>) return null
                     if (v == null && expectedSort[i].field in nonNullFields) return null
+                        """
+                    )
                 }
-                return vList
+                w.line("return vList")
             }
-
+            w.blank()
+            w.text(
+                """
             fun pageBody(rows: Any, total: Long?, more: Boolean?, includeNext: Boolean, next: String?): Any {
                 if (total == null && more == null && !includeNext) return rows
                 val body = LinkedHashMap<String, Any?>()
@@ -529,8 +635,12 @@ object KotlinListQueryEmitter {
                     private val INVALID = Any()
                 }
             }
+                """
+            )
         }
-
+        w.blank()
+        w.text(
+            """
         /** The text forms an operand may take, and the form it is carried in once accepted. */
         object ValueFormat {
             const val TIMESTAMP = "timestamp"

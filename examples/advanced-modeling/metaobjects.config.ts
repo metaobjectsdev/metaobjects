@@ -19,6 +19,7 @@ import {
   extractor,
   outputPrompt,
   renderHelper,
+  reportExport,
 } from "@metaobjectsdev/codegen-ts/generators";
 import { catalogViewsProvider } from "./src/views-provider";
 
@@ -41,6 +42,8 @@ export default defineConfig({
   generators: [
     entityFile(),
     queriesFile(),
+    // Answers `?format=csv` on the purchase list, for a list drawn with `exports={["csv"]}`.
+    reportExport({ filter: (e) => e.name === "Purchase" }),
     routesFile(),
     screensModelFile(),
     formFile({ screens: "../screens" }),

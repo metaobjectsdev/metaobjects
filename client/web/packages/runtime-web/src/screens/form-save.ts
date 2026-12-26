@@ -18,6 +18,8 @@ export interface SaveRequest {
   readonly id: string | undefined;
   /** The slot's edits at the moment Save was pressed. */
   readonly typed: Readonly<Record<string, unknown>>;
+  /** True when the built-in fetcher sends it: its answer is the whole record. False for an app `onSubmit`. */
+  readonly replaces: boolean;
   /** The wire payload sent by this request. */
   readonly patch: Readonly<Record<string, unknown>>;
   /** The slot's values at Save time, used for `words` refusal interpolation. */

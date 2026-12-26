@@ -48,6 +48,7 @@ export async function lessonRoutes(fastify: FastifyInstance) {
       filterAllowlist: LessonFilterAllowlist,
       sortAllowlist: LessonSortAllowlist,
       dialect: "postgres",
+      export: { maxRows: 0, json: false },
       knownFields: ["id", "programId", "title", "position"],
     });
   }, { prefix: "/api" });

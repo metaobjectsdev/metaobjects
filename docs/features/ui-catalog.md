@@ -60,8 +60,10 @@ compiles and draws unchanged.
 | `ChoicePicker` | a choice among options (`UiChoiceOption`) |
 | `Notice` | a message with a tone (`UiNoticeTone`) |
 
-v1 also fixes `UiDataGridProps` to include `actions` and `emptyState`; `defaultDataGrid` in
-`@metaobjectsdev/tanstack` forwards both. The types live in `@metaobjectsdev/runtime-web`, and
+v1 also fixes `UiDataGridProps` to include `actions` and `emptyState`, and one optional `controls`
+that carries what a whole [list](screens-shared-file.md#lists) adds: column filters, paging, selection
+and column choice. A `DataGrid` of your own that ignores `controls` draws the plain grid.
+`defaultDataGrid` in `@metaobjectsdev/tanstack` forwards all three. The types live in `@metaobjectsdev/runtime-web`, and
 `@metaobjectsdev/react` draws the six parts by default in `defaultComponents`. How an app
 supplies them through its shared screen file is in
 [`screens-shared-file.md`](screens-shared-file.md).
@@ -118,7 +120,7 @@ required only on edit, so the default can fill a blank on create. With a map:
   map's `Field`. A boolean is a `Checkbox` whether or not it declares `view.checkbox`;
 - the columns module also exports one `<Entity><Grid>DataGrid` component per grid. That
   component renders the map's `DataGrid` with the grid's columns and config, so you spread the
-  grid hook's result into it.
+  grid hook's result into it. Pass `columns` to draw columns of your own instead.
 
 ## The record-admin screen
 

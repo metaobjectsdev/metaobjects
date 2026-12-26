@@ -2061,6 +2061,342 @@
           ]
         }
       }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-insensitive",
+      "query": "sort=title:asc:insensitive",
+      "why": "text field with mode declared by a grid on the entity",
+      "expect": {
+        "list": {
+          "sort": {
+            "field": "title",
+            "order": "asc",
+            "textCase": "insensitive"
+          }
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-insensitive-desc",
+      "query": "sort=title:desc:insensitive",
+      "why": "text field descending with declared textSortCase",
+      "expect": {
+        "list": {
+          "sort": {
+            "field": "title",
+            "order": "desc",
+            "textCase": "insensitive"
+          }
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-string-enum",
+      "query": "sort=status:asc:insensitive",
+      "why": "string-backed enum is a text column and accepts declared textSortCase",
+      "expect": {
+        "list": {
+          "sort": {
+            "field": "status",
+            "order": "asc",
+            "textCase": "insensitive"
+          }
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-multi-key",
+      "query": "sort=title:asc:insensitive,priority:desc",
+      "why": "multi-key sort combining a text key with textCase and a numeric key without one",
+      "expect": {
+        "list": {
+          "sort": {
+            "field": "title",
+            "order": "asc",
+            "textCase": "insensitive"
+          },
+          "thenBy": [
+            {
+              "field": "priority",
+              "order": "desc"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-undeclared-mode",
+      "query": "sort=title:asc:sensitive",
+      "why": "mode not declared by any layout.dataGrid on the entity is refused",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "title",
+          "expected": "sort=<field>:asc|desc",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-unknown-mode",
+      "query": "sort=title:asc:bogus",
+      "why": "unknown third segment on sort key is refused",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "title",
+          "expected": "sort=<field>:asc|desc",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-uppercase-refused",
+      "query": "sort=title:asc:INSENSITIVE",
+      "why": "text case mode is lowercase-exact",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "title",
+          "expected": "sort=<field>:asc|desc",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-non-text-int",
+      "query": "sort=priority:asc:insensitive",
+      "why": "numeric field refuses textCase even when a grid declares it",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "priority",
+          "expected": "sort=<field>:asc|desc",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-non-text-int-enum",
+      "query": "sort=severity:asc:insensitive",
+      "why": "int-backed enum is not a text column and refuses textCase",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "severity",
+          "expected": "sort=<field>:asc|desc",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-non-text-date",
+      "query": "sort=dueOn:asc:insensitive",
+      "why": "date field refuses textCase",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "dueOn",
+          "expected": "sort=<field>:asc|desc",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-non-text-uuid",
+      "query": "sort=ownerId:asc:insensitive",
+      "why": "uuid field refuses textCase",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "ownerId",
+          "expected": "sort=<field>:asc|desc",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-extra-segment",
+      "query": "sort=title:asc:insensitive:extra",
+      "why": "fourth colon segment on sort key is refused",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "title",
+          "expected": "sort=<field>:asc|desc",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-text-case-missing-order",
+      "query": "sort=title::insensitive",
+      "why": "textCase requires an explicit asc|desc direction",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "title",
+          "expected": "sort=<field>:asc|desc",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
     }
   ]
 }

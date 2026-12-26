@@ -13,7 +13,25 @@ export interface FormatFieldValueOptions {
 /** Result of formatting a field value without framework elements. */
 export type FormattedFieldValue =
   | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "link"; readonly href: string; readonly text: string };
+  | {
+      readonly kind: "link";
+      readonly href: string;
+      readonly text: string;
+      /** The address is inside this application, so it opens in the same tab. */
+      readonly internal?: true | undefined;
+    };
+
+const PROBE_ORIGIN = "http://metaobjects.invalid";
+
+/** `/x`, `./x`, `../x`, `?x` and `#x` — never `//host` or a spelling a browser reads as one. */
+function isRelativeAddress(s: string): boolean {
+  if (!/^(\/|\.\.?\/|\?|#)/.test(s)) return false;
+  try {
+    return new URL(s, PROBE_ORIGIN).origin === PROBE_ORIGIN;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Format a field value using the built-in view rules shared by generated grids and records.
@@ -26,8 +44,9 @@ export type FormattedFieldValue =
  * - `date`: ISO date-only strings (`YYYY-MM-DD`) parsed field-wise to avoid west-of-UTC
  *   previous-day shifts; full timestamps parsed with `new Date`.
  * - `month`: `YYYY-MM` parsed field-wise to avoid UTC-midnight previous-month shifts.
- * - `hotlink`: `http:`, `https:`, and `mailto:` URLs return `{ kind: "link" }`; any
- *   other scheme or non-URL returns plain text.
+ * - `hotlink`: `http:`, `https:`, and `mailto:` URLs return `{ kind: "link" }`, and so does an
+ *   address relative to this application (`/orders/7`), marked `internal`; any other scheme or
+ *   non-address returns plain text.
  * - All other views (including app-owned views with no custom `draw`): `""` for
  *   null/undefined, JSON for plain objects, else `String(value)`.
  */
@@ -76,6 +95,7 @@ export function formatFieldValue(
   if (viewKind === "hotlink") {
     const s = value == null ? "" : String(value);
     if (s === "") return { kind: "text", text: "" };
+    if (isRelativeAddress(s)) return { kind: "link", href: s, text: s, internal: true };
     try {
       const scheme = new URL(s).protocol;
       if (scheme === "http:" || scheme === "https:" || scheme === "mailto:") {

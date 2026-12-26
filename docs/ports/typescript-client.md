@@ -340,11 +340,41 @@ on `Author`):
   field on the entity becomes a column, except a credential (`@secret: true` or deprecated `view.password`), which is never a column
   ([api-contract.md](../features/api-contract.md#credentials-and-excluded-fields)).
 - `<entity><Grid>Grid` — the config const carrying
-  `{ name, pageSize, defaultSort?, filterable }` — shape declared as
+  `{ name, pageSize, defaultSort?, filterable, textSortCase? }` — shape declared as
   `GridConfig` in `@metaobjectsdev/runtime-web`.
 
 `tanstackGridHook()` adds `<Entity>.grid.ts` with one
 `use<Entity><Grid>Grid()` per declared grid.
+
+### Text sort case (`@textSortCase`)
+
+By default a grid lets the database sort text columns with its own collation.
+To pin letter-case ordering independently of the database's collation, set
+`textSortCase` on `layout.dataGrid` to `"insensitive"` or `"sensitive"`:
+
+```yaml
+- layout.dataGrid:
+    name: default
+    columns: [name, category, stock]
+    defaultSortField: name
+    defaultSortOrder: asc
+    textSortCase: insensitive   # apple, Apricot, banana, Banana
+    # textSortCase: sensitive   # Apricot, Banana, apple, banana
+```
+
+- **Generated grid hooks** append `:insensitive` or `:sensitive` to `?sort=`
+  only when sorting a text column (`field.string`, `field.uri`, or a
+  string-backed `field.enum`); numeric, date, uuid, and int-backed enum columns
+  omit it.
+- **Server routes** in every language accept only a mode that a
+  `layout.dataGrid` on that entity declares (anything else answers
+  `400 invalid_sort`), apply it identically on PostgreSQL, SQLite, and MySQL,
+  and use the same expression for keyset cursor paging.
+- **Indexes.** `meta verify` checks that sortable text columns under
+  `@textSortCase` have a matching index — an expression index on
+  `lower(<col> COLLATE "C")` (PostgreSQL) / `lower(<col>)` (SQLite) for
+  `insensitive`, and `<col> COLLATE "C"` (PostgreSQL) for `sensitive` — and
+  names the exact `index.lookup` to declare when one is missing.
 
 ## Currency
 
@@ -399,7 +429,7 @@ parse the qs against a generated `<Entity>FilterAllowlist`.
 URL grammar:
 
 ```
-?filter[<field>][<op>]=<value>&sort=<field>:asc|desc&limit=<N>&offset=<N>
+?filter[<field>][<op>]=<value>&sort=<field>:asc|desc[:insensitive|sensitive]&limit=<N>&offset=<N>
 ```
 
 Nine operators, gated by field subtype:
