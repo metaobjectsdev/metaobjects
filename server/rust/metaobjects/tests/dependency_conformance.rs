@@ -5,9 +5,8 @@
 //! same requirement ledger and the same rules findings.
 //!
 //! The check arm (`expectCheck`, `cargo meta verify --deps`) runs the same cases through
-//! `check_dependencies`: one status per declared dependency. Python, Java and C#
-//! also assert the ledger through a requirement-tests generator's identities; this port
-//! has none, so it asserts the ledger's scan alone.
+//! `check_dependencies`: one status per declared dependency. The ledger arm reads through
+//! `metaobjects::requirement_check::scan_requirements`, the same scan `cargo meta verify` runs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -15,12 +14,14 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use metaobjects::collection::{Collection, resolve_collection};
 use metaobjects::config::load_config;
-use metaobjects::dependencies::{read_lock, refuse_unowned_packages, requirement_ledger};
+use metaobjects::dependencies::{read_lock, refuse_unowned_packages};
 use metaobjects::dependency_check::check_dependencies;
 use metaobjects::loader::{LoadResult, Loader};
 use metaobjects::naming::NamingRegistry;
 use metaobjects::parser::TYPE_OBJECT;
 use metaobjects::providers::default_registry;
+use metaobjects::requirement_check::{RequirementScanOptions, scan_requirements};
+use metaobjects::requirement_walk::REQUIREMENT_ATTR_STATUS;
 use metaobjects::rules_check::check_rules;
 use metaobjects::validate::util::ObjectIndex;
 use serde_json::Value;
@@ -213,13 +214,30 @@ fn run_case(case: &Value) -> Result<(), String> {
 
     if let Some(expected) = case.get("expectLedger") {
         let result = clean_load(&collection)?;
-        let ledger = requirement_ledger(
+        let in_ledger = |f: &str| collection.in_ledger(f);
+        let imported = |f: &str| collection.imported(f);
+        let scan = scan_requirements(
             &result.tree,
             result.root,
-            |f| collection.in_ledger(f),
-            |f| collection.imported(f),
+            &RequirementScanOptions {
+                in_ledger: Some(&in_ledger),
+                imported: Some(&imported),
+                ..RequirementScanOptions::default()
+            },
         );
-        let actual = ledger.statuses(&result.tree);
+        let actual: BTreeMap<String, String> = scan
+            .addressed
+            .iter()
+            .map(|a| {
+                let status = result
+                    .tree
+                    .attr(a.node, REQUIREMENT_ATTR_STATUS)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                (a.fqn(), status)
+            })
+            .collect();
         let expected: BTreeMap<String, String> = expected
             .as_object()
             .unwrap()
@@ -229,20 +247,20 @@ fn run_case(case: &Value) -> Result<(), String> {
         if actual != expected {
             return Err(format!("ledger {actual:?} != expected {expected:?}"));
         }
-        if ledger.requirements.len() != expected.len() {
+        if scan.addressed.len() != expected.len() {
             return Err(format!(
                 "{} ledger requirements, a duplicate address collapsed",
-                ledger.requirements.len()
+                scan.addressed.len()
             ));
         }
         let measured = case
             .get("expectCoverageMeasured")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        if ledger.measure_coverage != measured {
+        if scan.measure_coverage != measured {
             return Err(format!(
                 "coverage measured {} != expected {measured}",
-                ledger.measure_coverage
+                scan.measure_coverage
             ));
         }
     }

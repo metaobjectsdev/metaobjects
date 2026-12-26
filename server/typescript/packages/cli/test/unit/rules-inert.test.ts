@@ -100,6 +100,8 @@ const RULES_LAYER: Record<string, string[]> = {
     "src/generated/DecisionInput.ts",
     "src/generated/acme/purchasing/operations.contract.ts",
   ],
+  // An operation's @inputRef value object gets its own input form; entity forms stay byte-identical.
+  form: ["src/generated/DecisionInput.form.tsx"],
 };
 
 /**

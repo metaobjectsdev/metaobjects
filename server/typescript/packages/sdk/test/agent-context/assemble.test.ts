@@ -112,7 +112,8 @@ describe("assemble", () => {
         .find((f) => f.path === ".metaobjects/AGENTS.md")!.contents;
       expect(c).toContain("`meta migrate` is one option");
       expect(c).toContain("npx meta migrate --from-db --db <url>");
-      expect(c).toContain("--rename-column <table>.<old_column>=<new_column>");
+      expect(c).toContain("--rename-column <db_table>.<old_column>=<new_column>");
+      expect(c).toContain("--rename-table <old_table>=<new_table>");
       expect(c).toContain("--allow drop-check");
       expect(c).toContain("- `npx meta verify --db <url>` (the live schema matches the metadata).");
       expect(c).toContain("`.metaobjects/migrations/`");

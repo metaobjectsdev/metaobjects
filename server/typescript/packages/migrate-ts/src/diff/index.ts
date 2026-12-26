@@ -11,7 +11,8 @@ import type { SqlType } from "../sql-type.js";
 import { sqlTypeEquals } from "../sql-type.js";
 import { applyStatus } from "./status.js";
 import { PrimaryKeyChangeError } from "../errors.js";
-import { detectColumnRenames, detectTableRenames } from "./rename-heuristic.js";
+import type { ColumnProvenance, SchemaProvenance } from "../expected-schema.js";
+import { detectColumnRenames, detectTableRenames, type RenameDiagnosticsContext } from "./rename-heuristic.js";
 import { firstViewSqlDifference, firstViewSqlDifferenceInSelectList, viewSqlEquals } from "../view-sql-compare.js";
 import { viewReplaceIsLegal, type ViewReplaceProbe } from "../view-replace.js";
 import { liveViewReadsTable, sqlNamesIdentifier, viewSelectsStar } from "../view-reads.js";
@@ -110,6 +111,18 @@ export interface DiffArgs {
    * existing callers are byte-identical.
    */
   refusePrimaryKeyChange?: boolean;
+  /**
+   * Optional table provenance (`qualifiedDbName(table)` → `entity.resolutionKey()`) from
+   * {@link buildExpectedSchemaWithProvenance}. Used by declared-rename refusals and
+   * ambiguous-rename messages to name the model object behind a table.
+   */
+  provenance?: SchemaProvenance | undefined;
+  /**
+   * Optional column provenance (`<qualifiedDbName(table)>.<column>` → `pkg::Object.field`)
+   * from {@link buildExpectedSchemaWithProvenance}. Used by declared-rename refusals and
+   * ambiguous-rename messages to resolve a field name to its database column and table.
+   */
+  columnProvenance?: ColumnProvenance | undefined;
 }
 
 const ALLOWED: ChangeStatus = { state: "allowed" };
@@ -270,7 +283,13 @@ export async function diff(
   // Pass 1c: table renames, resolved BEFORE Pass 2. A renamed table is then diffed like
   // any table present on both sides (diffRenamedTables), and its columns are never
   // scanned as orphaned drop/add pairs by the column heuristic in Pass 3.
-  await detectTableRenames(changes, args.onAmbiguous, args.renames);
+  const renameCtx: RenameDiagnosticsContext = {
+    expectedTables,
+    actualTables,
+    ...(args.provenance !== undefined ? { provenance: args.provenance } : {}),
+    ...(args.columnProvenance !== undefined ? { columnProvenance: args.columnProvenance } : {}),
+  };
+  await detectTableRenames(changes, args.onAmbiguous, args.renames, renameCtx);
   let exprCanonPath: ExprCanonPath = "normaliser";
   let canonProbe: ExprCanonProbe | undefined;
   if (args.dialect === "postgres") {
@@ -365,7 +384,11 @@ export async function diff(
   annotateUnownedColumnReaders(args.actual.views, changes);
 
   // Pass 3: column renames (table renames were resolved in Pass 1c).
-  await detectColumnRenames(changes, args.onAmbiguous, args.renames);
+  await detectColumnRenames(changes, args.onAmbiguous, args.renames, {
+    ...renameCtx,
+    renamedTables: renamed,
+    predecessors,
+  });
   // Pass 3b: a renamed column carries the constraints and indexes named after it.
   await carryThroughColumnRenames(changes, args.dialect, (id) => {
     const live = predecessors.get(id) ?? actualTables.get(id);

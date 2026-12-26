@@ -71,8 +71,8 @@ export interface UnindexedQueryFieldFinding {
   message: string;
   /** `<Entity>.<field>`, the field in the author's terms. */
   label: string;
-  /** The entity that owns the physical table (the base for a TPH subtype). */
-  tableOwnerName: string;
+  /** The entity that should declare the index (the subtype for a subtype-only field, else the table owner). */
+  declareOnName: string;
   /** The field name in the model. */
   fieldName: string;
   /** The physical table name. */
@@ -231,31 +231,48 @@ export function scanIndexAdvisories(root: MetaData, opts: UnindexedFkOptions): I
       if (covered(table, fk.columns)) continue;
       if (fk.columns.length > 0) fkHandledLeadingCols.add(fk.columns[0]!);
       // Name the key in the author's terms: the reference and its FIELDS, not columns.
-      // A TPH subtype's reference folds into its base's table and is not on `entity`;
-      // it is then reported by column, which is still enough to act on.
-      const ref = entity.referenceIdentities().find((r) => {
+      // A TPH subtype's reference folds into its base's table, so search folded subtypes too
+      // and suggest declaring the index on the subtype when the reference lives there.
+      const matchRef = (obj: MetaObject) => obj.referenceIdentities().find((r) => {
         const cols = r.fields.map((f) => {
-          const field = entity.fields().find((x) => x.name === f);
+          const field = obj.fields().find((x) => x.name === f);
           return field !== undefined ? resolveColumnName(field, columnNamingStrategy) : f;
         });
         return cols.length === fk.columns.length && cols.every((c, i) => c === fk.columns[i]);
       });
+      let refHolder: MetaObject = entity;
+      let ref = matchRef(entity);
+      if (ref === undefined) {
+        for (const sub of foldedIntoOwner.get(fqn) ?? []) {
+          const match = matchRef(sub);
+          if (match !== undefined) {
+            ref = match;
+            refHolder = sub;
+            break;
+          }
+        }
+      }
+      if (refHolder !== entity) {
+        const holderFqn = refHolder.resolutionKey();
+        if (opts.skip?.(holderFqn) === true || isLibraryOwned(entityFiles(refHolder))) continue;
+      }
       const fields = ref !== undefined ? ref.fields : fk.columns;
-      const label = ref !== undefined ? `${entity.name}.${ref.name}` : `${entity.name} (${fk.name})`;
+      const label = ref !== undefined ? `${refHolder.name}.${ref.name}` : `${entity.name} (${fk.name})`;
       // Entity-prefixed: an index name is schema-wide in Postgres, so a bare `by<Field>`
       // suggested the SAME name to every entity sharing the FK field, and applying the advice
       // verbatim failed `meta migrate` with ERR_DUPLICATE_SQL_NAME.
-      const indexName = newIndexName(entity, fields.map(pascal).join(""), takenIndexNames, schemaDialect);
+      const indexName = newIndexName(refHolder, fields.map(pascal).join(""), takenIndexNames, schemaDialect);
       const fieldList = fields.length === 1 ? fields[0]! : `[${fields.join(", ")}]`;
+      const holderFiles = refHolder === entity ? files : entityFiles(refHolder);
       unindexedFks.push({
-        file: files[0] ?? "",
-        construct: `${fqn}.${ref?.name ?? fk.name}`,
+        file: holderFiles[0] ?? files[0] ?? "",
+        construct: `${refHolder.resolutionKey()}.${ref?.name ?? fk.name}`,
         label,
         declaration: `{ name: ${indexName}, fields: ${fieldList} }`,
         message:
           `${label}: foreign key (${fields.join(", ")}) → ${fk.refTable} has no index covering it, ` +
           `so joins from ${fk.refTable} and its ON DELETE checks scan ${table.name}. ` +
-          `Declare one on ${entity.name}: ${INDEX_LOOKUP}: { name: ${indexName}, fields: ${fieldList} }`,
+          `Declare one on ${refHolder.name}: ${INDEX_LOOKUP}: { name: ${indexName}, fields: ${fieldList} }`,
       });
     }
 
@@ -283,26 +300,20 @@ export function scanIndexAdvisories(root: MetaData, opts: UnindexedFkOptions): I
 
         const marks = filterable && sortable ? "@filterable/@sortable" : filterable ? "@filterable" : "@sortable";
         const label = `${candidate.name}.${field.name}`;
-        // A field declared only on a subtype that shares its base's table cannot take an
-        // index.lookup today: the loader rejects it on the base (missing field) and the schema
-        // builder does not emit subtype-owned indexes. Report it without an unapplicable edit.
+        // A field declared only on a subtype sharing its base's table is indexed by declaring
+        // `index.lookup` on the subtype itself (which `meta migrate` folds onto the shared table).
         const subtypeOnly = candFqn !== fqn && !ownerFieldNames.has(field.name);
-        const declaration = subtypeOnly
-          ? ""
-          : `{ name: ${newIndexName(entity, pascal(field.name), takenIndexNames, schemaDialect)}, fields: ${field.name} }`;
-        const message = subtypeOnly
-          ? `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
-            `A small table does not need an index; no ${INDEX_LOOKUP} can be declared today for a field ` +
-            `declared only on a subtype sharing ${entity.name}'s table, so this finding is informational ` +
-            `and can be declined.`
-          : `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
-            `A small table does not need an index; on a larger one, declare on ${entity.name}: ` +
-            `${INDEX_LOOKUP}: ${declaration}`;
+        const declareOn = subtypeOnly ? candidate : entity;
+        const declaration = `{ name: ${newIndexName(declareOn, pascal(field.name), takenIndexNames, schemaDialect)}, fields: ${field.name} }`;
+        const message =
+          `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
+          `A small table does not need an index; on a larger one, declare on ${declareOn.name}: ` +
+          `${INDEX_LOOKUP}: ${declaration}`;
         unindexedQueryFields.push({
           file: candFiles[0] ?? files[0] ?? "",
           construct: `${candFqn}.${field.name}`,
           label,
-          tableOwnerName: entity.name,
+          declareOnName: declareOn.name,
           fieldName: field.name,
           tableName: table.name,
           marks,
@@ -402,15 +413,11 @@ export function summarizeUnindexedQueryFieldsText(
 ): string[] {
   if (findings.length === 0) return [];
   const first = findings[0]!;
-  const editable = findings.find((f) => f.declaration.length > 0);
   if (findings.length === 1) {
-    if (editable === undefined) {
-      return [`${first.message} Run 'meta verify --format json' to list findings as JSON.`];
-    }
     return [
       `${first.label} (${first.marks}): no index starts with ${first.fieldName}, so queries on it scan ` +
         `${first.tableName}. A small table does not need an index; on a larger one, declare on ` +
-        `${first.tableOwnerName}: ${INDEX_LOOKUP}: ${first.declaration}. ` +
+        `${first.declareOnName}: ${INDEX_LOOKUP}: ${first.declaration}. ` +
         `Run 'meta verify --format json' to list findings as JSON.`,
     ];
   }
@@ -418,22 +425,10 @@ export function summarizeUnindexedQueryFieldsText(
   const shown = findings.slice(0, cap).map((f) => f.label);
   const more = findings.length - shown.length;
   const listed = more > 0 ? `${shown.join(", ")}, …and ${more} more` : shown.join(", ");
-  if (editable === undefined) {
-    return [
-      `${findings.length} @sortable/@filterable field(s) declared only on subtype(s) sharing a base table ` +
-        `have no index starting with them (${listed}). A small table does not need an index; no ` +
-        `${INDEX_LOOKUP} can be declared for subtype-only fields today, so these findings are informational ` +
-        `and can be declined. Run 'meta verify --format json' to list all ${findings.length}.`,
-    ];
-  }
-  const informational = findings.some((f) => f.declaration.length === 0)
-    ? `No ${INDEX_LOOKUP} can be declared for subtype-only fields today. `
-    : "";
   return [
     `${findings.length} @sortable/@filterable field(s) have no index starting with them (${listed}). ` +
       `A small table does not need an index; on a larger one, declare an ${INDEX_LOOKUP} on the entity ` +
-      `— for example on ${editable.tableOwnerName}: ${INDEX_LOOKUP}: ${editable.declaration}. ` +
-      informational +
+      `— for example on ${first.declareOnName}: ${INDEX_LOOKUP}: ${first.declaration}. ` +
       `Run 'meta verify --format json' to list all ${findings.length}.`,
   ];
 }

@@ -94,7 +94,9 @@ export const Product = {
   },
 } as const;
 
-export const ProductFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const ProductFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+} as const satisfies FilterAllowlist;
 
 export const ProductSortAllowlist = {} as const satisfies SortAllowlist;
 
@@ -108,6 +110,7 @@ export type ProductFilter = {
   withNext?: boolean | 1;
   after?: string;
   format?: "csv" | "json" | "xml";
+  id?: number | { eq?: number; in?: number[] };
   or?: ProductFilter[];
   and?: ProductFilter[];
 };

@@ -303,6 +303,7 @@ export function resolveDraw<R = DrawRenderer>(
 }
 
 const SHARED_SCREENS_CONTEXT_KEY = Symbol.for("@metaobjectsdev/screens-context");
+const SHARED_FETCHER_CONTEXT_KEY = Symbol.for("@metaobjectsdev/entity-fetcher-context");
 
 /**
  * Return the process-shared screens context slot, initializing it with `create` once.
@@ -318,4 +319,17 @@ export function sharedScreensContext<C>(create: () => C): C {
     store[SHARED_SCREENS_CONTEXT_KEY] = create();
   }
   return store[SHARED_SCREENS_CONTEXT_KEY] as C;
+}
+
+/**
+ * Return the process-shared entity fetcher context slot, initializing it with `create` once.
+ * Allows `@metaobjectsdev/react` to read `<EntityFetcherProvider>` from `@metaobjectsdev/tanstack`
+ * without adding a package dependency edge between the two packages.
+ */
+export function sharedEntityFetcherContext<C>(create: () => C): C {
+  const store = globalThis as Record<symbol, unknown>;
+  if (store[SHARED_FETCHER_CONTEXT_KEY] === undefined) {
+    store[SHARED_FETCHER_CONTEXT_KEY] = create();
+  }
+  return store[SHARED_FETCHER_CONTEXT_KEY] as C;
 }

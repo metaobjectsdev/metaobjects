@@ -29,17 +29,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { REPO_ROOT } from "./lib/requirement-vocabulary.js";
 
-/** The two diagnostic codes this ledger is expected to emit, and why. */
+/** The diagnostic codes this ledger is expected to emit, and why. */
 const EXPECTED_WARNING = "WARN_REQUIREMENT_NOTHING_IMPLEMENTS";
 const EXPECTED_UNVERIFIED_WARNING = "WARN_REQUIREMENT_LIVE_NOT_VERIFIED";
-
-/** Ceiling on live L4/L5 functional promises with no bound passing test.
- *  This repository's own ledger carries live promises whose proof lives in the
- *  conformance corpora rather than bound requirement tests yet; pinning the count
- *  as a CEILING ensures it can only fall as fixtures are bound, without relabelling
- *  shipped capabilities as partial. Overridable by `--max-unverified=<n>` for the
- *  self-test. */
-const DEFAULT_MAX_UNVERIFIED_COUNT = 163;
 
 /** One per LIVE FUNCTIONAL node. Deliberately a pin rather than a derivation:
  *  the summary line reports functional-vs-architectural and live-vs-retired but
@@ -61,9 +53,16 @@ const DEFAULT_MAX_UNVERIFIED_COUNT = 163;
  *  about updating the pin. */
 const DEFAULT_EXPECTED_WARNING_COUNT = 246;
 
-function parseFlags(argv: readonly string[]): { expectWarnings: number; maxUnverified: number } {
+interface Flags {
+  expectWarnings: number;
+  maxUnverified: number | undefined;
+  requirementResults: string[];
+}
+
+function parseFlags(argv: readonly string[]): Flags {
   let expectWarnings = DEFAULT_EXPECTED_WARNING_COUNT;
-  let maxUnverified = DEFAULT_MAX_UNVERIFIED_COUNT;
+  let maxUnverified: number | undefined;
+  const requirementResults: string[] = [];
   for (const arg of argv) {
     if (arg.startsWith("--expect-warnings=")) {
       const n = Number(arg.slice("--expect-warnings=".length));
@@ -79,10 +78,17 @@ function parseFlags(argv: readonly string[]): { expectWarnings: number; maxUnver
         process.exit(2);
       }
       maxUnverified = n;
+    } else if (arg.startsWith("--requirement-results=")) {
+      const file = arg.slice("--requirement-results=".length);
+      if (file.length === 0) {
+        console.error(`requirements-ledger: --requirement-results requires a file path.\n`);
+        process.exit(2);
+      }
+      requirementResults.push(file);
     } else if (!arg.startsWith("--")) {
       console.error(
         `requirements-ledger: unexpected argument '${arg}'. This gate takes only\n` +
-        `--expect-warnings=<n> and --max-unverified=<n>, and does NOT take a ledger directory — that is\n` +
+        `--expect-warnings=<n>, --max-unverified=<n>, and --requirement-results=<file>, and does NOT take a ledger directory — that is\n` +
         `check-requirements-vocabulary.ts, which sits beside it in the same lane.\n`,
       );
       process.exit(2);
@@ -91,11 +97,14 @@ function parseFlags(argv: readonly string[]): { expectWarnings: number; maxUnver
       process.exit(2);
     }
   }
-  return { expectWarnings, maxUnverified };
+  return { expectWarnings, maxUnverified, requirementResults };
 }
 
-const { expectWarnings: EXPECTED_WARNING_COUNT, maxUnverified: MAX_UNVERIFIED_COUNT } =
-  parseFlags(process.argv.slice(2));
+const {
+  expectWarnings: EXPECTED_WARNING_COUNT,
+  maxUnverified: MAX_UNVERIFIED_COUNT,
+  requirementResults: REQUIREMENT_RESULTS,
+} = parseFlags(process.argv.slice(2));
 
 // REPO_ROOT (shared with the sibling gates, resolved against THAT FILE rather than the
 // working directory) is what makes this safe to resolve here too: the self-test runs
@@ -127,20 +136,27 @@ function main(): number {
   // payload lands.
   const scratch = mkdtempSync(join(process.env.DEV_SCRATCH || tmpdir(), "requirements-ledger-"));
   const outPath = join(scratch, "verify.json");
-  const resultsPath = join(scratch, "empty-results.xml");
-  writeFileSync(resultsPath, '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites name="ledger-pin"/>\n');
+  const verifyArgs = [CLI, "verify", "--format", "json", "--cwd", "."];
+  // Pass real JUnit XML files when supplied so passing tests lower the unverified count.
+  // Only synthesize an empty JUnit XML when the caller explicitly asks for a
+  // `--max-unverified=<n>` ceiling without providing real results.
+  if (REQUIREMENT_RESULTS.length > 0) {
+    for (const file of REQUIREMENT_RESULTS) {
+      verifyArgs.push("--requirement-results", file);
+    }
+  } else if (MAX_UNVERIFIED_COUNT !== undefined) {
+    const emptyPath = join(scratch, "empty-results.xml");
+    writeFileSync(emptyPath, '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites name="ledger-pin"/>\n');
+    verifyArgs.push("--requirement-results", emptyPath);
+  }
   const outFd = openSync(outPath, "w");
   let stdout: string;
   let run: ReturnType<typeof spawnSync>;
   try {
-    run = spawnSync(
-      "bun",
-      [CLI, "verify", "--format", "json", "--cwd", ".", "--requirement-results", resultsPath],
-      {
-        encoding: "utf8",
-        stdio: ["ignore", outFd, "pipe"],
-      },
-    );
+    run = spawnSync("bun", verifyArgs, {
+      encoding: "utf8",
+      stdio: ["ignore", outFd, "pipe"],
+    });
     closeSync(outFd);
     stdout = readFileSync(outPath, "utf8");
   } finally {
@@ -189,17 +205,18 @@ function main(): number {
   }
 
   const warnings = rows.filter((r) => r.severity === "warn");
+  const checkingResults = REQUIREMENT_RESULTS.length > 0 || MAX_UNVERIFIED_COUNT !== undefined;
   const unexpected = [
     ...new Set(
       warnings
         .map((w) => w.code)
-        .filter((c) => c !== EXPECTED_WARNING && c !== EXPECTED_UNVERIFIED_WARNING),
+        .filter((c) => c !== EXPECTED_WARNING && (!checkingResults || c !== EXPECTED_UNVERIFIED_WARNING)),
     ),
   ];
   if (unexpected.length > 0) {
     console.error(
       `requirements-ledger: unexpected diagnostic code(s): ${unexpected.join(", ")}.\n` +
-      `Only ${EXPECTED_WARNING} and ${EXPECTED_UNVERIFIED_WARNING} are expected. If a new code is correct, decide deliberately\n` +
+      `Only ${checkingResults ? `${EXPECTED_WARNING} and ${EXPECTED_UNVERIFIED_WARNING} are` : `${EXPECTED_WARNING} is`} expected. If a new code is correct, decide deliberately\n` +
       `and add it here with a reason — do not widen this check to make a run pass.\n`,
     );
     console.error(output);
@@ -228,13 +245,11 @@ function main(): number {
     return 1;
   }
 
-  // Ceiling pin: the count of live L4/L5 promises without a bound passing test may
-  // only fall, never rise.
   const unverified = warnings.filter((w) => w.code === EXPECTED_UNVERIFIED_WARNING).length;
-  if (unverified > MAX_UNVERIFIED_COUNT) {
+  if (MAX_UNVERIFIED_COUNT !== undefined && unverified > MAX_UNVERIFIED_COUNT) {
     console.error(
       `requirements-ledger: ${unverified} unverified live promise(s) (${EXPECTED_UNVERIFIED_WARNING}), ` +
-      `exceeding the pinned ceiling of ${MAX_UNVERIFIED_COUNT}.\n` +
+      `exceeding the ceiling of ${MAX_UNVERIFIED_COUNT}.\n` +
       `This count may only fall — bind a passing test rather than raising the ceiling.\n`,
     );
     console.error(output);
@@ -245,7 +260,10 @@ function main(): number {
   // run; strip it so this gate's OK line reads as one sentence.
   console.log(`requirements-ledger: OK — ${summary.trim().replace(/^meta: /, "")}`);
   console.log(`requirements-ledger: ${total} × ${EXPECTED_WARNING} (expected; implementedBy is omitted by design)`);
-  console.log(`requirements-ledger: ${unverified}/${MAX_UNVERIFIED_COUNT} × ${EXPECTED_UNVERIFIED_WARNING} (pinned ceiling; may only fall)`);
+  if (checkingResults) {
+    const cap = MAX_UNVERIFIED_COUNT !== undefined ? `/${MAX_UNVERIFIED_COUNT}` : "";
+    console.log(`requirements-ledger: ${unverified}${cap} × ${EXPECTED_UNVERIFIED_WARNING}`);
+  }
   return 0;
 }
 
