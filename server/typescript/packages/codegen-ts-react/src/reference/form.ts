@@ -24,7 +24,6 @@ import {
   type GeneratorFactory,
   DEFAULT_OUTPUT_LAYOUT,
   entityOutputPath,
-  hasGeneratedForm,
   withClientDirective,
   effectivePackage,
   VIEW_CONTEXT_FORM,
@@ -34,6 +33,8 @@ import {
 import {
   formAppOwnedViewFallbackNote,
   formAppOwnedViewFallbacks,
+  hasGeneratedFormTarget,
+  isOperationInputObject,
   renderFormFile,
   type FormAppOwnedViewFallback,
 } from "../templates/form-file.js";
@@ -79,8 +80,11 @@ export const formFile = function formFile(opts?: FormFileOpts): Generator {
       }),
       ctx.renderContext.clientDirective,
     );
+    const outName = isOperationInputObject(entity, ctx.renderContext.loadedRoot)
+      ? ctx.renderContext.valueObjectEmittedName(entity)
+      : entity.name;
     return {
-      path: entityOutputPath(ctx.config.outputLayout ?? DEFAULT_OUTPUT_LAYOUT, effectivePackage(entity), `${entity.name}.form.tsx`),
+      path: entityOutputPath(ctx.config.outputLayout ?? DEFAULT_OUTPUT_LAYOUT, effectivePackage(entity), `${outName}.form.tsx`),
       content: body,
     };
   });
@@ -97,13 +101,10 @@ export const formFile = function formFile(opts?: FormFileOpts): Generator {
     // NO form (you can't create an abstract base), but each concrete subtype
     // does — even though it has no own writable source (it inherits the base's).
     filter: (e: MetaObject) => {
-      // `hasGeneratedForm` (api-surface.ts) holds the whole rule: per-subtype form for a
-      // TPH subtype, NO form for a discriminator base (you cannot create a base, and its
-      // polymorphic mount is read-only by construction), and a write endpoint that is not
-      // a read-only projection otherwise. It is shared with `agent/ui.md`, which has to
-      // say "there is deliberately no form here" for exactly the set skipped here — asking
-      // `servesWriteApi` there instead announced a form for every discriminator base.
-      return userFilter(e) && hasGeneratedForm(e);
+      // `hasGeneratedFormTarget` composes `hasGeneratedForm` (per-subtype form for a TPH
+      // subtype, NO form for a discriminator base, writable non-projection entity otherwise)
+      // with concrete `object.value` inputs referenced by an operation's `@inputRef`.
+      return userFilter(e) && hasGeneratedFormTarget(e);
     },
     generate: async (ctx) => {
       assertNoProjectionWriteGroups(

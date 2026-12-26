@@ -2,8 +2,8 @@
 // Source metadata: Purchase (Purchase)
 // Extend in your own module (e.g. Purchase.extra.ts) — nothing imports it for you.
 
-import { type InferInsertModel, type InferSelectModel, sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, check, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { type InferInsertModel, type InferSelectModel, relations, sql } from "drizzle-orm";
+import { type AnyPgColumn, bigint, check, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { FilterAllowlist, SortAllowlist } from "../../codegen/runtime/drizzle-fastify/filter-allowlist";
 import { programs } from "./Program";
@@ -14,9 +14,15 @@ export const purchases = pgTable("purchases", {
   updatedAt: timestamp("updated_at", { mode: "string", withTimezone: true }).$defaultFn(() => new Date().toISOString()),
   programId: uuid("program_id").notNull().references((): AnyPgColumn => programs.id),
   amountCents: bigint("amount_cents", { mode: "number" }),
-  status: text("status", { enum: ["pending", "completed", "refunded"] as const }),
+  status: text("status", { enum: ["pending", "completed", "refunded"] as const }).default("pending"),
   purchasedAt: timestamp("purchased_at", { mode: "string", withTimezone: true }),
+  refundReason: varchar("refund_reason", { length: 300 }),
+  promoNote: varchar("promo_note", { length: 200 }),
 }, (table) => [check("purchases_status_chk", sql`status IN ('pending', 'completed', 'refunded')`)]);
+
+export const purchasesRelations = relations(purchases, ({ one }) => ({
+  program: one(programs, { fields: [purchases.programId], references: [programs.id] }),
+}));
 
 export type Purchase = InferSelectModel<typeof purchases>;
 export type PurchaseInsert = InferInsertModel<typeof purchases>;
@@ -45,22 +51,62 @@ function utcIsoTimestamp(v: string): string {
   return Number.isNaN(t) ? v : new Date(t).toISOString().replace(/\.?0+Z$/, "Z");
 }
 
-export const PurchaseInsertSchema = z.object({
+const PurchaseInsertBaseSchema = z.object({
   createdAt: z.string().optional().transform(() => new Date().toISOString()),
   updatedAt: z.string().optional().transform(() => new Date().toISOString()),
   programId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid"),
   amountCents: z.number().int().optional(),
   status: z.enum(["pending", "completed", "refunded"]).optional(),
   purchasedAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
+  refundReason: z.string().max(300).optional(),
+  promoNote: z.string().max(200).optional(),
+});
+
+export const PurchaseInsertSchema = PurchaseInsertBaseSchema.superRefine((row, ctx) => {
+  {
+    const g: unknown = row["status"];
+    const t: unknown = row["refundReason"];
+    const open = g === "refunded";
+    if ((t != null) !== open) {
+      ctx.addIssue({ code: "custom", path: ["refundReason"], message: "refundReason must be present if and only if status is refunded" });
+    }
+  }
+  {
+    const g: unknown = row["status"];
+    const t: unknown = row["promoNote"];
+    const open = g === "pending";
+    if (open && t == null) {
+      ctx.addIssue({ code: "custom", path: ["promoNote"], message: "promoNote is required when status is pending" });
+    }
+  }
 });
 
 /** What a create of Purchase accepts: PurchaseInsertSchema, and an explicit null where the column may hold none. */
-export const PurchaseInsertWithNullsSchema = PurchaseInsertSchema.extend({
+export const PurchaseInsertWithNullsSchema = PurchaseInsertBaseSchema.extend({
   createdAt: z.string().optional().nullable().transform(() => new Date().toISOString()),
   updatedAt: z.string().optional().nullable().transform(() => new Date().toISOString()),
-  amountCents: PurchaseInsertSchema.shape.amountCents.nullable(),
-  status: PurchaseInsertSchema.shape.status.nullable(),
-  purchasedAt: PurchaseInsertSchema.shape.purchasedAt.nullable(),
+  amountCents: PurchaseInsertBaseSchema.shape.amountCents.nullable(),
+  status: PurchaseInsertBaseSchema.shape.status.nullable(),
+  purchasedAt: PurchaseInsertBaseSchema.shape.purchasedAt.nullable(),
+  refundReason: PurchaseInsertBaseSchema.shape.refundReason.nullable(),
+  promoNote: PurchaseInsertBaseSchema.shape.promoNote.nullable(),
+}).superRefine((row, ctx) => {
+  {
+    const g: unknown = row["status"];
+    const t: unknown = row["refundReason"];
+    const open = g === "refunded";
+    if ((t != null) !== open) {
+      ctx.addIssue({ code: "custom", path: ["refundReason"], message: "refundReason must be present if and only if status is refunded" });
+    }
+  }
+  {
+    const g: unknown = row["status"];
+    const t: unknown = row["promoNote"];
+    const open = g === "pending";
+    if (open && t == null) {
+      ctx.addIssue({ code: "custom", path: ["promoNote"], message: "promoNote is required when status is pending" });
+    }
+  }
 });
 
 export const PurchaseUpdateSchema = z.object({
@@ -69,6 +115,8 @@ export const PurchaseUpdateSchema = z.object({
   amountCents: z.number().int().optional().nullable(),
   status: z.enum(["pending", "completed", "refunded"]).optional().nullable(),
   purchasedAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional().nullable(),
+  refundReason: z.string().max(300).optional().nullable(),
+  promoNote: z.string().max(200).optional().nullable(),
 });
 
 /**
@@ -89,24 +137,64 @@ export type PurchasePatch = z.input<typeof PurchaseUpdateSchema>;
  * PurchaseInsertSchema, but the @autoSet timestamp columns are written VERBATIM
  * (no create-time now() stamp) so the caller's original values are preserved.
  */
-export const PurchaseInsertPreservingSchema = z.object({
+const PurchaseInsertPreservingBaseSchema = z.object({
   createdAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
   updatedAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
   programId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid"),
   amountCents: z.number().int().optional(),
   status: z.enum(["pending", "completed", "refunded"]).optional(),
   purchasedAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
+  refundReason: z.string().max(300).optional(),
+  promoNote: z.string().max(200).optional(),
+});
+
+export const PurchaseInsertPreservingSchema = PurchaseInsertPreservingBaseSchema.superRefine((row, ctx) => {
+  {
+    const g: unknown = row["status"];
+    const t: unknown = row["refundReason"];
+    const open = g === "refunded";
+    if ((t != null) !== open) {
+      ctx.addIssue({ code: "custom", path: ["refundReason"], message: "refundReason must be present if and only if status is refunded" });
+    }
+  }
+  {
+    const g: unknown = row["status"];
+    const t: unknown = row["promoNote"];
+    const open = g === "pending";
+    if (open && t == null) {
+      ctx.addIssue({ code: "custom", path: ["promoNote"], message: "promoNote is required when status is pending" });
+    }
+  }
 });
 
 /**
  * What `insertPreservingPurchase` accepts: PurchaseInsertPreservingSchema, and an explicit null where the column may hold none.
  */
-export const PurchaseInsertPreservingWithNullsSchema = PurchaseInsertPreservingSchema.extend({
-  createdAt: PurchaseInsertPreservingSchema.shape.createdAt.nullable().transform((value) => value ?? undefined),
-  updatedAt: PurchaseInsertPreservingSchema.shape.updatedAt.nullable().transform((value) => value ?? undefined),
-  amountCents: PurchaseInsertPreservingSchema.shape.amountCents.nullable(),
-  status: PurchaseInsertPreservingSchema.shape.status.nullable(),
-  purchasedAt: PurchaseInsertPreservingSchema.shape.purchasedAt.nullable(),
+export const PurchaseInsertPreservingWithNullsSchema = PurchaseInsertPreservingBaseSchema.extend({
+  createdAt: PurchaseInsertPreservingBaseSchema.shape.createdAt.nullable().transform((value) => value ?? undefined),
+  updatedAt: PurchaseInsertPreservingBaseSchema.shape.updatedAt.nullable().transform((value) => value ?? undefined),
+  amountCents: PurchaseInsertPreservingBaseSchema.shape.amountCents.nullable(),
+  status: PurchaseInsertPreservingBaseSchema.shape.status.nullable(),
+  purchasedAt: PurchaseInsertPreservingBaseSchema.shape.purchasedAt.nullable(),
+  refundReason: PurchaseInsertPreservingBaseSchema.shape.refundReason.nullable(),
+  promoNote: PurchaseInsertPreservingBaseSchema.shape.promoNote.nullable(),
+}).superRefine((row, ctx) => {
+  {
+    const g: unknown = row["status"];
+    const t: unknown = row["refundReason"];
+    const open = g === "refunded";
+    if ((t != null) !== open) {
+      ctx.addIssue({ code: "custom", path: ["refundReason"], message: "refundReason must be present if and only if status is refunded" });
+    }
+  }
+  {
+    const g: unknown = row["status"];
+    const t: unknown = row["promoNote"];
+    const open = g === "pending";
+    if (open && t == null) {
+      ctx.addIssue({ code: "custom", path: ["promoNote"], message: "promoNote is required when status is pending" });
+    }
+  }
 });
 
 /** Typed input of `insertPreservingPurchase` — PurchaseInsertPreservingSchema's pre-transform shape. */
@@ -141,6 +229,7 @@ export const Purchase = {
   $groups: {
     stamps: {
       name: "stamps",
+      title: "Timestamps",
       order: ["createdAt", "updatedAt"],
       entries: {
         createdAt: {
@@ -203,6 +292,187 @@ export const Purchase = {
         },
       },
     },
+    details: {
+      name: "details",
+      title: "Purchase Details",
+      order: ["programId", "amountCents", "status", "refundReason", "promoNote"],
+      entries: {
+        programId: {
+          key: "programId",
+          field: "programId",
+          view: "text",
+          label: "Program Id",
+          htmlType: "text",
+          rules: { required: "Program Id is required" },
+        },
+        amountCents: {
+          key: "amountCents",
+          field: "amountCents",
+          view: "currency",
+          viewName: "display",
+          label: "Amount Cents",
+          currency: "USD",
+          locale: "en-US",
+        },
+        status: {
+          key: "status",
+          field: "status",
+          view: "badge",
+          label: "Status",
+          options: ["pending", "completed", "refunded"] as const,
+        },
+        refundReason: {
+          key: "refundReason",
+          field: "refundReason",
+          view: "text",
+          label: "Refund Reason",
+          htmlType: "text",
+          rules: { maxLength: { value: 300, message: "Must be 300 characters or fewer" } },
+        },
+        promoNote: {
+          key: "promoNote",
+          field: "promoNote",
+          view: "text",
+          label: "Promo Note",
+          htmlType: "text",
+          rules: { maxLength: { value: 200, message: "Must be 200 characters or fewer" } },
+        },
+      },
+    },
+    create: {
+      name: "create",
+      order: ["programId", "amountCents", "status", "refundReason", "promoNote", "purchasedAt", "createdAt", "updatedAt"],
+      entries: {
+        programId: {
+          key: "programId",
+          field: "programId",
+          view: "text",
+          label: "Program Id",
+          htmlType: "text",
+          rules: { required: "Program Id is required" },
+        },
+        amountCents: {
+          key: "amountCents",
+          field: "amountCents",
+          view: "currency",
+          viewName: "display",
+          label: "Amount Cents",
+          currency: "USD",
+          locale: "en-US",
+        },
+        status: {
+          key: "status",
+          field: "status",
+          view: "badge",
+          label: "Status",
+          options: ["pending", "completed", "refunded"] as const,
+        },
+        refundReason: {
+          key: "refundReason",
+          field: "refundReason",
+          view: "text",
+          label: "Refund Reason",
+          htmlType: "text",
+          rules: { maxLength: { value: 300, message: "Must be 300 characters or fewer" } },
+        },
+        promoNote: {
+          key: "promoNote",
+          field: "promoNote",
+          view: "text",
+          label: "Promo Note",
+          htmlType: "text",
+          rules: { maxLength: { value: 200, message: "Must be 200 characters or fewer" } },
+        },
+        purchasedAt: {
+          key: "purchasedAt",
+          field: "purchasedAt",
+          view: "date",
+          label: "Purchased At",
+          htmlType: "datetime-local",
+        },
+        createdAt: {
+          key: "createdAt",
+          field: "createdAt",
+          view: "date",
+          label: "Created At",
+          htmlType: "datetime-local",
+        },
+        updatedAt: {
+          key: "updatedAt",
+          field: "updatedAt",
+          view: "date",
+          label: "Updated At",
+          htmlType: "datetime-local",
+        },
+      },
+    },
+    update: {
+      name: "update",
+      order: ["programId", "amountCents", "status", "refundReason", "promoNote", "purchasedAt", "createdAt", "updatedAt"],
+      entries: {
+        programId: {
+          key: "programId",
+          field: "programId",
+          view: "text",
+          label: "Program Id",
+          htmlType: "text",
+          rules: { required: "Program Id is required" },
+        },
+        amountCents: {
+          key: "amountCents",
+          field: "amountCents",
+          view: "currency",
+          viewName: "display",
+          label: "Amount Cents",
+          currency: "USD",
+          locale: "en-US",
+        },
+        status: {
+          key: "status",
+          field: "status",
+          view: "badge",
+          label: "Status",
+          options: ["pending", "completed", "refunded"] as const,
+        },
+        refundReason: {
+          key: "refundReason",
+          field: "refundReason",
+          view: "text",
+          label: "Refund Reason",
+          htmlType: "text",
+          rules: { maxLength: { value: 300, message: "Must be 300 characters or fewer" } },
+        },
+        promoNote: {
+          key: "promoNote",
+          field: "promoNote",
+          view: "text",
+          label: "Promo Note",
+          htmlType: "text",
+          rules: { maxLength: { value: 200, message: "Must be 200 characters or fewer" } },
+        },
+        purchasedAt: {
+          key: "purchasedAt",
+          field: "purchasedAt",
+          view: "date",
+          label: "Purchased At",
+          htmlType: "datetime-local",
+        },
+        createdAt: {
+          key: "createdAt",
+          field: "createdAt",
+          view: "date",
+          label: "Created At",
+          htmlType: "datetime-local",
+        },
+        updatedAt: {
+          key: "updatedAt",
+          field: "updatedAt",
+          view: "date",
+          label: "Updated At",
+          htmlType: "datetime-local",
+        },
+      },
+    },
   },
   id: {
     name: "id",
@@ -248,12 +518,29 @@ export const Purchase = {
     view: "date",
     htmlType: "datetime-local",
   },
+  refundReason: {
+    name: "refundReason",
+    label: "Refund Reason",
+    view: "text",
+    htmlType: "text",
+    rules: { maxLength: { value: 300, message: "Must be 300 characters or fewer" } },
+  },
+  promoNote: {
+    name: "promoNote",
+    label: "Promo Note",
+    view: "text",
+    htmlType: "text",
+    rules: { maxLength: { value: 200, message: "Must be 200 characters or fewer" } },
+  },
 } as const;
 
 export type PurchaseGroupName = keyof typeof Purchase.$groups;
 export type PurchaseGroupEntryKey<G extends PurchaseGroupName = PurchaseGroupName> = (typeof Purchase.$groups)[G]["order"][number];
 
-export const PurchaseFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const PurchaseFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "string" as const, leadingWildcard: false, format: "uuid" as const },
+  programId: { ops: ["eq", "in"] as const, subType: "string" as const, leadingWildcard: false, format: "uuid" as const },
+} as const satisfies FilterAllowlist;
 
 export const PurchaseSortAllowlist = {} as const satisfies SortAllowlist;
 
@@ -267,6 +554,8 @@ export type PurchaseFilter = {
   withNext?: boolean | 1;
   after?: string;
   format?: "csv" | "json" | "xml";
+  id?: string | { eq?: string; in?: string[] };
+  programId?: string | { eq?: string; in?: string[] };
   or?: PurchaseFilter[];
   and?: PurchaseFilter[];
 };

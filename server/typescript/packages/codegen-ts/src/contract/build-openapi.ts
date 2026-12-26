@@ -48,7 +48,11 @@ import type { RelationMap } from "../relation-resolver.js";
 import { CRUD_VERBS, type CrudVerb, type ExposeOption, intersectExpose, resolveExpose, TPH_POLYMORPHIC_VERBS } from "../routes-expose.js";
 import { isReport } from "../source-detect.js";
 import { credentialFieldNames, isFilterableField, sortableFields } from "../templates/filter-shared.js";
-import { isSearchField } from "../templates/filter-allowlist.js";
+import {
+  filterAllowlistRules,
+  isSearchField,
+  type FilterAllowlistRule,
+} from "../templates/filter-allowlist.js";
 import { tphPlan } from "../templates/tph-discriminator.js";
 import { isTphSubtype } from "../tph.js";
 import { ContractEmitError, ERR_CONTRACT_NAME_COLLISION } from "./contract-errors.js";
@@ -182,11 +186,17 @@ function filterValueSchema(field: MetaField, op: string): JsonSchema {
   return scalarSchema(field.subType);
 }
 
-/** The fields on the server's filter allowlist, in declaration order. */
-function filterableFields(obj: MetaObject, excludeField: string | undefined, root: MetaRoot): MetaField[] {
-  // A column a sibling subtype of one table marks as a credential is refused by the server allowlist too.
-  const credentials = credentialFieldNames(obj, root);
-  return flatSurfaceFields(obj).filter((f) => isFilterableField(f) && !credentials.has(f.name) && f.name !== excludeField);
+type FilterableEntry = readonly [field: MetaField, rule: FilterAllowlistRule];
+
+/** The fields and operators on the server's filter allowlist, in declaration order. */
+function filterableFields(obj: MetaObject, excludeField: string | undefined, root: MetaRoot): FilterableEntry[] {
+  const byName = new Map(flatSurfaceFields(obj).map((f) => [f.name, f]));
+  const out: FilterableEntry[] = [];
+  for (const [name, rule] of filterAllowlistRules(obj, excludeField, { loadedRoot: root })) {
+    const field = byName.get(name);
+    if (field !== undefined) out.push([field, rule]);
+  }
+  return out;
 }
 
 /**
@@ -201,9 +211,11 @@ const FILTER_MAX_NESTING = 5;
  * filter at all. A combinator nests, which a query parameter's schema cannot spell, so each is one
  * `deepObject` parameter whose description gives the grammar.
  */
-function listQueryParameters(filterable: readonly MetaField[]): JsonSchema[] {
-  if (!filterable.some((f) => opsForField(f).length > 0)) return [];
-  const searched = filterable.filter(isSearchField).map((f) => f.name);
+function listQueryParameters(filterable: readonly FilterableEntry[]): JsonSchema[] {
+  if (!filterable.some(([, rule]) => rule.ops.length > 0)) return [];
+  const searched = filterable
+    .filter(([field]) => isFilterableField(field) && isSearchField(field))
+    .map(([field]) => field.name);
   const search: JsonSchema[] = searched.length === 0 ? [] : [{
     name: "search",
     in: "query",
@@ -225,10 +237,10 @@ function listQueryParameters(filterable: readonly MetaField[]): JsonSchema[] {
 }
 
 /** One parameter per filterable field and operator, so removing either is a visible change. */
-function filterParameters(filterable: readonly MetaField[]): JsonSchema[] {
+function filterParameters(filterable: readonly FilterableEntry[]): JsonSchema[] {
   const params: JsonSchema[] = [];
-  for (const field of filterable) {
-    const ops = opsForField(field);
+  for (const [field, rule] of filterable) {
+    const ops = rule.ops;
     if (ops.length === 0) continue;
     params.push({ name: `filter[${field.name}]`, in: "query", description: "Sugar for the eq operator.", schema: filterValueSchema(field, ops[0] ?? "") });
     for (const op of ops) {

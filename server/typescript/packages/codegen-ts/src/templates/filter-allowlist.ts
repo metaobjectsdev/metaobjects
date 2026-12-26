@@ -1,7 +1,7 @@
 import { flatSurfaceFields } from "../flattened.js";
 import type { Frag } from "../writer/ts-fragment.js";
 import { TsWriter } from "../writer/ts-writer.js";
-import { MetaField, MetaObject } from "@metaobjectsdev/metadata";
+import { MetaField, MetaObject, refTarget, type MetaRoot } from "@metaobjectsdev/metadata";
 import {
   FIELD_SUBTYPE_BOOLEAN,
   FIELD_SUBTYPE_INT,
@@ -17,11 +17,19 @@ import {
   FIELD_SUBTYPE_DURATION,
   FIELD_SUBTYPE_ENUM,
   FIELD_ATTR_LOCAL_TIME,
+  OBJECT_SUBTYPE_ENTITY,
+  RELATIONSHIP_ATTR_CARDINALITY,
+  RELATIONSHIP_ATTR_OBJECT_REF,
+  RELATIONSHIP_ATTR_THROUGH,
+  CARDINALITY_MANY,
   opsForField,
 } from "@metaobjectsdev/metadata";
-import { FILTER_OP_LIKE } from "@metaobjectsdev/metadata/constants";
+import { FILTER_OP_EQ, FILTER_OP_IN, FILTER_OP_LIKE } from "@metaobjectsdev/metadata/constants";
 import { enumValues } from "../enum-meta.js";
 import { credentialFieldNames, isFilterableField, isSortableField, declaredSortDefaultOrder } from "./filter-shared.js";
+import { isCredentialField } from "../api-surface.js";
+import { getPkFields } from "../pk-resolver.js";
+import { resolveInverseFkField } from "../relation-resolver.js";
 import type { RenderContext } from "../render-context.js";
 import { httpRuntimeSpecifier } from "../owned-runtime.js";
 import { DEFAULT_OUTPUT_LAYOUT } from "../import-path.js";
@@ -145,13 +153,44 @@ export interface SortAllowlistRule {
   readonly defaultOrder?: "asc" | "desc";
 }
 
-function filterableFields(entity: MetaObject, exclude: string | undefined, ctx: RenderContext | undefined): MetaField[] {
+/**
+ * The fields the generated screens filter by without a mark: the single-field primary key (a
+ * reference is read with `filter[id][in]`) and each reference field a to-many relationship points
+ * back through (a related list and its "See all" filter by the parent).
+ */
+function requestKeyFieldNames(entity: MetaObject, root: MetaRoot | undefined): ReadonlySet<string> {
+  const names = new Set<string>();
+  if (entity.subType !== OBJECT_SUBTYPE_ENTITY) return names;
+  const primaryKey = getPkFields(entity);
+  if (primaryKey.length === 1) names.add(primaryKey[0]!);
+  for (const source of root?.objects() ?? []) {
+    for (const rel of source.relationships()) {
+      if (rel.attr(RELATIONSHIP_ATTR_CARDINALITY) !== CARDINALITY_MANY) continue;
+      if (rel.attr(RELATIONSHIP_ATTR_THROUGH) !== undefined) continue;
+      if (refTarget(rel, RELATIONSHIP_ATTR_OBJECT_REF) !== entity) continue;
+      const backReference = resolveInverseFkField(source, rel, entity);
+      if (backReference !== undefined) names.add(backReference);
+    }
+  }
+  return names;
+}
+
+function filterableFields(
+  entity: MetaObject,
+  exclude: string | undefined,
+  ctx: { readonly loadedRoot?: MetaRoot | undefined } | undefined,
+): MetaField[] {
   // fields() returns effective fields, so inherited fields (from extends:/super:) are included in allowlists.
-  // A credential is never filterable, whatever @filterable says (isFilterableField); a column a
-  // sibling subtype of the same table marks as a credential is not either (credentialFieldNames).
+  // A credential is never filterable, whatever @filterable says; a column a sibling subtype of the
+  // same table marks as a credential is not either (credentialFieldNames).
   const credentials = credentialFieldNames(entity, ctx?.loadedRoot);
-  return flatSurfaceFields(entity)
-    .filter((c) => isFilterableField(c) && !credentials.has(c.name) && c.name !== exclude);
+  const keys = requestKeyFieldNames(entity, ctx?.loadedRoot);
+  return flatSurfaceFields(entity).filter(
+    (c) =>
+      (isFilterableField(c) || (keys.has(c.name) && !isCredentialField(c))) &&
+      !credentials.has(c.name) &&
+      c.name !== exclude,
+  );
 }
 
 /**
@@ -169,13 +208,15 @@ function filterableFields(entity: MetaObject, exclude: string | undefined, ctx: 
 export function filterAllowlistRules(
   entity: MetaObject,
   exclude?: string,
-  ctx?: RenderContext,
+  ctx?: { readonly loadedRoot?: MetaRoot | undefined; readonly timestampMode?: RenderContext["timestampMode"] | undefined },
 ): ReadonlyArray<readonly [string, FilterAllowlistRule]> {
   return filterableFields(entity, exclude, ctx).map((f) => {
     // opsForField, not opsForSubType — an int-backed field.enum (@intValueMap)
     // stores as an integer, so `like` (a substring match) is not in its band.
     const rule: FilterAllowlistRule = {
-      ops: opsForField(f),
+      ops: isFilterableField(f)
+        ? opsForField(f)
+        : opsForField(f).filter((op) => op === FILTER_OP_EQ || op === FILTER_OP_IN),
       subType: filterSubTypeFor(f.subType),
       leadingWildcard: false,
       // Only field.timestamp is governed by timestampMode — Drizzle types

@@ -2,198 +2,650 @@
 // Source metadata: Purchase (Purchase)
 // Extend in your own module (e.g. Purchase.extra.tsx) — nothing imports it for you.
 
-import { CurrencyInput, useEntityForm, useOptionalScreens } from "@metaobjectsdev/react";
-import { type DrawRenderer, type ScreenDraw, resolveDraw } from "@metaobjectsdev/runtime-web";
+import {
+  CurrencyInput,
+  type FormSectionRenderer,
+  ReferencePickerField,
+  TimestampInput,
+  type WholeEntityFormResult,
+  type WholeFormConfig,
+  type WholeFormOptions,
+  useWholeEntityForm,
+} from "@metaobjectsdev/react";
+import { type DrawRenderer, resolveDraw } from "@metaobjectsdev/runtime-web";
 import type { ReactElement, ReactNode } from "react";
-import { Controller, type SubmitHandler } from "react-hook-form";
-import { z } from "zod";
+import { Controller } from "react-hook-form";
 import { screens as appScreens } from "../screens";
+import { ProgramUpdateSchema } from "./Program";
 import { Purchase, PurchaseInsertSchema, type Purchase as PurchaseRow, PurchaseUpdateSchema } from "./Purchase";
 
-const BLANK_OPTIONAL_FIELDS = ["amountCents", "status", "purchasedAt"] as const;
+const JOINED_0_SCHEMA = ProgramUpdateSchema.pick({ title: true, summary: true });
 
-/**
- * Normalize blank optional inputs on the way out of the form (#223).
- * On create a blank field is OMITTED (the column defaults); on edit it is sent as
- * explicit `null` (present-null clears, per the FR-035 PATCH tristate).
- */
-function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...values };
-  for (const key of BLANK_OPTIONAL_FIELDS) {
-    if (out[key] !== "" && (isEdit || out[key] !== undefined)) {
-      continue;
-    }
-    if (isEdit) {
-      out[key] = null;
-    } else {
-      delete out[key];
-    }
-  }
-  return out;
+const WHOLE_FORM_CONFIG: WholeFormConfig = {
+  entityName: "Purchase",
+  entityPath: "/purchases",
+  pkField: "id",
+  lockField: "updatedAt",
+  editable: true,
+  modelDefaults: {"status":"pending"},
+  dependentRules: [{"kind":"presentIff","field":"refundReason","when":"status","equals":"refunded","numeric":false},{"kind":"requiredWhen","field":"promoNote","when":"status","equals":"pending","numeric":false}],
+  createEditableFields: ["programId","amountCents","status","refundReason","promoNote","purchasedAt"],
+  updateEditableFields: ["programId","amountCents","status","refundReason","promoNote","purchasedAt"],
+  createBlankFields: ["amountCents","status","refundReason","promoNote","purchasedAt"],
+  updateBlankFields: ["amountCents","status","refundReason","promoNote","purchasedAt"],
+  fieldLabels: {"programId":"Program","amountCents":"Amount Cents","status":"Status","refundReason":"Refund Reason","promoNote":"Promo Note","purchasedAt":"Purchased At","createdAt":"Created At","updatedAt":"Updated At"},
+  joinedSections: [
+    {
+      key: "program.listing",
+      relationship: "program",
+      fkField: "programId",
+      targetEntity: "Program",
+      targetPath: "/programs",
+      targetPkField: "id",
+      targetChoiceFields: ["title"],
+      targetLockField: "updatedAt",
+      targetUpdatePermission: "acme::learn.Program.update",
+      title: "Program Listing",
+      editableFields: ["title","summary"],
+      blankFields: ["summary"],
+      updateSchema: JOINED_0_SCHEMA,
+      fieldLabels: {"title":"Title","summary":"Summary"},
+    },
+  ],
+};
+
+export type PurchaseFormEntryKey = "programId" | "amountCents" | "status" | "refundReason" | "promoNote" | "purchasedAt" | "createdAt" | "updatedAt" | "program.listing.title" | "program.listing.summary";
+export type PurchaseFormSectionKey = "details" | "program.listing" | "stamps";
+
+export interface PurchaseFormProps extends WholeFormOptions<PurchaseRow> {
+  fields?: Partial<Record<PurchaseFormEntryKey, DrawRenderer<any, ReactNode>>> | undefined;
+  sections?: Partial<Record<PurchaseFormSectionKey, FormSectionRenderer<Partial<PurchaseRow>>>> | undefined;
 }
 
-export interface PurchaseFormProps {
-  onSubmit: SubmitHandler<Partial<PurchaseRow>>;
-  defaultValues?: Partial<PurchaseRow>;
-  submitLabel?: string;
-  className?: string;
-  draw?: ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
-}
-
 /**
- * Generated React form for Purchase. All field metadata (name, label,
- * placeholder, html input type, RHF validation rules) comes from the
- * Purchase constants emitted alongside this file. Validation uses the
- * generated Zod schema, shared with the server-side Fastify route.
+ * Headless form data hook for Purchase: owns defaults, drafts, unsaved-change
+ * warnings, dependent fields, joined-record sections, `If-Match` concurrency locks,
+ * and server validation issue mapping without drawing any markup.
  *
- * Customize: this file is regenerated on every `forge gen`. If you need a
- * custom layout, write your own component using useEntityForm + the
- * Purchase constants directly.
+ * Its state belongs to one record: key the component that calls it by the record id.
+ */
+export function usePurchaseForm(props: PurchaseFormProps = {}): WholeEntityFormResult<Partial<PurchaseRow>, typeof Purchase> {
+  return useWholeEntityForm<typeof Purchase, PurchaseRow>(Purchase, PurchaseInsertSchema, PurchaseUpdateSchema.pick({ programId: true, amountCents: true, status: true, refundReason: true, promoNote: true, purchasedAt: true }), WHOLE_FORM_CONFIG, props, appScreens);
+}
+
+/**
+ * Generated React form for Purchase. Delegates state, validation, drafts,
+ * joined sections, and `If-Match` saves to `usePurchaseForm`.
  */
 export function PurchaseForm(props: PurchaseFormProps): ReactElement {
-  const screens = useOptionalScreens();
-  const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined) ?? (appScreens.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
-  const form = useEntityForm(
-    Purchase,
-    z.preprocess(
-      (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
-      props.defaultValues !== undefined ? PurchaseUpdateSchema : PurchaseInsertSchema,
-    ),
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
-  );
+  const recordKey = props.id ?? (props.defaultValues as Record<string, unknown> | undefined)?.["id"];
+  return <PurchaseFormFields key={String(recordKey ?? "")} {...props} />;
+}
+
+function PurchaseFormFields(props: PurchaseFormProps): ReactElement {
+  const wf = usePurchaseForm(props);
+  const { form, draw } = wf;
+  const recordObj = wf.record ?? ((props.defaultValues ?? props.initialValues) as Readonly<Record<string, unknown>> | undefined);
   return (
     <form
       className={props.className ?? "metaobjects-form"}
       data-entity={Purchase.$entity}
-      onSubmit={form.handleSubmit(
-        ((values: Record<string, unknown>, event?: unknown) => props.onSubmit(
-          normalizeBlankOptionals(values, props.defaultValues !== undefined) as never,
-          event as never,
-        )) as never,
-      )}
+      onSubmit={(e) => { void wf.handleSubmit(e); }}
     >
-      {props.defaultValues !== undefined && (
-        <div className="metaobjects-field" key="createdAt">
-          <span className="metaobjects-field-label">{Purchase.createdAt.label}</span>
-          {(() => {
-            const customDraw = resolveDraw(draw, "date", "form");
-            if (customDraw !== undefined) {
-              return customDraw(props.defaultValues.createdAt, { surface: "form", field: "createdAt", view: "date", label: Purchase.createdAt.label, readOnly: true, record: props.defaultValues as Readonly<Record<string, unknown>> });
-            }
-            return <span className="metaobjects-field-value">{props.defaultValues.createdAt == null ? "" : String(props.defaultValues.createdAt)}</span>;
-          })()}
-        </div>
-      )}
-      {props.defaultValues !== undefined && (
-        <div className="metaobjects-field" key="updatedAt">
-          <span className="metaobjects-field-label">{Purchase.updatedAt.label}</span>
-          {(() => {
-            const customDraw = resolveDraw(draw, "date", "form");
-            if (customDraw !== undefined) {
-              return customDraw(props.defaultValues.updatedAt, { surface: "form", field: "updatedAt", view: "date", label: Purchase.updatedAt.label, readOnly: true, record: props.defaultValues as Readonly<Record<string, unknown>> });
-            }
-            return <span className="metaobjects-field-value">{props.defaultValues.updatedAt == null ? "" : String(props.defaultValues.updatedAt)}</span>;
-          })()}
-        </div>
-      )}
-      <div className="metaobjects-field" key="programId">
-        <label className="metaobjects-field-label" htmlFor={Purchase.programId.name}>{Purchase.programId.label}</label>
-        {(() => {
-          const customDraw = resolveDraw(draw, "text", "form");
-          if (customDraw !== undefined) {
-            return (
-              <Controller name="programId" control={form.control} render={({ field: f }) => (
-                <>{customDraw(f.value, { surface: "form", field: "programId", view: "text", name: f.name, label: Purchase.programId.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
-              )} />
-            );
-          }
-          return (
-            <input className="metaobjects-field-input" {...form.input.programId} />
-          );
-        })()}
-        {form.formState.errors.programId !== undefined && (
-          <span className="metaobjects-field-error" role="alert">
-            {String(form.formState.errors.programId?.message ?? "")}
-          </span>
+      <fieldset className="metaobjects-form-controls" disabled={wf.isSaving} style={{ display: "contents" }}>
+        {wf.hasDraft && (
+          <div className="metaobjects-notice metaobjects-notice-info" role="status" data-notice="draft">
+            <p className="metaobjects-notice-message">{wf.word("Purchase.update.draft", "Restored unsaved draft.", recordObj)}</p>
+            <button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => wf.discardDraft()}>{wf.word("Purchase.update.discard", "Discard", recordObj)}</button>
+          </div>
         )}
-      </div>
-      <div className="metaobjects-field" key="amountCents">
-        <label className="metaobjects-field-label" htmlFor={Purchase.amountCents.name}>{Purchase.amountCents.label}</label>
-        {(() => {
-          const customDraw = resolveDraw(draw, "currency", "form");
-          if (customDraw !== undefined) {
-            return (
-              <Controller name="amountCents" control={form.control} render={({ field: f }) => (
-                <>{customDraw(f.value, { surface: "form", field: "amountCents", view: "currency", name: f.name, label: Purchase.amountCents.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
-              )} />
-            );
-          }
-          return (
-            <Controller name="amountCents" control={form.control} render={({ field: f }) => (
-              <CurrencyInput
-                id={f.name}
-                name={f.name}
-                value={f.value as number | null | undefined}
-                onChange={f.onChange}
-                onClear={() => f.onChange(props.defaultValues !== undefined ? null : undefined)}
-                currency="USD"
-                locale="en-US"
-                className="metaobjects-field-input"
-              />
-            )} />
-          );
-        })()}
-        {form.formState.errors.amountCents !== undefined && (
-          <span className="metaobjects-field-error" role="alert">
-            {String(form.formState.errors.amountCents?.message ?? "")}
-          </span>
+        {wf.overwrites.length > 0 && (
+          <div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-notice="overwrites">
+            <p className="metaobjects-notice-message">{wf.word("Purchase.update.overwrites", `${wf.overwrites.join(", ")} changed since you typed; saving will replace the newer value.`, recordObj)}</p>
+            <button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => wf.discardDraft()}>{wf.word("Purchase.update.discard", "Discard", recordObj)}</button>
+          </div>
         )}
-      </div>
-      <div className="metaobjects-field" key="status">
-        <label className="metaobjects-field-label" htmlFor={Purchase.status.name}>{Purchase.status.label}</label>
-        {(() => {
-          const customDraw = resolveDraw(draw, "badge", "form");
-          if (customDraw !== undefined) {
-            return (
-              <Controller name="status" control={form.control} render={({ field: f }) => (
-                <>{customDraw(f.value, { surface: "form", field: "status", view: "badge", name: f.name, label: Purchase.status.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
-              )} />
-            );
-          }
-          return (
-            <input className="metaobjects-field-input" {...form.input.status} />
-          );
-        })()}
-        {form.formState.errors.status !== undefined && (
-          <span className="metaobjects-field-error" role="alert">
-            {String(form.formState.errors.status?.message ?? "")}
-          </span>
+        {wf.conflict !== undefined && (
+          <div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-notice="conflict">
+            <p className="metaobjects-notice-message">{wf.conflict.message}</p>
+            {(props.onReload !== undefined || wf.fetcher !== undefined) && (
+              <button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => { void wf.reload(); }}>{wf.word("Purchase.update.reload", "Reload latest", recordObj)}</button>
+            )}
+          </div>
         )}
-      </div>
-      <div className="metaobjects-field" key="purchasedAt">
-        <label className="metaobjects-field-label" htmlFor={Purchase.purchasedAt.name}>{Purchase.purchasedAt.label}</label>
-        {(() => {
-          const customDraw = resolveDraw(draw, "date", "form");
-          if (customDraw !== undefined) {
-            return (
-              <Controller name="purchasedAt" control={form.control} render={({ field: f }) => (
-                <>{customDraw(f.value, { surface: "form", field: "purchasedAt", view: "date", name: f.name, label: Purchase.purchasedAt.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
-              )} />
-            );
-          }
-          return (
-            <input className="metaobjects-field-input" {...form.input.purchasedAt} />
-          );
-        })()}
-        {form.formState.errors.purchasedAt !== undefined && (
-          <span className="metaobjects-field-error" role="alert">
-            {String(form.formState.errors.purchasedAt?.message ?? "")}
-          </span>
+        {wf.partialSave !== undefined && (
+          <div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-notice="partial-save">
+            <p className="metaobjects-notice-message">{wf.partialSave.message}</p>
+          </div>
         )}
-      </div>
+        {wf.error !== undefined && wf.conflict === undefined && wf.status !== "failed" && (
+          <div className="metaobjects-notice metaobjects-notice-error" role="alert" data-notice="refusal">
+            <p className="metaobjects-notice-message">{wf.error.message}</p>
+          </div>
+        )}
+        {wf.status === "loading" && <p className="metaobjects-form-loading" data-form-state="loading">Loading…</p>}
+        {wf.status === "failed" && <p className="metaobjects-field-error" role="alert" data-form-state="failed">{wf.error?.message ?? "Could not load record."}</p>}
+        {wf.isEdit && wf.status === "none" && <p className="metaobjects-form-none" data-form-state="none">{wf.word("Purchase.view.empty", "Record not found.", recordObj)}</p>}
+        {wf.status === "ready" && (
+          <>
+            {wf.isEdit ? (
+              <>
+                {(() => {
+                  const sectionTitle = wf.word("Purchase.details.title", "Purchase Details", recordObj);
+                  const defaultContent = (
+                    <fieldset className="metaobjects-fieldset" key="details" data-section="details">
+                      <legend className="metaobjects-fieldset-legend">{sectionTitle}</legend>
+                      <div className="metaobjects-field" key="programId" data-entry="programId" data-required={true ? "true" : undefined}>
+                        <label className="metaobjects-field-label" htmlFor={Purchase.programId.name}>{wf.word("Purchase.programId.label", "Program", recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                        {(() => {
+                          const customRender = props.fields?.["programId"] ?? resolveDraw(draw, "text", "form");
+                          if (customRender !== undefined) {
+                            return (
+                              <Controller name="programId" control={form.control} render={({ field: f }) => (
+                                <>{customRender(f.value, { surface: "form", field: "programId", view: "text", name: f.name, label: wf.word("Purchase.programId.label", "Program", recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                              )} />
+                            );
+                          }
+                          if (wf.fetcher !== undefined) {
+                            const activeFetcher = wf.fetcher;
+                            return (
+                              <Controller name="programId" control={form.control} render={({ field: f }) => (
+                                <ReferencePickerField
+                                  name="programId"
+                                  label={wf.word("Purchase.programId.label", "Program", recordObj)}
+                                  value={f.value}
+                                  onChange={f.onChange}
+                                  onBlur={f.onBlur}
+                                  targetPath="/programs"
+                                  pkField="id"
+                                  choiceFields={["title"]}
+                                  numericKey={false}
+                                  isEdit={wf.isEdit}
+                                  required={true}
+                                  placeholder={wf.optionalWord("Purchase.programId.placeholder", recordObj)}
+                                  fetcher={activeFetcher}
+                                  baseUrl={wf.baseUrl}
+                                />
+                              )} />
+                            );
+                          }
+                          return (
+                            <input className="metaobjects-field-input" {...form.input.programId} type="text" aria-label={wf.word("Purchase.programId.label", "Program", recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Purchase.programId.placeholder", recordObj)} />
+                          );
+                        })()}
+                        {(() => { const h = wf.optionalWord("Purchase.programId.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                        {form.formState.errors.programId !== undefined && (
+                          <span className="metaobjects-field-error" role="alert">
+                            {String(form.formState.errors.programId?.message ?? "")}
+                          </span>
+                        )}
+                      </div>
+                      <div className="metaobjects-field" key="amountCents" data-entry="amountCents" data-required={wf.isRequired("amountCents") ? "true" : undefined}>
+                        <label className="metaobjects-field-label" htmlFor={Purchase.amountCents.name}>{wf.word("Purchase.amountCents.label", Purchase.$groups.update.entries["amountCents"].label, recordObj)}{wf.isRequired("amountCents") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                        {(() => {
+                          const customRender = props.fields?.["amountCents"] ?? resolveDraw(draw, "currency", "form");
+                          if (customRender !== undefined) {
+                            return (
+                              <Controller name="amountCents" control={form.control} render={({ field: f }) => (
+                                <>{customRender(f.value, { surface: "form", field: "amountCents", view: "currency", name: f.name, label: wf.word("Purchase.amountCents.label", Purchase.$groups.update.entries["amountCents"].label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                              )} />
+                            );
+                          }
+                          return (
+                            <Controller name="amountCents" control={form.control} render={({ field: f }) => (
+                              <CurrencyInput
+                                id={f.name}
+                                name={f.name}
+                                value={f.value as number | null | undefined}
+                                onChange={f.onChange}
+                                onClear={() => f.onChange(wf.isEdit ? null : undefined)}
+                                currency="USD"
+                                locale="en-US"
+                                className="metaobjects-field-input"
+                              />
+                            )} />
+                          );
+                        })()}
+                        {(() => { const h = wf.optionalWord("Purchase.amountCents.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                        {form.formState.errors.amountCents !== undefined && (
+                          <span className="metaobjects-field-error" role="alert">
+                            {String(form.formState.errors.amountCents?.message ?? "")}
+                          </span>
+                        )}
+                      </div>
+                      <div className="metaobjects-field" key="status" data-entry="status" data-required={wf.isRequired("status") ? "true" : undefined}>
+                        <label className="metaobjects-field-label" htmlFor={Purchase.status.name}>{wf.word("Purchase.status.label", Purchase.$groups.update.entries["status"].label, recordObj)}{wf.isRequired("status") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                        {(() => {
+                          const customRender = props.fields?.["status"] ?? resolveDraw(draw, "badge", "form");
+                          if (customRender !== undefined) {
+                            return (
+                              <Controller name="status" control={form.control} render={({ field: f }) => (
+                                <>{customRender(f.value, { surface: "form", field: "status", view: "badge", name: f.name, label: wf.word("Purchase.status.label", Purchase.$groups.update.entries["status"].label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                              )} />
+                            );
+                          }
+                          return (
+                            <input className="metaobjects-field-input" {...form.input.status} aria-label={wf.word("Purchase.status.label", Purchase.$groups.update.entries["status"].label, recordObj)} placeholder={wf.optionalWord("Purchase.status.placeholder", recordObj)} />
+                          );
+                        })()}
+                        {(() => { const h = wf.optionalWord("Purchase.status.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                        {form.formState.errors.status !== undefined && (
+                          <span className="metaobjects-field-error" role="alert">
+                            {String(form.formState.errors.status?.message ?? "")}
+                          </span>
+                        )}
+                      </div>
+                      {wf.isVisible("refundReason") && (
+                        <div className="metaobjects-field" key="refundReason" data-entry="refundReason" data-required={wf.isRequired("refundReason") ? "true" : undefined}>
+                          <label className="metaobjects-field-label" htmlFor={Purchase.refundReason.name}>{wf.word("Purchase.refundReason.label", Purchase.$groups.update.entries["refundReason"].label, recordObj)}{wf.isRequired("refundReason") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                          {(() => {
+                            const customRender = props.fields?.["refundReason"] ?? resolveDraw(draw, "text", "form");
+                            if (customRender !== undefined) {
+                              return (
+                                <Controller name="refundReason" control={form.control} render={({ field: f }) => (
+                                  <>{customRender(f.value, { surface: "form", field: "refundReason", view: "text", name: f.name, label: wf.word("Purchase.refundReason.label", Purchase.$groups.update.entries["refundReason"].label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                                )} />
+                              );
+                            }
+                            return (
+                              <input className="metaobjects-field-input" {...form.input.refundReason} type="text" aria-label={wf.word("Purchase.refundReason.label", Purchase.$groups.update.entries["refundReason"].label, recordObj)} aria-required={wf.isRequired("refundReason") || undefined} placeholder={wf.optionalWord("Purchase.refundReason.placeholder", recordObj)} />
+                            );
+                          })()}
+                          {(() => { const h = wf.optionalWord("Purchase.refundReason.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                          {form.formState.errors.refundReason !== undefined && (
+                            <span className="metaobjects-field-error" role="alert">
+                              {String(form.formState.errors.refundReason?.message ?? "")}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <div className="metaobjects-field" key="promoNote" data-entry="promoNote" data-required={wf.isRequired("promoNote") ? "true" : undefined}>
+                        <label className="metaobjects-field-label" htmlFor={Purchase.promoNote.name}>{wf.word("Purchase.promoNote.label", Purchase.$groups.update.entries["promoNote"].label, recordObj)}{wf.isRequired("promoNote") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                        {(() => {
+                          const customRender = props.fields?.["promoNote"] ?? resolveDraw(draw, "text", "form");
+                          if (customRender !== undefined) {
+                            return (
+                              <Controller name="promoNote" control={form.control} render={({ field: f }) => (
+                                <>{customRender(f.value, { surface: "form", field: "promoNote", view: "text", name: f.name, label: wf.word("Purchase.promoNote.label", Purchase.$groups.update.entries["promoNote"].label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                              )} />
+                            );
+                          }
+                          return (
+                            <input className="metaobjects-field-input" {...form.input.promoNote} type="text" aria-label={wf.word("Purchase.promoNote.label", Purchase.$groups.update.entries["promoNote"].label, recordObj)} aria-required={wf.isRequired("promoNote") || undefined} placeholder={wf.optionalWord("Purchase.promoNote.placeholder", recordObj)} />
+                          );
+                        })()}
+                        {(() => { const h = wf.optionalWord("Purchase.promoNote.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                        {form.formState.errors.promoNote !== undefined && (
+                          <span className="metaobjects-field-error" role="alert">
+                            {String(form.formState.errors.promoNote?.message ?? "")}
+                          </span>
+                        )}
+                      </div>
+                    </fieldset>
+                  );
+                  const customSection = props.sections?.["details"];
+                  if (customSection !== undefined) {
+                    return customSection({ key: "details", title: sectionTitle, mode: wf.mode, values: form.getValues(), readOnly: false, defaultContent });
+                  }
+                  return defaultContent;
+                })()}
+                <div className="metaobjects-field" key="purchasedAt" data-entry="purchasedAt" data-required={wf.isRequired("purchasedAt") ? "true" : undefined}>
+                  <label className="metaobjects-field-label" htmlFor={Purchase.purchasedAt.name}>{wf.word("Purchase.purchasedAt.label", Purchase.$groups.update.entries["purchasedAt"].label, recordObj)}{wf.isRequired("purchasedAt") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                  {(() => {
+                    const customRender = props.fields?.["purchasedAt"] ?? resolveDraw(draw, "date", "form");
+                    if (customRender !== undefined) {
+                      return (
+                        <Controller name="purchasedAt" control={form.control} render={({ field: f }) => (
+                          <>{customRender(f.value, { surface: "form", field: "purchasedAt", view: "date", name: f.name, label: wf.word("Purchase.purchasedAt.label", Purchase.$groups.update.entries["purchasedAt"].label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                        )} />
+                      );
+                    }
+                    return (
+                      <Controller name="purchasedAt" control={form.control} render={({ field: f }) => (
+                        <TimestampInput
+                          name={f.name}
+                          value={f.value}
+                          onChange={f.onChange}
+                          onBlur={f.onBlur}
+                          inputRef={f.ref}
+                          className="metaobjects-field-input"
+                          aria-label={wf.word("Purchase.purchasedAt.label", Purchase.$groups.update.entries["purchasedAt"].label, recordObj)}
+                          placeholder={wf.optionalWord("Purchase.purchasedAt.placeholder", recordObj)}
+                          aria-required={wf.isRequired("purchasedAt") || undefined}
+                        />
+                      )} />
+                    );
+                  })()}
+                  {(() => { const h = wf.optionalWord("Purchase.purchasedAt.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                  {form.formState.errors.purchasedAt !== undefined && (
+                    <span className="metaobjects-field-error" role="alert">
+                      {String(form.formState.errors.purchasedAt?.message ?? "")}
+                    </span>
+                  )}
+                </div>
+                {(() => {
+                  const jState = wf.joined["program.listing"];
+                  if (jState === undefined) return null;
+                  const defaultContent = (
+                    <fieldset className="metaobjects-fieldset" key="program.listing" data-section="program.listing" data-joined="Program" data-readonly={jState.readOnly ? "true" : undefined}>
+                      <legend className="metaobjects-fieldset-legend">{jState.heading}</legend>
+                      {jState.status === "loading" && <p className="metaobjects-joined-loading">Loading…</p>}
+                      {jState.status === "none" && <p className="metaobjects-joined-none">{wf.word("Purchase.program.listing.empty", "none", recordObj)}</p>}
+                      {jState.status === "failed" && <p className="metaobjects-field-error" role="alert">{jState.refusal ?? "Could not load related record."}</p>}
+                      {jState.status === "ready" && (
+                        <>
+                          {jState.overwrites.length > 0 && (
+                            <div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-joined-overwrites="program.listing">
+                              <p className="metaobjects-notice-message">{wf.word("Program.update.overwrites", `${jState.overwrites.join(", ")} changed since you typed; saving will replace the newer value.`, jState.record ?? undefined)}</p>
+                            </div>
+                          )}
+                          {jState.refusal !== undefined && (
+                            <div className="metaobjects-notice metaobjects-notice-error" role="alert" data-joined-refusal="program.listing">
+                              <p className="metaobjects-notice-message">{jState.refusal}</p>
+                              {jState.isConflict && (
+                                <button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => { void jState.reload(); }}>Reload</button>
+                              )}
+                            </div>
+                          )}
+                          <div className="metaobjects-field" key="program.listing.title" data-entry="program.listing.title">
+                            <label className="metaobjects-field-label" htmlFor="program.listing.title">{wf.word("Program.title.label", "Title", jState.record ?? undefined)}</label>
+                            {(() => {
+                              const val: unknown = jState.values["title"];
+                              const isRo = jState.readOnly || false;
+                              const customRender = props.fields?.["program.listing.title"] ?? resolveDraw(draw, "text", "form");
+                              if (isRo) {
+                                if (customRender !== undefined) {
+                                  return customRender(val, { surface: "form", field: "program.listing.title", view: "text", label: wf.word("Program.title.label", "Title", jState.record ?? undefined), readOnly: true, record: jState.record ?? undefined });
+                                }
+                                return <span className="metaobjects-field-value" data-entry="program.listing.title" data-view="text">{val == null ? "" : String(val)}</span>;
+                              }
+                              if (customRender !== undefined) {
+                                return customRender(val, { surface: "form", field: "program.listing.title", view: "text", name: "program.listing.title", label: wf.word("Program.title.label", "Title", jState.record ?? undefined), readOnly: false, record: jState.record ?? undefined, onChange: (next: unknown) => jState.setValue("title", next) });
+                              }
+                              return <input id="program.listing.title" name="program.listing.title" aria-label={wf.word("Program.title.label", "Title", jState.record ?? undefined)} type="text" className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue("title", e.target.value)} />;
+                            })()}
+                            {jState.errors["title"] !== undefined && (
+                              <span className="metaobjects-field-error" role="alert">{jState.errors["title"]}</span>
+                            )}
+                          </div>
+                          <div className="metaobjects-field" key="program.listing.summary" data-entry="program.listing.summary">
+                            <label className="metaobjects-field-label" htmlFor="program.listing.summary">{wf.word("Program.summary.label", "Summary", jState.record ?? undefined)}</label>
+                            {(() => {
+                              const val: unknown = jState.values["summary"];
+                              const isRo = jState.readOnly || false;
+                              const customRender = props.fields?.["program.listing.summary"] ?? resolveDraw(draw, "textarea", "form");
+                              if (isRo) {
+                                if (customRender !== undefined) {
+                                  return customRender(val, { surface: "form", field: "program.listing.summary", view: "textarea", label: wf.word("Program.summary.label", "Summary", jState.record ?? undefined), readOnly: true, record: jState.record ?? undefined });
+                                }
+                                return <span className="metaobjects-field-value" data-entry="program.listing.summary" data-view="textarea">{val == null ? "" : String(val)}</span>;
+                              }
+                              if (customRender !== undefined) {
+                                return customRender(val, { surface: "form", field: "program.listing.summary", view: "textarea", name: "program.listing.summary", label: wf.word("Program.summary.label", "Summary", jState.record ?? undefined), readOnly: false, record: jState.record ?? undefined, onChange: (next: unknown) => jState.setValue("summary", next) });
+                              }
+                              return <textarea id="program.listing.summary" name="program.listing.summary" aria-label={wf.word("Program.summary.label", "Summary", jState.record ?? undefined)} className="metaobjects-field-input" rows={6} value={val == null ? "" : String(val)} onChange={(e) => jState.setValue("summary", e.target.value)} />;
+                            })()}
+                            {jState.errors["summary"] !== undefined && (
+                              <span className="metaobjects-field-error" role="alert">{jState.errors["summary"]}</span>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </fieldset>
+                  );
+                  const customSection = props.sections?.["program.listing"];
+                  if (customSection !== undefined) {
+                    return customSection({ key: "program.listing", title: jState.heading, mode: wf.mode, values: form.getValues(), readOnly: jState.readOnly, defaultContent, joined: jState });
+                  }
+                  return defaultContent;
+                })()}
+                {(() => {
+                  const sectionTitle = wf.word("Purchase.stamps.title", "Timestamps", recordObj);
+                  const defaultContent = (
+                    <fieldset className="metaobjects-fieldset" key="stamps" data-section="stamps">
+                      <legend className="metaobjects-fieldset-legend">{sectionTitle}</legend>
+                      <div className="metaobjects-field" key="createdAt" data-entry="createdAt">
+                        <span className="metaobjects-field-label">{wf.word("Purchase.createdAt.label", Purchase.$groups.update.entries["createdAt"].label, recordObj)}</span>
+                        {(() => {
+                          const rawVal: unknown = (recordObj?.["createdAt"] ?? (form.getValues() as Record<string, unknown>)["createdAt"]);
+                          const customField = props.fields?.["createdAt"];
+                          if (customField !== undefined) {
+                            return customField(rawVal, { surface: "form", field: "createdAt", view: "date", label: wf.word("Purchase.createdAt.label", Purchase.$groups.update.entries["createdAt"].label, recordObj), readOnly: true, record: recordObj });
+                          }
+                          const customDraw = resolveDraw(draw, "date", "form");
+                          if (customDraw !== undefined) {
+                            return customDraw(rawVal, { surface: "form", field: "createdAt", view: "date", label: wf.word("Purchase.createdAt.label", Purchase.$groups.update.entries["createdAt"].label, recordObj), readOnly: true, record: recordObj });
+                          }
+                          return <span className="metaobjects-field-value" data-entry="createdAt" data-view="date">{rawVal == null ? "" : String(rawVal)}</span>;
+                        })()}
+                      </div>
+                      <div className="metaobjects-field" key="updatedAt" data-entry="updatedAt">
+                        <span className="metaobjects-field-label">{wf.word("Purchase.updatedAt.label", Purchase.$groups.update.entries["updatedAt"].label, recordObj)}</span>
+                        {(() => {
+                          const rawVal: unknown = (recordObj?.["updatedAt"] ?? (form.getValues() as Record<string, unknown>)["updatedAt"]);
+                          const customField = props.fields?.["updatedAt"];
+                          if (customField !== undefined) {
+                            return customField(rawVal, { surface: "form", field: "updatedAt", view: "date", label: wf.word("Purchase.updatedAt.label", Purchase.$groups.update.entries["updatedAt"].label, recordObj), readOnly: true, record: recordObj });
+                          }
+                          const customDraw = resolveDraw(draw, "date", "form");
+                          if (customDraw !== undefined) {
+                            return customDraw(rawVal, { surface: "form", field: "updatedAt", view: "date", label: wf.word("Purchase.updatedAt.label", Purchase.$groups.update.entries["updatedAt"].label, recordObj), readOnly: true, record: recordObj });
+                          }
+                          return <span className="metaobjects-field-value" data-entry="updatedAt" data-view="date">{rawVal == null ? "" : String(rawVal)}</span>;
+                        })()}
+                      </div>
+                    </fieldset>
+                  );
+                  const customSection = props.sections?.["stamps"];
+                  if (customSection !== undefined) {
+                    return customSection({ key: "stamps", title: sectionTitle, mode: wf.mode, values: form.getValues(), readOnly: false, defaultContent });
+                  }
+                  return defaultContent;
+                })()}
+              </>
+            ) : (
+              <>
+                {(() => {
+                  const sectionTitle = wf.word("Purchase.details.title", "Purchase Details", recordObj);
+                  const defaultContent = (
+                    <fieldset className="metaobjects-fieldset" key="details" data-section="details">
+                      <legend className="metaobjects-fieldset-legend">{sectionTitle}</legend>
+                      <div className="metaobjects-field" key="programId" data-entry="programId" data-required={true ? "true" : undefined}>
+                        <label className="metaobjects-field-label" htmlFor={Purchase.programId.name}>{wf.word("Purchase.programId.label", "Program", recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                        {(() => {
+                          const customRender = props.fields?.["programId"] ?? resolveDraw(draw, "text", "form");
+                          if (customRender !== undefined) {
+                            return (
+                              <Controller name="programId" control={form.control} render={({ field: f }) => (
+                                <>{customRender(f.value, { surface: "form", field: "programId", view: "text", name: f.name, label: wf.word("Purchase.programId.label", "Program", recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                              )} />
+                            );
+                          }
+                          if (wf.fetcher !== undefined) {
+                            const activeFetcher = wf.fetcher;
+                            return (
+                              <Controller name="programId" control={form.control} render={({ field: f }) => (
+                                <ReferencePickerField
+                                  name="programId"
+                                  label={wf.word("Purchase.programId.label", "Program", recordObj)}
+                                  value={f.value}
+                                  onChange={f.onChange}
+                                  onBlur={f.onBlur}
+                                  targetPath="/programs"
+                                  pkField="id"
+                                  choiceFields={["title"]}
+                                  numericKey={false}
+                                  isEdit={wf.isEdit}
+                                  required={true}
+                                  placeholder={wf.optionalWord("Purchase.programId.placeholder", recordObj)}
+                                  fetcher={activeFetcher}
+                                  baseUrl={wf.baseUrl}
+                                />
+                              )} />
+                            );
+                          }
+                          return (
+                            <input className="metaobjects-field-input" {...form.input.programId} type="text" aria-label={wf.word("Purchase.programId.label", "Program", recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Purchase.programId.placeholder", recordObj)} />
+                          );
+                        })()}
+                        {(() => { const h = wf.optionalWord("Purchase.programId.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                        {form.formState.errors.programId !== undefined && (
+                          <span className="metaobjects-field-error" role="alert">
+                            {String(form.formState.errors.programId?.message ?? "")}
+                          </span>
+                        )}
+                      </div>
+                      <div className="metaobjects-field" key="amountCents" data-entry="amountCents" data-required={wf.isRequired("amountCents") ? "true" : undefined}>
+                        <label className="metaobjects-field-label" htmlFor={Purchase.amountCents.name}>{wf.word("Purchase.amountCents.label", Purchase.$groups.create.entries["amountCents"].label, recordObj)}{wf.isRequired("amountCents") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                        {(() => {
+                          const customRender = props.fields?.["amountCents"] ?? resolveDraw(draw, "currency", "form");
+                          if (customRender !== undefined) {
+                            return (
+                              <Controller name="amountCents" control={form.control} render={({ field: f }) => (
+                                <>{customRender(f.value, { surface: "form", field: "amountCents", view: "currency", name: f.name, label: wf.word("Purchase.amountCents.label", Purchase.$groups.create.entries["amountCents"].label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                              )} />
+                            );
+                          }
+                          return (
+                            <Controller name="amountCents" control={form.control} render={({ field: f }) => (
+                              <CurrencyInput
+                                id={f.name}
+                                name={f.name}
+                                value={f.value as number | null | undefined}
+                                onChange={f.onChange}
+                                onClear={() => f.onChange(wf.isEdit ? null : undefined)}
+                                currency="USD"
+                                locale="en-US"
+                                className="metaobjects-field-input"
+                              />
+                            )} />
+                          );
+                        })()}
+                        {(() => { const h = wf.optionalWord("Purchase.amountCents.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                        {form.formState.errors.amountCents !== undefined && (
+                          <span className="metaobjects-field-error" role="alert">
+                            {String(form.formState.errors.amountCents?.message ?? "")}
+                          </span>
+                        )}
+                      </div>
+                      <div className="metaobjects-field" key="status" data-entry="status" data-required={wf.isRequired("status") ? "true" : undefined}>
+                        <label className="metaobjects-field-label" htmlFor={Purchase.status.name}>{wf.word("Purchase.status.label", Purchase.$groups.create.entries["status"].label, recordObj)}{wf.isRequired("status") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                        {(() => {
+                          const customRender = props.fields?.["status"] ?? resolveDraw(draw, "badge", "form");
+                          if (customRender !== undefined) {
+                            return (
+                              <Controller name="status" control={form.control} render={({ field: f }) => (
+                                <>{customRender(f.value, { surface: "form", field: "status", view: "badge", name: f.name, label: wf.word("Purchase.status.label", Purchase.$groups.create.entries["status"].label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                              )} />
+                            );
+                          }
+                          return (
+                            <input className="metaobjects-field-input" {...form.input.status} aria-label={wf.word("Purchase.status.label", Purchase.$groups.create.entries["status"].label, recordObj)} placeholder={wf.optionalWord("Purchase.status.placeholder", recordObj)} />
+                          );
+                        })()}
+                        {(() => { const h = wf.optionalWord("Purchase.status.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                        {form.formState.errors.status !== undefined && (
+                          <span className="metaobjects-field-error" role="alert">
+                            {String(form.formState.errors.status?.message ?? "")}
+                          </span>
+                        )}
+                      </div>
+                      {wf.isVisible("refundReason") && (
+                        <div className="metaobjects-field" key="refundReason" data-entry="refundReason" data-required={wf.isRequired("refundReason") ? "true" : undefined}>
+                          <label className="metaobjects-field-label" htmlFor={Purchase.refundReason.name}>{wf.word("Purchase.refundReason.label", Purchase.$groups.create.entries["refundReason"].label, recordObj)}{wf.isRequired("refundReason") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                          {(() => {
+                            const customRender = props.fields?.["refundReason"] ?? resolveDraw(draw, "text", "form");
+                            if (customRender !== undefined) {
+                              return (
+                                <Controller name="refundReason" control={form.control} render={({ field: f }) => (
+                                  <>{customRender(f.value, { surface: "form", field: "refundReason", view: "text", name: f.name, label: wf.word("Purchase.refundReason.label", Purchase.$groups.create.entries["refundReason"].label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                                )} />
+                              );
+                            }
+                            return (
+                              <input className="metaobjects-field-input" {...form.input.refundReason} type="text" aria-label={wf.word("Purchase.refundReason.label", Purchase.$groups.create.entries["refundReason"].label, recordObj)} aria-required={wf.isRequired("refundReason") || undefined} placeholder={wf.optionalWord("Purchase.refundReason.placeholder", recordObj)} />
+                            );
+                          })()}
+                          {(() => { const h = wf.optionalWord("Purchase.refundReason.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                          {form.formState.errors.refundReason !== undefined && (
+                            <span className="metaobjects-field-error" role="alert">
+                              {String(form.formState.errors.refundReason?.message ?? "")}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <div className="metaobjects-field" key="promoNote" data-entry="promoNote" data-required={wf.isRequired("promoNote") ? "true" : undefined}>
+                        <label className="metaobjects-field-label" htmlFor={Purchase.promoNote.name}>{wf.word("Purchase.promoNote.label", Purchase.$groups.create.entries["promoNote"].label, recordObj)}{wf.isRequired("promoNote") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                        {(() => {
+                          const customRender = props.fields?.["promoNote"] ?? resolveDraw(draw, "text", "form");
+                          if (customRender !== undefined) {
+                            return (
+                              <Controller name="promoNote" control={form.control} render={({ field: f }) => (
+                                <>{customRender(f.value, { surface: "form", field: "promoNote", view: "text", name: f.name, label: wf.word("Purchase.promoNote.label", Purchase.$groups.create.entries["promoNote"].label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                              )} />
+                            );
+                          }
+                          return (
+                            <input className="metaobjects-field-input" {...form.input.promoNote} type="text" aria-label={wf.word("Purchase.promoNote.label", Purchase.$groups.create.entries["promoNote"].label, recordObj)} aria-required={wf.isRequired("promoNote") || undefined} placeholder={wf.optionalWord("Purchase.promoNote.placeholder", recordObj)} />
+                          );
+                        })()}
+                        {(() => { const h = wf.optionalWord("Purchase.promoNote.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                        {form.formState.errors.promoNote !== undefined && (
+                          <span className="metaobjects-field-error" role="alert">
+                            {String(form.formState.errors.promoNote?.message ?? "")}
+                          </span>
+                        )}
+                      </div>
+                    </fieldset>
+                  );
+                  const customSection = props.sections?.["details"];
+                  if (customSection !== undefined) {
+                    return customSection({ key: "details", title: sectionTitle, mode: wf.mode, values: form.getValues(), readOnly: false, defaultContent });
+                  }
+                  return defaultContent;
+                })()}
+                <div className="metaobjects-field" key="purchasedAt" data-entry="purchasedAt" data-required={wf.isRequired("purchasedAt") ? "true" : undefined}>
+                  <label className="metaobjects-field-label" htmlFor={Purchase.purchasedAt.name}>{wf.word("Purchase.purchasedAt.label", Purchase.$groups.create.entries["purchasedAt"].label, recordObj)}{wf.isRequired("purchasedAt") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                  {(() => {
+                    const customRender = props.fields?.["purchasedAt"] ?? resolveDraw(draw, "date", "form");
+                    if (customRender !== undefined) {
+                      return (
+                        <Controller name="purchasedAt" control={form.control} render={({ field: f }) => (
+                          <>{customRender(f.value, { surface: "form", field: "purchasedAt", view: "date", name: f.name, label: wf.word("Purchase.purchasedAt.label", Purchase.$groups.create.entries["purchasedAt"].label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                        )} />
+                      );
+                    }
+                    return (
+                      <Controller name="purchasedAt" control={form.control} render={({ field: f }) => (
+                        <TimestampInput
+                          name={f.name}
+                          value={f.value}
+                          onChange={f.onChange}
+                          onBlur={f.onBlur}
+                          inputRef={f.ref}
+                          className="metaobjects-field-input"
+                          aria-label={wf.word("Purchase.purchasedAt.label", Purchase.$groups.create.entries["purchasedAt"].label, recordObj)}
+                          placeholder={wf.optionalWord("Purchase.purchasedAt.placeholder", recordObj)}
+                          aria-required={wf.isRequired("purchasedAt") || undefined}
+                        />
+                      )} />
+                    );
+                  })()}
+                  {(() => { const h = wf.optionalWord("Purchase.purchasedAt.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                  {form.formState.errors.purchasedAt !== undefined && (
+                    <span className="metaobjects-field-error" role="alert">
+                      {String(form.formState.errors.purchasedAt?.message ?? "")}
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </fieldset>
       <div className="metaobjects-form-actions">
-        <button className="metaobjects-form-submit" type="submit" disabled={form.formState.isSubmitting}>
-          {props.submitLabel ?? "Submit"}
+        <button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status !== "ready"}>
+          {wf.isSaving ? wf.word("Purchase.save.saving", "Saving…", recordObj) : (props.submitLabel ?? "Submit")}
         </button>
       </div>
     </form>

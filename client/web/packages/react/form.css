@@ -27,6 +27,11 @@
 }
 .metaobjects-field-input:focus-visible { border-color: var(--mo-accent, #c9a467); }
 textarea.metaobjects-field-input { resize: vertical; min-height: 6rem; }
+select.metaobjects-field-input { min-height: 2.75rem; }
+select.metaobjects-field-input option {
+  background: var(--mo-field-bg, #142a33);
+  color: var(--mo-fg, #eae3d3);
+}
 
 .metaobjects-field-value {
   padding: 0.75rem 0;
@@ -63,3 +68,64 @@ textarea.metaobjects-field-input { resize: vertical; min-height: 6rem; }
 }
 .metaobjects-form-submit:hover { background: var(--mo-accent-soft, #e3cd9f); }
 .metaobjects-form-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.metaobjects-form,
+.metaobjects-form * { box-sizing: border-box; }
+
+.metaobjects-fieldset {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--mo-accent, #c9a467) 28%, transparent);
+}
+.metaobjects-fieldset-legend {
+  padding: 0 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.metaobjects-field-hint { font-size: 0.78rem; opacity: 0.75; }
+.metaobjects-field-required { color: var(--mo-accent, #c9a467); }
+
+.metaobjects-choice-picker { display: grid; gap: 0.5rem; width: 100%; max-width: 100%; }
+.metaobjects-choice-picker-combobox { position: relative; width: 100%; }
+.metaobjects-choice-picker-search,
+.metaobjects-choice-picker-select { width: 100%; max-width: 100%; min-height: 2.75rem; }
+.metaobjects-choice-picker-list {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  max-height: 15rem;
+  overflow-y: auto;
+  background: var(--mo-field-bg, #142a33);
+  border: 1px solid color-mix(in srgb, var(--mo-accent, #c9a467) 40%, transparent);
+}
+.metaobjects-choice-picker-option {
+  padding: 0.6rem 0.85rem;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  cursor: pointer;
+}
+.metaobjects-choice-picker-option-active,
+.metaobjects-choice-picker-option:hover {
+  background: color-mix(in srgb, var(--mo-accent, #c9a467) 22%, transparent);
+}
+
+.metaobjects-joined-none { margin: 0; opacity: 0.7; font-style: italic; }
+.metaobjects-notice {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--mo-accent, #c9a467) 45%, transparent);
+}
+.metaobjects-notice-message { margin: 0; }
