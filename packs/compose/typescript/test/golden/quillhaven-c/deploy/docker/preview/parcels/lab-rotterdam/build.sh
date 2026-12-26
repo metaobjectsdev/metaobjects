@@ -5,7 +5,7 @@
 # Builds the image of one app and labels it with what it was built from: the commit and version of the git
 # checkout it is run in, that commit's time, and the hash of the model.
 #
-#   bash build.sh [--push] api|indexer|label-worker|manifest-export|order-import|scan-import [the arguments of docker build]
+#   bash build.sh [--push] api|indexer|label-batch|label-worker|manifest-export|order-import|scan-import [the arguments of docker build]
 #
 # The arguments are docker build's own, such as the directory to build.
 # To keep the record inside the image too, its Dockerfile copies it: COPY --from=metaobjects build-info.json ./
@@ -17,7 +17,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 
 usage() {
-  echo 'usage: bash build.sh [--push] api|indexer|label-worker|manifest-export|order-import|scan-import [the arguments of docker build]' >&2
+  echo 'usage: bash build.sh [--push] api|indexer|label-batch|label-worker|manifest-export|order-import|scan-import [the arguments of docker build]' >&2
   exit 2
 }
 push=no
@@ -41,6 +41,11 @@ case "$service" in
     app=quillhaven::parcels::Parcels.indexer
     title=Parcels.indexer
     image=${PARCELS_INDEXER_IMAGE:?the image to build, with its tag}
+    ;;
+  label-batch)
+    app=quillhaven::parcels::Parcels.labelBatch
+    title=Parcels.labelBatch
+    image=${PARCELS_LABEL_BATCH_IMAGE:?the image to build, with its tag}
     ;;
   label-worker)
     app=quillhaven::parcels::Parcels.labelWorker

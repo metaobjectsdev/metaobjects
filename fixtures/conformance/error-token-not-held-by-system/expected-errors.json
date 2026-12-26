@@ -1,0 +1,15 @@
+{
+  "errors": [
+    {
+      "code": "ERR_TOKEN_NOT_HELD_BY_SYSTEM",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.parcels.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['system.software'].children[0]['role.service']"
+      }
+    }
+  ],
+  "warnings": []
+}

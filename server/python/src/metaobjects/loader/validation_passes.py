@@ -25,7 +25,7 @@ from .validate_discriminator import validate_discriminator
 from .validate_source_parameter_ref import validate_source_parameter_ref
 from .validate_source_escapes import validate_source_escapes
 from .prompt_payload_credential import credentials_reached_by
-from .validate_credentials import validate_credentials
+from .validate_credentials import validate_credentials, validate_token_holds
 from .validate_groups import validate_groups
 from .validate_places import validate_places
 from .validate_reporting import validate_reporting
@@ -264,6 +264,7 @@ def run_validations(
     # ADR-0070 Amendment 3 -- a credential has one issuer; its @maxAge is a duration.
     validate_credentials(root, errors)
     validate_groups(root, errors)
+    validate_token_holds(root, errors)
     validate_places(root, errors)
     _validate_origin_paths(root, errors)
     # FR-024 B6 — an entity's origin-bearing field needs a read-capable source.

@@ -1,0 +1,25 @@
+{
+  "metadata.root": {
+    "package": "acme::ledger",
+    "children": [
+      {
+        "organization.company": {
+          "name": "Osprey"
+        }
+      },
+      {
+        "system.software": {
+          "name": "Ledger",
+          "children": [
+            {
+              "role.token": {
+                "name": "ospreyClient",
+                "@heldBy": "Osprey"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

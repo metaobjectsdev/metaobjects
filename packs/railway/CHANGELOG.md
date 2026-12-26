@@ -4,6 +4,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **`runtime.process @healthCommand` and job triggers (`@onMessages`, `@onEvents`, `@onFiles`) are listed in `unexpressed.md`.**
+
 - **`control.sh pause` and `resume` say that Railway cannot hold a pause**, change nothing and exit 2.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 

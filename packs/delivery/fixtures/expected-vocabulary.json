@@ -435,11 +435,18 @@
           "description": "How long a process is given to finish what it has in hand when it is stopped or replaced: requests in flight for a served process, the job in hand for a worker."
         },
         {
+          "name": "healthCommand",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "description": "The command and its arguments that exit 0 when a process with no port is ready (`[\"worker\", \"--check\"]`). Mutually exclusive with @healthPath (ERR_DELIVERY_HEALTH_CONFLICT). Must be a non-empty list whose first entry is non-empty (ERR_BAD_ATTR_VALUE)."
+        },
+        {
           "name": "healthPath",
           "valueType": "string",
           "isArray": false,
           "required": false,
-          "description": "The HTTP path that answers 2xx when the process is ready (`/health`)."
+          "description": "The HTTP path that answers 2xx when the process is ready (`/health`). Mutually exclusive with @healthCommand (ERR_DELIVERY_HEALTH_CONFLICT)."
         },
         {
           "name": "healthTimeoutSeconds",

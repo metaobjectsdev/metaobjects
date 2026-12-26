@@ -214,7 +214,7 @@ provider owns. This is the ownership lens over the same vocabulary
 <ul>
 <li><code>app.base</code>: <code>@runsAs</code></li>
 <li><code>app.client</code>: <code>@shell</code></li>
-<li><code>app.job</code>: <code>@extracts</code>, <code>@provides</code>, <code>@schedule</code></li>
+<li><code>app.job</code>: <code>@extracts</code>, <code>@onEvents</code>, <code>@onFiles</code>, <code>@onMessages</code>, <code>@provides</code>, <code>@schedule</code></li>
 <li><code>app.service</code>: <code>@provides</code>, <code>@public</code></li>
 <li><code>build.image</code>: <code>@repository</code></li>
 <li><code>credential.base</code>: <code>@issuerOrganization</code>, <code>@issuerSystem</code>, <code>@maxAge</code></li>
@@ -233,6 +233,7 @@ provider owns. This is the ownership lens over the same vocabulary
 <li><code>resource.rdb</code>: <code>@schemas</code></li>
 <li><code>resource.stream</code>: <code>@carries</code></li>
 <li><code>role.base</code>: <code>@credential</code>, <code>@memberOf</code></li>
+<li><code>role.service</code>: <code>@holds</code></li>
 <li><code>role.token</code>: <code>@heldBy</code></li>
 <li><code>source.document</code>: <code>@collection</code>, <code>@resource</code></li>
 <li><code>source.rdb</code>: <code>@resource</code></li>

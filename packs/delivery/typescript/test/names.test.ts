@@ -98,6 +98,7 @@ describe("names contract: the Quillhaven estate", () => {
     const events = parcels.resources.find((x) => x.resource === "quillhaven::parcels::Parcels.events")!;
     expect(events.consumerGroups).toEqual([
       "ledger.api",
+      "ledger.delivery-billing",
       "parcels.analytics-indexer",
       "parcels.indexer",
       "parcels.tidewell-feeds",

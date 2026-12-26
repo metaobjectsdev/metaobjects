@@ -79,11 +79,14 @@ public static class SystemsRules
     public const string WARN_CREDENTIAL_SHARED = "WARN_CREDENTIAL_SHARED";
     /// <summary>A <c>grant.api</c> omits <c>@operations</c> on an API that declares more than one operation.</summary>
     public const string WARN_GRANT_ALL_OPERATIONS = "WARN_GRANT_ALL_OPERATIONS";
+    /// <summary>A job declares a trigger (@onMessages, @onEvents or @onFiles) without the grant that lets its role consume or read the target.</summary>
+    public const string ERR_TRIGGER_NOT_GRANTED = "ERR_TRIGGER_NOT_GRANTED";
 
     public const string SYSTEMS_RULE_APIS = "apis";
     public const string SYSTEMS_RULE_EXTRACTS = "extracts";
     public const string SYSTEMS_RULE_SCHEDULES = "schedules";
     public const string SYSTEMS_RULE_SECURITY = "security";
+    public const string SYSTEMS_RULE_TRIGGERS = "triggers";
 
     // -----------------------------------------------------------------------
     // Reading the model
@@ -660,6 +663,106 @@ public static class SystemsRules
     }
 
     // -----------------------------------------------------------------------
+    // triggers
+    // -----------------------------------------------------------------------
+
+    private static readonly string[] ObjectStoreReadAccesses = [GRANT_ACCESS_READ, GRANT_ACCESS_READ_WRITE, GRANT_ACCESS_MANAGE];
+
+    private static List<(MetaData Api, MetaData Event)> ResolveOnEvents(MetaData job)
+    {
+        var output = new List<(MetaData Api, MetaData Event)>();
+        var declarer = NamingRefs.DeclaringNodeFor(job, APP_ATTR_ON_EVENTS);
+        var top = NamingRefs.TopLevelNodeOf(declarer);
+        if (top.Parent is not { } root) return output;
+        var table = TableFor(root);
+        var pkg = NamingRefs.EffectivePackageOf(top);
+        var facet = new ReferenceFacet(TYPE_OPERATION);
+        foreach (var reference in RefList(job, APP_ATTR_ON_EVENTS))
+        {
+            var found = table.Lookup(declarer, reference, facet, pkg);
+            if (found.Ambiguous is not null || found.Path is null || found.Path.Count < 2) continue;
+            var api = found.Path[^2];
+            var ev = found.Path[^1];
+            if (api.Type != TYPE_API || ev.Type != TYPE_OPERATION) continue;
+            if (!output.Any(e => Same(e.Api, api) && Same(e.Event, ev))) output.Add((api, ev));
+        }
+        return output;
+    }
+
+    public static IEnumerable<ModelRuleFinding> TriggersFindings(MetaRoot root)
+    {
+        foreach (var job in OwnJobs(root))
+        {
+            var queues = ResolveAll(job, APP_ATTR_ON_MESSAGES, TYPE_RESOURCE);
+            var events = ResolveOnEvents(job);
+            var stores = ResolveAll(job, APP_ATTR_ON_FILES, TYPE_RESOURCE);
+            if (queues.Count == 0 && events.Count == 0 && stores.Count == 0) continue;
+
+            var role = ResolveFirst(job, APP_ATTR_RUNS_AS, TYPE_ROLE);
+            var grants = role is null ? [] : HeldGrants(role);
+
+            foreach (var queue in queues)
+            {
+                var allowed = grants.Any(g =>
+                    g.SubType == GRANT_SUBTYPE_QUEUE &&
+                    ResolveFirst(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) is { } res && Same(res, queue) &&
+                    StringAttr(g, GRANT_ATTR_ACCESS) == GRANT_ACCESS_CONSUME);
+                if (allowed) continue;
+                yield return Finding(
+                    ModelRuleSeverity.Error,
+                    ERR_TRIGGER_NOT_GRANTED,
+                    job,
+                    role is null
+                        ? $"job \"{Address(job)}\" triggers on queue \"{Address(queue)}\" (@{APP_ATTR_ON_MESSAGES}), and declares no @{APP_ATTR_RUNS_AS} role to consume it. Give the job a @{APP_ATTR_RUNS_AS} role holding grant.queue @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_CONSUME} on \"{Address(queue)}\"."
+                        : $"job \"{Address(job)}\" triggers on queue \"{Address(queue)}\" (@{APP_ATTR_ON_MESSAGES}), and its role \"{Address(role)}\" holds no grant.queue with @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_CONSUME} on it. Add grant.queue @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_CONSUME} on \"{Address(queue)}\" to role \"{Address(role)}\".");
+            }
+
+            foreach (var (api, ev) in events)
+            {
+                var eventAddress = $"{api.ResolutionKey()}.{ev.Name}";
+                var viaApi = grants.Any(g =>
+                {
+                    if (g.SubType != GRANT_SUBTYPE_API) return false;
+                    if (ResolveFirst(g, GRANT_ATTR_API, TYPE_API) is not { } grantedApi || !Same(grantedApi, api)) return false;
+                    var ops = RefList(g, GRANT_ATTR_OPERATIONS);
+                    return ops.Count == 0 || ops.Contains(ev.Name);
+                });
+                var viaCarrier = grants.Any(g =>
+                {
+                    if (g.SubType != GRANT_SUBTYPE_STREAM && g.SubType != GRANT_SUBTYPE_QUEUE) return false;
+                    if (StringAttr(g, GRANT_ATTR_ACCESS) != GRANT_ACCESS_CONSUME) return false;
+                    var res = ResolveFirst(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE);
+                    return res is not null && ResolveAll(res, RESOURCE_ATTR_CARRIES, TYPE_API).Any(a => Same(a, api));
+                });
+                if (viaApi || viaCarrier) continue;
+                yield return Finding(
+                    ModelRuleSeverity.Error,
+                    ERR_TRIGGER_NOT_GRANTED,
+                    job,
+                    role is null
+                        ? $"job \"{Address(job)}\" triggers on event \"{eventAddress}\" (@{APP_ATTR_ON_EVENTS}), and declares no @{APP_ATTR_RUNS_AS} role to consume it. Give the job a @{APP_ATTR_RUNS_AS} role holding a grant.api covering \"{eventAddress}\" or a consuming grant.stream / grant.queue on the resource carrying \"{api.ResolutionKey()}\"."
+                        : $"job \"{Address(job)}\" triggers on event \"{eventAddress}\" (@{APP_ATTR_ON_EVENTS}), and its role \"{Address(role)}\" holds no grant that consumes it. Add a grant.api covering \"{eventAddress}\" (or a grant.stream / grant.queue with @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_CONSUME} on its carrying resource) to role \"{Address(role)}\".");
+            }
+
+            foreach (var store in stores)
+            {
+                var allowed = grants.Any(g =>
+                    g.SubType == GRANT_SUBTYPE_OBJECT_STORE &&
+                    ResolveFirst(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) is { } res && Same(res, store) &&
+                    StringAttr(g, GRANT_ATTR_ACCESS) is { } access && ObjectStoreReadAccesses.Contains(access));
+                if (allowed) continue;
+                yield return Finding(
+                    ModelRuleSeverity.Error,
+                    ERR_TRIGGER_NOT_GRANTED,
+                    job,
+                    role is null
+                        ? $"job \"{Address(job)}\" triggers on object store \"{Address(store)}\" (@{APP_ATTR_ON_FILES}), and declares no @{APP_ATTR_RUNS_AS} role to read it. Give the job a @{APP_ATTR_RUNS_AS} role holding grant.objectStore with read access on \"{Address(store)}\"."
+                        : $"job \"{Address(job)}\" triggers on object store \"{Address(store)}\" (@{APP_ATTR_ON_FILES}), and its role \"{Address(role)}\" holds no grant.objectStore with read access ({string.Join(", ", ObjectStoreReadAccesses)}) on it. Add a reading grant.objectStore on \"{Address(store)}\" to role \"{Address(role)}\".");
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // The rules the systems provider registers, in order
     // -----------------------------------------------------------------------
 
@@ -689,4 +792,9 @@ public static class SystemsRules
         SYSTEMS_RULE_SECURITY,
         "ADR-0070: a client app holds no backing-store grant, a running service does not own a database schema, a declared credential is not shared by two roles, and a grant.api over a multi-operation API names its operations.",
         SecurityFindings);
+
+    public static readonly IModelRule TriggersRule = new Rule(
+        SYSTEMS_RULE_TRIGGERS,
+        "ADR-0070 Amendment 9: a job with @onMessages, @onEvents or @onFiles runs as a role holding the grant that lets it consume or read each trigger target.",
+        TriggersFindings);
 }

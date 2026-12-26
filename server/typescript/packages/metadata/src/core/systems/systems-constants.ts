@@ -105,6 +105,12 @@ export const APP_ATTR_PUBLIC = "public";
 export const APP_ATTR_SHELL = "shell";
 /** `app.job @schedule` — a five-field cron expression in UTC. */
 export const APP_ATTR_SCHEDULE = "schedule";
+/** `app.job @onMessages` — `resource.queue` nodes of the job's own system whose messages start it. */
+export const APP_ATTR_ON_MESSAGES = "onMessages";
+/** `app.job @onEvents` — `operation.event` nodes of any system whose arrival starts it. */
+export const APP_ATTR_ON_EVENTS = "onEvents";
+/** `app.job @onFiles` — `resource.objectStore` nodes of the job's own system whose new files start it. */
+export const APP_ATTR_ON_FILES = "onFiles";
 /** `app.job @extracts` — the entity or projection the job reads its rows from, by name. */
 export const APP_ATTR_EXTRACTS = "extracts";
 /** `build.image @repository`. */
@@ -132,8 +138,10 @@ export const RESOURCE_ATTR_CARRIES = "carries";
 export const ROLE_ATTR_MEMBER_OF = "memberOf";
 /** `role @credential` — a `credential` node of the role's own system, by name. Never a value. */
 export const ROLE_ATTR_CREDENTIAL = "credential";
-/** `role.token @heldBy` — an organization, by name. */
+/** `role.token @heldBy` — an organization or system, by name. */
 export const ROLE_ATTR_HELD_BY = "heldBy";
+/** `role.service @holds` — `role.token` nodes of other systems this role presents, by name. */
+export const ROLE_ATTR_HOLDS = "holds";
 /** `grant @resource` (every grant but `grant.api`) — a resource of the role's own system, by name. */
 export const GRANT_ATTR_RESOURCE = "resource";
 /** `grant @access` — the access level; each grant kind has its own closed list. */
@@ -142,8 +150,14 @@ export const GRANT_ATTR_ACCESS = "access";
 export const GRANT_ACCESS_OWNER = "owner";
 /** The `grant.rdb @access` of a role that reads and writes rows. */
 export const GRANT_ACCESS_READ_WRITE = "readWrite";
-/** The `grant.rdb @access` of a role that reads rows. */
+/** The `grant.rdb @access` of a role that reads rows (also `grant.objectStore` read access). */
 export const GRANT_ACCESS_READ = "read";
+/** The `grant.objectStore @access` of a role that also deletes objects and changes store settings. */
+export const GRANT_ACCESS_MANAGE = "manage";
+/** The `grant.queue` / `grant.stream @access` of a role that receives messages. */
+export const GRANT_ACCESS_CONSUME = "consume";
+/** The `grant.queue` / `grant.stream @access` of a role that sends messages. */
+export const GRANT_ACCESS_PUBLISH = "publish";
 /** `grant.rdb @schema` — the one schema the grant covers. */
 export const GRANT_ATTR_SCHEMA = "schema";
 /** `grant.rdb @maintain` — PostgreSQL's MAINTAIN privilege (refresh materialized views). */

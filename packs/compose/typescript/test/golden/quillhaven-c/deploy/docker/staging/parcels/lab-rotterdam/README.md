@@ -24,7 +24,7 @@ Run a job with `docker compose run --rm <job>`.
 - `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image and labels it with its commit, version, commit time and model.
 - `deploy.sh` reads which image each app's tag names, and runs that image by its digest: a tag moved later changes nothing until the next deployment.
   A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
-- `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `PARCELS_MANIFEST_EXPORT_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${PARCELS_MANIFEST_EXPORT_IMAGE:?}") docker compose run --rm manifest-export`.
+- `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `PARCELS_LABEL_BATCH_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${PARCELS_LABEL_BATCH_IMAGE:?}") docker compose run --rm label-batch`.
 
 To see the record of each container, running or stopped:
 
@@ -41,11 +41,11 @@ bash control.sh pause              # hold what is marked @pausable, until resume
 bash control.sh logs [--follow]
 ```
 
-The processes are `api`, `indexer`, `label-worker`, `manifest-export`, `order-import`, `scan-import`: this project's services, without its databases and caches, which no word touches. It needs only bash and docker, and none of the variables below. `status` and `logs` only read. It exits 0 when the apps run and are healthy or the word worked, 1 when not, 2 for wrong use.
+The processes are `api`, `indexer`, `label-batch`, `label-worker`, `manifest-export`, `order-import`, `scan-import`: this project's services, without its databases and caches, which no word touches. It needs only bash and docker, and none of the variables below. `status` and `logs` only read. It exits 0 when the apps run and are healthy or the word worked, 1 when not, 2 for wrong use.
 
 `stop` gives each process its `@drainSeconds`, or Docker's own 10 seconds, to finish what it has in hand, says how long it took, and ends it after that. It stays stopped, also after a reboot, until "start" or the next deploy.
 
-Nothing here starts a job, so `start` and `restart` leave it alone and `stop` ends a run in hand. A timer of your own is not held back by `stop`: let it run `bash control.sh status api && docker compose run --rm manifest-export`, and it starts nothing while the app is stopped.
+Nothing here starts a job, so `start` and `restart` leave it alone and `stop` ends a run in hand. A timer of your own is not held back by `stop`: let it run `bash control.sh status api && docker compose run --rm label-batch`, and it starts nothing while the app is stopped.
 
 Nothing here is marked @pausable, so pause holds nothing.
 
@@ -66,8 +66,8 @@ Nothing here is marked @pausable, so pause holds nothing.
 | `PARCELS_CACHE_ADMIN_PASSWORD` | key `PARCELS_CACHE_ADMIN_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.cache (its administrator) |
 | `PARCELS_DANA_DB_PASSWORD` | key `PARCELS_DANA_DB_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | provision.sh (parcels_dana on Parcels.db) |
 | `PARCELS_DB_ADMIN_PASSWORD` | key `PARCELS_DB_ADMIN_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.db (its administrator) |
-| `PARCELS_DOCUMENTS_ACCESS_KEY_ID` | the accessKeyId of quillhaven::parcels::Parcels.documents, which this pack does not start | set by whoever deploys | Parcels.api, Parcels.labelWorker |
-| `PARCELS_DOCUMENTS_ENDPOINT` | the endpoint of quillhaven::parcels::Parcels.documents, which this pack does not start | set by whoever deploys | Parcels.api, Parcels.labelWorker |
+| `PARCELS_DOCUMENTS_ACCESS_KEY_ID` | the accessKeyId of quillhaven::parcels::Parcels.documents, which this pack does not start | set by whoever deploys | Parcels.api, Parcels.labelBatch, Parcels.labelWorker |
+| `PARCELS_DOCUMENTS_ENDPOINT` | the endpoint of quillhaven::parcels::Parcels.documents, which this pack does not start | set by whoever deploys | Parcels.api, Parcels.labelBatch, Parcels.labelWorker |
 | `PARCELS_DROPS_ACCESS_KEY_ID` | the accessKeyId of quillhaven::parcels::Parcels.drops, which this pack does not start | set by whoever deploys | Parcels.manifestExport, Parcels.orderImport, Parcels.scanImport |
 | `PARCELS_DROPS_ENDPOINT` | the endpoint of quillhaven::parcels::Parcels.drops, which this pack does not start | set by whoever deploys | Parcels.manifestExport, Parcels.orderImport, Parcels.scanImport |
 | `PARCELS_EVENTS_HOST` | the host of quillhaven::parcels::Parcels.events, which this pack does not start | set by whoever deploys | Parcels.api, Parcels.indexer |
@@ -81,11 +81,12 @@ Nothing here is marked @pausable, so pause holds nothing.
 | `PARCELS_INDEXER_IMAGE` | the image of Parcels.indexer, which declares no build.image | set by whoever deploys | Parcels.indexer |
 | `PARCELS_INDEXER_SEARCH_PASSWORD` | key `PARCELS_INDEXER_SEARCH_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.indexer |
 | `PARCELS_INDEXER_TRACKING_PASSWORD` | key `PARCELS_INDEXER_TRACKING_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.indexer |
-| `PARCELS_LABEL_JOBS_HOST` | the host of quillhaven::parcels::Parcels.labelJobs, which this pack does not start | set by whoever deploys | Parcels.api, Parcels.labelWorker |
-| `PARCELS_LABEL_JOBS_PORT` | the port of quillhaven::parcels::Parcels.labelJobs, which this pack does not start | set by whoever deploys | Parcels.api, Parcels.labelWorker |
-| `PARCELS_LABEL_WORKER_DOCUMENTS_SECRET_ACCESS_KEY` | key `PARCELS_LABEL_WORKER_DOCUMENTS_SECRET_ACCESS_KEY` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.labelWorker |
+| `PARCELS_LABEL_BATCH_IMAGE` | the image of Parcels.labelBatch, which declares no build.image | set by whoever deploys | Parcels.labelBatch |
+| `PARCELS_LABEL_JOBS_HOST` | the host of quillhaven::parcels::Parcels.labelJobs, which this pack does not start | set by whoever deploys | Parcels.api, Parcels.labelBatch, Parcels.labelWorker |
+| `PARCELS_LABEL_JOBS_PORT` | the port of quillhaven::parcels::Parcels.labelJobs, which this pack does not start | set by whoever deploys | Parcels.api, Parcels.labelBatch, Parcels.labelWorker |
+| `PARCELS_LABEL_WORKER_DOCUMENTS_SECRET_ACCESS_KEY` | key `PARCELS_LABEL_WORKER_DOCUMENTS_SECRET_ACCESS_KEY` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.labelBatch, Parcels.labelWorker |
 | `PARCELS_LABEL_WORKER_IMAGE` | the image of Parcels.labelWorker, which declares no build.image | set by whoever deploys | Parcels.labelWorker |
-| `PARCELS_LABEL_WORKER_LABEL_JOBS_PASSWORD` | key `PARCELS_LABEL_WORKER_LABEL_JOBS_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.labelWorker |
+| `PARCELS_LABEL_WORKER_LABEL_JOBS_PASSWORD` | key `PARCELS_LABEL_WORKER_LABEL_JOBS_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.labelBatch, Parcels.labelWorker |
 | `PARCELS_MANIFEST_EXPORT_IMAGE` | the image of Parcels.manifestExport, which declares no build.image | set by whoever deploys | Parcels.manifestExport |
 | `PARCELS_MIGRATOR_DB_PASSWORD` | key `PARCELS_MIGRATOR_DB_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | provision.sh (parcels_migrator on Parcels.db) |
 | `PARCELS_ORDER_IMPORT_IMAGE` | the image of Parcels.orderImport, which declares no build.image | set by whoever deploys | Parcels.orderImport |
@@ -94,7 +95,7 @@ Nothing here is marked @pausable, so pause holds nothing.
 | `PARCELS_SEARCH_PORT` | the port of quillhaven::parcels::Parcels.search, which this pack does not start | set by whoever deploys | Parcels.api, Parcels.indexer |
 | `PARCELS_TRACKING_HOST` | the host of quillhaven::parcels::Parcels.tracking, which this pack does not start | set by whoever deploys | Parcels.indexer, Parcels.orderImport, Parcels.scanImport |
 | `PARCELS_TRACKING_PORT` | the port of quillhaven::parcels::Parcels.tracking, which this pack does not start | set by whoever deploys | Parcels.indexer, Parcels.orderImport, Parcels.scanImport |
-| `PARCELS_WAYFINDER_API_KEY` | key `PARCELS_WAYFINDER_API_KEY` (adopted) | store partners (openbao, address https://bao.dc.quillhaven.example, mount partners/) | Parcels.labelWorker |
+| `PARCELS_WAYFINDER_API_KEY` | key `PARCELS_WAYFINDER_API_KEY` (adopted) | store partners (openbao, address https://bao.dc.quillhaven.example, mount partners/) | Parcels.labelBatch, Parcels.labelWorker |
 | `RATE_API_ADDRESS` | the address of quillhaven::rates::api::RateApi, which this project does not run | set by whoever deploys | Parcels.api |
-| `ROUTE_API_ADDRESS` | the address of corvid::wayfinder::RouteApi, which this project does not run | set by whoever deploys | Parcels.labelWorker |
+| `ROUTE_API_ADDRESS` | the address of corvid::wayfinder::RouteApi, which this project does not run | set by whoever deploys | Parcels.labelBatch, Parcels.labelWorker |
 | `TIDEWELL_SFTP` | key `TIDEWELL_SFTP` (adopted) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.manifestExport |

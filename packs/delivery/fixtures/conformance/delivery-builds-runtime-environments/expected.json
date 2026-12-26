@@ -48,6 +48,12 @@
                     "runtime.process": {
                       "name": "worker",
                       "@command": "java -jar app.jar --worker",
+                      "@healthCommand": [
+                        "java",
+                        "-jar",
+                        "app.jar",
+                        "--health"
+                      ],
                       "@pausable": true,
                       "@restart": "onFailure"
                     }

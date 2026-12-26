@@ -221,6 +221,8 @@ public final class ValidationPhase {
             keyedByMessage.addAll(groupErrors);
             collected.addAll(groupErrors);
         });
+        // ADR-0070 Amendment 9 — a role.service @holds a token only when its @heldBy names that role's system.
+        pass(collected, () -> collected.addAll(CredentialValidation.validateTokenHolds(root)));
         // Screens flows — places (`place.page`) and `@opens`. Keyed by message because one
         // place's @opens list can hold several unresolved entries sharing the place's envelope.
         pass(collected, () -> {

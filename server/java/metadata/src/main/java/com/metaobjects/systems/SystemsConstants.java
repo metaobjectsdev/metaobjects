@@ -31,7 +31,13 @@ public final class SystemsConstants {
     public static final String APP_SUBTYPE_CLIENT = "client";
     public static final String APP_SUBTYPE_JOB = "job";
 
+    public static final String ROLE_SUBTYPE_SERVICE = "service";
+    public static final String ROLE_SUBTYPE_TOKEN = "token";
+
     public static final String GRANT_SUBTYPE_RDB = "rdb";
+    public static final String GRANT_SUBTYPE_OBJECT_STORE = "objectStore";
+    public static final String GRANT_SUBTYPE_QUEUE = "queue";
+    public static final String GRANT_SUBTYPE_STREAM = "stream";
     public static final String GRANT_SUBTYPE_API = "api";
 
     /** The role an app runs as. */
@@ -40,6 +46,12 @@ public final class SystemsConstants {
     public static final String APP_ATTR_PROVIDES = "provides";
     /** A job's five-field cron line, in UTC. */
     public static final String APP_ATTR_SCHEDULE = "schedule";
+    /** The queues of the job's own system whose messages start it. */
+    public static final String APP_ATTR_ON_MESSAGES = "onMessages";
+    /** The events whose arrival starts the job. */
+    public static final String APP_ATTR_ON_EVENTS = "onEvents";
+    /** The object stores of the job's own system whose new files start it. */
+    public static final String APP_ATTR_ON_FILES = "onFiles";
     /** The object a job reads to write its exports. */
     public static final String APP_ATTR_EXTRACTS = "extracts";
 
@@ -50,10 +62,18 @@ public final class SystemsConstants {
     public static final String ROLE_ATTR_MEMBER_OF = "memberOf";
     /** The declared credential a role presents. */
     public static final String ROLE_ATTR_CREDENTIAL = "credential";
+    /** Who was handed a token: an organization or a system. */
+    public static final String ROLE_ATTR_HELD_BY = "heldBy";
+    /** The role.token nodes of other systems this service role presents. */
+    public static final String ROLE_ATTR_HOLDS = "holds";
 
     public static final String GRANT_ATTR_RESOURCE = "resource";
     public static final String GRANT_ATTR_ACCESS = "access";
     public static final String GRANT_ACCESS_OWNER = "owner";
+    public static final String GRANT_ACCESS_READ = "read";
+    public static final String GRANT_ACCESS_READ_WRITE = "readWrite";
+    public static final String GRANT_ACCESS_MANAGE = "manage";
+    public static final String GRANT_ACCESS_CONSUME = "consume";
     public static final String GRANT_ATTR_SCHEMA = "schema";
     public static final String GRANT_ATTR_MAINTAIN = "maintain";
     public static final String GRANT_ATTR_API = "api";

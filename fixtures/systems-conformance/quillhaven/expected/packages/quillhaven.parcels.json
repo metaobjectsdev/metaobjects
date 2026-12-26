@@ -365,6 +365,12 @@
                       "@collection": "scan_events",
                       "@resource": "quillhaven::parcels::Parcels.tracking"
                     }
+                  },
+                  {
+                    "grant.objectStore": {
+                      "@access": "read",
+                      "@resource": "quillhaven::parcels::Parcels.drops"
+                    }
                   }
                 ]
               }
@@ -501,11 +507,23 @@
             {
               "app.job": {
                 "name": "orderImport",
+                "@onFiles": [
+                  "quillhaven::parcels::Parcels.drops"
+                ],
                 "@provides": [
                   "quillhaven::parcels::api::OrderBatchIntake"
                 ],
                 "@runsAs": "quillhaven::parcels::Parcels.importer",
                 "@schedule": "0 4 * * *"
+              }
+            },
+            {
+              "app.job": {
+                "name": "labelBatch",
+                "@onMessages": [
+                  "quillhaven::parcels::Parcels.labelJobs"
+                ],
+                "@runsAs": "quillhaven::parcels::Parcels.labelWorker"
               }
             }
           ]

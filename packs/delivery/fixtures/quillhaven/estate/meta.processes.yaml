@@ -1,0 +1,18 @@
+# Repository: quillhaven-estate. How workers without a web port report health.
+metadata:
+  package: quillhaven::ledger
+  children:
+
+    - system.software:
+        name: Ledger
+        children:
+
+          - app.service:
+              name: paymentsSync
+              children:
+
+                - runtime.process:
+                    name: worker
+                    healthCommand:
+                      - payments-sync
+                      - --health

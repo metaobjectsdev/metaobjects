@@ -144,8 +144,8 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "app",
       "subType": "service",
       "extendsBase": true,
-      "description": "A long-running process that answers requests: a web server, an API, a socket server. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
-      "whenToUse": "Anything that listens on a port and stays up.",
+      "description": "A long-running process that stays up: a web server, an API, a socket server, or a background worker with no port. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "Anything that stays up continuously, whether it listens on a port or runs background work without one.",
       "children": [
         {
           "type": "attr",
@@ -190,8 +190,8 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "app",
       "subType": "job",
       "extendsBase": true,
-      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
-      "whenToUse": "A cron job, a nightly import, a queue drain that is not a long-running service.",
+      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch, or a triggered handler. It runs on a schedule (@schedule), when messages arrive (@onMessages), when events arrive (@onEvents), or when files arrive (@onFiles); a job may declare several triggers, and a schedule too. A grant never starts an app: a job with none of these and no @schedule runs only when someone runs it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "A cron job, a nightly import, a queue consumer, an event handler, or a file-arrival processor that runs to completion.",
       "children": [
         {
           "type": "attr",
@@ -199,7 +199,56 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "name": "schedule",
           "min": 0,
           "max": 1,
-          "description": "When the job runs, as a five-field cron expression in UTC (`0 3 * * *`). Absent means it runs only when triggered."
+          "description": "When the job runs, as a five-field cron expression in UTC (`0 3 * * *`). Absent (with no @onMessages, @onEvents or @onFiles) means it runs only when someone runs it."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "onMessages",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The message queues of this system whose messages start this job: `resource.queue` nodes, by name (`labelJobs`). A job may have several triggers, and a @schedule too. A grant never starts an app: the job's @runsAs role must also hold a consuming grant.queue on each queue (`meta verify` checks this). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a queue, is ERR_REF_WRONG_KIND; a queue of another system is ERR_TRIGGER_OTHER_SYSTEM.",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "queue"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_TRIGGER_OTHER_SYSTEM"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "onEvents",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The events whose arrival starts this job: `operation.event` nodes of any system's `api.eventing`, by name (`ShipmentEvents.shipmentPlaced`, `pkg::ShipmentEvents.shipmentPlaced`). A job may have several triggers, and a @schedule too. A grant never starts an app: the job's @runsAs role must hold a grant.api covering the event or a consuming grant.stream / grant.queue on a resource carrying its API (`meta verify` checks this). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an operation that is not an event, is ERR_REF_WRONG_KIND.",
+          "ref": {
+            "targetType": "operation",
+            "targetSubTypes": [
+              "event"
+            ]
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "onFiles",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The object stores of this system whose new files start this job: `resource.objectStore` nodes, by name (`documents`). A job may have several triggers, and a @schedule too. A grant never starts an app: the job's @runsAs role must also hold a reading grant.objectStore (read, readWrite or manage) on each store (`meta verify` checks this). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not an object store, is ERR_REF_WRONG_KIND; an object store of another system is ERR_TRIGGER_OTHER_SYSTEM.",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "objectStore"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_TRIGGER_OTHER_SYSTEM"
+          }
         },
         {
           "type": "attr",
@@ -472,7 +521,24 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "subType": "service",
       "extendsBase": true,
       "description": "A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
-      "whenToUse": "Every identity an app or job of the system acts as."
+      "whenToUse": "Every identity an app or job of the system acts as.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "holds",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The `role.token` nodes of other systems this service role presents, by name (`pkg::OtherSystem.token`). A token is refused unless its `@heldBy` names this role's system (ERR_TOKEN_NOT_HELD_BY_SYSTEM): the owner of the token still decides. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a token, is ERR_REF_WRONG_KIND.",
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "token"
+            ]
+          }
+        }
+      ]
     },
     {
       "type": "role",

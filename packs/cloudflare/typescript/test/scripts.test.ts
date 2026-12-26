@@ -471,7 +471,10 @@ describe("control.sh", () => {
   });
 
   test("when nothing marked can be held, pause and resume exit 2 and Cloudflare is not called", async () => {
-    const dir = await waypost(["                    access: consume", "                    access: publish"]);
+    const dir = await waypost(
+      ["                    access: consume", "                    access: publish"],
+      ["              onMessages:\n                - events\n", ""],
+    );
     for (const word of ["pause", "resume"]) {
       const r = run(dir, `${TRIPS}/control.sh`, ["production", word]);
       expect({ status: r.status, stderr: r.stderr, npx: r.calls("npx") }).toEqual({ status: 2, stderr: `${CRON}\ncontrol: Nothing was changed.\n`, npx: [] });
@@ -482,10 +485,20 @@ describe("control.sh", () => {
   });
 
   test("a queue that an unmarked app reads too is not held", async () => {
-    const dir = await waypost(["                    access: publish", "                    access: consume"], NO_SCHEDULE);
+    const dir = stage("waypost", [TRIPS_TOKEN]);
+    const yaml = yamlOf("waypost")
+      .replace(NO_SCHEDULE[0], NO_SCHEDULE[1])
+      .replace(
+        "                    pausable: true\n",
+        "                    pausable: true\n          - app.job:\n              name: audit\n              runsAs: sweeper\n              onMessages:\n                - events\n",
+      );
+    const rawSettings = JSON.parse(settingsOf("waypost")) as { environments: { Production: { apps: Record<string, unknown> } } };
+    rawSettings.environments.Production.apps["waypost::Trips.audit"] = { name: "trips" };
+    const files = cloudflareTree(await load("waypost", yaml), await settingsFrom(JSON.stringify(rawSettings)), "ab".repeat(32));
+    writeFileSync(join(dir, `${TRIPS}/control.sh`), files.find((f) => f.path.endsWith("trips-api/control.sh"))!.content);
     const r = run(dir, `${TRIPS}/control.sh`, ["production", "pause"]);
     expect({ status: r.status, npx: r.calls("npx") }).toEqual({ status: 2, npx: [] });
-    expect(r.stderr).toContain("queue trips-events is not held: app.service Trips.api reads it too and is not marked.");
+    expect(r.stderr).toContain("queue trips-events is not held: app.job Trips.audit reads it too and is not marked.");
   });
 
   test("a pause that wrangler refuses is not reported as one", async () => {

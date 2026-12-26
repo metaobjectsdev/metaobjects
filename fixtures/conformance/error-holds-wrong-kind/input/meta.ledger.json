@@ -1,0 +1,19 @@
+{
+  "metadata.root": {
+    "package": "acme::ledger",
+    "children": [
+      {
+        "system.software": {
+          "name": "Ledger",
+          "children": [
+            {
+              "role.service": {
+                "name": "api"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
