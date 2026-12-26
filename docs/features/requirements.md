@@ -562,7 +562,7 @@ JUnit XML flag, or add the documented package yourself where the runner lacks on
 | Java (Maven Surefire) | `mvn test` (reads `target/surefire-reports/TEST-*.xml`) | None (built in) |
 | Kotlin (Maven Surefire) | `mvn test` (reads `target/surefire-reports/TEST-*.xml`) | None (built in) |
 | C# (xUnit / `dotnet test`) | `dotnet test --logger "junit;LogFilePath=junit.xml"` | `JunitXml.TestLogger` NuGet package in the test project (`dotnet test` only writes TRX out of the box) |
-| Rust (`cargo test`) | `cargo nextest run --profile ci` (with `[profile.ci.junit]` in `.config/nextest.toml`) or `cargo test -- -Z unstable-options --format json \| cargo2junit > junit.xml` | `cargo-nextest` or `cargo2junit` (stable `cargo test` has no built-in JUnit XML writer) |
+| Rust (`cargo test`) | `cargo nextest run --profile ci` (with `[profile.ci.junit]` in `.config/nextest.toml`) or `cargo +nightly test -- -Z unstable-options --format json \| cargo2junit > junit.xml` (needs a nightly toolchain) | `cargo-nextest` or `cargo2junit` (stable `cargo test` has no built-in JUnit XML writer) |
 
 **Jest needs the title template.** `jest-junit` writes `{classname} {title}` as each
 `<testcase name>` by default, which is not the test's own name, so no requirement matches.
