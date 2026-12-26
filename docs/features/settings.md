@@ -51,13 +51,13 @@ and nothing changes for it.
 | `purposes` | Sizes and counts for every environment of that purpose: plain values for apps, a block per resource kind | `production`, `staging`, `test`, `development` |
 | `apps` | One app's settings across every environment (e.g. `consumerGroup`, `replicas`, `memoryMb`), above generator defaults and below purpose and environment | `pkg::System.app` |
 | `environments` | What differs in one environment: an app's size or tag (`apps`), a resource's name, `provision` or sizes (`resources`), a provision's size (`provisions`), public `hosts`, route `paths` (list of path patterns beside `hosts`), API `addresses`, values for `object.settings` fields (`settings`, keyed `pkg::Group.field`), an app's own `variables`, and the store that keeps its adopted keys (`secrets.adopted`) | Environment, then node or setting name |
-| `resources` | One resource's own settings over its platform's defaults: its `product`, physical `name`, `provision` (`create` or `existing`), `backupSchedule` and `backupDays`; for a volume, its `mountPath` | `pkg::System.resource` |
+| `resources` | One resource's own settings over its platform's defaults: its `product`, physical `name`, `provision` (`create` or `existing`), `backupSchedule` and `backupDays`; for a volume, its `mountPath` and `hostPath` | `pkg::System.resource` |
 | `placement` | Which target a location means: a list of rules, each a `target` and any of `location`, `purpose`, `environment` and `system`. The narrowest matching rule wins | |
 | `secrets` | The `stores`; which one keeps generated credentials for each platform (`generated`) or for one target (`targets`); which keeps adopted keys (`adopted`); which a developer's tools use when no environment is named (`default`) | |
 | `credentials` | Where a declared credential's key is kept: its name in the store (`key`) and the store (`store`). Absent, the name is derived (`<SYSTEM>_<CREDENTIAL>`) and the store is the one for adopted keys. Never a value | `pkg::System.credential` |
 | `snapshotServer` | The server a generated deploy script [sends the metadata snapshot to](metadata-snapshot-format.md#sending-it-from-a-deploy-script) once the deployment has succeeded: its `address`, the name of the `key` its token is kept under, and the `store` that keeps the key (absent, `secrets.default`). Never the token. Absent, nothing is sent | |
 
-A resource's block may hold more than `product` and `version`: every pack shares five reserved
+A resource's block may hold more than `product` and `version`: every pack shares six reserved
 resource keys, and each pack may declare its own (such as systemd's cluster `port` and `admin`;
 see `packs/systemd/README.md`):
 
@@ -66,6 +66,7 @@ see `packs/systemd/README.md`):
 | `name` | The resource's physical name in this environment (database, bucket, queue or volume name), overriding the default from `names.json`; the app's variable then holds this name. Letters, digits, `_`, `.` and `-` only, not starting with `.` or `-`; anything else is refused |
 | `provision` | `"create"` (default) or `"existing"`; any other value is refused. When `"existing"`, every deploy pack omits creation, backup and removal and still wires its address and names |
 | `mountPath` | A `resource.volume` only: the absolute path inside each container that mounts it. Absent, `/mnt/<volume>` in kebab case. The app reads the path from `<VOLUME>_PATH` either way |
+| `hostPath` | A `resource.volume` with `provision: "existing"` on a target that is a host: the absolute path of the directory that already holds the files. Read by the packs that run on a host (systemd, and Compose for a bind mount) |
 | `backupSchedule` | Five-field cron expression in UTC for scheduled backups (replaces `backup`, which is refused naming `backupSchedule`) |
 | `backupDays` | Whole number of days backups are kept; `0` turns backups off (replaces `keepBackups`, which is refused naming `backupDays`). Platforms that cannot configure backups note them in `unexpressed.md` |
 
