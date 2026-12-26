@@ -56,8 +56,17 @@ class FilesystemProvider:
         if not segments or any(s == ".." for s in segments):
             return None
         base = self._root.joinpath(*segments)
+        candidates: list[tuple[Path, str]] = [
+            (base.with_name(base.name + extension), extension)
+            for extension in self._extensions
+        ]
+        # Also accept a ref that already carries one of the configured extensions
+        # (e.g. ``@textRef: "summarize-order.mustache"``).
         for extension in self._extensions:
-            candidate = base.with_name(base.name + extension)
+            if base.name.endswith(extension):
+                candidates.append((base, extension))
+                break
+        for candidate, extension in candidates:
             try:
                 resolved = candidate.resolve()
             except OSError:

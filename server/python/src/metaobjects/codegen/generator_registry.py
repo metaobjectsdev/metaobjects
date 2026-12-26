@@ -344,6 +344,7 @@ _SHARED_PREDICATES: tuple[str, ...] = ("shared_predicates",)
 _FR010_FIELD_MAPPING = "fr010_field_mapping"
 _M2M_CODEGEN = "m2m_codegen"
 _FR019_SHARED_ENUM = "fr019_shared_enum"
+_PROVIDED_VO_VALIDATOR = "provided_vo_validator"
 #: The field.duration codec the entity tier emits as the generated package's ``_duration_wire.py``.
 _DURATION_WIRE = "duration_wire"
 _EXTRACT_DELEGATE = "extract_delegate_emitter"
@@ -379,7 +380,7 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
         layer="model",
         factory=lambda _ctx: entity_model(),
         source=entity_model,
-        runtime=_SHARED_PREDICATES + (_FR019_SHARED_ENUM, _M2M_CODEGEN, _DURATION_WIRE),
+        runtime=_SHARED_PREDICATES + (_FR019_SHARED_ENUM, _M2M_CODEGEN, _DURATION_WIRE, _PROVIDED_VO_VALIDATOR),
     ),
     "routes": GeneratorEntry(
         name="routes",
@@ -440,7 +441,7 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
         # The routes call <Stem>Service and validate against the input models.
         requires=("service", "entity"),
         source=service_routes_generator,
-        runtime=_SERVICE_ROUTES_RUNTIME,
+        runtime=_SERVICE_ROUTES_RUNTIME + (_PROVIDED_VO_VALIDATOR,),
     ),
     "report-export": GeneratorEntry(
         name="report-export",
@@ -491,7 +492,7 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
         factory=lambda _ctx: output_parser_generator(),
         requires=("entity",),
         source=output_parser_generator,
-        runtime=(_EXTRACT_DELEGATE, _FR010_FIELD_MAPPING),
+        runtime=(_EXTRACT_DELEGATE, _FR010_FIELD_MAPPING, _PROVIDED_VO_VALIDATOR),
     ),
     "output-prompt": GeneratorEntry(
         name="output-prompt",
@@ -519,7 +520,7 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
         factory=lambda _ctx: extractor_generator(),
         requires=("entity",),
         source=extractor_generator,
-        runtime=_SHARED_PREDICATES + (_EXTRACT_DELEGATE, _FR010_FIELD_MAPPING),
+        runtime=_SHARED_PREDICATES + (_EXTRACT_DELEGATE, _FR010_FIELD_MAPPING, _PROVIDED_VO_VALIDATOR),
     ),
     "requirement-tests": GeneratorEntry(
         name="requirement-tests",

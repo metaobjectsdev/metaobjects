@@ -36,6 +36,7 @@ from .import_path import OUTPUT_LAYOUT_PACKAGE
 from .name_claims import NameClaims, assert_importable_package_tree
 from .orphan_sweep import in_sweep_scope
 from .tenancy import refuse_data_access
+from .value_objects import is_provided_value_object
 from .instance_artifacts import is_abstract, is_served_report
 from .overwrite_policy import (
     STATUS_OVERWROTE_EDIT,
@@ -345,6 +346,8 @@ def run_gen(
             if not isinstance(target, MetaObject):
                 return
             if target.sub_type != OBJECT_SUBTYPE_VALUE:
+                return
+            if is_provided_value_object(target):
                 return
             if any(isinstance(c, MetaSource) and c.is_rdb() for c in target.children()):
                 return

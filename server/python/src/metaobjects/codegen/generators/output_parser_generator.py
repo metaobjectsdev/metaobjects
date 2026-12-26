@@ -40,12 +40,13 @@ from metaobjects.codegen.generators.find_inbound import (
 )
 from metaobjects.codegen.import_path import ModuleScope, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
-from metaobjects.codegen.value_objects import local_name, pkg_of
+from metaobjects.codegen.value_objects import is_provided_value_object, local_name, pkg_of
 from metaobjects.codegen.writer import PyWriter, call, seq, str_lit
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.meta_data import MetaData
 
 from ..runtime import extract_delegate_emitter as rde
+from ..runtime import provided_vo_validator as pvv
 
 _GENERATOR_NAME = "output-parser-generator"
 
@@ -160,11 +161,21 @@ def render_output_parser(
     # The model is imported ONLY by the strict tier — an XML reply's module would
     # otherwise carry an unused import (the tolerant tier's return type is the
     # all-nullable ``…Extracted`` mirror declared right here).
+    payload_is_provided = is_provided_value_object(payload)
+    payload_has_rules = payload_is_provided and pvv.has_declared_rules(payload, wire=False)
     if emit_strict:
         use_import(w, scope.import_object(payload))
+        if payload_is_provided:
+            w.use("TypeAdapter", "pydantic")
+            if payload_has_rules:
+                w.use("Annotated", "typing")
+                w.use("AfterValidator", "pydantic")
 
     w.gap()
     if emit_strict:
+        if payload_has_rules:
+            pvv.write_provided_vo_validators(w, [payload], wire=False)
+            w.gap()
         w.open(f"def {parse_fn}(text: str) -> {payload_class}:")
         w.text(f'''
             """Parse an LLM response into a typed ``{payload_class}``.
@@ -173,7 +184,16 @@ def render_output_parser(
                 pydantic.ValidationError: when the input does not match the schema.
             """
         ''')
-        w.line(f"return {payload_class}.model_validate_json(text)")
+        if payload_is_provided:
+            if payload_has_rules:
+                fn = pvv.validator_fn_name(payload)
+                w.line(
+                    f"return TypeAdapter(Annotated[{payload_class}, AfterValidator({fn})]).validate_json(text)"
+                )
+            else:
+                w.line(f"return TypeAdapter({payload_class}).validate_json(text)")
+        else:
+            w.line(f"return {payload_class}.model_validate_json(text)")
         w.dedent()
         w.gap()
 
@@ -298,7 +318,7 @@ class OutputParserGenerator:
         # Only a RESPONDING template.prompt gets a parser file; template.output
         # renders outbound and parses nothing.
         for tmpl in inbound_templates(root):
-            scope = ModuleScope(ctx.config.output_layout, pkg_of(tmpl))
+            scope = ModuleScope(ctx.config.output_layout, pkg_of(tmpl), config=ctx.config)
             content = self._render_module(tmpl, root, scope)
             if content is None:
                 ctx.warn(

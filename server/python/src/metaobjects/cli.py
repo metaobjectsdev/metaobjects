@@ -1103,6 +1103,8 @@ def _run_suite(
     in_ledger: Callable[[str], bool] | None = None,
     api_prefix: str = DEFAULT_API_PREFIX,
     output_layout: str = "flat",
+    provided_enum_namespace: str | None = None,
+    provided_enum_packages: dict[str, str] | None = None,
     overwrite_hand_edits: frozenset[str] = frozenset(),
     overwrite_paths_out: set[str] | None = None,
     entity_scope: list[str] | None = None,
@@ -1153,6 +1155,8 @@ def _run_suite(
         column_naming=column_naming,
         api_prefix=api_prefix,
         output_layout=output_layout,
+        provided_enum_namespace=provided_enum_namespace,
+        provided_enum_packages=dict(provided_enum_packages) if provided_enum_packages else {},
         # Manifest keys are relative to the PROJECT, which is what the manifest is
         # anchored on — not to ``--out``, which varies per run while the manifest does
         # not. Passed alongside gen_state_dir because the two are one decision: state
@@ -2045,6 +2049,8 @@ def _run_plan(
                     refused_out=refused_out, select=select, imported=imported,
                     excluded_by_scope=excluded_by_scope, in_ledger=in_ledger,
                     api_prefix=config.api_prefix, output_layout=config.output_layout,
+                    provided_enum_namespace=config.provided_enum_namespace,
+                    provided_enum_packages=config.provided_enum_packages,
                     overwrite_hand_edits=overwrite, overwrite_paths_out=overwrite_paths_out,
                     manifest=session, sink=sink, entity_scope=t.entities, capture_keys=capture,
                     plan=record,
@@ -2057,7 +2063,10 @@ def _run_plan(
                     select=select, imported=imported, excluded_by_scope=excluded_by_scope,
                     in_ledger=in_ledger,
                     api_prefix=config.api_prefix,
-                    output_layout=config.output_layout, manifest=session, sink=sink,
+                    output_layout=config.output_layout,
+                    provided_enum_namespace=config.provided_enum_namespace,
+                    provided_enum_packages=config.provided_enum_packages,
+                    manifest=session, sink=sink,
                     entity_scope=t.entities, capture_keys=capture, plan=record,
                 )
         except ValueError as exc:  # intra-target run_gen collision → clean error

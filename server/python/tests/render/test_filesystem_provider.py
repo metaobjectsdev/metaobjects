@@ -36,3 +36,10 @@ def test_custom_extension(tmp_path: Path) -> None:
     (tmp_path / "t.txt").write_text("body", encoding="utf-8")
     provider = FilesystemProvider(tmp_path, extension=".txt")
     assert provider.resolve("t") == "body"
+
+
+def test_resolves_ref_already_carrying_extension(tmp_path: Path) -> None:
+    (tmp_path / "summarize-order.mustache").write_text("Amount: {{amount}}", encoding="utf-8")
+    provider = FilesystemProvider(tmp_path)
+    assert provider.resolve("summarize-order.mustache") == "Amount: {{amount}}"
+    assert provider.engine_of("summarize-order.mustache") == "mustache"

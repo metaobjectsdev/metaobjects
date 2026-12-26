@@ -72,6 +72,7 @@ from metaobjects.codegen.import_path import (
 )
 from metaobjects.codegen.name_claims import claim_local_name, claim_module
 from metaobjects.codegen.value_objects import (
+    is_provided_value_object,
     object_ref_class_name,
     local_name,
     object_ref_target,
@@ -79,6 +80,7 @@ from metaobjects.codegen.value_objects import (
 )
 
 from ..runtime import fr019_shared_enum as fr019
+from ..runtime import provided_vo_validator as pvv
 from ..runtime.m2m_codegen import build_object_index, resolve_m2m_descriptors
 from ..runtime.shared_predicates import (
     DURATION_WIRE_MODULE,
@@ -443,10 +445,12 @@ def _type_expr_for_field(
         # referenced VO's <Ref>Create instead (see docstring above).
         ref_name = object_ref_class_name(field)
         if ref_name is not None:
-            bound_name = f"{ref_name}Create" if wire else ref_name
             target = object_ref_target(field)
+            is_prov = target is not None and is_provided_value_object(target)
+            use_create = wire and not is_prov
+            bound_name = f"{ref_name}Create" if use_create else ref_name
             if target is not None:
-                imports.add(scope.import_object(target, "Create" if wire else ""))
+                imports.add(scope.import_object(target, "Create" if use_create else ""))
             else:
                 imports.add(import_line(scope.sibling(scope.pkg, ref_name), bound_name))
             if wire:
@@ -1049,7 +1053,7 @@ def _effective_fqn(entity: MetaObject) -> str:
 def module_scope(entity: MetaObject, config: GenConfig) -> ModuleScope:
     """Where *entity*'s model module lives (its metadata package under the run's output
     layout), which every import it emits is relative to."""
-    return ModuleScope(config.output_layout, pkg_of(entity))
+    return ModuleScope(config.output_layout, pkg_of(entity), config=config)
 
 
 def model_imports(entity: MetaObject, object_index: dict[str, MetaObject]) -> list[MetaObject]:
@@ -1062,14 +1066,16 @@ def model_imports(entity: MetaObject, object_index: dict[str, MetaObject]) -> li
     plan = tph_plan_for(entity, object_index)
     if plan is not None:
         found.extend(sub.entity for sub in plan.subtypes)
-    if entity.super_data is not None:
+    sup_is_provided = entity.super_data is not None and is_provided_value_object(entity.super_data)
+    if entity.super_data is not None and not sup_is_provided:
         found.append(entity.super_data)
-    # ADR-0039 SANCTIONED OWN — the model declares only its own fields; an inherited one is
-    # imported by the base's module, which the closure reaches through the base.
-    for f in entity.own_fields():
+    # ADR-0039 SANCTIONED OWN — the model declares only its own fields when it subclasses a
+    # generated base; when its super is a @provided value object it emits all effective fields.
+    fields_iter = entity.fields() if sup_is_provided else entity.own_fields()
+    for f in fields_iter:
         if f.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
             target = object_ref_target(f)
-            if target is not None:
+            if target is not None and not is_provided_value_object(target):
                 found.append(target)
     for d in resolve_m2m_descriptors(entity, object_index):
         target = object_index.get(f"{d.target_package}::{d.target_entity}")
@@ -1149,8 +1155,15 @@ class EntityModelGenerator:
         lines: list[Piece] = []
         # ADR-0039 SANCTIONED OWN — codegen subclass-emit: the generated model
         # `extends` its generated base, so only OWN fields are emitted here (the base
-        # class already declares inherited ones). Pinned by test_entity_model.py.
-        for f in entity.own_fields():
+        # class already declares inherited ones). When the super is a @provided value
+        # object (e.g. DiscountedMoney extends @provided Money), the generated model
+        # subclasses BaseModel directly and emits all effective fields so it works even
+        # when the hand-written parent is a plain @dataclass rather than a BaseModel.
+        sup_is_provided = entity.super_data is not None and is_provided_value_object(
+            entity.super_data
+        )
+        fields_iter = entity.fields() if sup_is_provided else entity.own_fields()
+        for f in fields_iter:
             line, used = _field_line(f, imports, cfg, scope)
             uses_field = uses_field or used
             lines.append(line)
@@ -1295,7 +1308,10 @@ class EntityModelGenerator:
         scope = module_scope(entity, config if config is not None else GenConfig(out_dir=""))
         base_class = "BaseModel"
         base_import: str | None = None
-        if entity.super_data is not None:
+        sup_is_provided = entity.super_data is not None and is_provided_value_object(
+            entity.super_data
+        )
+        if entity.super_data is not None and not sup_is_provided:
             sup = entity.super_data
             base_class = local_name(sup)
             base_import = scope.import_object(sup)
@@ -1345,15 +1361,54 @@ class EntityModelGenerator:
             patch_lines, patch_uses_field = self._emit_patch_lines(entity, imports, config)
 
         # Import only the pydantic names actually referenced. The main model imports
-        # BaseModel only when it has no super, but the flat Create/Patch models always
-        # subclass BaseModel, so their presence forces the import regardless.
+        # BaseModel only when it has no generated super, but the flat Create/Patch models
+        # always subclass BaseModel, so their presence forces the import regardless.
         pyd_names: list[str] = []
-        if entity.super_data is None or emit_create or emit_patch:
+        if entity.super_data is None or sup_is_provided or emit_create or emit_patch:
             pyd_names.append("BaseModel")
         if uses_field or create_uses_field or patch_uses_field:
             pyd_names.append("Field")
         if cross_rules is not None:
             pyd_names.append("model_validator")
+
+        # ADR-0026: collect @provided value objects referenced by Create / Patch so their
+        # declared metadata rules still run at validation time even when the hand-written
+        # class declares no Field(...) constraints. Emits nothing when none are referenced.
+        create_carried = {
+            m.group(1) for line in create_lines if (m := re.match(r"(\w+):", flat(line)))
+        }
+        patch_carried = {
+            m.group(1) for line in patch_lines if (m := re.match(r"(\w+):", flat(line)))
+        }
+        create_prov_fields = [f for f in entity.fields() if f.name in create_carried] if emit_create else []
+        patch_prov_fields = [f for f in entity.fields() if f.name in patch_carried] if emit_patch else []
+        prov_roots = [
+            vo for _f, vo in pvv.provided_fields_of([*create_prov_fields, *patch_prov_fields], wire=True)
+        ]
+
+        def _combine(first: WriteStep | None, second: WriteStep | None) -> WriteStep | None:
+            if first is None:
+                return second
+            if second is None:
+                return first
+
+            def _both(writer: PyWriter) -> None:
+                first(writer)
+                second(writer)
+
+            return _both
+
+        create_prov_step: WriteStep | None = (
+            (lambda writer: pvv.write_field_validators(writer, create_prov_fields, wire=True))
+            if pvv.provided_fields_of(create_prov_fields, wire=True)
+            else None
+        )
+        patch_prov_step: WriteStep | None = (
+            (lambda writer: pvv.write_field_validators(writer, patch_prov_fields, wire=True))
+            if pvv.provided_fields_of(patch_prov_fields, wire=True)
+            else None
+        )
+        create_extra = _combine(create_prov_step, cross_rules)
 
         # FR-018 M:N — the nav collections' target imports are DEFERRED into a
         # `if TYPE_CHECKING:` block, never emitted at module level.
@@ -1400,6 +1455,9 @@ class EntityModelGenerator:
             w.dedent()
         w.gap()
         self._write_model(w, self._emit_class_header(entity, base_class), None, body, None)
+        if prov_roots:
+            if pvv.write_provided_vo_validators(w, prov_roots, wire=True):
+                w.gap()
         if emit_create:
             self._write_model(
                 w,
@@ -1408,7 +1466,7 @@ class EntityModelGenerator:
                 "(writeOnce is settable here, once); @default/@autoSet optional; present "
                 "values validated (FR-036).",
                 create_lines,
-                cross_rules,
+                create_extra,
             )
         if emit_patch:
             self._write_model(
@@ -1417,7 +1475,7 @@ class EntityModelGenerator:
                 "GENERATED — PATCH input: all fields optional (PK, @mutability readOnly and "
                 "writeOnce excluded); present values validated (FR-036).",
                 patch_lines,
-                None,
+                patch_prov_step,
             )
         return w.to_string()
 
@@ -1520,13 +1578,17 @@ class EntityModelGenerator:
     def generate(self, ctx: GenContext) -> list[EmittedFile]:
         index = build_object_index(ctx.entities)
 
-        def emit(e: MetaObject, c: GenContext) -> EmittedFile:
+        def emit(e: MetaObject, c: GenContext) -> list[EmittedFile]:
+            if is_provided_value_object(e):
+                return []
             claim_module(c.claims, c.config, pkg_of(e), e.name, e.resolution_key())
             claim_local_name(c.claims, e)
-            return EmittedFile(
-                path=output_path(c.config.output_layout, pkg_of(e), f"{e.name}.py"),
-                content=self.render_entity_model(e, index, c.config),
-            )
+            return [
+                EmittedFile(
+                    path=output_path(c.config.output_layout, pkg_of(e), f"{e.name}.py"),
+                    content=self.render_entity_model(e, index, c.config),
+                )
+            ]
 
         files = per_entity(emit)(ctx)
         matched = [e for e in ctx.entities if ctx.matches(e)]

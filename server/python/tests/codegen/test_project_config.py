@@ -352,3 +352,35 @@ def test_template_spec_target_key_resolves_against_the_config_dir(tmp_path: Path
     p = _write(tmp_path, "targets:\n  m:\n    outDir: out\n    templateSpec: spec.json\n")
     config = load_project_config(p)
     assert config.template_spec_for(config.targets[0]) == str((tmp_path / "spec.json").resolve())
+
+
+def test_provided_enum_namespace_and_packages_parse(tmp_path: Path) -> None:
+    p = _write(
+        tmp_path,
+        "providedEnumNamespace: acme_ext.shared\n"
+        "providedEnumPackages:\n"
+        "  acme::common: acme_ext.common\n"
+        "  acme::geo: acme_ext.geo\n"
+        + _TARGETS,
+    )
+    cfg = load_project_config(p)
+    assert cfg.provided_enum_namespace == "acme_ext.shared"
+    assert cfg.provided_enum_packages == {
+        "acme::common": "acme_ext.common",
+        "acme::geo": "acme_ext.geo",
+    }
+
+
+@pytest.mark.parametrize(
+    ("header", "match"),
+    [
+        ("providedEnumNamespace: 123\n", "'providedEnumNamespace' must be a dotted Python module name"),
+        ("providedEnumNamespace: \"bad module\"\n", "'providedEnumNamespace' must be a dotted Python module name"),
+        ("providedEnumPackages: []\n", "'providedEnumPackages' must be a mapping"),
+        ("providedEnumPackages:\n  acme::common: \"bad module\"\n", "providedEnumPackages"),
+    ],
+)
+def test_bad_provided_enum_config_is_refused(tmp_path: Path, header: str, match: str) -> None:
+    p = _write(tmp_path, header + _TARGETS)
+    with pytest.raises(ConfigError, match=match):
+        load_project_config(p)
