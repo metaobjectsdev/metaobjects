@@ -20,7 +20,7 @@
     "sourceNode": "acme::Subscriber"
   },
   "generated/csharp/SubscriberRoutes.g.cs": {
-    "hash": "5537481507590dd8b19efc87943c40c4e4f5c5f6ce7fe101a81463b1d99baaa6",
+    "hash": "e8f0ce267a37a64af5351e97df92ac7c1927de6b16594fb9de46c746e1428a3c",
     "generatedBy": "routes",
     "sourceNode": "acme::Subscriber"
   },

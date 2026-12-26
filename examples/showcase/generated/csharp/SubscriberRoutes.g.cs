@@ -62,7 +62,7 @@ public static class SubscriberRoutes
             {
                 if (!ListMarker.TryDecode(listQuery.After, __effectiveSort, NonNullProps, out var __afterValues, out var __markerErr))
                     return Results.BadRequest(__markerErr!.Body());
-                if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, NonNullProps, listQuery.After, out q, out var __keysetErr))
+                if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, NonNullProps, listQuery.After, out q, out var __keysetErr, model: db.Model))
                     return Results.BadRequest(__keysetErr!.Body());
             }
             q = ApplySortSubscriber(q, __effectiveSort);
