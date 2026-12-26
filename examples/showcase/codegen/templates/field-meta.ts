@@ -3,7 +3,7 @@
 //
 // All helpers take a MetaField node.
 
-import { MetaField, type MetaView } from "@metaobjectsdev/metadata";
+import { MetaField, type MetaObject, type MetaView } from "@metaobjectsdev/metadata";
 import {
   FIELD_SUBTYPE_STRING,
   FIELD_SUBTYPE_INT,
@@ -57,9 +57,9 @@ import { ZOD_DURATION_EXPR } from "./duration-wire-helper.js";
  * default. #356: `context` is required rather than defaulting, because a caller
  * that omits it is exactly the caller that renders somebody else's view.
  */
-export function inferViewKind(field: MetaField, context: string): string {
+export function inferViewKind(field: MetaField, context: string, owner?: MetaObject): string {
   // Explicit view for this surface (own or inherited via extends) has highest priority.
-  const viewChild = viewForContext(field, context);
+  const viewChild = viewForContext(field, context, owner);
   if (viewChild) return viewChild.subType;
   // Field subtype → default view.
   return defaultViewForSubType(field.subType);
@@ -238,6 +238,7 @@ export function zodTypeFor(field: MetaField, timestampMode: "date" | "string" = 
 export function currencyMetaFor(
   field: MetaField,
   context: string,
+  owner?: MetaObject,
 ): { currency: string; locale: string } | null {
   if (field.subType !== FIELD_SUBTYPE_CURRENCY) return null;
   const currency =
@@ -246,7 +247,7 @@ export function currencyMetaFor(
   // currency views with different locales must not be resolved by position.
   // When the surface's view is NOT a currency view (or there is none), keep the
   // pre-#356 scan: an authored @locale anywhere on the field beats the default.
-  const contextView = viewForContext(field, context);
+  const contextView = viewForContext(field, context, owner);
   const viewChild =
     contextView?.subType === VIEW_SUBTYPE_CURRENCY
       ? contextView
@@ -295,11 +296,11 @@ export { valueObjectFor };
  * (ERR_UNKNOWN_ATTR). `title` is already a registered common attr on every node and
  * already means "a noun phrase", so nothing was registered for this (ADR-0037 step 0).
  */
-export function labelFor(field: MetaField, context: string): string {
+export function labelFor(field: MetaField, context: string, owner?: MetaObject): string {
   // #356: the label reads the view for THIS surface, not whichever view was
   // declared first — a grid header must not retitle the form's field.
   // ADR-0039: resolving — a view may inherit @title via extends.
-  const title = viewForContext(field, context)?.attr("title");
+  const title = viewForContext(field, context, owner)?.attr("title");
   if (typeof title === "string" && title.length > 0) return title;
   const fieldTitle = field.attr("title");
   if (typeof fieldTitle === "string" && fieldTitle.length > 0) return fieldTitle;
