@@ -121,6 +121,16 @@ describe("ObjectManager TPH — create injects the discriminator", () => {
     expect(created.id).toBe(3);
   });
 
+  test("createMany on a subtype injects it into every row, over a different type in the data", async () => {
+    const created = await om.createMany("BridgeAuth", [
+      { reference: "REF-A", quantity: 1 },
+      { reference: "REF-B", quantity: 2, type: "Coupon" },
+    ]);
+    expect(created.map((r) => r.type)).toEqual(["Bridge", "Bridge"]);
+    expect(await om.count("BridgeAuth")).toBe(3);
+    expect(await om.count("CouponAuth")).toBe(1);
+  });
+
   test("a cross-subtype-only column is rejected (not a field of this subtype)", async () => {
     // Identity matters: create() has many other reachable throws (validation,
     // unsafe-name, identity resolution) — the rejection must be about THIS column.
@@ -164,5 +174,37 @@ describe("ObjectManager TPH — update/delete are subtype-scoped + discriminator
   test("delete removes the subtype's own row", async () => {
     expect(await om.delete("BridgeAuth", 1)).toBe(true);
     expect(await om.findById("BridgeAuth", 1)).toBeNull();
+  });
+});
+
+describe("ObjectManager TPH — filtered writes", () => {
+  // Both seeded rows match this filter: id 1 is a Bridge, id 2 a Coupon.
+  const either = { $or: [{ reference: { $eq: "REF-1" } }, { reference: { $eq: "REF-2" } }] };
+
+  test("updateMany on a subtype writes only that subtype's rows, an $or included", async () => {
+    expect(await om.updateMany("BridgeAuth", either, { reference: "MOVED" })).toBe(1);
+    expect((await om.findMany("Auth", undefined, { orderBy: [["id", "asc"]] })).map((r) => r.reference))
+      .toEqual(["MOVED", "REF-2"]);
+  });
+
+  test("deleteMany on a subtype deletes only that subtype's rows, an $or included", async () => {
+    expect(await om.deleteMany("BridgeAuth", either)).toBe(1);
+    expect((await om.findMany("Auth")).map((r) => r.id)).toEqual([2]);
+  });
+
+  test("updateMany cannot change the discriminator (stripped from the patch)", async () => {
+    const patch = { type: "Coupon", quantity: 7 };
+    expect(await om.updateMany("BridgeAuth", { reference: { $eq: "REF-1" } }, patch)).toBe(1);
+    expect(await om.findById("BridgeAuth", 1)).toMatchObject({ type: "Bridge", quantity: 7 });
+  });
+
+  test("an empty filter is still refused on a subtype", async () => {
+    await expect(om.updateMany("BridgeAuth", {}, { quantity: 7 })).rejects.toThrow(MetadataError);
+    await expect(om.deleteMany("BridgeAuth", {})).rejects.toThrow(MetadataError);
+  });
+
+  test("the base entity still reaches every subtype", async () => {
+    expect(await om.updateMany("Auth", either, { reference: "ALL" })).toBe(2);
+    expect(await om.deleteMany("Auth", { reference: { $eq: "ALL" } })).toBe(2);
   });
 });
