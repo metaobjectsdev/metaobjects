@@ -94,8 +94,9 @@ loader, and raises `ERR_DELIVERY_UNRESOLVED_REF` when it names nothing or the wr
 
 A jurisdiction's `@countries` are two upper-case letters each (`ERR_BAD_ATTR_VALUE`). A platform
 pack holds its deployments' `@app` to the same rule by passing `validateDeployment` as its
-subtype's validator. `@setting` (`Group.field` of an `object.settings`) is a name only: this pack
-does not require the config pack.
+subtype's validator. `@setting` (`Group.field` of an `object.settings`) is a name only: this pack's
+model rules do not need the config pack. The `app @settings` link and its variables are read through
+`@metaobjectsdev/pack-config`, a runtime dependency of this package.
 
 ## Uniqueness
 
@@ -136,7 +137,7 @@ counted a region witness as every zone of its region.
 **A grant counts by whose resource it names, not by which role carries it:**
 
 - *Used here* (`usesOf`): every resource of the app's own system it has a grant on, through its own
-  `@runsAs` role or a token of its own system, plus what carries an API it `@provides`. Everything
+  `@runsAs` role, any `@memberOf` group it belongs to, or a token of its own system, plus what carries an API it `@provides`. Everything
   that creates, binds, derives or places reads this and nothing else (`keptOf`, placement's
   provision checks and `derivedProvisions`, Cloudflare's `Planner.bind()` and `queueGrants`, and
   the Compose, systemd and Railway packs).
@@ -208,7 +209,7 @@ an error unless marked advisory:
 
 | Rule | Code |
 |---|---|
-| Every settings key names a node the model holds (an environment, app, resource, provision, API, jurisdiction, credential, or a placement rule's location, environment or system; including top-level `apps`, `environments.<Env>.resources` and `environments.<Env>.paths`). Settings are keyed by name, so a rename would otherwise orphan them silently | `ERR_SETTING_NAMES_NOTHING` |
+| Every settings key names a node the model holds (an environment, app, resource, provision, API, jurisdiction, credential, concrete `object.settings` field under `environments.<Env>.settings`, or a placement rule's location, environment or system; including top-level `apps`, `environments.<Env>.resources` and `environments.<Env>.paths`). Settings are keyed by name, so a rename would otherwise orphan them silently | `ERR_SETTING_NAMES_NOTHING` |
 | Every location a deployment or provision names (its witness included) is placed on a target for its environment and system, and a zone it names is a zone of that target | `ERR_LOCATION_UNPLACED` |
 | The narrowest matching placement rules agree on the target | `ERR_PLACEMENT_AMBIGUOUS` |
 | A zone placed on a target with no zones runs in the region (advisory) | `WARN_TARGET_NO_ZONES` |
@@ -218,7 +219,10 @@ an error unless marked advisory:
 | The product can do what the provision asks: strong agreement between writers within a region or across regions, or a standby in another region | `ERR_PRODUCT_CANNOT` |
 | The product speaks the protocol a `binding.messaging` of an API the resource carries pins | `ERR_PRODUCT_PROTOCOL_MISMATCH` |
 | What the product gives up to offer what it offers (advisory) | `WARN_PRODUCT_LIMITATION` |
-| No plain value in `environments.<Env>.variables.<app>` for a secret variable (a secret output derived from the app's grants, or a `@secret` field of an `object.settings`) | `ERR_SECRET_VALUE_IN_SETTINGS` |
+| No plain value in `environments.<Env>.settings` or `environments.<Env>.variables.<app>` for a secret variable (a secret output derived from the app's grants, or a `@secret` field of an `object.settings`) | `ERR_SECRET_VALUE_IN_SETTINGS` |
+| Every value in `environments.<Env>.settings` (and any per-app override in `environments.<Env>.variables.<app>` for a linked setting) matches the setting field's subtype and validators (including group-level cross-field validators) | `ERR_SETTING_INVALID_VALUE` |
+| Every `@required` non-secret setting with no `@default` of a group named by `app @settings` has a value in every environment where the app is deployed (refused naming the exact key `environments.<Env>.settings["pkg::Group.field"]` to add) | `ERR_SETTING_REQUIRED` |
+| Two sources giving one variable name for one app (grants, API calls, `app @settings` groups, release variables, or `environments.<Env>.variables.<app>` against a grant/API/release variable) are refused, naming both | `ERR_NAMES_CLASH` |
 | An app in a `production` environment runs its image by a `tag` and gives no `digest`: a tag can be moved to another image (advice; an error where `requireImageDigest` is set). Only which key is given counts, never what the tag looks like | `WARN_IMAGE_NOT_PINNED` |
 | Every target in use has a store for generated credentials; a model that presents a declared credential (`@credential` on a role or grant) or holds a cross-system token (`role.service @holds`) with secret outputs names a store for it: its own (the `store` in its `credentials` setting entry) or the one for adopted keys | `ERR_SECRET_STORE_UNSET` |
 | A key in an open settings block is read by no installed generator (advisory: names the file, the key and the nearest known key; each pack declares the keys it reads on `Generator.settingsKeys`) | `WARN_SETTING_UNREAD` |
@@ -256,7 +260,7 @@ environment:
 | `resource.queue` | queue `<system>-<resource>`, and `<queue>-dead-letter` when `@deadLetter` |
 | `resource.stream` | a topic `<system>.<event>` per `operation.event` of each eventing API it `@carries`; a consumer group `<system>.<app>` per app whose role consumes it (a `grant.stream` with `consume`, or a `grant.api` on an API it carries, from any system; `<system>.<role>` only for a consuming role no app runs as, such as an external token). An app's `consumerGroup` setting overrides the derived name |
 | `resource.search`, `.keyValue`, `.volume` | the indexes `<system>-<index>` its grants name; the key prefixes its grants name; volume `<system>-<resource>` |
-| An app's variables | per resource it uses (its role's grants, and what carries an API it provides): `<RESOURCE>_<OUTPUT>`, the outputs by kind below; per API its role holds a `grant.api` on: `<API>_ADDRESS`, `<API>_CREDENTIAL`, and for an eventing API `<API>_GROUP`; per cross-system `role.token` its role `@holds`: `<TOKEN_SYSTEM>_<RESOURCE>_<OUTPUT>` and `<API>_ADDRESS` / `<API>_CREDENTIAL` (with the token's login and derived secret keys marked `keySource: "adopted"`) |
+| An app's variables | per resource it uses (its role's grants, directly or through `@memberOf` groups, and what carries an API it provides): `<RESOURCE>_<OUTPUT>`, the outputs by kind below; per API its role holds a `grant.api` on (directly or through `@memberOf` groups): `<API>_ADDRESS`, `<API>_CREDENTIAL`, and for an eventing API `<API>_GROUP`; per cross-system `role.token` its role `@holds` (including its `@memberOf` groups): `<TOKEN_SYSTEM>_<RESOURCE>_<OUTPUT>` and `<API>_ADDRESS` / `<API>_CREDENTIAL` (with the token's login and derived secret keys marked `keySource: "adopted"`); per settings group it names via `app @settings` (config pack): every field under the config pack's derived name (`@envName` or `<GROUP>_<FIELD>`), with `@default` as its default `value`, `@secret` as an `adopted` key under that name, and `@phase: build` marked `"phase": "build"` |
 
 | Kind | Outputs |
 |---|---|

@@ -13,8 +13,8 @@ them. To change a deployment, change those and run `meta gen`, never the generat
 
 | Environment | Service | Runs | Domains | Variables Railway holds |
 |---|---|---|---|---|
-| `production` | `wayfinder-nightly-solve` | `registry.corvid.example/wayfinder/solver:4.2.0` | none | `DB_PASSWORD` |
-| `production` | `wayfinder-planner` | `registry.corvid.example/wayfinder/planner:4.2.0` | `routes-us.quillhaven.example` | `DB_PASSWORD` |
+| `production` | `wayfinder-nightly-solve` | `registry.corvid.example/wayfinder/solver:4.2.0` | none | `DB_PASSWORD`, `ROUTING_MAPS_API_KEY` |
+| `production` | `wayfinder-planner` | `registry.corvid.example/wayfinder/planner:4.2.0` | `routes-us.quillhaven.example` | `DB_PASSWORD`, `ROUTING_MAPS_API_KEY` |
 
 ## Before the first deploy
 

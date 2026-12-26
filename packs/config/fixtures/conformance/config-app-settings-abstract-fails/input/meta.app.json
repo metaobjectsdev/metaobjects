@@ -1,0 +1,9 @@
+{ "metadata.root": { "package": "acme::app", "children": [
+  { "organization.company": { "name": "Acme" } },
+  { "object.settings": { "name": "Base", "abstract": true, "children": [
+    { "field.string": { "name": "tenantId" } }
+  ]}},
+  { "system.software": { "name": "Shop", "@owner": "Acme", "children": [
+    { "app.service": { "name": "api", "@settings": ["Base"] } }
+  ]}}
+]}}

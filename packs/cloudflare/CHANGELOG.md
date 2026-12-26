@@ -49,7 +49,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   config packs only. Retired, each refused at load with an error that names its replacement and points
   here: `deployment.worker`, `deployment.pages`, `cloudflare.d1`, `.kv`, `.r2`, `.queue` and
   `.ratelimit`; the systems pack's `resource.database`, `.bucket` and `.keyvalue`, `@engine` and
-  `@managedBy` on a resource and `@needs` and `@settings` on an app (the systems pack is removed); and
+  `@managedBy` on a resource and `@needs` on an app (the systems pack is removed; `@settings` on an
+  app is now a typed link to `object.settings` registered by the config pack, with per-environment
+  values in `environments.<Env>.settings`); and
   the config pack's `vault.infisical` and `scope.env`, which only this pack read.
 
   Also removed: the six single-file generators (`wranglerConfigFile()`, `cloudflareRunnerScript()`,
@@ -140,8 +142,9 @@ a staging environment first. Nothing changes on Cloudflare before step 10.
 4. **Move the resources and the bindings.** `resource.database` is core's `resource.rdb`,
    `resource.bucket` is `resource.objectStore`, `resource.keyvalue` is `resource.keyValue`. `@needs`
    becomes a role (`@runsAs`) with a grant on each resource (`readWrite`, `publish`, `consume`, …);
-   `@settings` and `@engine` / `@managedBy` go. Each binding becomes the product and the provision's
-   settings:
+   `@engine` / `@managedBy` go, and `@settings` is now a checked link to `object.settings` in the
+   config pack with per-environment values in `environments.<Env>.settings`. Each binding becomes
+   the product and the provision's settings:
 
    | Was | `resourceDefaults.cloudflare.<kind>` | `environments.<Env>.provisions.<provision>` |
    |---|---|---|
