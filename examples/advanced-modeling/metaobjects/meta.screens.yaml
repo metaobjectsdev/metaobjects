@@ -2,8 +2,8 @@
 # timestamps and its `stamps` view group, plus Purchase's app-owned `view.badge`,
 # `list` view group, and default data grid layout.
 #
-# Today's generated screens draw the first declared view (`plain`) for `id` on every
-# surface; choosing `id.link` for a list comes with screens generated from view groups.
+# A surface with no view group draws the first declared view (`plain`) for `id`;
+# Purchase's `list` group below adds `id.link` as a second list column.
 metadata:
   package: acme::learn
   children:

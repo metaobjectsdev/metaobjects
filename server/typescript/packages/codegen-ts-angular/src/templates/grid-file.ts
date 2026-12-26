@@ -53,21 +53,21 @@ function humanize(s: string): string {
     .replace(/^./, (c) => c.toUpperCase());
 }
 
-function fieldViewKind(field: MetaField): string {
+function fieldViewKind(field: MetaField, owner: MetaObject): string {
   // #356: the view declared for the GRID (the same surface the TanStack tier
   // renders), never whichever view came first.
   // ADR-0039: resolving — a field's view may be inherited via extends.
-  const view = viewForContext(field, VIEW_CONTEXT_GRID);
+  const view = viewForContext(field, VIEW_CONTEXT_GRID, owner);
   return view?.subType ?? "text";
 }
 
-function fieldLabel(field: MetaField): string {
+function fieldLabel(field: MetaField, owner: MetaObject): string {
   // #353 — this read `@label`, which no provider registers on any `view.*` subtype, so
   // the override branch was unreachable (ERR_UNKNOWN_ATTR under the strict registry).
   // `title` is the registered common attr that already means "a noun phrase".
   // ADR-0039: resolving — a field's view (and its @title) may be inherited via extends.
   // #356: the GRID's own view — a form control's @title must not retitle a column.
-  const viewTitle = viewForContext(field, VIEW_CONTEXT_GRID)?.attr("title");
+  const viewTitle = viewForContext(field, VIEW_CONTEXT_GRID, owner)?.attr("title");
   if (typeof viewTitle === "string" && viewTitle.length > 0) return viewTitle;
   const fieldTitle = field.attr("title");
   if (typeof fieldTitle === "string" && fieldTitle.length > 0) return fieldTitle;
@@ -91,12 +91,12 @@ function extractGrids(entity: MetaObject, root: MetaRoot): GridSpec[] {
       // A credential (a `view.password` on any declaration of the column) is never a column,
       // even when @columns names it — the same rule as the TanStack tier and the generated forms.
       if (credentials.has(name)) return [];
-      const viewKind = fieldViewKind(f);
+      const viewKind = fieldViewKind(f, entity);
       // #355 — `view.hidden` means "not rendered"; drop the column rather than emit one
       // that prints the value. Same rule as the TanStack tier, which renders the same
       // surface (see columns-file.ts for the full reasoning).
       if (viewKind === VIEW_SUBTYPE_HIDDEN) return [];
-      return [{ id: name, header: fieldLabel(f), viewKind }];
+      return [{ id: name, header: fieldLabel(f, entity), viewKind }];
     });
     // A @defaultSortField naming a credential resolves to no initial sort.
     const defaultSort = resolveGridDefaultSort(entity, layout, root);
