@@ -523,52 +523,15 @@ dotnet meta verify --requirement-results junit.xml --require-verified
 
 ### Rust
 
-- **Provider and current CLI limit:** the `metaobjects` crate supports custom providers and
-  `ref` facets programmatically through `Provider::new(...)`, `apply_provider_definition`, and
-  `compose_registry`. However, `cargo meta gen` and `cargo meta verify` currently load only
-  `default_registry()`, and `metaobjects.config.json` accepts only the `"generators"` key —
-  there is no CLI provider configuration in Rust yet. Models using built-in vocabulary run the
-  full `requirement-tests` and `--requirement-results` flow through `cargo meta`; models with a
-  custom `constant` provider run through a Rust harness calling `compose_registry`, `Loader`,
-  and `check_requirements`.
-- **Settings (`metaobjects.config.json`):**
-
-```json
-{
-  "generators": [
-    {
-      "name": "requirement-tests",
-      "options": {
-        "grain": "concern",
-        "warnUncovered": false,
-        "witness": {
-          "type": "app_witnesses::Witnesses",
-          "path": "../../witnesses",
-          "crate": "app-witnesses"
-        }
-      }
-    }
-  ]
-}
-```
-
-- **Files written:** an owned `codegen/` crate implementing `metaobjects_codegen::Generator`
-  writes e.g. `runlog_constants/src/lib.rs`:
-
-```rust
-pub const MAX_EVENT_LINE_BYTES: i32 = 4096;
-```
-
-  `requirement-tests` writes the `meta_requirement_tests/` crate (`Cargo.toml`, `src/lib.rs`
-  with the `RequirementWitnesses` trait, and `tests/runlog_requirements.rs` with top-level
-  `#[test] fn req_runlog_EventLog_OversizedLinesRejected()`).
-- **Test and verify:** produce JUnit XML with `cargo-nextest` (with `[profile.ci.junit]` in
-  `.config/nextest.toml`) or `cargo2junit`, then run:
-
-```sh
-cargo nextest run --profile ci
-cargo meta verify --requirement-results target/nextest/ci/junit.xml --require-verified
-```
+- **Current CLI limit:** `cargo meta gen` and `cargo meta verify` load only the built-in
+  vocabulary (`default_registry()`) today. They cannot load this recipe's `constant` model, so
+  the `cargo meta` commands and the `metaobjects.config.json` settings in the other sections do
+  not apply to Rust yet.
+- **Project harness:** the `metaobjects` crate takes custom providers and `ref` facets
+  programmatically through `Provider::new(...)`, `apply_provider_definition`, and
+  `compose_registry`. Build the registry in a project-owned harness, load the model with
+  `Loader`, and check the requirements with `check_requirements`. Keep the provider and
+  `constant` shape from the recipe in that harness.
 
 ## See also
 

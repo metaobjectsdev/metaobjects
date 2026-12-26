@@ -918,7 +918,8 @@ Do not add an attribute that tells a tool what to search for, and do not resolve
 a generator.
 
 For the full worked recipe — a project-owned `constant` provider and generator, a bound test
-with JUnit results, and the matching settings for all six languages — see
+with JUnit results, and the matching settings for five languages through their commands, with
+Rust through its library — see
 [Link requirements to your own concepts](../recipes/link-requirements-to-your-own-concepts.md).
 
 ## What a green run does not prove
