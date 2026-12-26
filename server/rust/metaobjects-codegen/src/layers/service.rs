@@ -491,6 +491,13 @@ pub fn service_packages_in(
                         o.name
                     )));
                 }
+                if let (false, true, Some(i)) = (keyed, output_is_row, target) {
+                    let object = &list[i].store.object;
+                    return Err(unsupported(format!(
+                        "service: command {} addresses no row by key and answers one {object} (@outputRef); give it a key or answer a value object instead",
+                        o.name
+                    )));
+                }
                 let moves = match target {
                     Some(i) if command => {
                         let e = &list[i];

@@ -24,6 +24,7 @@ import { loadScenarios, runScenario } from "../src/api-contract-scenario.ts";
 import { startPostgres } from "../src/postgres-container.ts";
 import { startMysql, type MysqlContainerHandle } from "../src/mysql-container.ts";
 import { executeSql } from "../src/postgres-sql.ts";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import mysql from "mysql2/promise";
 import { loadMetadataFile } from "../src/load-metadata.ts";
 import { serveApi } from "../src/api-lane.ts";
@@ -47,6 +48,7 @@ describe("api contract text-sort-case — PostgreSQL (non-C collation en-x-icu)"
   let pgContainer: Awaited<ReturnType<typeof startPostgres>> | null = null;
   let tmp = "";
   let pool: pg.Pool | null = null;
+  let closePool: (() => Promise<void>) | null = null;
   let served: Awaited<ReturnType<typeof serveApi>> | null = null;
 
   beforeAll(async () => {
@@ -102,6 +104,7 @@ export const db = drizzle(pool);
 
     const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
     pool = dbMod.pool;
+    closePool = pgPoolCloser(dbMod.pool);
     served = await serveApi("routes", tmp, dbMod.db, async (fastify) => {
       const itemMod = (await import(pathToFileURL(join(tmp, "Item.routes.ts")).href)) as Record<string, (f: FastifyInstance) => Promise<void>>;
       const labelMod = (await import(pathToFileURL(join(tmp, "Label.routes.ts")).href)) as Record<string, (f: FastifyInstance) => Promise<void>>;
@@ -112,7 +115,7 @@ export const db = drizzle(pool);
 
   afterAll(async () => {
     if (served) await served.close();
-    if (pool) await pool.end();
+    if (closePool) await closePool();
     if (pgContainer) await pgContainer.stop();
     if (tmp) rmSync(tmp, { recursive: true, force: true });
   });

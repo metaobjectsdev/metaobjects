@@ -392,4 +392,159 @@ public class Fr010LoaderAttrsTests
             e.Code == ErrorCode.ERR_BAD_ATTR_VALUE && e.Message.Contains("enumAlias"));
         Assert.NotNull(err);
     }
+
+    [Fact]
+    public void Declared_properties_attr_refuses_list_values_and_undeclared_bag_allows_them()
+    {
+        // 1. Inline JSON @enumDoc with a list
+        var inlineRes = LoadJson("""
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "@enumDoc": { "HIGH": ["Directly supported.", "Verified."], "LOW": "A guess." }
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """, "meta.ai.json");
+        Assert.Single(inlineRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, inlineRes.Errors[0].Code);
+        Assert.Contains("field.enum 'confidence'", inlineRes.Errors[0].Message);
+        Assert.Contains("@enumDoc", inlineRes.Errors[0].Message);
+        Assert.Contains("'HIGH'", inlineRes.Errors[0].Message);
+        Assert.Contains("single text, number or true/false", inlineRes.Errors[0].Message);
+
+        // 2. Explicit attr.properties child for declared @enumAlias with a list
+        var childRes = LoadJson("""
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "children": [
+                          { "attr.properties": { "name": "enumAlias", "value": { "hi": ["HIGH", "VERY_HIGH"] } } }
+                        ]
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """, "meta.ai.json");
+        Assert.Single(childRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, childRes.Errors[0].Code);
+        Assert.Contains("@enumAlias", childRes.Errors[0].Message);
+        Assert.Contains("'hi'", childRes.Errors[0].Message);
+        Assert.Contains("single text, number or true/false", childRes.Errors[0].Message);
+
+        // 3. @stringValueMap with a list emits one ERR_BAD_ATTR_VALUE
+        var svmRes = LoadJson("""
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "@stringValueMap": { "HIGH": ["hi"], "LOW": "lo" }
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """, "meta.ai.json");
+        Assert.Single(svmRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, svmRes.Errors[0].Code);
+        Assert.Contains("@stringValueMap", svmRes.Errors[0].Message);
+        Assert.Contains("'HIGH'", svmRes.Errors[0].Message);
+
+        // 4. Overlay file adding @enumDoc with a list
+        var overlayLoader = new MetaDataLoader(FullCoreRegistry.Compose());
+        var overlayRes = overlayLoader.Load(new IMetaDataSource[]
+        {
+            new InMemoryStringSource("""
+            { "metadata.root": {
+                "package": "acme::ai",
+                "children": [
+                  { "object.value": {
+                      "name": "AnswerPayload",
+                      "children": [
+                        { "field.enum": { "name": "confidence", "@values": ["HIGH", "LOW"] } }
+                      ]
+                  } }
+                ]
+              } }
+            """, format: MetaDataFormat.Json, id: "meta.base.json"),
+            new InMemoryStringSource("""
+            { "metadata.root": {
+                "package": "acme::ai",
+                "children": [
+                  { "object.value": {
+                      "name": "AnswerPayload",
+                      "overlay": true,
+                      "children": [
+                        { "field.enum": { "name": "confidence", "overlay": true, "@enumDoc": { "HIGH": ["a", "b"] } } }
+                      ]
+                  } }
+                ]
+              } }
+            """, format: MetaDataFormat.Json, id: "meta.overlay.json"),
+        });
+        Assert.Single(overlayRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, overlayRes.Errors[0].Code);
+        Assert.Contains("'HIGH'", overlayRes.Errors[0].Message);
+
+        // 5. YAML inline enumDoc with a list
+        var yamlLoader = new MetaDataLoader(FullCoreRegistry.Compose());
+        var yamlRes = yamlLoader.Load(new IMetaDataSource[]
+        {
+            new InMemoryStringSource(string.Join("\n",
+                "metadata:",
+                "  package: acme::ai",
+                "  children:",
+                "    - object.value:",
+                "        name: AnswerPayload",
+                "        children:",
+                "          - field.enum:",
+                "              name: confidence",
+                "              values: [HIGH, LOW]",
+                "              enumDoc:",
+                "                HIGH: [a, b]",
+                "                LOW: A guess."),
+                format: MetaDataFormat.Yaml, id: "meta.ai.yaml"),
+        });
+        Assert.Single(yamlRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, yamlRes.Errors[0].Code);
+        Assert.Contains("field.enum 'confidence'", yamlRes.Errors[0].Message);
+        Assert.Contains("@enumDoc", yamlRes.Errors[0].Message);
+        Assert.Contains("'HIGH'", yamlRes.Errors[0].Message);
+
+        // 6. Undeclared attr.properties bag stays free-form and allows lists
+        var bagRes = LoadJson("""
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "Cli",
+                  "children": [
+                    { "attr.properties": { "name": "cli", "value": { "bin": "tool", "refused": ["add", "rm"] } } }
+                  ]
+              } }
+            ]
+          } }
+        """, "meta.cli.json");
+        Assert.Empty(bagRes.Errors);
+    }
 }

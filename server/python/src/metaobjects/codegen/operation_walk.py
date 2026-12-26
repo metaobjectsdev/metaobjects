@@ -311,6 +311,11 @@ def _operation_of(op: MetaData, target: MetaObject | None, require_names: bool) 
             "change in its body until the Python service layer lands (FR-024, the ports' service work)."
         )
     if kind == OPERATION_SUBTYPE_COMMAND and target is not None and out is target:
+        if not keyed:
+            raise OperationWalkError(
+                f"{what} addresses no row by key and answers one {target.name} (@outputRef); "
+                "answer a value object instead"
+            )
         raise OperationWalkError(
             f'{what} answers its target\'s row (@outputRef "{target.name}"): the shell reads that row back after '
             "the body, which needs the Python service layer, not built yet. Answer a value object instead, or "

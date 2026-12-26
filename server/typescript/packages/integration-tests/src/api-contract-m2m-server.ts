@@ -34,6 +34,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { pgTable, bigint, integer, varchar, bigserial, primaryKey } from "drizzle-orm/pg-core";
 import { mountM2mRoute } from "@metaobjectsdev/runtime-ts/drizzle-fastify";
 import { bigintAsNumberTypes } from "./pg-bigint-number-types.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { seedM2m, type ExtraPostTags, type M2mSeed } from "./api-contract-m2m-generated-server.ts";
 
 export interface M2mServerHandle {
@@ -105,6 +106,7 @@ const blogCategories = pgTable("blog_categories", {
 
 export async function startM2mServer(connectionUri: string): Promise<M2mServerHandle> {
   const pool = new pg.Pool({ connectionString: connectionUri, types: bigintAsNumberTypes });
+  const closePool = pgPoolCloser(pool);
   const db = drizzle(pool);
 
   await pool.query(`CREATE TABLE IF NOT EXISTS "posts"  ("id" bigserial PRIMARY KEY, "title" varchar(200) NOT NULL)`);
@@ -169,6 +171,6 @@ export async function startM2mServer(connectionUri: string): Promise<M2mServerHa
   return {
     baseUrl,
     applySeed: async (seed: M2mSeed, extraPostTags?: ExtraPostTags) => { await seedM2m(connectionUri, seed, extraPostTags); },
-    close: async () => { await fastify.close(); await pool.end(); },
+    close: async () => { await fastify.close(); await closePool(); },
   };
 }

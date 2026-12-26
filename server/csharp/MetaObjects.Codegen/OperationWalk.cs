@@ -304,10 +304,16 @@ public static class OperationWalk
                 "Generate this operation with the TypeScript or Rust service, or leave @transitions off and make the " +
                 "change in its body until the C# service layer lands (FR-024, the ports' service work).");
         if (kind == OPERATION_SUBTYPE_COMMAND && target is not null && ReferenceEquals(output, target))
+        {
+            if (!keyed)
+                throw new InvalidOperationException(
+                    $"{what} addresses no row by key and answers one {target.Name} (@outputRef); " +
+                    "answer a value object instead");
             throw new InvalidOperationException(
                 $"{what} answers its target's row (@outputRef \"{target.Name}\"): the shell reads that row back after " +
                 "the body, which needs the C# service layer, not built yet. Answer a value object instead, or " +
                 "generate it with the TypeScript or Rust service (FR-024, the ports' service work).");
+        }
         var keyName = keyed ? Lifecycles.PrimaryKeyFields(target!)[0] : null;
         var keyField = keyName is null ? null : target!.Fields().FirstOrDefault(f => f.Name == keyName);
         if (keyed && keyField is null)
