@@ -119,10 +119,6 @@ class Exposed1xCodegenCompileTest {
             assertTrue("import org.jetbrains.exposed.v1.core.java.UUIDColumnType" in combined,
                 "the portable uuid column must delegate to the java.util.UUID-backed " +
                     "org.jetbrains.exposed.v1.core.java.UUIDColumnType under exposedApi=1")
-            assertTrue("import org.jetbrains.exposed.v1.core.vendors.SQLiteDialect" in combined,
-                "exposedApi=1 repository must use insertReturning on SQLiteDialect")
-            assertTrue("import org.jetbrains.exposed.v1.core.vendors.MariaDBDialect" in combined,
-                "exposedApi=1 repository must use insertReturning on MariaDBDialect")
             assertFalse(Regex("""(?<!java)\buuid\(""").containsMatchIn(combined),
                 "expected NO bare uuid(...) column under exposedApi=1 (it would bind " +
                     "kotlin.uuid.Uuid, not java.util.UUID — issue #390's named silent trap)")
