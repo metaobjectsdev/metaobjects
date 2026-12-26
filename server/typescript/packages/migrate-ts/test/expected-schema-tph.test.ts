@@ -9,6 +9,7 @@
 import { describe, test, expect } from "bun:test";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { buildExpectedSchema } from "../src/expected-schema.js";
+import { isDuplicateSqlNameError } from "../src/errors.js";
 
 async function loadTph() {
   const result = await new MetaDataLoader().load([
@@ -268,6 +269,149 @@ describe("buildExpectedSchema — FK targeting a TPH subtype", () => {
       expect(snap.tables.map((t) => t.name).sort()).toEqual(
         ["carrier_partnerships", "contracts", "depots", "legs", "parties", "shipments"],
       );
+    });
+  }
+});
+
+async function loadModel(children: unknown[]) {
+  const result = await new MetaDataLoader().load([
+    new InMemoryStringSource(JSON.stringify({ "metadata.root": { package: "demo", children } })),
+  ]);
+  if (result.errors.length > 0) throw new Error(result.errors.map((e) => e.message).join("; "));
+  return result.root;
+}
+
+describe("buildExpectedSchema — TPH subtype index.lookup", () => {
+  const baseWithSubtypes = () => [
+    { "object.entity": { name: "Auth", "@discriminator": "kind", children: [
+      { "source.rdb": { "@table": "auths" } },
+      { "field.long": { name: "id" } },
+      { "field.enum": { name: "kind", "@values": ["Coupon", "Card", "CorporateCard", "GiftCard"] } },
+      { "field.string": { name: "reference", "@required": true } },
+      { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } },
+      { "index.lookup": { name: "authByReference", "@fields": ["reference"] } },
+    ] } },
+    { "object.entity": { name: "CouponAuth", extends: "Auth", "@discriminatorValue": "Coupon", children: [
+      { "field.string": { name: "couponCode", "@column": "promo_code" } },
+      { "field.timestamp": { name: "redeemedAt" } },
+      { "index.lookup": { name: "couponAuthByCode", "@fields": ["couponCode", "redeemedAt"], "@orders": ["asc", "desc"] } },
+    ] } },
+    // Abstract intermediate level declaring an index inherited by two concrete subtypes.
+    { "object.entity": { name: "PaymentAuth", extends: "Auth", abstract: true, children: [
+      { "field.string": { name: "processorRef" } },
+      { "index.lookup": { name: "paymentAuthByProcessorRef", "@fields": ["processorRef"] } },
+    ] } },
+    { "object.entity": { name: "CardAuth", extends: "PaymentAuth", "@discriminatorValue": "Card", children: [
+      { "field.string": { name: "lastFour" } },
+      { "index.lookup": { name: "cardAuthByLastFour", "@fields": ["lastFour"] } },
+    ] } },
+    // Deep concrete sub-subtype inheriting PaymentAuth + CardAuth indexes and adding its own.
+    { "object.entity": { name: "CorporateCardAuth", extends: "CardAuth", "@discriminatorValue": "CorporateCard", children: [
+      { "field.string": { name: "costCenter" } },
+      { "index.lookup": { name: "corporateCardAuthByCostCenter", "@fields": ["costCenter"] } },
+    ] } },
+    { "object.entity": { name: "GiftCardAuth", extends: "PaymentAuth", "@discriminatorValue": "GiftCard", children: [
+      { "field.string": { name: "issuerCode" } },
+      { "index.lookup": { name: "giftCardAuthByIssuer", "@fields": ["issuerCode"], "@where": "issuer_code IS NOT NULL" } },
+    ] } },
+  ];
+
+  for (const dialect of ["postgres", "sqlite"] as const) {
+    test(`${dialect}: builds subtype index.lookup at every depth, honors @column/@orders/@where, and builds inherited indexes once`, async () => {
+      const snap = buildExpectedSchema(await loadModel(baseWithSubtypes()), { dialect });
+      const auths = snap.tables.find((t) => t.name === "auths")!;
+      expect(auths.indexes.map((i) => i.name).sort()).toEqual([
+        "authByReference",
+        "cardAuthByLastFour",
+        "corporateCardAuthByCostCenter",
+        "couponAuthByCode",
+        "giftCardAuthByIssuer",
+        "paymentAuthByProcessorRef",
+      ]);
+
+      // Base index built exactly once (not duplicated per subtype).
+      expect(auths.indexes.filter((i) => i.name === "authByReference")).toHaveLength(1);
+      // Abstract intermediate index inherited by CardAuth, CorporateCardAuth, GiftCardAuth built once.
+      expect(auths.indexes.filter((i) => i.name === "paymentAuthByProcessorRef")).toHaveLength(1);
+      // Concrete parent subtype index inherited by CorporateCardAuth built once.
+      expect(auths.indexes.filter((i) => i.name === "cardAuthByLastFour")).toHaveLength(1);
+
+      // Subtype @column override and @orders are respected.
+      const byCode = auths.indexes.find((i) => i.name === "couponAuthByCode")!;
+      expect(byCode).toEqual({
+        name: "couponAuthByCode",
+        columns: ["promo_code", "redeemed_at"],
+        orders: ["asc", "desc"],
+        unique: false,
+      });
+
+      // Subtype @where is preserved.
+      const byIssuer = auths.indexes.find((i) => i.name === "giftCardAuthByIssuer")!;
+      expect(byIssuer).toEqual({
+        name: "giftCardAuthByIssuer",
+        columns: ["issuer_code"],
+        where: "issuer_code IS NOT NULL",
+        unique: false,
+      });
+    });
+
+    test(`${dialect}: two subtypes whose index.lookup names collide on the shared table throw ERR_DUPLICATE_SQL_NAME naming both`, async () => {
+      const root = await loadModel([
+        { "object.entity": { name: "Auth", "@discriminator": "kind", children: [
+          { "source.rdb": { "@table": "auths" } },
+          { "field.long": { name: "id" } },
+          { "field.enum": { name: "kind", "@values": ["Coupon", "Permit"] } },
+          { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } },
+        ] } },
+        { "object.entity": { name: "CouponAuth", extends: "Auth", "@discriminatorValue": "Coupon", children: [
+          { "field.string": { name: "couponCode" } },
+          { "index.lookup": { name: "byCode", "@fields": ["couponCode"] } },
+        ] } },
+        { "object.entity": { name: "PermitAuth", extends: "Auth", "@discriminatorValue": "Permit", children: [
+          { "field.string": { name: "permitCode" } },
+          { "index.lookup": { name: "byCode", "@fields": ["permitCode"] } },
+        ] } },
+      ]);
+
+      let caught: unknown;
+      try {
+        buildExpectedSchema(root, { dialect });
+      } catch (e) {
+        caught = e;
+      }
+      expect(isDuplicateSqlNameError(caught)).toBe(true);
+      const msg = (caught as Error).message;
+      expect(msg).toContain('index name "byCode"');
+      expect(msg).toContain('index.lookup "byCode" on demo::CouponAuth (table "auths")');
+      expect(msg).toContain('index.lookup "byCode" on demo::PermitAuth (table "auths")');
+    });
+
+    test(`${dialect}: subtype index.lookup colliding with base index.lookup throws ERR_DUPLICATE_SQL_NAME naming both`, async () => {
+      const root = await loadModel([
+        { "object.entity": { name: "Auth", "@discriminator": "kind", children: [
+          { "source.rdb": { "@table": "auths" } },
+          { "field.long": { name: "id" } },
+          { "field.enum": { name: "kind", "@values": ["Coupon"] } },
+          { "field.string": { name: "reference" } },
+          { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } },
+          { "index.lookup": { name: "byRef", "@fields": ["reference"] } },
+        ] } },
+        { "object.entity": { name: "CouponAuth", extends: "Auth", "@discriminatorValue": "Coupon", children: [
+          { "field.string": { name: "couponCode" } },
+          { "index.lookup": { name: "byRef", "@fields": ["couponCode"] } },
+        ] } },
+      ]);
+
+      let caught: unknown;
+      try {
+        buildExpectedSchema(root, { dialect });
+      } catch (e) {
+        caught = e;
+      }
+      expect(isDuplicateSqlNameError(caught)).toBe(true);
+      const msg = (caught as Error).message;
+      expect(msg).toContain('index.lookup "byRef" on demo::Auth (table "auths")');
+      expect(msg).toContain('index.lookup "byRef" on demo::CouponAuth (table "auths")');
     });
   }
 });

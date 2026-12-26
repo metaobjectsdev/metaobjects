@@ -237,7 +237,9 @@ base's table, `auths`. An M:N relationship onto a subtype traverses that same ta
 returns only rows of the subtype: the junction's FK can only point at the base table,
 so it can hold a sibling subtype's id, and that row is not a `BridgeAuth`. A reference
 declared **on** a subtype, or on an abstract level between the base and a subtype, is
-folded onto the base table with its FK, the same way its column is. These three rules
+folded onto the base table with its FK, the same way its column is. Likewise, an
+`index.lookup` declared on a subtype (or on an abstract intermediate level) is created on
+the shared base table by `meta migrate` and checked by `meta verify --db`. These rules
 are what the TypeScript toolchain (`meta migrate`, `meta verify --db` and the generated
 Drizzle schema and routes) enforces, what the Kotlin port's generated Exposed schema and
 queries enforce in their own mapping, and — where persistence is consumer-owned — a

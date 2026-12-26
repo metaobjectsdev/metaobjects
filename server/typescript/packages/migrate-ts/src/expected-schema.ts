@@ -555,12 +555,16 @@ export function buildExpectedSchemaWithProvenance(
   const conventions = resolveSchemaConventions(opts?.conventions);
   const skipRedundantChecks = opts?.skipRedundantChecks === true;
   const fkCtx: ForeignKeyBuildContext = { conventions, dialect, origins: new Map(), nameCollisions: [] };
+  // Name the DECLARATION each built index came from, keyed by descriptor identity so two
+  // colliding declarations on the same table (e.g. sibling TPH subtypes) both keep their own
+  // owner label rather than overwriting one map slot.
+  const indexOwnerLabels = new Map<IndexDescriptor, string>();
   // Schema is resolved here (not stored in Pass 1) to avoid exactOptionalPropertyTypes
   // issues with `string | undefined` vs `schema?: string`.
   const tables: TableDescriptor[] = entities.map(({ entity, tableName }) => {
     const t = buildTable(
-      entity, tableName, resolveTargetTable, root as MetaRoot, strategy, dialect, fkCtx, skipRedundantChecks,
-      opts?.onReferentialActionConflict,
+      entity, tableName, resolveTargetTable, root as MetaRoot, strategy, dialect, fkCtx,
+      indexOwnerLabels, skipRedundantChecks, opts?.onReferentialActionConflict,
     );
     const schema = resolveTableSchema(entity);
     if (schema !== undefined) t.schema = schema;
@@ -697,17 +701,9 @@ export function buildExpectedSchemaWithProvenance(
     else sqlNameOwners.set(key, [label]);
   };
   const storageDifferences = new Map<string, string[]>();
-  const indexOwnerLabels = new Map<string, string>();
   for (const { entity, tableName } of entities) {
     addOwner(resolveTableSchema(entity), tableName, `table ${entity.resolutionKey()}`);
     storageDifferences.set(`table ${entity.resolutionKey()}`, sharedTableDifferences(entity));
-    // Name the DECLARATION an index came from, so a collision says where to rename it.
-    for (const node of [...entity.secondaryIdentities(), ...entity.lookupIndexes()]) {
-      indexOwnerLabels.set(
-        `${tableName}.${storedIdentifier(resolveIndexName(node), dialect)}`,
-        `${node.type}.${node.subType} "${resolveIndexName(node)}" on ${entity.resolutionKey()} (table "${tableName}")`,
-      );
-    }
   }
   for (const v of views) addOwner(v.schema, v.name, `view "${v.name}"`);
   // Indexes share this namespace. On Postgres an index is a `pg_class` relation like a
@@ -721,7 +717,7 @@ export function buildExpectedSchemaWithProvenance(
   for (const t of tables) {
     for (const idx of t.indexes) {
       const label =
-        indexOwnerLabels.get(`${t.name}.${idx.name}`) ?? `index "${idx.name}" on table "${t.name}"`;
+        indexOwnerLabels.get(idx) ?? `index "${idx.name}" on table "${t.name}"`;
       indexOwners.add(label);
       addOwner(t.schema, idx.name, label);
     }
@@ -880,6 +876,7 @@ function buildTable(
   strategy: ColumnNamingStrategy,
   dialect: Dialect | undefined,
   fkCtx: ForeignKeyBuildContext,
+  indexOwnerLabels: Map<IndexDescriptor, string>,
   skipRedundantChecks: boolean,
   onConflict?: (conflict: ReferentialActionConflict) => void,
 ): TableDescriptor {
@@ -935,7 +932,7 @@ function buildTable(
   const descriptor: TableDescriptor = {
     name: tableName,
     columns,
-    indexes: buildSecondaryIndexes(entity, tableName, strategy, dialect),
+    indexes: buildSecondaryIndexes(entity, tableName, root, strategy, dialect, indexOwnerLabels),
     foreignKeys: buildForeignKeys(entity, tableName, resolveTargetTable, root, strategy, fkCtx, onConflict),
     checks: buildChecks(entity, tableName, strategy, dialect, skipRedundantChecks, root),
     primaryKey,
@@ -957,7 +954,12 @@ function readDescription(node: { attr: (n: string) => unknown }): string | undef
 }
 
 function buildSecondaryIndexes(
-  entity: MetaObject, tableName: string, strategy: ColumnNamingStrategy, dialect: Dialect | undefined,
+  entity: MetaObject,
+  tableName: string,
+  root: MetaRoot,
+  strategy: ColumnNamingStrategy,
+  dialect: Dialect | undefined,
+  indexOwnerLabels: Map<IndexDescriptor, string>,
 ): IndexDescriptor[] {
   const indexes: IndexDescriptor[] = [];
 
@@ -995,12 +997,13 @@ function buildSecondaryIndexes(
       const field = findField(entity, jsName);
       return field ? resolveColumnName(field, strategy) : applyColumnNamingStrategy(jsName, strategy);
     });
+    const resolvedName = resolveIndexName(identity);
     const index: IndexDescriptor = {
       // resolveIndexName, not `identity.name`: codegen's Drizzle emitter and this
       // function used to spell the same answer independently, which is how
       // `fdb4118f1` happened. One door, so the strip and the empty-name refusal
       // cannot apply to one caller and not the other.
-      name: storedIdentifier(resolveIndexName(identity), dialect),
+      name: storedIdentifier(resolvedName, dialect),
       columns: expr ? [] : cols,
       unique: true,
     };
@@ -1024,44 +1027,75 @@ function buildSecondaryIndexes(
     if (typeof whereRaw === "string" && whereRaw.trim().length > 0) {
       index.where = whereRaw.trim();
     }
+    indexOwnerLabels.set(
+      index,
+      `${identity.type}.${identity.subType} "${resolvedName}" on ${entity.resolutionKey()} (table "${tableName}")`,
+    );
     indexes.push(index);
   }
 
   // (c) index.lookup — always non-unique. Physical attrs @orders/@using/@where/@expr share
   // the same constant names as identity.secondary (both registered by the db provider).
-  for (const lookup of entity.lookupIndexes()) {
-    const exprRaw = lookup.attr(IDENTITY_ATTR_EXPR);
-    const expr = typeof exprRaw === "string" && exprRaw.trim().length > 0 ? exprRaw.trim() : undefined;
-    const fieldNames = lookup.fields(); // ADR-0039: resolving via MetaIndex.fields()
-    // An expression index keys off @expr (not @fields); a plain index needs @fields.
-    if (fieldNames.length === 0 && expr === undefined) continue;
-    const cols = fieldNames.map((jsName) => {
-      const field = findField(entity, jsName);
-      return field ? resolveColumnName(field, strategy) : applyColumnNamingStrategy(jsName, strategy);
-    });
-    const index: IndexDescriptor = {
-      // See the identity.secondary site above — one resolver for both.
-      name: storedIdentifier(resolveIndexName(lookup), dialect),
-      columns: expr ? [] : cols,
-      unique: false,
-    };
-    if (expr) index.expr = expr;
-    const usingRaw = lookup.attr(IDENTITY_ATTR_USING);
-    if (typeof usingRaw === "string" && usingRaw.trim().length > 0 && usingRaw.trim() !== "btree") {
-      index.using = usingRaw.trim();
+  // FR-017 TPH: a discriminator base's table also carries every concrete subtype's folded
+  // columns (at any depth, including abstract intermediate levels), so it carries their
+  // lookup indexes too. An index inherited from the base, an abstract intermediate, or a
+  // parent subtype is the same MetaIndex node and is built once; distinct declarations on
+  // sibling subtypes (or a subtype and the base) stay separate so the collision guard
+  // refuses duplicate names with both declarations named.
+  const lookupHolders: MetaObject[] = [entity];
+  if (entity.attr(OBJECT_ATTR_DISCRIMINATOR) !== undefined) {
+    lookupHolders.push(...tphConcreteSubtypes(entity, root));
+  }
+  const seenLookups = new Set<MetaData>();
+  for (const holder of lookupHolders) {
+    for (const lookup of holder.lookupIndexes()) {
+      if (seenLookups.has(lookup)) continue;
+      seenLookups.add(lookup);
+      const exprRaw = lookup.attr(IDENTITY_ATTR_EXPR);
+      const expr = typeof exprRaw === "string" && exprRaw.trim().length > 0 ? exprRaw.trim() : undefined;
+      const fieldNames = lookup.fields(); // ADR-0039: resolving via MetaIndex.fields()
+      // An expression index keys off @expr (not @fields); a plain index needs @fields.
+      if (fieldNames.length === 0 && expr === undefined) continue;
+      // Resolve base columns via `entity` (which owns base column DDL) and subtype-only
+      // columns via the declaring object (or concrete subtype holder) so subtype `@column`
+      // overrides are respected.
+      const declarer =
+        holder !== entity && lookup.parent !== undefined && isMetaObject(lookup.parent)
+          ? lookup.parent
+          : holder;
+      const cols = fieldNames.map((jsName) => {
+        const field = findField(entity, jsName) ?? findField(declarer, jsName) ?? findField(holder, jsName);
+        return field ? resolveColumnName(field, strategy) : applyColumnNamingStrategy(jsName, strategy);
+      });
+      const resolvedName = resolveIndexName(lookup);
+      const index: IndexDescriptor = {
+        // See the identity.secondary site above — one resolver for both.
+        name: storedIdentifier(resolvedName, dialect),
+        columns: expr ? [] : cols,
+        unique: false,
+      };
+      if (expr) index.expr = expr;
+      const usingRaw = lookup.attr(IDENTITY_ATTR_USING);
+      if (typeof usingRaw === "string" && usingRaw.trim().length > 0 && usingRaw.trim() !== "btree") {
+        index.using = usingRaw.trim();
+      }
+      const ordersRaw = lookup.attr(IDENTITY_ATTR_ORDERS);
+      if (Array.isArray(ordersRaw)) {
+        const orders = cols.map((_, i) => (ordersRaw[i] === "desc" ? "desc" : "asc")) as (
+          "asc" | "desc"
+        )[];
+        if (orders.some((o) => o === "desc")) index.orders = orders;
+      }
+      const whereRaw = lookup.attr(IDENTITY_ATTR_WHERE);
+      if (typeof whereRaw === "string" && whereRaw.trim().length > 0) {
+        index.where = whereRaw.trim();
+      }
+      indexOwnerLabels.set(
+        index,
+        `${lookup.type}.${lookup.subType} "${resolvedName}" on ${declarer.resolutionKey()} (table "${tableName}")`,
+      );
+      indexes.push(index);
     }
-    const ordersRaw = lookup.attr(IDENTITY_ATTR_ORDERS);
-    if (Array.isArray(ordersRaw)) {
-      const orders = cols.map((_, i) => (ordersRaw[i] === "desc" ? "desc" : "asc")) as (
-        "asc" | "desc"
-      )[];
-      if (orders.some((o) => o === "desc")) index.orders = orders;
-    }
-    const whereRaw = lookup.attr(IDENTITY_ATTR_WHERE);
-    if (typeof whereRaw === "string" && whereRaw.trim().length > 0) {
-      index.where = whereRaw.trim();
-    }
-    indexes.push(index);
   }
 
   return indexes;
