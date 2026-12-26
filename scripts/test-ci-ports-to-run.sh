@@ -59,6 +59,13 @@ check "python" "$(printf '%s\tsuccess\n' ts-fast ts-unit ts-slow java-slow cshar
 
 check "ts java python csharp rust" "$(printf '' | not_green_ports)" "no history at all -> everything"
 
+# ── fold_matrix_jobs: a lane split into a matrix is one verdict ────────────────
+fold() { printf '%s\n' "$@" | sed 's/=/\t/' | fold_matrix_jobs | paste -sd' ' - | tr '\t' '='; }
+check "java-slow=success rust=success" "$(fold 'java-slow (reactor)=success' 'java-slow (integration)=success' 'rust=success')" "every shard green -> the lane is green"
+check "java-slow=failure" "$(fold 'java-slow (reactor)=success' 'java-slow (integration)=failure' 'java-slow (x)=success')" "one red shard -> the lane is red"
+check "java-slow=cancelled" "$(fold 'java-slow (reactor)=cancelled' 'java-slow (integration)=success')" "one cancelled shard -> the lane is not green"
+check "java-slow=skipped" "$(fold 'java-slow=skipped')" "a lane nobody selected stays skipped"
+
 # ── the lane map must cover every port-testing job in the workflow ────────────
 # A new lane absent from lane_port() would be invisible to the known-green check
 # and could sit red forever under green runs — the same defect, one level down.

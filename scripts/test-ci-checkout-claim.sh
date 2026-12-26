@@ -89,7 +89,7 @@ rm -f "$claim"
 # ── 2. the real ci-local.sh ───────────────────────────────────────────────────
 mkdir -p "$tmp/repo/scripts/lib" "$tmp/repo/server/rust" "$tmp/bin"
 cp scripts/ci-local.sh scripts/ci-select-lanes.sh "$tmp/repo/scripts/"
-cp scripts/lib/maven-private-repo.sh "$tmp/repo/scripts/lib/"
+cp scripts/lib/maven-private-repo.sh scripts/lib/java-shards.sh "$tmp/repo/scripts/lib/"
 cat > "$tmp/bin/cargo" <<'STUB'
 #!/usr/bin/env bash
 echo ran >> "$CLAIM_TEST_DIR/cargo-calls"
