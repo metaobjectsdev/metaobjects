@@ -6,7 +6,7 @@
 // parsing every address back to its place.
 
 import qs from "qs";
-import { buildFilterQs, screenFieldNames } from "../filter-qs.js";
+import { buildFilterQs } from "../filter-qs.js";
 
 /** A primitive record key segment (string or integer/numeric id). */
 export type KeyPrimitive = string | number;
@@ -227,6 +227,8 @@ export interface WebOpenOptions<P extends string = string> {
   readonly places?: readonly P[] | undefined;
   /** Explicit object-name to collection-segment overrides (for `@collectionName`). */
   readonly collections?: Readonly<Record<string, string>> | undefined;
+  /** Declared filter field names per place or object, so fields sharing a list-option name stay filters. */
+  readonly filterFields?: Readonly<Record<string, readonly string[]>> | undefined;
   /** Callback fired when opening a place whose presentation is `"panel"`. */
   readonly onPanel?: ((target: ResolvedPlace<P>) => void) | undefined;
 }
@@ -474,11 +476,14 @@ export function webOpen<
       : `${basePath}/${seg}/${groupSeg}`;
   };
 
-  const buildQuery = (values?: PlaceValues | undefined): string => {
+  const buildQuery = (place: P, values?: PlaceValues | undefined): string => {
     if (!values) return "";
     const parts: string[] = [];
     if (values.filter && Object.keys(values.filter).length > 0) {
-      const filterStr = buildFilterQs(values.filter, screenFieldNames(values.filter));
+      const parsed = parsePlaceName(place);
+      const declaredFields = options.filterFields?.[place]
+        ?? (parsed.object !== undefined ? options.filterFields?.[parsed.object] : undefined);
+      const filterStr = buildFilterQs(values.filter, declaredFields);
       if (filterStr) parts.push(filterStr);
     }
     const extra: Record<string, unknown> = {};
@@ -499,7 +504,7 @@ export function webOpen<
     values?: ValuesForPlace<T, ValuesMap> | undefined,
   ): string => {
     const pathname = buildPath(place, key);
-    const query = buildQuery(values as PlaceValues | undefined);
+    const query = buildQuery(place, values as PlaceValues | undefined);
     return query ? `${pathname}?${query}` : pathname;
   };
 

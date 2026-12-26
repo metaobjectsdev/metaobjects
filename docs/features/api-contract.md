@@ -586,15 +586,24 @@ wired (and in Rust's generated list routes), returning the filtered and sorted r
 CSV using the same writer, escaping, formula-injection guard, `maxRows` cap and refusals as
 report export above:
 
-- **Formats:** `csv` only. Any other value (`json`, `xml`, `xlsx`, empty, `CSV`) answers
-  `400 { "error": "invalid_format", "expected": ["csv"] }`.
+- **Formats:** `csv` (attachment download) and `json` (answers the normal list response). Any other
+  value (`xml`, `xlsx`, empty, `CSV`) answers
+  `400 { "error": "invalid_format", "expected": ["csv", "json"] }`.
 - **Refusals:** `withCount` truthy answers `400 export_with_count`; `withMore`, `withNext` or
   `after` answers `400 { "error": "export_with_paging", "param": "<param>" }`; more than `maxRows`
   rows (or an explicit `limit` above `maxRows`) answers `400 { "error": "export_too_large", "maxRows": N }`.
+  `limit=0` with `format=csv` answers `200` with the header line only.
+- **Scope:** When `report-export` is wired with a `filter`, only entities and projections covered
+  by that generator offer `format=csv` (an object outside the set refuses `format=csv` with
+  `invalid_format` and imports no export module). Tenant-scoped entities and projections are
+  excluded from list CSV export for now; tenant-scoped reports keep their existing codegen refusal.
 - **Columns:** When the entity or projection declares a `layout.dataGrid` with `@columns`, those
   columns are exported in order; otherwise every declared field is exported. Credentials
   (`@secret` or `view.password`) are never exported in either case. Each port keeps this column
   selection in one helper function so a later change can add view-group column lists in one place.
+- **Client filter fields:** In the TypeScript web client, a declared filter field that shares a
+  list-option name (`format`, `after`, `withMore`, `withNext`, `search`, `withCount`) stays a
+  filter field and that matching option is not offered through the typed filter object.
 - **Headers:** `Content-Type: text/csv; charset=utf-8` and
   `Content-Disposition: attachment; filename="<segment>.csv"`.
 

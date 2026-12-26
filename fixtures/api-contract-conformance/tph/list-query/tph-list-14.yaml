@@ -1,0 +1,93 @@
+name: tph-list-14
+description: >
+  The 1.4 list additions (withMore, withNext/after, format=csv) work on both a TPH base list
+  (/api/auths) and a TPH subtype list (/api/auths/bridge) in every port's generated lane.
+requests:
+  - id: r1
+    method: POST
+    path: /api/auths/bridge
+    body:
+      reference: "REF-BRIDGE-2"
+      quantity: 9
+    expect:
+      status: 201
+      body:
+        hasId: true
+  - id: r2
+    method: GET
+    path: /api/auths?sort=id:asc&limit=2&withMore=1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [1, 2]
+        more: true
+        absent: ["total", "next"]
+  - id: r3
+    method: GET
+    path: /api/auths?sort=id:asc&limit=2&withNext=1
+    capture:
+      next: base_p1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [1, 2]
+        nextIsString: true
+  - id: r4
+    method: GET
+    path: "/api/auths?sort=id:asc&limit=2&withNext=1&after={{base_p1}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsLength: 2
+        nextIsNull: true
+  - id: r5
+    method: GET
+    path: /api/auths/bridge?sort=id:asc&limit=1&withMore=1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [1]
+        more: true
+        absent: ["total", "next"]
+  - id: r6
+    method: GET
+    path: /api/auths/bridge?sort=id:asc&limit=1&withNext=1
+    capture:
+      next: sub_p1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [1]
+        nextIsString: true
+  - id: r7
+    method: GET
+    path: "/api/auths/bridge?sort=id:asc&limit=1&withNext=1&after={{sub_p1}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsLength: 1
+        nextIsNull: true
+  - id: r8
+    method: GET
+    path: /api/auths?format=csv&limit=0
+    expect:
+      status: 200
+      headers:
+        content-type: "text/csv; charset=utf-8"
+      body:
+        text: "id,type,reference,issuedCurrency,autoCreatedAt,autoUpdatedAt,quantity,couponAmount,approver\r\n"
+  - id: r9
+    method: GET
+    path: /api/auths/bridge?format=csv&limit=0
+    expect:
+      status: 200
+      headers:
+        content-type: "text/csv; charset=utf-8"
+      body:
+        text: "id,type,reference,issuedCurrency,autoCreatedAt,autoUpdatedAt,quantity\r\n"

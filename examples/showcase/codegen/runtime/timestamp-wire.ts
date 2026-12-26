@@ -34,9 +34,6 @@ import { columnsOf } from "./drizzle-fastify/util.js";
 // biome-ignore lint/suspicious/noExplicitAny: a Drizzle table or view, structurally typed
 type AnySource = any;
 
-/** The symbol drizzle-orm itself reads for a table's columns — a `Symbol.for` read is
- *  cross-copy-safe, so this works with two physical copies of drizzle-orm loaded. */
-
 /** pg-core's two timestamp column classes: `mode: "string"` and `mode: "date"`. */
 const TIMESTAMP_COLUMN_TYPES: ReadonlySet<string> = new Set(["PgTimestampString", "PgTimestamp"]);
 

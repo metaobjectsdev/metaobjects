@@ -268,6 +268,20 @@ describe("webOpen — places, addresses, filters, and presentation", () => {
     });
   });
 
+  test("webOpen preserves declared filter fields that share a list-option name", () => {
+    const open = webOpen<AppPlace>({
+      address: memoryAddress("/"),
+      filterFields: { WorkOrder: ["search", "withCount", "format"] },
+    });
+    const url = open.href("WorkOrder.list", undefined, {
+      filter: { search: "exact", withCount: true, format: "pdf" },
+    });
+    const dec = decodeURIComponent(url);
+    expect(dec).toContain("filter[search]=exact");
+    expect(dec).toContain("filter[withCount]=true");
+    expect(dec).toContain("filter[format]=pdf");
+  });
+
   test("open pushes or replaces history and notifies onPanel when presentation is panel", () => {
     const address = memoryAddress("/");
     const panels: ResolvedPlace<AppPlace>[] = [];

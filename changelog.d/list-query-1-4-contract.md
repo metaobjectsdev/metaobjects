@@ -22,7 +22,12 @@
     `report-export`'s RFC 4180 writer, formula-injection guard, `maxRows` cap and refusals
     (`invalid_format`, `export_with_count`, `export_with_paging`, `export_too_large`). Rust's
     generated list routes include the CSV writer directly.
+  - **Breaking for Java, Kotlin, and Python list callers:** adopting the 1.3 list-query contract
+    means bare field query parameters (`?status=active`, previously ignored) now answer
+    `400 filter.bare_field` (send `?filter[status]=active` instead), and `like` patterns starting
+    with `%` (unless `@leadingWildcard: true` is declared) now answer
+    `400 filter.leading_wildcard_disallowed` (use `?search=` or remove the leading `%`).
   - The TypeScript web client (`@metaobjectsdev/runtime-web`, `@metaobjectsdev/tanstack`, and
     generated client hooks) exposes `sort` (single or multi-key), `withMore`, `withNext`, `after`,
-    `ListPageResponse`, and CSV export URL helpers. Generated-output change — regenerate to pick it
-    up; three-way merge preserves hand edits.
+    `ListPageResponse`, and the `format` parameter in the filter query builder. Generated-output
+    change — regenerate to pick it up; three-way merge preserves hand edits.

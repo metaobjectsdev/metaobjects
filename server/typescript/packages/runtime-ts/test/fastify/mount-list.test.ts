@@ -40,6 +40,14 @@ function fakeOm(): ObjectManager {
       const limit = opts.limit ?? rows.length;
       return rows.slice(offset, offset + limit);
     },
+    async findPage(
+      entity: string,
+      filter: unknown,
+      opts: { limit?: number; offset?: number; orderBy?: [string, "asc" | "desc"][] } = {},
+    ) {
+      const rows = await this.findMany(entity, filter, opts);
+      return { rows, exactValues: rows.map(() => []) };
+    },
     async count() {
       return SEED.length;
     },

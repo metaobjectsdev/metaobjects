@@ -51,19 +51,19 @@ function isTruthyListFlag(v: unknown): boolean {
  * as the option when the caller does not name its filter fields.
  */
 const LIST_OPTIONS = new Map<string, (value: unknown) => boolean>([
-  ["withCount", () => true],
+  ["withCount", (v) => v === true || v === false || v === 1 || v === 0 || v === "1" || v === "true" || v === "0" || v === "false"],
   ["withMore", (v) => v === true],
   ["withNext", (v) => v === true],
   ["after", (v) => typeof v === "string"],
-  ["search", () => true],
+  ["search", (v) => typeof v === "string"],
   ["format", (v) => v === "csv" || v === "json"],
 ]);
 /** The options sent as `=1`. */
 const LIST_FLAGS: ReadonlySet<string> = new Set(["withCount", "withMore", "withNext"]);
 
-/** The keys of a screen's filter map to read as fields: all but the options such a map may carry. */
+/** The keys of a screen's filter map to read as declared filter fields. */
 export function screenFieldNames(filter: Readonly<Record<string, unknown>>): string[] {
-  return Object.keys(filter).filter((k) => k !== "search" && k !== "withCount");
+  return Object.keys(filter);
 }
 
 /**

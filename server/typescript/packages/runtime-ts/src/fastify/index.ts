@@ -161,7 +161,7 @@ export function mountListRoute(opts: SingleVerbOptions): void {
 
       const withCount = isTruthyFlag(parsed["withCount"]);
       const capped = format !== undefined && opts.export !== undefined
-        ? parseExportPage(parsed, opts.export.maxRows)
+        ? parseExportPage(parsed, opts.export.maxRows, true)
         : undefined;
 
       const query: ListQuery = opts.filterAllowlist !== undefined

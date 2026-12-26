@@ -11,7 +11,7 @@
 // generator; without one a mount has no `format` branch and `?format=` is ignored like any other
 // unknown query parameter. Accept headers are never consulted.
 
-import { FilterParseError, isTruthyFlag, ReportTooLargeError, parseReportPage, type ReportPage } from "./list-params.js";
+import { FilterParseError, isTruthyFlag, parsePageBound, ReportTooLargeError, parseReportPage, type ReportPage } from "./list-params.js";
 
 /** Every format the contract names, in the order `invalid_format.expected` lists them. */
 export const EXPORT_FORMATS = ["csv", "json", "xml"] as const;
@@ -124,7 +124,13 @@ export function exportTooLargeError(maxRows: number): ReportExportError {
  * a `limit` above `maxRows` is `export_too_large`. A bad bound is the list route's own
  * `pagination.invalid_value`. The export cap replaces the list route's `report_too_large`.
  */
-export function parseExportPage(query: Record<string, unknown>, maxRows: number): ReportPage {
+export function parseExportPage(query: Record<string, unknown>, maxRows: number, allowZero = false): ReportPage {
+  if (allowZero) {
+    const limit = parsePageBound(query, "limit");
+    if (limit !== undefined && limit > maxRows) throw exportTooLargeError(maxRows);
+    const offset = parsePageBound(query, "offset") ?? 0;
+    return { limit: limit ?? maxRows + 1, offset, unbounded: limit === undefined };
+  }
   try {
     return parseReportPage(query, maxRows);
   } catch (e) {

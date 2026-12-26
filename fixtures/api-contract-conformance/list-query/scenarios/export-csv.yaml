@@ -30,6 +30,15 @@ requests:
       status: 200
       body:
         text: "id,name,sku,category,stock,notes,priority\r\n1,'=SUM(1+1),SKU-001,part,1,\"say \"\"hi\"\", ok\",low\r\n"
+  - id: r3b
+    method: GET
+    path: "/api/parts?format=csv&limit=0"
+    expect:
+      status: 200
+      headers:
+        content-type: "text/csv; charset=utf-8"
+      body:
+        text: "id,name,sku,category,stock,notes,priority\r\n"
   - id: r4
     method: GET
     path: "/api/parts?format=json&limit=3"

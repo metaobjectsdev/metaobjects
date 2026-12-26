@@ -62,3 +62,11 @@ requests:
       body:
         error: "pagination.invalid_value"
         param: "limit"
+  - id: r8
+    method: GET
+    path: "/api/parts?sort=stock:desc&limit=2&after=WzEsInN0b2NrOmRlc2MsaWQ6YXNjIixbIm5vdC1hbi1pbnQiLDFdXQ"
+    expect:
+      status: 400
+      body:
+        error: "pagination.invalid_value"
+        param: "after"
