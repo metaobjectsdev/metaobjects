@@ -27,7 +27,7 @@ public static class ReportExportHttp
     /// <summary>The formats a report route wires, in the order the <c>invalid_format</c> envelope lists them.</summary>
     public static readonly IReadOnlyList<string> Formats = ["csv", "json", "xml"];
 
-    /// <summary>The formats an entity or projection list route wires: CSV only.</summary>
+    /// <summary>The formats an entity or projection list route wires: CSV, and the plain JSON list.</summary>
     public static readonly IReadOnlyList<string> EntityFormats = ["csv", "json"];
 
     /// <summary>The formats of a list no export covers: <c>json</c> is the list itself.</summary>

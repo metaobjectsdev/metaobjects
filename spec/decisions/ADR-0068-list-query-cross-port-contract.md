@@ -85,7 +85,7 @@ unchanged (apart from deterministic tie-breaking by primary identity):
 4. **Entity and projection CSV export (`format=csv`).** When `report-export` is wired (and in
    Rust's generated list routes), entity and projection lists answer `?format=csv` with the
    filtered and sorted rows, reusing `report-export`'s RFC 4180 CSV writer, formula-injection
-   guard, `maxRows` cap and refusals (`invalid_format` with `expected: ["csv"]`,
+   guard, `maxRows` cap and refusals (`invalid_format` with `expected: ["csv", "json"]`,
    `export_with_count`, `export_too_large`, and `export_with_paging` with `param` for
    `withMore` / `withNext` / `after`). Columns come from `layout.dataGrid @columns` when present,
    else all declared fields, never a credential (`@secret` or `view.password`), computed in one
