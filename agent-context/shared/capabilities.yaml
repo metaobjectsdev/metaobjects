@@ -1092,7 +1092,7 @@ rows:
     requirements: [webClient]
     section: client
     types: [view.base]
-    generators: [form, hooks, grid, grid-hook]
+    generators: [form, hooks, grid, grid-hook, record, screens-model]
     aliases: [UI codegen]
     hunt: |-
       **Forms, grids and hooks** — hunt hand-written form components, TanStack Query hooks and

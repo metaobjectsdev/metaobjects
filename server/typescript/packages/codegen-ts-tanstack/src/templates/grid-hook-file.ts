@@ -10,7 +10,7 @@
 
 import { str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject, MetaLayout, MetaRoot } from "@metaobjectsdev/metadata";
-import { LAYOUT_SUBTYPE_DATA_GRID, apiPaginationOf, DEFAULT_MAX_PAGE_LIMIT } from "@metaobjectsdev/metadata";
+import { GROUP_NAME_LIST, LAYOUT_SUBTYPE_DATA_GRID, apiPaginationOf, DEFAULT_MAX_PAGE_LIMIT, groupViews } from "@metaobjectsdev/metadata";
 import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
 
 import {
@@ -19,6 +19,7 @@ import {
   entityModuleSpecifier,
   siblingSpecifier,
   effectivePackage,
+  assertNoProjectionWriteGroup,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   resolveGridDefaultSort,
@@ -35,25 +36,45 @@ function metaModuleOf(entity: MetaObject, ctx: RenderContext): string {
 }
 
 interface GridSpec {
-  name: string;           // e.g. "default", "activeOnly"
+  name: string;           // e.g. "default", "activeOnly", "list"
   pageSize: number;
   hasFilterPreset: boolean;
   // Resolved through the SAME call the grid const uses, so the hook's initial
   // sorting and the const's `defaultSort` cannot disagree about one declaration.
   defaultSort?: GridDefaultSort | undefined;
+  /** True when the grid's columns come from a `group.views` with dotted entry IDs (`id.link`). */
+  hasDottedColumns?: boolean;
+}
+
+function groupHasDottedEntries(entity: MetaObject, groupName: string): boolean {
+  return groupViews(entity, groupName).some((e) => e.field !== undefined && e.text !== e.field.name);
 }
 
 function extractGrids(entity: MetaObject, root: MetaRoot): GridSpec[] {
   const maxLimit = apiPaginationOf(root)?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
+  const listGroup = entity.group(GROUP_NAME_LIST);
   const out: GridSpec[] = [];
   for (const l of entity.layouts() as MetaLayout[]) {
     if (l.subType !== LAYOUT_SUBTYPE_DATA_GRID) continue;
+    const gridName = l.name || "default";
+    const matchingGroup = entity.group(gridName) ?? listGroup;
+    const hasDottedColumns = matchingGroup !== undefined && groupHasDottedEntries(entity, matchingGroup.name);
     out.push({
-      name: l.name || "default",
+      name: gridName,
       pageSize: Math.min(l.pageSize ?? 25, maxLimit),
       hasFilterPreset: l.filter !== undefined,
       // A @defaultSortField naming a credential resolves to no initial sort, as in the grid const.
       defaultSort: resolveGridDefaultSort(entity, l, root),
+      ...(hasDottedColumns ? { hasDottedColumns: true } : {}),
+    });
+  }
+  if (out.length === 0 && listGroup !== undefined) {
+    out.push({
+      name: GROUP_NAME_LIST,
+      pageSize: Math.min(25, maxLimit),
+      hasFilterPreset: false,
+      defaultSort: undefined,
+      ...(groupHasDottedEntries(entity, GROUP_NAME_LIST) ? { hasDottedColumns: true } : {}),
     });
   }
   return out;
@@ -63,16 +84,18 @@ function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** The grid hooks module for `entity`, or "" when it declares no dataGrid. */
+/** The grid hooks module for `entity`, or "" when it declares no dataGrid or list group. */
 export function renderGridHookFile(entity: MetaObject, ctx: RenderContext): string {
+  assertNoProjectionWriteGroup(entity);
   if (extractGrids(entity, ctx.loadedRoot).length === 0) return "";
   const w = new TsWriter();
   writeGridHookFile(w, entity, ctx);
   return w.toString();
 }
 
-/** Write one use<Entity><Grid>Grid() hook per dataGrid layout of `entity` into `w`. */
+/** Write one use<Entity><Grid>Grid() hook per dataGrid layout (or list group) of `entity` into `w`. */
 export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
+  assertNoProjectionWriteGroup(entity);
   const entityName = entity.name;
   const lcEntity   = entityName.charAt(0).toLowerCase() + entityName.slice(1);
   const grids      = extractGrids(entity, ctx.loadedRoot);
@@ -118,9 +141,16 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
       w.blank();
       w.open(`const qs = ${w.use("useMemo", "react")}(() => {`);
       w.line(`const filterObj: Record<string, unknown> = ${preset !== undefined ? `{ ...${preset} }` : "{}"};`);
-      w.block("for (const f of columnFilters) {", () => w.line("filterObj[f.id] = f.value as unknown;"));
-      w.line("const sortEntry = sorting[0];");
-      w.line('const sort = sortEntry ? `${sortEntry.id}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
+      if (grid.hasDottedColumns) {
+        w.block("for (const f of columnFilters) {", () => w.line('filterObj[f.id.split(".")[0] ?? f.id] = f.value as unknown;'));
+        w.line("const sortEntry = sorting[0];");
+        w.line('const sortField = sortEntry ? (sortEntry.id.split(".")[0] ?? sortEntry.id) : undefined;');
+        w.line('const sort = sortEntry && sortField ? `${sortField}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
+      } else {
+        w.block("for (const f of columnFilters) {", () => w.line("filterObj[f.id] = f.value as unknown;"));
+        w.line("const sortEntry = sorting[0];");
+        w.line('const sort = sortEntry ? `${sortEntry.id}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
+      }
       w.block(`return ${w.use("buildFilterQs", "@metaobjectsdev/runtime-web")}({`, () => {
         w.line("...filterObj,");
         w.line("...(sort !== undefined ? { sort } : {}),");

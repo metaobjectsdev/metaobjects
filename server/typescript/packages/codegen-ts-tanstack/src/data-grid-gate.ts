@@ -1,11 +1,21 @@
 import type { MetaObject } from "@metaobjectsdev/metadata";
-import { LAYOUT_SUBTYPE_DATA_GRID } from "@metaobjectsdev/metadata";
+import { GROUP_NAME_LIST, LAYOUT_SUBTYPE_DATA_GRID } from "@metaobjectsdev/metadata";
 import type { GenContext } from "@metaobjectsdev/codegen-ts";
 
 /** True when the entity declares (or inherits) at least one `layout.dataGrid`. */
 export function hasDataGridLayout(entity: MetaObject): boolean {
   // layouts() is effective — own + inherited layouts (from extends:/super:).
   return entity.layouts().some((l) => l.subType === LAYOUT_SUBTYPE_DATA_GRID);
+}
+
+/** True when the entity declares (or inherits) a `group.views` named `list`. */
+export function hasListGroup(entity: MetaObject): boolean {
+  return entity.group(GROUP_NAME_LIST) !== undefined;
+}
+
+/** True when the entity declares (or inherits) a `layout.dataGrid` or a `list` view group. */
+export function hasGridSurface(entity: MetaObject): boolean {
+  return hasDataGridLayout(entity) || hasListGroup(entity);
 }
 
 /**
@@ -43,7 +53,7 @@ export function warnMissingDataGridLayout(
 ): void {
   const candidates = ctx.entities.filter((e) => (ctx.selected?.(e) ?? true) && passesOtherGates(e));
   if (candidates.length === 0) return;
-  if (ctx.entities.some((e) => passesOtherGates(e) && hasDataGridLayout(e))) return;   // the model uses grids — say nothing
+  if (ctx.entities.some((e) => passesOtherGates(e) && hasGridSurface(e))) return;   // the model uses grids — say nothing
   ctx.warn(
     `no ${artifact} emitted for ${candidates.map((e) => e.name).join(", ")} — grid ` +
       `artifacts are opt-in per entity via a \`layout.dataGrid\` child, and no object in ` +

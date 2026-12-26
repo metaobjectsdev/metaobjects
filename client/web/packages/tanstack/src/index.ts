@@ -18,7 +18,12 @@ export {
   useCellRenderers,
   type CellRendererProviderProps,
 } from "./cell-renderer-provider.js";
-export { EntityGrid, type EntityGridProps, type EntityGridState } from "./entity-grid.js";
+export {
+  EntityGrid,
+  useOptionalScreens,
+  type EntityGridProps,
+  type EntityGridState,
+} from "./entity-grid.js";
 export { defaultDataGrid, type DataGridProps } from "./ui-data-grid.js";
 export { buildFilterQs } from "@metaobjectsdev/runtime-web";
 export type {

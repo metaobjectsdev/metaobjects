@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -9,8 +9,24 @@ import {
   type ColumnFiltersState,
   type OnChangeFn,
 } from "@tanstack/react-table";
-import type { GridConfig } from "@metaobjectsdev/runtime-web";
+import {
+  formatFieldValue,
+  resolveDraw,
+  sharedScreensContext,
+  type DrawRenderer,
+  type GridConfig,
+  type ScreenDraw,
+  type ScreenModelSpec,
+  type ScreensConfig,
+} from "@metaobjectsdev/runtime-web";
 import { useCellRenderers } from "./cell-renderer-provider.js";
+
+const ScreensContext = sharedScreensContext(() => createContext<ScreensConfig<any> | null>(null));
+
+/** Read the nearest `ScreensProvider` value, or `undefined` when none is mounted. */
+export function useOptionalScreens<M extends ScreenModelSpec = ScreenModelSpec>(): ScreensConfig<M> | undefined {
+  return (useContext(ScreensContext) ?? undefined) as ScreensConfig<M> | undefined;
+}
 
 export interface EntityGridState {
   sorting: SortingState;
@@ -39,6 +55,10 @@ export interface EntityGridProps<T> {
   emptyState?: ReactNode;
   onRowClick?: ((row: T) => void) | undefined;
   actions?:    ((row: T) => ReactNode) | undefined;
+  /** Per-column cell overrides keyed by the column's entry text (`col.id`, e.g. `"id"`, `"id.link"`). Wins over `draw` and `CellRendererProvider`. */
+  cells?:      Partial<Record<string, (row: T, value: unknown) => ReactNode>> | undefined;
+  /** App-wide value drawings (`defineScreens({ draw })`), overriding default cell renderers. */
+  draw?:       ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
   className?:           string;
   headerClassName?:     string;
   rowClassName?:        string;
@@ -64,13 +84,51 @@ export function EntityGrid<T extends object>(
   props: EntityGridProps<T>,
 ): ReactNode {
   const renderers = useCellRenderers();
+  const screensCtx = useContext(ScreensContext);
+  const draw = props.draw ?? (screensCtx?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
 
   const columns = useMemo<ColumnDef<T>[]>(() => {
     const base: ColumnDef<T>[] = props.columns.map((col): ColumnDef<T> => {
+      const colKey =
+        col.id ??
+        (typeof (col as { accessorKey?: unknown }).accessorKey === "string"
+          ? (col as { accessorKey: string }).accessorKey
+          : undefined);
+      const cellOverride = colKey !== undefined ? props.cells?.[colKey] : undefined;
+      if (cellOverride !== undefined) {
+        return {
+          ...col,
+          cell: (ctx) => cellOverride(ctx.row.original, ctx.getValue()),
+        } as ColumnDef<T>;
+      }
       if (col.cell) return col;
       const viewKey = (col.meta as { view?: string } | undefined)?.view;
+      const drawFn = resolveDraw(draw, viewKey, "grid");
+      if (drawFn !== undefined) {
+        return {
+          ...col,
+          cell: (ctx) =>
+            drawFn(ctx.getValue(), {
+              surface: "grid",
+              field: colKey,
+              view: viewKey,
+              record: ctx.row.original as Readonly<Record<string, unknown>>,
+            }),
+        } as ColumnDef<T>;
+      }
       const renderer = viewKey ? renderers[viewKey] : undefined;
-      if (!renderer) return col;
+      if (!renderer) {
+        if (!viewKey) return col;
+        // App-owned view with no `draw` entry and no custom cell renderer: fall back to
+        // the value as text (JSON-serialized for value objects/arrays so React never throws).
+        return {
+          ...col,
+          cell: (ctx) => {
+            const formatted = formatFieldValue(viewKey, ctx.getValue());
+            return formatted.text;
+          },
+        } as ColumnDef<T>;
+      }
       return { ...col, cell: renderer } as ColumnDef<T>;
     });
     if (props.actions) {
@@ -81,7 +139,7 @@ export function EntityGrid<T extends object>(
       });
     }
     return base;
-  }, [props.columns, props.actions, renderers]);
+  }, [props.columns, props.actions, props.cells, renderers, draw]);
 
   // A generated grid hook returns 0 until the first response, so a 0 while loading is no total.
   const total = props.isLoading && props.rowCount === 0 ? undefined : props.rowCount;

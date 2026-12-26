@@ -1,0 +1,981 @@
+// End-to-end behavioural, rendering, and strict-compile tests for view groups on
+// generated TypeScript screens (constants, forms, records, list columns, grid hooks,
+// hooks keyed by entry text, inheritance on extended objects, and projection refusals).
+
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import ts from "typescript";
+import { CodegenError, defineConfig, runGen, type Generator } from "@metaobjectsdev/codegen-ts";
+import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
+import {
+  InMemoryStringSource,
+  MetaDataLoader,
+  MetaView,
+  TYPE_VIEW,
+  TypeId,
+  composeRegistry,
+  coreProviders,
+  type MetaDataTypeProvider,
+} from "@metaobjectsdev/metadata";
+import { recordAdmin, tanstackGrid, tanstackGridHook, tanstackQuery } from "../src/index.js";
+
+setDefaultTimeout(60_000);
+
+const REPO = resolve(import.meta.dir, "../../../../..");
+const PACKAGES = resolve(import.meta.dir, "..", "..");
+const CLIENT = resolve(REPO, "client", "web", "packages");
+
+const { formFile, recordFile, screensModelFile } = (await import(
+  join(PACKAGES, "codegen-ts-react", "src", "index.ts"),
+)) as {
+  formFile: (opts?: { filter?: (e: any) => boolean; componentMap?: string; screens?: string | boolean }) => Generator;
+  recordFile: (opts?: { filter?: (e: any) => boolean; componentMap?: string; screens?: string }) => Generator;
+  screensModelFile: (opts?: { filter?: (e: any) => boolean }) => Generator;
+};
+
+const REACT_PKG = join(CLIENT, "react");
+const TANSTACK_PKG = join(CLIENT, "tanstack");
+const fromReact = createRequire(join(REACT_PKG, "package.json"));
+const fromTanstack = createRequire(join(TANSTACK_PKG, "package.json"));
+const fromCodegen = createRequire(join(PACKAGES, "codegen-ts", "package.json"));
+
+await import(join(REACT_PKG, "test/setup.ts"));
+const reactRuntime = await import(join(REACT_PKG, "src/index.ts"));
+const tanstackRuntime = await import(join(TANSTACK_PKG, "src/index.ts"));
+const runtimeWeb = await import(join(CLIENT, "runtime-web", "src", "index.ts"));
+const React = fromReact("react");
+const { cleanup, fireEvent, render, waitFor } = fromReact("@testing-library/react");
+const { QueryClient, QueryClientProvider } = fromTanstack("@tanstack/react-query");
+
+const g = globalThis as Record<string, unknown>;
+const win = g.window as Record<string, unknown> | undefined;
+for (const name of ["HTMLElement", "Element", "Node", "FileList", "File", "Blob"]) {
+  if (g[name] === undefined && win !== undefined) g[name] = win[name];
+}
+
+const dirs: string[] = [];
+afterEach(() => {
+  cleanup();
+  while (dirs.length > 0) {
+    rmSync(dirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+function scratchDir(prefix: string): string {
+  const base = process.env.DEV_SCRATCH && process.env.DEV_SCRATCH !== "" ? process.env.DEV_SCRATCH : tmpdir();
+  const dir = mkdtempSync(join(base, prefix));
+  dirs.push(dir);
+  return dir;
+}
+
+const badgeProvider: MetaDataTypeProvider = {
+  id: "test-badge-views",
+  dependencies: ["metaobjects-core-types"],
+  description: "Test app-owned badge view.",
+  registerTypes(registry) {
+    registry.register({
+      typeId: new TypeId(TYPE_VIEW, "badge"),
+      description: "App-owned status badge view.",
+      factory: (typeId, name) => new MetaView(typeId, name),
+      childRules: [],
+      attributes: [],
+    });
+  },
+};
+
+const COMPILER_OPTIONS: ts.CompilerOptions = {
+  strict: true,
+  exactOptionalPropertyTypes: true,
+  noUncheckedIndexedAccess: true,
+  verbatimModuleSyntax: true,
+  isolatedModules: true,
+  jsx: ts.JsxEmit.ReactJSX,
+  target: ts.ScriptTarget.ES2022,
+  module: ts.ModuleKind.ESNext,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+  lib: ["lib.es2023.d.ts", "lib.dom.d.ts"],
+  types: [],
+  skipLibCheck: true,
+  noEmit: true,
+  paths: {
+    "@metaobjectsdev/runtime-web": [join(CLIENT, "runtime-web", "src", "index.ts")],
+    "@metaobjectsdev/runtime-ts": [join(PACKAGES, "runtime-ts", "src", "index.ts")],
+    "@metaobjectsdev/runtime-ts/*": [join(PACKAGES, "runtime-ts", "src", "*")],
+    "@metaobjectsdev/react": [join(CLIENT, "react", "src", "index.ts")],
+    "@metaobjectsdev/react/*": [join(CLIENT, "react", "src", "*")],
+    "@metaobjectsdev/tanstack": [join(CLIENT, "tanstack", "src", "index.ts")],
+    "react": [join(CLIENT, "react", "node_modules", "@types", "react")],
+    "react/*": [join(CLIENT, "react", "node_modules", "@types", "react", "*")],
+    "react-hook-form": [join(CLIENT, "react", "node_modules", "react-hook-form")],
+    "@hookform/resolvers/*": [join(CLIENT, "react", "node_modules", "@hookform/resolvers", "*")],
+    "zod": [join(CLIENT, "react", "node_modules", "zod")],
+    "zod/*": [join(CLIENT, "react", "node_modules", "zod", "*")],
+    "@tanstack/react-query": [join(CLIENT, "tanstack", "node_modules", "@tanstack/react-query")],
+    "@tanstack/react-table": [join(CLIENT, "tanstack", "node_modules", "@tanstack/react-table")],
+    "drizzle-orm": [join(PACKAGES, "codegen-ts", "node_modules", "drizzle-orm")],
+    "drizzle-orm/*": [join(PACKAGES, "codegen-ts", "node_modules", "drizzle-orm", "*")],
+  },
+};
+
+function compile(dir: string, files: string[]): string[] {
+  const program = ts.createProgram(files.map((f) => join(dir, f)), COMPILER_OPTIONS);
+  return ts.getPreEmitDiagnostics(program).map((d) => {
+    const where = d.file !== undefined && d.start !== undefined
+      ? `${d.file.fileName.replace(`${dir}/`, "")}:${d.file.getLineAndCharacterOfPosition(d.start).line + 1}`
+      : "(global)";
+    return `${where} TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
+  });
+}
+
+function makeModuleEvaluator(outDir: string, screensModule?: Record<string, unknown>) {
+  const cache = new Map<string, Record<string, unknown>>();
+  const load = (name: string): Record<string, unknown> => {
+    const hit = cache.get(name);
+    if (hit !== undefined) return hit;
+    const exports: Record<string, unknown> = {};
+    cache.set(name, exports);
+    const read = (ext: string): string | undefined => {
+      try { return readFileSync(join(outDir, name + ext), "utf8"); } catch { return undefined; }
+    };
+    const src = read(".tsx") ?? read(".ts");
+    if (src === undefined) throw new Error(`Module not found in ${outDir}: ${name}`);
+    const js = ts.transpileModule(src, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText;
+    const req = (spec: string): unknown => {
+      if (spec === "../screens" && screensModule !== undefined) return screensModule;
+      if (spec === "../db") return { db: undefined };
+      if (spec.startsWith(".")) return load(basename(spec).replace(/\.[jt]sx?$/, ""));
+      if (spec === "@metaobjectsdev/runtime-web") return runtimeWeb;
+      if (spec === "@metaobjectsdev/react") return reactRuntime;
+      if (spec === "@metaobjectsdev/tanstack") return tanstackRuntime;
+      if (spec === "zod") return fromCodegen("zod");
+      if (spec.startsWith("drizzle-orm")) return fromCodegen(spec);
+      if (spec.startsWith("@tanstack/")) return fromTanstack(spec);
+      return fromReact(spec);
+    };
+    new Function("exports", "require", js)(exports, req);
+    return exports;
+  };
+  return load;
+}
+
+type Json = Record<string, unknown>;
+
+async function loadModel(children: Json[]) {
+  const registry = composeRegistry([...coreProviders, badgeProvider], { validate: true });
+  const { root, errors } = await new MetaDataLoader({ strict: true, registry }).load([
+    new InMemoryStringSource(JSON.stringify({ "metadata.root": { package: "shop", children } })),
+  ]);
+  expect(errors.map((e) => `${e.code ?? ""}: ${e.message}`)).toEqual([]);
+  return root;
+}
+
+const SHOP_MODEL: Json[] = [
+  {
+    "object.entity": {
+      name: "Tracked",
+      abstract: true,
+      children: [
+        {
+          "field.long": {
+            name: "id",
+            "@sortable": true,
+            children: [
+              { "view.text": { name: "plain", "@title": "ID" } },
+              { "view.hotlink": { name: "link", "@title": "Open" } },
+            ],
+          },
+        },
+        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+        { "field.timestamp": { name: "createdAt", "@autoSet": "onCreate" } },
+        { "field.timestamp": { name: "updatedAt", "@autoSet": "onUpdate" } },
+        { "group.views": { name: "stamps", "@title": "Timestamps", "@views": ["createdAt", "updatedAt"] } },
+      ],
+    },
+  },
+  {
+    "object.entity": {
+      name: "Customer",
+      children: [
+        { "source.rdb": { "@table": "customers" } },
+        { "field.long": { name: "id" } },
+        { "field.string": { name: "name", "@required": true } },
+        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+      ],
+    },
+  },
+  {
+    "object.entity": {
+      name: "Order",
+      extends: "Tracked",
+      children: [
+        { "source.rdb": { "@table": "orders" } },
+        { "identity.primary": { name: "pk", extends: "Tracked.pk", "@fields": ["id"] } },
+        { "field.long": { name: "customerId", "@required": true } },
+        { "field.string": { name: "orderNumber", "@required": true, "@sortable": true, "@mutability": "writeOnce" } },
+        {
+          "field.string": {
+            name: "email",
+            children: [
+              { "view.text": { name: "plain", "@title": "Raw Email" } },
+              {
+                "view.text": {
+                  name: "entry",
+                  "@title": "Contact Email",
+                  children: [
+                    { "validator.required": { name: "reqEmail" } },
+                    { "validator.regex": { name: "looksLikeEmail", "@pattern": "^[^@ ]+@[^@ ]+$" } },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+        {
+          "field.enum": {
+            name: "status",
+            "@values": ["pending", "shipped", "cancelled"],
+            children: [{ "view.badge": {} }],
+          },
+        },
+        { "field.string": { name: "notes" } },
+        { "relationship.association": { name: "customer", "@objectRef": "Customer", "@cardinality": "one" } },
+        { "identity.reference": { name: "fkCustomer", "@fields": ["customerId"], "@references": "Customer" } },
+        // layout.dataGrid @columns says only [orderNumber]; written `list` group MUST win.
+        {
+          "layout.dataGrid": {
+            name: "default",
+            "@columns": ["orderNumber"],
+            "@pageSize": 10,
+            "@filterable": true,
+          },
+        },
+        {
+          "group.views": {
+            name: "list",
+            "@title": "Orders",
+            "@description": "Shows id twice: as text and as a link.",
+            "@views": ["id", "id.link", "orderNumber", "email.entry", "status"],
+          },
+        },
+        {
+          "group.views": {
+            name: "view",
+            "@views": ["orderNumber", "id", "id.link", "status", "email.entry"],
+          },
+        },
+        {
+          "group.views": {
+            name: "create",
+            "@views": ["id", "createdAt", "email.plain", "orderNumber", "customerId"],
+          },
+        },
+        {
+          "group.views": {
+            name: "update",
+            "@views": ["id", "id.link", "email.entry", "email.plain", "orderNumber", "createdAt"],
+          },
+        },
+      ],
+    },
+  },
+  {
+    "object.entity": {
+      name: "OrderExtended",
+      extends: "Order",
+      children: [
+        { "source.rdb": { "@role": "primary", "@table": "orders" } },
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_extended" } },
+        {
+          "field.string": {
+            name: "customerName",
+            "@title": "Customer",
+            children: [
+              { "origin.passthrough": { "@from": "Customer.name", "@via": "OrderExtended.customer" } },
+            ],
+          },
+        },
+        // Replaces `list` to include joined `customerName`, inherits `stamps`, `view`, `create`, `update`.
+        {
+          "group.views": {
+            name: "list",
+            "@views": ["id", "id.link", "customerName", "orderNumber"],
+          },
+        },
+      ],
+    },
+  },
+  {
+    "object.projection": {
+      name: "OrderSummary",
+      children: [
+        { "source.rdb": { "@kind": "view", "@view": "v_order_summary" } },
+        {
+          "field.long": {
+            name: "id",
+            extends: "Order.id",
+            children: [{ "origin.passthrough": { "@from": "Order.id" } }],
+          },
+        },
+        {
+          "field.string": {
+            name: "orderNumber",
+            children: [{ "origin.passthrough": { "@from": "Order.orderNumber" } }],
+          },
+        },
+        { "identity.primary": { name: "pk", extends: "Order.pk", "@fields": ["id"] } },
+        { "group.views": { name: "list", "@views": ["id", "id.link", "orderNumber"] } },
+        { "group.views": { name: "view", "@views": ["orderNumber", "id.link"] } },
+      ],
+    },
+  },
+];
+
+describe("view groups on TypeScript screens", () => {
+  test("constants expose typed ordered group entries keyed by entry text, including inherited groups", async () => {
+    const outDir = scratchDir("groups-constants-");
+    const root = await loadModel(SHOP_MODEL);
+    await runGen({
+      config: defineConfig({
+        outDir,
+        extStyle: "none",
+        dbImport: "../db",
+        dialect: "postgres",
+        outputLayout: "flat",
+        generators: [entityFile(), tanstackQuery()],
+      }),
+      metadata: root,
+    });
+
+    const load = makeModuleEvaluator(outDir);
+    const Order = load("Order").Order as any;
+    expect(Order.$groups.list.name).toBe("list");
+    expect(Order.$groups.list.title).toBe("Orders");
+    expect(Order.$groups.list.description).toBe("Shows id twice: as text and as a link.");
+    expect(Order.$groups.list.order).toEqual(["id", "id.link", "orderNumber", "email.entry", "status"]);
+    expect(Order.$groups.list.entries.id).toMatchObject({
+      key: "id",
+      field: "id",
+      view: "text",
+      viewName: "plain",
+      label: "ID",
+    });
+    expect(Order.$groups.list.entries["id.link"]).toMatchObject({
+      key: "id.link",
+      field: "id",
+      view: "hotlink",
+      viewName: "link",
+      label: "Open",
+    });
+    expect(Order.$groups.update.entries["email.entry"].rules.pattern.value).toBeInstanceOf(RegExp);
+    expect(Order.$groups.stamps.order).toEqual(["createdAt", "updatedAt"]);
+
+    // Extended object inherits `stamps`, `view`, `create`, `update` and overrides `list`.
+    const OrderExtended = load("OrderExtended").OrderExtended as any;
+    expect(OrderExtended.$groups.stamps.order).toEqual(["createdAt", "updatedAt"]);
+    expect(OrderExtended.$groups.view.order).toEqual(["orderNumber", "id", "id.link", "status", "email.entry"]);
+    expect(OrderExtended.$groups.create.order).toEqual(["id", "createdAt", "email.plain", "orderNumber", "customerId"]);
+    expect(OrderExtended.$groups.list.order).toEqual(["id", "id.link", "customerName", "orderNumber"]);
+
+    // Projection exposes its read groups too.
+    const OrderSummary = load("OrderSummary").OrderSummary as any;
+    expect(OrderSummary.$groups.list.order).toEqual(["id", "id.link", "orderNumber"]);
+    expect(OrderSummary.$groups.view.order).toEqual(["orderNumber", "id.link"]);
+
+    // Plain object without groups has NO `$groups` property at all.
+    const Customer = load("Customer").Customer as any;
+    expect("$groups" in Customer).toBe(false);
+    expect(readFileSync(join(outDir, "Customer.ts"), "utf8")).not.toContain("$groups");
+  });
+
+  test("list columns draw one field twice (`id`, `id.link`), win over @columns, support `cells` hook and sorting on both columns", async () => {
+    const outDir = scratchDir("groups-list-");
+    const root = await loadModel(SHOP_MODEL);
+    await runGen({
+      config: defineConfig({
+        outDir,
+        extStyle: "none",
+        dbImport: "../db",
+        dialect: "postgres",
+        outputLayout: "flat",
+        generators: [
+          entityFile(),
+          tanstackGrid(),
+          tanstackGridHook(),
+        ],
+      }),
+      metadata: root,
+    });
+
+    const load = makeModuleEvaluator(outDir);
+    const { orderDefaultColumns, orderDefaultGrid } = load("Order.columns") as any;
+    // Written `list` group wins over `layout.dataGrid @columns: ["orderNumber"]`, while keeping pageSize: 10.
+    expect(orderDefaultGrid.pageSize).toBe(10);
+    expect(orderDefaultColumns.map((c: any) => ({
+      id: c.id,
+      accessorKey: c.accessorKey,
+      header: c.header,
+      view: c.meta.view,
+      sortable: c.meta.sortable,
+    }))).toEqual([
+      { id: "id", accessorKey: "id", header: "ID", view: "text", sortable: true },
+      { id: "id.link", accessorKey: "id", header: "Open", view: "hotlink", sortable: true },
+      { id: "orderNumber", accessorKey: "orderNumber", header: "Order Number", view: "text", sortable: true },
+      { id: "email.entry", accessorKey: "email", header: "Contact Email", view: "text", sortable: false },
+      { id: "status", accessorKey: "status", header: "Status", view: "badge", sortable: false },
+    ]);
+
+    // Projection `OrderSummary` has NO `layout.dataGrid` — its written `list` group still emits columns + hook!
+    const { orderSummaryListColumns } = load("OrderSummary.columns") as any;
+    expect(orderSummaryListColumns.map((c: any) => [c.id, c.accessorKey, c.meta.view])).toEqual([
+      ["id", "id", "text"],
+      ["id.link", "id", "hotlink"],
+      ["orderNumber", "orderNumber", "text"],
+    ]);
+
+    // Render EntityGrid with `useOrderDefaultGrid` + `draw` + `cells` keyed by entry text.
+    const { useOrderDefaultGrid } = load("Order.grid") as any;
+    const requestedPaths: string[] = [];
+    const fetcher = async <T,>(path: string): Promise<T> => {
+      requestedPaths.push(path);
+      return {
+        rows: [
+          {
+            id: 42,
+            customerId: 7,
+            orderNumber: "ORD-042",
+            email: "alice@example.com",
+            status: "shipped",
+            notes: null,
+            createdAt: "2026-12-20T00:00:00Z",
+            updatedAt: "2026-12-21T00:00:00Z",
+          },
+        ],
+        total: 1,
+      } as T;
+    };
+
+    const draw = {
+      hotlink: (v: unknown) => React.createElement("a", { href: `/orders/${v}`, "data-draw": "hotlink" }, `View #${v}`),
+      badge: (v: unknown) => React.createElement("span", { "data-draw": "badge" }, `[${v}]`),
+    };
+
+    function Harness({ useCellsHook }: { useCellsHook: boolean }) {
+      const grid = useOrderDefaultGrid();
+      return React.createElement(tanstackRuntime.EntityGrid, {
+        ...grid,
+        columns: orderDefaultColumns,
+        grid: orderDefaultGrid,
+        draw,
+        cells: useCellsHook
+          ? {
+              "id.link": (row: any) =>
+                React.createElement("button", { type: "button", "data-cell": "id.link" }, `Open ${row.orderNumber}`),
+            }
+          : undefined,
+      });
+    }
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container, rerender } = render(
+      React.createElement(
+        QueryClientProvider,
+        { client: qc },
+        React.createElement(
+          tanstackRuntime.EntityFetcherProvider,
+          { fetcher, baseUrl: "/api" },
+          React.createElement(Harness, { useCellsHook: false }),
+        ),
+      ),
+    );
+
+    await waitFor(() => {
+      expect(container.querySelectorAll("tbody tr").length).toBe(1);
+    });
+
+    // Headers match both columns of `id` in exact group order.
+    const headers = [...container.querySelectorAll("thead th")];
+    expect(headers.map((th: any) => th.textContent.trim())).toEqual([
+      "ID",
+      "Open",
+      "Order Number",
+      "Contact Email",
+      "Status",
+    ]);
+
+    // First column is plain text "42"; second column uses draw.hotlink ("View #42"); fifth uses draw.badge.
+    const cells = [...container.querySelectorAll("tbody td")];
+    expect(cells[0]!.textContent).toBe("42");
+    expect(cells[0]!.querySelector('[data-draw="hotlink"]')).toBeNull();
+    expect(cells[1]!.querySelector('[data-draw="hotlink"]')?.textContent).toBe("View #42");
+    expect(cells[4]!.querySelector('[data-draw="badge"]')?.textContent).toBe("[shipped]");
+
+    // Clicking the `id.link` header sorts by `id` on the wire (numeric column defaults to desc first) and marks `Open` sorted.
+    fireEvent.click(headers[1]!);
+    await waitFor(() => {
+      expect(requestedPaths.some((p) => p.includes("sort=id%3Adesc") || p.includes("sort=id:desc"))).toBe(true);
+    });
+    expect(headers[1]!.getAttribute("aria-sort")).toBe("descending");
+    expect(headers[0]!.getAttribute("aria-sort")).toBe("none");
+
+    // Clicking the `id` header also sorts by `id`.
+    fireEvent.click(headers[0]!);
+    await waitFor(() => {
+      expect(headers[0]!.getAttribute("aria-sort")).toBe("descending");
+    });
+
+    // `cells` hook keyed by `"id.link"` overrides ONLY `"id.link"`, leaving `"id"` untouched!
+    rerender(
+      React.createElement(
+        QueryClientProvider,
+        { client: qc },
+        React.createElement(
+          tanstackRuntime.EntityFetcherProvider,
+          { fetcher, baseUrl: "/api" },
+          React.createElement(Harness, { useCellsHook: true }),
+        ),
+      ),
+    );
+    const updatedCells = [...container.querySelectorAll("tbody td")];
+    expect(updatedCells[0]!.textContent).toBe("42");
+    expect(updatedCells[1]!.querySelector('[data-cell="id.link"]')?.textContent).toBe("Open ORD-042");
+  });
+
+  test("form draws create and update groups in order, applies takesInput + repeat-read-only, and runs view validators", async () => {
+    const outDir = scratchDir("groups-form-");
+    const root = await loadModel(SHOP_MODEL);
+    await runGen({
+      config: defineConfig({
+        outDir,
+        extStyle: "none",
+        dbImport: "../db",
+        dialect: "postgres",
+        outputLayout: "flat",
+        generators: [entityFile(), formFile()],
+      }),
+      metadata: root,
+    });
+
+    const load = makeModuleEvaluator(outDir);
+    const OrderForm = load("Order.form").OrderForm as any;
+
+    // --- CREATE MODE ---
+    // create group: [id, createdAt, email.plain, orderNumber, customerId]
+    // `id` and `createdAt` take no input -> left out of create!
+    // Remaining in exact group order: email.plain, orderNumber, customerId.
+    let created: Json | undefined;
+    const createView = render(
+      React.createElement(OrderForm, {
+        onSubmit: (values: Json) => { created = values; },
+      }),
+    );
+    const createEntries = [...createView.container.querySelectorAll(".metaobjects-field")].map(
+      (el: any) => el.getAttribute("data-entry"),
+    );
+    expect(createEntries).toEqual(["email.plain", "orderNumber", "customerId"]);
+    expect(createView.container.querySelector('[name="id"]')).toBeNull();
+    expect(createView.container.querySelector('[name="createdAt"]')).toBeNull();
+
+    // `email.plain` has NO regex validator, so non-email text passes create, while `orderNumber` (field @required) still holds.
+    fireEvent.input(createView.container.querySelector('[name="email"]')!, { target: { value: "not-an-email" } });
+    fireEvent.input(createView.container.querySelector('[name="orderNumber"]')!, { target: { value: "ORD-100" } });
+    fireEvent.input(createView.container.querySelector('[name="customerId"]')!, { target: { value: "7" } });
+    fireEvent.click(createView.container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      if (created === undefined) throw new Error("waiting for create submit");
+    });
+    expect(created).toMatchObject({
+      email: "not-an-email",
+      orderNumber: "ORD-100",
+      customerId: 7,
+    });
+    cleanup();
+
+    // --- UPDATE MODE ---
+    // update group: [id, id.link, email.entry, email.plain, orderNumber, createdAt]
+    // `id`, `id.link`, `orderNumber` (writeOnce), `createdAt` (@autoSet) -> read-only!
+    // `email.entry` -> FIRST entry of `email`, takes input, runs `entry`'s required + regex validators!
+    // `email.plain` -> LATER entry of `email`, read-only (no second input)!
+    let updated: Json | undefined;
+    const row = {
+      id: 42,
+      customerId: 7,
+      orderNumber: "ORD-042",
+      email: "bad-email",
+      status: "pending",
+      notes: "ignored-not-in-update-group",
+      createdAt: "2026-12-20T00:00:00Z",
+      updatedAt: "2026-12-21T00:00:00Z",
+    };
+    const draw = {
+      hotlink: (v: unknown) => React.createElement("a", { href: `/orders/${v}`, "data-ro-link": "true" }, `Link #${v}`),
+    };
+    const editView = render(
+      React.createElement(OrderForm, {
+        defaultValues: row,
+        draw,
+        onSubmit: (values: Json) => { updated = values; },
+      }),
+    );
+
+    const updateEntries = [...editView.container.querySelectorAll(".metaobjects-field")].map(
+      (el: any) => el.getAttribute("data-entry"),
+    );
+    expect(updateEntries).toEqual([
+      "id",
+      "id.link",
+      "email.entry",
+      "email.plain",
+      "orderNumber",
+      "createdAt",
+    ]);
+
+    // Exactly ONE input exists (for `email.entry`); `email.plain` is read-only; non-input fields have no inputs.
+    expect(editView.container.querySelectorAll('input[name="email"]').length).toBe(1);
+    expect(editView.container.querySelector('[name="id"]')).toBeNull();
+    expect(editView.container.querySelector('[name="orderNumber"]')).toBeNull();
+    expect(editView.container.querySelector('[name="createdAt"]')).toBeNull();
+    // `id.link` rendered with draw.hotlink on the form surface, while `id` rendered as plain text.
+    expect(editView.container.querySelector('[data-entry="id"] .metaobjects-field-value')?.textContent).toBe("42");
+    expect(editView.container.querySelector('[data-entry="id.link"] [data-ro-link="true"]')?.textContent).toBe("Link #42");
+    // `email.plain` (second entry of `email`) shows the current email value read-only.
+    expect(editView.container.querySelector('[data-entry="email.plain"] .metaobjects-field-value')?.textContent).toBe("bad-email");
+
+    // Submitting with "bad-email" MUST FAIL because `email.entry` carries validator.regex!
+    fireEvent.click(editView.container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      const alert = editView.container.querySelector('[role="alert"]');
+      expect(alert?.textContent).toBe("Invalid format");
+    });
+    expect(updated).toBeUndefined();
+
+    // Entering a valid email passes `entry`'s regex validator and submits ONLY the update group's editable fields.
+    fireEvent.input(editView.container.querySelector('input[name="email"]')!, { target: { value: "alice@example.com" } });
+    fireEvent.click(editView.container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      if (updated === undefined) throw new Error("waiting for update submit");
+    });
+    expect(updated).toEqual({ email: "alice@example.com" });
+    expect("notes" in updated!).toBe(false);
+    expect("orderNumber" in updated!).toBe(false);
+  });
+
+  test("form runs validators under a view even when the entity declares no groups", async () => {
+    const outDir = scratchDir("view-validator-no-groups-");
+    const root = await loadModel([
+      {
+        "object.entity": {
+          name: "Contact",
+          children: [
+            { "source.rdb": { "@table": "contacts" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+            {
+              "field.string": {
+                name: "email",
+                children: [
+                  {
+                    "view.text": {
+                      name: "entry",
+                      children: [
+                        { "validator.regex": { name: "emailFmt", "@pattern": "^[^@ ]+@[^@ ]+$" } },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    await runGen({
+      config: defineConfig({
+        outDir,
+        extStyle: "none",
+        dbImport: "../db",
+        dialect: "postgres",
+        outputLayout: "flat",
+        generators: [entityFile(), formFile()],
+      }),
+      metadata: root,
+    });
+    const load = makeModuleEvaluator(outDir);
+    const ContactForm = load("Contact.form").ContactForm as any;
+    let submitted: Json | undefined;
+    const { container } = render(
+      React.createElement(ContactForm, { onSubmit: (v: Json) => { submitted = v; } }),
+    );
+    fireEvent.input(container.querySelector('[name="email"]')!, { target: { value: "nope" } });
+    fireEvent.click(container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe("Invalid format");
+    });
+    expect(submitted).toBeUndefined();
+
+    fireEvent.input(container.querySelector('[name="email"]')!, { target: { value: "ok@example.com" } });
+    fireEvent.click(container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      if (submitted === undefined) throw new Error("waiting");
+    });
+    expect(submitted).toEqual({ email: "ok@example.com" });
+  });
+
+  test("record draws the `view` group in order, each entry with its own view, and supports `fields` keyed by entry text", async () => {
+    const outDir = scratchDir("groups-record-");
+    const root = await loadModel(SHOP_MODEL);
+    await runGen({
+      config: defineConfig({
+        outDir,
+        extStyle: "none",
+        dbImport: "../db",
+        dialect: "postgres",
+        outputLayout: "flat",
+        generators: [entityFile(), recordFile()],
+      }),
+      metadata: root,
+    });
+
+    const load = makeModuleEvaluator(outDir);
+    const OrderRecord = load("Order.record").OrderRecord as any;
+    const OrderExtendedRecord = load("OrderExtended.record").OrderExtendedRecord as any;
+
+    const record = {
+      id: 42,
+      customerId: 7,
+      orderNumber: "ORD-042",
+      email: "alice@example.com",
+      status: "shipped",
+      notes: "hidden-not-in-view-group",
+      createdAt: "2026-12-20T00:00:00Z",
+      updatedAt: "2026-12-21T00:00:00Z",
+      customerName: "Acme Corp",
+    };
+    const draw = {
+      hotlink: {
+        record: (v: unknown) => React.createElement("a", { href: `/orders/${v}`, "data-rec-link": "true" }, `Record #${v}`),
+      },
+      badge: {
+        record: (v: unknown) => React.createElement("span", { "data-rec-badge": "true" }, `STATUS:${v}`),
+      },
+    };
+
+    const { container, rerender } = render(
+      React.createElement(OrderRecord, { record, draw }),
+    );
+    // view group order: [orderNumber, id, id.link, status, email.entry]
+    const labels = [...container.querySelectorAll("dt")].map((dt: any) => dt.textContent);
+    expect(labels).toEqual(["Order Number", "ID", "Open", "Status", "Contact Email"]);
+    const values = [...container.querySelectorAll("dd")];
+    expect(values[0]!.textContent).toBe("ORD-042");
+    expect(values[1]!.textContent).toBe("42");
+    expect(values[2]!.querySelector('[data-rec-link="true"]')?.textContent).toBe("Record #42");
+    expect(values[3]!.querySelector('[data-rec-badge="true"]')?.textContent).toBe("STATUS:shipped");
+    expect(values[4]!.textContent).toBe("alice@example.com");
+
+    // `fields` hook keyed by entry text overrides ONLY `"id.link"`, leaving `"id"` untouched.
+    rerender(
+      React.createElement(OrderRecord, {
+        record,
+        draw,
+        fields: {
+          "id.link": (rec: any) => React.createElement("strong", { "data-hook": "id.link" }, `Custom ${rec.orderNumber}`),
+        },
+      }),
+    );
+    const hookedValues = [...container.querySelectorAll("dd")];
+    expect(hookedValues[1]!.textContent).toBe("42");
+    expect(hookedValues[2]!.querySelector('[data-hook="id.link"]')?.textContent).toBe("Custom ORD-042");
+    cleanup();
+
+    // Extended object inherits `Order`'s `view` group.
+    const extView = render(React.createElement(OrderExtendedRecord, { record, draw }));
+    expect([...extView.container.querySelectorAll("dt")].map((dt: any) => dt.textContent)).toEqual([
+      "Order Number",
+      "ID",
+      "Open",
+      "Status",
+      "Contact Email",
+    ]);
+  });
+
+  test("screens generators refuse a `create` or `update` group on a projection by name and with the way out", async () => {
+    for (const badGroup of ["create", "update"] as const) {
+      const root = await loadModel([
+        {
+          "object.entity": {
+            name: "Order",
+            children: [
+              { "source.rdb": { "@table": "orders" } },
+              { "field.long": { name: "id" } },
+              { "field.string": { name: "orderNumber" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+            ],
+          },
+        },
+        {
+          "object.projection": {
+            name: "BadSummary",
+            children: [
+              { "source.rdb": { "@kind": "view", "@view": "v_bad_summary" } },
+              {
+                "field.long": {
+                  name: "id",
+                  extends: "Order.id",
+                  children: [{ "origin.passthrough": { "@from": "Order.id" } }],
+                },
+              },
+              {
+                "field.string": {
+                  name: "orderNumber",
+                  children: [{ "origin.passthrough": { "@from": "Order.orderNumber" } }],
+                },
+              },
+              { "identity.primary": { name: "pk", extends: "Order.pk", "@fields": ["id"] } },
+              { "group.views": { name: badGroup, "@views": ["orderNumber"] } },
+            ],
+          },
+        },
+      ]);
+
+      const generators: Array<[string, Generator]> = [
+        ["formFile", formFile()],
+        ["recordFile", recordFile()],
+        ["screensModelFile", screensModelFile()],
+        ["tanstackGrid", tanstackGrid()],
+        ["tanstackGridHook", tanstackGridHook()],
+        ["recordAdmin", recordAdmin()],
+      ];
+
+      for (const [label, gen] of generators) {
+        const outDir = scratchDir(`proj-refuse-${badGroup}-${label}-`);
+        let caught: unknown;
+        try {
+          await runGen({
+            config: defineConfig({
+              outDir,
+              extStyle: "none",
+              dbImport: "../db",
+              dialect: "postgres",
+              outputLayout: "flat",
+              generators: [gen],
+            }),
+            metadata: root,
+          });
+        } catch (err) {
+          caught = err;
+        }
+        expect(caught, `${label} must refuse ${badGroup} on projection`).toBeInstanceOf(Error);
+        expect((caught as Error & { cause?: unknown }).cause).toBeInstanceOf(CodegenError);
+        const msg = (caught as Error).message;
+        expect(msg).toContain("BadSummary");
+        expect(msg).toContain(badGroup);
+        expect(msg).toContain("extended entity");
+      }
+    }
+  });
+
+  test("all generated screen artifacts for grouped entities, extended objects, and projections compile under strict TypeScript", async () => {
+    const outDir = scratchDir("groups-compile-");
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(
+      join(outDir, "screens.ts"),
+      `import { defineScreens } from "@metaobjectsdev/runtime-web";
+import type { ScreensModel } from "./screens-model";
+export const screens = defineScreens<ScreensModel>({
+  fetcher: async () => { throw new Error("unused"); },
+  draw: { badge: (v: unknown) => String(v ?? "") },
+});
+`,
+    );
+    const root = await loadModel(SHOP_MODEL);
+    await runGen({
+      config: defineConfig({
+        outDir,
+        extStyle: "none",
+        dbImport: "../db",
+        dialect: "postgres",
+        outputLayout: "flat",
+        generators: [
+          entityFile(),
+          screensModelFile(),
+          formFile({ screens: "./screens" }),
+          recordFile({ screens: "./screens" }),
+          tanstackQuery(),
+          tanstackGrid({ screens: "./screens" }),
+          tanstackGridHook(),
+          recordAdmin(),
+        ],
+      }),
+      metadata: root,
+    });
+
+    const diagnostics = compile(outDir, [
+      "Order.ts",
+      "Order.meta.ts",
+      "Order.form.tsx",
+      "Order.record.tsx",
+      "Order.columns.tsx",
+      "Order.grid.ts",
+      "Order.admin.tsx",
+      "OrderExtended.ts",
+      "OrderExtended.form.tsx",
+      "OrderExtended.record.tsx",
+      "OrderExtended.columns.tsx",
+      "OrderExtended.grid.ts",
+      "OrderSummary.ts",
+      "OrderSummary.record.tsx",
+      "OrderSummary.columns.tsx",
+      "OrderSummary.grid.ts",
+      "screens-model.ts",
+      "screens.ts",
+    ]);
+    expect(diagnostics).toEqual([]);
+
+    // Negative type-check: unknown entry keys on `$groups`, `cells`, and `fields` fail to compile.
+    writeFileSync(
+      join(outDir, "check-keys.tsx"),
+      `import type { OrderGroupEntryKey, OrderGroupName } from "./Order";
+import { OrderDefaultDataGrid } from "./Order.columns";
+import { OrderRecord } from "./Order.record";
+import { OrderForm } from "./Order.form";
+
+export const okGroup: OrderGroupName = "list";
+export const okListKey: OrderGroupEntryKey<"list"> = "id.link";
+// @ts-expect-error unknown group entry key
+export const badListKey: OrderGroupEntryKey<"list"> = "nonexistent";
+
+export const okCells = (p: Parameters<typeof OrderDefaultDataGrid>[0]) => (
+  <OrderDefaultDataGrid {...p} cells={{ "id.link": (row) => String(row.id) }} />
+);
+export const badCells = (p: Parameters<typeof OrderDefaultDataGrid>[0]) => (
+  // @ts-expect-error unknown cell key
+  <OrderDefaultDataGrid {...p} cells={{ bogus: () => null }} />
+);
+export const okRecord = (p: Parameters<typeof OrderRecord>[0]) => (
+  <OrderRecord {...p} fields={{ "id.link": (r) => String(r.id) }} />
+);
+export const badRecord = (p: Parameters<typeof OrderRecord>[0]) => (
+  // @ts-expect-error unknown record entry key
+  <OrderRecord {...p} fields={{ bogus: () => null }} />
+);
+export const okForm = (p: Parameters<typeof OrderForm>[0]) => (
+  <OrderForm {...p} fields={{ "email.entry": (v) => String(v ?? "") }} />
+);
+export const badForm = (p: Parameters<typeof OrderForm>[0]) => (
+  // @ts-expect-error unknown form entry key
+  <OrderForm {...p} fields={{ bogus: () => null }} />
+);
+`,
+    );
+    expect(compile(outDir, ["check-keys.tsx"])).toEqual([]);
+  });
+});

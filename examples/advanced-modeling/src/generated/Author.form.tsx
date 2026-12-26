@@ -2,10 +2,12 @@
 // Source metadata: Author (Author)
 // Extend in your own module (e.g. Author.extra.tsx) — nothing imports it for you.
 
-import { useEntityForm } from "@metaobjectsdev/react";
-import type { ReactElement } from "react";
-import type { SubmitHandler } from "react-hook-form";
+import { useEntityForm, useOptionalScreens } from "@metaobjectsdev/react";
+import { type DrawRenderer, type ScreenDraw, resolveDraw } from "@metaobjectsdev/runtime-web";
+import type { ReactElement, ReactNode } from "react";
+import { Controller, type SubmitHandler } from "react-hook-form";
 import { z } from "zod";
+import { screens as appScreens } from "../screens";
 import { Author, AuthorInsertSchema, type Author as AuthorRow, AuthorUpdateSchema } from "./Author";
 
 const BLANK_OPTIONAL_FIELDS = ["bio"] as const;
@@ -35,6 +37,7 @@ export interface AuthorFormProps {
   defaultValues?: Partial<AuthorRow>;
   submitLabel?: string;
   className?: string;
+  draw?: ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
 }
 
 /**
@@ -48,6 +51,8 @@ export interface AuthorFormProps {
  * Author constants directly.
  */
 export function AuthorForm(props: AuthorFormProps): ReactElement {
+  const screens = useOptionalScreens();
+  const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined) ?? (appScreens.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
   const form = useEntityForm(
     Author,
     z.preprocess(
@@ -69,7 +74,19 @@ export function AuthorForm(props: AuthorFormProps): ReactElement {
     >
       <div className="metaobjects-field" key="name">
         <label className="metaobjects-field-label" htmlFor={Author.name.name}>{Author.name.label}</label>
-        <input className="metaobjects-field-input" {...form.input.name} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "text", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="name" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "name", view: "text", name: f.name, label: Author.name.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <input className="metaobjects-field-input" {...form.input.name} />
+          );
+        })()}
         {form.formState.errors.name !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.name?.message ?? "")}
@@ -78,7 +95,19 @@ export function AuthorForm(props: AuthorFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="email">
         <label className="metaobjects-field-label" htmlFor={Author.email.name}>{Author.email.label}</label>
-        <input className="metaobjects-field-input" {...form.input.email} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "text", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="email" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "email", view: "text", name: f.name, label: Author.email.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <input className="metaobjects-field-input" {...form.input.email} />
+          );
+        })()}
         {form.formState.errors.email !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.email?.message ?? "")}
@@ -87,7 +116,19 @@ export function AuthorForm(props: AuthorFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="bio">
         <label className="metaobjects-field-label" htmlFor={Author.bio.name}>{Author.bio.label}</label>
-        <input className="metaobjects-field-input" {...form.input.bio} />
+        {(() => {
+          const customDraw = resolveDraw(draw, "text", "form");
+          if (customDraw !== undefined) {
+            return (
+              <Controller name="bio" control={form.control} render={({ field: f }) => (
+                <>{customDraw(f.value, { surface: "form", field: "bio", view: "text", name: f.name, label: Author.bio.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+              )} />
+            );
+          }
+          return (
+            <input className="metaobjects-field-input" {...form.input.bio} />
+          );
+        })()}
         {form.formState.errors.bio !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.bio?.message ?? "")}

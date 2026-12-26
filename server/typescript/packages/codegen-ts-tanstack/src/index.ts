@@ -22,7 +22,7 @@ export { renderScreensRoutesFile, writeScreensRoutesFile, type ScreensRoutesRend
 // those two owned templates compose, not an internal detail either may fork. Public so
 // `grid.ts` and `grid-hook.ts` import one shared implementation instead of each
 // carrying its own copy.
-export { hasDataGridLayout, warnMissingDataGridLayout } from "./data-grid-gate.js";
+export { hasDataGridLayout, hasListGroup, hasGridSurface, warnMissingDataGridLayout } from "./data-grid-gate.js";
 // The record-admin screen's eligibility rule, shared by the shipped and the reference generator.
 export { hasRecordAdminScreen } from "./record-admin-gate.js";
 

@@ -25,7 +25,8 @@ import type { Dialect } from "../metaobjects-config.js";
 import { columnExpr, physicalNameExpr, sourceSchemaExpr, type ObjectNames } from "../names.js";
 import { writeFilterAllowlist, writeSortAllowlist } from "./filter-allowlist.js";
 import { writeFilterType } from "./filter-type.js";
-import { buildUiFieldDescriptor, resourcePath } from "./entity-ui-descriptor.js";
+import { buildUiFieldDescriptor, buildUiGroupDescriptors, resourcePath } from "./entity-ui-descriptor.js";
+import { writeGroupsMember, writeGroupTypes } from "./entity-constants.js";
 import { writeExistingViewDecl, writeViewReadZodObject } from "./view-decl.js";
 import { primaryIdentityFieldNames } from "./zod-validators.js";
 import { effectivePackage } from "../docs-paths.js";
@@ -216,13 +217,16 @@ export function writeProjectionDecl(
     `export const ${projName}Schema = `, ";");
   w.blank();
   w.line(`export type ${projName} = ${w.use("z", "zod")}.infer<typeof ${projName}Schema>;`);
+  const groups = buildUiGroupDescriptors(projection);
   w.blank();
   w.block(`export const ${projName} = {`, () => {
     w.line(`$entity: ${JSON.stringify(projName)},`);
     w.line(viewLine, ",");
     w.line(`$path: ${JSON.stringify(path)},`);
+    writeGroupsMember(w, groups);
     for (const line of constFieldLines) w.line(line);
   }, "} as const;");
+  writeGroupTypes(w, projName, groups);
   if (allowlists) {
     writeFilterAllowlist(w, projection, undefined, ctx);
     writeSortAllowlist(w, projection, undefined, ctx);

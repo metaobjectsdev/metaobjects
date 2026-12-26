@@ -14,7 +14,7 @@ import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 const FORM_VIEW = { "view.dropdown": { name: "form" } };
 const GRID_VIEW = { "view.text": { name: "grid" } };
 
-async function render(views: unknown[]): Promise<string> {
+async function render(views: unknown[], screens?: false): Promise<string> {
   const json = JSON.stringify({
     "metadata.root": {
       children: [{
@@ -38,7 +38,7 @@ async function render(views: unknown[]): Promise<string> {
     dialect: "sqlite", loadedRoot: root, outDir: "/tmp",
     dbImport: "../db", extStyle: "none",
     pkMap: buildPkMap(root), relationMap: buildRelationMap(root),
-  }));
+  }), screens === undefined ? {} : { screens });
 }
 
 /** The JSX block the form emits for `outcome` — a `<select>`, `<textarea>` or `<input>`.
@@ -48,6 +48,12 @@ function outcomeControl(out: string): string {
   expect(at).toBeGreaterThan(-1);
   return out.slice(at, at + 400);
 }
+
+describe("the `screens` option", () => {
+  test("`screens: false` generates the same form as leaving it unset", async () => {
+    expect(await render([FORM_VIEW], false)).toBe(await render([FORM_VIEW]));
+  });
+});
 
 describe("#356 the form selects the view named 'form'", () => {
   test("the enum keeps its <select> in EITHER declaration order", async () => {
