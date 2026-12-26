@@ -489,11 +489,13 @@ function* checkVariables(model: Model, settings: Settings): Iterable<ModelRuleFi
  */
 function* checkEnvironmentSettings(model: Model, settings: Settings): Iterable<ModelRuleFinding> {
   const envs = settings.data.environments ?? {};
-  const touchedGroupsByEnv = new Map<string, Set<MetaObject>>();
-  const touchGroup = (envName: string, group: MetaObject): void => {
-    let set = touchedGroupsByEnv.get(envName);
-    if (set === undefined) touchedGroupsByEnv.set(envName, (set = new Set()));
-    set.add(group);
+  const touchedGroupsByEnv = new Map<string, Map<MetaObject, Set<string>>>();
+  const touchGroup = (envName: string, group: MetaObject, appAddr?: string): void => {
+    let groups = touchedGroupsByEnv.get(envName);
+    if (groups === undefined) touchedGroupsByEnv.set(envName, (groups = new Map()));
+    let apps = groups.get(group);
+    if (apps === undefined) groups.set(group, (apps = new Set()));
+    if (appAddr !== undefined) apps.add(appAddr);
   };
 
   for (const [envName, env] of Object.entries(envs)) {
@@ -574,8 +576,8 @@ function* checkEnvironmentSettings(model: Model, settings: Settings): Iterable<M
     if (checkedAppEnv.has(appEnvKey)) continue;
     checkedAppEnv.add(appEnvKey);
 
-    for (const group of appSettingsGroups(app)) touchGroup(envName, group);
     const appAddr = nodeAddress(app);
+    for (const group of appSettingsGroups(app)) touchGroup(envName, group, appAddr);
     const envBlock = envs[envName];
     for (const s of readAppSettings(app)) {
       if (s.secret || !s.required || s.default !== undefined) continue;
@@ -606,32 +608,39 @@ function* checkEnvironmentSettings(model: Model, settings: Settings): Iterable<M
   // Group-level cross-field validators per environment for every group touched or used there.
   for (const [envName, groups] of touchedGroupsByEnv) {
     const envSettings = envs[envName]?.settings ?? {};
-    for (const group of groups) {
+    for (const [group, apps] of groups) {
       const groupKey = group.resolutionKey();
-      const effective = new Map<string, unknown>();
-      const presentSecrets = new Set<string>();
-      for (const f of group.fields()) {
-        const settingKey = `${groupKey}.${f.name}`;
-        const secret = f.attr(FIELD_ATTR_SECRET) === true;
-        if (secret) {
-          presentSecrets.add(f.name);
-          continue;
+      const reported = new Set<string>();
+      for (const appAddr of apps.size > 0 ? apps : [undefined]) {
+        const own = appAddr === undefined ? {} : (envs[envName]?.variables?.[appAddr] ?? {});
+        const effective = new Map<string, unknown>();
+        const presentSecrets = new Set<string>();
+        let at = ["environments", envName, "settings"];
+        for (const f of group.fields()) {
+          const settingKey = `${groupKey}.${f.name}`;
+          const secret = f.attr(FIELD_ATTR_SECRET) === true;
+          if (secret) {
+            presentSecrets.add(f.name);
+            continue;
+          }
+          const envVar = settingEnvName(group, f);
+          const fromApp = Object.hasOwn(own, envVar) ? own[envVar] : undefined;
+          if (appAddr !== undefined && fromApp !== undefined) at = ["environments", envName, "variables", appAddr];
+          const raw = fromApp ?? (Object.hasOwn(envSettings, settingKey) ? envSettings[settingKey] : undefined);
+          if (raw !== undefined) {
+            if (typeof raw === "object") presentSecrets.add(f.name);
+            else effective.set(f.name, raw);
+          } else {
+            const def = f.attr(FIELD_ATTR_DEFAULT);
+            if (def !== undefined) effective.set(f.name, def);
+          }
         }
-        const raw = Object.hasOwn(envSettings, settingKey) ? envSettings[settingKey] : undefined;
-        if (raw !== undefined) {
-          if (typeof raw === "object") presentSecrets.add(f.name);
-          else effective.set(f.name, raw);
-        } else {
-          const def = f.attr(FIELD_ATTR_DEFAULT);
-          if (def !== undefined) effective.set(f.name, def);
+        for (const problem of validateSettingsGroup(group, effective, presentSecrets)) {
+          const message = `${at.join(".")} (${groupKey}): ${problem}.`;
+          if (reported.has(message)) continue;
+          reported.add(message);
+          yield error(ERR_SETTING_INVALID_VALUE, message, { path: pointer(at) });
         }
-      }
-      for (const problem of validateSettingsGroup(group, effective, presentSecrets)) {
-        yield error(
-          ERR_SETTING_INVALID_VALUE,
-          `environments.${envName}.settings (${groupKey}): ${problem}.`,
-          { path: pointer(["environments", envName, "settings"]) },
-        );
       }
     }
   }

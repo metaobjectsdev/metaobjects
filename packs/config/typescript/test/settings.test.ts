@@ -285,4 +285,24 @@ describe("app @settings typed link and value validation", () => {
     expect(validateSettingsGroup(group, new Map([["minSize", 2], ["maxSize", 10]]))).toEqual([]);
     expect(validateSettingsGroup(group, new Map([["minSize", 20], ["maxSize", 10]]))).toHaveLength(1);
   });
+
+  test("validateSettingsGroup compares decimal strings by value, not by text", async () => {
+    const root = await loadModel(
+      withSettings([
+        {
+          "object.settings": {
+            name: "Rate",
+            children: [
+              { "field.decimal": { name: "minRate", "@precision": 6, "@scale": 2 } },
+              { "field.decimal": { name: "maxRate", "@precision": 6, "@scale": 2 } },
+              { "validator.comparison": { name: "bounds", "@left": "minRate", "@op": "lte", "@right": "maxRate" } },
+            ],
+          },
+        },
+      ]),
+    );
+    const group = root.children().filter(isMetaObject).find((o) => o.name === "Rate")!;
+    expect(validateSettingsGroup(group, new Map([["minRate", "2.5"], ["maxRate", "10.5"]]))).toEqual([]);
+    expect(validateSettingsGroup(group, new Map([["minRate", "10.5"], ["maxRate", "2.5"]]))).toHaveLength(1);
+  });
 });

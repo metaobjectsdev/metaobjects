@@ -435,9 +435,9 @@ export function validateSettingValue(field: MetaField, value: unknown): string[]
   return problems;
 }
 
-function matchesEquals(actual: unknown, expected: string): boolean {
+function matchesEquals(actual: unknown, expected: unknown): boolean {
   if (actual === undefined) return false;
-  return String(actual) === expected;
+  return String(actual) === String(expected);
 }
 
 function compareValues(left: unknown, op: string, right: unknown): boolean {
@@ -477,6 +477,15 @@ export function validateSettingsGroup(
 ): string[] {
   const problems: string[] = [];
   const has = (name: string): boolean => values.has(name) || presentSecrets.has(name);
+  const subTypes = new Map(group.fields().map((f) => [f.name, f.typeId.subType]));
+  const typed = (name: string, value: unknown): unknown => {
+    if (typeof value !== "string") return value;
+    const subType = subTypes.get(name);
+    if (subType === "decimal" && DECIMAL_STRING_RE.test(value)) return Number(value);
+    if (subType === "time" && TIME_RE.test(value)) return Date.parse(`1970-01-01T${value}Z`);
+    if (subType === "timestamp" && TIMESTAMP_RE.test(value)) return Date.parse(value);
+    return value;
+  };
   for (const v of group.children().filter((c) => c.type === TYPE_VALIDATOR)) {
     if (v.subType === "comparison") {
       const left = text(v.attr("left"));
@@ -485,7 +494,7 @@ export function validateSettingsGroup(
       if (left !== undefined && op !== undefined && right !== undefined && values.has(left) && values.has(right)) {
         const lv = values.get(left);
         const rv = values.get(right);
-        if (!compareValues(lv, op, rv)) {
+        if (!compareValues(typed(left, lv), op, typed(right, rv))) {
           problems.push(`validator.comparison "${v.name}": ${left} (${JSON.stringify(lv)}) must be ${op} ${right} (${JSON.stringify(rv)})`);
         }
       }
@@ -493,7 +502,7 @@ export function validateSettingsGroup(
       const target = text(v.attr("field"));
       const when = text(v.attr("when"));
       const equals = text(v.attr("equals"));
-      if (target !== undefined && when !== undefined && equals !== undefined && matchesEquals(values.get(when), equals) && !has(target)) {
+      if (target !== undefined && when !== undefined && equals !== undefined && matchesEquals(typed(when, values.get(when)), typed(when, equals)) && !has(target)) {
         problems.push(`validator.requiredWhen "${v.name}": ${target} is required when ${when} equals ${JSON.stringify(equals)}`);
       }
     } else if (v.subType === "presentIff") {
@@ -501,7 +510,7 @@ export function validateSettingsGroup(
       const when = text(v.attr("when"));
       const equals = text(v.attr("equals"));
       if (target !== undefined && when !== undefined && equals !== undefined) {
-        const cond = matchesEquals(values.get(when), equals);
+        const cond = matchesEquals(typed(when, values.get(when)), typed(when, equals));
         if (cond && !has(target)) {
           problems.push(`validator.presentIff "${v.name}": ${target} must be set when ${when} equals ${JSON.stringify(equals)}`);
         } else if (!cond && has(target)) {

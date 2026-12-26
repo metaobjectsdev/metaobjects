@@ -620,9 +620,18 @@ export function namesFindings(root: MetaRoot): ModelRuleFinding[] {
     .children()
     .flatMap((top) => top.children().filter((c) => c.type === TYPE_APP))
     .sort((a, b) => cmp(nodeAddress(a), nodeAddress(b)));
+  const reserved = new Set<string>([...RELEASE_VARIABLES, ...RECORDED_VARIABLES]);
   for (const app of apps) {
     const seen = new Map<string, string>();
     for (const { variable, source } of sourcedContractVariables(app)) {
+      if (reserved.has(variable.name)) {
+        findings.push({
+          severity: "error",
+          code: ERR_NAMES_CLASH,
+          node: app,
+          message: `${where(app)} ("${nodeAddress(app)}") gets variable "${variable.name}" from both ${source} and what says which release is running. Give that source another name.`,
+        });
+      }
       const first = seen.get(variable.name);
       if (first === undefined) {
         seen.set(variable.name, source);
@@ -642,7 +651,7 @@ export function namesFindings(root: MetaRoot): ModelRuleFinding[] {
 /** The names-clash check as one model rule, registered by the delivery provider so `meta verify` refuses clashes before generation. */
 export const namesRule: ModelRule = {
   id: "names",
-  description: "Refuses models where two sources (own grants or held tokens) would give one app the same variable name (ERR_NAMES_CLASH).",
+  description: "Refuses models where two sources (own grants or held tokens) would give one app the same variable name, or one a release variable already has (ERR_NAMES_CLASH).",
   check: namesFindings,
 };
 

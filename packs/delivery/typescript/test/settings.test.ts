@@ -431,6 +431,21 @@ metadata:
       [ERR_SETTING_INVALID_VALUE, "/environments/Production/variables/acme::Shop.api/SHOP_CFG_MIN_WORKERS"],
     ]);
 
+    // Cross-field validators see the app's own override.
+    const crossOverride = await settingsFrom({
+      ...baseDoc,
+      environments: {
+        Production: {
+          settings: { "acme::ShopCfg.tenantId": "prod-1" },
+          variables: { "acme::Shop.api": { SHOP_CFG_MIN_WORKERS: 20 } },
+        },
+        Staging: { settings: { "acme::ShopCfg.tenantId": "stg-1" } },
+      },
+    });
+    expect(settingsFindings(res.root, crossOverride).map((f) => [f.code, f.path])).toEqual([
+      [ERR_SETTING_INVALID_VALUE, "/environments/Production/variables/acme::Shop.api"],
+    ]);
+
     // Missing adopted store when a deployed app has a @secret setting.
     const noAdopted = await settingsFrom({
       ...baseDoc,

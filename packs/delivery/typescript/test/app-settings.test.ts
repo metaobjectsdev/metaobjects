@@ -15,6 +15,7 @@ import {
   appVariables,
   estateTargets,
   namesContract,
+  namesFindings,
   nodeAddress,
   publicHosts,
   publicPaths,
@@ -203,4 +204,23 @@ test("two sources giving one variable name on an app (grant + settings group) ar
   expect((err as NamesError).clashes.join("\n")).toContain('variable "DB_HOST" of corvid::wayfinder::Wayfinder.planner');
   expect((err as NamesError).clashes.join("\n")).toContain("corvid::wayfinder::Wayfinder.db");
   expect((err as NamesError).clashes.join("\n")).toContain("corvid::wayfinder::Routing.host");
+});
+
+test("a setting that takes a release variable's name is refused before generation", async () => {
+  const files = estateFiles().map((f) =>
+    f.id.endsWith("meta.settings.yaml")
+      ? {
+          ...f,
+          yaml: f.yaml.replace(
+            "              required: true\n              secret: true\n",
+            "              required: true\n              secret: true\n          - field.string:\n              name: commit\n              envName: RELEASE_COMMIT\n",
+          ),
+        }
+      : f,
+  );
+  const { root, errors } = await loadEstate(files);
+  expect(errors).toEqual([]);
+  const messages = namesFindings(root!).map((f) => f.message).join("\n");
+  expect(messages).toContain('variable "RELEASE_COMMIT"');
+  expect(() => namesContract(root!)).toThrow(NamesError);
 });

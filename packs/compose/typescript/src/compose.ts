@@ -1200,7 +1200,7 @@ function buildSh(p: Project, settings: Settings, project: string): string | unde
     '  --label "org.opencontainers.image.version=$RELEASE_VERSION" \\',
     '  --label "org.opencontainers.image.created=$RELEASE_CREATED" \\',
     `  --label "${LABEL_MODEL}=$RELEASE_MODEL" \\`,
-    ...(hasAnyBuildArgs ? ['  "${build_args[@]}" \\'] : []),
+    ...(hasAnyBuildArgs ? ['  ${build_args[@]+"${build_args[@]}"} \\'] : []),
     '  --tag "$image" "$@"',
     'if [ "$push" = yes ]; then docker push "$image"; fi',
     `printf 'built %s, version %s, from commit %s\\n' "$image" "$RELEASE_VERSION" "$RELEASE_COMMIT"`,
