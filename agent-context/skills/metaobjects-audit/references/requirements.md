@@ -140,7 +140,7 @@ A project with writable entities and no `requirement.*` node of its own gets one
 
 ### Which ports
 
-The requirement gate runs in TypeScript, C#, Java, Kotlin and Python; the `requirement-tests` generator ships in TypeScript, C#, Java, Kotlin and Python; the authoring lint runs in TypeScript. The vocabulary loads in every port, and Rust's `verify` gives only the empty-ledger advisory.
+The requirement gate runs in every port; the `requirement-tests` generator ships in every port; the authoring lint runs in TypeScript. The vocabulary loads in every port, and Rust's `verify` gives only the empty-ledger advisory.
 
 ### End of the shared rules
 

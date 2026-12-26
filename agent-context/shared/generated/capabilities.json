@@ -1798,14 +1798,14 @@
         "csharp",
         "java",
         "kotlin",
-        "python"
+        "python",
+        "rust"
       ],
       "types": [
         "requirement.functional",
         "requirement.architectural"
       ],
       "generators": [],
-      "whenMissing": "Rust's `verify` gives only the empty-ledger advisory. A Rust project's ledger is still checked when the Node `meta verify` reads the same model.",
       "notAGap": false,
       "layers": []
     },
@@ -1818,7 +1818,8 @@
         "csharp",
         "java",
         "kotlin",
-        "python"
+        "python",
+        "rust"
       ],
       "types": [
         "requirement.functional"
@@ -1826,7 +1827,6 @@
       "generators": [
         "requirement-tests"
       ],
-      "whenMissing": "A port without the generator has its claims' witnesses written by hand.",
       "notAGap": false,
       "layers": []
     },
