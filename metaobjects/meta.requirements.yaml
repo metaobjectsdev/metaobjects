@@ -1792,7 +1792,7 @@ metadata.root:
                     level: 3
                     status: live
                     statement: >-
-                      Every app and database placed on a target whose platform's emitter is railway-ts gets its service in that project's Railway Infrastructure as Code file, with the same variable names it has under Compose and systemd, each secret named and never written, the release it runs where Railway knows it, and scripts that copy keys, set up database roles, deploy and check; what the file cannot hold is listed as unexpressed with the manual step, a cache grant nothing enforces included, and a model that still uses deployment.railway is refused with its replacement named.
+                      Every app and database placed on a target whose platform's emitter is railway-ts gets its service in that project's Railway Infrastructure as Code file, with the same variable names it has under Compose and systemd, each secret named and never written, the volume its role is granted mounted at the path it is told, the release it runs where Railway knows it, and scripts that copy keys, set up database roles, deploy and check; what the file cannot hold is listed as unexpressed with the manual step, a cache grant nothing enforces included, and a model that still uses deployment.railway is refused with its replacement named.
                     counterexample: >-
                       An app that has to be rebuilt to move to Railway, because its database address has another name there.
 
@@ -1812,7 +1812,7 @@ metadata.root:
                     level: 3
                     status: live
                     statement: >-
-                      A Railway target with no project, or a setting Railway could not use, is refused (ERR_RAILWAY_SETTING), as are a schedule Railway cannot keep (ERR_RAILWAY_SCHEDULE) and two things that would be one service, environment or directory (ERR_RAILWAY_NAME_CLASH), every case named at once.
+                      A Railway target with no project, or a setting Railway could not use, is refused (ERR_RAILWAY_SETTING), as are a schedule Railway cannot keep (ERR_RAILWAY_SCHEDULE), a volume that two apps, or several copies of one, would share and a second volume on one app (ERR_RAILWAY_VOLUME), and two things that would be one service, volume, environment or directory (ERR_RAILWAY_NAME_CLASH), every case named at once.
                     counterexample: >-
                       A job declared for every seventh minute that Railway refuses only when somebody deploys it.
 
@@ -1832,7 +1832,7 @@ metadata.root:
                     level: 3
                     status: live
                     statement: >-
-                      A Cloudflare target with no account id or deploy token, a Worker with no compatibility date, a Pages project with no branch, or a setting Cloudflare could not use is refused (ERR_CLOUDFLARE_SETTING), as are a schedule Cloudflare's cron cannot keep (ERR_CLOUDFLARE_SCHEDULE) and two things that would be one Worker, Pages project, binding or variable (ERR_CLOUDFLARE_NAME_CLASH), every case named at once.
+                      A Cloudflare target with no account id or deploy token, a Worker with no compatibility date, a Pages project with no branch, or a setting Cloudflare could not use is refused (ERR_CLOUDFLARE_SETTING), as are a schedule Cloudflare's cron cannot keep (ERR_CLOUDFLARE_SCHEDULE), an app that is granted a volume (ERR_CLOUDFLARE_VOLUME), and two things that would be one Worker, Pages project, binding or variable (ERR_CLOUDFLARE_NAME_CLASH), every case named at once.
                     counterexample: >-
                       A weekday schedule copied from a Unix crontab that Cloudflare runs a day early, because its cron counts 1 as Sunday.
 

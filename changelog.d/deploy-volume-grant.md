@@ -14,8 +14,11 @@
   4. If you added the mount to a generated file by hand, remove that edit before you run
      `meta gen`. Your data stays: the Docker volume and the host directory keep their names.
   5. systemd system units: an app that is run as a command and writes a volume needs
-     `apps.<app>.user`.
+     `apps.<app>.user`. Run the volume's `provision.sh` before the deploy: a unit does not
+     start while the directory is missing.
   6. Railway, if you created the volume by hand: run `railway config pull`, then set the volume's
      `name` and `mountPath` to what it shows, before you apply. Read the plan, and stop if it
      deletes or detaches a volume.
   7. `meta verify` now checks the volume's `@residency` and regions where its apps run.
+  8. Remove `product` from a volume's settings on Compose, systemd and Railway: they make the
+     volume themselves, and refuse a product.

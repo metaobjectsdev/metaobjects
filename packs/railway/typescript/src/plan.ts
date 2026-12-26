@@ -3,8 +3,9 @@
 //
 // A Railway project is a target's `project`; each environment of the model placed there is one of
 // its environments. An app is a service, and a resource the settings keep in `railway-postgres` or
-// `railway-redis` is a database declared beside it. Any other product is kept elsewhere: the file
-// never names it, and the apps' variables for it are set by hand.
+// `railway-redis` is a database declared beside it. A volume is mounted on the one app whose role is
+// granted it. Any other product is kept elsewhere: the file never names it, and the apps' variables
+// for it are set by hand.
 //
 // What the file cannot hold is a fact for unexpressed.md; what Railway would refuse is a problem,
 // and every problem is reported at once.
@@ -35,6 +36,8 @@ import {
   ADDRESS_RESOLVED,
   BUILD_SUBTYPE_STATIC,
   ENVIRONMENT_ATTR_LIFESPAN,
+  OUTPUT_PATH,
+  SETTING_MOUNT_PATH,
   addressList,
   appVariables,
   envRef,
@@ -52,6 +55,7 @@ import {
   refList,
   regionOf,
   stringAttr,
+  volumeMounts,
   type Build,
   type EstateTargets,
   type KeySource,
@@ -61,6 +65,7 @@ import {
   type Process,
   type ProvisioningScript,
   type ResourceOnTarget,
+  type VolumeMount,
   imageDigest,
   imageName,
   SETTING_DIGEST,
@@ -69,6 +74,8 @@ import {
   isOn,
 } from "@metaobjectsdev/pack-delivery";
 import {
+  SETTING_BACKUP_DAYS,
+  SETTING_BACKUP_SCHEDULE,
   SETTING_CONSUMER_GROUP,
   SETTING_PROVISION,
   SETTING_RESOURCE_NAME,
@@ -86,6 +93,7 @@ import {
   ERR_RAILWAY_NAME_CLASH,
   ERR_RAILWAY_SCHEDULE,
   ERR_RAILWAY_SETTING,
+  ERR_RAILWAY_VOLUME,
   FILE_PROVISION,
   GITHUB_REPO_PATTERN,
   PARTIAL_PATTERN,
@@ -94,12 +102,15 @@ import {
   RAILWAY_EMITTER,
   RAILWAY_GIT_COMMIT_SHA,
   RAILWAY_PRIVATE_DOMAIN,
+  RAILWAY_RUN_UID,
+  RAILWAY_SDK_VERSION,
   SETTING_BRANCH,
   SETTING_CHECK_SUITES,
   SETTING_GITHUB_REPO,
   SETTING_PRODUCT,
   SETTING_REPLICAS,
   SETTING_SERVICE,
+  SETTING_SIZE_MB,
   SETTING_SOURCE,
   SETTING_TAG,
   SETTING_VERSION,
@@ -112,10 +123,10 @@ import {
   TARGET_REGION,
   FILE_DEPLOY,
 } from "./constants.js";
-import { cronSchedule } from "./schedule.js";
+import { cronSchedule, volumeBackup } from "./schedule.js";
 
 export interface RailwayProblem {
-  readonly code: typeof ERR_RAILWAY_SETTING | typeof ERR_RAILWAY_SCHEDULE | typeof ERR_RAILWAY_NAME_CLASH;
+  readonly code: typeof ERR_RAILWAY_SETTING | typeof ERR_RAILWAY_SCHEDULE | typeof ERR_RAILWAY_NAME_CLASH | typeof ERR_RAILWAY_VOLUME;
   readonly message: string;
 }
 
@@ -164,6 +175,8 @@ export interface Service {
   readonly replicas?: number;
   /** Railway's watch patterns, from `/` of the repository: the build's own, or derived when services share a repository. */
   readonly watch: string[];
+  /** The volume the file mounts on it, by its Railway name. */
+  readonly mount?: { readonly volume: string; readonly path: string };
   readonly variables: Variable[];
 }
 
@@ -194,6 +207,13 @@ export interface Database {
   readonly logins: Login[];
 }
 
+/** A volume of the project, which one service mounts. */
+export interface Volume {
+  readonly node: MetaData;
+  readonly name: string;
+  readonly sizeMB?: number;
+}
+
 export interface RailwayEnvironment {
   /** Railway's name for it: the model's, in kebab case. */
   readonly name: string;
@@ -201,6 +221,7 @@ export interface RailwayEnvironment {
   readonly target: string;
   readonly region?: string;
   readonly databases: Database[];
+  readonly volumes: Volume[];
   readonly services: Service[];
   readonly facts: string[];
 }
@@ -283,6 +304,7 @@ class Planner {
       p.environments.sort((a, b) => cmp(a.name, b.name));
       for (const env of p.environments) {
         env.databases.sort((a, b) => cmp(a.name, b.name));
+        env.volumes.sort((a, b) => cmp(a.name, b.name));
         env.services.sort((a, b) => cmp(a.name, b.name));
         this.checkNames(p, env);
         this.sharedRepositories(env);
@@ -340,7 +362,7 @@ class Planner {
     }
     const { target: values } = resolveTarget(this.settings, target);
     const region = values[TARGET_REGION];
-    const env: RailwayEnvironment = { name, node, target, ...(region !== undefined ? { region } : {}), databases: [], services: [], facts: [] };
+    const env: RailwayEnvironment = { name, node, target, ...(region !== undefined ? { region } : {}), databases: [], volumes: [], services: [], facts: [] };
     const zones = Object.keys(values.zones ?? {}).sort();
     if (zones.length > 0) env.facts.push(`Target ${target} has zones (${zones.join(", ")}): Railway chooses where in a region a service runs, so no zone is written.`);
     if (stringAttr(node, ENVIRONMENT_ATTR_LIFESPAN) === LIFESPAN_EPHEMERAL) {
@@ -361,6 +383,12 @@ class Planner {
       if (other !== undefined) {
         this.clash(`${other.type}.${other.subType} ${nodeAddress(other)} and ${node.type}.${node.subType} ${nodeAddress(node)} would both be service "${name}" in ${env.node.name} of Railway project "${project.name}": set "${SETTING_SERVICE}" on one of them`);
       } else seen.set(name, node);
+    }
+    const volumes = new Map<string, MetaData>();
+    for (const { name, node } of env.volumes) {
+      const other = volumes.get(name);
+      if (other !== undefined) this.clash(`resource.volume ${nodeAddress(other)} and resource.volume ${nodeAddress(node)} would both be volume "${name}" in ${env.node.name} of Railway project "${project.name}": set "${SETTING_RESOURCE_NAME}" on one of them`);
+      else volumes.set(name, node);
     }
   }
 
@@ -390,7 +418,7 @@ class Planner {
 
   private database(env: RailwayEnvironment, kept: ResourceOnTarget): void {
     const node = kept.resource;
-    if (env.databases.some((d) => d.node === node)) return;
+    if (env.databases.some((d) => d.node === node) || env.volumes.some((v) => v.node === node)) return;
     const kind = node.subType;
     const ref = envRef(kept.environment);
     const values = resolveResource(this.settings, {
@@ -401,15 +429,12 @@ class Planner {
       ...(kept.provision !== undefined ? { provision: kept.provision.node.name } : {}),
     }).values;
     const what = `resource.${kind} ${local(node)}`;
-    if (isExistingResource(values)) {
-      env.facts.push(`${what} is marked provision: "existing": the file does not declare, provision, back up or remove it. Set its apps' variables for it as listed below.`);
+    if (kind === RESOURCE_SUBTYPE_VOLUME) {
+      this.volume(env, node, what, values);
       return;
     }
-    if (kind === RESOURCE_SUBTYPE_VOLUME) {
-      // A Railway volume is mounted on one service at a path, and the model names neither: declaring
-      // it unmounted, then mounting it by hand, would make the next apply plan a detach, which Railway
-      // treats as destructive.
-      env.facts.push(`${what} is not declared: Railway mounts a volume on one service at a path, and the model says neither which app uses it nor where. Create it by hand on the service that needs it (Railway gives that service RAILWAY_VOLUME_MOUNT_PATH) and keep it out of this file. A service with a volume runs one replica and has a short downtime on each deploy.`);
+    if (isExistingResource(values)) {
+      env.facts.push(`${what} is marked provision: "existing": the file does not declare, provision, back up or remove it. Set its apps' variables for it as listed below.`);
       return;
     }
     const product = values.get(SETTING_PRODUCT)?.value;
@@ -435,6 +460,81 @@ class Planner {
       env.facts.push(`${what} is kept on ${[...copies].sort().join(", ")} (${kept.provision === undefined ? "no provision" : `provision ${kept.provision.node.name}`}): each project runs its own copy, and nothing copies data between them.`);
     }
     if (engine === "redis") this.cacheRoles(env, node, what);
+  }
+
+  // ── volumes ────────────────────────────────────────────────────────────────────────────────
+
+  /** Provision name per resource address, of what is kept here. */
+  private provisions(env: RailwayEnvironment): Map<string, string> {
+    return new Map(
+      this.estate.resources
+        .filter((k) => k.environment === env.node && k.target === env.target && k.provision !== undefined)
+        .map((k) => [nodeAddress(k.resource), k.provision!.node.name] as const),
+    );
+  }
+
+  private mounts(env: RailwayEnvironment, app: MetaData): VolumeMount[] {
+    return volumeMounts({ app, environment: env.node, target: env.target, provisions: this.provisions(env) }, this.settings);
+  }
+
+  /** A volume, for the one app that uses it: Railway mounts a volume on one service (docs.railway.com/infrastructure-as-code/reference). */
+  private volume(env: RailwayEnvironment, node: MetaData, what: string, values: Values): void {
+    const apps = new Set(this.estate.apps.filter((a) => a.environment === env.node && a.target === env.target).map((a) => a.app));
+    const users = [...apps].flatMap((app) => this.mounts(env, app).filter((m) => m.resource === node).map((mount) => ({ app, mount, name: `app.${app.subType} ${local(app)}` })));
+    if (users.length > 1) {
+      this.problem(
+        ERR_RAILWAY_VOLUME,
+        `${what} in ${env.node.name} is used by ${users.map((u) => u.name).sort().join(" and ")}: Railway mounts a volume on one service. Let one app use it and serve the files to the others, keep the files in a resource.objectStore, or place the apps on a target where they share a directory`,
+      );
+      return;
+    }
+    const user = users[0];
+    if (isExistingResource(values)) {
+      env.facts.push(
+        user === undefined
+          ? `${what} is marked provision: "existing": the file does not declare, provision, back up or remove it. Set its apps' variables for it as listed below.`
+          : `${what} is marked provision: "existing": the file does not declare, mount, back up or remove it. Attach it to ${user.name}'s service by hand at \`${user.mount.containerPath}\`, which is the path the app is given, and read each plan before you confirm it: stop if it detaches the volume.`,
+      );
+      return;
+    }
+    if (user === undefined) {
+      env.facts.push(`${what} is not declared: no app here runs as a role with a grant.volume on it, and Railway mounts a volume on the service that uses it. A volume that an earlier apply created is deleted by an apply that no longer declares it, which Railway refuses without \`--confirm-destructive\`.`);
+      return;
+    }
+    const product = values.get(SETTING_PRODUCT);
+    if (product !== undefined) this.problem(ERR_RAILWAY_SETTING, `${(product.path ?? [SETTING_PRODUCT]).join(".")} is ${JSON.stringify(product.value)}: this pack makes ${what} a volume of Railway's own and nothing else. Remove it, or place the volume on a target whose pack can make one`);
+    const given = this.checked(values, SETTING_RESOURCE_NAME, "the volume's name in Railway", (v) => (typeof v === "string" && v.trim() !== "" ? v : undefined));
+    const sizeMB = this.checked(values, SETTING_SIZE_MB, "a whole number of megabytes, 1 or more", (v) => (typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : undefined));
+    env.volumes.push({ node, name: given ?? `${kebab(node.parent!.name)}-${kebab(node.name)}`, ...(sizeMB !== undefined ? { sizeMB } : {}) });
+
+    if (user.mount.readOnly) env.facts.push(`${what} is granted to ${user.name} with access read, and nothing enforces it: Railway has no read-only mount, so the app can also write there.`);
+    env.facts.push(
+      user.app.subType === APP_SUBTYPE_JOB
+        ? `${what} is for ${user.name}, a job: Railway's documentation says nothing against a volume on a scheduled service, and it has not been tried. Look at the first run.`
+        : `${what} is for ${user.name}: Railway stops the running deployment before it starts the next, so each deploy has a short downtime, also with a health check.`,
+    );
+    env.facts.push(`${what} is owned by root: when the image of ${user.name} runs as another account it cannot write there. Set environments.${env.node.name}.variables.${nodeAddress(user.app)}.${RAILWAY_RUN_UID} to "0", and Railway runs it as root.`);
+    this.volumeBackups(env, what, user.name, values);
+    this.unused(env, what, values, [SETTING_PRODUCT, SETTING_PROVISION, SETTING_RESOURCE_NAME, SETTING_MOUNT_PATH, SETTING_SIZE_MB, SETTING_BACKUP_SCHEDULE, SETTING_BACKUP_DAYS]);
+  }
+
+  /**
+   * The backups the settings ask for, as a step to do by hand. The SDK's types have `backupSchedules`
+   * on a mount, and version 3.17.0 leaves it out of what it sends, without a word: written in the
+   * file, it would look like a backup and make none.
+   */
+  private volumeBackups(env: RailwayEnvironment, what: string, app: string, values: Values): void {
+    const schedule = values.get(SETTING_BACKUP_SCHEDULE)?.value;
+    const days = values.get(SETTING_BACKUP_DAYS)?.value;
+    if (days === 0) {
+      env.facts.push(`${what} has its backups off (\`${SETTING_BACKUP_DAYS}\` is 0): the file starts none. Turn off by hand any that the service's Backups tab in Railway shows.`);
+      return;
+    }
+    if (schedule === undefined && days === undefined) return;
+    const asked = [[SETTING_BACKUP_SCHEDULE, schedule], [SETTING_BACKUP_DAYS, days]].filter(([, v]) => v !== undefined).map(([k, v]) => `\`${String(k)}\` ${JSON.stringify(v)}`);
+    const like = typeof schedule === "string" ? volumeBackup(schedule) : undefined;
+    const step = like === undefined ? "Turn on the nearest of Railway's own: Daily (kept 6 days), Weekly (27) or Monthly (89)" : `Turn on ${like.name}, which Railway runs at a time of its own and keeps for ${like.days} days`;
+    env.facts.push(`${what} has ${asked.join(", ")} in the settings, and nothing here starts a backup: version ${RAILWAY_SDK_VERSION} of the SDK drops a volume's backup schedule. ${step}, in the Backups tab of ${app}'s service.`);
   }
 
   /** Railway's Redis has one login, so what each role may touch is not enforced: one fact per role granted on it. */
@@ -508,6 +608,15 @@ class Planner {
     const replicas = this.checked(values, SETTING_REPLICAS, "a whole number, 1 or more", (v) => (typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : undefined));
     const chosen = this.checked(values, SETTING_SOURCE, `"${SOURCE_REPO}" or "${SOURCE_UPLOAD}"`, (v) => SOURCES.find((s) => s === v));
     const name = this.serviceName(values, node);
+
+    const mounts = this.mounts(env, node);
+    const ways = "keep the files in a resource.objectStore, or place the app on another target";
+    if (mounts.length > 1) this.problem(ERR_RAILWAY_VOLUME, `${what} in ${env.node.name} uses ${mounts.map((m) => `resource.volume ${local(m.resource)}`).join(" and ")}: a Railway service has one volume. Keep both kinds of files on one volume, ${ways}`);
+    if (mounts.length > 0 && !job && replicas !== undefined && replicas > 1) {
+      this.problem(ERR_RAILWAY_VOLUME, `${what} in ${env.node.name} uses resource.volume ${local(mounts[0]!.resource)}, and ${(values.get(SETTING_REPLICAS)?.path ?? [SETTING_REPLICAS]).join(".")} is ${replicas}: Railway runs one copy of a service that has a volume. Run one copy, ${ways}`);
+    }
+    // One the file does not declare (it exists already, or was refused above) is not mounted by it either.
+    const mounted = mounts.flatMap((m) => env.volumes.filter((v) => v.node === m.resource).map((v) => ({ volume: v.name, path: m.containerPath })))[0];
 
     const image = build?.kind === BUILD_SUBTYPE_IMAGE ? build.repository : undefined;
     const context = build?.context?.replace(/^\.?\/+|\/+$/g, "").replace(/^\.$/, "") ?? "";
@@ -610,6 +719,7 @@ class Planner {
       hosts,
       ...(replicas !== undefined && !job ? { replicas } : {}),
       watch: declared,
+      ...(mounted !== undefined ? { mount: mounted } : {}),
       variables: [],
     });
   }
@@ -653,18 +763,15 @@ class Planner {
   private variables(env: RailwayEnvironment, s: Service): void {
     const what = `app.${s.node.subType} ${local(s.node)}`;
     const byHand: string[] = [];
-    const provisions = new Map(
-      this.estate.resources
-        .filter((k) => k.environment === env.node && k.target === env.target && k.provision !== undefined)
-        .map((k) => [nodeAddress(k.resource), k.provision!.node.name] as const),
-    );
+    const provisions = this.provisions(env);
+    const mounts = this.mounts(env, s.node);
     const buildOnlyOnImage: string[] = [];
     for (const v of appVariables(this.settings, env.node, s.node, this.contract.get(nodeAddress(s.node)) ?? [], { provisions })) {
       if (v.phase === "build" && s.source !== undefined && "image" in s.source) {
         buildOnlyOnImage.push(`\`${v.name}\``);
         continue;
       }
-      const read = this.variable(env, s, v);
+      const read = this.variable(env, s, v, mounts);
       s.variables.push(read);
       if (read.value === undefined && read.copy === undefined && !this.generated(env, v)) {
         byHand.push(`\`${v.name}\` (${v.key !== undefined ? `key \`${v.key}\` in ${storeText(this.store(env, v.keySource, v.credential))}` : `the ${v.output} of ${v.of}`})`);
@@ -690,7 +797,7 @@ class Planner {
     return env.databases.some((d) => d.script?.logins.some((l) => l.key === v.key) === true);
   }
 
-  private variable(env: RailwayEnvironment, s: Service, v: NameVariable): Variable {
+  private variable(env: RailwayEnvironment, s: Service, v: NameVariable, mounts: readonly VolumeMount[]): Variable {
     const database = env.databases.find((d) => nodeAddress(d.node) === v.of);
     if (database !== undefined) {
       const outputs: Readonly<Record<string, string>> = DATABASE_OUTPUTS[database.engine];
@@ -704,6 +811,8 @@ class Planner {
       return { name: v.name, from, key: v.key, ...(copy !== undefined ? { copy } : {}) };
     }
     if (v.value !== undefined) return { name: v.name, from: v.of === nodeAddress(s.node) ? "the settings" : `the ${v.output} of ${shortened(v.of)}`, value: v.value };
+    const mount = v.output === OUTPUT_PATH ? mounts.find((m) => nodeAddress(m.resource) === v.of) : undefined;
+    if (mount !== undefined) return { name: v.name, from: `the ${v.output} of ${shortened(v.of)}`, value: mount.containerPath };
     if (v.output === OUTPUT_ADDRESS) {
       const address = this.address(env, s, v.of);
       if (address !== undefined) return { name: v.name, from: `the address of ${shortened(v.of)}`, value: address };
