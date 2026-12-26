@@ -228,7 +228,7 @@ note that Rust has no requirement gate or `requirement-tests` generator, are sup
      packages or user config.
    - Java and Kotlin JUnit Jupiter methods, C# xUnit `[Fact]` methods, and Rust top-level
      `#[test] fn` integration tests all carry `witnessKey` as the method/function name.
-2. **Strict JUnit XML ingestion (`--requirement-results <file>...`).** Every port's `verify`
+2. **Strict JUnit XML ingestion (`--requirement-results <file>`, repeatable).** Every port's `verify`
    accepts one or more JUnit XML files (`--requirement-results` in TypeScript, Python, C# and
    Rust; `-Dmeta.verify.requirementResults` in Maven). A `<testcase>` matches a generated test
    identity **only** when its `name` attribute equals `identity.id` or `identity.witnessKey`
@@ -238,7 +238,7 @@ note that Rust has no requirement gate or `requirement-tests` generator, are sup
 3. **`WARN_REQUIREMENT_LIVE_NOT_VERIFIED` and `--require-verified`.** When results files are
    given, every `live` functional requirement at level 4 or 5 whose test(s) failed, were
    skipped, or did not appear in the results raises `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` stating
-   which (`failed`, `was skipped`, or `was not in the test results`) and naming the test id(s).
+   which (`failed`, `was skipped`, or `is not in the results`) and naming the test id(s).
    A requirement with multiple tests (for example, multiple concerns or `grain: member`) is
    verified only when every one of its tests passed; failing takes precedence over skipped over
    missing. Passing `--require-verified`, setting `META_REQUIRE_VERIFIED=1`, or configuring

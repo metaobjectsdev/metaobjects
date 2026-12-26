@@ -439,7 +439,7 @@ counted like your own, and still never switch coverage on. See
 
 A status with no entry is left out. When no `--requirement-results` file is passed, the `live`
 segment reads `<n> live: <l> linked, verified: not measured` (and in TypeScript adds
-`(<s > untouched stub(s))` when `.metaobjects/.gen-state/.hashes/` shows unmodified generated
+`(<s> untouched stub(s))` when `.metaobjects/.gen-state/.hashes/` shows unmodified generated
 stubs). When all live L4/L5 functional tests pass, the `<u> not verified (...)` clause is
 omitted; when some do not, only the non-zero breakdown counts appear (plus `<s> untouched
 stub(s)` in TypeScript when applicable). `linked` counts every `live` requirement that resolves
@@ -508,11 +508,11 @@ requirement at level 4 or 5 against the test outcomes:
 
 | Port | Results flag | Require-verified flag | Environment |
 |---|---|---|---|
-| TypeScript | `meta verify --requirement-results <file>...` | `--require-verified` | `META_REQUIRE_VERIFIED=1` |
-| Python | `metaobjects verify --requirement-results <file>...` | `--require-verified` | `META_REQUIRE_VERIFIED=1` |
+| TypeScript | `meta verify --requirement-results <file>` (repeatable) | `--require-verified` | `META_REQUIRE_VERIFIED=1` |
+| Python | `metaobjects verify --requirement-results <file>` (repeatable) | `--require-verified` | `META_REQUIRE_VERIFIED=1` |
 | Java, Kotlin | `mvn metaobjects:verify -Dmeta.verify.requirementResults=<file>[,<file>...]` | `-Dmeta.verify.requireVerified=true` | `META_REQUIRE_VERIFIED=1` |
-| C# | `dotnet meta verify --requirement-results <file>...` | `--require-verified` | `META_REQUIRE_VERIFIED=1` |
-| Rust | `cargo meta verify --requirement-results <file>...` | `--require-verified` | `META_REQUIRE_VERIFIED=1` |
+| C# | `dotnet meta verify --requirement-results <file>` (repeatable) | `--require-verified` | `META_REQUIRE_VERIFIED=1` |
+| Rust | `cargo meta verify --requirement-results <file>` (repeatable) | `--require-verified` | `META_REQUIRE_VERIFIED=1` |
 
 You can also require verification in `.metaobjects/config.json` (in every port):
 
@@ -533,7 +533,7 @@ A file that does not exist, cannot be read, is malformed XML, or whose root elem
 - A `live` L4/L5 functional requirement is **verified** only when every test identity it yields
   has a passing `<testcase>` in the supplied results.
 - Otherwise `verify` emits `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` stating whether its test
-  `failed`, `was skipped`, or `was not in the test results` (and naming the test id(s)).
+  `failed`, `was skipped`, or `is not in the results` (and naming the test id(s)).
   Passing `--require-verified` (or setting `META_REQUIRE_VERIFIED=1` or
   `verify.requirements.verified: "required"`) raises `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` to an
   error and also fails when no `--requirement-results` file is supplied.

@@ -91,7 +91,7 @@ pub struct RunOptions {
     pub require_implementers: bool,
     /// Raise `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` to an error (`--require-verified`).
     pub require_verified: bool,
-    /// JUnit XML test results files (`--requirement-results <file>...`).
+    /// JUnit XML test results files (`--requirement-results <file>`, repeatable).
     pub requirement_results: Vec<PathBuf>,
 }
 

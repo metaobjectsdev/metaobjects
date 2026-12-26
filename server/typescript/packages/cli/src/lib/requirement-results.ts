@@ -1,6 +1,6 @@
 // JUnit XML test-results reader and untouched-stub manifest helper for `meta verify`.
 //
-// `meta verify --requirement-results <file>...` reads one or more JUnit XML files produced
+// `meta verify --requirement-results <file>` (repeatable) reads one or more JUnit XML files produced
 // by a test runner (`bun test --reporter=junit`, `vitest --reporter=junit`, `jest-junit`,
 // `pytest --junitxml`, Maven Surefire, `dotnet test --logger junit`, `cargo nextest`).
 //
