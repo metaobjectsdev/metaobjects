@@ -43,6 +43,8 @@ export interface ScreensRoutesRenderOpts {
   hasRecordPart?: ((object: ScreensObjectInfo) => boolean) | undefined;
 }
 
+const RUNTIME_WEB = "@metaobjectsdev/runtime-web";
+
 function capitalize(s: string): string {
   return s.length > 0 ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
@@ -92,13 +94,13 @@ export function writeScreensRoutesFile(
     const { list, record } = parts(obj);
     return (!list && (!obj.hasDataGrid || obj.isTphSubtype)) || (!record && obj.hasItemRoute);
   });
-  const recordKeyType = w.useType("RecordKey", "@metaobjectsdev/runtime-web");
-  const resolvedPlaceType = w.useType("ResolvedPlace", "@metaobjectsdev/runtime-web");
-  const screensConfigType = w.useType("ScreensConfig", "@metaobjectsdev/runtime-web");
-  const uiBreadcrumbItemType = w.useType("UiBreadcrumbItem", "@metaobjectsdev/runtime-web");
-  const uiMenuItemType = w.useType("UiMenuItem", "@metaobjectsdev/runtime-web");
-  const webOpenType = w.useType("WebOpen", "@metaobjectsdev/runtime-web");
-  const wordsLookupType = w.useType("WordsLookup", "@metaobjectsdev/runtime-web");
+  const recordKeyType = w.useType("RecordKey", RUNTIME_WEB);
+  const resolvedPlaceType = w.useType("ResolvedPlace", RUNTIME_WEB);
+  const screensConfigType = w.useType("ScreensConfig", RUNTIME_WEB);
+  const uiBreadcrumbItemType = w.useType("UiBreadcrumbItem", RUNTIME_WEB);
+  const uiMenuItemType = w.useType("UiMenuItem", RUNTIME_WEB);
+  const webOpenType = w.useType("WebOpen", RUNTIME_WEB);
+  const wordsLookupType = w.useType("WordsLookup", RUNTIME_WEB);
 
   const screensProvider = w.use("ScreensProvider", "@metaobjectsdev/react");
   const createUseOpen = w.use("createUseOpen", "@metaobjectsdev/react");
@@ -231,7 +233,7 @@ export function writeScreensRoutesFile(
   if (mode === "generated") {
     for (const obj of model.objects) {
       generatedDispatchers.push(writeObjectDerivedScreens(w, obj, ctx, {
-        partStateFromResult: () => w.use("partStateFromResult", "@metaobjectsdev/runtime-web"),
+        partStateFromResult: () => w.use("partStateFromResult", RUNTIME_WEB),
         parts: parts(obj),
         reactElement,
         reactNode,
@@ -433,32 +435,34 @@ function writeObjectDerivedScreens(
   const id = safeIdent(obj.qualifier);
   const entitySpec = barrelModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, obj.pkg, obj.name, ctx.extStyle);
   const hooksOwner = obj.isTphSubtype && obj.tphBaseName !== undefined ? obj.tphBaseName : obj.name;
-  const hooksSpec = barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${hooksOwner}.hooks`, ctx.extStyle);
+  const fileSpec = (part: string, owner = obj.name): string =>
+    barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${owner}.${part}`, ctx.extStyle);
+  const hooksSpec = fileSpec("hooks", hooksOwner);
   const { parts } = refs;
   // The detail hook feeds the record drawn here and the values of a form that does not load itself.
   const readsDetail = !parts.record || (!parts.form && obj.hasForm && !obj.isProjection && !obj.isAppendOnly);
   const useDetail = obj.hasItemRoute && readsDetail ? w.use(obj.detailHookName, hooksSpec, `use${id}Detail`) : undefined;
 
   const listComp = parts.list
-    ? w.use(`${obj.name}List`, barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${obj.name}.columns`, ctx.extStyle), `${id}List`)
+    ? w.use(`${obj.name}List`, fileSpec("columns"), `${id}List`)
     : undefined;
   const recordComp = parts.record
-    ? w.use(`${obj.name}Record`, barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${obj.name}.record`, ctx.extStyle), `${id}Record`)
+    ? w.use(`${obj.name}Record`, fileSpec("record"), `${id}Record`)
     : undefined;
   const useRecord = parts.record
-    ? w.use(`use${obj.name}Record`, barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${obj.name}.record`, ctx.extStyle), `use${id}Record`)
+    ? w.use(`use${obj.name}Record`, fileSpec("record"), `use${id}Record`)
     : undefined;
   const useGridDataGrid = !parts.list && obj.hasDataGrid && !obj.isTphSubtype;
   const gridCap = useGridDataGrid ? capitalize(obj.defaultGridName!) : "";
   const lcName = obj.name.charAt(0).toLowerCase() + obj.name.slice(1);
   const useGridHook = useGridDataGrid
-    ? w.use(`use${obj.name}${gridCap}Grid`, barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${obj.name}.grid`, ctx.extStyle), `use${id}Grid`)
+    ? w.use(`use${obj.name}${gridCap}Grid`, fileSpec("grid"), `use${id}Grid`)
     : undefined;
   const gridColumns = useGridDataGrid
-    ? w.use(`${lcName}${gridCap}Columns`, barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${obj.name}.columns`, ctx.extStyle), `${id}Columns`)
+    ? w.use(`${lcName}${gridCap}Columns`, fileSpec("columns"), `${id}Columns`)
     : undefined;
   const gridConfig = useGridDataGrid
-    ? w.use(`${lcName}${gridCap}Grid`, barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${obj.name}.columns`, ctx.extStyle), `${id}GridConfig`)
+    ? w.use(`${lcName}${gridCap}Grid`, fileSpec("columns"), `${id}GridConfig`)
     : undefined;
   const useListHook = !parts.list && !useGridDataGrid ? w.use(obj.listHookName, hooksSpec, `use${id}List`) : undefined;
 
@@ -466,7 +470,7 @@ function writeObjectDerivedScreens(
   const canUpdate = !obj.isProjection && !obj.isAppendOnly && obj.hasForm;
   const canDelete = !obj.isProjection && !obj.isAppendOnly;
 
-  const formSpec = canCreate ? barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${obj.name}.form`, ctx.extStyle) : undefined;
+  const formSpec = canCreate ? fileSpec("form") : undefined;
   const formComp = canCreate ? w.use(`${obj.name}Form`, formSpec!, `${id}Form`) : undefined;
   const drawsRow = !parts.list || (!parts.record && obj.hasItemRoute) || (!parts.form && canCreate);
   const rowType = drawsRow ? w.useType(obj.name, entitySpec, `${id}Row`) : "never";
@@ -487,15 +491,28 @@ function writeObjectDerivedScreens(
   const createPlaceStr = str(`${obj.qualifier}.create`);
   const updatePlaceStr = str(`${obj.qualifier}.update`);
 
-  const parseKeyExpr = (varName: string): string =>
-    obj.pkType === "number" ? `Number(${varName})` : `String(${varName})`;
+  const writeTitle = (): void => {
+    w.line(`const title = ctx.words(\`\${place}.title\` as ${refs.screenWordKeyType});`);
+  };
+  const writeKey = (): void => {
+    const numeric = obj.pkType === "number";
+    w.line("const hasKey = recordKey !== undefined;");
+    w.line(`const id = hasKey ? ${numeric ? "Number" : "String"}(recordKey) : (${numeric ? "0" : '""'});`);
+    w.line(`const validKey = hasKey && ${numeric ? "Number.isFinite(id)" : "id.length > 0"};`);
+  };
+  const writeUnreadStates = (): void => {
+    w.line('if (state.status === "reading") return <ctx.ui.Notice tone="info" message="Loading…" />;');
+    w.line('if (state.status === "gone") return <ctx.ui.Notice tone="warning" title="Not found" message="Record not found." />;');
+    w.line('if (state.status === "refused") return <ctx.ui.Notice tone="error" title="Not allowed" message={state.reason} />;');
+    w.line('if (state.status === "failed") return <ctx.ui.Notice tone="error" title="Error" message={state.message} />;');
+  };
 
   // 1. List screen (row -> record, list -> create)
   w.blank();
   w.block(
     `function ${listFn}({ place, ctx }: { readonly place: ${refs.routePlaceType}; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
     () => {
-      w.line(`const title = ctx.words(\`\${place}.title\` as ${refs.screenWordKeyType});`);
+      writeTitle();
       if (listComp !== undefined) {
         w.line(`return <ctx.ui.Page title={title}><${listComp} /></ctx.ui.Page>;`);
         return;
@@ -560,24 +577,15 @@ function writeObjectDerivedScreens(
         w.line(`return <ctx.ui.Notice tone="warning" title="Not found" message="This view has no single-record route." />;`);
         return;
       }
-      w.line(`const title = ctx.words(\`\${place}.title\` as ${refs.screenWordKeyType});`);
-      w.line("const hasKey = recordKey !== undefined;");
-      w.line(`const id = hasKey ? ${parseKeyExpr("recordKey")} : (${obj.pkType === "number" ? "0" : '""'});`);
-      if (obj.pkType === "number") {
-        w.line("const validKey = hasKey && Number.isFinite(id);");
-      } else {
-        w.line("const validKey = hasKey && id.length > 0;");
-      }
+      writeTitle();
+      writeKey();
       w.line(`const query = ${useRecord ?? useDetail!}(id, { enabled: validKey });`);
       if (canDelete) {
         w.line(`const del = ${useDelete!}();`);
       }
       w.line('if (!validKey) return <ctx.ui.Notice tone="warning" title="Not found" message="Missing record key." />;');
       w.line(useRecord !== undefined ? "const state = query.state;" : `const state = ${refs.partStateFromResult()}(query);`);
-      w.line('if (state.status === "reading") return <ctx.ui.Notice tone="info" message="Loading…" />;');
-      w.line('if (state.status === "gone") return <ctx.ui.Notice tone="warning" title="Not found" message="Record not found." />;');
-      w.line('if (state.status === "refused") return <ctx.ui.Notice tone="error" title="Not allowed" message={state.reason} />;');
-      w.line('if (state.status === "failed") return <ctx.ui.Notice tone="error" title="Error" message={state.message} />;');
+      writeUnreadStates();
       w.line(useRecord !== undefined ? "const record = state.data;" : `const record = state.data as ${rowType};`);
       if (recordComp === undefined) {
         w.block("const fields = [", () => {
@@ -630,7 +638,7 @@ function writeObjectDerivedScreens(
     w.block(
       `function ${createFn}({ place, presentation, ctx }: { readonly place: ${refs.routePlaceType}; readonly presentation: "page" | "panel"; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
       () => {
-        w.line(`const title = ctx.words(\`\${place}.title\` as ${refs.screenWordKeyType});`);
+        writeTitle();
         w.line(parts.form ? `const queryClient = ${useQueryClient!}();` : `const create = ${useCreate!}();`);
         w.block(`const form = (`, () => {
           w.open(`<${formComp!}`);
@@ -667,23 +675,14 @@ function writeObjectDerivedScreens(
     w.block(
       `function ${updateFn}({ place, recordKey, presentation, ctx }: { readonly place: ${refs.routePlaceType}; readonly recordKey?: ${refs.recordKeyType} | undefined; readonly presentation: "page" | "panel"; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
       () => {
-        w.line(`const title = ctx.words(\`\${place}.title\` as ${refs.screenWordKeyType});`);
-        w.line("const hasKey = recordKey !== undefined;");
-        w.line(`const id = hasKey ? ${parseKeyExpr("recordKey")} : (${obj.pkType === "number" ? "0" : '""'});`);
-        if (obj.pkType === "number") {
-          w.line("const validKey = hasKey && Number.isFinite(id);");
-        } else {
-          w.line("const validKey = hasKey && id.length > 0;");
-        }
+        writeTitle();
+        writeKey();
         if (!parts.form) w.line(`const query = ${useDetail!}(id, { enabled: validKey });`);
         w.line(parts.form ? `const queryClient = ${useQueryClient!}();` : `const update = ${useUpdate!}();`);
         w.line('if (!validKey) return <ctx.ui.Notice tone="warning" title="Not found" message="Missing record key." />;');
         if (!parts.form) {
           w.line(`const state = ${refs.partStateFromResult()}(query);`);
-          w.line('if (state.status === "reading") return <ctx.ui.Notice tone="info" message="Loading…" />;');
-          w.line('if (state.status === "gone") return <ctx.ui.Notice tone="warning" title="Not found" message="Record not found." />;');
-          w.line('if (state.status === "refused") return <ctx.ui.Notice tone="error" title="Not allowed" message={state.reason} />;');
-          w.line('if (state.status === "failed") return <ctx.ui.Notice tone="error" title="Error" message={state.message} />;');
+          writeUnreadStates();
         }
         w.block("const form = (", () => {
           w.open(`<${formComp!}`);

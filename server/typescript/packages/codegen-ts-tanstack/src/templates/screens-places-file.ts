@@ -21,6 +21,19 @@ function unionLiteral(values: readonly string[]): string {
   return values.length === 0 ? "never" : values.map(str).join(" | ");
 }
 
+const RUNTIME_WEB = "@metaobjectsdev/runtime-web";
+
+const orNull = (value: string | null): string => (value === null ? "null" : str(value));
+
+/** Write `head`, one `key: "value"` line per entry that has a value, and `tail`. */
+function writeTable(w: TsWriter, head: string, entries: readonly (readonly [string, string | null | undefined])[], tail = "} as const;"): void {
+  w.block(head, () => {
+    for (const [name, value] of entries) {
+      if (value !== null && value !== undefined) w.line(`${key(name)}: ${str(value)},`);
+    }
+  }, tail);
+}
+
 function writeMenuNodes(w: TsWriter, nodes: readonly ScreensMenuNode[]): void {
   for (const node of nodes) {
     if (node.children.length === 0) {
@@ -59,15 +72,15 @@ export function writeScreensPlacesFile(w: TsWriter, model: ScreensPlacesModel): 
     "// Source metadata: screens places, menus, permissions and word keys.",
   );
 
-  const webOpen = w.use("webOpen", "@metaobjectsdev/runtime-web");
-  const createWords = w.use("createWords", "@metaobjectsdev/runtime-web");
-  const openFnType = w.useType("OpenFn", "@metaobjectsdev/runtime-web");
-  const screenPagesType = w.useType("ScreenPages", "@metaobjectsdev/runtime-web");
-  const uiMenuItemType = w.useType("UiMenuItem", "@metaobjectsdev/runtime-web");
-  const webOpenType = w.useType("WebOpen", "@metaobjectsdev/runtime-web");
-  const webOpenOptionsType = w.useType("WebOpenOptions", "@metaobjectsdev/runtime-web");
-  const wordsLookupType = w.useType("WordsLookup", "@metaobjectsdev/runtime-web");
-  const wordsTableType = w.useType("WordsTable", "@metaobjectsdev/runtime-web");
+  const webOpen = w.use("webOpen", RUNTIME_WEB);
+  const createWords = w.use("createWords", RUNTIME_WEB);
+  const openFnType = w.useType("OpenFn", RUNTIME_WEB);
+  const screenPagesType = w.useType("ScreenPages", RUNTIME_WEB);
+  const uiMenuItemType = w.useType("UiMenuItem", RUNTIME_WEB);
+  const webOpenType = w.useType("WebOpen", RUNTIME_WEB);
+  const webOpenOptionsType = w.useType("WebOpenOptions", RUNTIME_WEB);
+  const wordsLookupType = w.useType("WordsLookup", RUNTIME_WEB);
+  const wordsTableType = w.useType("WordsTable", RUNTIME_WEB);
   const componentType = w.useType("ComponentType", "react");
   const uiComponentMapType = w.useType("UiComponentMap", "@metaobjectsdev/react");
 
@@ -140,7 +153,7 @@ export function writeScreensPlacesFile(w: TsWriter, model: ScreensPlacesModel): 
   w.block("export const PLACES: Readonly<Record<Place, GeneratedPlaceMeta>> = {", () => {
     for (const p of allPlaces) {
       w.line(
-        `${key(p.name)}: { name: ${str(p.name)}, kind: ${str(p.kind)}, title: ${str(p.defaultTitle)}, parent: ${p.parent === null ? "null" : str(p.parent)}, object: ${p.object === null ? "null" : str(p.object)}, group: ${p.group === null ? "null" : str(p.group)}, addressable: ${String(p.addressable)}, defaultPath: ${p.defaultPath === null ? "null" : str(p.defaultPath)}, permission: ${p.permission === null ? "null" : str(p.permission)}, wordKey: ${str(p.wordKey)} },`,
+        `${key(p.name)}: { name: ${str(p.name)}, kind: ${str(p.kind)}, title: ${str(p.defaultTitle)}, parent: ${orNull(p.parent)}, object: ${orNull(p.object)}, group: ${orNull(p.group)}, addressable: ${String(p.addressable)}, defaultPath: ${orNull(p.defaultPath)}, permission: ${orNull(p.permission)}, wordKey: ${str(p.wordKey)} },`,
       );
     }
   }, "} as const;");
@@ -150,49 +163,23 @@ export function writeScreensPlacesFile(w: TsWriter, model: ScreensPlacesModel): 
 
   w.blank();
   w.doc("Derived default addresses, matching the generated REST routes.");
-  w.block("export const PLACE_PATHS: Readonly<Record<RoutePlace, string>> = {", () => {
-    for (const p of routePlaces) {
-      w.line(`${key(p.name)}: ${str(p.defaultPath!)},`);
-    }
-  }, "} as const;");
+  writeTable(w, "export const PLACE_PATHS: Readonly<Record<RoutePlace, string>> = {", routePlaces.map((p) => [p.name, p.defaultPath]));
 
   w.blank();
   w.doc("Single-segment object collection names, matching `@collectionName` and REST routes.");
-  w.block("export const PLACE_COLLECTIONS: Readonly<Record<string, string>> = {", () => {
-    for (const obj of model.objects) {
-      if (obj.singleCollectionSegment !== undefined) {
-        w.line(`${key(obj.qualifier)}: ${str(obj.singleCollectionSegment)},`);
-      }
-    }
-  }, "} as const;");
+  writeTable(w, "export const PLACE_COLLECTIONS: Readonly<Record<string, string>> = {", model.objects.map((o) => [o.qualifier, o.singleCollectionSegment]));
 
-  const explicitDefaultPaths = routePlaces.filter((p) => p.needsExplicitWebOpenPath && p.defaultPath !== null);
+  const explicitPaths = routePlaces.filter((p) => p.needsExplicitWebOpenPath);
   w.blank();
-  w.block("const EXPLICIT_DEFAULT_PATHS: Readonly<Partial<Record<RoutePlace, string>>> = {", () => {
-    for (const p of explicitDefaultPaths) {
-      w.line(`${key(p.name)}: ${str(p.defaultPath!)},`);
-    }
-  }, "};");
+  writeTable(w, "const EXPLICIT_DEFAULT_PATHS: Readonly<Partial<Record<RoutePlace, string>>> = {", explicitPaths.map((p) => [p.name, p.defaultPath]), "};");
 
   w.blank();
   w.doc("Permission required for each derived place, from the model's access rules.");
-  w.block("export const PLACE_PERMISSIONS: Readonly<Partial<Record<RoutePlace, AppPermission>>> = {", () => {
-    for (const p of routePlaces) {
-      if (p.permission !== null) {
-        w.line(`${key(p.name)}: ${str(p.permission)},`);
-      }
-    }
-  }, "} as const;");
+  writeTable(w, "export const PLACE_PERMISSIONS: Readonly<Partial<Record<RoutePlace, AppPermission>>> = {", routePlaces.map((p) => [p.name, p.permission]));
 
   w.blank();
   w.doc("Delete permission per writable object.");
-  w.block("export const PLACE_DELETE_PERMISSIONS: Readonly<Record<string, AppPermission>> = {", () => {
-    for (const obj of model.objects) {
-      if (obj.deletePermission !== null) {
-        w.line(`${key(obj.qualifier)}: ${str(obj.deletePermission)},`);
-      }
-    }
-  }, "} as const;");
+  writeTable(w, "export const PLACE_DELETE_PERMISSIONS: Readonly<Record<string, AppPermission>> = {", model.objects.map((o) => [o.qualifier, o.deletePermission]));
 
   const alwaysDenied = allPlaces.filter((p) => p.alwaysDenied);
   w.blank();
@@ -218,11 +205,7 @@ export function writeScreensPlacesFile(w: TsWriter, model: ScreensPlacesModel): 
 
   w.blank();
   w.doc("Default place title words: written places use `@title`, derived places use the object name (plural for list).");
-  w.block("export const PLACE_WORDS: Readonly<Record<PlaceTitleWordKey, string>> = {", () => {
-    for (const p of allPlaces) {
-      w.line(`${key(p.wordKey)}: ${str(p.defaultTitle)},`);
-    }
-  }, "} as const;");
+  writeTable(w, "export const PLACE_WORDS: Readonly<Record<PlaceTitleWordKey, string>> = {", allPlaces.map((p) => [p.wordKey, p.defaultTitle]));
 
   w.blank();
   w.block("export interface GeneratedMenuNode {", () => {
@@ -244,11 +227,7 @@ export function writeScreensPlacesFile(w: TsWriter, model: ScreensPlacesModel): 
 
   w.blank();
   w.doc("Map from `app.client` name to its `@shell` frame place.");
-  w.block("export const CLIENT_FRAMES: Readonly<Record<string, FrameName>> = {", () => {
-    for (const [client, frame] of Object.entries(model.clientFrames)) {
-      w.line(`${key(client)}: ${str(frame)},`);
-    }
-  }, "} as const;");
+  writeTable(w, "export const CLIENT_FRAMES: Readonly<Record<string, FrameName>> = {", Object.entries(model.clientFrames));
 
   w.blank();
   w.line(

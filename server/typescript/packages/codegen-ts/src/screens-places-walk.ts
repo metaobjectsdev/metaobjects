@@ -37,7 +37,6 @@ import {
   type MetaLayout,
   type MetaObject,
   type MetaRoot,
-  type ScreenArrow,
   type ScreenPlace,
   type ScreenPlaceKind,
 } from "@metaobjectsdev/metadata";
@@ -62,7 +61,6 @@ import { isTphSubtype, tphDiscriminatorBase } from "./tph.js";
 export interface ScreensFieldInfo {
   readonly name: string;
   readonly label: string;
-  readonly subType: string;
 }
 
 /** Per-object metadata used by the generated routes for derived screens. */
@@ -102,7 +100,6 @@ export interface ScreensObjectInfo {
 export interface ScreensPlaceInfo {
   readonly name: string;
   readonly kind: ScreenPlaceKind;
-  readonly title: string | null;
   readonly parent: string | null;
   readonly object: string | null;
   readonly group: string | null;
@@ -133,7 +130,6 @@ export interface ScreensPlaceInfo {
 /** One node in a frame's ordered menu tree. */
 export interface ScreensMenuNode {
   readonly place: string;
-  readonly defaultTitle: string;
   readonly wordKey: string;
   readonly hasSteps: boolean;
   /** Ordered child entries from this place's declared `@opens` (empty for derived places and leaf pages). */
@@ -144,15 +140,12 @@ export interface ScreensMenuNode {
 export interface ScreensFrameInfo {
   /** The frame place name (value of `app.client @shell`). */
   readonly framePlace: string;
-  readonly clientNames: readonly string[];
-  readonly title: string;
   readonly items: readonly ScreensMenuNode[];
 }
 
 /** The complete screens-places model derived from a loaded `MetaRoot`. */
 export interface ScreensPlacesModel {
   readonly places: readonly ScreensPlaceInfo[];
-  readonly arrows: readonly ScreenArrow[];
   readonly objects: readonly ScreensObjectInfo[];
   readonly frames: readonly ScreensFrameInfo[];
   readonly clientFrames: Readonly<Record<string, string>>;
@@ -217,6 +210,13 @@ function collectAppClients(root: MetaData): Array<{ clientName: string; shell: s
   return out;
 }
 
+/** Append `value` to the list under `key`, once. */
+function addTo(lists: Map<string, string[]>, key: string, value: string): void {
+  const list = lists.get(key) ?? [];
+  if (!list.includes(value)) list.push(value);
+  lists.set(key, list);
+}
+
 function isPlacePage(node: MetaData): boolean {
   return node.type === TYPE_PLACE && node.subType === PLACE_SUBTYPE_PAGE;
 }
@@ -269,21 +269,16 @@ function fieldLabel(field: MetaField): string {
 
 function surfaceFieldsForGroup(obj: MetaObject, groupName: "list" | "view"): ScreensFieldInfo[] {
   const entries = groupViews(obj, groupName);
-  const seen = new Set<string>();
-  const out: ScreensFieldInfo[] = [];
-  for (const entry of entries) {
-    const f = entry.field;
-    if (f === undefined || isCredentialField(f) || seen.has(f.name)) continue;
-    seen.add(f.name);
-    out.push({ name: f.name, label: fieldLabel(f), subType: f.subType });
-  }
-  if (out.length > 0) return out;
-  for (const f of flatSurfaceFields(obj)) {
-    if (isCredentialField(f) || seen.has(f.name)) continue;
-    seen.add(f.name);
-    out.push({ name: f.name, label: fieldLabel(f), subType: f.subType });
-  }
-  return out;
+  const infosOf = (fields: readonly (MetaField | undefined)[]): ScreensFieldInfo[] => {
+    const byName = new Map<string, ScreensFieldInfo>();
+    for (const f of fields) {
+      if (f === undefined || isCredentialField(f) || byName.has(f.name)) continue;
+      byName.set(f.name, { name: f.name, label: fieldLabel(f) });
+    }
+    return [...byName.values()];
+  };
+  const drawn = infosOf(entries.map((entry) => entry.field));
+  return drawn.length > 0 ? drawn : infosOf(flatSurfaceFields(obj));
 }
 
 function defaultGridOf(obj: MetaObject): string | undefined {
@@ -407,8 +402,7 @@ function matchDeclaredOpen(rawTarget: string, writtenTargets: readonly string[])
   if (writtenTargets.includes(rawTarget)) return rawTarget;
   // Qualified ref `pkg::Name` matching bare `Name`, or bare matching qualified `pkg::Name`.
   const bare = rawTarget.includes("::") ? rawTarget.split("::").pop()! : rawTarget;
-  const byBare = writtenTargets.find((t) => t === bare || t.endsWith(`::${bare}`));
-  return byBare;
+  return writtenTargets.find((t) => t === bare || t.endsWith(`::${bare}`));
 }
 
 /**
@@ -432,14 +426,8 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
   const incomingTargets = new Set<string>();
   for (const arrow of map.arrows) {
     incomingTargets.add(arrow.to);
-    const list = outgoingAll.get(arrow.from) ?? [];
-    if (!list.includes(arrow.to)) list.push(arrow.to);
-    outgoingAll.set(arrow.from, list);
-    if (arrow.kind === "written") {
-      const wlist = outgoingWritten.get(arrow.from) ?? [];
-      if (!wlist.includes(arrow.to)) wlist.push(arrow.to);
-      outgoingWritten.set(arrow.from, wlist);
-    }
+    addTo(outgoingAll, arrow.from, arrow.to);
+    if (arrow.kind === "written") addTo(outgoingWritten, arrow.from, arrow.to);
   }
 
   // Step parents (places that own nested step children).
@@ -451,7 +439,6 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
   // App clients (`app.client @shell`) -> frames.
   const clients = collectAppClients(root);
   const framePlaceSet = new Set<string>();
-  const clientsByFrame = new Map<string, string[]>();
   const clientFrames: Record<string, string> = {};
   for (const c of clients) {
     const matched = placeByName.has(c.shell)
@@ -460,9 +447,6 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
     if (matched === undefined) continue;
     framePlaceSet.add(matched);
     clientFrames[c.clientName] = matched;
-    const list = clientsByFrame.get(matched) ?? [];
-    list.push(c.clientName);
-    clientsByFrame.set(matched, list);
   }
 
   // Helper: compute derived places reachable from a written place through its `@opens` and steps.
@@ -523,7 +507,6 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
     const info: ScreensPlaceInfo = {
       name: p.name,
       kind: p.kind,
-      title: p.title,
       parent: p.parent,
       object: p.object,
       group: p.group,
@@ -548,23 +531,10 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
     const writtenTargets = outgoingWritten.get(placeName) ?? [];
     const node = writtenNodesByName.get(placeName);
     if (node === undefined) return writtenTargets;
-    const declared = stringArrayAttr(node, PLACE_ATTR_OPENS);
-    const ordered: string[] = [];
-    const seen = new Set<string>();
-    for (const raw of declared) {
-      const resolved = matchDeclaredOpen(raw, writtenTargets);
-      if (resolved !== undefined && !seen.has(resolved)) {
-        seen.add(resolved);
-        ordered.push(resolved);
-      }
-    }
-    for (const fallback of writtenTargets) {
-      if (!seen.has(fallback)) {
-        seen.add(fallback);
-        ordered.push(fallback);
-      }
-    }
-    return ordered;
+    const declared = stringArrayAttr(node, PLACE_ATTR_OPENS)
+      .map((raw) => matchDeclaredOpen(raw, writtenTargets))
+      .filter((name) => name !== undefined);
+    return [...new Set([...declared, ...writtenTargets])];
   }
 
   function buildMenuTree(placeName: string, trail: ReadonlySet<string>): ScreensMenuNode[] {
@@ -580,7 +550,6 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
         info.kind === "page" && !info.hasSteps ? buildMenuTree(targetName, nextTrail) : [];
       children.push({
         place: info.name,
-        defaultTitle: info.defaultTitle,
         wordKey: info.wordKey,
         hasSteps: info.hasSteps,
         children: subItems,
@@ -589,16 +558,10 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
     return children;
   }
 
-  const frames: ScreensFrameInfo[] = [];
-  for (const [framePlace, clientNames] of clientsByFrame) {
-    const info = placeInfoByName.get(framePlace)!;
-    frames.push({
-      framePlace,
-      clientNames,
-      title: info.defaultTitle,
-      items: buildMenuTree(framePlace, new Set([framePlace])),
-    });
-  }
+  const frames = [...framePlaceSet].map((framePlace) => ({
+    framePlace,
+    items: buildMenuTree(framePlace, new Set([framePlace])),
+  }));
 
   // Permissions union: all derived CRUD permissions (incl. delete) + rules permissions (transitions & operations).
   const permSet = new Set<string>();
@@ -626,32 +589,18 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
     a.qualifier < b.qualifier ? -1 : a.qualifier > b.qualifier ? 1 : 0,
   );
   for (const objInfo of objects) {
-    for (const fieldName of objInfo.fieldNames) {
-      wordKeySet.add(`${objInfo.qualifier}.${fieldName}.label`);
-      wordKeySet.add(`${objInfo.qualifier}.${fieldName}.hint`);
-      wordKeySet.add(`${objInfo.qualifier}.${fieldName}.placeholder`);
-    }
-    for (const ef of objInfo.enumFields) {
-      for (const val of ef.values) {
-        wordKeySet.add(`${objInfo.qualifier}.${ef.name}.${val}`);
-      }
-    }
-    for (const act of objInfo.actions) {
-      wordKeySet.add(`${objInfo.qualifier}.${act.name}.label`);
-      wordKeySet.add(`${objInfo.qualifier}.${act.name}.confirm`);
-      wordKeySet.add(`${objInfo.qualifier}.${act.name}.done`);
-      wordKeySet.add(`${objInfo.qualifier}.${act.name}.pending`);
-      for (const err of act.errors) {
-        wordKeySet.add(`${objInfo.qualifier}.${act.name}.${err}`);
-      }
-    }
+    const add = (name: string, slots: readonly string[]): void => {
+      for (const slot of slots) wordKeySet.add(`${objInfo.qualifier}.${name}.${slot}`);
+    };
+    for (const name of objInfo.fieldNames) add(name, ["label", "hint", "placeholder"]);
+    for (const ef of objInfo.enumFields) add(ef.name, ef.values);
+    for (const act of objInfo.actions) add(act.name, ["label", "confirm", "done", "pending", ...act.errors]);
   }
 
   return {
     hasGroups: modelHasAnyGroup(root),
     hasWholeForms: drawsWholeForms(root.objects()),
     places,
-    arrows: map.arrows,
     objects,
     frames,
     clientFrames,

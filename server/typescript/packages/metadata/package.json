@@ -41,6 +41,8 @@
     "dist",
     "!dist/**/*.js.map",
     "src",
+    "!src/registry-coverage.ts",
+    "!dist/registry-coverage.*",
     "README.md",
     "LICENSE"
   ],

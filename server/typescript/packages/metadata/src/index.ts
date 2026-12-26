@@ -381,8 +381,8 @@ export { providerFromManifest, MANIFEST_PROVIDER_ID } from "./manifest-provider.
 // fixture corpora). NODE-ONLY: registry-coverage.ts statically imports node:fs
 // to scan the fixture corpora, so it must NOT be re-exported from this
 // browser-facing barrel (it would drag node:fs into the root entry, breaking
-// browser-safety.test.ts). It is a build-time tooling module — consumers (and
-// its test) import it directly by path: `@metaobjectsdev/metadata/src/registry-coverage`.
+// browser-safety.test.ts). Only this repository's tests read it, by path, so the
+// published package leaves it out (`files` in package.json).
 export { dbProvider } from "./persistence/db/db-provider.js";
 export { docProvider } from "./core/documentation/doc-provider.js";
 export { promptProvider } from "./template/prompt-provider.js";
