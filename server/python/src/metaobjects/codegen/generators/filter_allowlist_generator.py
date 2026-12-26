@@ -8,9 +8,10 @@ FR-009 §3.5 (cross-port). Emits a per-entity static allowlist:
 * ``<ENTITY>_FILTER_OPS_BY_FIELD: dict[str, frozenset[str]]`` — the
   per-field operator vocabulary (gate against ``invalid_filter_op``).
 
-Authoring contract: only fields with ``@filterable: true`` (and no ``view.password``
-credential, #484) appear in the
-allowlist. If no field is marked filterable, the file is still emitted (with
+Authoring contract: fields with ``@filterable: true`` appear in the allowlist with
+their subtype's operators. Request keys (``request_key_field_names``) appear with
+``eq`` and ``in`` only. A ``view.password`` credential (#484) never appears. If no
+field qualifies, the file is still emitted (with
 empty frozensets) so the generated router can unconditionally delegate to
 it without conditional codegen branching.
 
@@ -215,7 +216,8 @@ class FilterAllowlistGenerator:
         route: MetaObject | None = None,
     ) -> dict[str, tuple[str, ...]]:
         """Build the ``{field_name: op_tuple}`` map for ``entity`` (own + inherited
-        effective fields). Only fields with ``@filterable: true`` are included;
+        effective fields). Fields with ``@filterable: true`` and unmarked request keys
+        (``eq``/``in`` only) are included;
         object fields, credential fields (``view.password``) and fields whose ``_ops_for_field`` yields no operators are
         skipped. Preserves declaration order so the emitted source is deterministic.
 

@@ -468,6 +468,7 @@ public static class EfCoreFilterDispatch
         // a cast (such as a string-backed enum), Pomelo drops the string type mapping on nested
         // REPLACE calls and emits unquoted constant letters, so bind parameters in that branch
         // while keeping plain string columns as exact literals matching the advised index.
+        // SQL Server REPLACE matches under its input's collation, so fold the collated operand.
         if (collation == "C") return Expression.Call(Collated(stringExpr), StringToLowerMethod);
         if (collation == "BINARY") return Collated(Expression.Call(stringExpr, StringToLowerMethod));
         var useParams = stringExpr is UnaryExpression;
