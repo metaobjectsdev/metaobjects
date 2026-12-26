@@ -105,4 +105,26 @@ object ExposedImports {
      * branches on [ExposedApi] before reaching this; it is never invoked under [ExposedApi.V0].
      */
     fun javaUuid(simple: String): String = "org.jetbrains.exposed.v1.core.java.$simple"
+
+    /** Dialect check expression for `insertReturning`: PostgreSQL + SQLite (plus MariaDB on 1.x). */
+    fun returningDialectCheck(api: ExposedApi): String = when (api) {
+        ExposedApi.V1 -> "currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect || currentDialect is MariaDBDialect"
+        ExposedApi.V0 -> "currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect"
+    }
+
+    /** Inline comment matching [returningDialectCheck] for generated insert methods. */
+    fun returningDialectComment(api: ExposedApi): String = when (api) {
+        ExposedApi.V1 -> "// PostgreSQL, SQLite and MariaDB answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2) read it back."
+        ExposedApi.V0 -> "// PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back."
+    }
+
+    /** Imports required by an `insertReturning` branch keyed on [returningDialectCheck]. */
+    fun returningImports(api: ExposedApi): List<String> = buildList {
+        add(jdbc(api, "insertReturning"))
+        add(statements(api, "InsertStatement"))
+        add(vendors(api, "PostgreSQLDialect"))
+        add(vendors(api, "SQLiteDialect"))
+        if (api == ExposedApi.V1) add(vendors(api, "MariaDBDialect"))
+        add(vendors(api, "currentDialect"))
+    }
 }

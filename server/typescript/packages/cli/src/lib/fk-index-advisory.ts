@@ -1,34 +1,51 @@
-// Foreign keys with no index covering their columns — an advisory authoring lint.
+// Schema index advisories — advisory authoring lints read off `meta migrate`'s expected schema.
 //
-// `meta migrate` emits a FOREIGN KEY constraint for every enforced `identity.reference`
-// and, unless the project sets `migrate.foreignKeyIndexes`, no index on its columns:
-// neither Postgres nor SQLite indexes the referencing side of a foreign key. Every join
-// from the parent, and every ON DELETE cascade / set-null / restrict check from it, then
-// scans the child table. The option is opt-in (`meta init` writes it for a new project),
-// because turning it on proposes a migration to an existing one, so this stays advice,
-// never a gate: it names each such key and says how to index it. With the option on, the
-// expected schema already carries the index and there is nothing to name.
+// Three related checks live here and share one expected-schema build:
+//   1. Unindexed foreign keys (`unindexed-foreign-key`): `meta migrate` emits a FOREIGN KEY
+//      constraint for every enforced `identity.reference` and, unless `migrate.foreignKeyIndexes`
+//      is set, no index on its columns.
+//   2. Unindexed `@sortable` / `@filterable` fields (`unindexed-query-field`): fields marked for
+//      sorting or filtering on a table whose expected schema has no primary key, unique key or
+//      full (non-expression, non-partial) index leading with that column. Skips views, objects with no table,
+//      `@db.indexed: true` fields, and fields already reported as an unindexed foreign key.
+//   3. Symmetric many-to-many tables (`unindexed-symmetric-m2m`): a junction table referenced by a
+//      `@symmetric: true` M:N relationship whose reverse FK column is not the first column of any
+//      primary key, unique key or full (non-expression, non-partial) index.
 //
 // Coverage is read off the EXPECTED SCHEMA migrate itself builds (primary key, every
-// `identity.secondary`, every `index.lookup`, every `@unique` field), not re-derived from
-// the metadata — so "covered" means covered in the DDL migrate would emit. An index covers
-// a key when its leading columns are exactly the key's columns, in any order. Expression
-// indexes are not counted; partial ones are (bias to under-flagging).
+// `identity.secondary`, every `index.lookup`, every `@unique` field, plus FK indexes when
+// `migrate.foreignKeyIndexes` is on), not re-derived from the metadata — so "covered" means
+// covered in the DDL migrate would emit. Expression indexes are not counted. For foreign keys,
+// partial indexes (`@where`) are counted (bias to under-flagging); for `@sortable`/`@filterable`
+// fields and symmetric M:N reverse keys, partial indexes are not counted because an unfiltered
+// sort, filter, or reverse join cannot use a partial index.
 
 import {
+  FIELD_ATTR_DB_INDEXED,
+  FIELD_ATTR_FILTERABLE,
+  FIELD_ATTR_SORTABLE,
   INDEX_SUBTYPE_LOOKUP,
+  OBJECT_ATTR_DISCRIMINATOR,
+  OBJECT_ATTR_DISCRIMINATOR_VALUE,
+  RELATIONSHIP_ATTR_THROUGH,
   TYPE_INDEX,
   TYPE_SUBTYPE_SEPARATOR,
 } from "@metaobjectsdev/metadata/constants";
 import {
+  deriveM2MFields,
   isMetaObject,
-  resolveColumnName,
   physicalNamingOf,
+  refTarget,
+  resolveColumnName,
+  sharedTableBase,
   type MetaData,
+  type MetaObject,
+  type MetaRoot,
 } from "@metaobjectsdev/metadata";
 import {
   buildExpectedSchemaWithProvenance,
   qualifiedDbName,
+  storedIdentifier,
   type Dialect,
   type TableDescriptor,
 } from "@metaobjectsdev/migrate-ts";
@@ -46,8 +63,46 @@ export interface UnindexedFkFinding {
   declaration: string;
 }
 
+export interface UnindexedQueryFieldFinding {
+  /** The metadata file declaring the entity ("" when the loader recorded none). */
+  file: string;
+  /** `<entity FQN>.<field name>`. */
+  construct: string;
+  message: string;
+  /** `<Entity>.<field>`, the field in the author's terms. */
+  label: string;
+  /** The entity that owns the physical table (the base for a TPH subtype). */
+  tableOwnerName: string;
+  /** The field name in the model. */
+  fieldName: string;
+  /** The physical table name. */
+  tableName: string;
+  /** `@filterable`, `@sortable`, or `@filterable/@sortable`. */
+  marks: string;
+  /** The `index.lookup` to declare, as `{ name: …, fields: … }`. */
+  declaration: string;
+}
+
+export interface UnindexedSymmetricM2mFinding {
+  /** The metadata file declaring the junction entity ("" when the loader recorded none). */
+  file: string;
+  /** `<junction entity FQN>.<field name>`. */
+  construct: string;
+  message: string;
+  /** `<Junction>.<field>`, the reverse FK field in the author's terms. */
+  label: string;
+  /** The `index.lookup` to declare, as `{ name: …, fields: … }`. */
+  declaration: string;
+}
+
+export interface IndexAdvisories {
+  unindexedFks: UnindexedFkFinding[];
+  unindexedQueryFields: UnindexedQueryFieldFinding[];
+  unindexedSymmetricM2m: UnindexedSymmetricM2mFinding[];
+}
+
 export interface UnindexedFkOptions {
-  dialect: Dialect;
+  dialect: Dialect | "mysql";
   /** Skip an entity by FQN — imported (dependency) metadata is not the adopter's to index. */
   skip?: (fqn: string) => boolean;
   /** The project's schema settings: the conventions decide which FK indexes the schema already has. */
@@ -66,14 +121,57 @@ function covered(table: TableDescriptor, fkColumns: readonly string[]): boolean 
     cols.length >= want.size && cols.slice(0, want.size).every((c) => want.has(c)));
 }
 
+/** First column of the primary key and every full (non-expression, non-partial) unique or lookup index on `table`. */
+function leadingIndexedColumns(table: TableDescriptor): Set<string> {
+  const cols = new Set<string>();
+  if (table.primaryKey.length > 0) cols.add(table.primaryKey[0]!);
+  for (const idx of table.indexes) {
+    if (idx.expr === undefined && idx.where === undefined && idx.columns.length > 0) cols.add(idx.columns[0]!);
+  }
+  return cols;
+}
+
 function pascal(s: string): string {
   return s.length === 0 ? s : s[0]!.toUpperCase() + s.slice(1);
 }
 
-export function scanForUnindexedForeignKeys(root: MetaData, opts: UnindexedFkOptions): UnindexedFkFinding[] {
+/** `<entity>By<suffix>`, numbered when the schema already has that index name. */
+function newIndexName(entity: MetaObject, suffix: string, taken: ReadonlySet<string>, dialect: Dialect): string {
+  const base = `${entity.name.charAt(0).toLowerCase()}${entity.name.slice(1)}By${suffix}`;
+  let name = base;
+  for (let n = 2; taken.has(storedIdentifier(name, dialect)); n++) name = `${base.slice(0, 60)}${n}`;
+  return name;
+}
+
+function entityFiles(entity: MetaObject): readonly string[] {
+  return "files" in entity.source ? entity.source.files : [];
+}
+
+function isLibraryOwned(files: readonly string[]): boolean {
+  return files.some((f) => f.startsWith("library:"));
+}
+
+function discriminatorBaseOf(entity: MetaObject): MetaObject | undefined {
+  let cur: MetaData | undefined = entity.superResolved;
+  while (cur !== undefined) {
+    if (cur.ownAttr(OBJECT_ATTR_DISCRIMINATOR) !== undefined && isMetaObject(cur)) return cur;
+    cur = cur.superResolved;
+  }
+  return undefined;
+}
+
+/**
+ * Run all three expected-schema index advisories in one build:
+ *   - unindexed foreign keys (skipped on MySQL, where InnoDB indexes every FK itself)
+ *   - unindexed `@sortable`/`@filterable` fields on tables
+ *   - symmetric M:N junction tables missing a reverse-side index (skipped on MySQL)
+ */
+export function scanIndexAdvisories(root: MetaData, opts: UnindexedFkOptions): IndexAdvisories {
+  const isMysql = opts.dialect === "mysql";
+  const schemaDialect: Dialect = opts.dialect === "mysql" ? "postgres" : opts.dialect;
   const { snapshot, provenance } = buildExpectedSchemaWithProvenance(root, {
     ...opts.schema,
-    dialect: opts.dialect,
+    dialect: schemaDialect,
   });
   // ADR-0058: the same column rule the expected schema just used, from the loaded root.
   const columnNamingStrategy = physicalNamingOf(root).columns;
@@ -81,19 +179,57 @@ export function scanForUnindexedForeignKeys(root: MetaData, opts: UnindexedFkOpt
   const objectsByFqn = new Map(
     root.children().filter(isMetaObject).map((o) => [o.resolutionKey(), o] as const),
   );
+  const tableByFqn = new Map<string, TableDescriptor>();
+  for (const table of snapshot.tables) {
+    const fqn = provenance.get(qualifiedDbName(table));
+    if (fqn !== undefined) tableByFqn.set(fqn, table);
+  }
 
-  const out: UnindexedFkFinding[] = [];
+  // Group concrete TPH subtypes and shared-table extended entities under the table owner they
+  // fold into, so a @sortable/@filterable field declared on a subtype is checked against the
+  // base table's indexes.
+  const foldedIntoOwner = new Map<string, MetaObject[]>();
+  for (const obj of objectsByFqn.values()) {
+    if (obj.isAbstract) continue;
+    let owner: MetaObject | undefined;
+    if (obj.attr(OBJECT_ATTR_DISCRIMINATOR_VALUE) !== undefined) {
+      owner = discriminatorBaseOf(obj);
+    }
+    if (owner === undefined) {
+      const shared = sharedTableBase(obj);
+      if (shared !== undefined && isMetaObject(shared)) owner = shared;
+    }
+    if (owner === undefined) continue;
+    const ownerKey = owner.resolutionKey();
+    const list = foldedIntoOwner.get(ownerKey);
+    if (list === undefined) foldedIntoOwner.set(ownerKey, [obj]);
+    else list.push(obj);
+  }
+
+  const takenIndexNames = new Set(snapshot.tables.flatMap((t) => t.indexes.map((i) => i.name)));
+  const unindexedFks: UnindexedFkFinding[] = [];
+  const unindexedQueryFields: UnindexedQueryFieldFinding[] = [];
+  const unindexedSymmetricM2m: UnindexedSymmetricM2mFinding[] = [];
+
   for (const table of snapshot.tables) {
     const fqn = provenance.get(qualifiedDbName(table));
     if (fqn === undefined || opts.skip?.(fqn) === true) continue;
     const entity = objectsByFqn.get(fqn);
     if (entity === undefined) continue;
-    const files = "files" in entity.source ? entity.source.files : [];
+    const files = entityFiles(entity);
     // A node a shipped library contributed is the library's design, not the adopter's.
-    if (files.some((f) => f.startsWith("library:"))) continue;
+    if (isLibraryOwned(files)) continue;
 
+    // Columns whose leading index is already handled by the FK advisory (or by InnoDB on MySQL),
+    // so a @sortable/@filterable FK field is not reported twice.
+    const fkHandledLeadingCols = new Set<string>();
     for (const fk of table.foreignKeys) {
+      if (isMysql) {
+        if (fk.columns.length > 0) fkHandledLeadingCols.add(fk.columns[0]!);
+        continue;
+      }
       if (covered(table, fk.columns)) continue;
+      if (fk.columns.length > 0) fkHandledLeadingCols.add(fk.columns[0]!);
       // Name the key in the author's terms: the reference and its FIELDS, not columns.
       // A TPH subtype's reference folds into its base's table and is not on `entity`;
       // it is then reported by column, which is still enough to act on.
@@ -109,9 +245,9 @@ export function scanForUnindexedForeignKeys(root: MetaData, opts: UnindexedFkOpt
       // Entity-prefixed: an index name is schema-wide in Postgres, so a bare `by<Field>`
       // suggested the SAME name to every entity sharing the FK field, and applying the advice
       // verbatim failed `meta migrate` with ERR_DUPLICATE_SQL_NAME.
-      const indexName = `${entity.name.charAt(0).toLowerCase()}${entity.name.slice(1)}By${fields.map(pascal).join("")}`;
+      const indexName = newIndexName(entity, fields.map(pascal).join(""), takenIndexNames, schemaDialect);
       const fieldList = fields.length === 1 ? fields[0]! : `[${fields.join(", ")}]`;
-      out.push({
+      unindexedFks.push({
         file: files[0] ?? "",
         construct: `${fqn}.${ref?.name ?? fk.name}`,
         label,
@@ -122,8 +258,113 @@ export function scanForUnindexedForeignKeys(root: MetaData, opts: UnindexedFkOpt
           `Declare one on ${entity.name}: ${INDEX_LOOKUP}: { name: ${indexName}, fields: ${fieldList} }`,
       });
     }
+
+    const leadingCols = leadingIndexedColumns(table);
+    const tableColNames = new Set(table.columns.map((c) => c.name));
+    const ownerFieldNames = new Set(entity.fields().map((f) => f.name));
+    const seenCols = new Set<string>();
+    const candidates: MetaObject[] = [entity, ...(foldedIntoOwner.get(fqn) ?? [])];
+    for (const candidate of candidates) {
+      const candFqn = candidate.resolutionKey();
+      if (candFqn !== fqn && opts.skip?.(candFqn) === true) continue;
+      const candFiles = entityFiles(candidate);
+      if (candFqn !== fqn && isLibraryOwned(candFiles)) continue;
+
+      for (const field of candidate.fields()) {
+        const filterable = field.attr(FIELD_ATTR_FILTERABLE) === true;
+        const sortable = field.attr(FIELD_ATTR_SORTABLE) === true;
+        if (!filterable && !sortable) continue;
+        if (field.attr(FIELD_ATTR_DB_INDEXED) === true) continue;
+        const col = resolveColumnName(field, columnNamingStrategy);
+        if (!tableColNames.has(col) || seenCols.has(col)) continue;
+        seenCols.add(col);
+        if (leadingCols.has(col)) continue;
+        if (fkHandledLeadingCols.has(col)) continue;
+
+        const marks = filterable && sortable ? "@filterable/@sortable" : filterable ? "@filterable" : "@sortable";
+        const label = `${candidate.name}.${field.name}`;
+        // A field declared only on a subtype that shares its base's table cannot take an
+        // index.lookup today: the loader rejects it on the base (missing field) and the schema
+        // builder does not emit subtype-owned indexes. Report it without an unapplicable edit.
+        const subtypeOnly = candFqn !== fqn && !ownerFieldNames.has(field.name);
+        const declaration = subtypeOnly
+          ? ""
+          : `{ name: ${newIndexName(entity, pascal(field.name), takenIndexNames, schemaDialect)}, fields: ${field.name} }`;
+        const message = subtypeOnly
+          ? `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
+            `A small table does not need an index; no ${INDEX_LOOKUP} can be declared today for a field ` +
+            `declared only on a subtype sharing ${entity.name}'s table, so this finding is informational ` +
+            `and can be declined.`
+          : `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
+            `A small table does not need an index; on a larger one, declare on ${entity.name}: ` +
+            `${INDEX_LOOKUP}: ${declaration}`;
+        unindexedQueryFields.push({
+          file: candFiles[0] ?? files[0] ?? "",
+          construct: `${candFqn}.${field.name}`,
+          label,
+          tableOwnerName: entity.name,
+          fieldName: field.name,
+          tableName: table.name,
+          marks,
+          declaration,
+          message,
+        });
+      }
+    }
   }
-  return out;
+
+  // Symmetric many-to-many junction tables: reads union both FK sides (`sourceField = :id OR
+  // targetField = :id`). A composite PK `(a, b)` covers `a` as its first column, leaving `b`
+  // (the reverse side) to scan the junction table unless an index leads with it. Skipped on
+  // MySQL because InnoDB indexes every FK automatically.
+  if (!isMysql) {
+    const seenSymmetric = new Set<string>();
+    for (const obj of objectsByFqn.values()) {
+      for (const rel of obj.relationships()) {
+        if (!rel.symmetric || rel.through === undefined) continue;
+        const junction = refTarget(rel, RELATIONSHIP_ATTR_THROUGH);
+        if (junction === undefined || !isMetaObject(junction)) continue;
+        const junctionFqn = junction.resolutionKey();
+        if (opts.skip?.(junctionFqn) === true) continue;
+        const junctionFiles = entityFiles(junction);
+        if (isLibraryOwned(junctionFiles)) continue;
+        const junctionTable = tableByFqn.get(junctionFqn);
+        if (junctionTable === undefined) continue;
+
+        let derived: { sourceField: string; targetField: string };
+        try {
+          derived = deriveM2MFields(rel, obj, root as MetaRoot);
+        } catch {
+          continue;
+        }
+        const leadingCols = leadingIndexedColumns(junctionTable);
+        for (const fkFieldName of [derived.sourceField, derived.targetField]) {
+          const field = junction.fields().find((f) => f.name === fkFieldName);
+          const col = field !== undefined ? resolveColumnName(field, columnNamingStrategy) : fkFieldName;
+          if (leadingCols.has(col)) continue;
+          const dedupeKey = `${junctionFqn}\u0000${fkFieldName}`;
+          if (seenSymmetric.has(dedupeKey)) continue;
+          seenSymmetric.add(dedupeKey);
+
+          const indexName = newIndexName(junction, pascal(fkFieldName), takenIndexNames, schemaDialect);
+          const declaration = `{ name: ${indexName}, fields: ${fkFieldName} }`;
+          unindexedSymmetricM2m.push({
+            file: junctionFiles[0] ?? "",
+            construct: `${junctionFqn}.${fkFieldName}`,
+            label: `${junction.name}.${fkFieldName}`,
+            declaration,
+            message:
+              `${junction.name}.${fkFieldName}: symmetric many-to-many (${obj.name}.${rel.name}) has no index ` +
+              `whose first column is ${fkFieldName}, so reverse lookups scan ${junctionTable.name}. ` +
+              `A small table does not need an index; on a larger one, declare on ${junction.name}: ` +
+              `${INDEX_LOOKUP}: ${declaration}`,
+          });
+        }
+      }
+    }
+  }
+
+  return { unindexedFks, unindexedQueryFields, unindexedSymmetricM2m };
 }
 
 /**
@@ -148,4 +389,51 @@ export function summarizeUnindexedFks(
       `to index them one at a time, declare an ${INDEX_LOOKUP} on each: ` +
       findings.map((f) => `${f.label} ${f.declaration}`).join("; "),
   };
+}
+
+/**
+ * One text line summarizing all unindexed `@sortable`/`@filterable` fields, naming up to `limit`
+ * fields (and how many more when truncated) while `--format json` still lists every field
+ * individually and declines/baselines judge each field on its own.
+ */
+export function summarizeUnindexedQueryFieldsText(
+  findings: readonly UnindexedQueryFieldFinding[],
+  limit = Number.POSITIVE_INFINITY,
+): string[] {
+  if (findings.length === 0) return [];
+  const first = findings[0]!;
+  const editable = findings.find((f) => f.declaration.length > 0);
+  if (findings.length === 1) {
+    if (editable === undefined) {
+      return [`${first.message} Run 'meta verify --format json' to list findings as JSON.`];
+    }
+    return [
+      `${first.label} (${first.marks}): no index starts with ${first.fieldName}, so queries on it scan ` +
+        `${first.tableName}. A small table does not need an index; on a larger one, declare on ` +
+        `${first.tableOwnerName}: ${INDEX_LOOKUP}: ${first.declaration}. ` +
+        `Run 'meta verify --format json' to list findings as JSON.`,
+    ];
+  }
+  const cap = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : findings.length;
+  const shown = findings.slice(0, cap).map((f) => f.label);
+  const more = findings.length - shown.length;
+  const listed = more > 0 ? `${shown.join(", ")}, …and ${more} more` : shown.join(", ");
+  if (editable === undefined) {
+    return [
+      `${findings.length} @sortable/@filterable field(s) declared only on subtype(s) sharing a base table ` +
+        `have no index starting with them (${listed}). A small table does not need an index; no ` +
+        `${INDEX_LOOKUP} can be declared for subtype-only fields today, so these findings are informational ` +
+        `and can be declined. Run 'meta verify --format json' to list all ${findings.length}.`,
+    ];
+  }
+  const informational = findings.some((f) => f.declaration.length === 0)
+    ? `No ${INDEX_LOOKUP} can be declared for subtype-only fields today. `
+    : "";
+  return [
+    `${findings.length} @sortable/@filterable field(s) have no index starting with them (${listed}). ` +
+      `A small table does not need an index; on a larger one, declare an ${INDEX_LOOKUP} on the entity ` +
+      `— for example on ${editable.tableOwnerName}: ${INDEX_LOOKUP}: ${editable.declaration}. ` +
+      informational +
+      `Run 'meta verify --format json' to list all ${findings.length}.`,
+  ];
 }

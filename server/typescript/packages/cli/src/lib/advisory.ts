@@ -114,6 +114,8 @@ export const RULE_MISSING_BASE_URL = "missing-base-url";
 export const RULE_REMOVED_PROP_PREFIX = "removed-prop:";
 export const RULE_LIBRARY_PREFIX = "library-prefix-unprovenanced";
 export const RULE_UNINDEXED_FK = "unindexed-foreign-key";
+export const RULE_UNINDEXED_QUERY_FIELD = "unindexed-query-field";
+export const RULE_UNINDEXED_SYMMETRIC_M2M = "unindexed-symmetric-m2m";
 export const RULE_REFERENTIAL_ACTION_CONFLICT = "overridden-referential-action";
 export const RULE_UNENFORCED_LIFECYCLE = "unenforced-lifecycle";
 export const RULE_ROUTES_UNGUARDED = "WARN_ROUTES_UNGUARDED";
@@ -136,6 +138,16 @@ const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (
     matches: (r) => r === RULE_UNINDEXED_FK,
     line: () =>
       `foreign key(s) with no covering index — see antiPatterns.rows[] (rule "${RULE_UNINDEXED_FK}"), one row naming each key and the index.lookup to declare`,
+  },
+  {
+    matches: (r) => r === RULE_UNINDEXED_QUERY_FIELD,
+    line: (n) =>
+      `${n} @sortable/@filterable field(s) with no covering index — see antiPatterns.rows[] (rule "${RULE_UNINDEXED_QUERY_FIELD}"); a small table does not need an index`,
+  },
+  {
+    matches: (r) => r === RULE_UNINDEXED_SYMMETRIC_M2M,
+    line: (n) =>
+      `${n} symmetric many-to-many table(s) with no reverse-side index — see antiPatterns.rows[] (rule "${RULE_UNINDEXED_SYMMETRIC_M2M}"); a small table does not need an index`,
   },
   {
     matches: (r) => r === RULE_REFERENTIAL_ACTION_CONFLICT,
@@ -310,6 +322,39 @@ export function unindexedFkRows(
     file: f.file,
     line: 0,
     rule: RULE_UNINDEXED_FK,
+    construct: f.construct,
+    message: f.message,
+  }));
+}
+
+/**
+ * Unindexed `@sortable`/`@filterable` fields in the same row shape. Every field is its own row
+ * in structured output (and judged individually by declines and baselines); text output prints
+ * one summary line.
+ */
+export function unindexedQueryFieldRows(
+  findings: readonly { file: string; construct: string; message: string }[],
+): AdvisoryFindingRow[] {
+  return findings.map((f) => ({
+    file: f.file,
+    line: 0,
+    rule: RULE_UNINDEXED_QUERY_FIELD,
+    construct: f.construct,
+    message: f.message,
+  }));
+}
+
+/**
+ * Symmetric many-to-many junction tables missing a reverse-side index, in the same row shape.
+ * Printed as its own line in text output and its own row in structured output.
+ */
+export function unindexedSymmetricM2mRows(
+  findings: readonly { file: string; construct: string; message: string }[],
+): AdvisoryFindingRow[] {
+  return findings.map((f) => ({
+    file: f.file,
+    line: 0,
+    rule: RULE_UNINDEXED_SYMMETRIC_M2M,
     construct: f.construct,
     message: f.message,
   }));

@@ -28,6 +28,7 @@ import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.SQLiteDialect
 import org.jetbrains.exposed.sql.vendors.currentDialect
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -455,8 +456,8 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
                 it[AuthTable.reference] = dto.reference!!
                 it[AuthTable.quantity] = dto.quantity
             }
-            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
-            val saved = if (currentDialect is PostgreSQLDialect) {
+            // PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back.
+            val saved = if (currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect) {
                 AuthTable.insertReturning(body = values).single()
             } else {
                 val newId = AuthTable.insert(values)[AuthTable.id]
@@ -565,8 +566,8 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
                 it[AuthTable.reference] = dto.reference!!
                 it[AuthTable.couponAmount] = dto.couponAmount
             }
-            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
-            val saved = if (currentDialect is PostgreSQLDialect) {
+            // PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back.
+            val saved = if (currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect) {
                 AuthTable.insertReturning(body = values).single()
             } else {
                 val newId = AuthTable.insert(values)[AuthTable.id]
@@ -674,8 +675,8 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
                 it[AuthTable.reference] = dto.reference!!
                 it[AuthTable.permitNumber] = dto.permitNumber
             }
-            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
-            val saved = if (currentDialect is PostgreSQLDialect) {
+            // PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back.
+            val saved = if (currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect) {
                 AuthTable.insertReturning(body = values).single()
             } else {
                 val newId = AuthTable.insert(values)[AuthTable.id]

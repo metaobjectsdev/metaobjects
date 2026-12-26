@@ -265,12 +265,12 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                 w.line(readBack.format(knownKey ?: "newId"))
                 return
             }
-            // PostgreSQL answers the stored row from the INSERT itself, so an insert is one statement.
-            // Exposed's `resultedValues` is not used: it holds the values the caller SENT, not the ones
-            // the column kept.
+            // PostgreSQL and SQLite — and MariaDB under Exposed 1.x — answer the stored row from
+            // the INSERT itself, so an insert is one statement. Exposed's `resultedValues` is not
+            // used: it holds the values the caller SENT, not the ones the column kept.
             w.block("val values: $writeObj.(InsertStatement<Number>) -> Unit = {") { columns() }
-            w.line("// PostgreSQL answers the stored row from the INSERT itself; another store reads it back.")
-            w.open("if (currentDialect is PostgreSQLDialect) {")
+            w.line(ExposedImports.returningDialectComment(api))
+            w.open("if (${ExposedImports.returningDialectCheck(api)}) {")
             w.line("$writeObj.insertReturning(body = values).single().let(::rowTo$shortName)")
             w.reopen("} else {")
             if (knownKey == null) w.line("val newId = $writeObj.insert(values)[$writeObj.$pkFieldName]")
@@ -288,10 +288,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         w.use(ExposedImports.jdbc(api, "deleteWhere"))
         w.use(ExposedImports.jdbc(api, "insert"))
         if (!writeThrough) {
-            w.use(ExposedImports.jdbc(api, "insertReturning"))
-            w.use(ExposedImports.statements(api, "InsertStatement"))
-            w.use(ExposedImports.vendors(api, "PostgreSQLDialect"))
-            w.use(ExposedImports.vendors(api, "currentDialect"))
+            for (imp in ExposedImports.returningImports(api)) w.use(imp)
         }
         w.use(ExposedImports.jdbc(api, "selectAll"))
         // The @autoSet stamping helper writes through the common insert/update supertype.
