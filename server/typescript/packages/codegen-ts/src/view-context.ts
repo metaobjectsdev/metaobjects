@@ -30,7 +30,7 @@
 //      declare two views with the SAME name — the loader merges same-(type,
 //      name) siblings into one node — so a match is never ambiguous.
 
-import type { MetaField, MetaView } from "@metaobjectsdev/metadata";
+import { groupViews, isMetaObject, type MetaField, type MetaView } from "@metaobjectsdev/metadata";
 import { CodegenError } from "./errors.js";
 
 /**
@@ -76,6 +76,25 @@ export function viewForContext(field: MetaField, context: string): MetaView | un
 
   const match = declared.find((v) => v.name === context);
   if (match !== undefined) return match;
+
+  // ADR-0075: when the owning object uses `group.views`, views are selected by group entries
+  // (e.g. `email.entry` in `create`, `email.corpOnly` in `update`) rather than by naming a
+  // view `"form"` or `"grid"`. Resolve the surface through `groupViews`, falling back to the
+  // field's first view (section 3.3 default) if the field is only named in other groups.
+  const owner = field.parent;
+  if (owner !== undefined && isMetaObject(owner) && owner.groups().length > 0) {
+    const groupOrder =
+      context === VIEW_CONTEXT_FORM
+        ? ["create", "update"]
+        : context === VIEW_CONTEXT_GRID
+          ? ["list"]
+          : [context];
+    for (const g of groupOrder) {
+      const entry = groupViews(owner, g).find((e) => e.field?.name === field.name && e.view !== undefined);
+      if (entry?.view !== undefined) return entry.view;
+    }
+    return declared[0];
+  }
 
   throw new CodegenError(
     `Field "${fieldPath(field)}" declares ${declared.length} views ` +

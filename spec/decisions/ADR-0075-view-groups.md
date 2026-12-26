@@ -7,8 +7,9 @@ included in the default provider set of all six ports (TypeScript, C#, Java, Kot
 Rust) under metamodel `1.4` (`metamodelVersion` stays `"1.4"`, already claimed on `main`).
 This record covers the vocabulary (`group.views` with `@views`, and `validator.*` admitted under
 `view.*`), the load checks, the two authoring advisories, the default-resolution helper
-`groupViews(object, name)`, and the names kept free for applications. Generator, form, grid,
-record, route enforcement and further entry kinds land in follow-up changes.
+`groupViews(object, name)`, the names kept free for applications, and server `create`/`update`
+route enforcement across all six ports. Generated forms, grids, records, docs output and further
+entry kinds land in follow-up changes.
 
 ## Context
 
@@ -47,9 +48,12 @@ Further entry kinds (`relationship`, `relationship.group`, nested `group` sectio
 places) are added in follow-up builds. Until then, any entry other than `field` or `field.view`
 is refused as `ERR_GROUP_VIEW_UNRESOLVED`, so adding new kinds only relaxes the check.
 
-**View validators today:** `validator.*` under `view.*` is loaded, serialized, exported and
-documented in all six ports in this build. Forms and `create`/`update` routes enforce view
-validators in the follow-up form and route builds — they are **not enforced at runtime yet**.
+**View validators on the server:** Generated `create` and `update` types and routes in all six
+ports enforce the field's own validators together with the validators attached to the views
+resolved by the reserved `create` and `update` groups (first entry wins when a field appears
+twice in a group). A validator attached to a view referenced only by another group (such as a
+custom `review` group) is a **form check only** and does not run on the server. Generated forms,
+lists and docs land in follow-up builds.
 
 `metaobjects-screens` is bundled rather than an independent pack under `packs/` because core form,
 grid, record and route generators read groups, and core never depends on an independent pack

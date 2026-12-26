@@ -118,7 +118,8 @@ public static class ContractMembers
     // does apply (no @min authored), it becomes a standalone [MinLength] alongside the
     // [MaxLength] (so the max attribute is undisturbed).
     public static void WriteStringValidatorAttributes(
-        CsWriter w, MetaField field, long requiredMinFloor = 0)
+        CsWriter w, MetaField field, long requiredMinFloor = 0,
+        IReadOnlyList<MetaValidator>? extraValidators = null)
     {
         // ADR-0036 Wave 3 — @stringFormat narrows a plain string to a closed validated
         // format. The canonical matcher per format lives HERE (codegen), never author
@@ -137,7 +138,11 @@ public static class ContractMembers
 
         long? validatorMin = null;
         long? max = field.MaxLength;
-        foreach (var v in field.Validators())
+        var seenPatterns = new HashSet<string>(StringComparer.Ordinal);
+        IEnumerable<MetaValidator> allValidators = extraValidators is { Count: > 0 }
+            ? field.Validators().Concat(extraValidators)
+            : field.Validators();
+        foreach (var v in allValidators)
         {
             if (v.SubType == VALIDATOR_SUBTYPE_LENGTH)
             {
@@ -148,7 +153,8 @@ public static class ContractMembers
                     max = max is long curMax ? System.Math.Min(curMax, lmax) : lmax;
             }
             else if (v.SubType == VALIDATOR_SUBTYPE_REGEX
-                     && v is MetaRegexValidator { Pattern: { } pattern })
+                     && v is MetaRegexValidator { Pattern: { } pattern }
+                     && seenPatterns.Add(pattern))
             {
                 // FR-036 Pin-2 — ALWAYS anchor the emitted pattern as a FULL match ^(?:…)$.
                 // .NET's RegularExpressionAttribute is valid only when the match starts at
@@ -203,30 +209,42 @@ public static class ContractMembers
     // Numeric value bounds for a non-string scalar: validator.numeric (@min/@max) →
     // [Range(min, max)]. Both bounds present in the canonical corpus; when only one is
     // declared the other defaults to the type's extreme so the single bound still gates.
-    public static void WriteNumericValidatorAttributes(CsWriter w, MetaField field)
+    public static void WriteNumericValidatorAttributes(
+        CsWriter w, MetaField field, IReadOnlyList<MetaValidator>? extraValidators = null)
     {
-        foreach (var v in field.Validators())
+        long? lo = null;
+        long? hi = null;
+        IEnumerable<MetaValidator> allValidators = extraValidators is { Count: > 0 }
+            ? field.Validators().Concat(extraValidators)
+            : field.Validators();
+        foreach (var v in allValidators)
         {
             if (v.SubType != VALIDATOR_SUBTYPE_NUMERIC) continue;
-            if (v.Min is null && v.Max is null) continue;
-            long lo = v.Min ?? long.MinValue;
-            long hi = v.Max ?? long.MaxValue;
-            w.Line($"[Range({lo}, {hi})]");
-            return;
+            if (v.Min is long vmin) lo = lo is long curLo ? System.Math.Max(curLo, vmin) : vmin;
+            if (v.Max is long vmax) hi = hi is long curHi ? System.Math.Min(curHi, vmax) : vmax;
         }
+        if (lo is null && hi is null) return;
+        w.Line($"[Range({lo ?? long.MinValue}, {hi ?? long.MaxValue})]");
     }
 
     // Element-count bounds for an array field: validator.array (@min/@max) →
     // [MinLength(min)] + [MaxLength(max)] on the List<T> property.
-    public static void WriteArrayValidatorAttributes(CsWriter w, MetaField field)
+    public static void WriteArrayValidatorAttributes(
+        CsWriter w, MetaField field, IReadOnlyList<MetaValidator>? extraValidators = null)
     {
-        foreach (var v in field.Validators())
+        long? amin = null;
+        long? amax = null;
+        IEnumerable<MetaValidator> allValidators = extraValidators is { Count: > 0 }
+            ? field.Validators().Concat(extraValidators)
+            : field.Validators();
+        foreach (var v in allValidators)
         {
             if (v.SubType != VALIDATOR_SUBTYPE_ARRAY) continue;
-            if (v.Min is long amin) w.Line($"[MinLength({amin})]");
-            if (v.Max is long amax) w.Line($"[MaxLength({amax})]");
-            return;
+            if (v.Min is long vmin) amin = amin is long curMin ? System.Math.Max(curMin, vmin) : vmin;
+            if (v.Max is long vmax) amax = amax is long curMax ? System.Math.Min(curMax, vmax) : vmax;
         }
+        if (amin is long mn) w.Line($"[MinLength({mn})]");
+        if (amax is long mx) w.Line($"[MaxLength({mx})]");
     }
 
     // Escapes a regex pattern or default for embedding in a C# string-literal attribute argument.

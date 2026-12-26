@@ -434,10 +434,14 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
                 java.util.List<PatchValidationException.Problem> problems = PatchValidationException.newProblems();
                 """);
             // Every field is bound even after one fails, so the one exception below lists them all.
+            SpringGeneratorSupport.WriteGroupResolution updateGroup =
+                SpringGeneratorSupport.resolveWriteGroup(entity, com.metaobjects.screens.MetaGroup.NAME_UPDATE);
             for (MetaField field : settable) {
                 String name = field.getName();
                 String type = patchComponentType(field, entity, dtoName);
-                String required = String.valueOf(SpringGeneratorSupport.isRequired(field));
+                boolean req = SpringGeneratorSupport.isRequired(field)
+                    || SpringGeneratorSupport.hasRequiredValidator(updateGroup.viewValidatorsByField().get(name));
+                String required = String.valueOf(req);
                 String collect = "PatchValidationException.collect(problems, () -> ";
                 // A TypeReference (not a raw Class) so a generic component — e.g. a
                 // field.<scalar> @isArray List<Long> — binds with its element type intact.

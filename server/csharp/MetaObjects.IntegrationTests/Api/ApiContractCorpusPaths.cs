@@ -119,6 +119,13 @@ internal static class ApiContractCorpusPaths
     public static readonly string ExtendedMetaJson = Path.Combine(ExtendedDir, "meta.json");
     public static readonly string ExtendedSchemaSql = Path.Combine(ExtendedDir, "schema.postgres.sql");
 
+    // ADR-0075 view groups & view validators on create/update routes subcorpus.
+    public static readonly string GroupsDir = Path.Combine(Corpus, "groups");
+    public static readonly string GroupsScenariosDir = Path.Combine(GroupsDir, "scenarios");
+    public static readonly string GroupsSeedFile = Path.Combine(GroupsDir, "seed.json");
+    public static readonly string GroupsMetaJson = Path.Combine(GroupsDir, "meta.json");
+    public static readonly string GroupsSchemaSql = Path.Combine(GroupsDir, "schema.postgres.sql");
+
     public static readonly string WriteThroughDir = Path.Combine(Corpus, "write-through");
     public static readonly string WriteThroughScenariosDir = Path.Combine(WriteThroughDir, "scenarios");
     public static readonly string WriteThroughSeedFile = Path.Combine(WriteThroughDir, "seed.json");

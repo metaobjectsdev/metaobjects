@@ -82,6 +82,8 @@ public class EjectedGeneratorsAloneTests
         ["MetaObjects.Codegen.OperationPackage"] = "what OperationWalk returns: one package's operations and the names its service types take",
         ["MetaObjects.Codegen.DeclaredOperation"] = "what OperationWalk returns: one declared operation, its target, input, output, permission and route",
         ["MetaObjects.Codegen.SecurityTestsWalk"] = "the model walk: which routes and security test cases the model implies (gated cross-port by fixtures/security-tests-conformance/)",
+        ["MetaObjects.Codegen.WriteGroups"] = "the model question: resolves reserved create/update view groups and view validators (ADR-0075)",
+        ["MetaObjects.Codegen.WriteGroupResolution"] = "what WriteGroups.Resolve returns: allowed field set and view validators per field",
         ["MetaObjects.Codegen.DesignTimeServicesReferences"] = "whether EF reads the generated design-time services reference: a question about the adopter's project layout, not emitted code",
         ["MetaObjects.Codegen.ObjectNames"] = "the resolved physical names of an object, what CSharpNaming returns",
         ["MetaObjects.Codegen.FieldNames"] = "the resolved physical names of a field, what CSharpNaming returns",

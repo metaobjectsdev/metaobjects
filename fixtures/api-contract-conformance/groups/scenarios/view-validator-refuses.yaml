@@ -1,0 +1,72 @@
+name: view-validator-refuses
+description: >
+  Contact.create names email.entry (regex) and note (plain, no view validator);
+  Contact.update names email.entry (regex) and note.tagged (min length 5).
+  Each group's view validators run on its verb and refuse invalid input with 400 validation.
+requests:
+  - id: create-refused-by-view-regex
+    method: POST
+    path: /api/contacts
+    body:
+      name: "Bob"
+      email: "not-an-email"
+      note: "hi"
+    expect:
+      status: 400
+      body:
+        error: validation
+        issues:
+          - path: [email]
+            code: invalid_format
+  - id: create-accepts-short-note-without-update-view-validator
+    method: POST
+    path: /api/contacts
+    body:
+      name: "Bob"
+      email: "bob@example.com"
+      note: "hi"
+    expect:
+      status: 201
+      body:
+        hasId: true
+        row:
+          name: "Bob"
+          email: "bob@example.com"
+          note: "hi"
+  - id: patch-refused-by-view-regex
+    method: PATCH
+    path: /api/contacts/100
+    body:
+      email: "not-an-email"
+    expect:
+      status: 400
+      body:
+        error: validation
+        issues:
+          - path: [email]
+            code: invalid_format
+  - id: patch-refused-by-update-view-length
+    method: PATCH
+    path: /api/contacts/100
+    body:
+      note: "hi"
+    expect:
+      status: 400
+      body:
+        error: validation
+        issues:
+          - path: [note]
+            code: too_small
+  - id: patch-accepts-valid-view-inputs
+    method: PATCH
+    path: /api/contacts/100
+    body:
+      email: "new@example.com"
+      note: "long enough"
+    expect:
+      status: 200
+      body:
+        row:
+          name: "Ada"
+          email: "new@example.com"
+          note: "long enough"
