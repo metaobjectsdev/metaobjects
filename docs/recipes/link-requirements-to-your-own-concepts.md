@@ -493,6 +493,9 @@ public static class Generators
             WarnUncovered = false,
         },
     ];
+
+    // codegen/Program.cs (written by `dotnet meta init`) passes this to every run.
+    public static GenConfig Configure(GenConfig config) => config;
 }
 ```
 
