@@ -6,7 +6,7 @@ import { negateExpression, renderExpressionSql } from "./check-expression.js";
 import { storedEnumValue, stringValueMapOf } from "@metaobjectsdev/metadata";
 import { canBeUniqueConstraint, resolveSchemaConventions, type SchemaConventions } from "./schema-conventions.js";
 import type {
-  ColumnNamingStrategy, MetaData, MetaField, MetaObject, MetaReferenceIdentity, MetaRoot, MetaValidator,
+  ColumnNamingStrategy, MetaData, MetaField, MetaIndex, MetaObject, MetaReferenceIdentity, MetaRoot, MetaValidator,
 } from "@metaobjectsdev/metadata";
 import {
   VALIDATOR_SUBTYPE_NUMERIC, VALIDATOR_SUBTYPE_LENGTH, VALIDATOR_SUBTYPE_REGEX,
@@ -953,6 +953,47 @@ function readDescription(node: { attr: (n: string) => unknown }): string | undef
   return typeof v === "string" && v.length > 0 ? v : undefined;
 }
 
+/** One `index.lookup` folded onto a table, with the object that declared it and the holder that reached it. */
+export interface TableLookupIndex {
+  readonly lookup: MetaIndex;
+  /** The declaring object (`entity`, an abstract intermediate level, or a concrete TPH subtype). */
+  readonly declarer: MetaObject;
+  /** `entity` or the concrete TPH subtype through which `lookup` reached this table. */
+  readonly holder: MetaObject;
+}
+
+/**
+ * Every `index.lookup` belonging on `entity`'s physical table: `entity`'s own effective
+ * lookup indexes plus — when `entity` is a TPH `@discriminator` base — every concrete
+ * subtype's effective lookup indexes at any depth (including abstract intermediate levels).
+ * An index inherited from the base, an abstract intermediate, or a parent subtype is the
+ * same `MetaIndex` node and is returned once; distinct declarations on sibling subtypes (or
+ * a subtype and the base) stay separate so collision checks see them both.
+ *
+ * Shared by `migrate-ts` and `codegen-ts` so the migrated database and generated Drizzle
+ * table agree on the exact same set of indexes.
+ */
+export function tableLookupIndexesOf(entity: MetaObject, root: MetaData): TableLookupIndex[] {
+  const holders: MetaObject[] = [entity];
+  if (entity.attr(OBJECT_ATTR_DISCRIMINATOR) !== undefined) {
+    holders.push(...tphConcreteSubtypes(entity, root));
+  }
+  const seen = new Set<MetaData>();
+  const out: TableLookupIndex[] = [];
+  for (const holder of holders) {
+    for (const lookup of holder.lookupIndexes()) {
+      if (seen.has(lookup)) continue;
+      seen.add(lookup);
+      const declarer =
+        holder !== entity && lookup.parent !== undefined && isMetaObject(lookup.parent)
+          ? lookup.parent
+          : holder;
+      out.push({ lookup, declarer, holder });
+    }
+  }
+  return out;
+}
+
 function buildSecondaryIndexes(
   entity: MetaObject,
   tableName: string,
@@ -1036,66 +1077,50 @@ function buildSecondaryIndexes(
 
   // (c) index.lookup — always non-unique. Physical attrs @orders/@using/@where/@expr share
   // the same constant names as identity.secondary (both registered by the db provider).
-  // FR-017 TPH: a discriminator base's table also carries every concrete subtype's folded
-  // columns (at any depth, including abstract intermediate levels), so it carries their
-  // lookup indexes too. An index inherited from the base, an abstract intermediate, or a
-  // parent subtype is the same MetaIndex node and is built once; distinct declarations on
-  // sibling subtypes (or a subtype and the base) stay separate so the collision guard
-  // refuses duplicate names with both declarations named.
-  const lookupHolders: MetaObject[] = [entity];
-  if (entity.attr(OBJECT_ATTR_DISCRIMINATOR) !== undefined) {
-    lookupHolders.push(...tphConcreteSubtypes(entity, root));
-  }
-  const seenLookups = new Set<MetaData>();
-  for (const holder of lookupHolders) {
-    for (const lookup of holder.lookupIndexes()) {
-      if (seenLookups.has(lookup)) continue;
-      seenLookups.add(lookup);
-      const exprRaw = lookup.attr(IDENTITY_ATTR_EXPR);
-      const expr = typeof exprRaw === "string" && exprRaw.trim().length > 0 ? exprRaw.trim() : undefined;
-      const fieldNames = lookup.fields(); // ADR-0039: resolving via MetaIndex.fields()
-      // An expression index keys off @expr (not @fields); a plain index needs @fields.
-      if (fieldNames.length === 0 && expr === undefined) continue;
-      // Resolve base columns via `entity` (which owns base column DDL) and subtype-only
-      // columns via the declaring object (or concrete subtype holder) so subtype `@column`
-      // overrides are respected.
-      const declarer =
-        holder !== entity && lookup.parent !== undefined && isMetaObject(lookup.parent)
-          ? lookup.parent
-          : holder;
-      const cols = fieldNames.map((jsName) => {
-        const field = findField(entity, jsName) ?? findField(declarer, jsName) ?? findField(holder, jsName);
-        return field ? resolveColumnName(field, strategy) : applyColumnNamingStrategy(jsName, strategy);
-      });
-      const resolvedName = resolveIndexName(lookup);
-      const index: IndexDescriptor = {
-        // See the identity.secondary site above — one resolver for both.
-        name: storedIdentifier(resolvedName, dialect),
-        columns: expr ? [] : cols,
-        unique: false,
-      };
-      if (expr) index.expr = expr;
-      const usingRaw = lookup.attr(IDENTITY_ATTR_USING);
-      if (typeof usingRaw === "string" && usingRaw.trim().length > 0 && usingRaw.trim() !== "btree") {
-        index.using = usingRaw.trim();
-      }
-      const ordersRaw = lookup.attr(IDENTITY_ATTR_ORDERS);
-      if (Array.isArray(ordersRaw)) {
-        const orders = cols.map((_, i) => (ordersRaw[i] === "desc" ? "desc" : "asc")) as (
-          "asc" | "desc"
-        )[];
-        if (orders.some((o) => o === "desc")) index.orders = orders;
-      }
-      const whereRaw = lookup.attr(IDENTITY_ATTR_WHERE);
-      if (typeof whereRaw === "string" && whereRaw.trim().length > 0) {
-        index.where = whereRaw.trim();
-      }
-      indexOwnerLabels.set(
-        index,
-        `${lookup.type}.${lookup.subType} "${resolvedName}" on ${declarer.resolutionKey()} (table "${tableName}")`,
-      );
-      indexes.push(index);
+  // FR-017 TPH: `tableLookupIndexesOf` folds every concrete subtype's lookup indexes (at any
+  // depth) onto the base table, emitting inherited nodes once and keeping colliding declarations
+  // separate so the collision guard names both owners.
+  for (const { lookup, declarer, holder } of tableLookupIndexesOf(entity, root)) {
+    const exprRaw = lookup.attr(IDENTITY_ATTR_EXPR);
+    const expr = typeof exprRaw === "string" && exprRaw.trim().length > 0 ? exprRaw.trim() : undefined;
+    const fieldNames = lookup.fields(); // ADR-0039: resolving via MetaIndex.fields()
+    // An expression index keys off @expr (not @fields); a plain index needs @fields.
+    if (fieldNames.length === 0 && expr === undefined) continue;
+    // Resolve base columns via `entity` (which owns base column DDL) and subtype-only
+    // columns via the declaring object (or concrete subtype holder) so subtype `@column`
+    // overrides are respected.
+    const cols = fieldNames.map((jsName) => {
+      const field = findField(entity, jsName) ?? findField(declarer, jsName) ?? findField(holder, jsName);
+      return field ? resolveColumnName(field, strategy) : applyColumnNamingStrategy(jsName, strategy);
+    });
+    const resolvedName = resolveIndexName(lookup);
+    const index: IndexDescriptor = {
+      // See the identity.secondary site above — one resolver for both.
+      name: storedIdentifier(resolvedName, dialect),
+      columns: expr ? [] : cols,
+      unique: false,
+    };
+    if (expr) index.expr = expr;
+    const usingRaw = lookup.attr(IDENTITY_ATTR_USING);
+    if (typeof usingRaw === "string" && usingRaw.trim().length > 0 && usingRaw.trim() !== "btree") {
+      index.using = usingRaw.trim();
     }
+    const ordersRaw = lookup.attr(IDENTITY_ATTR_ORDERS);
+    if (Array.isArray(ordersRaw)) {
+      const orders = cols.map((_, i) => (ordersRaw[i] === "desc" ? "desc" : "asc")) as (
+        "asc" | "desc"
+      )[];
+      if (orders.some((o) => o === "desc")) index.orders = orders;
+    }
+    const whereRaw = lookup.attr(IDENTITY_ATTR_WHERE);
+    if (typeof whereRaw === "string" && whereRaw.trim().length > 0) {
+      index.where = whereRaw.trim();
+    }
+    indexOwnerLabels.set(
+      index,
+      `${lookup.type}.${lookup.subType} "${resolvedName}" on ${declarer.resolutionKey()} (table "${tableName}")`,
+    );
+    indexes.push(index);
   }
 
   return indexes;

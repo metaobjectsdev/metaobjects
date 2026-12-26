@@ -1,8 +1,10 @@
 // Field-type → Drizzle column type mapping. Per design §6.
 // Uses the typed MetaField.validators() accessor (effective — includes inherited) for all validator checks.
 
-import type { MetaField, MetaObject } from "@metaobjectsdev/metadata";
+import type { MetaField, MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
 import { isMetaObject } from "@metaobjectsdev/metadata";
+import { tableLookupIndexesOf } from "@metaobjectsdev/migrate-ts";
+import { tphStorageObject } from "./tph.js";
 import {
   FIELD_SUBTYPE_STRING,
   FIELD_SUBTYPE_INT,
@@ -533,6 +535,7 @@ export const PG_IDENTITY_CAPABLE_FNS: ReadonlySet<string> = new Set([
 function mapMysqlColumn(
   field: MetaField,
   timestampMode: "date" | "string",
+  root?: MetaRoot,
 ): { fnName: string; fnOptions?: Record<string, unknown>; enumIntCustomType?: EnumIntCustomType } {
   if (field.resolvedIsArray() || field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB) {
     // An int-backed enum array is a JSON array of the mapped ints, through its own codec:
@@ -546,7 +549,7 @@ function mapMysqlColumn(
   const stringColumn = () => {
     const maxLen = getMaxLength(field);
     if (maxLen !== undefined) return varchar(maxLen);
-    return needsMysqlLength(field) ? varchar(MYSQL_KEY_VARCHAR_LENGTH) : { fnName: "text" };
+    return needsMysqlLength(field, root) ? varchar(MYSQL_KEY_VARCHAR_LENGTH) : { fnName: "text" };
   };
   switch (field.subType) {
     case FIELD_SUBTYPE_BOOLEAN:
@@ -616,16 +619,20 @@ export const MYSQL_KEY_VARCHAR_LENGTH = 255;
  * identity or index declared on a subclass over an inherited field is not seen, which is the
  * `@maxLength` case — declare one.
  */
-function needsMysqlLength(field: MetaField): boolean {
+function needsMysqlLength(field: MetaField, root?: MetaRoot): boolean {
   if (field.attr(FIELD_ATTR_UNIQUE) === true || hasStartingValue(field)) return true;
   const owner = field.parent;
   if (owner === undefined || !isMetaObject(owner)) return false;
   const obj = owner as MetaObject;
+  const lookups =
+    root !== undefined
+      ? tableLookupIndexesOf(tphStorageObject(obj), root).map((t) => t.lookup)
+      : obj.lookupIndexes();
   const keyed = new Set<string>([
     ...(obj.primaryIdentity()?.fields ?? []),
     ...obj.secondaryIdentities().flatMap((i) => i.fields),
     ...obj.referenceIdentities().flatMap((i) => i.fields),
-    ...obj.lookupIndexes().flatMap((i) => i.fields()),
+    ...lookups.flatMap((i) => i.fields()),
   ]);
   return keyed.has(field.name);
 }
@@ -635,6 +642,7 @@ export function mapColumnType(
   dialect: Dialect,
   strategy: ColumnNamingStrategy = DEFAULT_COLUMN_NAMING_STRATEGY,
   timestampMode: "date" | "string" = "string",
+  root?: MetaRoot,
 ): ColumnSpec {
   const dbName = field.column ?? columnNameFromField(field.name, strategy);
   const importModule = dialectModule(dialect).core;
@@ -752,7 +760,7 @@ export function mapColumnType(
       }
     }
   } else if (dialect === "mysql") {
-    const m = mapMysqlColumn(field, timestampMode);
+    const m = mapMysqlColumn(field, timestampMode, root);
     fnName = m.fnName;
     fnOptions = m.fnOptions;
     enumIntCustomType = m.enumIntCustomType;
