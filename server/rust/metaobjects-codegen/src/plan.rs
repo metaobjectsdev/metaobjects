@@ -1726,8 +1726,7 @@ impl Plan {
                 // A filter or an order on a secret leaks it, so a credential (a field carrying
                 // `@secret: true` or a `view.password`, or a column a sibling subtype marks as one)
                 // is on neither allowlist, whatever the model marks.
-                let credential =
-                    credential || sibling_credentials.contains(&fnode.name);
+                let credential = credential || sibling_credentials.contains(&fnode.name);
                 let filterable = bool_attr(tree, f, ATTR_FILTERABLE)
                     && !credential
                     && !matches!(kind, Kind::Object | Kind::Map);
@@ -3052,7 +3051,7 @@ fn plan_provided_vo(
         };
         let array = array && kind != Kind::Map;
         let required = bool_attr(tree, f, ATTR_REQUIRED);
-        let mut rules = field_rules(tree, f, kind, array, required, lenient);
+        let mut rules = field_rules(tree, f, kind, array, required, lenient, &[]);
         if kind == Kind::Enum && ty == Ty::Str {
             rules.one_of = enum_members(tree, f, &what)?;
         }
@@ -3072,19 +3071,22 @@ fn plan_provided_vo(
             local_time: bool_attr(tree, f, ATTR_LOCAL_TIME),
             create: Presence::Absent,
             patch: false,
+            patch_not_null: false,
             rules,
+            create_rules: Rules::default(),
+            patch_rules: Rules::default(),
             filter_ops: Vec::new(),
             sortable: false,
         });
     }
     for f in &fields {
-        if let Some(source) = &f.rules.pattern
-            && let Err(e) = Pattern::parse(source)
-        {
-            return Err(unsupported(format!(
-                "{owner_key}.{}: the validator.regex pattern {source:?} uses a construct the generated matcher does not support ({e})",
-                f.wire
-            )));
+        for source in f.rules.pattern.iter().chain(f.rules.extra_patterns.iter()) {
+            if let Err(e) = Pattern::parse(source) {
+                return Err(unsupported(format!(
+                    "{owner_key}.{}: the validator.regex pattern {source:?} uses a construct the generated matcher does not support ({e})",
+                    f.wire
+                )));
+            }
         }
     }
     let cross = cross_rules(tree, node, &fields);

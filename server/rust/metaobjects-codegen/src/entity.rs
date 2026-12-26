@@ -729,7 +729,14 @@ pub(crate) fn provided_validate_fn_name(plan: &Plan, p: &ProvidedStructPlan) -> 
 }
 
 /// The checks of one member's own rules for `shape`.
-fn member_checks(plan: &Plan, recv: &str, f: &FieldPlan, shape: Shape, a: Access, out: &mut Vec<Stmt>) {
+fn member_checks(
+    plan: &Plan,
+    recv: &str,
+    f: &FieldPlan,
+    shape: Shape,
+    a: Access,
+    out: &mut Vec<Stmt>,
+) {
     let name = literal(&f.wire);
     let m = member(recv, f);
     let rules = match shape {
@@ -1355,7 +1362,14 @@ pub(crate) fn validate_provided_item(
 ) {
     let mut stmts = Vec::new();
     for f in &p.fields {
-        member_checks(plan, "value", f, Shape::Read, access(f, Shape::Read), &mut stmts);
+        member_checks(
+            plan,
+            "value",
+            f,
+            Shape::Read,
+            access(f, Shape::Read),
+            &mut stmts,
+        );
     }
     let mut n = 0;
     for rule in &p.cross {
