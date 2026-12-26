@@ -92,12 +92,7 @@ fn ticket_spec() -> ListSpec {
                 .map(|(idx, (field, descending))| SortRule {
                     field: text(field),
                     descending: *descending,
-                    text_sort_cases: leak(
-                        p.sort_text_cases
-                            .get(idx)
-                            .cloned()
-                            .unwrap_or_default(),
-                    ),
+                    text_sort_cases: leak(p.sort_text_cases.get(idx).cloned().unwrap_or_default()),
                 })
                 .collect(),
         ),
@@ -129,7 +124,10 @@ fn neutral(q: &ListQuery) -> Value {
         let sort_obj = |s: &metaobjects_codegen::emitted::list_query::Sort| {
             let mut m = Map::new();
             m.insert("field".into(), json!(s.field));
-            m.insert("order".into(), json!(if s.descending { "desc" } else { "asc" }));
+            m.insert(
+                "order".into(),
+                json!(if s.descending { "desc" } else { "asc" }),
+            );
             if let Some(tc) = &s.text_case {
                 m.insert("textCase".into(), json!(tc));
             }

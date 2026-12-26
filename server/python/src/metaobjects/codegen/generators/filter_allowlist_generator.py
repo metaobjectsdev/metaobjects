@@ -43,6 +43,8 @@ from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
 from metaobjects.codegen.generators.tph_plan import (
     TphSubtypePlan,
+    request_key_field_names,
+    route_rules_suffix,
     tph_credential_names,
     tph_plan_for,
 )
@@ -50,29 +52,9 @@ from metaobjects.codegen.instance_artifacts import is_sourceless_entity
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.credential import is_credential_field
 from metaobjects.meta.core.field.meta_field import MetaField
-from metaobjects.meta.core.identity.identity_constants import (
-    IDENTITY_REFERENCE_ATTR_REFERENCES,
-    IDENTITY_SUBTYPE_REFERENCE,
-)
-from metaobjects.meta.core.relationship.relationship_constants import (
-    CARDINALITY_MANY,
-    RELATIONSHIP_ATTR_CARDINALITY,
-    RELATIONSHIP_ATTR_OBJECT_REF,
-    RELATIONSHIP_ATTR_SOURCE_REF_FIELD,
-    RELATIONSHIP_ATTR_THROUGH,
-)
-from metaobjects.meta.core.relationship.relationship_references import (
-    reference_fields,
-    reference_pairing_keys,
-)
 from metaobjects.codegen.type_map import field_is_array
 from metaobjects.meta.core.object.meta_object import MetaObject
-from metaobjects.meta.core.object.object_constants import (
-    OBJECT_SUBTYPE_ENTITY,
-    OBJECT_SUBTYPE_REPORT,
-)
-from metaobjects.naming_refs import ref_target
-from metaobjects.shared.base_types import TYPE_IDENTITY, TYPE_RELATIONSHIP
+from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_REPORT
 
 from ..runtime.m2m_codegen import build_object_index
 from ..runtime.shared_predicates import emits_router
@@ -187,97 +169,6 @@ def _is_filterable(field: MetaField) -> bool:
     if isinstance(raw, str):
         return raw.lower() == "true"
     return False
-
-
-def _resolve_inverse_fk_field(
-    source: MetaObject, rel: Any, target: MetaObject
-) -> str | None:
-    """Single-field FK on *target* pointing back to *source* (or its lineage) for a 1:N to-many."""
-    lineage: list[Any] = []
-    cur: Any = source
-    while cur is not None and all(cur is not seen for seen in lineage):
-        lineage.append(cur)
-        cur = cur.super_data
-
-    candidates: list[tuple[Any, str]] = []
-    for child in target.children():
-        if child.type != TYPE_IDENTITY or child.sub_type != IDENTITY_SUBTYPE_REFERENCE:
-            continue
-        fields = reference_fields(child)
-        if len(fields) != 1:
-            continue
-        ref_obj = ref_target(child, IDENTITY_REFERENCE_ATTR_REFERENCES)
-        if ref_obj is not None and any(ref_obj is anc for anc in lineage):
-            candidates.append((child, fields[0]))
-
-    if not candidates:
-        return None
-    if len(candidates) == 1:
-        return candidates[0][1]
-
-    declared = rel.get_meta_attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD)
-    if isinstance(declared, str) and declared:
-        for _, field_name in candidates:
-            if field_name == declared:
-                return field_name
-
-    wanted = rel.name.lower()
-    paired = [field_name for ref, field_name in candidates if wanted in reference_pairing_keys(ref)]
-    if len(paired) == 1:
-        return paired[0]
-
-    for ref, field_name in candidates:
-        if ref_target(ref, IDENTITY_REFERENCE_ATTR_REFERENCES) is source:
-            return field_name
-    return candidates[0][1]
-
-
-def request_key_field_names(
-    entity: MetaObject, object_index: dict[str, MetaObject] | None = None
-) -> set[str]:
-    """Fields of *entity* the generated screens filter by without ``@filterable`` (with ``eq``
-    and ``in`` only): the single-field primary key and each reference field a to-many relationship
-    of another entity points back through. Entities only."""
-    names: set[str] = set()
-    if entity.sub_type != OBJECT_SUBTYPE_ENTITY:
-        return names
-    pk = entity.primary_identity()
-    if pk is not None:
-        pk_fields = reference_fields(pk)
-        if len(pk_fields) == 1:
-            names.add(pk_fields[0])
-    if object_index is None:
-        return names
-    seen_sources: set[int] = set()
-    for source in object_index.values():
-        if id(source) in seen_sources:
-            continue
-        seen_sources.add(id(source))
-        for rel in source.children():
-            if rel.type != TYPE_RELATIONSHIP:
-                continue
-            if rel.get_meta_attr(RELATIONSHIP_ATTR_CARDINALITY) != CARDINALITY_MANY:
-                continue
-            if rel.get_meta_attr(RELATIONSHIP_ATTR_THROUGH) is not None:
-                continue
-            if ref_target(rel, RELATIONSHIP_ATTR_OBJECT_REF) is not entity:
-                continue
-            back_ref = _resolve_inverse_fk_field(source, rel, entity)
-            if back_ref is not None:
-                names.add(back_ref)
-    return names
-
-
-def route_rules_suffix(
-    base: MetaObject, subtype: TphSubtypePlan, object_index: dict[str, MetaObject] | None
-) -> str:
-    """``""`` when a TPH subtype route answers with the base's allowlist, else the suffix
-    of the constants that are its own."""
-    if request_key_field_names(subtype.entity, object_index) == request_key_field_names(
-        base, object_index
-    ):
-        return ""
-    return f"_{subtype.value}"
 
 
 def _compute_filterable_ops(entity: MetaObject) -> dict[str, tuple[str, ...]]:

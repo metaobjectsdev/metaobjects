@@ -504,11 +504,7 @@ fn corpora() -> Vec<Corpus> {
             scenarios: "request-key-filters/scenarios",
             schema: REQUEST_KEY_FILTERS_SCHEMA,
             module: REQUEST_KEY_FILTERS_MODULE,
-            crates: &[
-                "acme_keys_store",
-                "acme_keys_service",
-                "acme_keys_http",
-            ],
+            crates: &["acme_keys_store", "acme_keys_service", "acme_keys_http"],
         },
         Corpus {
             tag: "list-query",
@@ -1593,7 +1589,9 @@ fn text_sort_case_on_postgres_with_non_c_collation() {
     struct Guard(String);
     impl Drop for Guard {
         fn drop(&mut self) {
-            let _ = Command::new("docker").args(["rm", "-f", "-v", &self.0]).output();
+            let _ = Command::new("docker")
+                .args(["rm", "-f", "-v", &self.0])
+                .output();
         }
     }
     let _guard = Guard(id.clone());
@@ -1607,8 +1605,22 @@ fn text_sort_case_on_postgres_with_non_c_collation() {
         .unwrap()
         .to_string();
     let started = std::time::Instant::now();
-    while docker(&["exec", &id, "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres"]).is_none() {
-        assert!(started.elapsed() < std::time::Duration::from_secs(90), "Postgres did not come up");
+    while docker(&[
+        "exec",
+        &id,
+        "pg_isready",
+        "-q",
+        "-h",
+        "127.0.0.1",
+        "-U",
+        "postgres",
+    ])
+    .is_none()
+    {
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(90),
+            "Postgres did not come up"
+        );
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
     let pg_url = format!("postgres://postgres:test@127.0.0.1:{port}/postgres");
@@ -1719,7 +1731,11 @@ async fn main() {
     );
     assert_builds(&ws, "text-sort-case-pg");
     let built = cargo(ws.path(), &["build", "-q", "-p", package]);
-    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
     let binary = target_dir().join("debug").join(package);
 
     let mut child = Command::new(&binary)
@@ -1749,7 +1765,12 @@ async fn main() {
                 .as_object()
                 .map(|h| {
                     h.iter()
-                        .map(|(k, v)| (k.clone(), v.as_str().map_or_else(|| v.to_string(), str::to_string)))
+                        .map(|(k, v)| {
+                            (
+                                k.clone(),
+                                v.as_str().map_or_else(|| v.to_string(), str::to_string),
+                            )
+                        })
                         .collect()
                 })
                 .unwrap_or_default();
@@ -1758,9 +1779,12 @@ async fn main() {
                 (None, Some(b)) => Some(b.to_string()),
                 _ => None,
             };
-            let (status, resp_headers, text) = send(&addr, method, &path, &headers, body.as_deref());
+            let (status, resp_headers, text) =
+                send(&addr, method, &path, &headers, body.as_deref());
             for f in check(status, &resp_headers, &text, &r["expect"]) {
-                faults.push(format!("postgres(en-x-icu) {name} {id} {method} {path}: {f}"));
+                faults.push(format!(
+                    "postgres(en-x-icu) {name} {id} {method} {path}: {f}"
+                ));
             }
             if let Some(cap) = r.get("capture").and_then(Value::as_object)
                 && let Ok(parsed) = serde_json::from_str::<Value>(&text)

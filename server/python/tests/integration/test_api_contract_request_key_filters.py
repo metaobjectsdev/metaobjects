@@ -10,7 +10,6 @@ import json
 import shutil
 import sqlite3
 import sys
-import tempfile
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -124,8 +123,9 @@ class _SqliteTphRepo:
         return self._by_subtype[subtype].count_query(query)
 
 
-def _build_app() -> tuple[FastAPI, sqlite3.Connection]:
-    meta_tmp = Path(tempfile.mkdtemp(prefix="rkf-meta-"))
+def _build_app(
+    meta_tmp: Path, gen_tmp: Path
+) -> tuple[FastAPI, sqlite3.Connection, str]:
     shutil.copy(_CORPUS / "meta.json", meta_tmp / "meta.json")
     result = MetaDataLoader.from_directory(str(meta_tmp))
     attach_corpus_wire(result.root, _CORPUS / "meta.json")
@@ -134,7 +134,6 @@ def _build_app() -> tuple[FastAPI, sqlite3.Connection]:
     index = build_object_index(entities)
 
     pkg_name = f"rkf_gen_{uuid.uuid4().hex[:8]}"
-    gen_tmp = Path(tempfile.mkdtemp(prefix="rkf-gen-"))
     pkg_dir = gen_tmp / pkg_name
     pkg_dir.mkdir()
     (pkg_dir / "__init__.py").write_text("")
@@ -227,11 +226,24 @@ def _build_app() -> tuple[FastAPI, sqlite3.Connection]:
         def _override(r: Any = repo) -> Callable[[], Any]:
             return lambda: r
         app.dependency_overrides[mod.get_repository] = _override()
-    return app, conn
+    return app, conn, pkg_name
 
 
-_APP, _CONN = _build_app()
-_CLIENT = TestClient(_APP)
+@pytest.fixture(scope="module")
+def _client(tmp_path_factory: pytest.TempPathFactory):
+    meta_tmp = tmp_path_factory.mktemp("rkf-meta")
+    gen_tmp = tmp_path_factory.mktemp("rkf-gen")
+    app, conn, pkg_name = _build_app(meta_tmp, gen_tmp)
+    try:
+        with TestClient(app) as client:
+            yield client
+    finally:
+        conn.close()
+        gen_str = str(gen_tmp)
+        if gen_str in sys.path:
+            sys.path.remove(gen_str)
+        for name in [k for k in sys.modules if k == pkg_name or k.startswith(f"{pkg_name}.")]:
+            sys.modules.pop(name, None)
 
 
 @pytest.mark.parametrize(
@@ -239,14 +251,16 @@ _CLIENT = TestClient(_APP)
     _SCENARIOS,
     ids=[name for name, _ in _SCENARIOS],
 )
-def test_api_contract_request_key_filters(scenario_name: str, scenario: dict[str, Any]) -> None:
+def test_api_contract_request_key_filters(
+    _client: TestClient, scenario_name: str, scenario: dict[str, Any]
+) -> None:
     for req in scenario.get("requests", []):
         method = str(req["method"]).upper()
         path = str(req["path"])
         body = req.get("body")
         expect = req["expect"]
         kwargs: dict[str, Any] = {"json": body} if body is not None else {}
-        response = _CLIENT.request(method, path, **kwargs)
+        response = _client.request(method, path, **kwargs)
         parsed = (
             api_contract_assertions.parse_body(response.text)
             if response.text

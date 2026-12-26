@@ -415,14 +415,18 @@ public static class EfCoreFilterDispatch
     private static readonly MethodInfo StringCompareOrdinalMethod =
         typeof(string).GetMethod(nameof(string.CompareOrdinal), new[] { typeof(string), typeof(string) })!;
     private static readonly MethodInfo FoldAsciiMethod =
-        typeof(EfCoreFilterDispatch).GetMethod(nameof(FoldAscii), BindingFlags.NonPublic | BindingFlags.Static)!;
+        typeof(EfCoreFilterDispatch).GetMethod(nameof(FoldAscii), BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("EfCoreFilterDispatch.FoldAscii method was not found.");
     private static readonly MethodInfo StringReplaceMethod =
-        typeof(string).GetMethod(nameof(string.Replace), new[] { typeof(string), typeof(string) })!;
-    private static readonly MethodInfo? CollateStringMethod =
+        typeof(string).GetMethod(nameof(string.Replace), new[] { typeof(string), typeof(string) })
+        ?? throw new InvalidOperationException("string.Replace(string, string) method was not found.");
+    private static readonly Lazy<MethodInfo> CollateStringMethod = new(() =>
         Type.GetType("Microsoft.EntityFrameworkCore.RelationalDbFunctionsExtensions, Microsoft.EntityFrameworkCore.Relational")
             ?.GetMethods(BindingFlags.Public | BindingFlags.Static)
             .FirstOrDefault(m => m.Name == "Collate" && m.IsGenericMethodDefinition && m.GetParameters().Length == 3)
-            ?.MakeGenericMethod(typeof(string));
+            ?.MakeGenericMethod(typeof(string))
+        ?? throw new InvalidOperationException(
+            "Microsoft.EntityFrameworkCore.RelationalDbFunctionsExtensions.Collate<string> was not found."));
     private static readonly MethodInfo GuidCompareToMethod =
         typeof(Guid).GetMethod(nameof(Guid.CompareTo), new[] { typeof(Guid) })!;
     private static readonly Expression ZeroInt = Expression.Constant(0);
@@ -453,18 +457,30 @@ public static class EfCoreFilterDispatch
     private static Expression TextCaseExpr(Expression stringExpr, string textCase, string? collation)
     {
         var insensitive = textCase == "insensitive";
-        if (collation is null || CollateStringMethod is null)
+        if (collation is null)
             return insensitive ? Expression.Call(FoldAsciiMethod, stringExpr) : stringExpr;
-        Expression Collated(Expression e) => Expression.Call(CollateStringMethod, EfFunctions, e, Expression.Constant(collation));
+        var collateMethod = CollateStringMethod.Value;
+        Expression Collated(Expression e) => Expression.Call(collateMethod, EfFunctions, e, Expression.Constant(collation));
         if (!insensitive) return Collated(stringExpr);
         // PostgreSQL LOWER folds by the operand's collation; SQLite LOWER folds A to Z only.
+        // MySQL REPLACE is always case-sensitive; apply COLLATE on the outside so the string
+        // literals do not collide with an EXPLICIT collation inside REPLACE. When stringExpr is
+        // a cast (such as a string-backed enum), Pomelo drops the string type mapping on nested
+        // REPLACE calls and emits unquoted constant letters, so bind parameters in that branch
+        // while keeping plain string columns as exact literals matching the advised index.
         if (collation == "C") return Expression.Call(Collated(stringExpr), StringToLowerMethod);
         if (collation == "BINARY") return Collated(Expression.Call(stringExpr, StringToLowerMethod));
-        var folded = Collated(stringExpr);
+        var useParams = stringExpr is UnaryExpression;
+        var folded = stringExpr;
         for (var c = 'A'; c <= 'Z'; c++)
+        {
+            var upper = c.ToString();
+            var lower = ((char)(c + 32)).ToString();
             folded = Expression.Call(folded, StringReplaceMethod,
-                Expression.Constant(c.ToString()), Expression.Constant(((char)(c + 32)).ToString()));
-        return folded;
+                useParams ? ParamExpression(typeof(string), upper) : Expression.Constant(upper),
+                useParams ? ParamExpression(typeof(string), lower) : Expression.Constant(lower));
+        }
+        return Collated(folded);
     }
 
     private static string FoldAscii(string value) =>
@@ -726,9 +742,9 @@ public static class EfCoreFilterDispatch
         var asText = AsStringColumnExpr(member, memberType);
         var lhs = TextCaseExpr(asText, textCase, collation);
         var param = ParamExpression(typeof(string), value);
-        if (collation is not null && CollateStringMethod is not null)
+        if (collation is not null)
         {
-            var rhs = Expression.Call(CollateStringMethod, EfFunctions, param, Expression.Constant(collation));
+            var rhs = Expression.Call(CollateStringMethod.Value, EfFunctions, param, Expression.Constant(collation));
             return Expression.Equal(lhs, rhs);
         }
         var cmp = Expression.Call(StringCompareOrdinalMethod, lhs, param);
@@ -742,9 +758,9 @@ public static class EfCoreFilterDispatch
         var asText = AsStringColumnExpr(member, memberType);
         var lhs = TextCaseExpr(asText, textCase, collation);
         var param = ParamExpression(typeof(string), value);
-        if (collation is not null && CollateStringMethod is not null)
+        if (collation is not null)
         {
-            var rhs = Expression.Call(CollateStringMethod, EfFunctions, param, Expression.Constant(collation));
+            var rhs = Expression.Call(CollateStringMethod.Value, EfFunctions, param, Expression.Constant(collation));
             var call = Expression.Call(StringCompareMethod, lhs, rhs);
             return greater
                 ? (orEqual ? Expression.GreaterThanOrEqual(call, ZeroInt) : Expression.GreaterThan(call, ZeroInt))

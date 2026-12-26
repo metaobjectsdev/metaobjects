@@ -973,10 +973,11 @@ fn reference_pairing_keys(ref_name: &str, fk_field: &str) -> HashSet<String> {
             continue;
         }
         let lower = value.to_ascii_lowercase();
-        if let Some(stripped) = SUFFIXES
-            .iter()
-            .find_map(|s| (lower.len() > s.len()).then(|| lower.strip_suffix(s)).flatten())
-        {
+        if let Some(stripped) = SUFFIXES.iter().find_map(|s| {
+            (lower.len() > s.len())
+                .then(|| lower.strip_suffix(s))
+                .flatten()
+        }) {
             keys.insert(stripped.to_string());
         }
         keys.insert(lower);
@@ -1539,7 +1540,8 @@ impl Plan {
                 // A filter or an order on a secret leaks it, so a credential (a field carrying
                 // `@secret: true` or a `view.password`, or a column a sibling subtype marks as one)
                 // is on neither allowlist, whatever the model marks.
-                let credential = is_credential(tree, f) || sibling_credentials.contains(&fnode.name);
+                let credential =
+                    is_credential(tree, f) || sibling_credentials.contains(&fnode.name);
                 let filterable = bool_attr(tree, f, ATTR_FILTERABLE)
                     && !credential
                     && !matches!(kind, Kind::Object | Kind::Map);

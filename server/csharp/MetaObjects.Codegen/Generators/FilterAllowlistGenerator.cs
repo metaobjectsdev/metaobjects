@@ -216,38 +216,11 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     }
 
     /// <summary>True when <paramref name="field"/> is a text column that takes <c>@textSortCase</c> sorting.</summary>
-    public static bool IsTextSortField(MetaField field)
-    {
-        if (field.ResolvedIsArray()) return false;
-        if (field.SubType == FIELD_SUBTYPE_STRING)
-        {
-            var colType = field.Attr(FIELD_ATTR_DB_COLUMN_TYPE) as string;
-            return colType is not ("uuid" or "jsonb");
-        }
-        if (field.SubType == FIELD_SUBTYPE_URI) return true;
-        if (field.SubType == FIELD_SUBTYPE_ENUM)
-        {
-            var intMap = field.Attr(FIELD_ATTR_INT_VALUE_MAP);
-            return intMap is null;
-        }
-        return false;
-    }
+    public static bool IsTextSortField(MetaField field) => InstanceArtifacts.IsTextSortField(field);
 
     /// <summary>Distinct <c>@textSortCase</c> values declared on <c>layout.dataGrid</c> layouts of <paramref name="entity"/>.</summary>
-    public static IReadOnlyList<string> DeclaredEntityTextSortCases(MetaObject entity)
-    {
-        var seen = new HashSet<string>(System.StringComparer.Ordinal);
-        foreach (var layout in entity.Layouts())
-        {
-            if (layout.SubType != LAYOUT_SUBTYPE_DATA_GRID) continue;
-            if (layout.Attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE) is "insensitive" or "sensitive" && layout.Attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE) is string s)
-                seen.Add(s);
-        }
-        var ordered = new List<string>(2);
-        if (seen.Contains("insensitive")) ordered.Add("insensitive");
-        if (seen.Contains("sensitive")) ordered.Add("sensitive");
-        return ordered;
-    }
+    public static IReadOnlyList<string> DeclaredEntityTextSortCases(MetaObject entity) =>
+        InstanceArtifacts.DeclaredEntityTextSortCases(entity);
 
     /// <summary>Map of sortable text field name → declared <c>@textSortCase</c> modes (empty when no grid declares one).</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> SortTextCasesByField(MetaObject entity)

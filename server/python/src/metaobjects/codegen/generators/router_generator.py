@@ -52,8 +52,13 @@ from metaobjects.apidocs.naming import service_module_name, service_stem
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import GENERATED_MARKER, generated_header_lines
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
-from metaobjects.codegen.generators.filter_allowlist_generator import route_rules_suffix
-from metaobjects.codegen.generators.tph_plan import TphPlan, is_tph_subtype, tph_credential_names, tph_plan_for
+from metaobjects.codegen.generators.tph_plan import (
+    TphPlan,
+    is_tph_subtype,
+    route_rules_suffix,
+    tph_credential_names,
+    tph_plan_for,
+)
 from metaobjects.codegen.instance_artifacts import has_item_route
 from metaobjects.source_resolution import primary_rdb_source
 from metaobjects.codegen.import_path import OUTPUT_LAYOUT_FLAT, ModuleScope, import_line, use_import

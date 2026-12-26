@@ -65,7 +65,9 @@ pub fn is_text_sort_field(tree: &Tree, f: &FieldPlan) -> bool {
     }
     match f.kind {
         Kind::String => {
-            let db_ty = tree.attr(f.node, ATTR_DB_COLUMN_TYPE).and_then(|v| v.as_str());
+            let db_ty = tree
+                .attr(f.node, ATTR_DB_COLUMN_TYPE)
+                .and_then(|v| v.as_str());
             !matches!(db_ty, Some("uuid" | "jsonb"))
         }
         Kind::Uri => true,

@@ -253,7 +253,11 @@ pub fn list_spec(tree: &Tree, fields: &[FieldPlan]) -> ListSpecPlan {
 
 /// [`list_spec`] for a specific entity node, populating `sort_text_cases` from its
 /// `layout.dataGrid @textSortCase` declarations.
-pub fn list_spec_for_entity(tree: &Tree, obj: Option<NodeId>, fields: &[FieldPlan]) -> ListSpecPlan {
+pub fn list_spec_for_entity(
+    tree: &Tree,
+    obj: Option<NodeId>,
+    fields: &[FieldPlan],
+) -> ListSpecPlan {
     let plain = |f: &&FieldPlan| !f.array && !matches!(f.kind, Kind::Object | Kind::Map);
     let entity_modes = obj
         .map(|id| declared_entity_text_sort_cases(tree, id))

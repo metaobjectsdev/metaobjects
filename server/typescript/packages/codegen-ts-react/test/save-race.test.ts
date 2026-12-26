@@ -767,11 +767,13 @@ describe("whole-form save ownership and concurrency", () => {
   test("V5. create form: a field typed back to its default during a save leaves the reopened form clean", async () => {
     const gate = deferred();
     const s = await setup((call) => (call.method === "POST" ? gate.promise.then(() => ({ id: 100, ...call.body })) : []));
-    const view = render(withScreens(s.screens, React.createElement(s.Headless, { initialValues: { orderNumber: "ORD-DEF", notes: "preset" } })));
+    const view = render(withScreens(s.screens, React.createElement(s.Headless, { initialValues: { orderNumber: "ORD-DEF", status: "shipped", notes: "preset" } })));
     type(view.container, "notes", "typed");
-    await tick(() => { void s.api.current.handleSubmit(); });
+    void s.api.current.handleSubmit();
+    await waitFor(() => expect(s.calls.filter((c) => c.method === "POST").length).toBe(1));
     type(view.container, "notes", "preset");
-    await tick(() => gate.resolve());
+    gate.resolve();
+    await waitFor(() => expect(s.api.current.isSaving).toBe(false));
 
     expect(valueOf(view.container, "notes")).toBe("preset");
     expect(s.store.get(KEY_CREATE)).toBeUndefined();
