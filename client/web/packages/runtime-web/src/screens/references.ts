@@ -27,6 +27,8 @@ export interface ReferenceTargetSpec {
   readonly path: string;
   readonly pkField: string;
   readonly choice: readonly ChoiceEntrySpec[];
+  /** The target list route's row cap, when the server configures one. */
+  readonly maxLimit?: number | undefined;
 }
 
 /**
@@ -94,11 +96,11 @@ function extractRows(payload: unknown): readonly Readonly<Record<string, unknown
  */
 export async function fetchReferenceRows(
   fetcher: EntityFetcher,
-  target: Pick<ReferenceTargetSpec, "path" | "pkField">,
+  target: Pick<ReferenceTargetSpec, "path" | "pkField" | "maxLimit">,
   ids: readonly unknown[],
   maxBatch: number = MAX_REFERENCE_BATCH_SIZE,
 ): Promise<ReadonlyMap<string, Readonly<Record<string, unknown>>>> {
-  const chunks = chunkReferenceIds(ids, maxBatch);
+  const chunks = chunkReferenceIds(ids, Math.min(maxBatch, target.maxLimit ?? maxBatch));
   const out = new Map<string, Readonly<Record<string, unknown>>>();
   if (chunks.length === 0) return out;
 

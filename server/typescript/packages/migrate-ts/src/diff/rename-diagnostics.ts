@@ -109,13 +109,13 @@ export function diagnoseTableRenameFailure(
   ctx: RenameDiagnosticsContext,
 ): DeclaredRenameError {
   const schema = d.schema ?? DEFAULT_DB_SCHEMA_POSTGRES;
-  const claimed = [[consumedFromIds, d.from], [consumedToIds, d.to]] as const;
-  for (const [ids, name] of claimed) {
-    if (ids.has(`${schema}.${name}`)) {
-      return new DeclaredRenameError(refusal(d, [],
-        `An earlier rename flag in this command already uses table ${schema}.${name}. A table can be renamed once. Remove this flag.`));
-    }
-  }
+  const claimed = (ids: ReadonlySet<string>, name: string, notes: readonly string[]): DeclaredRenameError | undefined =>
+    ids.has(`${schema}.${name}`)
+      ? new DeclaredRenameError(refusal(d, notes,
+        `An earlier rename flag in this command already uses table ${schema}.${name}. A table can be renamed once. Remove this flag.`))
+      : undefined;
+  const typedClaim = claimed(consumedFromIds, d.from, []) ?? claimed(consumedToIds, d.to, []);
+  if (typedClaim !== undefined) return typedClaim;
   const dropping = (n: string): boolean => drops.some((x) => x.tableName === n && sameSchema(x.schema, schema));
   const creating = (n: string): boolean => creates.some((x) => x.table.name === n && sameSchema(x.table.schema, schema));
 
@@ -126,6 +126,8 @@ export function diagnoseTableRenameFailure(
   if (objects.length === 1) {
     to = bare(objects[0]!.id);
     notes.push(`--rename-table takes database table names. "${d.to}" is the object ${objects[0]!.fqn}, which is table ${objects[0]!.id}.`);
+    const resolvedClaim = claimed(consumedToIds, to, notes);
+    if (resolvedClaim !== undefined) return resolvedClaim;
   }
   if (dropping(d.from) && creating(to)) return command(d, notes, { ...d, to });
 
@@ -195,12 +197,13 @@ export function diagnoseColumnRenameFailure(
     ].join("\n")));
   }
 
-  for (const [ids, name] of [[consumedDrops, d.from], [consumedAdds, d.to]] as const) {
-    if (ids.has(`${tableId}.${name}`)) {
-      return new DeclaredRenameError(refusal(d, notes,
-        `An earlier rename flag in this command already uses column ${table}.${name}. A column can be renamed once. Remove this flag.`));
-    }
-  }
+  const claimed = (ids: ReadonlySet<string>, name: string): DeclaredRenameError | undefined =>
+    ids.has(`${tableId}.${name}`)
+      ? new DeclaredRenameError(refusal(d, notes,
+        `An earlier rename flag in this command already uses column ${table}.${name}. A column can be renamed once. Remove this flag.`))
+      : undefined;
+  const typedClaim = claimed(consumedDrops, d.from) ?? claimed(consumedAdds, d.to);
+  if (typedClaim !== undefined) return typedClaim;
 
   const drops = dropsByTable.get(tableId) ?? [];
   const adds = addsByTable.get(tableId) ?? [];
@@ -210,6 +213,8 @@ export function diagnoseColumnRenameFailure(
   if (fields.length === 1) {
     to = fields[0]!.column;
     notes.push(`--rename-column takes database names. "${d.to}" is the field ${fields[0]!.field}, which is column ${to} of table ${tableId}.`);
+    const resolvedClaim = claimed(consumedAdds, to);
+    if (resolvedClaim !== undefined) return resolvedClaim;
   }
   const drop = drops.find((x) => x.column === d.from);
   const add = adds.find((x) => x.column.name === to);

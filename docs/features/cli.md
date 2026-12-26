@@ -320,7 +320,7 @@ them (a local run may answer from the stored skip key; `--full`, or a set `CI`, 
 checks every `template.*` body under `prompts/` (or `--prompts <dir>`) against its payload value
 object plus each prompt's `@responseRef` reply, and runs the business-rules gate; `--codegen` and
 `--templates` run one gate alone, `--deps` runs the opt-in dependency drift check (`path`
-transport only), and the port has no requirement gate ([the Rust port
+transport only); the requirement gate runs with a narrowed `verify` when a requirement flag or setting asks for it ([the Rust port
 page](../ports/rust.md)). It does report the one advisory about an absent ledger,
 `WARN_REQUIREMENT_LEDGER_EMPTY`, with the same rule, text and off switch as the other ports.
 
