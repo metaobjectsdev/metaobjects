@@ -5,10 +5,12 @@ import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.metaobjects.integration.kotlin.api.TomcatHost
+import com.metaobjects.generator.RunAware
 import com.metaobjects.generator.kotlin.KotlinEntityGenerator
 import com.metaobjects.generator.kotlin.KotlinExposedTableGenerator
 import com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator
 import com.metaobjects.generator.kotlin.KotlinNamesGenerator
+import com.metaobjects.generator.kotlin.KotlinReportExportGenerator
 import com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator
 import com.metaobjects.loader.uri.URIHelper
 import com.metaobjects.metadata.ktx.loadUris
@@ -89,14 +91,17 @@ class GeneratedProjectionControllerHarness(
 
         val srcDir = genDir.resolve("src")
         Files.createDirectories(srcDir)
-        for (g in listOf(
+        val generators = listOf(
             KotlinEntityGenerator(),
             KotlinNamesGenerator(),
             KotlinExposedTableGenerator(),
             KotlinFilterAllowlistGenerator(),
+            KotlinReportExportGenerator(),
             KotlinSpringControllerGenerator(),
-        )) {
-            g.setArgs(mapOf("outputDir" to srcDir.toString(), "useNames" to "true"))
+        )
+        for (g in generators) {
+            if (g is RunAware) g.setRun(generators)
+            g.setArgs(mapOf("outputDir" to srcDir.toString(), "useNames" to "true", "maxRows" to "60"))
             g.execute(loader)
         }
 
@@ -181,7 +186,7 @@ class GeneratedProjectionControllerHarness(
     fun exchange(method: String, path: String, jsonBody: Any?): Response {
         val server = host ?: error("reset() must be called before exchange(...)")
         val res = server.exchange(method, path, jsonBody?.let { mapper.writeValueAsString(it) })
-        return Response(res.status, res.body)
+        return Response(res.status, res.body, res.headers)
     }
 
     fun parseBody(body: String?): Any? = TomcatHost.parseBody(mapper, body)
@@ -190,7 +195,7 @@ class GeneratedProjectionControllerHarness(
         host?.close() // H2 in-mem is reclaimed at JVM exit (DB_CLOSE_DELAY=-1).
     }
 
-    data class Response(val status: Int, val body: String)
+    data class Response(val status: Int, val body: String, val headers: Map<String, String> = emptyMap())
 
     private companion object {
         const val ENTITY_PKG = "acme.sales"

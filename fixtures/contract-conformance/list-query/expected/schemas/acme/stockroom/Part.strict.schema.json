@@ -27,6 +27,18 @@
         "string",
         "null"
       ]
+    },
+    "priority": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        null
+      ]
     }
   },
   "required": [
@@ -34,7 +46,8 @@
     "sku",
     "category",
     "stock",
-    "notes"
+    "notes",
+    "priority"
   ],
   "additionalProperties": false
 }

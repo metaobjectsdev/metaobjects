@@ -44,9 +44,15 @@ export interface ExpectBody {
   fieldsNotEqual?: string[];
   envelope?: boolean;
   rowsLength?: number;
+  rowsIds?: number[];
   total?: number;
+  more?: boolean;
+  nextIsString?: boolean;
+  nextIsNull?: boolean;
   error?: string;
   field?: string;
+  limit?: number;
+  param?: string;
   /** Validation issues that must each be present in the error envelope's `issues` array, matched
    *  on `path` and `code` (an issue's `message` is the port's own wording). Checked inside the
    *  `error` branch, like `field`. */
@@ -76,6 +82,8 @@ export interface ApiRequest {
   rawBody?: string;
   /** Headers sent with the request. */
   headers?: Record<string, string>;
+  /** Capture top-level string fields from the JSON response into per-scenario variables (`{{var}}`). */
+  capture?: Record<string, string>;
   expect: ExpectBlock;
 }
 
@@ -119,6 +127,7 @@ function parseScenario(file: string): ApiScenario {
       body: r["body"],
       ...(r["rawBody"] !== undefined && { rawBody: String(r["rawBody"]) }),
       ...(r["headers"] !== undefined && { headers: r["headers"] as Record<string, string> }),
+      ...(r["capture"] !== undefined && { capture: r["capture"] as Record<string, string> }),
       expect: r["expect"] as ExpectBlock,
     })),
     sourcePath: file,
@@ -135,7 +144,15 @@ export async function runScenario(
   baseUrl: string,
   check?: (req: ApiRequest, status: number, bodyText: string) => void,
 ): Promise<void> {
-  for (const req of scenario.requests) {
+  const vars: Record<string, string> = {};
+  for (const rawReq of scenario.requests) {
+    const path = rawReq.path.replace(/\{\{([^}]+)\}\}/g, (_m, name: string) => {
+      if (!Object.hasOwn(vars, name)) {
+        throw new Error(`${scenario.name} / ${rawReq.id}: placeholder {{${name}}} was not captured by an earlier request`);
+      }
+      return encodeURIComponent(vars[name]!);
+    });
+    const req = path === rawReq.path ? rawReq : { ...rawReq, path };
     const init: RequestInit = { method: req.method };
     const headers: Record<string, string> = { ...req.headers };
     if (req.body !== undefined || req.rawBody !== undefined) {
@@ -147,6 +164,16 @@ export async function runScenario(
     const bodyText = await res.text();
     assertResponseFull(scenario.name, req, res.status, bodyText, (name) => res.headers.get(name));
     check?.(req, res.status, bodyText);
+    if (req.capture) {
+      const parsed = JSON.parse(bodyText) as Record<string, unknown>;
+      for (const [field, varName] of Object.entries(req.capture)) {
+        const val = parsed?.[field];
+        if (typeof val !== "string" || val.length === 0) {
+          throw new Error(`${scenario.name} / ${req.id}: capture.${field} expected non-empty string, got ${stringify(val)}`);
+        }
+        vars[varName] = val;
+      }
+    }
   }
 }
 
@@ -246,15 +273,44 @@ export function assertResponse(
     return;
   }
   if (want.envelope) {
-    const env = body as { rows?: unknown[]; total?: number };
-    if (!env || !Array.isArray(env.rows) || typeof env.total !== "number") {
-      throw new Error(`${scenarioName} / ${request.id}: expected { rows, total } envelope, got: ${stringify(body)}`);
+    const env = body as { rows?: unknown[]; total?: unknown; more?: unknown; next?: unknown };
+    if (!env || typeof env !== "object" || Array.isArray(env) || !Array.isArray(env.rows)) {
+      throw new Error(`${scenarioName} / ${request.id}: expected { rows, ... } envelope, got: ${stringify(body)}`);
     }
     if (want.rowsLength !== undefined && env.rows.length !== want.rowsLength) {
       throw new Error(`${scenarioName} / ${request.id}: expected rows.length=${want.rowsLength}, got ${env.rows.length}`);
     }
-    if (want.total !== undefined && env.total !== want.total) {
-      throw new Error(`${scenarioName} / ${request.id}: expected total=${want.total}, got ${env.total}`);
+    if (want.rowsIds !== undefined) {
+      const actualIds = (env.rows as Array<Record<string, unknown>>).map((r) => r["id"]);
+      if (stringify(actualIds) !== stringify(want.rowsIds)) {
+        throw new Error(`${scenarioName} / ${request.id}: expected rowsIds ${stringify(want.rowsIds)}, got ${stringify(actualIds)}`);
+      }
+    }
+    if (want.total !== undefined) {
+      if (typeof env.total !== "number" || env.total !== want.total) {
+        throw new Error(`${scenarioName} / ${request.id}: expected total=${want.total}, got ${stringify(env.total)}`);
+      }
+    }
+    if (want.more !== undefined) {
+      if (typeof env.more !== "boolean" || env.more !== want.more) {
+        throw new Error(`${scenarioName} / ${request.id}: expected more=${String(want.more)}, got ${stringify(env.more)}`);
+      }
+    }
+    if (want.nextIsString === true) {
+      if (typeof env.next !== "string" || env.next.length === 0) {
+        throw new Error(`${scenarioName} / ${request.id}: expected non-empty string next, got ${stringify(env.next)}`);
+      }
+    }
+    if (want.nextIsNull === true) {
+      if (!Object.hasOwn(env, "next") || env.next !== null) {
+        throw new Error(`${scenarioName} / ${request.id}: expected next=null, got ${stringify(body)}`);
+      }
+    }
+    if (want.absent) {
+      const present = want.absent.filter((k) => Object.hasOwn(env, k));
+      if (present.length > 0) {
+        throw new Error(`${scenarioName} / ${request.id}: expected no ${present.join(", ")} in envelope, got: ${stringify(body)}`);
+      }
     }
     return;
   }
@@ -271,6 +327,16 @@ export function assertResponse(
       const f = (body as { field?: string }).field;
       if (f !== want.field)
         throw new Error(`${scenarioName} / ${request.id}: expected field="${want.field}", got: ${stringify(body)}`);
+    }
+    if (want.limit !== undefined) {
+      const l = (body as { limit?: unknown }).limit;
+      if (l !== want.limit)
+        throw new Error(`${scenarioName} / ${request.id}: expected limit=${want.limit}, got: ${stringify(body)}`);
+    }
+    if (want.param !== undefined) {
+      const p = (body as { param?: unknown }).param;
+      if (p !== want.param)
+        throw new Error(`${scenarioName} / ${request.id}: expected param="${want.param}", got: ${stringify(body)}`);
     }
     if (want.issues !== undefined) assertIssues(scenarioName, request.id, body, want.issues);
     return;

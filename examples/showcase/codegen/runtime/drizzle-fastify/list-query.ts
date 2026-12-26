@@ -13,7 +13,7 @@ import qs from "qs";
 import { FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_DURATION, FIELD_SUBTYPE_TIMESTAMP } from "@metaobjectsdev/metadata";
 import type { FilterAllowlist, FilterFieldRule, FilterOp, SortAllowlist } from "./filter-allowlist.js";
 import { sortOrderSpec } from "./filter-allowlist.js";
-import { FilterParseError, parsePageBound, SORT_EXPECTED } from "./list-params.js";
+import { AFTER_EXPECTED, FilterParseError, isPagingFlag, MARKER_LIMIT_EXPECTED, parsePageBound, SORT_EXPECTED, SORT_REPEATED_EXPECTED } from "./list-params.js";
 import {
   ANY_TEMPORAL_EXPECTED, FORMAT_EXPECTED, PLUS_OFFSET_HINT,
   looksLikeUnencodedPlusOffset, matchesAnyTemporal, matchesFormat, utcIsoIfZoned, utcIsoInstant,
@@ -49,9 +49,17 @@ export interface ListSort {
 export interface ListQuery {
   readonly filter?: FilterNode;
   readonly search?: ListSearch;
+  /** The first sort key, and `thenBy` the further ones, in the order they were sent. */
   readonly sort?: ListSort;
+  readonly thenBy?: readonly ListSort[];
   readonly limit?: number;
   readonly offset?: number;
+  /** `withMore=1`: say whether another row follows the page. */
+  readonly withMore?: true;
+  /** `withNext=1`: answer the marker of the next page. */
+  readonly withNext?: true;
+  /** `after=<marker>`: the page behind the row a marker names, still as sent. */
+  readonly after?: string;
 }
 
 export interface ParseListQueryOpts {
@@ -79,6 +87,8 @@ export interface ParseListQueryOpts {
 export const DEFAULT_MAX_NESTING = 5;
 /** The most elements an `in` list may carry; one more is `filter.in_too_large`. */
 export const DEFAULT_MAX_IN_LIST = 100;
+/** The most keys `?sort` may carry; one more is `sort.too_many_keys`. */
+export const MAX_SORT_KEYS = 3;
 
 /**
  * Parse a raw query string (no leading `?`) into the bracketed tree the list routes read.
@@ -105,13 +115,14 @@ export function rawQueryOf(url: string | undefined): string {
  *  filterable field that happens to share one of these names is addressed only through
  *  `filter[<name>]`, so the bare-field check below never claims them. */
 export const RESERVED_LIST_PARAMS: ReadonlySet<string> = new Set([
-  "filter", "sort", "limit", "offset", "search", "withCount",
+  "filter", "sort", "limit", "offset", "search", "withCount", "withMore", "withNext", "after",
 ]);
 
 /**
  * Parse and check a list query. The checks run in a fixed order, which is part of the
  * contract when a request carries more than one fault: bare field parameters, `limit`,
- * `offset`, the filter (depth-first, in the order its keys were sent), `sort`, `search`.
+ * `offset`, the filter (depth-first, in the order its keys were sent), `sort`, `search`,
+ * `after`.
  */
 export function parseListQuery(opts: ParseListQueryOpts): ListQuery {
   rejectBareFieldParams(opts.query, opts.allowlist, opts.isField);
@@ -127,13 +138,44 @@ export function parseListQuery(opts: ParseListQueryOpts): ListQuery {
     if (filter) out.filter = filter;
   }
 
-  if (typeof opts.query.sort === "string") out.sort = parseSort(opts.query.sort, opts.sortAllowlist);
+  if (typeof opts.query.sort === "string") {
+    const [first, ...rest] = parseSort(opts.query.sort, opts.sortAllowlist);
+    if (first !== undefined) out.sort = first;
+    if (rest.length > 0) out.thenBy = rest;
+  }
 
   if (typeof opts.query.search === "string" && opts.query.search !== "") {
     const fields = searchFields(opts.allowlist);
     if (fields.length > 0) out.search = { term: opts.query.search, fields };
   }
+
+  if (isPagingFlag(opts.query.withMore)) out.withMore = true;
+  if (isPagingFlag(opts.query.withNext)) out.withNext = true;
+  const after = opts.query.after;
+  if (out.withNext || after !== undefined) {
+    // A page of no rows has no last row for the next page to start behind.
+    if (limit === 0) {
+      throw new FilterParseError(
+        "pagination.invalid_value",
+        `?limit= must be ${MARKER_LIMIT_EXPECTED}, got "0".`,
+        { param: "limit", value: "0", expected: MARKER_LIMIT_EXPECTED },
+      );
+    }
+  }
+  if (after !== undefined) {
+    if (offset !== undefined) {
+      throw new FilterParseError("pagination.after_with_offset", "?after= names where the page starts, so it cannot be combined with ?offset=.");
+    }
+    if (typeof after !== "string" || after === "") throw brokenMarkerError(after);
+    out.after = after;
+  }
   return out;
+}
+
+/** The refusal of an `after` that is no marker of this list under this sort. */
+export function brokenMarkerError(after: unknown): FilterParseError {
+  const value = typeof after === "string" ? after : "<value>";
+  return new FilterParseError("pagination.invalid_value", `?after= must be ${AFTER_EXPECTED}.`, { param: "after", value, expected: AFTER_EXPECTED });
 }
 
 /**
@@ -338,7 +380,28 @@ function asBoolean(value: unknown, field: string, op: string): boolean {
   throw new FilterParseError("filter.invalid_value", `Field "${field}" op "${op}" requires boolean, got "${s}".`, { field, op, expected: "boolean" });
 }
 
-function parseSort(spec: string, sortAllowlist: SortAllowlist): ListSort {
+/** `a:asc,b:desc`: at most {@link MAX_SORT_KEYS} keys, no field twice, each read by {@link parseSortKey}. */
+function parseSort(spec: string, sortAllowlist: SortAllowlist): ListSort[] {
+  const specs = spec.split(",");
+  if (specs.length > MAX_SORT_KEYS) {
+    throw new FilterParseError("sort.too_many_keys", `A list sorts on at most ${MAX_SORT_KEYS} fields.`, { limit: MAX_SORT_KEYS });
+  }
+  const keys: ListSort[] = [];
+  for (const one of specs) {
+    const key = parseSortKey(one, sortAllowlist);
+    if (keys.some((k) => k.field === key.field)) {
+      throw new FilterParseError(
+        "sort.repeated_field",
+        `Sort field "${key.field}" is given twice.`,
+        { field: key.field, expected: SORT_REPEATED_EXPECTED, allowed: Object.keys(sortAllowlist) },
+      );
+    }
+    keys.push(key);
+  }
+  return keys;
+}
+
+function parseSortKey(spec: string, sortAllowlist: SortAllowlist): ListSort {
   const colonIdx = spec.indexOf(":");
   const field = colonIdx === -1 ? spec : spec.slice(0, colonIdx);
   if (!Object.hasOwn(sortAllowlist, field)) {

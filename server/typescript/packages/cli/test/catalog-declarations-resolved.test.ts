@@ -146,10 +146,6 @@ describe("catalog declarations are resolved against what the generators emit", (
     //                   the inert test (reporting-inert.test.ts) runs it over a model that
     //                   does declare the vocabulary. (The one entry the list grew by since it
     //                   was pinned: the vocabulary is not added to this fixture on purpose.)
-    //   report-export   writes files only for an `object.report` served by a view; this fixture
-    //                   declares no report. Its files import nothing outside their own pair
-    //                   (`requires: []`, no runtime packages), and the reference byte-identical
-    //                   test runs it over the report corpus.
     //   rules-names     writes `rules.names.ts` only for a package that declares a lifecycle or
     //                   an operation (ADR-0066); this fixture declares neither. The file it
     //                   writes imports nothing (`requires: []`, no runtime packages), and the
@@ -177,7 +173,6 @@ describe("catalog declarations are resolved against what the generators emit", (
       "iam-policy",
       "metamodel-docs",
       "render-helper",
-      "report-export",
       "requirements",
       "rules-names",
       "shared-model",

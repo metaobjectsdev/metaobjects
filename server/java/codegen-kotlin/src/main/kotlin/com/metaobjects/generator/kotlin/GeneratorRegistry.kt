@@ -143,6 +143,10 @@ private val DURATION_WIRE_EMIT: List<String> = listOf(KotlinDurationWireEmitter:
 private val VALIDATION_ISSUES_EMIT: List<String> =
     listOf(KotlinValidationIssuesEmitter::class.java.name, KotlinUnknownBodyKeysEmitter::class.java.name)
 
+/** The list-query parser file `filter-allowlist` writes and the Exposed compiler `routes` writes. */
+private val LIST_QUERY_EMIT: List<String> = listOf(KotlinListQueryEmitter::class.java.name)
+private val LIST_QUERY_EXPOSED_EMIT: List<String> = listOf(KotlinListQueryExposedEmitter::class.java.name)
+
 /** How `routes` and `service-routes` leave credentials out of the rows they send, how `routes` and `repository`
  *  keep them out of a database error's text, and the credential-free `toString` that `entity` and the
  *  extraction mirror write. */
@@ -188,7 +192,7 @@ val GENERATOR_REGISTRY: Map<String, GeneratorInfo> = linkedMapOf(
         layer = GeneratorLayer.API,
         factory = ::KotlinSpringControllerGenerator,
         ejectResourcePath = ejectPath("KotlinSpringControllerGenerator"),
-        ejectWith = DECIMAL_WIRE_EMIT + CROSS_FIELD_EMIT + DURATION_WIRE_EMIT + VALIDATION_ISSUES_EMIT + REDACTION_EMIT,
+        ejectWith = DECIMAL_WIRE_EMIT + CROSS_FIELD_EMIT + DURATION_WIRE_EMIT + VALIDATION_ISSUES_EMIT + LIST_QUERY_EXPOSED_EMIT + REDACTION_EMIT,
         requires = listOf("entity", "exposed-table", "filter-allowlist", "relations"),
     ),
     "service" to GeneratorInfo(
@@ -274,6 +278,7 @@ val GENERATOR_REGISTRY: Map<String, GeneratorInfo> = linkedMapOf(
         layer = GeneratorLayer.API,
         factory = ::KotlinFilterAllowlistGenerator,
         ejectResourcePath = ejectPath("KotlinFilterAllowlistGenerator"),
+        ejectWith = LIST_QUERY_EMIT,
     ),
     "names" to GeneratorInfo(
         name = "names",

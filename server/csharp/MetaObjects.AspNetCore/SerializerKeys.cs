@@ -113,12 +113,20 @@ public static class SerializerKeys
         static InvalidOperationException Refused(string why) =>
             new($"cannot strip credentials from a {{ rows, total }} response: {why}. The response is refused rather than sent unstripped.");
         if (body is null || node is not JsonObject env) throw Refused("the body did not serialize to a JSON object");
-        JsonTypeInfo info;
-        try { info = options.GetTypeInfo(body.GetType()); }
-        catch (NotSupportedException e) { throw Refused("the serializer has no contract for the envelope (" + e.GetType().Name + ")"); }
-        var key = info.Kind == JsonTypeInfoKind.Object
-            ? info.Properties.FirstOrDefault(p => p.AttributeProvider is MemberInfo m && m.Name == Rows)?.Name
-            : null;
+        string? key;
+        if (body is IDictionary<string, object?>)
+        {
+            key = options.DictionaryKeyPolicy?.ConvertName(Rows) ?? Rows;
+        }
+        else
+        {
+            JsonTypeInfo info;
+            try { info = options.GetTypeInfo(body.GetType()); }
+            catch (NotSupportedException e) { throw Refused("the serializer has no contract for the envelope (" + e.GetType().Name + ")"); }
+            key = info.Kind == JsonTypeInfoKind.Object
+                ? info.Properties.FirstOrDefault(p => p.AttributeProvider is MemberInfo m && m.Name == Rows)?.Name
+                : null;
+        }
         if (key is null) throw Refused("the serializer's contract for the envelope has no rows property");
         if (!env.TryGetPropertyValue(key, out var rows) || rows is not JsonArray array)
             throw Refused($"the envelope has no array under its rows key \"{key}\"");
@@ -165,7 +173,11 @@ public static class SerializerKeys
     {
         if (body is null) yield break;
         object? rows = body;
-        if (envelope && body.GetType().GetProperty("rows") is { } rowsProp) rows = rowsProp.GetValue(body);
+        if (envelope)
+        {
+            if (body is IDictionary<string, object?> dict && dict.TryGetValue("rows", out var dictRows)) rows = dictRows;
+            else if (body.GetType().GetProperty("rows") is { } rowsProp) rows = rowsProp.GetValue(body);
+        }
         if (rows is null) yield break;
         if (rows is IEnumerable list and not string)
         {

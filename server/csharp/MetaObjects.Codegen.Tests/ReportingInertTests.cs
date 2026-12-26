@@ -269,7 +269,7 @@ public class ReportingInertTests
         SortedDictionary<string, string> expected, SortedDictionary<string, string> actual,
         IReadOnlyCollection<string> selection)
     {
-        var allowedNew = ReportFiles.Where(r => selection.Contains(r.Generator)).Select(r => r.File).ToList();
+        var allowedNew = ReportFiles.Where(r => selection.Contains(r.Generator) && !expected.ContainsKey(r.File)).Select(r => r.File).ToList();
         Assert.Equal(
             expected.Keys.Concat(allowedNew).OrderBy(k => k, StringComparer.Ordinal).ToList(),
             actual.Keys.ToList());

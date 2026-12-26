@@ -2,7 +2,7 @@
 
 //! The list and body rules of `Order`'s routes.
 
-use meta_http::{BodySpec, FilterRule, Kind, ListSpec, SortRule};
+use meta_http::{BodySpec, CsvColumn, CsvSpec, FilterRule, Kind, ListSpec, SortRule};
 
 /// What `GET /orders` accepts.
 pub static LIST: ListSpec = ListSpec {
@@ -106,4 +106,23 @@ pub static BODY: BodySpec = BodySpec {
     ],
     update_not_null: &["createdAt", "status", "currency", "total", "shipTo"],
     reject_unknown: true,
+};
+
+/// CSV export columns for `GET /orders?format=csv`.
+pub static EXPORT: CsvSpec = CsvSpec {
+    filename: "orders",
+    columns: &[
+        CsvColumn { name: "id", guard: false },
+        CsvColumn { name: "createdAt", guard: false },
+        CsvColumn { name: "status", guard: true },
+        CsvColumn { name: "currency", guard: true },
+        CsvColumn { name: "total", guard: false },
+        CsvColumn { name: "taxRate", guard: false },
+        CsvColumn { name: "type", guard: true },
+        CsvColumn { name: "tags", guard: true },
+        CsvColumn { name: "attributes", guard: false },
+        CsvColumn { name: "shipTo", guard: false },
+        CsvColumn { name: "billTo", guard: false },
+        CsvColumn { name: "history", guard: false },
+    ],
 };

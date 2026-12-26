@@ -214,6 +214,7 @@ fn query(s: &Value) -> Result<Query, String> {
         sort: sort.unwrap_or_default(),
         limit: s.get("limit").and_then(Value::as_u64),
         offset: s.get("offset").and_then(Value::as_u64),
+        after: None,
     })
 }
 

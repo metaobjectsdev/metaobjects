@@ -9,6 +9,23 @@ import com.metaobjects.generator.kotlin.KotlinNaming
 import com.metaobjects.generator.kotlin.KotlinTphPlan
 import com.metaobjects.generator.kotlin.PackageMapping
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
+import com.metaobjects.generator.kotlin.writer.KotlinClassName
+import com.metaobjects.generator.kotlin.KotlinListQueryEmitter
+import com.metaobjects.generator.kotlin.KotlinTypeMapper
+
+import com.metaobjects.field.BooleanField
+import com.metaobjects.field.CurrencyField
+import com.metaobjects.field.DateField
+import com.metaobjects.field.DecimalField
+import com.metaobjects.field.DoubleField
+import com.metaobjects.field.DurationField
+import com.metaobjects.field.EnumField
+import com.metaobjects.field.FloatField
+import com.metaobjects.field.IntegerField
+import com.metaobjects.field.LongField
+import com.metaobjects.field.TimeField
+import com.metaobjects.field.TimestampField
+import com.metaobjects.field.UuidField
 
 import com.metaobjects.field.MetaField
 import com.metaobjects.field.MapField
@@ -108,50 +125,122 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
         // rejects both; only TypeScript emits that. Answers stay truthful either way, so it is
         // left to an adopter who wants the 400 to own this generator: subclass it and name the
         // subclass in the Maven plugin's `<generator><classname>`.
-        val opsByField = if (KotlinTphPlan.isTphBase(entity, loader)) {
-            computeFilterableOps(
-                entity.metaFields + KotlinTphPlan.collectSubtypeFields(entity, loader),
-                KotlinTphPlan.hierarchyCredentialNames(entity, loader),
-            )
-        } else {
-            computeFilterableOps(entity)
+        val tphBase = KotlinTphPlan.isTphBase(entity, loader)
+        // ADR-0039: resolving field lists (a field may be inherited via extends).
+        val fields: List<MetaField<*>> =
+            if (tphBase) entity.metaFields + KotlinTphPlan.collectSubtypeFields(entity, loader)
+            else entity.metaFields.toList()
+        val credentials: Set<String> = when {
+            tphBase -> KotlinTphPlan.hierarchyCredentialNames(entity, loader)
+            else -> fields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet() +
+                if (com.metaobjects.generator.util.GeneratorUtil.isReport(entity)) KotlinGenUtil.reportCredentialNames(entity) else emptyList()
         }
+        val opsByField = if (tphBase) computeFilterableOps(fields, credentials) else computeFilterableOps(entity)
 
         val outFile = outRoot.resolve(pkg.replace('.', '/')).resolve("$className.kt")
-        GeneratedFileWriter.write(outFile, render(pkg, shortName, className, opsByField))
+        GeneratedFileWriter.write(
+            outFile,
+            render(
+                pkg, shortName, className, opsByField, fields,
+                KotlinGenUtil.sortableFields(entity, credentials),
+                fields.map { it.name }.distinct().filterNot { it in credentials },
+            ),
+        )
+        KotlinListQueryEmitter.write(pkg, outRoot)
     }
 
-    /** The allowlist file: the package line, its KDoc and the `object` holding the two constants. */
-    protected open fun render(pkg: String, shortName: String, className: String, opsByField: Map<String, Set<String>>): String {
+    /**
+     * The allowlist file: the package line, its KDoc and the `object` holding the constants the
+     * list-query parser takes. Every collection keeps field declaration order, which is the order
+     * an `allowed` list in a refusal reports.
+     */
+    protected open fun render(
+        pkg: String,
+        shortName: String,
+        className: String,
+        opsByField: Map<String, Set<String>>,
+        fields: List<MetaField<*>>,
+        sortFields: List<MetaField<*>>,
+        fieldNames: List<String>,
+    ): String {
         val w = KotlinWriter().packageName(pkg)
         w.doc(
-            "GENERATED — per-entity FR-009 filter allowlist for $shortName.",
+            "GENERATED — per-entity FR-009 filter and sort allowlist for $shortName.",
             "FIELDS lists the filterable field names; OPS_BY_FIELD constrains the",
-            "operator vocabulary for each field by its subtype.",
+            "operator vocabulary for each field by its subtype. RULES, SORT and",
+            "FIELD_NAMES are what ListQueryParser reads.",
         )
         w.block("object $className {") {
             // The empty cases use `emptySet()` / `emptyMap()` so each property has an inferable type even
-            // when no fields are filterable (the controller's generated parser binds against this).
-            w.line(
-                "val FIELDS: Set<String> = ",
-                if (opsByField.isEmpty()) "emptySet()" else KotlinWriter.call("setOf", *opsByField.keys.map { KotlinWriter.str(it) }.toTypedArray()),
-            )
+            // when no fields are filterable.
+            w.line("val FIELDS: Set<String> = ", set(opsByField.keys))
             w.blank()
             w.line(
                 "val OPS_BY_FIELD: Map<String, Set<String>> = ",
-                if (opsByField.isEmpty()) "emptyMap()"
-                else KotlinWriter.call(
-                    "mapOf",
-                    *opsByField.map { (field, ops) ->
-                        listOf(KotlinWriter.str(field), " to ", KotlinWriter.call("setOf", *ops.map { KotlinWriter.str(it) }.toTypedArray()))
-                    }.toTypedArray(),
-                ),
+                map(opsByField.map { (field, ops) -> listOf(KotlinWriter.str(field), " to ", set(ops)) }),
             )
+            w.blank()
+            w.line(
+                "val RULES: Map<String, ListFilterRule> = ",
+                map(opsByField.map { (name, ops) ->
+                    listOf(KotlinWriter.str(name), " to ", rule(fields.first { it.name == name }, ops))
+                }),
+            )
+            w.blank()
+            w.line(
+                "val SORT: Map<String, ListSortRule> = ",
+                map(sortFields.map { f ->
+                    val order = KotlinGenUtil.sortDefaultOrder(f)
+                    listOf(KotlinWriter.str(f.name), " to ", if (order == null) "ListSortRule()" else "ListSortRule(\"$order\")")
+                }),
+            )
+            w.blank()
+            w.line("val FIELD_NAMES: Set<String> = ", set(fieldNames))
         }
         return w.toString()
     }
 
-    private companion object {
+    private fun set(names: Collection<String>): Any =
+        if (names.isEmpty()) "emptySet()" else KotlinWriter.call("setOf", *names.map { KotlinWriter.str(it) }.toTypedArray())
+
+    private fun map(entries: List<Any>): Any =
+        if (entries.isEmpty()) "emptyMap()" else KotlinWriter.call("mapOf", *entries.toTypedArray())
+
+    /** The `ListFilterRule(...)` of one filterable [field]. */
+    private fun rule(field: MetaField<*>, ops: Set<String>): String {
+        val subType = field.subType
+        val kind = when (subType) {
+            BooleanField.SUBTYPE_BOOLEAN -> "BOOLEAN"
+            IntegerField.SUBTYPE_INT, LongField.SUBTYPE_LONG, DoubleField.SUBTYPE_DOUBLE, FloatField.SUBTYPE_FLOAT,
+            DecimalField.SUBTYPE_DECIMAL, CurrencyField.SUBTYPE_CURRENCY -> "NUMBER"
+            DateField.SUBTYPE_DATE, TimeField.SUBTYPE_TIME, TimestampField.SUBTYPE_TIMESTAMP -> "DATETIME"
+            else -> "STRING"
+        }
+        val args = mutableListOf("ListValueKind.$kind", "listOf(${ops.joinToString(", ") { "\"$it\"" }})")
+        // Value checks hold for a scalar field only: an array field's operand is not one element.
+        if (!field.isArrayType) {
+            when (subType) {
+                IntegerField.SUBTYPE_INT -> args += listOf("integer = true", "int32 = true")
+                LongField.SUBTYPE_LONG, CurrencyField.SUBTYPE_CURRENCY -> args += "integer = true"
+                DateField.SUBTYPE_DATE, TimeField.SUBTYPE_TIME, UuidField.SUBTYPE_UUID,
+                DecimalField.SUBTYPE_DECIMAL, DurationField.SUBTYPE_DURATION -> args += "format = \"$subType\""
+                TimestampField.SUBTYPE_TIMESTAMP -> {
+                    args += "format = \"$subType\""
+                    if ((KotlinTypeMapper.kotlinTypeName(field) as? KotlinClassName)?.simpleName == "Instant") args += "instant = true"
+                }
+                EnumField.SUBTYPE_ENUM -> {
+                    // ADR-0039: resolving — @values may be inherited from an abstract enum base.
+                    val members = if (field.hasMetaAttr(EnumField.ATTR_VALUES, true)) {
+                        field.getMetaAttr(EnumField.ATTR_VALUES, true).value as? List<*>
+                    } else null
+                    if (!members.isNullOrEmpty()) args += "enumValues = listOf(${members.joinToString(", ") { KotlinWriter.str(it.toString()).toString() }})"
+                }
+            }
+        }
+        return "ListFilterRule(${args.joinToString(", ")})"
+    }
+
+    internal companion object {
         /** Metadata attribute marking a field as filterable in the generated allowlist. */
         const val ATTR_FILTERABLE: String = "filterable"
 
@@ -203,10 +292,12 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
         }
 
         /** True iff `field` carries `@filterable: true` as a metadata attribute. */
-        private fun isFilterable(field: MetaField<*>): Boolean {
-            if (!field.hasMetaAttr(ATTR_FILTERABLE, true)) return false
-            val raw = runCatching { field.getMetaAttr(ATTR_FILTERABLE, true).value }.getOrNull()
-            return when (raw) {
+        private fun isFilterable(field: MetaField<*>): Boolean = flag(field, ATTR_FILTERABLE) == true
+
+        /** A boolean attribute, resolving (ADR-0039); null when it is not declared. */
+        private fun flag(field: MetaField<*>, attr: String): Boolean? {
+            if (!field.hasMetaAttr(attr, true)) return null
+            return when (val raw = runCatching { field.getMetaAttr(attr, true).value }.getOrNull()) {
                 is Boolean -> raw
                 is String -> raw.equals("true", ignoreCase = true)
                 else -> false

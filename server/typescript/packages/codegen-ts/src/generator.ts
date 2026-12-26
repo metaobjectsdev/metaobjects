@@ -325,6 +325,9 @@ export interface GeneratorProvides {
   /** The report export writers, per target. The routes in the same target mount a report list
    *  route's `format` branch only when they are there. */
   readonly reportExport?: boolean;
+  /** The same generator also writes the CSV export of entity and projection lists. A
+   *  `reportExport` generator that leaves it out covers reports only. */
+  readonly listExport?: boolean;
   /** The CRUD routes it mounts, on which framework, with the `expose` and `filter` options it was
    *  built with: the api reference lists the verbs each surface mounts (absent `expose` means all
    *  five; an entity `filter` rejects is mounted nowhere). */
@@ -368,6 +371,7 @@ export function providesOf(g: Generator): GeneratorProvides {
     queries: p.queries === true,
     names: p.names === true,
     reportExport: p.reportExport === true,
+    listExport: p.listExport === true,
     uiTier: p.uiTier === true,
     ...(p.routes !== undefined && { routes: p.routes }),
     ...(p.service !== undefined && { service: p.service }),

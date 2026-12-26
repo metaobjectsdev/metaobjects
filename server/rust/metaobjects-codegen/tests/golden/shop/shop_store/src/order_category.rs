@@ -8,6 +8,7 @@ pub const TABLE: Table = Table {
     schema: None,
     name: "order_categories",
     key: None,
+    identity: &["orderId", "categoryId"],
     columns: &[
         Column::new("orderId", "order_id", Kind::Long),
         Column::new("categoryId", "category_id", Kind::Long),

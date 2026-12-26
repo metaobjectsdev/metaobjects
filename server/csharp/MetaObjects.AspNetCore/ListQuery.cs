@@ -43,8 +43,22 @@ public sealed record ListSort(string Field, string Order)
     public bool Descending => Order == "desc";
 }
 
-/// <summary>A parsed list query. Members a query did not send are null.</summary>
-public sealed record ListQuery(FilterNode? Filter, ListSearch? Search, ListSort? Sort, long? Limit, long? Offset);
+/// <summary>A parsed list query. Members a query did not send are null / false.</summary>
+public sealed record ListQuery(
+    FilterNode? Filter,
+    ListSearch? Search,
+    ListSort? Sort,
+    long? Limit,
+    long? Offset,
+    IReadOnlyList<ListSort>? Sorts = null,
+    bool WithMore = false,
+    bool WithNext = false,
+    string? After = null)
+{
+    /// <summary>Every requested sort key, most significant first (0 to 3 keys).</summary>
+    public IReadOnlyList<ListSort> EffectiveSorts =>
+        Sorts ?? (Sort is not null ? new[] { Sort } : Array.Empty<ListSort>());
+}
 
 /// <summary>
 /// A refused list query: the wire <see cref="Error"/> code and its <see cref="Details"/>, in the
@@ -94,16 +108,74 @@ public static class ListQueryParser
     /// <summary>At most 100 <c>in</c> elements; more is <c>filter.in_too_large</c>.</summary>
     public const int DefaultMaxInList = 100;
 
+    /// <summary>At most 3 sort keys in <c>?sort=a:asc,b:desc,c:asc</c>; a fourth is <c>sort.too_many_keys</c>.</summary>
+    public const int DefaultMaxSortKeys = 3;
+
     /// <summary>The <c>expected</c> text of an <c>invalid_sort</c>.</summary>
     public const string SortExpected = "sort=<field>:asc|desc";
+
+    /// <summary>The <c>expected</c> text of a repeated sort field.</summary>
+    public const string SortRepeatedExpected = "each field at most once";
 
     /// <summary>The <c>expected</c> text of a malformed <c>limit</c> or <c>offset</c>.</summary>
     public const string PaginationExpected = "a non-negative integer (0 or more)";
 
+    /// <summary>The <c>expected</c> text of an empty or broken <c>after</c> marker.</summary>
+    public const string AfterExpected = "a marker from this list's `next`, sent with the same sort";
+
+    /// <summary>The <c>expected</c> text of <c>limit=0</c> with <c>withNext</c> or <c>after</c>.</summary>
+    public const string MarkerLimitExpected = "an integer of 1 or more when paging with withNext or after";
+
     private static readonly HashSet<string> ReservedParams = new(StringComparer.Ordinal)
     {
-        "filter", "sort", "limit", "offset", "search", "withCount",
+        "filter", "sort", "limit", "offset", "search", "withCount", "withMore", "withNext", "after",
     };
+
+    /// <summary>The 400 error for a broken or mismatched <c>?after=</c> marker.</summary>
+    public static ListQueryError BrokenMarkerError(string raw) =>
+        new("pagination.invalid_value",
+            $"?after= must be {AfterExpected}, got \"{raw}\".",
+            new[]
+            {
+                new KeyValuePair<string, object?>("param", "after"),
+                new KeyValuePair<string, object?>("value", raw),
+                new KeyValuePair<string, object?>("expected", AfterExpected),
+            });
+
+    /// <summary>The 400 error for <c>withNext</c> or <c>after</c> on a keyless list (report or keyless projection).</summary>
+    public static ListQueryError NoIdentityError(string param) =>
+        new("pagination.no_identity",
+            $"?{param}= requires a primary identity so pages cannot overlap.",
+            new[]
+            {
+                new KeyValuePair<string, object?>("param", param),
+            });
+
+    /// <summary>
+    /// The effective sort order: the requested sort keys (resolved to their canonical property names
+    /// when <paramref name="sortRules"/> carries them), followed by any missing primary-identity
+    /// keys, ascending.
+    /// </summary>
+    public static IReadOnlyList<ListSort> EffectiveSort(
+        IReadOnlyList<ListSort> sorts,
+        IReadOnlyList<string> identity,
+        IReadOnlyDictionary<string, SortFieldRule>? sortRules = null)
+    {
+        var result = new List<ListSort>(sorts.Count + identity.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in sorts)
+        {
+            var canonical = sortRules is not null && sortRules.TryGetValue(s.Field, out var rule) && rule.Property is not null
+                ? rule.Property
+                : s.Field;
+            if (seen.Add(canonical)) result.Add(new ListSort(canonical, s.Order));
+        }
+        foreach (var id in identity)
+        {
+            if (seen.Add(id)) result.Add(new ListSort(id, "asc"));
+        }
+        return result;
+    }
 
     private static readonly IReadOnlyDictionary<string, FilterFieldRule> EmptyFilterRules =
         new Dictionary<string, FilterFieldRule>(0, StringComparer.Ordinal);
@@ -115,13 +187,14 @@ public static class ListQueryParser
     /// such as many-to-many traversals that page without filters or sort).
     /// </summary>
     public static ListQueryResult ParsePageBounds(string? rawQuery) =>
-        ParseCore(rawQuery, EmptyFilterRules, EmptySortRules, null, DefaultMaxNesting, DefaultMaxInList);
+        ParseCore(rawQuery, EmptyFilterRules, EmptySortRules, null, DefaultMaxNesting, DefaultMaxInList, servesExport: false);
 
     /// <summary>
     /// Parse <paramref name="rawQuery"/> (the query string as it arrives, with or without its
     /// leading <c>?</c>). <paramref name="fieldNames"/>, when given, names every field of the
     /// entity, so a bare <c>?notes=x</c> for a field that is not filterable is refused with a reason
-    /// rather than ignored as an unknown parameter.
+    /// rather than ignored as an unknown parameter. <paramref name="servesExport"/> says the route reads
+    /// <c>?format=</c> itself, so a field named <c>format</c> does not claim that parameter.
     /// </summary>
     public static ListQueryResult Parse(
         string? rawQuery,
@@ -129,8 +202,9 @@ public static class ListQueryParser
         IReadOnlyDictionary<string, SortFieldRule> sortRules,
         IReadOnlySet<string>? fieldNames = null,
         int maxNesting = DefaultMaxNesting,
-        int maxInList = DefaultMaxInList) =>
-        ParseCore(rawQuery, rules, sortRules, fieldNames, maxNesting, maxInList);
+        int maxInList = DefaultMaxInList,
+        bool servesExport = false) =>
+        ParseCore(rawQuery, rules, sortRules, fieldNames, maxNesting, maxInList, servesExport);
 
     private static ListQueryResult ParseCore(
         string? rawQuery,
@@ -138,26 +212,43 @@ public static class ListQueryParser
         IReadOnlyDictionary<string, SortFieldRule> sortRules,
         IReadOnlySet<string>? fieldNames,
         int maxNesting,
-        int maxInList)
+        int maxInList,
+        bool servesExport)
     {
         try
         {
             var q = QueryString.Parse(rawQuery);
-            RejectBareFields(q, rules, fieldNames);
+            RejectBareFields(q, rules, fieldNames, servesExport);
             var limit = PageBound(q, "limit");
             var offset = PageBound(q, "offset");
             FilterNode? filter = null;
             if (q.TryGet("filter", out var f) && f is QueryString.Map fm)
                 filter = ParseNode(fm, rules, maxNesting, maxInList, 0);
-            ListSort? sort = null;
-            if (q.TryGet("sort", out var s) && s is QueryString.Scalar ss) sort = ParseSort(ss.Value, sortRules);
+            IReadOnlyList<ListSort> sorts = Array.Empty<ListSort>();
+            if (q.TryGet("sort", out var s) && s is QueryString.Scalar ss) sorts = ParseSorts(ss.Value, sortRules, DefaultMaxSortKeys);
+            var withMore = BoolFlag(q, "withMore");
+            var withNext = BoolFlag(q, "withNext");
+            string? after = null;
+            if (q.TryGet("after", out var rawAfter))
+            {
+                if (rawAfter is not QueryString.Scalar asScalar || string.IsNullOrEmpty(asScalar.Value))
+                    throw new Refusal("pagination.invalid_value", $"?after= must be {AfterExpected}.",
+                        ("param", "after"), ("value", rawAfter.Text()), ("expected", AfterExpected));
+                after = asScalar.Value;
+            }
+            if (after is not null && offset is not null)
+                throw new Refusal("pagination.after_with_offset", "Cannot send both ?after= and ?offset=.");
+            if ((withNext || after is not null) && limit == 0)
+                throw new Refusal("pagination.invalid_value", $"?limit= must be {MarkerLimitExpected} when using withNext or after.",
+                    ("param", "limit"), ("value", "0"), ("expected", MarkerLimitExpected));
             ListSearch? search = null;
             if (q.TryGet("search", out var t) && t is QueryString.Scalar ts && ts.Value != "")
             {
                 var fields = SearchFields(rules);
                 if (fields.Count > 0) search = new ListSearch(ts.Value, fields);
             }
-            return new ListQueryResult(new ListQuery(filter, search, sort, limit, offset), null);
+            var firstSort = sorts.Count > 0 ? sorts[0] : null;
+            return new ListQueryResult(new ListQuery(filter, search, firstSort, limit, offset, sorts, withMore, withNext, after), null);
         }
         catch (Refusal r)
         {
@@ -181,11 +272,11 @@ public static class ListQueryParser
         public ListQueryError Error { get; }
     }
 
-    private static void RejectBareFields(QueryString.Map q, IReadOnlyDictionary<string, FilterFieldRule> rules, IReadOnlySet<string>? fieldNames)
+    private static void RejectBareFields(QueryString.Map q, IReadOnlyDictionary<string, FilterFieldRule> rules, IReadOnlySet<string>? fieldNames, bool servesExport)
     {
         foreach (var (key, value) in q.Entries())
         {
-            if (ReservedParams.Contains(key)) continue;
+            if (ReservedParams.Contains(key) || (servesExport && key == "format")) continue;
             if (rules.ContainsKey(key))
             {
                 var shown = value is QueryString.Scalar sv ? sv.Value : "<value>";
@@ -346,20 +437,40 @@ public static class ListQueryParser
             ("field", field), ("op", op), ("expected", "boolean")),
     };
 
-    private static ListSort ParseSort(string spec, IReadOnlyDictionary<string, SortFieldRule> sortRules)
+    private static bool BoolFlag(QueryString.Map q, string param) =>
+        q.TryGet(param, out var raw) && raw is QueryString.Scalar s
+        && (s.Value == "1" || string.Equals(s.Value, "true", StringComparison.OrdinalIgnoreCase));
+
+    private static IReadOnlyList<ListSort> ParseSorts(
+        string spec, IReadOnlyDictionary<string, SortFieldRule> sortRules, int maxSortKeys)
     {
-        int colon = spec.IndexOf(':');
-        var field = colon < 0 ? spec : spec.Substring(0, colon);
-        if (!sortRules.TryGetValue(field, out var rule))
-            throw new Refusal("invalid_sort", $"Unknown sort field \"{field}\". The syntax is {SortExpected}.",
-                ("field", field), ("expected", SortExpected), ("allowed", sortRules.Keys.ToList()));
-        // The caller's order, else the field's DECLARED @sortableDefaultOrder, else ascending.
-        var orderRaw = colon < 0 ? rule.DefaultOrder ?? "asc" : spec.Substring(colon + 1);
-        var order = orderRaw.ToLowerInvariant();
-        if (order is not ("asc" or "desc"))
-            throw new Refusal("invalid_sort", $"Sort order must be asc|desc, got \"{orderRaw}\". The syntax is {SortExpected}.",
-                ("field", field), ("expected", SortExpected), ("allowed", sortRules.Keys.ToList()));
-        return new ListSort(field, order);
+        var parts = spec.Split(',');
+        if (parts.Length > maxSortKeys)
+            throw new Refusal("sort.too_many_keys", $"At most {maxSortKeys} sort keys are allowed.",
+                ("limit", maxSortKeys));
+        var result = new List<ListSort>(parts.Length);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var allowed = sortRules.Keys.ToList();
+        foreach (var part in parts)
+        {
+            int colon = part.IndexOf(':');
+            var field = colon < 0 ? part : part.Substring(0, colon);
+            if (!sortRules.TryGetValue(field, out var rule))
+                throw new Refusal("invalid_sort", $"Unknown sort field \"{field}\". The syntax is {SortExpected}.",
+                    ("field", field), ("expected", SortExpected), ("allowed", allowed));
+            var canonical = rule.Property ?? field;
+            if (!seen.Add(canonical))
+                throw new Refusal("invalid_sort", $"Sort field \"{field}\" may appear at most once.",
+                    ("field", field), ("expected", SortRepeatedExpected), ("allowed", allowed));
+            // The caller's order, else the field's DECLARED @sortableDefaultOrder, else ascending.
+            var orderRaw = colon < 0 ? rule.DefaultOrder ?? "asc" : part.Substring(colon + 1);
+            var order = orderRaw.ToLowerInvariant();
+            if (order is not ("asc" or "desc"))
+                throw new Refusal("invalid_sort", $"Sort order must be asc|desc, got \"{orderRaw}\". The syntax is {SortExpected}.",
+                    ("field", field), ("expected", SortExpected), ("allowed", allowed));
+            result.Add(new ListSort(field, order));
+        }
+        return result;
     }
 
     /// <summary>

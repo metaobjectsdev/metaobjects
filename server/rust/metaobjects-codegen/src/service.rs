@@ -1073,18 +1073,16 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
     for c in &e.commands {
         items.extend(condition_items(&c.operation, &[&c.transition]));
     }
-    let limit = match s.pagination {
-        Some((default, max)) => {
-            format!("meta_service::page_limit(query.limit, {default}, Some({max}))?")
-        }
-        None => {
-            "meta_service::page_limit(query.limit, meta_service::DEFAULT_LIMIT, Some(meta_service::DEFAULT_MAX_LIMIT))?".to_string()
-        }
+    let (default_limit, max_limit_expr) = match s.pagination {
+        Some((default, max)) => (format!("{default}"), format!("{max}")),
+        None => (
+            "meta_service::DEFAULT_LIMIT".to_string(),
+            "meta_service::DEFAULT_MAX_LIMIT".to_string(),
+        ),
     };
-    let max_limit = match s.pagination {
-        Some((_, max)) => format!("{max}"),
-        None => "meta_service::DEFAULT_MAX_LIMIT".to_string(),
-    };
+    let non_null: Vec<String> = e.non_null_fields.iter().map(|n| literal(n)).collect();
+    let non_null_arg = format!("&[{}]", non_null.join(", "));
+    let max_limit = max_limit_expr.clone();
     let page_doc = match s.pagination {
         Some((default, max)) => {
             format!("{default} rows when it names no limit, `limit_too_large` above {max}")
@@ -1093,27 +1091,12 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
     };
     items.push(impl_block(s, |w| {
         let mut list = Body::default();
-        list.line("let mut c = self.db.read().await?;");
-        if let Some(crud) = &e.crud_permissions {
-            list.append(permission_check(s, Some(&crud.list), false, false, "c"));
+        list.line("let opts = meta_service::ListOpts { with_count, ..Default::default() };");
+        if s.guarded {
+            list.line(format!("self.list_{m}_page(actor, query, &opts).await"));
+        } else {
+            list.line(format!("self.list_{m}_page(query, &opts).await"));
         }
-        list.line("let mut query = query.clone();")
-            .line(format!("let limit = {limit};"))
-            .line("query.limit = Some(limit);");
-        if let Some((k, _)) = st.key.as_ref() {
-            list.block("if query.sort.is_empty() {", "}", |b| {
-                b.line(format!(
-                    "query.sort.push(meta_store::Sort {{ field: {}.to_string(), descending: false }});",
-                    literal(k)
-                ));
-            });
-        }
-        list.line("let rows = store::list(&mut *c, &query).await?;")
-            .block("let total = match with_count {", "};", |b| {
-                b.line("true => Some(store::count(&mut *c, query.filter.as_ref()).await?),")
-                    .line("false => None,");
-            })
-            .line("Ok(Page { rows, total })");
         let mut list_params = Vec::new();
         if s.guarded {
             list_params.push("actor: Option<&A>".to_string());
@@ -1129,6 +1112,30 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             &list_params,
             "Page<Row>",
             &list,
+        );
+        let mut list_page = Body::default();
+        list_page.line("let mut c = self.db.read().await?;");
+        if let Some(crud) = &e.crud_permissions {
+            list_page.append(permission_check(s, Some(&crud.list), false, false, "c"));
+        }
+        list_page.line(format!(
+            "meta_service::list_page(&mut *c, &store::TABLE, query, opts, {default_limit}, {max_limit_expr}, {non_null_arg}).await"
+        ));
+        let mut page_params = Vec::new();
+        if s.guarded {
+            page_params.push("actor: Option<&A>".to_string());
+        }
+        page_params.extend([
+            "query: &meta_store::Query".to_string(),
+            "opts: &meta_service::ListOpts".to_string(),
+        ]);
+        method(
+            w,
+            &format!("A page of `{}` rows with `withCount`, `withMore`, `withNext`/`after`, or CSV export.", st.object),
+            &format!("list_{m}_page"),
+            &page_params,
+            "Page<Row>",
+            &list_page,
         );
         let Some((_, key_ty)) = st.key.as_ref() else {
             if e.writable() {

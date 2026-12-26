@@ -100,12 +100,77 @@ public class ReportExportGeneratorTests
     public void It_writes_one_shared_writer_and_one_module_per_served_report_only()
     {
         var files = new ReportExportGenerator().Generate(Ctx(Load())).ToDictionary(f => System.IO.Path.GetFileName(f.Path), f => f.Content);
-        Assert.Equal(["LineTotalsExport.g.cs", "ReportExportWriter.g.cs"], files.Keys.OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal(["LineExport.g.cs", "LineTotalsExport.g.cs", "ReportExportWriter.g.cs"], files.Keys.OrderBy(k => k, StringComparer.Ordinal));
         var module = files["LineTotalsExport.g.cs"];
         Assert.Contains("Root = \"LineTotals\"", module);
         Assert.Matches(@"""label"",\s+""lines"",\s+""total""", module);
+        Assert.Contains("WriteCsv", files["LineExport.g.cs"]);
+        Assert.DoesNotContain("WriteXml", files["LineExport.g.cs"]);
         Assert.Contains("ExportCsvBom = false;", files["ReportExportWriter.g.cs"]);
         Assert.Contains("XmlNil = true;", files["ReportExportWriter.g.cs"]);
+    }
+
+    [Fact]
+    public void ListExportColumns_uses_dataGrid_columns_and_excludes_credentials()
+    {
+        var root = Load("""
+            { "metadata.root": { "package": "acme::shop", "children": [
+              { "object.entity": { "name": "Item", "children": [
+                { "source.rdb": { "@table": "items" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.string": { "name": "name", "@required": true } },
+                { "field.int": { "name": "stock" } },
+                { "field.string": { "name": "apiKey", "@secret": true } },
+                { "field.string": { "name": "password", "children": [ { "view.password": { "name": "pw" } } ] } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+                { "layout.dataGrid": { "name": "grid", "@columns": ["name", "apiKey", "password", "stock"] } }
+              ] } },
+              { "object.entity": { "name": "Note", "children": [
+                { "source.rdb": { "@table": "notes" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.string": { "name": "body" } },
+                { "field.string": { "name": "token", "@secret": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+              ] } }
+            ] } }
+            """);
+        var item = root.Objects().Single(o => o.Name == "Item");
+        var note = root.Objects().Single(o => o.Name == "Note");
+        Assert.Equal(["name", "stock"], ReportExportGenerator.ListExportColumns(item, root).Select(f => f.Name));
+        Assert.Equal(["id", "body"], ReportExportGenerator.ListExportColumns(note, root).Select(f => f.Name));
+    }
+
+    [Fact]
+    public void A_shared_TPH_column_one_subtype_marks_secret_is_exported_by_none_of_them()
+    {
+        var root = Load("""
+            { "metadata.root": { "package": "acme", "children": [
+              { "object.entity": { "name": "Account", "@discriminator": "type", "children": [
+                { "source.rdb": { "@table": "accounts" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.string": { "name": "type", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+              ] } },
+              { "object.entity": { "name": "Staff", "extends": "Account", "@discriminatorValue": "staff", "children": [
+                { "field.string": { "name": "pinHash", "@secret": true } }
+              ] } },
+              { "object.entity": { "name": "Guest", "extends": "Account", "@discriminatorValue": "guest", "children": [
+                { "field.string": { "name": "pinHash" } }
+              ] } }
+            ] } }
+            """);
+        var guest = root.Objects().Single(o => o.Name == "Guest");
+        Assert.Equal(["id", "type"], ReportExportGenerator.ListExportColumns(guest, root).Select(f => f.Name).Order());
+    }
+
+    [Fact]
+    public void A_field_named_format_does_not_claim_the_format_parameter_of_a_list_that_serves_an_export()
+    {
+        var rules = new Dictionary<string, FilterFieldRule>(StringComparer.Ordinal);
+        var sorts = new Dictionary<string, SortFieldRule>(StringComparer.Ordinal);
+        var fields = new HashSet<string>(StringComparer.Ordinal) { "format" };
+        Assert.Null(ListQueryParser.Parse("format=csv", rules, sorts, fields, servesExport: true).Error);
+        Assert.Equal("filter.bare_field", ListQueryParser.Parse("format=csv", rules, sorts, fields).Error?.Error);
     }
 
     // A report whose package maps to a namespace other than the configured one gets that namespace as a
@@ -365,5 +430,30 @@ public class ReportExportGeneratorTests
         }
         Assert.DoesNotContain("hash-", json.ToJsonString());
         if (envelope) Assert.Equal(2, json["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void Filtered_report_export_emits_no_export_for_excluded_entity_and_routes_do_not_reference_it()
+    {
+        var root = Load();
+        var exportGen = new ReportExportGenerator { Include = o => o.Name == "LineTotals" };
+        var routesGen = new RoutesGenerator();
+        var ctx = new GenContext
+        {
+            Entities = root.Objects(),
+            Root = root,
+            Generators = [exportGen, routesGen],
+            Config = new GenConfig { OutDir = "/unused", Namespace = "Shop" },
+        };
+        var exportFiles = exportGen.Generate(ctx).ToList();
+        Assert.Contains(exportFiles, f => f.Path.EndsWith("LineTotalsExport.g.cs", StringComparison.Ordinal));
+        Assert.DoesNotContain(exportFiles, f => f.Path.EndsWith("LineExport.g.cs", StringComparison.Ordinal));
+
+        var routeFiles = routesGen.Generate(ctx).ToList();
+        var lineRoutes = routeFiles.Single(f => f.Path.EndsWith("LineRoutes.g.cs", StringComparison.Ordinal));
+        Assert.DoesNotContain("LineExport", lineRoutes.Content);
+        Assert.Contains("UnexportedFormats", lineRoutes.Content);
+        var totalsRoutes = routeFiles.Single(f => f.Path.EndsWith("LineTotalsRoutes.g.cs", StringComparison.Ordinal));
+        Assert.Contains("LineTotalsExport", totalsRoutes.Content);
     }
 }

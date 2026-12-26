@@ -82,7 +82,10 @@ def parse_filter(
     allowed_fields: Iterable[str],
     ops_by_field: Mapping[str, Iterable[str]],
 ) -> FilterParseResult:
-    """Parse the ``filter[<field>][<op>]=<value>`` grammar from query params.
+    """Deprecated: kept only for hand-written callers until 2.0 (generated routes use
+    ``list_query.parse_list_query``).
+
+    Parse the ``filter[<field>][<op>]=<value>`` grammar from query params.
 
     ``query_params`` is the FastAPI ``Request.query_params`` object (a
     multi-dict-like that yields ``(key, value)`` pairs when iterated as
@@ -190,7 +193,10 @@ def parse_filter_qs(
     allowed_fields: Iterable[str],
     ops_by_field: Mapping[str, Iterable[str]],
 ) -> FilterParseResult:
-    """Convenience wrapper that takes a raw URL query string (without leading
+    """Deprecated: kept only for hand-written callers until 2.0 (generated routes use
+    ``list_query.parse_list_query``).
+
+    Convenience wrapper that takes a raw URL query string (without leading
     ``?``) and parses it via ``parse_filter``. Useful for tests + non-FastAPI
     consumers."""
     if not raw_query:

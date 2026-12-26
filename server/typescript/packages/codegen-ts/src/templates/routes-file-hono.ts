@@ -33,11 +33,13 @@ import { isReport } from "../source-detect.js";
 import {
   decimalColumnsMembers,
   itemRouteField,
+  keyColumnsMembers,
   knownFieldsMembers,
   paginationMembers,
   readOnlyMountMembers,
   writeDeniedColumnsMembers,
   idColumnMembers,
+  listExportOption,
 } from "../api-surface.js";
 import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers } from "../routes-expose.js";
 import { effectivePackage } from "../docs-paths.js";
@@ -127,9 +129,7 @@ export function writeRoutesFileHono(
     const sortRef = fromEntity(`${entityName}SortAllowlist`);
     // The report-export generator is wired for this target: mount its `?format=` branch with the
     // module it emitted beside this file. Absent, the file is byte-identical to before export existed.
-    const exportRef = report && ctx.includeReportExport
-      ? w.use(`${entityName}Export`, siblingSpecifier(ctx.selfTarget, entityPkg, `${entityName}.export`, ctx.extStyle))
-      : undefined;
+    const exportRef = listExportOption(ctx, entity, () => w.use(`${entityName}Export`, siblingSpecifier(ctx.selfTarget, entityPkg, `${entityName}.export`, ctx.extStyle)));
     const mount = w.use("mountReadOnlyCrudRoutes", runtimeSpec);
     const readOnlyVerbs: readonly CrudVerb[] = keyed ? ["list", "get"] : ["list"];
     const depsType = guarded
@@ -173,6 +173,7 @@ export function writeRoutesFileHono(
   const updateRef = fromEntity(`${entityName}UpdateSchema`);
   const filterRef = fromEntity(`${entityName}FilterAllowlist`);
   const sortRef = fromEntity(`${entityName}SortAllowlist`);
+  const exportRef = listExportOption(ctx, entity, () => w.use(`${entityName}Export`, siblingSpecifier(ctx.selfTarget, entityPkg, `${entityName}.export`, ctx.extStyle)));
   const readView = isWriteThrough(entity) ? [`readView: ${fromEntity(`${camelName}View`)},`] : [];
   const mount = w.use("mountCrudRoutes", runtimeSpec);
   const mountedVerbs = expose ?? CRUD_VERBS;
@@ -194,12 +195,14 @@ export function writeRoutesFileHono(
     "db: deps.db,",
     `table: ${tableRef},`,
     ...idColumnMembers(entity),
+    ...keyColumnsMembers(entity),
     ...readView,
     `insertSchema: ${insertRef},`,
     `updateSchema: ${updateRef},`,
     `filterAllowlist: ${filterRef},`,
     `sortAllowlist: ${sortRef},`,
     `dialect: ${str(ctx.dialect)},`,
+    ...(exportRef !== undefined ? [`export: ${exportRef},`] : []),
     ...decimalColumnsMembers(entity, ctx.loadedRoot),
     ...writeDeniedColumnsMembers(entity),
     ...knownFieldsMembers(entity, ctx.loadedRoot),

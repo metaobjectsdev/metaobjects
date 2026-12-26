@@ -134,6 +134,9 @@ export interface RenderContext {
    *  the `?format=` branch and imports `<Report>.export` only when true; false keeps the output
    *  byte-identical to a project that wires none. */
   includeReportExport: boolean;
+  /** Whether a wired export generator in this target writes `obj`'s export module. A list it does
+   *  not cover imports none and refuses `?format=csv`. */
+  exportsList: (obj: MetaObject) => boolean;
   /**
    * Whether the run's entity modules declare the create schemas with nulls
    * (`<Entity>InsertWithNullsSchema`, the insert schema plus an explicit null). `false` when the entity generator is an owned copy
@@ -192,7 +195,7 @@ export interface RenderContext {
 }
 
 /** Optional shape — `extStyle`, `omImport`, `columnNamingStrategy`, `apiPrefix` and `outputLayout` default if omitted. `collectionName` is built from `pluralizeCollections` + `collectionNameOverrides` (both default to always-pluralize). */
-export type RenderContextInput = Omit<RenderContext, "extStyle" | "omImport" | "columnNamingStrategy" | "timestampMode" | "clientDirective" | "apiPrefix" | "emitAbstractShapes" | "outputLayout" | "includeNames" | "includeReportExport" | "valueObjectNames" | "packageOf" | "valueObjectEmittedName" | "resolveValueObject" | "resolveValueObjectName" | "selfTarget" | "entityModuleTarget" | "collectionName"> & {
+export type RenderContextInput = Omit<RenderContext, "extStyle" | "omImport" | "columnNamingStrategy" | "timestampMode" | "clientDirective" | "apiPrefix" | "emitAbstractShapes" | "outputLayout" | "includeNames" | "includeReportExport" | "exportsList" | "valueObjectNames" | "packageOf" | "valueObjectEmittedName" | "resolveValueObject" | "resolveValueObjectName" | "selfTarget" | "entityModuleTarget" | "collectionName"> & {
   extStyle?: ExtStyle;
   omImport?: string;
   columnNamingStrategy?: ColumnNamingStrategy;
@@ -204,6 +207,7 @@ export type RenderContextInput = Omit<RenderContext, "extStyle" | "omImport" | "
   outputLayout?: OutputLayout;
   includeNames?: boolean;
   includeReportExport?: boolean;
+  exportsList?: (obj: MetaObject) => boolean;
   selfTarget?: ResolvedTarget;
   entityModuleTarget?: ResolvedTarget;
   /** Auto-pluralize collection (table) variable names. Default true. */
@@ -283,6 +287,7 @@ export function makeRenderContext(opts: RenderContextInput): RenderContext {
     outputLayout,
     includeNames: opts.includeNames ?? false,
     includeReportExport: opts.includeReportExport ?? false,
+    exportsList: opts.exportsList ?? (() => false),
     valueObjectNames: deprecatedIdentityNames(opts.loadedRoot),
     packageOf: deprecatedPackageOf(opts.loadedRoot),
     valueObjectEmittedName: (obj: MetaData) => obj.name,

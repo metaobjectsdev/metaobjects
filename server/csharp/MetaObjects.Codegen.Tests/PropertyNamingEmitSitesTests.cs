@@ -307,11 +307,9 @@ public class PropertyNamingEmitSitesTests
         var files = AllSites(AllSitesCtx());
         var gizmo = One(files, "GizmoRoutes.g.cs");
         var vehicle = One(files, "VehicleRoutes.g.cs");
-        Assert.Contains("\"XTitle\" =>", gizmo);
-        Assert.Contains("EF.Property<object>(x!, \"XTitle\")", gizmo);
         Assert.Contains("[\"XTitle\"] = new SortFieldRule(\"desc\", \"XTitle\"),", gizmo); // @sortableDefaultOrder keys
         Assert.DoesNotContain("\"Title\"", gizmo);
-        Assert.Contains("EF.Property<object>(x!, \"XPlate\")", vehicle);        // TPH base
+        Assert.Contains("[\"XPlate\"] = new SortFieldRule(property: \"XPlate\"),", vehicle);        // TPH base
         Assert.Contains("[\"XSeatCount\"] = new SortFieldRule(property: \"XSeatCount\"),", vehicle); // per-subtype sort rules
         // A rename beyond case: ?sort= also takes the field name (the key ?filter[...] takes), resolved to the property.
         Assert.Contains("Dictionary<string, SortFieldRule> SortRules", gizmo);

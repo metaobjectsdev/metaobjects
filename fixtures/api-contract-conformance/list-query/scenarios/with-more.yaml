@@ -1,0 +1,56 @@
+name: with-more
+description: >
+  withMore=1 answers { rows, more } by reading one row past the limit, without counting the whole
+  set. It combines additively with withCount=1 into { rows, total, more }.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/parts?filter[category][eq]=kit&filter[stock][gte]=7&sort=stock:desc&limit=4&withMore=1"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [29, 59, 8, 38]
+        more: true
+        absent: ["total", "next"]
+  - id: r2
+    method: GET
+    path: "/api/parts?filter[category][eq]=kit&filter[stock][gte]=7&sort=stock:desc&limit=6&withMore=1"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [29, 59, 8, 38, 17, 47]
+        more: false
+        absent: ["total", "next"]
+  - id: r3
+    method: GET
+    path: "/api/parts?filter[category][eq]=kit&filter[stock][gte]=7&sort=stock:desc&limit=2&withCount=1&withMore=1"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [29, 59]
+        total: 6
+        more: true
+        absent: ["next"]
+  - id: r4
+    method: GET
+    path: "/api/parts?filter[category][eq]=kit&limit=0&withMore=1"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: []
+        more: true
+        absent: ["total", "next"]
+  - id: r5
+    method: GET
+    path: "/api/parts?filter[category][eq]=kit&filter[stock][gt]=9999&limit=0&withMore=1"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: []
+        more: false
+        absent: ["total", "next"]
